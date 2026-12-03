@@ -1,0 +1,98 @@
+import os
+import secrets
+from datetime import date, datetime
+
+from flask import Flask, abort, request, session
+
+
+def _secret_key(instance_path):
+    env = os.environ.get("HMS_SECRET_KEY")
+    if env:
+        return env
+    path = os.path.join(instance_path, "secret_key")
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(secrets.token_hex(32))
+    with open(path) as f:
+        return f.read().strip()
+
+
+def create_app(test_config=None):
+    app = Flask(__name__, instance_relative_config=True)
+    os.makedirs(app.instance_path, exist_ok=True)
+    app.config.from_mapping(
+        DATABASE=os.path.join(app.instance_path, "hms.sqlite"),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        PERMANENT_SESSION_LIFETIME=8 * 3600,
+    )
+    if test_config:
+        app.config.update(test_config)
+    if not app.config.get("SECRET_KEY"):
+        app.config["SECRET_KEY"] = _secret_key(app.instance_path)
+
+    from . import db
+    db.register(app)
+    app.config.setdefault("MAX_CONTENT_LENGTH", 5 * 1024 * 1024)  # photo uploads
+    app.config.setdefault("UPLOAD_DIR", os.path.join(app.instance_path, "uploads"))
+    os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
+    if os.path.exists(app.config["DATABASE"]):
+        with app.app_context():  # add any new registry fields to an existing database
+            db.migrate()
+
+    # --- CSRF protection for every form POST -------------------------------------------
+    def csrf_token():
+        if "_csrf" not in session:
+            session["_csrf"] = secrets.token_urlsafe(32)
+        return session["_csrf"]
+
+    @app.before_request
+    def check_csrf():
+        if request.method == "POST" and not app.config.get("WTF_CSRF_DISABLED"):
+            sent = request.form.get("_csrf") or request.headers.get("X-CSRF-Token")
+            if not sent or sent != session.get("_csrf"):
+                abort(400, "Invalid or missing form token. Reload the page and try again.")
+
+    # --- template helpers ----------------------------------------------------------------
+    def age(dob):
+        if not dob:
+            return ""
+        try:
+            b = date.fromisoformat(dob)
+        except ValueError:
+            return ""
+        t = date.today()
+        return t.year - b.year - ((t.month, t.day) < (b.month, b.day))
+
+    def nice_date(value):
+        if not value:
+            return ""
+        try:
+            return date.fromisoformat(value[:10]).strftime("%d %b %Y")
+        except ValueError:
+            return value
+
+    app.jinja_env.globals.update(csrf_token=csrf_token, age=age, today=lambda: date.today().isoformat())
+    app.jinja_env.filters["nice_date"] = nice_date
+    app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
+
+    from . import auth, dashboard, patients, doctors, appointments, users, settings
+    for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, users.bp, settings.bp):
+        app.register_blueprint(bp)
+
+    @app.errorhandler(403)
+    def forbidden(e):
+        from flask import render_template
+        return render_template("error.html", code=403, message="You don't have permission to do that."), 403
+
+    @app.errorhandler(404)
+    def not_found(e):
+        from flask import render_template
+        return render_template("error.html", code=404, message="That page or record doesn't exist."), 404
+
+    @app.errorhandler(400)
+    def bad_request(e):
+        from flask import render_template
+        return render_template("error.html", code=400, message=e.description), 400
+
+    return app

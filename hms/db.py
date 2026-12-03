@@ -1,0 +1,146 @@
+import os
+import secrets
+import sqlite3
+from datetime import date, timedelta
+
+import click
+from flask import current_app, g
+from werkzeug.security import generate_password_hash
+
+
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect(current_app.config["DATABASE"])
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+def close_db(_exc=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def audit(action, entity, entity_id=None):
+    user = g.get("user")
+    get_db().execute(
+        "INSERT INTO audit_log (user_id, action, entity, entity_id) VALUES (?, ?, ?, ?)",
+        (user["id"] if user else None, action, entity, entity_id),
+    )
+
+
+DEFAULT_DEPARTMENTS = [
+    "General Medicine", "Pediatrics", "Cardiology", "Orthopedics",
+    "Gynecology", "Dermatology", "ENT", "Ophthalmology", "Neurology", "Emergency",
+]
+
+
+def migrate():
+    """Create missing tables/columns. Safe to run on every start."""
+    from .fields import ensure_schema
+    db = get_db()
+    with current_app.open_resource("schema.sql") as f:
+        db.executescript(f.read().decode("utf8"))
+    ensure_schema(db)
+    db.commit()
+
+
+def init_db(admin_password=None):
+    """Create tables, default departments and the admin account. Returns the admin password
+    if a new admin account was created, else None."""
+    db = get_db()
+    migrate()
+    db.executemany(
+        "INSERT OR IGNORE INTO departments (name) VALUES (?)",
+        [(d,) for d in DEFAULT_DEPARTMENTS],
+    )
+    created = None
+    if db.execute("SELECT 1 FROM users WHERE username = 'admin'").fetchone() is None:
+        created = admin_password or os.environ.get("HMS_ADMIN_PASSWORD") or secrets.token_urlsafe(9)
+        db.execute(
+            "INSERT INTO users (username, full_name, password_hash, role) VALUES (?, ?, ?, 'admin')",
+            ("admin", "System Administrator", generate_password_hash(created)),
+        )
+    db.commit()
+    return created
+
+
+def seed_demo():
+    """Fictional sample data for trying the system out."""
+    db = get_db()
+    dept = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM departments")}
+    doctors = [
+        ("Dr. Asha Menon", "General Medicine", "Family physician", 15, "09:00", "13:00", 300),
+        ("Dr. Rahul Varma", "Cardiology", "Interventional cardiologist", 20, "10:00", "16:00", 800),
+        ("Dr. Leena Joseph", "Pediatrics", "Pediatrician", 15, "09:00", "17:00", 400),
+    ]
+    for name, d, spec, slot, start, end, fee in doctors:
+        if not db.execute("SELECT 1 FROM doctors WHERE full_name = ?", (name,)).fetchone():
+            db.execute(
+                """INSERT INTO doctors (full_name, department_id, specialization, slot_minutes,
+                   work_start, work_end, consultation_fee) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (name, dept[d], spec, slot, start, end, fee),
+            )
+    patients = [
+        ("Mr", "Arun", "Kumar", "1985-04-12", "Male", "B+", "9800000001"),
+        ("Mrs", "Meera", "Nair", "1992-11-03", "Female", "O+", "9800000002"),
+        ("Master", "John", "Mathew", "2016-07-21", "Male", "A-", "9800000003"),
+        ("Mrs", "Fatima", "Sheikh", "1970-01-30", "Female", "AB+", "9800000004"),
+    ]
+    for title, fn, ln, dob, gender, bg, phone in patients:
+        if not db.execute("SELECT 1 FROM patients WHERE phone = ?", (phone,)).fetchone():
+            db.execute(
+                """INSERT INTO patients (mrn, full_name, title, first_name, last_name, date_of_birth,
+                   gender, blood_group, phone, patient_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Valid')""",
+                (next_mrn(db), f"{fn} {ln}", title, fn, ln, dob, gender, bg, phone),
+            )
+    db.commit()
+    doc_ids = [r["id"] for r in db.execute("SELECT id FROM doctors ORDER BY id")]
+    pat_ids = [r["id"] for r in db.execute("SELECT id FROM patients ORDER BY id")]
+    today = date.today().isoformat()
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    sample = [
+        (pat_ids[0], doc_ids[0], today, "10:00", "Fever and cough"),
+        (pat_ids[1], doc_ids[1], today, "11:00", "Chest pain follow-up"),
+        (pat_ids[2], doc_ids[2], today, "09:30", "Vaccination"),
+        (pat_ids[3], doc_ids[0], tomorrow, "09:15", "Diabetes review"),
+    ]
+    for p, d, day, t, reason in sample:
+        db.execute(
+            """INSERT OR IGNORE INTO appointments (patient_id, doctor_id, appt_date, appt_time, reason)
+               VALUES (?, ?, ?, ?, ?)""",
+            (p, d, day, t, reason),
+        )
+    db.commit()
+
+
+def next_mrn(db):
+    year = date.today().year
+    row = db.execute(
+        "SELECT mrn FROM patients WHERE mrn LIKE ? ORDER BY mrn DESC LIMIT 1", (f"MRN{year}%",)
+    ).fetchone()
+    seq = int(row["mrn"][-5:]) + 1 if row else 1
+    return f"MRN{year}{seq:05d}"
+
+
+def register(app):
+    app.teardown_appcontext(close_db)
+
+    @app.cli.command("init-db")
+    def init_db_command():
+        """Create the database tables and the admin account."""
+        pw = init_db()
+        click.echo("Database initialised.")
+        if pw:
+            note = os.path.join(current_app.instance_path, "initial_admin_password.txt")
+            with open(note, "w") as f:
+                f.write(f"username: admin\npassword: {pw}\n")
+            click.echo(f"Admin account created -> username: admin  password: {pw}")
+            click.echo(f"(Also saved to {note}. Change it after signing in, then delete that file.)")
+
+    @app.cli.command("seed-demo")
+    def seed_demo_command():
+        """Load fictional sample doctors, patients and appointments."""
+        seed_demo()
+        click.echo("Demo data loaded.")

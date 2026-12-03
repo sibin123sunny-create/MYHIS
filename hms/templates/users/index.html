@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Users</h1>
+  <a class="btn primary" href="{{ url_for('users.create') }}">Add user</a>
+</div>
+<div class="card">
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Doctor profile</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr class="{{ 'inactive' if not u.active }}">
+      <td class="mono">{{ u.username }}</td>
+      <td>{{ u.full_name }}</td>
+      <td>{{ u.role|capitalize }}</td>
+      <td>{{ u.doctor_name or '—' }}</td>
+      <td>{{ 'Active' if u.active else 'Disabled' }}</td>
+      <td class="right"><a class="btn small ghost" href="{{ url_for('users.edit', uid=u.id) }}">Edit</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</div>
+{% endblock %}

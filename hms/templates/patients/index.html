@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Patients{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Patients <span class="muted count">{{ total }}</span></h1>
+  {% if g.user.role in ('admin', 'receptionist') %}
+  <a class="btn primary" href="{{ url_for('patients.create') }}">Register patient</a>
+  {% endif %}
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search by name, phone or MRN" autofocus>
+  <button class="btn">Search</button>
+  {% if q %}<a href="{{ url_for('patients.index') }}">Clear</a>{% endif %}
+</form>
+<div class="card">
+{% if patients %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>MRN</th><th>Name</th><th>Age / Sex</th><th>Phone</th><th>Blood</th><th>Registered</th></tr></thead>
+  <tbody>
+  {% for p in patients %}
+    <tr>
+      <td class="mono">{{ p.mrn }}</td>
+      <td><a href="{{ url_for('patients.view', pid=p.id) }}">{{ p.full_name }}</a></td>
+      <td>{{ age(p.date_of_birth) }}{% if p.gender %} / {{ p.gender[0] }}{% endif %}</td>
+      <td>{{ p.phone or '' }}</td>
+      <td>{{ p.blood_group or '' }}</td>
+      <td>{{ p.created_at|nice_date }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if pages > 1 %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ url_for('patients.index', q=q, page=page-1) }}">← Prev</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('patients.index', q=q, page=page+1) }}">Next →</a>{% endif %}
+</div>
+{% endif %}
+{% else %}
+  <p class="muted">{{ 'No patients match "' ~ q ~ '".' if q else 'No patients registered yet.' }}</p>
+{% endif %}
+</div>
+{% endblock %}

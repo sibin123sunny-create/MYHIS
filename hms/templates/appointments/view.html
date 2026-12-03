@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge with context %}
+{% block title %}Appointment{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ a.patient_name }} {{ status_badge(a.status) }}</h1>
+    <p class="muted">{{ a.appt_date|nice_date }} · {{ a.appt_time|time12 }} · {{ a.doctor_name }}</p>
+  </div>
+  <div class="actions">
+    {% if g.user.role in ('admin', 'receptionist') and a.status in ('Scheduled', 'Cancelled', 'No-show') %}
+      <a class="btn" href="{{ url_for('appointments.reschedule', aid=a.id) }}">Reschedule</a>
+    {% endif %}
+    {% for s in next_statuses %}
+      {% if not (g.user.role == 'doctor' and s in ('Cancelled', 'Scheduled'))
+            and not (g.user.role == 'receptionist' and s == 'Completed') %}
+      <form method="post" action="{{ url_for('appointments.set_status', aid=a.id) }}" class="inline"
+            {% if s == 'Cancelled' %}onsubmit="return confirm('Cancel this appointment?')"{% endif %}>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="status" value="{{ s }}">
+        <button class="btn {{ 'danger' if s in ('Cancelled', 'No-show') else 'primary' if s in ('Checked-in', 'Completed') }}">
+          {{ {'Checked-in': 'Check in', 'Completed': 'Mark completed', 'Cancelled': 'Cancel', 'No-show': 'No-show', 'Scheduled': 'Restore'}[s] }}
+        </button>
+      </form>
+      {% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+{% if a.allergies %}<div class="alert">⚠ Allergies: {{ a.allergies }}</div>{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2>Patient</h2>
+    <dl class="kv">
+      <dt>MRN</dt><dd class="mono"><a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.mrn }}</a></dd>
+      <dt>Age / Sex</dt><dd>{{ age(a.date_of_birth) or '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
+      <dt>Blood group</dt><dd>{{ a.blood_group or '—' }}</dd>
+      <dt>Phone</dt><dd>{{ a.phone or '—' }}</dd>
+      <dt>Reason</dt><dd>{{ a.reason or '—' }}</dd>
+      <dt>Consultation fee</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
+      <dt>Booked</dt><dd>{{ a.created_at|nice_date }}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <h2>Consultation notes</h2>
+    {% if g.user.role in ('doctor', 'admin') %}
+    <form method="post" action="{{ url_for('appointments.save_notes', aid=a.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <textarea name="notes" rows="10" placeholder="Symptoms, findings, diagnosis, advice…">{{ a.notes or '' }}</textarea>
+      <button class="btn primary">Save notes</button>
+    </form>
+    {% else %}
+      <p class="muted">Consultation notes are visible to doctors only.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

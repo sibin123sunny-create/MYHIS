@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Registration fields{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Registration fields</h1>
+    <p class="muted">Choose which fields appear on patient registration, which are mandatory, and their labels and default values.</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('settings.lookups') }}">Dropdown lists</a>
+    <a class="btn" href="{{ url_for('patients.create') }}" target="_blank">Preview form ↗</a>
+  </div>
+</div>
+
+<form method="post" id="fieldsForm">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="section" id="sectionInput" value="{{ active }}">
+  <div class="settings-layout">
+    <nav class="section-nav">
+      {% for key, title, fs, nvis in sections %}
+        <button type="button" class="sec-btn" data-sec="{{ key }}">{{ title }}
+          <span class="muted small">{{ nvis }}/{{ fs|length }}</span></button>
+      {% endfor %}
+    </nav>
+    <div>
+      {% for key, title, fs, nvis in sections %}
+      <section class="card sec-panel" id="sec-{{ key }}">
+        <div class="card-head">
+          <h2>{{ title }}</h2>
+          <span class="small">
+            <button type="button" class="link" data-bulk="v1">Show all</button> ·
+            <button type="button" class="link" data-bulk="v0">Hide all</button>
+          </span>
+        </div>
+        <div class="table-wrap">
+        <table class="fields-table">
+          <thead><tr><th>Field</th><th class="c">Visible</th><th class="c">Mandatory</th><th>Label shown</th><th>Default value</th></tr></thead>
+          <tbody>
+          {% for f in fs %}
+            {% set c = cfg[f.key] %}
+            <tr class="{{ 'row-list' if f.type == 'list' }}{{ ' row-sub' if f.list }}">
+              <td>
+                {% if f.list %}<span class="muted">↳</span> {% endif %}<strong>{{ f.label }}</strong>
+                {% if f.lock %}<span class="badge">Always required</span>{% endif %}
+                {% if f.hint %}<div class="muted small">{{ f.hint }}</div>{% endif %}
+              </td>
+              <td class="c"><input type="checkbox" class="vis" name="v_{{ f.key }}" value="1" {{ 'checked' if c.visible }} {{ 'disabled' if f.lock }} data-key="{{ f.key }}" data-parent="{{ f.list or '' }}"></td>
+              <td class="c">
+                {% if f.type != 'checkbox' %}
+                <input type="checkbox" class="man" name="m_{{ f.key }}" value="1" {{ 'checked' if c.mandatory }} {{ 'disabled' if f.lock }} data-key="{{ f.key }}">
+                {% else %}<span class="muted small">n/a</span>{% endif %}
+              </td>
+              <td><input name="l_{{ f.key }}" value="{{ c.label if c.label != f.label else '' }}" placeholder="{{ f.label }}" maxlength="80"></td>
+              <td>
+                {% if f.type == 'select' %}
+                  <select name="d_{{ f.key }}"><option value=""></option>
+                    {% for o in lookups[f.lookup] %}<option {{ 'selected' if o == c.default }}>{{ o }}</option>{% endfor %}
+                  </select>
+                {% elif f.type in ('text', 'tel', 'email') %}
+                  <input name="d_{{ f.key }}" value="{{ c.default or '' }}" maxlength="200">
+                {% else %}<span class="muted small">—</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </section>
+      {% endfor %}
+      <div class="savebar">
+        <button type="submit" form="resetForm" class="btn danger small">Reset all to defaults</button>
+        <button class="btn primary">Save settings</button>
+      </div>
+    </div>
+  </div>
+</form>
+<form id="resetForm" method="post" action="{{ url_for('settings.reset_fields') }}"
+      onsubmit="return confirm('Reset every field to its factory setting? Your labels and defaults will be cleared.')">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const btns = document.querySelectorAll('.sec-btn'), input = document.getElementById('sectionInput');
+  const show = key => {
+    btns.forEach(b => b.classList.toggle('on', b.dataset.sec === key));
+    document.querySelectorAll('.sec-panel').forEach(p => p.hidden = p.id !== 'sec-' + key);
+    input.value = key;
+  };
+  btns.forEach(b => b.onclick = () => show(b.dataset.sec));
+  show(input.value || 'personal');
+
+  // Mandatory only makes sense when visible; a list's row fields follow the list's visibility.
+  const sync = () => document.querySelectorAll('tr').forEach(tr => {
+    const v = tr.querySelector('.vis'), m = tr.querySelector('.man');
+    if (!v) return;
+    const parent = v.dataset.parent && document.querySelector(`.vis[data-key="${v.dataset.parent}"]`);
+    const on = v.checked && (!parent || parent.checked);
+    tr.classList.toggle('off', !on);
+    if (m && !v.disabled) { m.disabled = !v.checked; if (!v.checked) m.checked = false; }
+  });
+  document.addEventListener('change', e => { if (e.target.matches('.vis, .man')) sync(); });
+  document.querySelectorAll('[data-bulk]').forEach(b => b.onclick = () => {
+    b.closest('.sec-panel').querySelectorAll('.vis:not(:disabled)').forEach(v => v.checked = b.dataset.bulk === 'v1');
+    sync();
+  });
+  sync();
+})();
+</script>
+{% endblock %}

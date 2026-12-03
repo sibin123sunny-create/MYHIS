@@ -1,0 +1,103 @@
+"""Admin settings: registration field rules and dropdown lists."""
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+
+from . import fields as F
+from .auth import roles_required
+from .db import audit, get_db
+
+bp = Blueprint("settings", __name__, url_prefix="/settings")
+
+
+@bp.route("/fields", methods=("GET", "POST"))
+@roles_required("admin")
+def fields():
+    db = get_db()
+    if request.method == "POST":
+        form = request.form
+        for f in F.FIELDS:
+            vis = 1 if f.lock or form.get(f"v_{f.key}") else 0
+            man = 1 if f.lock or (vis and f.type != "checkbox" and form.get(f"m_{f.key}")) else 0
+            label = form.get(f"l_{f.key}", "").strip()[:80] or None
+            if label == f.label:
+                label = None
+            default = form.get(f"d_{f.key}", "").strip()[:200] or None
+            if f.type == "select" and default and default not in F.lookups()[f.lookup]:
+                flash(f"Default for '{f.label}' must be one of its dropdown values; it was cleared.", "error")
+                default = None
+            db.execute(
+                """INSERT INTO field_settings (field_key, visible, mandatory, label, default_value)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(field_key) DO UPDATE SET visible = excluded.visible,
+                     mandatory = excluded.mandatory, label = excluded.label,
+                     default_value = excluded.default_value""",
+                (f.key, vis, man, label, default),
+            )
+        audit("update", "field_settings")
+        db.commit()
+        flash("Registration field settings saved.", "success")
+        return redirect(url_for("settings.fields", section=request.form.get("section", "")))
+    cfg = F.config()
+    sections = []
+    for key, title in F.SECTIONS.items():
+        fs = [f for f in F.FIELDS if f.section == key]
+        sections.append((key, title, fs, sum(cfg[f.key].visible for f in fs)))
+    return render_template("settings/fields.html", sections=sections, cfg=cfg, lookups=F.lookups(),
+                           active=request.args.get("section") or "personal")
+
+
+@bp.route("/fields/reset", methods=("POST",))
+@roles_required("admin")
+def reset_fields():
+    db = get_db()
+    db.execute("DELETE FROM field_settings")
+    audit("reset", "field_settings")
+    db.commit()
+    flash("All registration fields are back to factory defaults.", "success")
+    return redirect(url_for("settings.fields"))
+
+
+@bp.route("/lookups", methods=("GET", "POST"))
+@roles_required("admin")
+def lookups():
+    cat = request.values.get("cat", "title")
+    if cat not in F.LOOKUP_CATEGORIES:
+        abort(404)
+    db = get_db()
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "add":
+            value = request.form.get("value", "").strip()[:100]
+            if not value:
+                flash("Enter a value.", "error")
+            else:
+                existing = db.execute("SELECT id FROM lookups WHERE category = ? AND lower(value) = lower(?)",
+                                      (cat, value)).fetchone()
+                if existing:
+                    db.execute("UPDATE lookups SET active = 1 WHERE id = ?", (existing["id"],))
+                else:
+                    nxt = db.execute("SELECT COALESCE(MAX(sort), -1) + 1 FROM lookups WHERE category = ?",
+                                     (cat,)).fetchone()[0]
+                    db.execute("INSERT INTO lookups (category, value, sort) VALUES (?, ?, ?)", (cat, value, nxt))
+                flash(f"Added '{value}'.", "success")
+        elif action in ("toggle", "up", "down"):
+            lid = request.form.get("id", type=int)
+            row = db.execute("SELECT * FROM lookups WHERE id = ? AND category = ?", (lid, cat)).fetchone()
+            if row is None:
+                abort(404)
+            if action == "toggle":
+                db.execute("UPDATE lookups SET active = 1 - active WHERE id = ?", (lid,))
+            else:
+                items = db.execute("SELECT id FROM lookups WHERE category = ? ORDER BY sort, value", (cat,)).fetchall()
+                ids = [r["id"] for r in items]
+                i = ids.index(lid)
+                j = i - 1 if action == "up" else i + 1
+                if 0 <= j < len(ids):
+                    ids[i], ids[j] = ids[j], ids[i]
+                    db.executemany("UPDATE lookups SET sort = ? WHERE id = ?", list(enumerate(ids)))
+        audit("update", f"lookup:{cat}")
+        db.commit()
+        return redirect(url_for("settings.lookups", cat=cat))
+    items = db.execute("SELECT * FROM lookups WHERE category = ? ORDER BY sort, value", (cat,)).fetchall()
+    used_by = [f.label for f in F.FIELDS if f.lookup == cat]
+    return render_template("settings/lookups.html", cat=cat, items=items, used_by=used_by,
+                           categories=F.LOOKUP_CATEGORIES)

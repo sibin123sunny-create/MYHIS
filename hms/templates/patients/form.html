@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "patients/_fields.html" import field, list_editor with context %}
+{% block title %}{{ 'Edit patient' if editing else 'Patient registration' }}{% endblock %}
+{% block content %}
+{% set vis = F.section_visible %}
+<div class="head">
+  <h1>{{ 'Edit ' ~ p.full_name if editing else 'Patient registration' }}</h1>
+  <div class="actions">
+    {% if editing %}<span class="mono muted">{{ p.mrn }}</span>{% endif %}
+    {% if g.user.role == 'admin' %}<a class="btn small ghost" href="{{ url_for('settings.fields') }}">⚙ Customize fields</a>{% endif %}
+  </div>
+</div>
+
+<form id="regForm" method="post" enctype="multipart/form-data" novalidate>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  {# ---------------- Personal details ---------------- #}
+  {% if vis('personal', cfg) %}
+  <section class="card">
+    <h2 class="card-title">Personal details</h2>
+    <div class="personal">
+      {% if cfg.photo.visible %}
+      <div class="photo-box{{ ' has-err' if errors.photo }}">
+        <img id="photoPreview" alt="" {% if editing and p.photo %}src="{{ url_for('patients.photo', pid=p.id) }}"{% else %}hidden{% endif %}>
+        <div id="photoEmpty" class="photo-empty" {% if editing and p.photo %}hidden{% endif %}>
+          <svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path d="M3.5 21c.8-4.3 4.2-7 8.5-7s7.7 2.7 8.5 7" fill="currentColor"/></svg>
+        </div>
+        <div class="photo-actions">
+          <label class="btn small">Upload<input type="file" name="photo" accept="image/png,image/jpeg,image/webp" hidden id="photoInput"></label>
+          <label class="btn small">Camera<input type="file" accept="image/*" capture="user" hidden id="cameraInput"></label>
+        </div>
+        {% if editing and p.photo %}<label class="check small"><input type="checkbox" name="remove_photo" value="1"> Remove photo</label>{% endif %}
+        {% if cfg.photo.mandatory %}<span class="small muted">Photo required<b class="star">*</b></span>{% endif %}
+        {% if errors.photo %}<span class="err">{{ errors.photo }}</span>{% endif %}
+      </div>
+      {% endif %}
+      <div class="fgrid">
+        {% for f in F.section_fields('personal') if f.type != 'photo' %}{{ field(f) }}{% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <div class="two-col even">
+    {# ---------------- Identification ---------------- #}
+    {% if cfg.documents.visible %}
+    <section class="card">
+      <h2 class="card-title">Identification{% if cfg.documents.mandatory %}<b class="star">*</b>{% endif %}</h2>
+      {{ list_editor('documents', 'Add document') }}
+    </section>
+    {% endif %}
+
+    {# ---------------- Contact ---------------- #}
+    {% if vis('contact_home', cfg) or vis('contact_business', cfg) %}
+    <section class="card tabs-card">
+      <h2 class="card-title">Contact details</h2>
+      <div class="tabs" role="tablist">
+        {% if vis('contact_home', cfg) %}<button type="button" class="tab" data-tab="c-home">Home</button>{% endif %}
+        {% if vis('contact_business', cfg) %}<button type="button" class="tab" data-tab="c-business">Business</button>{% endif %}
+      </div>
+      <div class="tab-panel fgrid" id="c-home">{% for f in F.section_fields('contact_home') %}{{ field(f) }}{% endfor %}</div>
+      <div class="tab-panel fgrid" id="c-business">{% for f in F.section_fields('contact_business') %}{{ field(f) }}{% endfor %}</div>
+    </section>
+    {% endif %}
+  </div>
+
+  {# ---------------- Additional info tabs ---------------- #}
+  {% set show_kin = vis('kin', cfg) or vis('kin_home', cfg) or vis('kin_business', cfg) %}
+  {% if show_kin or cfg.insurance.visible or vis('medical', cfg) %}
+  <section class="card tabs-card">
+    <div class="tabs" role="tablist">
+      {% if show_kin %}<button type="button" class="tab" data-tab="t-kin">Next of kin</button>{% endif %}
+      {% if cfg.insurance.visible %}<button type="button" class="tab" data-tab="t-ins">Insurance{% if cfg.insurance.mandatory %}<b class="star">*</b>{% endif %}</button>{% endif %}
+      {% if vis('medical', cfg) %}<button type="button" class="tab" data-tab="t-med">Medical &amp; notes</button>{% endif %}
+    </div>
+    <div class="tab-panel" id="t-kin">
+      <div class="fgrid">{% for f in F.section_fields('kin') %}{{ field(f) }}{% endfor %}</div>
+      {% if vis('kin_home', cfg) or vis('kin_business', cfg) %}
+      <div class="tabs sub" role="tablist">
+        {% if vis('kin_home', cfg) %}<button type="button" class="tab" data-tab="k-home">Home address</button>{% endif %}
+        {% if vis('kin_business', cfg) %}<button type="button" class="tab" data-tab="k-business">Business address</button>{% endif %}
+        <label class="check same"><input type="checkbox" id="sameAsPatient"> Same as patient</label>
+      </div>
+      <div class="tab-panel fgrid" id="k-home">{% for f in F.section_fields('kin_home') %}{{ field(f) }}{% endfor %}</div>
+      <div class="tab-panel fgrid" id="k-business">{% for f in F.section_fields('kin_business') %}{{ field(f) }}{% endfor %}</div>
+      {% endif %}
+    </div>
+    <div class="tab-panel" id="t-ins">{% if cfg.insurance.visible %}{{ list_editor('insurance', 'Add policy') }}{% endif %}</div>
+    <div class="tab-panel fgrid" id="t-med">{% for f in F.section_fields('medical') %}{{ field(f) }}{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  <div class="savebar">
+    {% if errors.get('_dup') %}
+      <label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> Register anyway (different person)</label>
+    {% else %}<span class="muted small"><b class="star">*</b> mandatory</span>{% endif %}
+    <div class="actions">
+      <a class="btn ghost" href="{{ url_for('patients.view', pid=p.id) if editing else url_for('patients.index') }}">Cancel</a>
+      {% if not editing %}<button class="btn" name="then" value="book">Save &amp; book appointment</button>{% endif %}
+      <button class="btn primary">{{ 'Save changes' if editing else 'Save' }}</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='registration.js') }}"></script>{% endblock %}

@@ -1,0 +1,47 @@
+from datetime import date
+
+from flask import Blueprint, g, render_template
+
+from .auth import login_required
+from .db import get_db
+
+bp = Blueprint("dashboard", __name__)
+
+
+@bp.route("/")
+@login_required
+def index():
+    db = get_db()
+    today = date.today().isoformat()
+    doctor_filter, params = "", [today]
+    if g.user["role"] == "doctor":
+        doctor_filter, params = " AND a.doctor_id = ?", [today, g.user["doctor_id"] or -1]
+
+    todays = db.execute(
+        f"""SELECT a.*, p.full_name AS patient_name, p.mrn,
+                   d.full_name AS doctor_name
+            FROM appointments a
+            JOIN patients p ON p.id = a.patient_id
+            JOIN doctors d ON d.id = a.doctor_id
+            WHERE a.appt_date = ?{doctor_filter}
+            ORDER BY a.appt_time""",
+        params,
+    ).fetchall()
+
+    counts = {s: 0 for s in ("Scheduled", "Checked-in", "Completed", "Cancelled", "No-show")}
+    for a in todays:
+        counts[a["status"]] += 1
+
+    stats = {
+        "patients": db.execute("SELECT COUNT(*) FROM patients").fetchone()[0],
+        "new_patients_today": db.execute(
+            "SELECT COUNT(*) FROM patients WHERE date(created_at) = ?", (today,)).fetchone()[0],
+        "doctors": db.execute("SELECT COUNT(*) FROM doctors WHERE active = 1").fetchone()[0],
+        "today_total": len(todays),
+        "upcoming": db.execute(
+            "SELECT COUNT(*) FROM appointments WHERE appt_date > ? AND status = 'Scheduled'"
+            + (" AND doctor_id = ?" if g.user["role"] == "doctor" else ""),
+            params,
+        ).fetchone()[0],
+    }
+    return render_template("dashboard.html", todays=todays, counts=counts, stats=stats)

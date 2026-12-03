@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<h1>My account</h1>
+<form class="card narrow" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <p><strong>{{ g.user.full_name }}</strong> · {{ g.user.username }} · {{ g.user.role|capitalize }}</p>
+  <h2>Change password</h2>
+  <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+  <label>New password <input type="password" name="new_password" minlength="8" required autocomplete="new-password"></label>
+  <label>Confirm new password <input type="password" name="confirm_password" minlength="8" required autocomplete="new-password"></label>
+  <button class="btn primary">Update password</button>
+</form>
+{% endblock %}

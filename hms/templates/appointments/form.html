@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Reschedule' if editing else 'Book appointment' }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ 'Reschedule appointment' if editing else 'Book appointment' }}</h1></div>
+<form class="card form narrow" method="post" id="bookForm">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="patient_id" id="patient_id" value="{{ form.patient_id or '' }}">
+
+  <label>Patient *
+    <div id="patientPicked" class="picked" {% if not patient %}hidden{% endif %}>
+      <span id="patientLabel">{% if patient %}{{ patient.full_name }} · {{ patient.mrn }}{% if patient.phone %} · {{ patient.phone }}{% endif %}{% endif %}</span>
+      {% if not editing %}<button type="button" class="link" id="changePatient">Change</button>{% endif %}
+    </div>
+    <div id="patientSearchBox" {% if patient %}hidden{% endif %}>
+      <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off">
+      <ul id="patientResults" class="results"></ul>
+      <p class="small muted">Not registered? <a href="{{ url_for('patients.create') }}">Register a new patient</a></p>
+    </div>
+  </label>
+
+  <label>Doctor *
+    <select name="doctor_id" id="doctor_id" required>
+      <option value="">Select doctor…</option>
+      {% set ns = namespace(dep=None) %}
+      {% for d in doctors %}
+        {% if d.department != ns.dep %}{% if ns.dep is not none %}</optgroup>{% endif %}<optgroup label="{{ d.department or 'Other' }}">{% set ns.dep = d.department %}{% endif %}
+        <option value="{{ d.id }}" {{ 'selected' if form.doctor_id|string == d.id|string }}>{{ d.full_name }}{% if d.specialization %} — {{ d.specialization }}{% endif %}</option>
+      {% endfor %}
+      {% if ns.dep is not none %}</optgroup>{% endif %}
+    </select>
+  </label>
+  <label>Date * <input type="date" name="appt_date" id="appt_date" value="{{ form.appt_date or '' }}" min="{{ today() }}" required></label>
+  <div>
+    <span class="label">Time slot *</span>
+    <input type="hidden" name="appt_time" id="appt_time" value="{{ form.appt_time or '' }}">
+    <div id="slots" class="slots"><span class="muted small">Choose a doctor and date to see free slots.</span></div>
+  </div>
+  <label>Reason for visit <input name="reason" value="{{ form.reason or '' }}" maxlength="200" placeholder="e.g. Fever, follow-up"></label>
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('appointments.view', aid=aid) if editing else url_for('appointments.index') }}">Cancel</a>
+    <button class="btn primary">{{ 'Save new time' if editing else 'Book appointment' }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const doctor = $('doctor_id'), day = $('appt_date'), time = $('appt_time'), slotsBox = $('slots');
+  const keepTime = {{ (form.appt_time if editing else '')|tojson }};
+  const keepDoctor = {{ (form.doctor_id|string if editing else '')|tojson }};
+  const keepDate = {{ (form.appt_date if editing else '')|tojson }};
+  const fmt = t => { let [h, m] = t.split(':').map(Number); const ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return `${h}:${String(m).padStart(2,'0')} ${ap}`; };
+
+  async function loadSlots() {
+    if (!doctor.value || !day.value) return;
+    slotsBox.innerHTML = '<span class="muted small">Loading…</span>';
+    const r = await fetch(`{{ url_for('appointments.slots') }}?doctor_id=${doctor.value}&date=${day.value}`);
+    let list = await r.json();
+    if (keepTime && doctor.value === keepDoctor && day.value === keepDate && !list.includes(keepTime)) {
+      list.push(keepTime); list.sort();
+    }
+    if (!list.includes(time.value)) time.value = '';
+    slotsBox.innerHTML = list.length ? '' : '<span class="muted small">No free slots on this day.</span>';
+    for (const t of list) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'slot' + (t === time.value ? ' on' : ''); b.textContent = fmt(t);
+      b.onclick = () => { time.value = t; slotsBox.querySelectorAll('.slot').forEach(x => x.classList.remove('on')); b.classList.add('on'); };
+      slotsBox.appendChild(b);
+    }
+  }
+  doctor.addEventListener('change', loadSlots);
+  day.addEventListener('change', loadSlots);
+  loadSlots();
+
+  $('bookForm').addEventListener('submit', e => {
+    if (!$('patient_id').value) { e.preventDefault(); alert('Select a patient.'); }
+    else if (!time.value) { e.preventDefault(); alert('Pick a time slot.'); }
+  });
+
+  const search = $('patientSearch'), results = $('patientResults');
+  if (!search) return;
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = search.value.trim();
+      results.innerHTML = '';
+      if (q.length < 2) return;
+      const r = await fetch(`{{ url_for('appointments.patient_search') }}?q=${encodeURIComponent(q)}`);
+      const list = await r.json();
+      if (!list.length) { results.innerHTML = '<li class="muted">No match</li>'; return; }
+      for (const p of list) {
+        const li = document.createElement('li');
+        li.textContent = `${p.name} · ${p.mrn}${p.phone ? ' · ' + p.phone : ''}`;
+        li.onclick = () => {
+          $('patient_id').value = p.id; $('patientLabel').textContent = li.textContent;
+          $('patientPicked').hidden = false; $('patientSearchBox').hidden = true; results.innerHTML = '';
+        };
+        results.appendChild(li);
+      }
+    }, 250);
+  });
+  const change = $('changePatient');
+  if (change) change.onclick = () => {
+    $('patient_id').value = ''; $('patientPicked').hidden = true; $('patientSearchBox').hidden = false; search.focus();
+  };
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,94 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT    NOT NULL UNIQUE,
+    full_name     TEXT    NOT NULL,
+    password_hash TEXT    NOT NULL,
+    role          TEXT    NOT NULL CHECK (role IN ('admin', 'receptionist', 'doctor')),
+    doctor_id     INTEGER REFERENCES doctors(id) ON DELETE SET NULL,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+    id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS doctors (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    full_name         TEXT    NOT NULL,
+    department_id     INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+    specialization    TEXT,
+    phone             TEXT,
+    email             TEXT,
+    slot_minutes      INTEGER NOT NULL DEFAULT 15,
+    work_start        TEXT    NOT NULL DEFAULT '09:00',
+    work_end          TEXT    NOT NULL DEFAULT '17:00',
+    consultation_fee  REAL    NOT NULL DEFAULT 0,
+    active            INTEGER NOT NULL DEFAULT 1
+);
+
+-- Patient demographic columns are declared in hms/fields.py and added automatically
+-- (ALTER TABLE) at start-up; only the fixed columns live here.
+CREATE TABLE IF NOT EXISTS patients (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    mrn               TEXT    NOT NULL UNIQUE,          -- medical record number
+    full_name         TEXT    NOT NULL,                 -- computed from the name parts
+    full_name_ar      TEXT,
+    photo             TEXT,                             -- file name under instance/uploads
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+    created_by        INTEGER REFERENCES users(id),
+    updated_at        TEXT
+);
+
+-- Admin choices per registration field (absent row = factory default from fields.py).
+CREATE TABLE IF NOT EXISTS field_settings (
+    field_key     TEXT PRIMARY KEY,
+    visible       INTEGER NOT NULL,
+    mandatory     INTEGER NOT NULL,
+    label         TEXT,
+    default_value TEXT
+);
+
+-- Editable dropdown values (title, religion, document type, ...).
+CREATE TABLE IF NOT EXISTS lookups (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    category  TEXT    NOT NULL,
+    value     TEXT    NOT NULL,
+    sort      INTEGER NOT NULL DEFAULT 0,
+    active    INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (category, value)
+);
+
+CREATE TABLE IF NOT EXISTS appointments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+    doctor_id     INTEGER NOT NULL REFERENCES doctors(id),
+    appt_date     TEXT    NOT NULL,   -- YYYY-MM-DD
+    appt_time     TEXT    NOT NULL,   -- HH:MM
+    status        TEXT    NOT NULL DEFAULT 'Scheduled'
+                  CHECK (status IN ('Scheduled', 'Checked-in', 'Completed', 'Cancelled', 'No-show')),
+    reason        TEXT,
+    notes         TEXT,               -- consultation notes (doctor)
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    created_by    INTEGER REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_appt_doctor_day ON appointments(doctor_id, appt_date);
+CREATE INDEX IF NOT EXISTS idx_appt_patient    ON appointments(patient_id);
+
+-- Prevents double-booking a doctor's slot (cancelled/no-show slots can be rebooked).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_appt_slot
+    ON appointments(doctor_id, appt_date, appt_time)
+    WHERE status NOT IN ('Cancelled', 'No-show');
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER REFERENCES users(id),
+    action     TEXT NOT NULL,
+    entity     TEXT NOT NULL,
+    entity_id  INTEGER,
+    at         TEXT NOT NULL DEFAULT (datetime('now'))
+);

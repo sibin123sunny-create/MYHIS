@@ -1,0 +1,70 @@
+{# Renders one registry field according to the admin's field settings. #}
+{% macro field(f, prefix_id='f_') -%}
+{% set c = cfg[f.key] %}
+{% if c.visible %}
+{% set v = p.get(f.key) %}{% set v = '' if v is none else v %}
+<div class="fld span{{ f.span }}{{ ' has-err' if errors.get(f.key) }}">
+  {% if f.type == 'checkbox' %}
+    <label class="check"><input type="checkbox" name="{{ f.key }}" value="1" {{ 'checked' if v }}> {{ c.label }}</label>
+  {% else %}
+    <label for="{{ prefix_id ~ f.key }}">{{ c.label }}{% if c.mandatory %}<b class="star">*</b>{% endif %}</label>
+    {% if f.type == 'select' %}
+      {% set opts = lookups[f.lookup] %}
+      <select id="{{ prefix_id ~ f.key }}" name="{{ f.key }}" {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}">
+        <option value=""></option>
+        {% for o in opts %}<option {{ 'selected' if o == v }}>{{ o }}</option>{% endfor %}
+        {% if v and v not in opts %}<option selected>{{ v }}</option>{% endif %}
+      </select>
+    {% elif f.type == 'textarea' %}
+      <textarea id="{{ prefix_id ~ f.key }}" name="{{ f.key }}" rows="2" {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}">{{ v }}</textarea>
+    {% else %}
+      <input id="{{ prefix_id ~ f.key }}" name="{{ f.key }}" value="{{ v }}"
+             type="{{ {'date': 'date', 'email': 'email', 'tel': 'tel'}.get(f.type, 'text') }}"
+             {% if f.type == 'date' and f.key == 'date_of_birth' %}max="{{ today() }}"{% endif %}
+             {% if f.rtl %}dir="rtl" lang="ar"{% endif %}
+             {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}" maxlength="200">
+    {% endif %}
+    {% if errors.get(f.key) %}<span class="err">{{ errors[f.key] }}</span>{% endif %}
+  {% endif %}
+</div>
+{% if f.key == 'date_of_birth' %}
+<div class="fld"><label for="ageBox">Age</label><input id="ageBox" readonly tabindex="-1" placeholder="—"></div>
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{# An input inside a repeating-list editor: no name, collected by JS into JSON. #}
+{% macro sub_field(f) -%}
+{% set c = cfg[f.key] %}
+{% if c.visible %}
+<div class="fld span{{ f.span }}">
+  <label>{{ c.label }}{% if c.mandatory %}<b class="star">*</b>{% endif %}</label>
+  {% if f.type == 'select' %}
+    <select data-sub="{{ f.key }}" data-default="{{ c.default or '' }}" {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}">
+      <option value=""></option>
+      {% for o in lookups[f.lookup] %}<option {{ 'selected' if o == c.default }}>{{ o }}</option>{% endfor %}
+    </select>
+  {% else %}
+    <input data-sub="{{ f.key }}" data-default="{{ c.default or '' }}" value="{{ c.default or '' }}"
+           type="{{ 'date' if f.type == 'date' else 'text' }}" {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}" maxlength="200">
+  {% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# A repeating list (identification documents, insurance policies). #}
+{% macro list_editor(list_key, add_label) -%}
+<div class="list-editor{{ ' has-err' if errors.get(list_key) }}" data-list="{{ list_key }}"
+     data-mandatory="{{ 1 if cfg[list_key].mandatory else 0 }}"
+     data-cols='{{ sub_cfg[list_key]|tojson }}'>
+  <input type="hidden" name="{{ list_key }}_json" value='{{ lists.get(list_key, [])|tojson }}'>
+  <div class="editor-box">
+    <div class="fgrid">
+      {% for f in F.list_fields(list_key) %}{{ sub_field(f) }}{% endfor %}
+    </div>
+    <div class="editor-actions"><button type="button" class="btn small primary add-row">+ {{ add_label }}</button></div>
+  </div>
+  {% if errors.get(list_key) %}<p class="err">{{ errors[list_key] }}</p>{% endif %}
+  <div class="table-wrap"><table class="rows"><thead></thead><tbody></tbody></table></div>
+</div>
+{%- endmacro %}

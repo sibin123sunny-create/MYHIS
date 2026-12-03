@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit user' if editing else 'Add user' }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ 'Edit ' ~ u.username if editing else 'Add user' }}</h1></div>
+<form class="card form narrow" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <label>Username * <input name="username" value="{{ u.username or '' }}" required pattern="[a-zA-Z0-9_.\-]{3,30}" autocomplete="off"></label>
+  <label>Full name * <input name="full_name" value="{{ u.full_name or '' }}" required></label>
+  <label>Role *
+    <select name="role" id="role">
+      {% for r in roles %}<option value="{{ r }}" {{ 'selected' if u.role == r }}>{{ r|capitalize }}</option>{% endfor %}
+    </select>
+  </label>
+  <label id="doctorRow">Linked doctor profile
+    <select name="doctor_id">
+      <option value="">—</option>
+      {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if u.doctor_id == d.id }}>{{ d.full_name }}</option>{% endfor %}
+    </select>
+    <span class="small muted">A doctor login sees only that doctor's appointments.</span>
+  </label>
+  <label>{{ 'New password (leave blank to keep)' if editing else 'Password *' }}
+    <input type="password" name="password" minlength="8" {{ '' if editing else 'required' }} autocomplete="new-password">
+  </label>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active</label>
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('users.index') }}">Cancel</a>
+    <button class="btn primary">{{ 'Save' if editing else 'Create user' }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  const role = document.getElementById('role'), row = document.getElementById('doctorRow');
+  const sync = () => row.hidden = role.value !== 'doctor';
+  role.addEventListener('change', sync); sync();
+</script>
+{% endblock %}

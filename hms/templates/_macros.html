@@ -1,0 +1,17 @@
+{% macro status_badge(s) -%}
+<span class="badge s-{{ s|lower|replace('-', '') }}">{{ s }}</span>
+{%- endmacro %}
+
+{% macro status_buttons(a, back) -%}
+  {% set moves = {'Scheduled': ['Checked-in'], 'Checked-in': ['Completed']} %}
+  {% for nxt in moves.get(a.status, []) %}
+    {% if not (g.user.role == 'receptionist' and nxt == 'Completed') %}
+    <form method="post" action="{{ url_for('appointments.set_status', aid=a.id) }}" class="inline">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="status" value="{{ nxt }}">
+      <input type="hidden" name="back" value="{{ back }}">
+      <button class="btn small">{{ 'Check in' if nxt == 'Checked-in' else 'Complete' }}</button>
+    </form>
+    {% endif %}
+  {% endfor %}
+{%- endmacro %}

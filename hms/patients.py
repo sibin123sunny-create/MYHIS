@@ -1,0 +1,301 @@
+import json
+import os
+import re
+import secrets
+from datetime import date
+
+from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request,
+                   send_from_directory, url_for)
+
+from . import fields as F
+from .auth import login_required, roles_required
+from .db import audit, get_db, next_mrn
+
+bp = Blueprint("patients", __name__, url_prefix="/patients")
+PAGE_SIZE = 25
+PHOTO_EXT = {"jpg", "jpeg", "png", "webp"}
+PHONE_RE = re.compile(r"[+\d][\d\s()-]{4,19}")
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def get_patient(pid):
+    p = get_db().execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+    if p is None:
+        abort(404)
+    return p
+
+
+def get_rows(list_key, pid):
+    table = F.LIST_TABLES[list_key]
+    return [dict(r) for r in get_db().execute(
+        f"SELECT * FROM {table} WHERE patient_id = ? ORDER BY sort, id", (pid,))]
+
+
+def check_value(f, val, label, allowed_extra=()):
+    """Type validation for one non-empty value. Returns an error message or None."""
+    if f.type == "date":
+        try:
+            d = date.fromisoformat(val)
+        except ValueError:
+            return f"{label} is not a valid date."
+        if f.key == "date_of_birth" and d > date.today():
+            return "Date of birth can't be in the future."
+        if f.key == "date_of_birth" and d.year < 1880:
+            return "Date of birth looks wrong."
+    elif f.type == "tel" and not PHONE_RE.fullmatch(val):
+        return f"{label} doesn't look like a phone number."
+    elif f.type == "email" and not EMAIL_RE.fullmatch(val):
+        return f"{label} doesn't look like an email address."
+    elif f.type == "select" and val not in F.lookups()[f.lookup] and val not in allowed_extra:
+        return f"Choose a valid {label.lower()}."
+    if len(val) > 2000:
+        return f"{label} is too long."
+    return None
+
+
+def read_form(cfg, existing=None):
+    """Validate the posted form against the field settings.
+    Returns (columns dict, {list_key: rows}, errors dict keyed by field)."""
+    existing = dict(existing or {})
+    data, errors, lists = {}, {}, {}
+    for f in F.PATIENT_COLUMNS:
+        c = cfg[f.key]
+        if not c.visible or f.type == "photo":
+            continue  # hidden fields keep whatever is stored
+        raw = request.form.get(f.key)
+        if f.type == "checkbox":
+            data[f.key] = 1 if raw else 0
+            continue
+        val = (raw or "").strip() or None
+        if val is None and c.mandatory:
+            errors[f.key] = f"{c.label} is required."
+        elif val is not None:
+            err = check_value(f, val, c.label, allowed_extra=[existing.get(f.key)])
+            if err:
+                errors[f.key] = err
+        data[f.key] = val
+
+    for list_key in F.LIST_TABLES:
+        c = cfg[list_key]
+        if not c.visible:
+            continue
+        try:
+            rows = json.loads(request.form.get(list_key + "_json") or "[]")
+            assert isinstance(rows, list) and all(isinstance(r, dict) for r in rows)
+        except (ValueError, AssertionError):
+            errors[list_key] = f"{c.label}: couldn't read the rows. Reload and try again."
+            continue
+        clean = []
+        sub = F.list_fields(list_key)
+        for i, row in enumerate(rows, 1):
+            out = {}
+            for sf in sub:
+                v = row.get(sf.key)
+                v = str(v).strip() if v not in (None, "") else None
+                sc = cfg[sf.key]
+                if sc.visible:
+                    if v is None and sc.mandatory:
+                        errors[list_key] = f"{c.label} row {i}: {sc.label} is required."
+                    elif v is not None and sf.type != "select":
+                        err = check_value(sf, v, sc.label)
+                        if err:
+                            errors[list_key] = f"{c.label} row {i}: {err}"
+                out[sf.key] = v
+            frm = out.get("doc_valid_from") or out.get("ins_valid_from")
+            to = out.get("doc_valid_to") or out.get("ins_valid_to")
+            if frm and to and to < frm:
+                errors[list_key] = f"{c.label} row {i}: 'valid to' is before 'valid from'."
+            if any(out.values()):
+                clean.append(out)
+        if c.mandatory and not clean:
+            errors[list_key] = f"Add at least one entry under {c.label}."
+        lists[list_key] = clean
+
+    pc = cfg["photo"]
+    upload = request.files.get("photo")
+    if pc.visible and pc.mandatory and not (upload and upload.filename) and not existing.get("photo"):
+        errors["photo"] = "A photo is required."
+    if upload and upload.filename:
+        ext = upload.filename.rsplit(".", 1)[-1].lower()
+        if ext not in PHOTO_EXT:
+            errors["photo"] = "Photo must be a JPG, PNG or WEBP image."
+    return data, lists, errors
+
+
+def save_photo(pid):
+    upload = request.files.get("photo")
+    if not (upload and upload.filename) or not get_cfg()["photo"].visible:
+        return None
+    ext = upload.filename.rsplit(".", 1)[-1].lower()
+    name = f"patient-{pid}-{secrets.token_hex(4)}.{ext}"
+    upload.save(os.path.join(current_app.config["UPLOAD_DIR"], name))
+    return name
+
+
+def save_lists(db, pid, lists):
+    for list_key, rows in lists.items():
+        table = F.LIST_TABLES[list_key]
+        keys = [f.key for f in F.list_fields(list_key)]
+        db.execute(f"DELETE FROM {table} WHERE patient_id = ?", (pid,))
+        for i, r in enumerate(rows):
+            db.execute(
+                f"INSERT INTO {table} (patient_id, sort, {', '.join(keys)}) VALUES (?, ?, {', '.join('?' * len(keys))})",
+                [pid, i] + [r.get(k) for k in keys],
+            )
+
+
+def get_cfg():
+    return F.config()
+
+
+def form_context(p, lists, errors, editing):
+    cfg = get_cfg()
+    sub_cfg = {
+        lk: [{"key": f.key, "label": cfg[f.key].label, "type": f.type}
+             for f in F.list_fields(lk) if cfg[f.key].visible]
+        for lk in F.LIST_TABLES
+    }
+    return dict(p=p, lists=lists, errors=errors, editing=editing, cfg=cfg, F=F,
+                lookups=F.lookups(), sub_cfg=sub_cfg)
+
+
+@bp.route("/")
+@login_required
+def index():
+    q = request.args.get("q", "").strip()
+    page = max(request.args.get("page", 1, type=int), 1)
+    sql, params = "FROM patients p", []
+    if q:
+        like = f"%{q}%"
+        sql += """ WHERE p.mrn LIKE ? OR p.phone LIKE ? OR p.full_name LIKE ? OR p.full_name_ar LIKE ?
+                   OR p.id IN (SELECT patient_id FROM patient_documents WHERE doc_value LIKE ?)"""
+        params = [like] * 5
+    db = get_db()
+    total = db.execute(f"SELECT COUNT(*) {sql}", params).fetchone()[0]
+    rows = db.execute(
+        f"SELECT p.* {sql} ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?",
+        params + [PAGE_SIZE, (page - 1) * PAGE_SIZE],
+    ).fetchall()
+    pages = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
+    return render_template("patients/index.html", patients=rows, q=q, page=page, pages=pages, total=total)
+
+
+@bp.route("/new", methods=("GET", "POST"))
+@roles_required("admin", "receptionist")
+def create():
+    cfg = get_cfg()
+    p = {f.key: cfg[f.key].default for f in F.PATIENT_COLUMNS if cfg[f.key].default}
+    lists, errors = {k: [] for k in F.LIST_TABLES}, {}
+    if request.method == "POST":
+        data, lists, errors = read_form(cfg)
+        db = get_db()
+        if not errors and data.get("phone") and not request.form.get("confirm_duplicate"):
+            dup = db.execute(
+                "SELECT mrn, full_name FROM patients WHERE phone = ? AND lower(first_name) = lower(?)",
+                (data["phone"], data.get("first_name")),
+            ).fetchone()
+            if dup:
+                errors["_dup"] = (f"A patient with this name and mobile already exists "
+                                  f"({dup['mrn']} – {dup['full_name']}).")
+        if errors:
+            flash(errors.get("_dup") or f"Please correct {len(errors)} highlighted field(s).", "error")
+            p = {**p, **data}
+        else:
+            full, full_ar = F.full_names(data)
+            cols = list(data) + ["mrn", "full_name", "full_name_ar", "created_by"]
+            vals = list(data.values()) + [next_mrn(db), full, full_ar, g.user["id"]]
+            cur = db.execute(
+                f"INSERT INTO patients ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", vals)
+            pid = cur.lastrowid
+            photo = save_photo(pid)
+            if photo:
+                db.execute("UPDATE patients SET photo = ? WHERE id = ?", (photo, pid))
+            save_lists(db, pid, lists)
+            audit("create", "patient", pid)
+            db.commit()
+            flash("Patient registered.", "success")
+            if request.form.get("then") == "book":
+                return redirect(url_for("appointments.create", patient_id=pid))
+            return redirect(url_for("patients.view", pid=pid))
+    return render_template("patients/form.html", **form_context(p, lists, errors, editing=False))
+
+
+@bp.route("/<int:pid>/edit", methods=("GET", "POST"))
+@roles_required("admin", "receptionist")
+def edit(pid):
+    row = get_patient(pid)
+    cfg = get_cfg()
+    p = dict(row)
+    lists = {k: get_rows(k, pid) for k in F.LIST_TABLES}
+    errors = {}
+    if request.method == "POST":
+        data, new_lists, errors = read_form(cfg, existing=row)
+        if errors:
+            flash(f"Please correct {len(errors)} highlighted field(s).", "error")
+            p = {**p, **data}
+            lists = {**lists, **new_lists}
+        else:
+            db = get_db()
+            merged = {**p, **data}
+            full, full_ar = F.full_names(merged)
+            sets = {**data, "full_name": full, "full_name_ar": full_ar}
+            photo = save_photo(pid)
+            if photo:
+                sets["photo"] = photo
+                _remove_photo(row["photo"])
+            elif request.form.get("remove_photo"):
+                sets["photo"] = None
+                _remove_photo(row["photo"])
+            db.execute(
+                f"UPDATE patients SET {', '.join(k + ' = ?' for k in sets)}, updated_at = datetime('now') WHERE id = ?",
+                list(sets.values()) + [pid],
+            )
+            save_lists(db, pid, new_lists)
+            audit("update", "patient", pid)
+            db.commit()
+            flash("Patient details saved.", "success")
+            return redirect(url_for("patients.view", pid=pid))
+    return render_template("patients/form.html", **form_context(p, lists, errors, editing=True))
+
+
+def _remove_photo(name):
+    if name:
+        path = os.path.join(current_app.config["UPLOAD_DIR"], os.path.basename(name))
+        if os.path.exists(path):
+            os.remove(path)
+
+
+@bp.route("/<int:pid>/photo")
+@login_required
+def photo(pid):
+    p = get_patient(pid)
+    if not p["photo"]:
+        abort(404)
+    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(p["photo"]))
+
+
+@bp.route("/<int:pid>")
+@login_required
+def view(pid):
+    p = get_patient(pid)
+    appts = get_db().execute(
+        """SELECT a.*, d.full_name AS doctor_name FROM appointments a
+           JOIN doctors d ON d.id = a.doctor_id
+           WHERE a.patient_id = ? ORDER BY a.appt_date DESC, a.appt_time DESC""",
+        (pid,),
+    ).fetchall()
+    lists = {k: get_rows(k, pid) for k in F.LIST_TABLES}
+    return render_template("patients/view.html", p=p, appts=appts, lists=lists, cfg=get_cfg(), F=F)
+
+
+@bp.route("/<int:pid>/delete", methods=("POST",))
+@roles_required("admin")
+def delete(pid):
+    p = get_patient(pid)
+    db = get_db()
+    db.execute("DELETE FROM patients WHERE id = ?", (pid,))
+    audit("delete", "patient", pid)
+    db.commit()
+    _remove_photo(p["photo"])
+    flash("Patient record and their appointments were deleted.", "success")
+    return redirect(url_for("patients.index"))

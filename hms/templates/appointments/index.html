@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, status_buttons with context %}
+{% block title %}Appointments{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Appointments</h1>
+  {% if g.user.role in ('admin', 'receptionist') %}
+  <a class="btn primary" href="{{ url_for('appointments.create') }}">Book appointment</a>
+  {% endif %}
+</div>
+<form class="toolbar" method="get">
+  <select name="range" onchange="this.form.submit()">
+    <option value="day" {{ 'selected' if not upcoming }}>Single day</option>
+    <option value="upcoming" {{ 'selected' if upcoming }}>All upcoming</option>
+  </select>
+  {% if not upcoming %}<input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">{% endif %}
+  {% if g.user.role != 'doctor' %}
+  <select name="doctor_id" onchange="this.form.submit()">
+    <option value="">All doctors</option>
+    {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <select name="status" onchange="this.form.submit()">
+    <option value="">Any status</option>
+    {% for s in statuses %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn">Filter</button></noscript>
+</form>
+<div class="card">
+{% if appts %}
+<div class="table-wrap">
+<table>
+  <thead><tr>{% if upcoming %}<th>Date</th>{% endif %}<th>Time</th><th>Patient</th><th>Phone</th>{% if g.user.role != 'doctor' %}<th>Doctor</th>{% endif %}<th>Reason</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for a in appts %}
+    <tr>
+      {% if upcoming %}<td class="nowrap">{{ a.appt_date|nice_date }}</td>{% endif %}
+      <td class="nowrap"><a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.appt_time|time12 }}</a></td>
+      <td><a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.patient_name }}</a><div class="muted small">{{ a.mrn }}</div></td>
+      <td>{{ a.phone or '' }}</td>
+      {% if g.user.role != 'doctor' %}<td>{{ a.doctor_name }}</td>{% endif %}
+      <td>{{ a.reason or '' }}</td>
+      <td>{{ status_badge(a.status) }}</td>
+      <td class="right">{{ status_buttons(a, request.full_path) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+  <p class="muted">No appointments for this selection.</p>
+{% endif %}
+</div>
+{% endblock %}

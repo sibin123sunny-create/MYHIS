@@ -1,0 +1,17 @@
+# Runtime data: database (patient records), uploads, secret key, generated passwords
+instance/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment / editor
+.env
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+.DS_Store
