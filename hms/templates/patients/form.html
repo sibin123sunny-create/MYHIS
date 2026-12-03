@@ -7,7 +7,7 @@
   <h1>{{ 'Edit ' ~ p.full_name if editing else 'Patient registration' }}</h1>
   <div class="actions">
     {% if editing %}<span class="mono muted">{{ p.mrn }}</span>{% endif %}
-    {% if g.user.role == 'admin' %}<a class="btn small ghost" href="{{ url_for('settings.fields') }}">⚙ Customize fields</a>{% endif %}
+    {% if has_module('master') %}<a class="btn small ghost" href="{{ url_for('settings.fields') }}">⚙ Customize fields</a>{% endif %}
   </div>
 </div>
 

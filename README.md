@@ -3,6 +3,23 @@
 A web-based HMIS, first release: **patients & appointments** (OPD front desk + doctor queue).
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
+## Modules
+
+After login the home page shows the modules the user may open; a top bar switches module
+and the side menu shows that module's pages.
+
+| Module | Menus |
+|---|---|
+| **Front Office** | Patient Registration, Appointment |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty) |
+| **Personnel** | Doctors, Users |
+
+Every staff member is a **user** with a type: *Doctor*, *Non MD*, *Nurse* or *Normal User*.
+Choosing *Doctor* adds a doctor profile (clinic/specialty, department, qualification, fee,
+OPD hours, slot length) that appointments are booked against. Each user is given access to
+one or more modules; *Administrator* gives every module and is the only one who can manage
+other administrators.
+
 ## Features
 
 - **Staff login with roles**

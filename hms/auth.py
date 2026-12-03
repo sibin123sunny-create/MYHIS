@@ -44,6 +44,8 @@ def roles_required(*roles):
 
 @bp.route("/login", methods=("GET", "POST"))
 def login():
+    if g.user is not None and request.method == "GET":
+        return redirect(url_for("dashboard.index"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")

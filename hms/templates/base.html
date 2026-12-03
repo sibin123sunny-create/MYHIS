@@ -9,29 +9,50 @@
 </head>
 <body>
 {% if g.user %}
-<div class="shell">
-  <aside class="sidebar">
-    <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="logo">+</span> CareDesk</a>
-    {% set ep = request.endpoint or '' %}
-    <nav>
-      <a href="{{ url_for('dashboard.index') }}" class="{{ 'on' if ep.startswith('dashboard') }}">Dashboard</a>
-      <a href="{{ url_for('patients.index') }}" class="{{ 'on' if ep.startswith('patients') }}">Patients</a>
-      <a href="{{ url_for('appointments.index') }}" class="{{ 'on' if ep.startswith('appointments') }}">Appointments</a>
-      <a href="{{ url_for('doctors.index') }}" class="{{ 'on' if ep.startswith('doctors') }}">Doctors</a>
-      {% if g.user.role == 'admin' %}
-      <a href="{{ url_for('users.index') }}" class="{{ 'on' if ep.startswith('users') }}">Users</a>
-      <a href="{{ url_for('settings.fields') }}" class="{{ 'on' if ep.startswith('settings') }}">Settings</a>
-      {% endif %}
-    </nav>
-    <div class="me">
-      <div class="me-name">{{ g.user.full_name }}</div>
-      <div class="me-role">{{ g.user.role|capitalize }}</div>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="logo">+</span> CareDesk</a>
+  <nav class="module-tabs">
+    <a href="{{ url_for('dashboard.index') }}" class="{{ 'on' if request.blueprint == 'dashboard' }}">Home</a>
+    {% for key in my_modules %}
+      <a href="{{ url_for(MODULES[key].menu[0].endpoint) }}" class="{{ 'on' if cur_module == key }}">{{ MODULES[key].title }}</a>
+    {% endfor %}
+  </nav>
+  <details class="usermenu">
+    <summary><span class="avatar-sm">{{ g.user.full_name[:1] }}</span><span class="um-name">{{ g.user.full_name }}</span></summary>
+    <div class="um-pop">
+      <div class="muted small">{{ g.user.user_type }}{% if g.user.role == 'admin' %} · Administrator{% endif %}</div>
       <a href="{{ url_for('auth.account') }}">My account</a>
       <form method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <button class="link">Sign out</button>
       </form>
     </div>
+  </details>
+</header>
+<div class="shell">
+  <aside class="sidebar">
+    {% if cur_module %}
+      {% set mod = MODULES[cur_module] %}
+      <div class="side-title">{{ mod.icon }} {{ mod.title }}</div>
+      <nav>
+        {% for item in mod.menu %}
+          {% set active = menu_item_active(item) %}
+          <a href="{{ url_for(item.endpoint) }}" class="{{ 'on' if active }}">{{ item.label }}</a>
+          {% if item.children and active %}
+            {% for ch in item.children %}
+              <a href="{{ url_for(ch.endpoint) }}" class="sub {{ 'on-sub' if request.endpoint == ch.endpoint }}">{{ ch.label }}</a>
+            {% endfor %}
+          {% endif %}
+        {% endfor %}
+      </nav>
+    {% else %}
+      <div class="side-title">Modules</div>
+      <nav>
+        {% for key in my_modules %}
+          <a href="{{ url_for(MODULES[key].menu[0].endpoint) }}">{{ MODULES[key].icon }} {{ MODULES[key].title }}</a>
+        {% endfor %}
+      </nav>
+    {% endif %}
   </aside>
   <main class="content">
     {% with msgs = get_flashed_messages(with_categories=true) %}

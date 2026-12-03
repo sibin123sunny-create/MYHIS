@@ -3,31 +3,38 @@
 {% block content %}
 <div class="head">
   <h1>Doctors</h1>
-  {% if g.user.role == 'admin' %}<a class="btn primary" href="{{ url_for('doctors.create') }}">Add doctor</a>{% endif %}
+  <div class="actions">
+    <form method="get" class="toolbar" style="margin:0">
+      <select name="clinic_id" onchange="this.form.submit()">
+        <option value="">All clinics</option>
+        {% for c in clinics %}<option value="{{ c.id }}" {{ 'selected' if c.id == clinic_filter }}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </form>
+    <a class="btn primary" href="{{ url_for('users.create', type='Doctor') }}">Add doctor</a>
+  </div>
 </div>
 <div class="card">
 {% if doctors %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Name</th><th>Department</th><th>Hours</th><th>Slot</th><th>Fee</th><th>Today</th><th></th></tr></thead>
+  <thead><tr><th>Name</th><th>Clinic / Department</th><th>OPD hours</th><th>Slot</th><th>Fee</th><th>Login</th><th>Today</th><th></th></tr></thead>
   <tbody>
   {% for d in doctors %}
     <tr class="{{ 'inactive' if not d.active }}">
       <td>{{ d.full_name }}{% if d.specialization %}<div class="muted small">{{ d.specialization }}</div>{% endif %}{% if not d.active %} <span class="badge s-cancelled">Inactive</span>{% endif %}</td>
-      <td>{{ d.department or '—' }}</td>
+      <td>{{ d.clinic or '—' }}<div class="muted small">{{ d.department or '' }}</div></td>
       <td class="nowrap">{{ d.work_start|time12 }} – {{ d.work_end|time12 }}</td>
       <td>{{ d.slot_minutes }} min</td>
       <td>{{ '%.2f'|format(d.consultation_fee) }}</td>
-      <td><a href="{{ url_for('appointments.index', doctor_id=d.id) }}">{{ d.today_count }}</a></td>
-      <td class="right">
-        {% if d.active and g.user.role in ('admin', 'receptionist') %}<a class="btn small" href="{{ url_for('appointments.create', doctor_id=d.id) }}">Book</a>{% endif %}
-        {% if g.user.role == 'admin' %}<a class="btn small ghost" href="{{ url_for('doctors.edit', did=d.id) }}">Edit</a>{% endif %}
-      </td>
+      <td>{% if d.username %}<span class="mono">{{ d.username }}</span>{% if not d.user_active %} <span class="muted small">(disabled)</span>{% endif %}
+          {% else %}<a href="{{ url_for('users.create', type='Doctor', doctor_id=d.id) }}">Create login</a>{% endif %}</td>
+      <td>{% if has_module('front_office') %}<a href="{{ url_for('appointments.index', doctor_id=d.id) }}">{{ d.today_count }}</a>{% else %}{{ d.today_count }}{% endif %}</td>
+      <td class="right"><a class="btn small ghost" href="{{ url_for('doctors.edit', did=d.id) }}">Edit</a></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">No doctors added yet.</p>{% endif %}
+{% else %}<p class="muted">No doctors yet. Add one, or create a user with type "Doctor".</p>{% endif %}
 </div>
 {% endblock %}

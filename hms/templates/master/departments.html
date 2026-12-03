@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Departments{% endblock %}
+{% block content %}
+<div class="head"><h1>Departments</h1></div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Code</th><th>Department</th><th>Clinics</th><th>Doctors</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == did }}">
+          <td class="mono">{{ r.code or '' }}</td>
+          <td>{{ r.name }}</td>
+          <td><a href="{{ url_for('master.clinics', department_id=r.id) }}">{{ r.clinic_count }}</a></td>
+          <td>{{ r.doctor_count }}</td>
+          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right"><a class="btn small ghost" href="{{ url_for('master.departments', did=r.id) }}">Edit</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No departments yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  <form class="card form" method="post" action="{{ url_for('master.departments', did=did) if did else url_for('master.departments') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit department' if did else 'Add department' }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100"></label>
+    <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12" placeholder="e.g. CARD"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions">
+      {% if did %}<a class="btn ghost" href="{{ url_for('master.departments') }}">Cancel</a>{% endif %}
+      <button class="btn primary">{{ 'Save' if did else 'Add department' }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

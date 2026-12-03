@@ -68,8 +68,9 @@ def free_slots(doctor_id, day, ignore_appt_id=None):
 
 def active_doctors():
     return get_db().execute(
-        """SELECT d.id, d.full_name, d.specialization, dep.name AS department
+        """SELECT d.id, d.full_name, d.specialization, d.clinic_id, c.name AS clinic, dep.name AS department
            FROM doctors d LEFT JOIN departments dep ON dep.id = d.department_id
+           LEFT JOIN clinics c ON c.id = d.clinic_id
            WHERE d.active = 1 ORDER BY dep.name, d.full_name"""
     ).fetchall()
 

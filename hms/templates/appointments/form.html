@@ -18,13 +18,21 @@
     </div>
   </label>
 
+  <label>Clinic (Specialty)
+    <select id="clinic_filter">
+      <option value="">All clinics</option>
+      {% for grp in doctors|selectattr('clinic_id')|groupby('clinic') %}
+        <option value="{{ grp.list[0].clinic_id }}">{{ grp.grouper }}</option>
+      {% endfor %}
+    </select>
+  </label>
   <label>Doctor *
     <select name="doctor_id" id="doctor_id" required>
       <option value="">Select doctor…</option>
       {% set ns = namespace(dep=None) %}
       {% for d in doctors %}
         {% if d.department != ns.dep %}{% if ns.dep is not none %}</optgroup>{% endif %}<optgroup label="{{ d.department or 'Other' }}">{% set ns.dep = d.department %}{% endif %}
-        <option value="{{ d.id }}" {{ 'selected' if form.doctor_id|string == d.id|string }}>{{ d.full_name }}{% if d.specialization %} — {{ d.specialization }}{% endif %}</option>
+        <option value="{{ d.id }}" data-clinic="{{ d.clinic_id or '' }}" {{ 'selected' if form.doctor_id|string == d.id|string }}>{{ d.full_name }}{% if d.clinic %} — {{ d.clinic }}{% elif d.specialization %} — {{ d.specialization }}{% endif %}</option>
       {% endfor %}
       {% if ns.dep is not none %}</optgroup>{% endif %}
     </select>
@@ -69,6 +77,13 @@
       slotsBox.appendChild(b);
     }
   }
+  const clinicF = $('clinic_filter');
+  clinicF.addEventListener('change', () => {
+    const c = clinicF.value;
+    doctor.querySelectorAll('option[data-clinic]').forEach(o => o.hidden = !!c && o.dataset.clinic !== c);
+    doctor.querySelectorAll('optgroup').forEach(g => g.hidden = ![...g.children].some(o => !o.hidden));
+    if (doctor.selectedOptions[0] && doctor.selectedOptions[0].hidden) { doctor.value = ''; loadSlots(); }
+  });
   doctor.addEventListener('change', loadSlots);
   day.addEventListener('change', loadSlots);
   loadSlots();

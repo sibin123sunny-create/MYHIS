@@ -7,6 +7,7 @@ from hms import create_app
 from hms.db import get_db, init_db, seed_demo
 
 TOMORROW = (date.today() + timedelta(days=1)).isoformat()
+PROFILE = {"slot_minutes": "15", "work_start": "09:00", "work_end": "13:00", "consultation_fee": "300"}
 BASIC = {"first_name": "Test", "last_name": "Person", "date_of_birth": "1990-05-01",
          "gender": "Female", "phone": "9811112222"}
 
@@ -56,8 +57,11 @@ def test_pages_render(client):
     for path in ["/", "/patients/", "/patients/1", "/patients/new", "/appointments/",
                  "/appointments/?range=upcoming", "/appointments/new", "/appointments/1",
                  "/doctors/", "/doctors/new", "/doctors/1/edit", "/users/", "/users/new", "/account",
-                 "/patients/1/edit", "/settings/fields", "/settings/lookups?cat=religion"]:
-        assert client.get(path).status_code == 200, path
+                 "/patients/1/edit", "/settings/fields", "/settings/lookups?cat=religion",
+                 "/master/departments", "/master/departments/1", "/master/clinics", "/master/clinics/1",
+                 "/users/new?type=Doctor", "/users/new?type=Doctor&doctor_id=2", "/users/1/edit",
+                 "/users/?type=Doctor", "/doctors/?clinic_id=1"]:
+        assert client.get(path, follow_redirects=True).status_code == 200, path
 
 
 def test_register_patient_and_search(client, app):
@@ -107,8 +111,8 @@ def test_status_flow_and_doctor_role(client, app):
     login(client)
     t = token(client, "/users/new")
     client.post("/users/new", data={"_csrf": t, "username": "drasha", "full_name": "Asha",
-                                    "role": "doctor", "doctor_id": 1, "password": "doctor-pass-1",
-                                    "active": "1"})
+                                    "user_type": "Doctor", "doctor_link": 1, "password": "doctor-pass-1",
+                                    "active": "1", "mod_front_office": "1", **PROFILE, "clinic_id": 1})
     client.post("/logout", data={"_csrf": t})
     login(client, "drasha", "doctor-pass-1")
     # Doctor 1 owns appointment 1 (seeded); appointment 2 belongs to doctor 2.
@@ -131,7 +135,8 @@ def test_receptionist_cannot_manage_doctors(client):
     login(client)
     t = token(client, "/users/new")
     client.post("/users/new", data={"_csrf": t, "username": "front", "full_name": "Front Desk",
-                                    "role": "receptionist", "password": "front-pass-1", "active": "1"})
+                                    "user_type": "Normal User", "password": "front-pass-1", "active": "1",
+                                    "mod_front_office": "1"})
     client.post("/logout", data={"_csrf": t})
     login(client, "front", "front-pass-1")
     assert client.get("/doctors/new").status_code == 403
@@ -245,7 +250,8 @@ def test_receptionist_cannot_open_settings(client):
     login(client)
     t = token(client, "/users/new")
     client.post("/users/new", data={"_csrf": t, "username": "desk", "full_name": "Desk",
-                                    "role": "receptionist", "password": "desk-pass-1", "active": "1"})
+                                    "user_type": "Normal User", "password": "desk-pass-1", "active": "1",
+                                    "mod_front_office": "1"})
     client.post("/logout", data={"_csrf": t})
     login(client, "desk", "desk-pass-1")
     assert client.get("/settings/fields").status_code == 403
@@ -262,3 +268,94 @@ def test_photo_upload(client, app):
     data = {"_csrf": t, **BASIC, "phone": "9855556666", "photo": (io.BytesIO(b"x"), "evil.exe")}
     r = client.post("/patients/new", data=data, content_type="multipart/form-data", follow_redirects=True)
     assert "Photo must be" in r.get_data(as_text=True)
+
+
+# ---------------- modules, master data, personnel ----------------
+
+def make_user(client, username, user_type="Normal User", modules=("front_office",), **extra):
+    t = token(client, "/users/new")
+    data = {"_csrf": t, "username": username, "full_name": username.title(), "user_type": user_type,
+            "password": "secret-pass-1", "active": "1", **{f"mod_{m}": "1" for m in modules}, **extra}
+    return client.post("/users/new", data=data)
+
+
+def relogin(client, username, pw="secret-pass-1"):
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client, username, pw)
+
+
+def test_home_shows_only_permitted_modules(client):
+    login(client)
+    html = client.get("/").get_data(as_text=True)
+    assert "Front Office" in html and "Master" in html and "Personnel" in html
+    make_user(client, "nurse1", "Nurse")
+    relogin(client, "nurse1")
+    html = client.get("/").get_data(as_text=True)
+    assert "Front Office" in html and "Clinics (Specialty)" not in html
+    assert client.get("/master/departments").status_code == 403
+    assert client.get("/users/").status_code == 403
+    assert client.get("/settings/fields").status_code == 403
+    assert client.get("/patients/").status_code == 200
+
+
+def test_personnel_user_cannot_create_or_edit_admins(client, app):
+    login(client)
+    make_user(client, "hr1", modules=("personnel",))
+    relogin(client, "hr1")
+    assert client.get("/users/").status_code == 200
+    assert client.get("/patients/").status_code == 403
+    assert client.get("/users/1/edit").status_code == 403  # the admin account
+    make_user(client, "sneaky", modules=("personnel",), is_admin="1")
+    with app.app_context():
+        assert get_db().execute("SELECT role FROM users WHERE username = 'sneaky'").fetchone()["role"] != "admin"
+
+
+def test_create_doctor_user_makes_bookable_profile(client, app):
+    login(client)
+    r = make_user(client, "drnew", "Doctor", **PROFILE, clinic_id="2", specialization="MD")
+    assert r.status_code == 302
+    with app.app_context():
+        u = get_db().execute("SELECT * FROM users WHERE username = 'drnew'").fetchone()
+        d = get_db().execute("SELECT * FROM doctors WHERE id = ?", (u["doctor_id"],)).fetchone()
+        clinic = get_db().execute("SELECT * FROM clinics WHERE id = 2").fetchone()
+    assert u["role"] == "doctor" and d["clinic_id"] == 2 and d["department_id"] == clinic["department_id"]
+    assert client.get(f"/appointments/slots?doctor_id={d['id']}&date={TOMORROW}").get_json()
+    assert "drnew" in client.get("/doctors/").get_data(as_text=True)
+
+
+def test_doctor_user_requires_profile_fields(client):
+    login(client)
+    r = make_user(client, "drbad", "Doctor", slot_minutes="7", work_start="18:00", work_end="09:00")
+    body = r.get_data(as_text=True)
+    assert "department or clinic" in body and "slot length" in body
+
+
+def test_changing_doctor_to_nurse_deactivates_profile(client, app):
+    login(client)
+    make_user(client, "drx", "Doctor", **PROFILE, clinic_id="1")
+    with app.app_context():
+        u = get_db().execute("SELECT * FROM users WHERE username = 'drx'").fetchone()
+    t = token(client, f"/users/{u['id']}/edit")
+    client.post(f"/users/{u['id']}/edit", data={"_csrf": t, "username": "drx", "full_name": "Drx",
+                                                "user_type": "Nurse", "active": "1", "mod_front_office": "1"})
+    with app.app_context():
+        assert get_db().execute("SELECT active FROM doctors WHERE id = ?", (u["doctor_id"],)).fetchone()[0] == 0
+        assert get_db().execute("SELECT role FROM users WHERE id = ?", (u["id"],)).fetchone()[0] == "receptionist"
+
+
+def test_departments_and_clinics(client, app):
+    login(client)
+    t = token(client, "/master/departments")
+    client.post("/master/departments", data={"_csrf": t, "name": "Endocrinology", "code": "endo", "active": "1"})
+    r = client.post("/master/departments", data={"_csrf": t, "name": "endocrinology", "active": "1"},
+                    follow_redirects=True)
+    assert "already exists" in r.get_data(as_text=True)
+    with app.app_context():
+        dep = get_db().execute("SELECT * FROM departments WHERE name = 'Endocrinology'").fetchone()
+    assert dep["code"] == "ENDO"
+    client.post("/master/clinics", data={"_csrf": t, "name": "Diabetes Clinic", "department_id": dep["id"],
+                                         "active": "1"})
+    html = client.get(f"/master/clinics?department_id={dep['id']}").get_data(as_text=True)
+    assert "Diabetes Clinic" in html
+    r = client.post("/master/clinics", data={"_csrf": t, "name": "Orphan"}, follow_redirects=True)
+    assert "Choose a department" in r.get_data(as_text=True)

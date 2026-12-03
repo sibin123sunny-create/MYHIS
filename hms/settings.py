@@ -2,14 +2,14 @@
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import fields as F
-from .auth import roles_required
+from .auth import login_required
 from .db import audit, get_db
 
 bp = Blueprint("settings", __name__, url_prefix="/settings")
 
 
 @bp.route("/fields", methods=("GET", "POST"))
-@roles_required("admin")
+@login_required
 def fields():
     db = get_db()
     if request.method == "POST":
@@ -46,7 +46,7 @@ def fields():
 
 
 @bp.route("/fields/reset", methods=("POST",))
-@roles_required("admin")
+@login_required
 def reset_fields():
     db = get_db()
     db.execute("DELETE FROM field_settings")
@@ -57,7 +57,7 @@ def reset_fields():
 
 
 @bp.route("/lookups", methods=("GET", "POST"))
-@roles_required("admin")
+@login_required
 def lookups():
     cat = request.values.get("cat", "title")
     if cat not in F.LOOKUP_CATEGORIES:

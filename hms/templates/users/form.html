@@ -1,27 +1,59 @@
 {% extends "base.html" %}
+{% from "doctors/_profile.html" import profile_fields %}
 {% block title %}{{ 'Edit user' if editing else 'Add user' }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ 'Edit ' ~ u.username if editing else 'Add user' }}</h1></div>
-<form class="card form narrow" method="post">
+{% set mods = (u.modules or '').split(',') %}
+<div class="head"><h1>{{ 'Edit ' ~ u.full_name if editing else ('Add doctor' if u.user_type == 'Doctor' else 'Add user') }}</h1></div>
+<form class="card form" method="post" autocomplete="off">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <label>Username * <input name="username" value="{{ u.username or '' }}" required pattern="[a-zA-Z0-9_.\-]{3,30}" autocomplete="off"></label>
-  <label>Full name * <input name="full_name" value="{{ u.full_name or '' }}" required></label>
-  <label>Role *
-    <select name="role" id="role">
-      {% for r in roles %}<option value="{{ r }}" {{ 'selected' if u.role == r }}>{{ r|capitalize }}</option>{% endfor %}
-    </select>
-  </label>
-  <label id="doctorRow">Linked doctor profile
-    <select name="doctor_id">
-      <option value="">—</option>
-      {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if u.doctor_id == d.id }}>{{ d.full_name }}</option>{% endfor %}
-    </select>
-    <span class="small muted">A doctor login sees only that doctor's appointments.</span>
-  </label>
-  <label>{{ 'New password (leave blank to keep)' if editing else 'Password *' }}
-    <input type="password" name="password" minlength="8" {{ '' if editing else 'required' }} autocomplete="new-password">
-  </label>
-  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active</label>
+
+  <h2>Staff details</h2>
+  <div class="grid">
+    <label><span>User type<b class="star">*</b></span>
+      <select name="user_type" id="userType">
+        {% for t in user_types %}<option {{ 'selected' if u.user_type == t }}>{{ t }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><span>Full name<b class="star">*</b></span><input name="full_name" value="{{ u.full_name or '' }}" required maxlength="100" placeholder="e.g. Dr. Anil Kumar"></label>
+    <label>Employee no. <input name="employee_no" value="{{ u.employee_no or '' }}" maxlength="30"></label>
+    <label>Designation <input name="designation" value="{{ u.designation or '' }}" maxlength="80" placeholder="e.g. Consultant, Staff Nurse, Physiotherapist"></label>
+    <label>Phone <input name="phone" type="tel" value="{{ u.phone or '' }}" maxlength="20"></label>
+    <label>Email <input name="email" type="email" value="{{ u.email or '' }}" maxlength="120"></label>
+  </div>
+
+  <div id="doctorSection">
+    <h2>Doctor profile</h2>
+    {% if not u.doctor_id %}
+    <label>Doctor profile
+      <select name="doctor_link">
+        <option value="">Create a new doctor profile</option>
+        {% for x in unlinked if x.id != u.doctor_id %}<option value="{{ x.id }}" {{ 'selected' if x.id == u.doctor_link }}>Use existing: {{ x.full_name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    {{ profile_fields(d, departments, clinics, slot_choices) }}
+  </div>
+
+  <h2>Login</h2>
+  <div class="grid">
+    <label><span>Username<b class="star">*</b></span><input name="username" value="{{ u.username or '' }}" required pattern="[a-zA-Z0-9_.\-]{3,30}"></label>
+    <label><span>{{ 'New password (leave blank to keep)' if editing else 'Password' }}{% if not editing %}<b class="star">*</b>{% endif %}</span>
+      <input type="password" name="password" minlength="8" {{ '' if editing else 'required' }} autocomplete="new-password">
+    </label>
+  </div>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active (can sign in)</label>
+
+  <h2>Module access</h2>
+  <div class="module-checks">
+    {% for key, m in modules.items() %}
+    <label class="check mod"><input type="checkbox" name="mod_{{ key }}" value="1" {{ 'checked' if key in mods }}>
+      <span><strong>{{ m.icon }} {{ m.title }}</strong><span class="muted small">{{ m.desc }}</span></span></label>
+    {% endfor %}
+  </div>
+  {% if can_grant_admin %}
+  <label class="check"><input type="checkbox" name="is_admin" value="1" id="isAdmin" {{ 'checked' if u.is_admin }}> Administrator: full access to every module</label>
+  {% endif %}
+
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('users.index') }}">Cancel</a>
     <button class="btn primary">{{ 'Save' if editing else 'Create user' }}</button>
@@ -30,8 +62,11 @@
 {% endblock %}
 {% block scripts %}
 <script>
-  const role = document.getElementById('role'), row = document.getElementById('doctorRow');
-  const sync = () => row.hidden = role.value !== 'doctor';
-  role.addEventListener('change', sync); sync();
+  const type = document.getElementById('userType'), sec = document.getElementById('doctorSection');
+  const sync = () => sec.hidden = type.value !== 'Doctor';
+  type.addEventListener('change', sync); sync();
+  const admin = document.getElementById('isAdmin');
+  const syncAdmin = () => document.querySelectorAll('.mod input').forEach(i => { i.disabled = admin && admin.checked; if (i.disabled) i.checked = true; });
+  if (admin) { admin.addEventListener('change', syncAdmin); syncAdmin(); }
 </script>
 {% endblock %}

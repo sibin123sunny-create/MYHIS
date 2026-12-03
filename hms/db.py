@@ -36,12 +36,37 @@ DEFAULT_DEPARTMENTS = [
 ]
 
 
+ALL_MODULES = "front_office,master,personnel"
+
+# Columns added after the first release: (table, column, SQL type).
+EXTRA_COLUMNS = [
+    ("users", "user_type", "TEXT"),          # Doctor | Non MD | Nurse | Normal User
+    ("users", "modules", "TEXT"),            # comma list: front_office,master,personnel
+    ("users", "employee_no", "TEXT"),
+    ("users", "designation", "TEXT"),
+    ("users", "phone", "TEXT"),
+    ("users", "email", "TEXT"),
+    ("departments", "code", "TEXT"),
+    ("departments", "active", "INTEGER NOT NULL DEFAULT 1"),
+    ("doctors", "clinic_id", "INTEGER REFERENCES clinics(id)"),
+]
+
+
 def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
     db = get_db()
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
+    for table, col, typ in EXTRA_COLUMNS:
+        have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+        if col not in have:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    # Back-fill users created before user types and modules existed.
+    db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
+                  WHERE user_type IS NULL""")
+    db.execute("UPDATE users SET modules = ? WHERE modules IS NULL AND role = 'admin'", (ALL_MODULES,))
+    db.execute("UPDATE users SET modules = 'front_office' WHERE modules IS NULL")
     ensure_schema(db)
     db.commit()
 
@@ -59,8 +84,9 @@ def init_db(admin_password=None):
     if db.execute("SELECT 1 FROM users WHERE username = 'admin'").fetchone() is None:
         created = admin_password or os.environ.get("HMS_ADMIN_PASSWORD") or secrets.token_urlsafe(9)
         db.execute(
-            "INSERT INTO users (username, full_name, password_hash, role) VALUES (?, ?, ?, 'admin')",
-            ("admin", "System Administrator", generate_password_hash(created)),
+            """INSERT INTO users (username, full_name, password_hash, role, user_type, modules)
+               VALUES (?, ?, ?, 'admin', 'Normal User', ?)""",
+            ("admin", "System Administrator", generate_password_hash(created), ALL_MODULES),
         )
     db.commit()
     return created
@@ -70,18 +96,23 @@ def seed_demo():
     """Fictional sample data for trying the system out."""
     db = get_db()
     dept = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM departments")}
+    for name, code, d in [("General OPD", "GOPD", "General Medicine"), ("Cardiology Clinic", "CARD", "Cardiology"),
+                          ("Pediatric Clinic", "PED", "Pediatrics"), ("Well Baby Clinic", "WBC", "Pediatrics")]:
+        db.execute("INSERT OR IGNORE INTO clinics (name, code, department_id) VALUES (?, ?, ?)", (name, code, dept[d]))
+    clinic = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM clinics")}
     doctors = [
-        ("Dr. Asha Menon", "General Medicine", "Family physician", 15, "09:00", "13:00", 300),
-        ("Dr. Rahul Varma", "Cardiology", "Interventional cardiologist", 20, "10:00", "16:00", 800),
-        ("Dr. Leena Joseph", "Pediatrics", "Pediatrician", 15, "09:00", "17:00", 400),
+        ("Dr. Asha Menon", "General Medicine", "General OPD", "MBBS, MD", 15, "09:00", "13:00", 300),
+        ("Dr. Rahul Varma", "Cardiology", "Cardiology Clinic", "MD, DM (Cardiology)", 20, "10:00", "16:00", 800),
+        ("Dr. Leena Joseph", "Pediatrics", "Pediatric Clinic", "MBBS, DCH", 15, "09:00", "17:00", 400),
     ]
-    for name, d, spec, slot, start, end, fee in doctors:
+    for name, d, c, spec, slot, start, end, fee in doctors:
         if not db.execute("SELECT 1 FROM doctors WHERE full_name = ?", (name,)).fetchone():
             db.execute(
-                """INSERT INTO doctors (full_name, department_id, specialization, slot_minutes,
-                   work_start, work_end, consultation_fee) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (name, dept[d], spec, slot, start, end, fee),
+                """INSERT INTO doctors (full_name, department_id, clinic_id, specialization, slot_minutes,
+                   work_start, work_end, consultation_fee) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (name, dept[d], clinic[c], spec, slot, start, end, fee),
             )
+        db.execute("UPDATE doctors SET clinic_id = ? WHERE full_name = ? AND clinic_id IS NULL", (clinic[c], name))
     patients = [
         ("Mr", "Arun", "Kumar", "1985-04-12", "Male", "B+", "9800000001"),
         ("Mrs", "Meera", "Nair", "1992-11-03", "Female", "O+", "9800000002"),

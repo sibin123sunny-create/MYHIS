@@ -16,6 +16,18 @@ CREATE TABLE IF NOT EXISTS departments (
     name TEXT NOT NULL UNIQUE
 );
 
+-- Clinics / specialties (OPD units) belong to a department.
+CREATE TABLE IF NOT EXISTS clinics (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL UNIQUE,
+    code          TEXT,
+    department_id INTEGER NOT NULL REFERENCES departments(id),
+    description   TEXT,
+    active        INTEGER NOT NULL DEFAULT 1
+);
+
+-- Doctor profile (scheduling details). Linked to a login via users.doctor_id.
+-- More columns (clinic_id) are added by db.migrate().
 CREATE TABLE IF NOT EXISTS doctors (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     full_name         TEXT    NOT NULL,

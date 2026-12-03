@@ -1,0 +1,41 @@
+{# Doctor scheduling fields, shared by the user form and the doctor-only form. Expects `d`. #}
+{% macro profile_fields(d, departments, clinics, slot_choices) -%}
+<div class="grid">
+  <label>Clinic (Specialty)
+    <select name="clinic_id" id="clinicSel">
+      <option value="">—</option>
+      {% for c in clinics %}<option value="{{ c.id }}" data-dept="{{ c.department_id }}" {{ 'selected' if c.id == d.clinic_id }}>{{ c.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label><span>Department<b class="star">*</b></span>
+    <select name="department_id" id="deptSel">
+      <option value="">—</option>
+      {% for dep in departments %}<option value="{{ dep.id }}" {{ 'selected' if dep.id == d.department_id }}>{{ dep.name }}</option>{% endfor %}
+    </select>
+    <span class="small muted">Set automatically from the clinic.</span>
+  </label>
+  <label>Qualification / Speciality <input name="specialization" value="{{ d.specialization or '' }}" maxlength="150" placeholder="e.g. MBBS, MD (Medicine)"></label>
+  <label>Consultation fee <input type="number" name="consultation_fee" min="0" step="0.01" value="{{ d.consultation_fee or 0 }}"></label>
+</div>
+<h3>OPD schedule</h3>
+<div class="grid three">
+  <label>Starts <input type="time" name="work_start" value="{{ d.work_start or '09:00' }}"></label>
+  <label>Ends <input type="time" name="work_end" value="{{ d.work_end or '17:00' }}"></label>
+  <label>Slot length
+    <select name="slot_minutes">
+      {% for m in slot_choices %}<option value="{{ m }}" {{ 'selected' if (d.slot_minutes or 15) == m }}>{{ m }} min</option>{% endfor %}
+    </select>
+  </label>
+</div>
+<script>
+(() => {
+  const c = document.getElementById('clinicSel'), d = document.getElementById('deptSel');
+  const sync = () => { const o = c.selectedOptions[0]; if (o && o.dataset.dept) d.value = o.dataset.dept; };
+  c.addEventListener('change', sync);
+  d.addEventListener('change', () => { // keep only clinics of the chosen department
+    [...c.options].forEach(o => o.hidden = !!(o.dataset.dept && d.value && o.dataset.dept !== d.value));
+    if (c.selectedOptions[0] && c.selectedOptions[0].hidden) c.value = '';
+  });
+})();
+</script>
+{%- endmacro %}
