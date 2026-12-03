@@ -2,7 +2,8 @@
 by checking in an appointment (the appointment becomes Checked-in) or as a walk-in without one.
 It records the visit number, OP / Emergency, doctor and clinic, New or Follow-up visit, payer
 (and insurance), referral and chief complaint. The doctor writes consultation notes on it and
-closes it; closing also completes its appointment.
+closes it in the EMR; closing also completes its appointment. Front office can leave the doctor
+a note (patient is violent, needs a translator, ...), shown on the EMR patient list.
 
 Each encounter gets a token number (the patient's place in that doctor's queue for the day,
 called from the EMR patient list) and a bill for the consultation fee (Front Office → Billing)."""
@@ -62,11 +63,12 @@ def get_encounter(eid):
         """SELECT e.*, p.full_name AS patient_name, p.mrn, p.phone, p.date_of_birth, p.gender, p.allergies,
                   p.blood_group, d.full_name AS doctor_name, d.consultation_fee, c.name AS clinic,
                   dep.name AS department, u.full_name AS created_by_name,
-                  i.ins_company, i.ins_policy_number, i.ins_plan, a.appt_date, a.appt_time
+                  i.ins_company, i.ins_policy_number, i.ins_plan, a.appt_date, a.appt_time,
+                  nu.full_name AS doctor_note_by_name
            FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
            LEFT JOIN clinics c ON c.id = e.clinic_id LEFT JOIN departments dep ON dep.id = e.department_id
            LEFT JOIN users u ON u.id = e.created_by LEFT JOIN patient_insurance i ON i.id = e.insurance_id
-           LEFT JOIN appointments a ON a.id = e.appointment_id
+           LEFT JOIN appointments a ON a.id = e.appointment_id LEFT JOIN users nu ON nu.id = e.doctor_note_by
            WHERE e.id = ? AND p.deleted = 0""", (eid,)).fetchone()
     if e is None:
         abort(404)
@@ -127,6 +129,11 @@ def read_form(f, db, patient_id, fixed_doctor=None):
         "referred_by": f.get("referred_by", "").strip()[:100] or None,
         "chief_complaint": f.get("chief_complaint", "").strip()[:500] or None,
     }
+    note = f.get("doctor_note", "").strip()[:500] or None
+    if "doctor_note" in f:
+        data["doctor_note"] = note
+        data["doctor_note_by"] = g.user["id"] if note else None
+        data["doctor_note_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S") if note else None
     errors = []
     if data["encounter_type"] not in TYPES:
         errors.append("Choose the encounter type.")
@@ -261,6 +268,9 @@ def edit(eid):
                 flash(msg, "error")
             form = {**form, **request.form.to_dict()}
         else:
+            if data.get("doctor_note") == e["doctor_note"]:  # unchanged: keep who wrote it and when
+                for k in ("doctor_note", "doctor_note_by", "doctor_note_at"):
+                    data.pop(k, None)
             if data["doctor_id"] != e["doctor_id"]:  # joins the new doctor's queue
                 data["token_no"] = next_token(db, data["doctor_id"])
             db.execute(f"UPDATE encounters SET {', '.join(k + ' = ?' for k in data)} WHERE id = ?",
@@ -276,20 +286,22 @@ def edit(eid):
     return form_page(form, patient, appt, editing=True, e=e)
 
 
-@bp.route("/<int:eid>/notes", methods=("POST",))
-@requires("encounters", "consult")
-def save_notes(eid):
+@bp.route("/<int:eid>/doctor-note", methods=("POST",))
+@requires("encounters", "edit")
+def save_doctor_note(eid):
+    """Front office's note to the doctor (optional); shown on the EMR patient list and chart."""
     e = get_encounter(eid)
-    if e["status"] == "Cancelled":
-        abort(400, "This encounter is cancelled.")
+    if e["status"] != "Open":
+        flash("The note to the doctor can only be changed while the encounter is open.", "error")
+        return redirect(url_for("encounters.view", eid=eid))
+    note = request.form.get("doctor_note", "").strip()[:500] or None
     db = get_db()
-    db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
-    audit("notes", "encounter", eid)
-    if request.form.get("close") and e["status"] == "Open":
-        close(db, e)
+    db.execute("""UPDATE encounters SET doctor_note = ?, doctor_note_by = ?,
+                  doctor_note_at = CASE WHEN ? IS NULL THEN NULL ELSE datetime('now', 'localtime') END
+                  WHERE id = ?""", (note, g.user["id"] if note else None, note, eid))
+    audit("doctor_note", "encounter", eid)
     db.commit()
-    flash("Consultation notes saved" + (" and the encounter closed." if request.form.get("close") else "."),
-          "success")
+    flash("Note to doctor saved." if note else "Note to doctor removed.", "success")
     return redirect(url_for("encounters.view", eid=eid))
 
 

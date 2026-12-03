@@ -70,8 +70,9 @@ A doctor-linked login sees only their own appointments.
   is registered first); walk-ins without an appointment start from **Walk-in encounter** or a
   patient's profile. The form records doctor, New / Follow-up (suggested as Follow-up when the
   patient saw the same doctor in the last 14 days), payer (self pay, insurance from the patient's
-  record, corporate), referral and chief complaint. Consultation notes are written on the
-  encounter; closing it completes the appointment, cancelling it (reason required) puts the
+  record, corporate), referral, chief complaint and an optional **Note to doctor** (e.g. patient is
+  violent, needs a translator), which shows on the doctor's EMR patient list and chart. The doctor
+  writes consultation notes in the EMR; closing it completes the appointment, cancelling it (reason required) puts the
   appointment back to Scheduled. Encounter slip prints from the encounter page.
 - **Token and bill on every encounter** – the patient gets a token (queue number per doctor per
   day, printed on the slip) and a bill `INV<year><seq>` with the doctor's consultation fee.

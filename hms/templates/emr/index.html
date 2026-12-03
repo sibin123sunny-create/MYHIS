@@ -59,6 +59,7 @@
           {% if g.user.role != 'doctor' %} · {{ r.doctor_name }}{% endif %}
         </div>
         {% if r.chief_complaint or r.reason %}<div class="small">{{ r.chief_complaint or r.reason }}</div>{% endif %}
+        {% if r.doctor_note and st == 'Open' %}<div class="doctor-note sm" title="Note from front office">📝 {{ r.doctor_note }}</div>{% elif r.doctor_note %}<div class="muted small">📝 {{ r.doctor_note }}</div>{% endif %}
       </div>
       <div class="pt-when small">
         {% if r.kind == 'walkin' %}<span class="badge walkin">Walk-in</span>{% else %}<span class="badge appt">Appt {{ r.appt_time|time12 }}</span>{% endif %}

@@ -158,7 +158,10 @@ CREATE TABLE IF NOT EXISTS encounters (
     created_by      INTEGER REFERENCES users(id),
     token_no        INTEGER,                        -- queue number, per doctor per day
     called_at       TEXT,                           -- last time the token was called
-    call_count      INTEGER NOT NULL DEFAULT 0
+    call_count      INTEGER NOT NULL DEFAULT 0,
+    doctor_note     TEXT,                           -- front office → doctor (e.g. needs a translator)
+    doctor_note_by  INTEGER REFERENCES users(id),
+    doctor_note_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_enc_patient ON encounters(patient_id);
 CREATE INDEX IF NOT EXISTS idx_enc_doctor_day ON encounters(doctor_id, encounter_at);

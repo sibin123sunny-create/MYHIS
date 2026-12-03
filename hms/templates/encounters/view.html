@@ -64,18 +64,33 @@
     {% endif %}
   </section>
   <section class="card">
-    <h2>Consultation notes</h2>
-    {% if can('encounters', 'consult') and e.status != 'Cancelled' %}
-    <form method="post" action="{{ url_for('encounters.save_notes', eid=e.id) }}">
+    <h2>Note to doctor <span class="muted small">(optional)</span></h2>
+    <p class="muted small">Anything the doctor should know before seeing the patient. It shows on the doctor's EMR patient list.</p>
+    {% if can('encounters', 'edit') and e.status == 'Open' %}
+    <form method="post" action="{{ url_for('encounters.save_doctor_note', eid=e.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <textarea name="notes" rows="10" placeholder="Symptoms, findings, diagnosis, advice…">{{ e.notes or '' }}</textarea>
-      <div class="form-actions">
-        <button class="btn">Save notes</button>
-        {% if e.status == 'Open' %}<button class="btn primary" name="close" value="1">Save &amp; close visit</button>{% endif %}
+      <textarea name="doctor_note" rows="5" maxlength="500" placeholder="e.g. Patient is violent · Needs a Hindi translator · Came in a wheelchair · Hard of hearing">{{ e.doctor_note or '' }}</textarea>
+      <div class="note-chips">
+        {% for chip in ['Patient is violent', 'Needs a language translator', 'Wheelchair', 'Hard of hearing', 'Accompanied by police', 'VIP'] %}
+        <button type="button" class="pill" onclick="addNote(this)">{{ chip }}</button>
+        {% endfor %}
       </div>
+      <div class="form-actions"><button class="btn primary">Save note</button></div>
     </form>
-    {% elif e.notes and can('encounters', 'consult') %}<p class="pre">{{ e.notes }}</p>
-    {% else %}<p class="muted">Consultation notes need the Encounter → Consult privilege.</p>{% endif %}
+    {% elif e.doctor_note %}<div class="doctor-note">{{ e.doctor_note }}</div>
+    {% else %}<p class="muted">No note.</p>{% endif %}
+    {% if e.doctor_note and e.doctor_note_by_name %}<p class="muted small">By {{ e.doctor_note_by_name }} · {{ e.doctor_note_at|nice_date }} {{ e.doctor_note_at[11:16]|time12 }}</p>{% endif %}
+    <p class="small muted">Consultation: {{ 'notes written by the doctor' if e.notes else 'not written yet' }}{% if e.status == 'Closed' %} · visit closed{% endif %}.</p>
   </section>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+function addNote(btn) {
+  const ta = btn.closest('form').querySelector('textarea');
+  const v = ta.value.trim();
+  if (!v.includes(btn.textContent)) ta.value = v ? v + '. ' + btn.textContent : btn.textContent;
+  ta.focus();
+}
+</script>
 {% endblock %}

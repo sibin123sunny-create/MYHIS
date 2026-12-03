@@ -250,7 +250,7 @@ FRONT_DESK = ["fo_dashboard:view", "patients:view", "patients:create", "patients
               "appointments:print", "encounters:view", "encounters:create", "encounters:edit",
               "encounters:cancel", "encounters:print"]
 DOCTOR = ["fo_dashboard:view", "patients:view", "appointments:view", "appointments:edit", "appointments:consult",
-          "encounters:view", "encounters:consult"]
+          "encounters:view", "encounters:consult", "emr_patients:view", "emr_patients:consult"]
 ENCOUNTER = {"encounter_type": "OP", "visit_type": "New", "payer_type": "Self pay", "referral_source": "Self"}
 
 
@@ -306,7 +306,7 @@ def test_status_flow_and_doctor_privileges(client, app):
     relogin(client, "drasha")
     assert "My patients in clinic" in client.get("/front-office/").get_data(as_text=True)
     t = token(client, f"/encounters/{eid_enc}")
-    client.post(f"/encounters/{eid_enc}/notes", data={"_csrf": t, "notes": "Viral fever. Rest.", "close": "1"})
+    client.post(f"/emr/encounter/{eid_enc}/notes", data={"_csrf": t, "notes": "Viral fever. Rest.", "close": "1"})
     with app.app_context():
         a = get_db().execute("SELECT status FROM appointments WHERE id = 1").fetchone()
         e = get_db().execute("SELECT status, notes FROM encounters WHERE id = ?", (eid_enc,)).fetchone()
@@ -329,7 +329,7 @@ def test_front_desk_privileges(client, app):
     r = check_in(client, 1)
     enc = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     t = token(client, f"/encounters/{enc}")
-    assert client.post(f"/encounters/{enc}/notes", data={"_csrf": t, "notes": "x"}).status_code == 403
+    assert client.post(f"/emr/encounter/{enc}/notes", data={"_csrf": t, "notes": "x"}).status_code == 403
     assert client.post(f"/encounters/{enc}/close", data={"_csrf": t}).status_code == 403
     html = client.get("/").get_data(as_text=True)
     assert "Front Office" in html and "Clinics (Specialty)" not in html and "User Management" not in html
@@ -1152,3 +1152,38 @@ def test_billing_and_emr_privileges_on_upgrade(app, client):
     assert (fd, "billing", "edit") in privs and (fd, "billing", "view") in privs
     assert (doc, "emr_patients", "consult") in privs and (doc, "billing", "view") not in privs
     assert (fd, "emr_patients", "view") not in privs
+
+
+def test_front_office_note_to_doctor_shows_in_emr(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1, doctor_note="Needs a Tamil translator"))
+    page = client.get(f"/encounters/{eid}").get_data(as_text=True)
+    assert "Note to doctor" in page and "Needs a Tamil translator" in page and "Consultation notes" not in page
+    assert "Needs a Tamil translator" in client.get("/emr/?tab=checkedin").get_data(as_text=True)
+    assert "Note from front office" in client.get("/emr/patient/1").get_data(as_text=True)
+    # a front desk user changes it on the encounter page
+    make_user(client, app, "front")
+    relogin(client, "front")
+    t = token(client, f"/encounters/{eid}")
+    client.post(f"/encounters/{eid}/doctor-note", data={"_csrf": t, "doctor_note": "Patient is violent"})
+    with app.app_context():
+        e = get_db().execute("""SELECT e.doctor_note, u.username FROM encounters e
+                                JOIN users u ON u.id = e.doctor_note_by WHERE e.id = ?""", (eid,)).fetchone()
+    assert e["doctor_note"] == "Patient is violent" and e["username"] == "front"
+    # editing the encounter without touching the note keeps its author
+    t = token(client, f"/encounters/{eid}/edit")
+    client.post(f"/encounters/{eid}/edit", data={"_csrf": t, **ENCOUNTER, "doctor_note": "Patient is violent"})
+    with app.app_context():
+        assert get_db().execute("SELECT doctor_note_by FROM encounters WHERE id = ?", (eid,)).fetchone()[0] \
+            == get_db().execute("SELECT id FROM users WHERE username = 'front'").fetchone()[0]
+    client.post(f"/encounters/{eid}/doctor-note", data={"_csrf": t, "doctor_note": ""})  # optional: can be cleared
+    with app.app_context():
+        e = get_db().execute("SELECT doctor_note, doctor_note_by FROM encounters WHERE id = ?", (eid,)).fetchone()
+    assert e["doctor_note"] is None and e["doctor_note_by"] is None
+    # a user without Encounter → Edit can't change it
+    relogin(client, "admin", "admin-pass-123")
+    make_user(client, app, "looker", ["encounters:view"])
+    relogin(client, "looker")
+    t = token(client, f"/encounters/{eid}")
+    assert "Save note" not in client.get(f"/encounters/{eid}").get_data(as_text=True)
+    assert client.post(f"/encounters/{eid}/doctor-note", data={"_csrf": t, "doctor_note": "x"}).status_code == 403

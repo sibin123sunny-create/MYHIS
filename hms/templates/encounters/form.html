@@ -64,6 +64,8 @@
     <label>Referred by <input name="referred_by" value="{{ form.referred_by or '' }}" maxlength="100" placeholder="Doctor / hospital name"></label>
   </div>
   <label>Chief complaint <textarea name="chief_complaint" rows="2" maxlength="500">{{ form.chief_complaint or '' }}</textarea></label>
+  <label>Note to doctor <span class="muted small">(optional – shown on the doctor's EMR patient list)</span>
+    <textarea name="doctor_note" rows="2" maxlength="500" placeholder="e.g. Patient is violent · Needs a Hindi translator · Came in a wheelchair">{{ form.doctor_note or '' }}</textarea></label>
 
   {% if form._open %}
   <label class="check"><input type="checkbox" name="confirm_open" value="1"> Create another encounter</label>

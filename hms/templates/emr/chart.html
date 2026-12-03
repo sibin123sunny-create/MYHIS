@@ -38,6 +38,7 @@
   </div>
 </div>
 
+{% if e and e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}{% if e.doctor_note_by_name %} <span class="muted small">— {{ e.doctor_note_by_name }}, {{ e.doctor_note_at[11:16]|time12 }}</span>{% endif %}</div>{% endif %}
 {% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
 
 <div class="tabs">

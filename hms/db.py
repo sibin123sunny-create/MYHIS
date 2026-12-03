@@ -60,6 +60,10 @@ EXTRA_COLUMNS = [
     ("encounters", "token_no", "INTEGER"),
     ("encounters", "called_at", "TEXT"),
     ("encounters", "call_count", "INTEGER NOT NULL DEFAULT 0"),
+    # Front office's note to the doctor.
+    ("encounters", "doctor_note", "TEXT"),
+    ("encounters", "doctor_note_by", "INTEGER REFERENCES users(id)"),
+    ("encounters", "doctor_note_at", "TEXT"),
 ]
 
 

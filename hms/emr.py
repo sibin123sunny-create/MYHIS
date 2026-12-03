@@ -76,7 +76,7 @@ def worklist(db, day, doctor_id):
                    COALESCE(p.phone, a.guest_phone) AS phone, COALESCE(p.gender, a.guest_gender) AS gender,
                    p.date_of_birth, a.guest_age, p.blood_group, p.allergies, p.photo,
                    e.id AS encounter_id, e.token_no, e.status AS enc_status, e.called_at, e.call_count,
-                   e.encounter_at, e.visit_type, e.encounter_type, e.payer_type, e.chief_complaint,
+                   e.encounter_at, e.visit_type, e.encounter_type, e.payer_type, e.chief_complaint, e.doctor_note,
                    b.status AS bill_status
             FROM appointments a JOIN doctors d ON d.id = a.doctor_id
             LEFT JOIN patients p ON p.id = a.patient_id
