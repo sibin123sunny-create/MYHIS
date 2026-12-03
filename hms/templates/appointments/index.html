@@ -4,7 +4,7 @@
 {% block content %}
 <div class="head">
   <h1>Appointments</h1>
-  {% if g.user.role in ('admin', 'receptionist') %}
+  {% if can('appointments', 'create') %}
   <a class="btn primary" href="{{ url_for('appointments.create') }}">Book appointment</a>
   {% endif %}
 </div>

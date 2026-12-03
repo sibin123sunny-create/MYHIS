@@ -10,22 +10,32 @@ and the side menu shows that module's pages.
 
 | Module | Menus |
 |---|---|
-| **Front Office** | Patient Registration, Appointment |
+| **Front Office** | Dashboard, Patient Registration, Appointment |
 | **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty) |
-| **Personnel** | Doctors, Users |
+| **Personnel** | Doctors, Employees |
+| **User Management** | Users (HIS logins and privileges) |
 
-Every staff member is a **user** with a type: *Doctor*, *Non MD*, *Nurse* or *Normal User*.
-Choosing *Doctor* adds a doctor profile (clinic/specialty, department, qualification, fee,
-OPD hours, slot length) that appointments are booked against. Each user is given access to
-one or more modules; *Administrator* gives every module and is the only one who can manage
-other administrators.
+**Employees** are staff records with a type: *Doctor*, *Non MD* (social workers, dietitians,
+respiratory therapists, physiotherapists, …), *Nurse* or *Normal User*.
+
+**Doctors** are doctor profiles (clinic/specialty, department, qualification, fee, OPD hours,
+slot length) that appointments are booked against. *Add doctor* picks a Doctor or Non MD
+employee, or *+ New employee…* to enter the employee details on the same form; a profile from
+before employees existed shows **Not linked** and can be linked to one.
+
+**Users** (User Management) are HIS logins. Each login belongs to an employee (pick one, with
+their details shown, or enter a new employee on the same form) and gets
+privileges per side menu and action: *View, Create, Edit, Delete, Print*, plus *Cancel* and
+*Consult* (complete appointments, write consultation notes) for appointments. A user sees a
+module when they may view one of its menus, and buttons only for actions they hold. *Copy from*
+copies another login's privileges. *Administrator* has every privilege; only administrators can
+create or change administrators, and other user managers can only grant privileges they hold.
+A doctor-linked login sees only their own appointments.
 
 ## Features
 
-- **Staff login with roles**
-  - *Admin* – everything, incl. doctors, users, deleting records
-  - *Receptionist* – register/edit patients, book/reschedule/cancel, check patients in
-  - *Doctor* – sees only their own queue; check-in, complete, no-show; writes consultation notes
+- **Logins with per-menu, per-action privileges** (User Management), administrator accounts,
+  printable patient registration sheet and appointment slip
 - **Patients** – registration with auto MRN (`MRN<year><seq>`), demographics, contact,
   emergency contact, blood group, allergies (shown as a warning banner); search by name/phone/MRN;
   duplicate-registration warning; full visit history.
@@ -57,7 +67,8 @@ python -m venv .venv
 ```
 
 Open http://127.0.0.1:5000, sign in as `admin`, then change the password under **My account**.
-Next: add doctors (**Doctors**), then staff logins (**Users**; link each doctor login to a doctor profile).
+Next: add staff (**Personnel → Employees**), their doctor profiles (**Personnel → Doctors**), then their
+logins and privileges (**User Management → Users**).
 
 Tests: `.venv\Scripts\python -m pytest -q`
 
@@ -76,12 +87,16 @@ hms/
   __init__.py      app factory, CSRF, template helpers
   db.py            SQLite access, init-db / seed-demo commands, audit log
   schema.sql       tables + indexes (unique slot index blocks double-booking)
-  auth.py          login, logout, roles, change password
+  auth.py          login, logout, change password
+  modules.py       modules, side menus, privileges and access checks
   dashboard.py     home page
   patients.py      registration, search, profile
   doctors.py       doctor profiles and OPD schedules
   appointments.py  booking, slots, status flow, consultation notes
-  users.py         staff accounts (admin)
+  employees.py     staff records (/employees)
+  users.py         HIS logins and privileges (/users)
+  master.py        departments and clinics
+  settings.py      registration field rules and dropdown lists
   templates/, static/style.css
 tests/test_app.py
 ```

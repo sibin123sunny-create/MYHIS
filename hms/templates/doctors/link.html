@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Link employee{% endblock %}
+{% block content %}
+<div class="head"><h1>Link {{ d.full_name }} to an employee</h1></div>
+<form class="card form narrow" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <p class="muted">Only <strong>Doctor</strong> and <strong>Non MD</strong> employees without a doctor profile are listed. The chosen employee takes over this doctor profile:
+    its clinic, OPD hours, fee and all existing appointments. The profile name changes to the employee's name.</p>
+  {% if candidates %}
+  <label><span>Employee<b class="star">*</b></span>
+    <select name="user_id" required>
+      <option value=""></option>
+      {% for e in candidates %}
+        <option value="{{ e.id }}" {{ 'selected' if e.full_name|lower == d.full_name|lower }}>
+          {{ e.full_name }} · {{ e.user_type }}{% if e.employee_no %} · {{ e.employee_no }}{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+  </label>
+  {% else %}
+  <p>No Doctor or Non MD employee is free to link.</p>
+  {% endif %}
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('doctors.index') }}">Cancel</a>
+    {% if can('employees', 'create') %}<a class="btn" href="{{ url_for('employees.create', type='Doctor', doctor_id=d.id) }}">Create new employee instead</a>{% endif %}
+    {% if candidates %}<button class="btn primary">Link employee</button>{% endif %}
+  </div>
+</form>
+{% endblock %}

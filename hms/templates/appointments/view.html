@@ -8,12 +8,12 @@
     <p class="muted">{{ a.appt_date|nice_date }} · {{ a.appt_time|time12 }} · {{ a.doctor_name }}</p>
   </div>
   <div class="actions">
-    {% if g.user.role in ('admin', 'receptionist') and a.status in ('Scheduled', 'Cancelled', 'No-show') %}
+    {% if can('appointments', 'print') %}<a class="btn" href="{{ url_for('appointments.print_slip', aid=a.id) }}" target="_blank">Print slip</a>{% endif %}
+    {% if can('appointments', 'edit') and a.status in ('Scheduled', 'Cancelled', 'No-show') %}
       <a class="btn" href="{{ url_for('appointments.reschedule', aid=a.id) }}">Reschedule</a>
     {% endif %}
     {% for s in next_statuses %}
-      {% if not (g.user.role == 'doctor' and s in ('Cancelled', 'Scheduled'))
-            and not (g.user.role == 'receptionist' and s == 'Completed') %}
+      {% if can_set_status(s) %}
       <form method="post" action="{{ url_for('appointments.set_status', aid=a.id) }}" class="inline"
             {% if s == 'Cancelled' %}onsubmit="return confirm('Cancel this appointment?')"{% endif %}>
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -33,7 +33,7 @@
   <section class="card">
     <h2>Patient</h2>
     <dl class="kv">
-      <dt>MRN</dt><dd class="mono"><a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.mrn }}</a></dd>
+      <dt>MRN</dt><dd class="mono">{% if can('patients') %}<a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.mrn }}</a>{% else %}{{ a.mrn }}{% endif %}</dd>
       <dt>Age / Sex</dt><dd>{{ age(a.date_of_birth) or '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
       <dt>Blood group</dt><dd>{{ a.blood_group or '—' }}</dd>
       <dt>Phone</dt><dd>{{ a.phone or '—' }}</dd>
@@ -44,14 +44,14 @@
   </section>
   <section class="card">
     <h2>Consultation notes</h2>
-    {% if g.user.role in ('doctor', 'admin') %}
+    {% if can('appointments', 'consult') %}
     <form method="post" action="{{ url_for('appointments.save_notes', aid=a.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <textarea name="notes" rows="10" placeholder="Symptoms, findings, diagnosis, advice…">{{ a.notes or '' }}</textarea>
       <button class="btn primary">Save notes</button>
     </form>
     {% else %}
-      <p class="muted">Consultation notes are visible to doctors only.</p>
+      <p class="muted">Consultation notes need the appointment Consult privilege.</p>
     {% endif %}
   </section>
 </div>

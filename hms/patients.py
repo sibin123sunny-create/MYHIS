@@ -8,8 +8,9 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
                    send_from_directory, url_for)
 
 from . import fields as F
-from .auth import login_required, roles_required
+from .auth import login_required
 from .db import audit, get_db, next_mrn
+from .modules import requires
 
 bp = Blueprint("patients", __name__, url_prefix="/patients")
 PAGE_SIZE = 25
@@ -181,7 +182,7 @@ def index():
 
 
 @bp.route("/new", methods=("GET", "POST"))
-@roles_required("admin", "receptionist")
+@requires("patients", "create")
 def create():
     cfg = get_cfg()
     p = {f.key: cfg[f.key].default for f in F.PATIENT_COLUMNS if cfg[f.key].default}
@@ -221,7 +222,7 @@ def create():
 
 
 @bp.route("/<int:pid>/edit", methods=("GET", "POST"))
-@roles_required("admin", "receptionist")
+@requires("patients", "edit")
 def edit(pid):
     row = get_patient(pid)
     cfg = get_cfg()
@@ -289,7 +290,7 @@ def view(pid):
 
 
 @bp.route("/<int:pid>/delete", methods=("POST",))
-@roles_required("admin")
+@requires("patients", "delete")
 def delete(pid):
     p = get_patient(pid)
     db = get_db()
@@ -299,3 +300,14 @@ def delete(pid):
     _remove_photo(p["photo"])
     flash("Patient record and their appointments were deleted.", "success")
     return redirect(url_for("patients.index"))
+
+
+@bp.route("/<int:pid>/print")
+@requires("patients", "print")
+def print_card(pid):
+    """Printable registration sheet."""
+    p = get_patient(pid)
+    audit("print", "patient", pid)
+    get_db().commit()
+    return render_template("patients/print.html", p=p, cfg=get_cfg(), F=F,
+                           lists={k: get_rows(k, pid) for k in F.LIST_TABLES})

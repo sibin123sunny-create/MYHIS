@@ -4,6 +4,7 @@ import re
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from .auth import login_required
+from .modules import require
 from .db import audit, get_db
 
 bp = Blueprint("master", __name__, url_prefix="/master")
@@ -34,6 +35,7 @@ def departments(did=None):
         if current is None:
             abort(404)
     if request.method == "POST":
+        require("departments", "edit" if did else "create")
         name, code, errors = _common(request.form)
         active = 1 if request.form.get("active") else 0
         dup = db.execute("SELECT 1 FROM departments WHERE lower(name) = lower(?) AND id != ?",
@@ -78,6 +80,7 @@ def clinics(cid=None):
         if current is None:
             abort(404)
     if request.method == "POST":
+        require("clinics", "edit" if cid else "create")
         name, code, errors = _common(request.form)
         dept_id = request.form.get("department_id", type=int)
         description = request.form.get("description", "").strip()[:300] or None

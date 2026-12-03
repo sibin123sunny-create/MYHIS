@@ -1,0 +1,70 @@
+{# Choose an existing employee (their details are shown) or enter a new one inline.
+   Expects `pick` from employees.picker_context(). Posts employee_id ("new" for a new one) and emp_* fields. #}
+{% macro employee_picker(pick, hint='') -%}
+<div class="grid">
+  <label><span>Employee<b class="star">*</b></span>
+    <select name="employee_id" id="empSel" required>
+      <option value=""></option>
+      {% if pick.allow_new %}<option value="new" {{ 'selected' if pick.selected == 'new' }}>+ New employee…</option>{% endif %}
+      {% for t in pick.types %}
+      <optgroup label="{{ t }}">
+        {% for e in pick.candidates if e.user_type == t %}
+        <option value="{{ e.id }}" {{ 'selected' if pick.selected == e.id|string }}>{{ e.full_name }}{% if e.designation %} · {{ e.designation }}{% endif %}{% if e.employee_no %} · {{ e.employee_no }}{% endif %}</option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+    {% if hint %}<span class="small muted">{{ hint }}</span>{% endif %}
+  </label>
+</div>
+
+<div id="empDetails" class="emp-card" hidden>
+  <dl class="kv">
+    <dt>Type</dt><dd data-k="user_type"></dd>
+    <dt>Employee no.</dt><dd data-k="employee_no"></dd>
+    <dt>Designation</dt><dd data-k="designation"></dd>
+    <dt>Phone</dt><dd data-k="phone"></dd>
+    <dt>Email</dt><dd data-k="email"></dd>
+    <dt>Doctor profile</dt><dd data-k="clinic"></dd>
+  </dl>
+</div>
+
+{% if pick.allow_new %}
+{% set n = pick.new %}
+<div id="empNew" class="emp-card" hidden>
+  <h3>New employee</h3>
+  <div class="grid">
+    <label><span>Employee type<b class="star">*</b></span>
+      <select name="emp_user_type">
+        {% for t in pick.types %}<option {{ 'selected' if n.user_type == t }}>{{ t }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><span>Full name<b class="star">*</b></span><input name="emp_full_name" value="{{ n.full_name or '' }}" maxlength="100"></label>
+    <label>Employee no. <input name="emp_employee_no" value="{{ n.employee_no or '' }}" maxlength="30"></label>
+    <label>Designation <input name="emp_designation" value="{{ n.designation or '' }}" maxlength="80" placeholder="e.g. Consultant, Physiotherapist, Dietitian"></label>
+    <label>Phone <input name="emp_phone" type="tel" value="{{ n.phone or '' }}" maxlength="20"></label>
+    <label>Email <input name="emp_email" type="email" value="{{ n.email or '' }}" maxlength="120"></label>
+  </div>
+</div>
+{% endif %}
+
+<script>
+(() => {
+  const emps = {{ pick.candidates|tojson }};
+  const sel = document.getElementById('empSel'), card = document.getElementById('empDetails'),
+        fresh = document.getElementById('empNew');
+  const name = fresh && fresh.querySelector('[name=emp_full_name]');
+  const sync = () => {
+    const e = emps.find(x => String(x.id) === sel.value);
+    card.hidden = !e;
+    if (e) card.querySelectorAll('[data-k]').forEach(dd => {
+      const k = dd.dataset.k;
+      dd.hidden = dd.previousElementSibling.hidden = !(k in e);  // e.g. no doctor-profile row when adding a doctor
+      dd.textContent = e[k] || '—';
+    });
+    if (fresh) { fresh.hidden = sel.value !== 'new'; name.required = sel.value === 'new'; }
+  };
+  sel.addEventListener('change', sync); sync();
+})();
+</script>
+{%- endmacro %}

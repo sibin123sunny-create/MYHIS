@@ -1,12 +1,13 @@
-"""Personnel → Doctors. A doctor is a user (type 'Doctor') with a doctor profile holding
-scheduling details. Profiles are created/edited from the user form; a profile without a
-login (e.g. a visiting consultant) can still be edited here."""
+"""Personnel → Doctors: doctor profiles (clinic, OPD hours, slot length, fee) that
+appointments are booked against. A profile belongs to an employee of type Doctor or Non MD
+(social workers, dietitians, physiotherapists, ...). Older profiles without an employee show
+as "Not linked" and can be linked to one."""
 import re
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .auth import login_required
 from .db import audit, get_db
+from .modules import CLINICIAN_TYPES, requires
 
 bp = Blueprint("doctors", __name__, url_prefix="/doctors")
 
@@ -82,13 +83,14 @@ def save_profile(db, doctor_id, full_name, phone, email, active, profile):
 
 
 @bp.route("/")
-@login_required
+@requires("doctors", "view")
 def index():
     db = get_db()
     clinic_filter = request.args.get("clinic_id", type=int)
     rows = db.execute(
         f"""SELECT d.*, dep.name AS department, c.name AS clinic,
-                   u.id AS user_id, u.username, u.active AS user_active,
+                   u.id AS user_id, u.username, u.can_login, u.full_name AS employee_name,
+                   u.user_type, u.active AS user_active,
                    (SELECT COUNT(*) FROM appointments a WHERE a.doctor_id = d.id
                       AND a.appt_date = date('now', 'localtime') AND a.status != 'Cancelled') AS today_count
             FROM doctors d
@@ -103,35 +105,104 @@ def index():
     return render_template("doctors/index.html", doctors=rows, clinics=clinics, clinic_filter=clinic_filter)
 
 
-@bp.route("/new")
-@login_required
+def clinician_employees():
+    """Active Doctor / Non MD employees without a doctor profile."""
+    return get_db().execute(
+        f"""SELECT id, full_name, user_type, employee_no, designation, phone, email, role FROM users
+            WHERE doctor_id IS NULL AND active = 1 AND user_type IN ({', '.join('?' * len(CLINICIAN_TYPES))})
+            ORDER BY full_name""", CLINICIAN_TYPES).fetchall()
+
+
+def attach(db, did, emp):
+    """Link doctor profile `did` to employee `emp`; the profile takes the employee's name."""
+    db.execute("""UPDATE users SET doctor_id = ?, role = CASE role WHEN 'admin' THEN 'admin' ELSE 'doctor' END
+                  WHERE id = ?""", (did, emp["id"]))
+    db.execute("""UPDATE doctors SET full_name = ?, phone = COALESCE(?, phone), email = COALESCE(?, email)
+                  WHERE id = ?""", (emp["full_name"], emp["phone"], emp["email"], did))
+
+
+@bp.route("/new", methods=("GET", "POST"))
+@requires("doctors", "create")
 def create():
-    # Doctors are users: add one through the user form with type "Doctor".
-    return redirect(url_for("users.create", type="Doctor"))
+    """Add a doctor: pick a Doctor / Non MD employee (or enter a new one) and fill in the schedule."""
+    from .employees import picker_context, pick_employee, read_form
+    db = get_db()
+    candidates = clinician_employees()
+    d = {**PROFILE_DEFAULTS, "active": 1}
+    selected, new = request.args.get("employee_id", ""), None
+    if request.method == "POST":
+        f = request.form
+        selected = f.get("employee_id", "")
+        profile, errors = read_profile(f)
+        emp, emp_errors = pick_employee(db, f, candidates, CLINICIAN_TYPES, insert=not errors)
+        errors = emp_errors + errors
+        if emp and emp["role"] == "admin" and g.user["role"] != "admin":
+            abort(403)
+        if errors:
+            db.rollback()
+            for e in errors:
+                flash(e, "error")
+            d = {**d, **profile}
+            new = read_form(f, "emp_", CLINICIAN_TYPES)[0]
+        else:
+            did = save_profile(db, None, emp["full_name"], emp["phone"], emp["email"], 1, profile)
+            attach(db, did, emp)
+            db.commit()
+            flash(f"Doctor profile for {emp['full_name']} ({emp['user_type']}) created.", "success")
+            return redirect(url_for("doctors.index"))
+    return render_template("doctors/new.html", d=d, **picker_context(candidates, CLINICIAN_TYPES, selected, new),
+                           **choices())
+
+
+@bp.route("/<int:did>/link", methods=("GET", "POST"))
+@requires("doctors", "edit")
+def link(did):
+    """Attach an older, unlinked doctor profile to a Doctor / Non MD employee."""
+    d = get_doctor(did)
+    db = get_db()
+    if db.execute("SELECT 1 FROM users WHERE doctor_id = ?", (did,)).fetchone():
+        flash("This doctor is already linked to an employee.", "error")
+        return redirect(url_for("doctors.index"))
+    candidates = clinician_employees()
+    if request.method == "POST":
+        emp = next((e for e in candidates if e["id"] == request.form.get("user_id", type=int)), None)
+        if emp is None:
+            flash("Choose an employee to link.", "error")
+        else:
+            if emp["role"] == "admin" and g.user["role"] != "admin":
+                abort(403)
+            attach(db, did, emp)
+            db.execute("UPDATE doctors SET active = 1 WHERE id = ?", (did,))
+            audit("link_employee", "doctor", did)
+            db.commit()
+            flash(f"{d['full_name']} is now linked to employee {emp['full_name']}.", "success")
+            return redirect(url_for("doctors.index"))
+    return render_template("doctors/link.html", d=d, candidates=candidates)
 
 
 @bp.route("/<int:did>/edit", methods=("GET", "POST"))
-@login_required
+@requires("doctors", "edit")
 def edit(did):
     d = get_doctor(did)
-    user = get_db().execute("SELECT id FROM users WHERE doctor_id = ?", (did,)).fetchone()
-    if user:  # has a login: edit everything in one place
-        return redirect(url_for("users.edit", uid=user["id"]))
+    emp = get_db().execute("SELECT * FROM users WHERE doctor_id = ?", (did,)).fetchone()
     if request.method == "POST":
         profile, errors = read_profile(request.form)
-        full_name = request.form.get("full_name", "").strip()[:100]
-        if not full_name:
-            errors.insert(0, "Name is required.")
+        if emp:  # name and contact details come from the employee record
+            full_name, phone, email = emp["full_name"], emp["phone"], emp["email"]
+        else:
+            full_name = request.form.get("full_name", "").strip()[:100]
+            phone = request.form.get("phone", "").strip() or None
+            email = request.form.get("email", "").strip() or None
+            if not full_name:
+                errors.insert(0, "Name is required.")
         if errors:
             for e in errors:
                 flash(e, "error")
             d = {**dict(d), **profile, "full_name": full_name}
         else:
             db = get_db()
-            save_profile(db, did, full_name, request.form.get("phone", "").strip() or None,
-                         request.form.get("email", "").strip() or None,
-                         1 if request.form.get("active") else 0, profile)
+            save_profile(db, did, full_name, phone, email, 1 if request.form.get("active") else 0, profile)
             db.commit()
             flash("Doctor saved.", "success")
             return redirect(url_for("doctors.index"))
-    return render_template("doctors/form.html", d=d, **choices())
+    return render_template("doctors/form.html", d=d, emp=emp, **choices())

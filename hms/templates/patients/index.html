@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head">
   <h1>Patients <span class="muted count">{{ total }}</span></h1>
-  {% if g.user.role in ('admin', 'receptionist') %}
+  {% if can('patients', 'create') %}
   <a class="btn primary" href="{{ url_for('patients.create') }}">Register patient</a>
   {% endif %}
 </div>

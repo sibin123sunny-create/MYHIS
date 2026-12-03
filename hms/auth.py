@@ -14,7 +14,7 @@ def load_user():
     g.user = None
     if uid is not None:
         g.user = get_db().execute(
-            "SELECT * FROM users WHERE id = ? AND active = 1", (uid,)
+            "SELECT * FROM users WHERE id = ? AND active = 1 AND can_login = 1", (uid,)
         ).fetchone()
         if g.user is None:
             session.clear()
@@ -50,9 +50,9 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         user = get_db().execute(
-            "SELECT * FROM users WHERE username = ? AND active = 1", (username,)
+            "SELECT * FROM users WHERE username = ? AND active = 1 AND can_login = 1", (username,)
         ).fetchone()
-        if user is None or not check_password_hash(user["password_hash"], password):
+        if user is None or not user["password_hash"] or not check_password_hash(user["password_hash"], password):
             flash("Incorrect username or password.", "error")
         else:
             csrf = session.get("_csrf")

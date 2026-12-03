@@ -76,8 +76,9 @@ def create_app(test_config=None):
     app.jinja_env.filters["nice_date"] = nice_date
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
-    from . import auth, dashboard, patients, doctors, appointments, users, settings, master, modules
-    for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, users.bp, settings.bp, master.bp):
+    from . import (auth, dashboard, patients, doctors, appointments, employees, users, settings, master,
+                   modules)
+    for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, employees.bp, users.bp, settings.bp, master.bp):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded
 

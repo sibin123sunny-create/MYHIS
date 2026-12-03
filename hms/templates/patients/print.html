@@ -1,0 +1,19 @@
+{% extends "print_base.html" %}
+{% from "patients/_display.html" import kv_section, rows_table with context %}
+{% block title %}{{ p.mrn }} {{ p.full_name }}{% endblock %}
+{% block subtitle %}Patient registration sheet{% endblock %}
+{% block sheet %}
+<h1>{% if p.title %}{{ p.title }} {% endif %}{{ p.full_name }}</h1>
+{% if p.full_name_ar and cfg.first_name_ar.visible %}<div dir="rtl">{{ p.full_name_ar }}</div>{% endif %}
+<p><span class="mono">{{ p.mrn }}</span>
+  {% if p.date_of_birth %} · {{ age(p.date_of_birth) }} yrs{% endif %}{% if p.gender %} · {{ p.gender }}{% endif %}
+  {% if p.blood_group %} · {{ p.blood_group }}{% endif %}{% if p.phone %} · {{ p.phone }}{% endif %}</p>
+{% if p.allergies %}<p><strong>⚠ Allergies:</strong> {{ p.allergies }}</p>{% endif %}
+<section><h2>Personal details</h2>{{ kv_section('personal') }}</section>
+{% if F.section_visible('contact_home', cfg) %}<section><h2>Contact – Home</h2>{{ kv_section('contact_home') }}</section>{% endif %}
+{% if F.section_visible('contact_business', cfg) %}<section><h2>Contact – Business</h2>{{ kv_section('contact_business') }}</section>{% endif %}
+{% if F.section_visible('kin', cfg) %}<section><h2>Next of kin</h2>{{ kv_section('kin') }}</section>{% endif %}
+{% if cfg.documents.visible %}<section><h2>Identification</h2>{{ rows_table('documents') }}</section>{% endif %}
+{% if cfg.insurance.visible %}<section><h2>Insurance</h2>{{ rows_table('insurance') }}</section>{% endif %}
+<div class="foot">Registered {{ p.created_at|nice_date }}{% if p.updated_at %} · updated {{ p.updated_at|nice_date }}{% endif %}</div>
+{% endblock %}

@@ -1,72 +1,117 @@
 {% extends "base.html" %}
-{% from "doctors/_profile.html" import profile_fields %}
-{% block title %}{{ 'Edit user' if editing else 'Add user' }}{% endblock %}
+{% block title %}{{ 'Edit login' if editing else 'Create login' }}{% endblock %}
+{% from "employees/_picker.html" import employee_picker with context %}
 {% block content %}
-{% set mods = (u.modules or '').split(',') %}
-<div class="head"><h1>{{ 'Edit ' ~ u.full_name if editing else ('Add doctor' if u.user_type == 'Doctor' else 'Add user') }}</h1></div>
+<div class="head"><h1>{{ 'Login: ' ~ u.username if editing else 'Create login' }}</h1></div>
 <form class="card form" method="post" autocomplete="off">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 
-  <h2>Staff details</h2>
-  <div class="grid">
-    <label><span>User type<b class="star">*</b></span>
-      <select name="user_type" id="userType">
-        {% for t in user_types %}<option {{ 'selected' if u.user_type == t }}>{{ t }}</option>{% endfor %}
-      </select>
-    </label>
-    <label><span>Full name<b class="star">*</b></span><input name="full_name" value="{{ u.full_name or '' }}" required maxlength="100" placeholder="e.g. Dr. Anil Kumar"></label>
-    <label>Employee no. <input name="employee_no" value="{{ u.employee_no or '' }}" maxlength="30"></label>
-    <label>Designation <input name="designation" value="{{ u.designation or '' }}" maxlength="80" placeholder="e.g. Consultant, Staff Nurse, Physiotherapist"></label>
-    <label>Phone <input name="phone" type="tel" value="{{ u.phone or '' }}" maxlength="20"></label>
-    <label>Email <input name="email" type="email" value="{{ u.email or '' }}" maxlength="120"></label>
-  </div>
-
-  <div id="doctorSection">
-    <h2>Doctor profile</h2>
-    {% if not u.doctor_id %}
-    <label>Doctor profile
-      <select name="doctor_link">
-        <option value="">Create a new doctor profile</option>
-        {% for x in unlinked if x.id != u.doctor_id %}<option value="{{ x.id }}" {{ 'selected' if x.id == u.doctor_link }}>Use existing: {{ x.full_name }}</option>{% endfor %}
-      </select>
-    </label>
-    {% endif %}
-    {{ profile_fields(d, departments, clinics, slot_choices) }}
-  </div>
+  <h2>Employee</h2>
+  {% if editing %}
+  <dl class="kv emp-card">
+    <dt>Name</dt><dd>{{ u.full_name }}</dd>
+    <dt>Type</dt><dd>{{ u.user_type }}</dd>
+    <dt>Employee no.</dt><dd>{{ u.employee_no or '—' }}</dd>
+    <dt>Designation</dt><dd>{{ u.designation or '—' }}</dd>
+    <dt>Phone</dt><dd>{{ u.phone or '—' }}</dd>
+    <dt>Email</dt><dd>{{ u.email or '—' }}</dd>
+  </dl>
+  {% if can('employees', 'edit') and (u.role != 'admin' or g.user.role == 'admin') %}<p class="small"><a href="{{ url_for('employees.edit', eid=uid) }}">Edit employee details</a></p>{% endif %}
+  {% else %}
+  {{ employee_picker(pick, 'Employees without a login, or add a new employee here.' if pick.allow_new else 'Employees without a login.') }}
+  {% endif %}
 
   <h2>Login</h2>
   <div class="grid">
     <label><span>Username<b class="star">*</b></span><input name="username" value="{{ u.username or '' }}" required pattern="[a-zA-Z0-9_.\-]{3,30}"></label>
-    <label><span>{{ 'New password (leave blank to keep)' if editing else 'Password' }}{% if not editing %}<b class="star">*</b>{% endif %}</span>
-      <input type="password" name="password" minlength="8" {{ '' if editing else 'required' }} autocomplete="new-password">
-    </label>
+    {% set need_pw = not (editing and u.password_hash) %}
+    <label><span>{{ 'Password' if need_pw else 'New password (leave blank to keep)' }}{% if need_pw %}<b class="star">*</b>{% endif %}</span>
+      <input type="password" name="password" minlength="8" autocomplete="new-password" {{ 'required' if need_pw }}></label>
+    <label><span>Confirm password{% if need_pw %}<b class="star">*</b>{% endif %}</span>
+      <input type="password" name="confirm_password" minlength="8" autocomplete="new-password" {{ 'required' if need_pw }}></label>
   </div>
-  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}> Active (can sign in)</label>
-
-  <h2>Module access</h2>
-  <div class="module-checks">
-    {% for key, m in modules.items() %}
-    <label class="check mod"><input type="checkbox" name="mod_{{ key }}" value="1" {{ 'checked' if key in mods }}>
-      <span><strong>{{ m.icon }} {{ m.title }}</strong><span class="muted small">{{ m.desc }}</span></span></label>
-    {% endfor %}
-  </div>
-  {% if can_grant_admin %}
-  <label class="check"><input type="checkbox" name="is_admin" value="1" id="isAdmin" {{ 'checked' if u.is_admin }}> Administrator: full access to every module</label>
+  {% if editing %}
+  <label class="check"><input type="checkbox" name="can_login" value="1" {{ 'checked' if u.can_login }}> Login enabled</label>
   {% endif %}
+  {% if can_grant_admin %}
+  <label class="check"><input type="checkbox" name="is_admin" value="1" id="isAdmin" {{ 'checked' if u.is_admin }}> Administrator: every privilege in every module</label>
+  {% endif %}
+
+  <div id="privSection">
+    <div class="head small-head">
+      <h2>Privileges</h2>
+      {% if sources %}
+      <label class="inline-label">Copy from
+        <select id="copyFrom"><option value=""></option>
+          {% for s in sources %}<option value="{{ s.id }}">{{ s.label }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endif %}
+    </div>
+    <div class="table-wrap">
+    <table class="priv">
+      <thead><tr><th>Menu</th>{% for a, label in ACTIONS.items() %}<th class="c">{{ label }}</th>{% endfor %}<th class="c">All</th></tr></thead>
+      <tbody>
+      {% for mk, m in MODULES.items() %}
+        <tr class="mod-row"><th colspan="{{ ACTIONS|length + 2 }}">{{ m.icon }} {{ m.title }}</th></tr>
+        {% for item in m.menu %}
+        <tr data-menu="{{ item.key }}">
+          <td>{{ item.label }}</td>
+          {% for a in ACTIONS %}
+            <td class="c">{% if a in item.actions %}
+              {% set mine = g.user.role == 'admin' or (item.key, a) in my_privs %}
+              <input type="checkbox" name="p:{{ item.key }}:{{ a }}" value="1" data-action="{{ a }}"
+                     {{ 'checked' if (item.key, a) in privs }} {{ 'disabled' if not mine }}
+                     title="{{ ACTIONS[a] }} – {{ item.label }}{{ '' if mine else ' (you don’t hold this privilege)' }}">
+            {% endif %}</td>
+          {% endfor %}
+          <td class="c"><input type="checkbox" class="row-all" title="All actions for {{ item.label }}"></td>
+        </tr>
+        {% endfor %}
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="small muted">Any action on a menu also gives View. Cancel: cancel appointments. Consult: complete appointments and write consultation notes.</p>
+  </div>
 
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('users.index') }}">Cancel</a>
-    <button class="btn primary">{{ 'Save' if editing else 'Create user' }}</button>
+    <button class="btn primary">{{ 'Save' if editing else 'Create login' }}</button>
   </div>
 </form>
 {% endblock %}
 {% block scripts %}
 <script>
-  const type = document.getElementById('userType'), sec = document.getElementById('doctorSection');
-  const sync = () => sec.hidden = type.value !== 'Doctor';
-  type.addEventListener('change', sync); sync();
-  const admin = document.getElementById('isAdmin');
-  const syncAdmin = () => document.querySelectorAll('.mod input').forEach(i => { i.disabled = admin && admin.checked; if (i.disabled) i.checked = true; });
+(() => {
+  const boxes = () => [...document.querySelectorAll('table.priv input[name^="p:"]')];
+  const rowSync = tr => {
+    const bs = [...tr.querySelectorAll('input[name^="p:"]')].filter(b => !b.disabled);
+    tr.querySelector('.row-all').checked = bs.length > 0 && bs.every(b => b.checked);
+  };
+  document.querySelectorAll('table.priv tr[data-menu]').forEach(tr => {
+    tr.querySelector('.row-all').addEventListener('change', e => {
+      tr.querySelectorAll('input[name^="p:"]').forEach(b => { if (!b.disabled) b.checked = e.target.checked; });
+    });
+    tr.querySelectorAll('input[name^="p:"]').forEach(b => b.addEventListener('change', () => {
+      const view = tr.querySelector('[data-action="view"]');
+      if (b.checked && view && !view.disabled) view.checked = true;  // any action needs view
+      if (!b.checked && b === view) tr.querySelectorAll('input[name^="p:"]').forEach(x => { if (!x.disabled) x.checked = false; });
+      rowSync(tr);
+    }));
+    rowSync(tr);
+  });
+  const sources = {{ sources|tojson }};
+  const copy = document.getElementById('copyFrom');
+  if (copy) copy.addEventListener('change', () => {
+    const s = sources.find(x => String(x.id) === copy.value);
+    if (!s) return;
+    boxes().forEach(b => { if (!b.disabled) b.checked = s.privs.includes(b.name.slice(2)); });
+    document.querySelectorAll('table.priv tr[data-menu]').forEach(rowSync);
+  });
+  const admin = document.getElementById('isAdmin'), sec = document.getElementById('privSection');
+  const syncAdmin = () => sec.hidden = admin && admin.checked;
   if (admin) { admin.addEventListener('change', syncAdmin); syncAdmin(); }
+})();
 </script>
 {% endblock %}

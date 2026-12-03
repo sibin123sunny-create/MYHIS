@@ -7,12 +7,10 @@
     <h1>{{ 'My queue today' if g.user.role == 'doctor' else 'Front office today' }}</h1>
     <p class="muted">{{ today()|nice_date }}</p>
   </div>
-  {% if g.user.role in ('admin', 'receptionist') %}
   <div class="actions">
-    <a class="btn" href="{{ url_for('patients.create') }}">Register patient</a>
-    <a class="btn primary" href="{{ url_for('appointments.create') }}">Book appointment</a>
+    {% if can('patients', 'create') %}<a class="btn" href="{{ url_for('patients.create') }}">Register patient</a>{% endif %}
+    {% if can('appointments', 'create') %}<a class="btn primary" href="{{ url_for('appointments.create') }}">Book appointment</a>{% endif %}
   </div>
-  {% endif %}
 </div>
 
 <div class="stats">

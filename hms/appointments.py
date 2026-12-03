@@ -3,8 +3,9 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .auth import login_required, roles_required
+from .auth import login_required
 from .db import audit, get_db
+from .modules import require, requires, status_action
 
 bp = Blueprint("appointments", __name__, url_prefix="/appointments")
 
@@ -118,7 +119,7 @@ def slots():
 
 
 @bp.route("/patient-search")
-@roles_required("admin", "receptionist")
+@login_required
 def patient_search():
     q = request.args.get("q", "").strip()
     if len(q) < 2:
@@ -179,7 +180,7 @@ def _save(appt_id=None):
 
 
 @bp.route("/new", methods=("GET", "POST"))
-@roles_required("admin", "receptionist")
+@requires("appointments", "create")
 def create():
     form = {
         "patient_id": request.args.get("patient_id", type=int),
@@ -209,7 +210,7 @@ def view(aid):
 
 
 @bp.route("/<int:aid>/reschedule", methods=("GET", "POST"))
-@roles_required("admin", "receptionist")
+@requires("appointments", "edit")
 def reschedule(aid):
     a = get_appt(aid)
     if a["status"] in ("Completed", "Checked-in"):
@@ -237,9 +238,7 @@ def set_status(aid):
     if new not in TRANSITIONS[a["status"]]:
         flash(f"Can't change a {a['status'].lower()} appointment to {new}.", "error")
         return redirect(url_for("appointments.view", aid=aid))
-    role = g.user["role"]
-    if role == "doctor" and new not in ("Completed", "Checked-in", "No-show"):
-        abort(403)
+    require("appointments", status_action(new))
     db = get_db()
     if new == "Scheduled":  # re-activating: the slot must still be free
         if a["appt_time"] not in free_slots(a["doctor_id"], a["appt_date"], ignore_appt_id=aid):
@@ -261,7 +260,7 @@ def set_status(aid):
 
 
 @bp.route("/<int:aid>/notes", methods=("POST",))
-@roles_required("doctor", "admin")
+@requires("appointments", "consult")
 def save_notes(aid):
     get_appt(aid)
     db = get_db()
@@ -271,3 +270,13 @@ def save_notes(aid):
     db.commit()
     flash("Consultation notes saved.", "success")
     return redirect(url_for("appointments.view", aid=aid))
+
+
+@bp.route("/<int:aid>/print")
+@requires("appointments", "print")
+def print_slip(aid):
+    """Printable appointment slip for the patient."""
+    a = get_appt(aid)
+    audit("print", "appointment", aid)
+    get_db().commit()
+    return render_template("appointments/print.html", a=a)

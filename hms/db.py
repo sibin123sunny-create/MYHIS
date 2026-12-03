@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 import sqlite3
 from datetime import date, timedelta
@@ -46,27 +47,83 @@ EXTRA_COLUMNS = [
     ("users", "designation", "TEXT"),
     ("users", "phone", "TEXT"),
     ("users", "email", "TEXT"),
+    ("users", "can_login", "INTEGER NOT NULL DEFAULT 1"),
     ("departments", "code", "TEXT"),
     ("departments", "active", "INTEGER NOT NULL DEFAULT 1"),
     ("doctors", "clinic_id", "INTEGER REFERENCES clinics(id)"),
 ]
 
 
+def _make_login_optional(db):
+    """Databases from before employees-without-login have NOT NULL username/password.
+    SQLite can't drop NOT NULL in place, so rebuild the table once (ids are kept)."""
+    info = {r["name"]: r for r in db.execute("PRAGMA table_info(users)")}
+    if not info["username"]["notnull"]:
+        return
+    with current_app.open_resource("schema.sql") as f:
+        schema = f.read().decode("utf8")
+    create = re.search(r"CREATE TABLE IF NOT EXISTS users \(.*?\n\);", schema, re.S).group(0)
+    create = create.replace("CREATE TABLE IF NOT EXISTS users", "CREATE TABLE users_new")
+    cols = ", ".join(info)
+    db.commit()
+    db.executescript(f"""
+        PRAGMA foreign_keys = OFF;
+        BEGIN;
+        {create}
+        INSERT INTO users_new ({cols}) SELECT {cols} FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+        COMMIT;
+        PRAGMA foreign_keys = ON;
+    """)
+
+
+def _privileges_from_modules(db):
+    """Before per-menu privileges, logins had a list of modules and a role. Give each login
+    the privileges that matched what it could do then."""
+    from .modules import MENUS
+    for u in db.execute("SELECT * FROM users WHERE role != 'admin' AND username IS NOT NULL").fetchall():
+        mods = set((u["modules"] or "").split(","))
+        if "personnel" in mods:
+            mods.add("user_management")  # personnel users managed logins until now
+        grant = []
+        for key, item in MENUS.items():
+            if item["module"] not in mods:
+                continue
+            for action in item["actions"]:
+                if (key, action) == ("patients", "delete"):
+                    continue  # was administrators only
+                if u["role"] == "doctor" and (key, action) in {
+                        ("patients", "create"), ("patients", "edit"),
+                        ("appointments", "create"), ("appointments", "cancel")}:
+                    continue
+                if u["role"] != "doctor" and (key, action) == ("appointments", "consult"):
+                    continue
+                grant.append((u["id"], key, action))
+        db.executemany("INSERT OR IGNORE INTO user_privileges VALUES (?, ?, ?)", grant)
+
+
 def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
     db = get_db()
+    had_privileges = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name = 'user_privileges'").fetchone() is not None
+    had_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
         have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
         if col not in have:
             db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    _make_login_optional(db)
     # Back-fill users created before user types and modules existed.
     db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
                   WHERE user_type IS NULL""")
     db.execute("UPDATE users SET modules = ? WHERE modules IS NULL AND role = 'admin'", (ALL_MODULES,))
     db.execute("UPDATE users SET modules = 'front_office' WHERE modules IS NULL")
+    if had_users and not had_privileges:
+        _privileges_from_modules(db)
     ensure_schema(db)
     db.commit()
 

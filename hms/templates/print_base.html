@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}{% endblock %} · CareDesk HMS</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    body { background: #fff; }
+    .sheet { max-width: 780px; margin: 24px auto; padding: 0 16px; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 16px; }
+    .sheet-head h1 { margin: 0; font-size: 20px; }
+    .sheet section { margin-bottom: 14px; break-inside: avoid; }
+    .sheet h2 { font-size: 15px; margin: 12px 0 6px; border-bottom: 1px solid #ccc; }
+    .sheet .foot { margin-top: 28px; font-size: 12px; color: #555; border-top: 1px solid #ccc; padding-top: 6px; }
+    .noprint { margin: 12px auto; max-width: 780px; padding: 0 16px; display: flex; gap: 8px; }
+    @media print { .noprint { display: none; } .sheet { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="noprint"><button class="btn primary" onclick="window.print()">Print</button><button class="btn ghost" onclick="window.close()">Close</button></div>
+  <div class="sheet">
+    <div class="sheet-head">
+      <div><strong>CareDesk HMS</strong><div class="muted small">{% block subtitle %}{% endblock %}</div></div>
+      <div class="small muted right">Printed {{ today()|nice_date }} by {{ g.user.full_name }}</div>
+    </div>
+    {% block sheet %}{% endblock %}
+  </div>
+  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
+</body>
+</html>

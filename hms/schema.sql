@@ -1,14 +1,23 @@
 PRAGMA foreign_keys = ON;
 
+-- Employees (shown as "Employees" in the app). An employee may or may not have a system
+-- login: username/password_hash are NULL when can_login = 0.
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    username      TEXT    NOT NULL UNIQUE,
+    username      TEXT    UNIQUE,
     full_name     TEXT    NOT NULL,
-    password_hash TEXT    NOT NULL,
+    password_hash TEXT,
     role          TEXT    NOT NULL CHECK (role IN ('admin', 'receptionist', 'doctor')),
     doctor_id     INTEGER REFERENCES doctors(id) ON DELETE SET NULL,
     active        INTEGER NOT NULL DEFAULT 1,
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    user_type     TEXT,              -- Doctor | Non MD | Nurse | Normal User
+    modules       TEXT,              -- comma list: front_office,master,personnel
+    employee_no   TEXT,
+    designation   TEXT,
+    phone         TEXT,
+    email         TEXT,
+    can_login     INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS departments (
@@ -103,4 +112,12 @@ CREATE TABLE IF NOT EXISTS audit_log (
     entity     TEXT NOT NULL,
     entity_id  INTEGER,
     at         TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- What each login may do: one row per side menu and action (view, create, edit, ...).
+CREATE TABLE IF NOT EXISTS user_privileges (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    menu TEXT NOT NULL,
+    action TEXT NOT NULL,
+    PRIMARY KEY (user_id, menu, action)
 );

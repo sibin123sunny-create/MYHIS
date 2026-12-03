@@ -3,6 +3,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 from . import fields as F
 from .auth import login_required
+from .modules import require, requires
 from .db import audit, get_db
 
 bp = Blueprint("settings", __name__, url_prefix="/settings")
@@ -13,6 +14,7 @@ bp = Blueprint("settings", __name__, url_prefix="/settings")
 def fields():
     db = get_db()
     if request.method == "POST":
+        require("settings", "edit")
         form = request.form
         for f in F.FIELDS:
             vis = 1 if f.lock or form.get(f"v_{f.key}") else 0
@@ -46,7 +48,7 @@ def fields():
 
 
 @bp.route("/fields/reset", methods=("POST",))
-@login_required
+@requires("settings", "edit")
 def reset_fields():
     db = get_db()
     db.execute("DELETE FROM field_settings")
@@ -64,6 +66,7 @@ def lookups():
         abort(404)
     db = get_db()
     if request.method == "POST":
+        require("settings", "edit")
         action = request.form.get("action")
         if action == "add":
             value = request.form.get("value", "").strip()[:100]

@@ -56,11 +56,13 @@ def test_pages_render(client):
     login(client)
     for path in ["/", "/front-office/", "/patients/", "/patients/1", "/patients/new", "/appointments/",
                  "/appointments/?range=upcoming", "/appointments/new", "/appointments/1",
-                 "/doctors/", "/doctors/new", "/doctors/1/edit", "/users/", "/users/new", "/account",
-                 "/patients/1/edit", "/settings/fields", "/settings/lookups?cat=religion",
-                 "/master/departments", "/master/departments/1", "/master/clinics", "/master/clinics/1",
-                 "/users/new?type=Doctor", "/users/new?type=Doctor&doctor_id=2", "/users/1/edit",
-                 "/users/?type=Doctor", "/doctors/?clinic_id=1"]:
+                 "/doctors/", "/doctors/new", "/doctors/1/edit", "/doctors/1/link", "/employees/",
+                 "/employees/new", "/account", "/patients/1/edit", "/settings/fields",
+                 "/settings/lookups?cat=religion", "/master/departments", "/master/departments/1",
+                 "/master/clinics", "/master/clinics/1", "/employees/new?type=Doctor",
+                 "/employees/new?type=Doctor&doctor_id=2", "/employees/1/edit", "/employees/?type=Doctor",
+                 "/doctors/?clinic_id=1", "/users/", "/users/new", "/users/1/edit",
+                 "/patients/1/print", "/appointments/1/print"]:
         assert client.get(path, follow_redirects=True).status_code == 200, path
 
 
@@ -105,44 +107,6 @@ def test_past_date_rejected(client):
                                                 "appt_date": yesterday, "appt_time": "10:00"},
                     follow_redirects=True)
     assert "no longer available" in r.get_data(as_text=True)
-
-
-def test_status_flow_and_doctor_role(client, app):
-    login(client)
-    t = token(client, "/users/new")
-    client.post("/users/new", data={"_csrf": t, "username": "drasha", "full_name": "Asha",
-                                    "user_type": "Doctor", "doctor_link": 1, "password": "doctor-pass-1",
-                                    "active": "1", "mod_front_office": "1", **PROFILE, "clinic_id": 1})
-    client.post("/logout", data={"_csrf": t})
-    login(client, "drasha", "doctor-pass-1")
-    # Doctor 1 owns appointment 1 (seeded); appointment 2 belongs to doctor 2.
-    assert client.get("/appointments/2").status_code == 403
-    assert client.get("/users/").status_code == 403
-    t = token(client, "/appointments/1")
-    assert client.post("/appointments/1/status", data={"_csrf": t, "status": "Cancelled"}).status_code == 403
-    client.post("/appointments/1/status", data={"_csrf": t, "status": "Checked-in"})
-    client.post("/appointments/1/status", data={"_csrf": t, "status": "Completed"})
-    client.post("/appointments/1/notes", data={"_csrf": t, "notes": "Viral fever. Rest."})
-    with app.app_context():
-        a = get_db().execute("SELECT status, notes FROM appointments WHERE id = 1").fetchone()
-        assert a["status"] == "Completed" and a["notes"] == "Viral fever. Rest."
-    # Completed is final.
-    r = client.post("/appointments/1/status", data={"_csrf": t, "status": "Scheduled"}, follow_redirects=True)
-    assert "Can&#39;t change" in r.get_data(as_text=True) or "Can't change" in r.get_data(as_text=True)
-
-
-def test_receptionist_cannot_manage_doctors(client):
-    login(client)
-    t = token(client, "/users/new")
-    client.post("/users/new", data={"_csrf": t, "username": "front", "full_name": "Front Desk",
-                                    "user_type": "Normal User", "password": "front-pass-1", "active": "1",
-                                    "mod_front_office": "1"})
-    client.post("/logout", data={"_csrf": t})
-    login(client, "front", "front-pass-1")
-    assert client.get("/doctors/new").status_code == 403
-    assert client.get("/patients/new").status_code == 200
-    t = token(client, "/patients/1")
-    assert client.post("/patients/1/delete", data={"_csrf": t}).status_code == 403
 
 
 def test_open_redirect_blocked(client):
@@ -246,17 +210,6 @@ def test_lookup_add_and_disable(client, app):
     assert "Zoroastrianism" not in client.get("/patients/new").get_data(as_text=True)
 
 
-def test_receptionist_cannot_open_settings(client):
-    login(client)
-    t = token(client, "/users/new")
-    client.post("/users/new", data={"_csrf": t, "username": "desk", "full_name": "Desk",
-                                    "user_type": "Normal User", "password": "desk-pass-1", "active": "1",
-                                    "mod_front_office": "1"})
-    client.post("/logout", data={"_csrf": t})
-    login(client, "desk", "desk-pass-1")
-    assert client.get("/settings/fields").status_code == 403
-
-
 def test_photo_upload(client, app):
     import io
     login(client)
@@ -268,83 +221,6 @@ def test_photo_upload(client, app):
     data = {"_csrf": t, **BASIC, "phone": "9855556666", "photo": (io.BytesIO(b"x"), "evil.exe")}
     r = client.post("/patients/new", data=data, content_type="multipart/form-data", follow_redirects=True)
     assert "Photo must be" in r.get_data(as_text=True)
-
-
-# ---------------- modules, master data, personnel ----------------
-
-def make_user(client, username, user_type="Normal User", modules=("front_office",), **extra):
-    t = token(client, "/users/new")
-    data = {"_csrf": t, "username": username, "full_name": username.title(), "user_type": user_type,
-            "password": "secret-pass-1", "active": "1", **{f"mod_{m}": "1" for m in modules}, **extra}
-    return client.post("/users/new", data=data)
-
-
-def relogin(client, username, pw="secret-pass-1"):
-    client.post("/logout", data={"_csrf": token(client, "/account")})
-    login(client, username, pw)
-
-
-def test_home_shows_only_permitted_modules(client):
-    login(client)
-    html = client.get("/").get_data(as_text=True)
-    assert "Front Office" in html and "Master" in html and "Personnel" in html
-    make_user(client, "nurse1", "Nurse")
-    relogin(client, "nurse1")
-    html = client.get("/").get_data(as_text=True)
-    assert "Front Office" in html and "Clinics (Specialty)" not in html
-    fo = client.get("/front-office/").get_data(as_text=True)
-    assert "Front office today" in fo and "Dashboard" in fo
-    assert client.get("/master/departments").status_code == 403
-    assert client.get("/users/").status_code == 403
-    assert client.get("/settings/fields").status_code == 403
-    assert client.get("/patients/").status_code == 200
-
-
-def test_personnel_user_cannot_create_or_edit_admins(client, app):
-    login(client)
-    make_user(client, "hr1", modules=("personnel",))
-    relogin(client, "hr1")
-    assert client.get("/users/").status_code == 200
-    assert client.get("/patients/").status_code == 403
-    assert client.get("/front-office/").status_code == 403
-    assert "Front office today" not in client.get("/").get_data(as_text=True)
-    assert client.get("/users/1/edit").status_code == 403  # the admin account
-    make_user(client, "sneaky", modules=("personnel",), is_admin="1")
-    with app.app_context():
-        assert get_db().execute("SELECT role FROM users WHERE username = 'sneaky'").fetchone()["role"] != "admin"
-
-
-def test_create_doctor_user_makes_bookable_profile(client, app):
-    login(client)
-    r = make_user(client, "drnew", "Doctor", **PROFILE, clinic_id="2", specialization="MD")
-    assert r.status_code == 302
-    with app.app_context():
-        u = get_db().execute("SELECT * FROM users WHERE username = 'drnew'").fetchone()
-        d = get_db().execute("SELECT * FROM doctors WHERE id = ?", (u["doctor_id"],)).fetchone()
-        clinic = get_db().execute("SELECT * FROM clinics WHERE id = 2").fetchone()
-    assert u["role"] == "doctor" and d["clinic_id"] == 2 and d["department_id"] == clinic["department_id"]
-    assert client.get(f"/appointments/slots?doctor_id={d['id']}&date={TOMORROW}").get_json()
-    assert "drnew" in client.get("/doctors/").get_data(as_text=True)
-
-
-def test_doctor_user_requires_profile_fields(client):
-    login(client)
-    r = make_user(client, "drbad", "Doctor", slot_minutes="7", work_start="18:00", work_end="09:00")
-    body = r.get_data(as_text=True)
-    assert "department or clinic" in body and "slot length" in body
-
-
-def test_changing_doctor_to_nurse_deactivates_profile(client, app):
-    login(client)
-    make_user(client, "drx", "Doctor", **PROFILE, clinic_id="1")
-    with app.app_context():
-        u = get_db().execute("SELECT * FROM users WHERE username = 'drx'").fetchone()
-    t = token(client, f"/users/{u['id']}/edit")
-    client.post(f"/users/{u['id']}/edit", data={"_csrf": t, "username": "drx", "full_name": "Drx",
-                                                "user_type": "Nurse", "active": "1", "mod_front_office": "1"})
-    with app.app_context():
-        assert get_db().execute("SELECT active FROM doctors WHERE id = ?", (u["doctor_id"],)).fetchone()[0] == 0
-        assert get_db().execute("SELECT role FROM users WHERE id = ?", (u["id"],)).fetchone()[0] == "receptionist"
 
 
 def test_departments_and_clinics(client, app):
@@ -363,3 +239,306 @@ def test_departments_and_clinics(client, app):
     assert "Diabetes Clinic" in html
     r = client.post("/master/clinics", data={"_csrf": t, "name": "Orphan"}, follow_redirects=True)
     assert "Choose a department" in r.get_data(as_text=True)
+
+
+# ---------------- employees, doctors, User Management ----------------
+
+FRONT_DESK = ["fo_dashboard:view", "patients:view", "patients:create", "patients:edit", "patients:print",
+              "appointments:view", "appointments:create", "appointments:edit", "appointments:cancel",
+              "appointments:print"]
+DOCTOR = ["fo_dashboard:view", "patients:view", "appointments:view", "appointments:edit", "appointments:consult"]
+
+
+def make_employee(client, app, name, user_type="Normal User", **extra):
+    t = token(client, "/employees/new")
+    client.post("/employees/new", data={"_csrf": t, "full_name": name, "user_type": user_type, "active": "1",
+                                        **extra})
+    with app.app_context():
+        return get_db().execute("SELECT id FROM users WHERE full_name = ? ORDER BY id DESC",
+                                (name,)).fetchone()["id"]
+
+
+def make_login(client, eid, username, privs=(), pw="secret-pass-1", **extra):
+    t = token(client, "/users/new")
+    data = {"_csrf": t, "employee_id": eid, "username": username, "password": pw, "confirm_password": pw,
+            **{f"p:{p}": "1" for p in privs}, **extra}
+    return client.post("/users/new", data=data)
+
+
+def make_user(client, app, username, privs=FRONT_DESK, user_type="Normal User"):
+    eid = make_employee(client, app, username.title(), user_type)
+    make_login(client, eid, username, privs)
+    return eid
+
+
+def relogin(client, username, pw="secret-pass-1"):
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client, username, pw)
+
+
+def test_status_flow_and_doctor_privileges(client, app):
+    login(client)
+    eid = make_employee(client, app, "Dr. Asha Menon", "Doctor")
+    client.post("/doctors/1/link", data={"_csrf": token(client, "/doctors/1/link"), "user_id": eid})
+    make_login(client, eid, "drasha", DOCTOR)
+    relogin(client, "drasha")
+    # Doctor 1 owns appointment 1 (seeded); appointment 2 belongs to doctor 2.
+    assert client.get("/appointments/2").status_code == 403
+    assert client.get("/employees/").status_code == 403
+    t = token(client, "/appointments/1")
+    assert client.post("/appointments/1/status", data={"_csrf": t, "status": "Cancelled"}).status_code == 403
+    client.post("/appointments/1/status", data={"_csrf": t, "status": "Checked-in"})
+    client.post("/appointments/1/status", data={"_csrf": t, "status": "Completed"})
+    client.post("/appointments/1/notes", data={"_csrf": t, "notes": "Viral fever. Rest."})
+    with app.app_context():
+        a = get_db().execute("SELECT status, notes FROM appointments WHERE id = 1").fetchone()
+        assert a["status"] == "Completed" and a["notes"] == "Viral fever. Rest."
+    r = client.post("/appointments/1/status", data={"_csrf": t, "status": "Scheduled"}, follow_redirects=True)
+    assert "Can&#39;t change" in r.get_data(as_text=True) or "Can't change" in r.get_data(as_text=True)
+
+
+def test_front_desk_privileges(client, app):
+    login(client)
+    make_user(client, app, "front")
+    relogin(client, "front")
+    assert client.get("/doctors/new").status_code == 403
+    assert client.get("/settings/fields").status_code == 403
+    assert client.get("/users/").status_code == 403
+    assert client.get("/patients/new").status_code == 200
+    assert client.get("/patients/1/print").status_code == 200
+    t = token(client, "/patients/1")
+    assert client.post("/patients/1/delete", data={"_csrf": t}).status_code == 403
+    t = token(client, "/appointments/1")
+    assert client.post("/appointments/1/notes", data={"_csrf": t, "notes": "x"}).status_code == 403
+    html = client.get("/").get_data(as_text=True)
+    assert "Front Office" in html and "Clinics (Specialty)" not in html and "User Management" not in html
+
+
+def test_view_only_privilege_hides_and_blocks_actions(client, app):
+    login(client)
+    eid = make_user(client, app, "viewer", ["patients:view"])
+    relogin(client, "viewer")
+    html = client.get("/patients/").get_data(as_text=True)
+    assert "Register patient" not in html
+    page = client.get("/patients/1").get_data(as_text=True)
+    assert "Edit</a>" not in page and "Print</a>" not in page and "Book appointment" not in page
+    assert client.get("/patients/new").status_code == 403
+    assert client.get("/patients/1/print").status_code == 403
+    assert client.get("/appointments/").status_code == 403
+    assert client.get("/front-office/").status_code == 403  # dashboard not granted
+    side = client.get("/patients/").get_data(as_text=True)
+    assert "Patient Registration" in side and ">Appointment<" not in side
+    # the administrator grants print; any action also gives view
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, f"/users/{eid}/edit")
+    client.post(f"/users/{eid}/edit", data={"_csrf": t, "username": "viewer", "can_login": "1",
+                                           "p:patients:print": "1", "p:appointments:create": "1"})
+    with app.app_context():
+        privs = {(r[0], r[1]) for r in get_db().execute(
+            "SELECT menu, action FROM user_privileges WHERE user_id = ?", (eid,))}
+    assert privs == {("patients", "view"), ("patients", "print"), ("appointments", "view"),
+                     ("appointments", "create")}
+    relogin(client, "viewer")
+    assert client.get("/patients/1/print").status_code == 200
+
+
+def test_user_manager_cannot_escalate(client, app):
+    login(client)
+    eid = make_user(client, app, "hr1", ["employees:view", "employees:create", "employees:edit",
+                                         "users:view", "users:create", "users:edit"])
+    relogin(client, "hr1")
+    assert client.get("/employees/").status_code == 200
+    assert client.get("/patients/").status_code == 403
+    assert client.get("/employees/1/edit").status_code == 403  # the administrator
+    assert client.get("/users/1/edit").status_code == 403
+    other = make_employee(client, app, "Sneaky")
+    make_login(client, other, "sneaky", ["employees:view", "patients:delete"], is_admin="1")
+    with app.app_context():
+        row = get_db().execute("SELECT role FROM users WHERE username = 'sneaky'").fetchone()
+        privs = {(r[0], r[1]) for r in get_db().execute(
+            "SELECT menu, action FROM user_privileges WHERE user_id = ?", (other,))}
+    assert row["role"] != "admin"
+    assert privs == {("employees", "view")}  # hr1 doesn't hold patients:delete, so can't grant it
+    t = token(client, f"/users/{eid}/edit")
+    r = client.post(f"/users/{eid}/edit", data={"_csrf": t, "username": "hr1"}, follow_redirects=True)
+    assert "can&#39;t disable your own login" in r.get_data(as_text=True)
+
+
+def test_login_validation_and_disable(client, app):
+    login(client)
+    eid = make_employee(client, app, "Temp Person")
+    r = make_login(client, eid, "temp1", FRONT_DESK, confirm_password="different-1")
+    assert "Passwords don&#39;t match" in r.get_data(as_text=True)
+    r = make_login(client, eid, "temp1", [])
+    assert "at least one privilege" in r.get_data(as_text=True)
+    make_login(client, eid, "temp1", FRONT_DESK)
+    t = token(client, f"/users/{eid}/edit")
+    client.post(f"/users/{eid}/edit", data={"_csrf": t, "username": "temp1", **{f"p:{p}": "1" for p in FRONT_DESK}})
+    relogin(client, "temp1")
+    assert client.get("/").status_code == 302  # login disabled: back to the sign-in page
+
+
+def test_employee_has_no_login_until_created(client, app):
+    login(client)
+    eid = make_employee(client, app, "Ravi Porter", employee_no="E-77")
+    with app.app_context():
+        e = get_db().execute("SELECT * FROM users WHERE id = ?", (eid,)).fetchone()
+    assert e["can_login"] == 0 and e["username"] is None and e["password_hash"] is None
+    assert f"/users/new?employee_id={eid}" in client.get("/employees/").get_data(as_text=True)
+    assert "Ravi Porter" in client.get("/users/new").get_data(as_text=True)
+    assert "Ravi Porter" not in client.get("/users/").get_data(as_text=True)
+
+
+def test_non_md_employee_becomes_bookable_doctor(client, app):
+    login(client)
+    eid = make_employee(client, app, "Priya Physio", "Non MD", designation="Physiotherapist", setup_doctor="1")
+    nurse = make_employee(client, app, "Nina Nurse", "Nurse")
+    html = client.get("/doctors/new").get_data(as_text=True)
+    assert "Priya Physio · Physiotherapist" in html and "Nina Nurse</option>" not in html
+    t = token(client, "/doctors/new")
+    r = client.post("/doctors/new", data={"_csrf": t, "employee_id": nurse, **PROFILE, "clinic_id": "1"},
+                    follow_redirects=True)
+    assert "Choose an employee (Doctor or Non MD)" in r.get_data(as_text=True)
+    r = client.post("/doctors/new", data={"_csrf": t, "employee_id": eid, "slot_minutes": "7",
+                                          "work_start": "18:00", "work_end": "09:00"}, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert "department or clinic" in body and "slot length" in body
+    r = client.post("/doctors/new", data={"_csrf": t, "employee_id": eid, **PROFILE, "clinic_id": "2"})
+    assert r.status_code == 302
+    with app.app_context():
+        u = get_db().execute("SELECT * FROM users WHERE id = ?", (eid,)).fetchone()
+        d = get_db().execute("SELECT * FROM doctors WHERE id = ?", (u["doctor_id"],)).fetchone()
+        clinic = get_db().execute("SELECT * FROM clinics WHERE id = 2").fetchone()
+    assert u["user_type"] == "Non MD" and u["role"] == "doctor"
+    assert d["full_name"] == "Priya Physio" and d["department_id"] == clinic["department_id"]
+    assert client.get(f"/appointments/slots?doctor_id={d['id']}&date={TOMORROW}").get_json()
+
+
+def test_new_clinician_employee_goes_to_doctor_setup(client):
+    login(client)
+    t = token(client, "/employees/new")
+    r = client.post("/employees/new", data={"_csrf": t, "full_name": "Dr. New", "user_type": "Doctor",
+                                            "active": "1", "setup_doctor": "1"})
+    assert "/doctors/new?employee_id=" in r.headers["Location"]
+
+
+def test_changing_doctor_to_nurse_deactivates_profile(client, app):
+    login(client)
+    eid = make_employee(client, app, "Dr X", "Doctor")
+    client.post("/doctors/new", data={"_csrf": token(client, "/doctors/new"), "employee_id": eid, **PROFILE,
+                                      "clinic_id": "1"})
+    with app.app_context():
+        did = get_db().execute("SELECT doctor_id FROM users WHERE id = ?", (eid,)).fetchone()[0]
+    assert did
+    t = token(client, f"/employees/{eid}/edit")
+    client.post(f"/employees/{eid}/edit", data={"_csrf": t, "full_name": "Dr X", "user_type": "Nurse", "active": "1"})
+    with app.app_context():
+        assert get_db().execute("SELECT active FROM doctors WHERE id = ?", (did,)).fetchone()[0] == 0
+        u = get_db().execute("SELECT role, doctor_id FROM users WHERE id = ?", (eid,)).fetchone()
+    assert u["role"] == "receptionist" and u["doctor_id"] is None
+
+
+def test_link_existing_doctor_profile(client, app):
+    login(client)
+    make_employee(client, app, "Dr. Wrong Type", "Normal User")
+    eid = make_employee(client, app, "Dr. Asha Menon", "Doctor", phone="9000000001")
+    html = client.get("/doctors/").get_data(as_text=True)
+    assert "Not linked" in html and "/doctors/1/link" in html
+    page = client.get("/doctors/1/link").get_data(as_text=True)
+    assert "Dr. Wrong Type" not in page and "selected" in page  # same name pre-selected
+    t = token(client, "/doctors/1/link")
+    assert client.post("/doctors/1/link", data={"_csrf": t, "user_id": eid}).status_code == 302
+    with app.app_context():
+        u = get_db().execute("SELECT * FROM users WHERE id = ?", (eid,)).fetchone()
+        d = get_db().execute("SELECT * FROM doctors WHERE id = 1").fetchone()
+    assert u["doctor_id"] == 1 and u["user_type"] == "Doctor" and u["role"] == "doctor"
+    assert d["phone"] == "9000000001"
+    assert "Edit employee details" in client.get("/doctors/1/edit").get_data(as_text=True)
+    r = client.post("/doctors/1/link", data={"_csrf": t, "user_id": eid}, follow_redirects=True)
+    assert "already linked" in r.get_data(as_text=True)
+
+
+def test_old_database_is_migrated(tmp_path):
+    """A database from before optional logins and privileges: the users table is rebuilt and
+    each login gets privileges matching its old modules and role."""
+    import sqlite3
+    path = tmp_path / "old.sqlite"
+    con = sqlite3.connect(path)
+    con.executescript("""
+        CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,
+            full_name TEXT NOT NULL, password_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('admin', 'receptionist', 'doctor')),
+            doctor_id INTEGER, active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')));
+        INSERT INTO users (username, full_name, password_hash, role) VALUES ('old', 'Old User', 'x', 'receptionist');
+    """)
+    con.close()
+    app = create_app({"TESTING": True, "DATABASE": str(path), "SECRET_KEY": "t", "UPLOAD_DIR": str(tmp_path)})
+    with app.app_context():
+        db = get_db()
+        cols = {r["name"]: r["notnull"] for r in db.execute("PRAGMA table_info(users)")}
+        row = db.execute("SELECT * FROM users WHERE username = 'old'").fetchone()
+        privs = {(r[0], r[1]) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ?",
+                                                  (row["id"],))}
+    assert cols["username"] == 0 and cols["password_hash"] == 0
+    assert row["full_name"] == "Old User" and row["can_login"] == 1 and row["user_type"] == "Normal User"
+    assert ("patients", "create") in privs and ("appointments", "cancel") in privs
+    assert ("patients", "delete") not in privs and ("appointments", "consult") not in privs
+    assert ("settings", "view") not in privs
+
+
+def test_add_doctor_with_new_employee_inline(client, app):
+    login(client)
+    html = client.get("/doctors/new").get_data(as_text=True)
+    assert 'value="new"' in html and 'name="emp_full_name"' in html
+    t = token(client, "/doctors/new")
+    new = {"employee_id": "new", "emp_full_name": "Dana Dietitian", "emp_user_type": "Non MD",
+           "emp_designation": "Dietitian", "emp_employee_no": "E-500", "emp_phone": "9000000500"}
+    # schedule errors: nothing is saved, the typed employee details come back
+    r = client.post("/doctors/new", data={"_csrf": t, **new, "slot_minutes": "7", "clinic_id": "1",
+                                          "work_start": "09:00", "work_end": "13:00"}, follow_redirects=True)
+    assert "slot length" in r.get_data(as_text=True) and 'value="Dana Dietitian"' in r.get_data(as_text=True)
+    # a Nurse can't be a doctor
+    r = client.post("/doctors/new", data={"_csrf": t, **new, "emp_user_type": "Nurse", **PROFILE, "clinic_id": "1"},
+                    follow_redirects=True)
+    assert "Doctor or Non MD" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM users WHERE full_name = 'Dana Dietitian'").fetchone()[0] == 0
+    r = client.post("/doctors/new", data={"_csrf": t, **new, **PROFILE, "clinic_id": "1"})
+    assert r.status_code == 302
+    with app.app_context():
+        u = get_db().execute("SELECT * FROM users WHERE full_name = 'Dana Dietitian'").fetchone()
+        d = get_db().execute("SELECT * FROM doctors WHERE id = ?", (u["doctor_id"],)).fetchone()
+    assert u["user_type"] == "Non MD" and u["employee_no"] == "E-500" and u["can_login"] == 0
+    assert d["full_name"] == "Dana Dietitian" and d["phone"] == "9000000500" and d["active"] == 1
+
+
+def test_create_login_with_new_employee_inline(client, app):
+    login(client)
+    t = token(client, "/users/new")
+    base = {"_csrf": t, "employee_id": "new", "emp_full_name": "Nora Nurse", "emp_user_type": "Nurse",
+            "emp_employee_no": "N-9", "username": "nora", "password": "secret-pass-1",
+            "confirm_password": "secret-pass-1", **{f"p:{p}": "1" for p in FRONT_DESK}}
+    r = client.post("/users/new", data={**base, "confirm_password": "nope-nope-1"})
+    assert "Passwords don&#39;t match" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM users WHERE full_name = 'Nora Nurse'").fetchone()[0] == 0
+    assert client.post("/users/new", data=base).status_code == 302
+    with app.app_context():
+        u = get_db().execute("SELECT * FROM users WHERE username = 'nora'").fetchone()
+    assert u["full_name"] == "Nora Nurse" and u["user_type"] == "Nurse" and u["employee_no"] == "N-9"
+    assert "N-9" in client.get(f"/users/{u['id']}/edit").get_data(as_text=True)  # employee details shown
+    relogin(client, "nora")
+    assert client.get("/patients/").status_code == 200
+
+
+def test_inline_employee_needs_employee_create_privilege(client, app):
+    login(client)
+    make_user(client, app, "um1", ["users:view", "users:create", "fo_dashboard:view"])
+    relogin(client, "um1")
+    assert 'value="new"' not in client.get("/users/new").get_data(as_text=True)
+    t = token(client, "/users/new")
+    r = client.post("/users/new", data={"_csrf": t, "employee_id": "new", "emp_full_name": "X", "emp_user_type": "Nurse",
+                                        "username": "xx1", "password": "secret-pass-1",
+                                        "confirm_password": "secret-pass-1", "p:fo_dashboard:view": "1"})
+    assert r.status_code == 403

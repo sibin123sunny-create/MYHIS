@@ -1,182 +1,169 @@
-"""Personnel → Users. Every staff member is a user with a type (Doctor, Non MD, Nurse,
-Normal User) and a set of modules they may open. A Doctor user also has a doctor profile
-(clinic, OPD hours, fee) that appointments are booked against."""
+"""User Management → Users: HIS logins. Each login belongs to an employee and has
+privileges per side menu and action (view, create, edit, delete, print, ...)."""
 import re
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
 
-from . import doctors as D
-from .auth import login_required
 from .db import audit, get_db
-from .modules import MODULES, USER_TYPES
+from .modules import ALL_PRIVILEGES, MODULES, MENUS, USER_TYPES, requires, user_privileges
 
 bp = Blueprint("users", __name__, url_prefix="/users")
-EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+USERNAME_RE = re.compile(r"[a-z0-9_.-]{3,30}")
 
 
 def is_admin():
     return g.user["role"] == "admin"
 
 
-def unlinked_doctors(keep_id=None):
-    return get_db().execute(
-        """SELECT id, full_name FROM doctors d
-           WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.doctor_id = d.id) OR d.id = ?
-           ORDER BY full_name""", (keep_id or -1,)).fetchall()
+def privileges_of(uid):
+    return {(r["menu"], r["action"]) for r in get_db().execute(
+        "SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))}
+
+
+def read_privileges(form):
+    privs = {(m, a) for m, a in ALL_PRIVILEGES if form.get(f"p:{m}:{a}")}
+    return privs | {(m, "view") for m, _ in privs}  # any action on a menu needs its view
+
+
+def save_privileges(db, uid, wanted, old):
+    """Store privileges. A non-administrator can only grant or take away privileges they hold."""
+    mine = user_privileges(g.user)
+    final = (wanted & mine) | (old - mine)
+    db.execute("DELETE FROM user_privileges WHERE user_id = ?", (uid,))
+    db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, ?, ?)",
+                   [(uid, m, a) for m, a in sorted(final)])
+    return final
+
+
+def module_summary(privs, admin):
+    if admin:
+        return ["Administrator"]
+    return [m["title"] for m in MODULES.values() if any((i["key"], "view") in privs for i in m["menu"])]
 
 
 @bp.route("/")
-@login_required
+@requires("users", "view")
 def index():
-    t = request.args.get("type", "")
-    where, params = "", []
-    if t in USER_TYPES:
-        where, params = "WHERE u.user_type = ?", [t]
+    db = get_db()
+    rows = db.execute(
+        """SELECT * FROM users WHERE username IS NOT NULL ORDER BY can_login DESC, active DESC, full_name""").fetchall()
+    access = {r["id"]: module_summary(privileges_of(r["id"]), r["role"] == "admin") for r in rows}
+    no_login = db.execute("SELECT COUNT(*) FROM users WHERE username IS NULL AND active = 1").fetchone()[0]
+    return render_template("users/index.html", users=rows, access=access, no_login=no_login)
+
+
+def copy_sources(exclude=None):
+    """Other non-admin logins whose privileges can be copied, with their privileges."""
     rows = get_db().execute(
-        f"""SELECT u.*, d.full_name AS doctor_name, c.name AS clinic FROM users u
-            LEFT JOIN doctors d ON d.id = u.doctor_id LEFT JOIN clinics c ON c.id = d.clinic_id
-            {where} ORDER BY u.active DESC, u.full_name""", params).fetchall()
-    return render_template("users/index.html", users=rows, user_types=USER_TYPES, type_filter=t)
+        """SELECT id, username, full_name FROM users WHERE username IS NOT NULL AND role != 'admin'
+           AND id != ? ORDER BY full_name""", (exclude or -1,)).fetchall()
+    return [{"id": r["id"], "label": f"{r['full_name']} ({r['username']})",
+             "privs": [f"{m}:{a}" for m, a in sorted(privileges_of(r["id"]))]} for r in rows]
 
 
-def read_form(editing, existing=None):
-    f = request.form
-    data = {
-        "username": f.get("username", "").strip().lower(),
-        "full_name": f.get("full_name", "").strip()[:100],
-        "user_type": f.get("user_type"),
-        "employee_no": f.get("employee_no", "").strip()[:30] or None,
-        "designation": f.get("designation", "").strip()[:80] or None,
-        "phone": f.get("phone", "").strip()[:20] or None,
-        "email": f.get("email", "").strip()[:120] or None,
-        "active": 1 if f.get("active") else 0,
-        "modules": ",".join(m for m in MODULES if f.get(f"mod_{m}")),
-        "password": f.get("password", ""),
-    }
-    # Only an administrator can grant or remove administrator rights.
-    if is_admin():
-        data["is_admin"] = 1 if f.get("is_admin") else 0
-    else:
-        data["is_admin"] = 1 if existing and existing["role"] == "admin" else 0
-    if data["is_admin"]:
-        data["modules"] = ",".join(MODULES)
+def render_form(u, privs, editing, uid=None, **extra):
+    return render_template("users/form.html", u=u, privs=privs, editing=editing, uid=uid,
+                           MENUS=MENUS, can_grant_admin=is_admin(), my_privs=user_privileges(g.user),
+                           sources=copy_sources(uid), **extra)
+
+
+def read_login(form, need_password):
+    username = form.get("username", "").strip().lower()
+    password, confirm = form.get("password", ""), form.get("confirm_password", "")
     errors = []
-    if not re.fullmatch(r"[a-z0-9_.-]{3,30}", data["username"]):
+    if not USERNAME_RE.fullmatch(username):
         errors.append("Username: 3–30 letters, digits, dot, dash or underscore.")
-    if not data["full_name"]:
-        errors.append("Full name is required.")
-    if data["user_type"] not in USER_TYPES:
-        errors.append("Choose a user type.")
-    if data["email"] and not EMAIL_RE.fullmatch(data["email"]):
-        errors.append("Email doesn't look valid.")
-    if not data["is_admin"] and not data["modules"]:
-        errors.append("Give the user access to at least one module.")
-    if (not editing or data["password"]) and len(data["password"]) < 8:
-        errors.append("Password must be at least 8 characters.")
-    profile = None
-    if data["user_type"] == "Doctor":
-        profile, perr = D.read_profile(f)
-        errors += perr
-    data["role"] = "admin" if data["is_admin"] else ("doctor" if data["user_type"] == "Doctor" else "receptionist")
-    return data, profile, errors
-
-
-def save_user(db, uid, data, profile, existing=None):
-    """Write the user (insert when uid is None) and its doctor profile. Returns the user id."""
-    doctor_id = existing["doctor_id"] if existing else None
-    if data["user_type"] == "Doctor":
-        if not doctor_id:
-            link = request.form.get("doctor_link", type=int)
-            if link and any(r["id"] == link for r in unlinked_doctors()):
-                doctor_id = link
-        doctor_id = D.save_profile(db, doctor_id, data["full_name"], data["phone"], data["email"],
-                                   data["active"], profile)
-    elif doctor_id:  # no longer a doctor: stop taking appointments, keep history linked
-        db.execute("UPDATE doctors SET active = 0 WHERE id = ?", (doctor_id,))
-    cols = {k: data[k] for k in ("username", "full_name", "role", "user_type", "employee_no", "designation",
-                                 "phone", "email", "active", "modules")}
-    cols["doctor_id"] = doctor_id
-    if data["password"]:
-        cols["password_hash"] = generate_password_hash(data["password"])
-    if uid:
-        db.execute(f"UPDATE users SET {', '.join(k + ' = ?' for k in cols)} WHERE id = ?",
-                   list(cols.values()) + [uid])
-        audit("update", "user", uid)
-    else:
-        uid = db.execute(f"INSERT INTO users ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-                         list(cols.values())).lastrowid
-        audit("create", "user", uid)
-    return uid
-
-
-def render_form(u, d, editing, uid=None):
-    return render_template("users/form.html", u=u, d=d, editing=editing, uid=uid, user_types=USER_TYPES,
-                           modules=MODULES, unlinked=unlinked_doctors(u.get("doctor_id")),
-                           can_grant_admin=is_admin(), **D.choices())
+    if need_password or password:
+        if len(password) < 8:
+            errors.append("Password must be at least 8 characters.")
+        elif password != confirm:
+            errors.append("Passwords don't match.")
+    return username, password, errors
 
 
 @bp.route("/new", methods=("GET", "POST"))
-@login_required
+@requires("users", "create")
 def create():
+    from .employees import picker_context, pick_employee, read_form
     db = get_db()
-    utype = request.args.get("type") if request.args.get("type") in USER_TYPES else "Normal User"
-    u = {"user_type": utype, "active": 1, "modules": "front_office"}
-    d = dict(D.PROFILE_DEFAULTS)
-    link = request.args.get("doctor_id", type=int)
-    if link:  # creating a login for an existing doctor profile
-        doc = db.execute("SELECT * FROM doctors WHERE id = ?", (link,)).fetchone()
-        if doc:
-            d = dict(doc)
-            u.update(full_name=doc["full_name"], phone=doc["phone"], email=doc["email"], doctor_link=link)
+    employees = [{**dict(e), "clinic": e["clinic"] or ("Linked" if e["doctor_id"] else "None")}
+                 for e in db.execute(
+        """SELECT u.id, u.full_name, u.user_type, u.employee_no, u.designation, u.phone, u.email, u.role,
+                  u.doctor_id, c.name AS clinic
+           FROM users u LEFT JOIN doctors d ON d.id = u.doctor_id LEFT JOIN clinics c ON c.id = d.clinic_id
+           WHERE u.username IS NULL AND u.active = 1 ORDER BY u.full_name""")]
+    u = {"can_login": 1}
+    selected, new = request.args.get("employee_id", ""), {"user_type": "Normal User"}
+    privs = {("fo_dashboard", "view"), ("patients", "view"), ("appointments", "view")}
     if request.method == "POST":
-        data, profile, errors = read_form(editing=False)
-        if not errors and db.execute("SELECT 1 FROM users WHERE username = ?", (data["username"],)).fetchone():
+        f = request.form
+        selected = f.get("employee_id", "")
+        username, password, errors = read_login(f, need_password=True)
+        admin = bool(f.get("is_admin")) and is_admin()
+        privs = read_privileges(f)
+        if not admin and not privs:
+            errors.append("Give the login at least one privilege.")
+        if not errors and db.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
             errors.append("That username is taken.")
+        emp, emp_errors = pick_employee(db, f, employees, USER_TYPES, insert=not errors)
+        errors = emp_errors + errors
+        if emp and emp["role"] == "admin" and not is_admin():
+            abort(403)
         if errors:
+            db.rollback()
             for e in errors:
                 flash(e, "error")
-            u = {**data, "doctor_link": request.form.get("doctor_link", type=int)}
-            d = {**d, **(profile or {})}
+            u = {"username": username, "is_admin": admin, "can_login": 1}
+            new = read_form(f, "emp_")[0]
         else:
-            save_user(db, None, data, profile)
+            role = "admin" if admin else ("doctor" if emp.get("doctor_id") else "receptionist")
+            db.execute("UPDATE users SET username = ?, password_hash = ?, can_login = 1, role = ? WHERE id = ?",
+                       (username, generate_password_hash(password), role, emp["id"]))
+            save_privileges(db, emp["id"], set() if admin else privs, set())
+            audit("create_login", "user", emp["id"])
             db.commit()
-            flash(f"{data['user_type']} user '{data['username']}' created.", "success")
-            return redirect(url_for("doctors.index" if data["user_type"] == "Doctor" else "users.index"))
-    return render_form(u, d, editing=False)
+            flash(f"Login '{username}' created for {emp['full_name']}.", "success")
+            return redirect(url_for("users.index"))
+    return render_form(u, privs, editing=False, **picker_context(employees, USER_TYPES, selected, new))
 
 
 @bp.route("/<int:uid>/edit", methods=("GET", "POST"))
-@login_required
+@requires("users", "edit")
 def edit(uid):
     db = get_db()
-    row = db.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    row = db.execute("SELECT * FROM users WHERE id = ? AND username IS NOT NULL", (uid,)).fetchone()
     if row is None:
         abort(404)
     if row["role"] == "admin" and not is_admin():
-        abort(403)  # only administrators can change administrator accounts
-    u = dict(row)
-    d = dict(D.PROFILE_DEFAULTS)
-    if row["doctor_id"]:
-        doc = db.execute("SELECT * FROM doctors WHERE id = ?", (row["doctor_id"],)).fetchone()
-        if doc:
-            d = dict(doc)
+        abort(403)  # only administrators can change an administrator's login
+    old = privileges_of(uid)
+    u, privs = {**dict(row), "is_admin": row["role"] == "admin"}, old
     if request.method == "POST":
-        data, profile, errors = read_form(editing=True, existing=row)
+        f = request.form
+        username, password, errors = read_login(f, need_password=not row["password_hash"])
+        admin = bool(f.get("is_admin")) if is_admin() else row["role"] == "admin"
+        can_login = 1 if f.get("can_login") else 0
+        privs = read_privileges(f)
+        if uid == g.user["id"] and (not can_login or (row["role"] == "admin" and not admin)):
+            errors.append("You can't disable your own login or remove your own administrator rights.")
         if not errors and db.execute("SELECT 1 FROM users WHERE username = ? AND id != ?",
-                                     (data["username"], uid)).fetchone():
+                                     (username, uid)).fetchone():
             errors.append("That username is taken.")
-        if uid == g.user["id"] and (not data["active"] or (row["role"] == "admin" and not data["is_admin"])):
-            errors.append("You can't disable your own account or remove your own administrator rights.")
         if errors:
             for e in errors:
                 flash(e, "error")
-            u = {**u, **data}
-            d = {**d, **(profile or {})}
+            u = {**u, "username": username, "is_admin": admin, "can_login": can_login}
         else:
-            save_user(db, uid, data, profile, existing=row)
+            role = "admin" if admin else ("doctor" if row["doctor_id"] else "receptionist")
+            sets = {"username": username, "can_login": can_login, "role": role}
+            if password:
+                sets["password_hash"] = generate_password_hash(password)
+            db.execute(f"UPDATE users SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?",
+                       list(sets.values()) + [uid])
+            save_privileges(db, uid, set() if admin else privs, old)
+            audit("update_login", "user", uid)
             db.commit()
-            flash("User saved.", "success")
+            flash(f"Login '{username}' saved.", "success")
             return redirect(url_for("users.index"))
-    u["is_admin"] = 1 if u.get("role") == "admin" else 0
-    return render_form(u, d, editing=True, uid=uid)
+    return render_form(u, privs, editing=True, uid=uid)

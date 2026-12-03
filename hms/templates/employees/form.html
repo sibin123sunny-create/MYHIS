@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit employee' if editing else 'Add employee' }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ 'Edit ' ~ e.full_name if editing else 'Add employee' }}</h1></div>
+<form class="card form" method="post" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if e.doctor_link %}<input type="hidden" name="doctor_link" value="{{ e.doctor_link }}">
+  <p class="muted">This employee takes over the doctor profile <strong>{{ e.doctor_name }}</strong> with its schedule and appointments.</p>{% endif %}
+
+  <div class="grid">
+    <label><span>Employee type<b class="star">*</b></span>
+      <select name="user_type" id="userType">
+        {% for t in user_types %}<option {{ 'selected' if e.user_type == t }}>{{ t }}</option>{% endfor %}
+      </select>
+      <span class="small muted">Non MD: social workers, dietitians, respiratory therapists, physiotherapists, etc.</span>
+    </label>
+    <label><span>Full name<b class="star">*</b></span><input name="full_name" value="{{ e.full_name or '' }}" required maxlength="100" placeholder="e.g. Dr. Anil Kumar"></label>
+    <label>Employee no. <input name="employee_no" value="{{ e.employee_no or '' }}" maxlength="30"></label>
+    <label>Designation <input name="designation" value="{{ e.designation or '' }}" maxlength="80" placeholder="e.g. Consultant, Staff Nurse, Physiotherapist"></label>
+    <label>Phone <input name="phone" type="tel" value="{{ e.phone or '' }}" maxlength="20"></label>
+    <label>Email <input name="email" type="email" value="{{ e.email or '' }}" maxlength="120"></label>
+  </div>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if e.active }}> Active employee</label>
+
+  <div id="clinicianSection">
+    <h2>Doctor profile</h2>
+    {% if e.doctor_id %}
+      <p>Linked to doctor profile <strong>{{ e.doctor_name }}</strong>.
+        {% if can('doctors', 'edit') %}<a href="{{ url_for('doctors.edit', did=e.doctor_id) }}">Edit schedule and fee</a>{% endif %}</p>
+      <p class="small muted" id="unlinkNote">Changing the type to Nurse or Normal User deactivates and unlinks the doctor profile.</p>
+    {% elif not e.doctor_link and can('doctors', 'create') %}
+      <label class="check"><input type="checkbox" name="setup_doctor" value="1" {{ 'checked' if e.setup_doctor }}>
+        Set up a doctor profile next (clinic, OPD hours, fee) so appointments can be booked</label>
+    {% elif not e.doctor_link %}
+      <p class="muted small">Not linked to a doctor profile.</p>
+    {% endif %}
+  </div>
+
+  {% if editing %}
+  <h2>System login</h2>
+  <p>{% if e.username and e.can_login %}Signs in as <span class="mono">{{ e.username }}</span>.
+     {% elif e.username %}Login <span class="mono">{{ e.username }}</span> is disabled.
+     {% else %}No login.{% endif %}
+     {% if can('users', 'view') %}<span class="muted small">Logins and privileges are managed in User Management.</span>{% endif %}</p>
+  {% endif %}
+
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('employees.index') }}">Cancel</a>
+    <button class="btn primary">{{ 'Save' if editing else 'Create employee' }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  const type = document.getElementById('userType'), sec = document.getElementById('clinicianSection');
+  const clin = {{ clinician_types|list|tojson }};
+  const sync = () => sec.hidden = !clin.includes(type.value) && !{{ 'true' if e.doctor_id else 'false' }};
+  type.addEventListener('change', sync); sync();
+</script>
+{% endblock %}

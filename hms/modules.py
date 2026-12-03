@@ -1,10 +1,26 @@
-"""Application modules, their side menus, and per-user module access.
+"""Application modules, their side menus, and per-user privileges.
 
-Each user has a list of modules (users.modules); administrators get every module.
-A page belongs to the module of its blueprint (BLUEPRINT_MODULE); opening a page of a
-module the user doesn't have returns 403.
+Every side menu has a key and the actions that apply to it (view, create, edit, ...).
+A login gets privileges per menu and action in User Management (table user_privileges);
+administrators have every privilege. A user sees a module when they may view at least one
+of its menus, and a menu when they may view it.
+
+Each request belongs to at most one menu (by blueprint or endpoint); opening any page of a
+menu needs its "view" privilege. Other actions are checked by the views with `require()`
+or the `@requires(menu, action)` decorator.
 """
-from flask import abort, g, request
+import functools
+
+from flask import abort, g, redirect, request, url_for
+
+ACTIONS = {
+    "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete", "print": "Print",
+    "cancel": "Cancel", "consult": "Consult",
+}
+ACTION_HELP = {
+    "cancel": "cancel appointments",
+    "consult": "complete appointments and write consultation notes",
+}
 
 MODULES = {
     "front_office": {
@@ -12,9 +28,13 @@ MODULES = {
         "desc": "Patient registration and appointments",
         "icon": "🏥",
         "menu": [
-            {"label": "Dashboard", "endpoint": "dashboard.front_office"},
-            {"label": "Patient Registration", "endpoint": "patients.index", "blueprints": ["patients"]},
-            {"label": "Appointment", "endpoint": "appointments.index", "blueprints": ["appointments"]},
+            {"key": "fo_dashboard", "label": "Dashboard", "endpoint": "dashboard.front_office",
+             "endpoints": ["dashboard.front_office"], "actions": ["view"]},
+            {"key": "patients", "label": "Patient Registration", "endpoint": "patients.index",
+             "blueprints": ["patients"], "actions": ["view", "create", "edit", "delete", "print"]},
+            {"key": "appointments", "label": "Appointment", "endpoint": "appointments.index",
+             "blueprints": ["appointments"],
+             "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
         ],
     },
     "master": {
@@ -22,77 +42,140 @@ MODULES = {
         "desc": "Settings, departments and clinics",
         "icon": "🗂",
         "menu": [
-            {"label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
+            {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
+             "actions": ["view", "edit"],
              "children": [{"label": "Registration fields", "endpoint": "settings.fields"},
                           {"label": "Dropdown lists", "endpoint": "settings.lookups"}]},
-            {"label": "Department", "endpoint": "master.departments", "endpoints": ["master.departments"]},
-            {"label": "Clinics (Specialty)", "endpoint": "master.clinics", "endpoints": ["master.clinics"]},
+            {"key": "departments", "label": "Department", "endpoint": "master.departments",
+             "endpoints": ["master.departments"], "actions": ["view", "create", "edit"]},
+            {"key": "clinics", "label": "Clinics (Specialty)", "endpoint": "master.clinics",
+             "endpoints": ["master.clinics"], "actions": ["view", "create", "edit"]},
         ],
     },
     "personnel": {
         "title": "Personnel",
-        "desc": "Doctors, staff and user accounts",
+        "desc": "Doctors and employees",
         "icon": "👥",
         "menu": [
-            {"label": "Doctors", "endpoint": "doctors.index", "blueprints": ["doctors"]},
-            {"label": "Users", "endpoint": "users.index", "blueprints": ["users"]},
+            {"key": "doctors", "label": "Doctors", "endpoint": "doctors.index", "blueprints": ["doctors"],
+             "actions": ["view", "create", "edit"]},
+            {"key": "employees", "label": "Employees", "endpoint": "employees.index", "blueprints": ["employees"],
+             "actions": ["view", "create", "edit"]},
+        ],
+    },
+    "user_management": {
+        "title": "User Management",
+        "desc": "HIS logins and their privileges",
+        "icon": "🔐",
+        "menu": [
+            {"key": "users", "label": "Users", "endpoint": "users.index", "blueprints": ["users"],
+             "actions": ["view", "create", "edit"]},
         ],
     },
 }
 
-BLUEPRINT_MODULE = {
-    "patients": "front_office", "appointments": "front_office",
-    "settings": "master", "master": "master",
-    "doctors": "personnel", "users": "personnel",
-}
+MENUS = {item["key"]: {**item, "module": mk} for mk, m in MODULES.items() for item in m["menu"]}
+ALL_PRIVILEGES = {(k, a) for k, item in MENUS.items() for a in item["actions"]}
 
-# Single pages that belong to a module although their blueprint doesn't.
-ENDPOINT_MODULE = {"dashboard.front_office": "front_office"}
+USER_TYPES = ["Doctor", "Non MD", "Nurse", "Normal User"]
+# Employee types that can have a doctor profile (take appointments). Non MD covers social
+# workers, dietitians, respiratory therapists, physiotherapists and similar consultants.
+CLINICIAN_TYPES = ("Doctor", "Non MD")
 
-USER_TYPES =["Doctor", "Non MD", "Nurse", "Normal User"]
+
+def user_privileges(user):
+    """Set of (menu, action) the user holds. Cached per request."""
+    if user is None:
+        return set()
+    if user["role"] == "admin":
+        return set(ALL_PRIVILEGES)
+    cache = g.setdefault("_privs", {})
+    if user["id"] not in cache:
+        from .db import get_db
+        rows = get_db().execute("SELECT menu, action FROM user_privileges WHERE user_id = ?", (user["id"],))
+        cache[user["id"]] = {(r["menu"], r["action"]) for r in rows} & ALL_PRIVILEGES
+    return cache[user["id"]]
+
+
+def can(menu, action="view"):
+    return (menu, action) in user_privileges(g.get("user"))
+
+
+def require(menu, action):
+    if not can(menu, action):
+        abort(403)
+
+
+def requires(menu, action):
+    """View decorator: signed in and holding the privilege."""
+    def decorator(view):
+        @functools.wraps(view)
+        def wrapped(**kwargs):
+            if g.user is None:
+                return redirect(url_for("auth.login", next=request.path))
+            require(menu, action)
+            return view(**kwargs)
+        return wrapped
+    return decorator
+
+
+def status_action(status):
+    """Privilege needed to move an appointment to `status`."""
+    return {"Completed": "consult", "Cancelled": "cancel"}.get(status, "edit")
+
+
+def can_set_status(status):
+    return can("appointments", status_action(status))
 
 
 def user_modules(user):
-    if user is None:
-        return []
-    if user["role"] == "admin":
-        return list(MODULES)
-    have = set((user["modules"] or "").split(","))
-    return [m for m in MODULES if m in have]
+    privs = user_privileges(user)
+    return [mk for mk, m in MODULES.items() if any((i["key"], "view") in privs for i in m["menu"])]
 
 
 def has_module(module):
     return module in user_modules(g.get("user"))
 
 
+def current_menu():
+    ep, bp = request.endpoint or "", request.blueprint or ""
+    for key, item in MENUS.items():
+        if ep in item.get("endpoints", []):
+            return key
+    for key, item in MENUS.items():
+        if bp in item.get("blueprints", []):
+            return key
+    return None
+
+
 def current_module():
-    return ENDPOINT_MODULE.get(request.endpoint or "") or BLUEPRINT_MODULE.get(request.blueprint or "")
+    menu = current_menu()
+    return MENUS[menu]["module"] if menu else None
 
 
 def menu_item_active(item):
-    if request.endpoint in item.get("endpoints", []):
-        return True
-    if request.endpoint == item["endpoint"]:
-        return True
-    return (request.blueprint or "") in item.get("blueprints", [])
+    return current_menu() == item["key"]
 
 
-def enforce_module_access():
-    """before_request hook: block pages of modules the signed-in user doesn't have."""
-    module = current_module()
-    if module and g.get("user") is not None and not has_module(module):
+def enforce_menu_access():
+    """before_request hook: every page of a menu needs that menu's view privilege."""
+    menu = current_menu()
+    if menu and g.get("user") is not None and not can(menu, "view"):
         abort(403)
 
 
 def register(app):
-    app.before_request(enforce_module_access)
+    app.before_request(enforce_menu_access)
 
     @app.context_processor
     def inject():
         return {
             "MODULES": MODULES,
+            "ACTIONS": ACTIONS,
             "my_modules": user_modules(g.get("user")),
             "cur_module": current_module(),
             "has_module": has_module,
             "menu_item_active": menu_item_active,
+            "can": can,
+            "can_set_status": can_set_status,
         }

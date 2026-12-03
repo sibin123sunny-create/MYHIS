@@ -1,0 +1,17 @@
+{% extends "print_base.html" %}
+{% block title %}Appointment slip{% endblock %}
+{% block subtitle %}Appointment slip{% endblock %}
+{% block sheet %}
+<h1>{{ a.patient_name }}</h1>
+<dl class="kv">
+  <dt>MRN</dt><dd class="mono">{{ a.mrn }}</dd>
+  <dt>Age / Sex</dt><dd>{{ age(a.date_of_birth) or '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
+  <dt>Doctor</dt><dd>{{ a.doctor_name }}</dd>
+  <dt>Date</dt><dd><strong>{{ a.appt_date|nice_date }}</strong></dd>
+  <dt>Time</dt><dd><strong>{{ a.appt_time|time12 }}</strong></dd>
+  <dt>Reason</dt><dd>{{ a.reason or '—' }}</dd>
+  <dt>Status</dt><dd>{{ a.status }}</dd>
+  <dt>Consultation fee</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
+</dl>
+<div class="foot">Please arrive 15 minutes before your appointment time and bring this slip.</div>
+{% endblock %}

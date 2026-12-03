@@ -31,7 +31,7 @@
       <a class="back-home" href="{{ url_for('dashboard.index') }}">← Home</a>
       <div class="side-title">{{ mod.icon }} {{ mod.title }}</div>
       <nav>
-        {% for item in mod.menu %}
+        {% for item in mod.menu if can(item.key) %}
           {% set active = menu_item_active(item) %}
           <a href="{{ url_for(item.endpoint) }}" class="{{ 'on' if active }}">{{ item.label }}</a>
           {% if item.children and active %}

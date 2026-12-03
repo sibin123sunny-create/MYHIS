@@ -10,14 +10,14 @@
         {% for c in clinics %}<option value="{{ c.id }}" {{ 'selected' if c.id == clinic_filter }}>{{ c.name }}</option>{% endfor %}
       </select>
     </form>
-    <a class="btn primary" href="{{ url_for('users.create', type='Doctor') }}">Add doctor</a>
+    {% if can('doctors', 'create') %}<a class="btn primary" href="{{ url_for('doctors.create') }}">Add doctor</a>{% endif %}
   </div>
 </div>
 <div class="card">
 {% if doctors %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Name</th><th>Clinic / Department</th><th>OPD hours</th><th>Slot</th><th>Fee</th><th>Login</th><th>Today</th><th></th></tr></thead>
+  <thead><tr><th>Name</th><th>Clinic / Department</th><th>OPD hours</th><th>Slot</th><th>Fee</th><th>Employee</th><th>Today</th><th></th></tr></thead>
   <tbody>
   {% for d in doctors %}
     <tr class="{{ 'inactive' if not d.active }}">
@@ -26,15 +26,17 @@
       <td class="nowrap">{{ d.work_start|time12 }} – {{ d.work_end|time12 }}</td>
       <td>{{ d.slot_minutes }} min</td>
       <td>{{ '%.2f'|format(d.consultation_fee) }}</td>
-      <td>{% if d.username %}<span class="mono">{{ d.username }}</span>{% if not d.user_active %} <span class="muted small">(disabled)</span>{% endif %}
-          {% else %}<a href="{{ url_for('users.create', type='Doctor', doctor_id=d.id) }}">Create login</a>{% endif %}</td>
-      <td>{% if has_module('front_office') %}<a href="{{ url_for('appointments.index', doctor_id=d.id) }}">{{ d.today_count }}</a>{% else %}{{ d.today_count }}{% endif %}</td>
-      <td class="right"><a class="btn small ghost" href="{{ url_for('doctors.edit', did=d.id) }}">Edit</a></td>
+      <td>{% if d.user_id %}{{ d.employee_name }}
+            <div class="small muted">{{ d.user_type }}{% if d.can_login and d.username %} · <span class="mono">{{ d.username }}</span>{% endif %}{% if not d.user_active %} (inactive){% endif %}</div>
+          {% else %}<span class="badge s-cancelled">Not linked</span>
+            {% if can('doctors', 'edit') %}<div class="small"><a href="{{ url_for('doctors.link', did=d.id) }}">Link employee</a>{% if can('employees', 'create') %} · <a href="{{ url_for('employees.create', type='Doctor', doctor_id=d.id) }}">New employee</a>{% endif %}</div>{% endif %}{% endif %}</td>
+      <td>{% if can('appointments') %}<a href="{{ url_for('appointments.index', doctor_id=d.id) }}">{{ d.today_count }}</a>{% else %}{{ d.today_count }}{% endif %}</td>
+      <td class="right">{% if can('doctors', 'edit') %}<a class="btn small ghost" href="{{ url_for('doctors.edit', did=d.id) }}">Edit</a>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">No doctors yet. Add one, or create a user with type "Doctor".</p>{% endif %}
+{% else %}<p class="muted">No doctors yet. Add a Doctor or Non MD employee, then add their doctor profile here.</p>{% endif %}
 </div>
 {% endblock %}

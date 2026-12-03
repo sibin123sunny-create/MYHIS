@@ -4,7 +4,7 @@
 <h1>My account</h1>
 <form class="card narrow" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <p><strong>{{ g.user.full_name }}</strong> · {{ g.user.username }} · {{ g.user.role|capitalize }}</p>
+  <p><strong>{{ g.user.full_name }}</strong> · {{ g.user.username }} · {{ g.user.user_type }}{% if g.user.role == 'admin' %} · Administrator{% endif %}</p>
   <h2>Change password</h2>
   <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
   <label>New password <input type="password" name="new_password" minlength="8" required autocomplete="new-password"></label>

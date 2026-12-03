@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Employees{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Employees</h1>
+  {% if can('employees', 'create') %}<a class="btn primary" href="{{ url_for('employees.create') }}">Add employee</a>{% endif %}
+</div>
+<div class="toolbar pills">
+  <a class="pill {{ 'on' if not type_filter }}" href="{{ url_for('employees.index') }}">All</a>
+  {% for t in user_types %}<a class="pill {{ 'on' if t == type_filter }}" href="{{ url_for('employees.index', type=t) }}">{{ t }}</a>{% endfor %}
+</div>
+<div class="card">
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Name</th><th>Type</th><th>Emp. no.</th><th>Doctor profile</th><th>Login</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for u in employees %}
+    <tr class="{{ 'inactive' if not u.active }}">
+      <td>{{ u.full_name }}<div class="muted small">{{ u.designation or '' }}</div></td>
+      <td>{{ u.user_type }}</td>
+      <td>{{ u.employee_no or '' }}</td>
+      <td>{% if u.doctor_id %}{{ u.clinic or 'Linked' }}{% if not u.doctor_active %} <span class="muted small">(inactive)</span>{% endif %}
+          {% elif u.user_type in ('Doctor', 'Non MD') and can('doctors', 'create') %}<a class="small" href="{{ url_for('doctors.create', employee_id=u.id) }}">Set up</a>
+          {% else %}<span class="muted small">—</span>{% endif %}</td>
+      <td>{% if u.username and u.can_login %}<span class="mono">{{ u.username }}</span>{% if u.role == 'admin' %} <span class="badge s-completed">Admin</span>{% endif %}
+          {% elif u.username %}<span class="muted small">{{ u.username }} (disabled)</span>
+          {% elif can('users', 'create') and u.active %}<a class="small" href="{{ url_for('users.create', employee_id=u.id) }}">Create login</a>
+          {% else %}<span class="muted small">No login</span>{% endif %}</td>
+      <td>{{ 'Active' if u.active else 'Inactive' }}</td>
+      <td class="right">{% if can('employees', 'edit') and (u.role != 'admin' or g.user.role == 'admin') %}<a class="btn small ghost" href="{{ url_for('employees.edit', eid=u.id) }}">Edit</a>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">No employees of this type.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</div>
+{% endblock %}

@@ -5,7 +5,7 @@
 {% macro status_buttons(a, back) -%}
   {% set moves = {'Scheduled': ['Checked-in'], 'Checked-in': ['Completed']} %}
   {% for nxt in moves.get(a.status, []) %}
-    {% if not (g.user.role == 'receptionist' and nxt == 'Completed') %}
+    {% if can_set_status(nxt) %}
     <form method="post" action="{{ url_for('appointments.set_status', aid=a.id) }}" class="inline">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="status" value="{{ nxt }}">
