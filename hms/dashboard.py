@@ -3,6 +3,7 @@ from datetime import date
 from flask import Blueprint, g, render_template
 
 from .auth import login_required
+from .appointments import PATIENT_COLS, PATIENT_VISIBLE
 from .db import get_db
 
 bp = Blueprint("dashboard", __name__)
@@ -26,12 +27,11 @@ def front_office():
         doctor_filter, params = " AND a.doctor_id = ?", [today, g.user["doctor_id"] or -1]
 
     todays = db.execute(
-        f"""SELECT a.*, p.full_name AS patient_name, p.mrn,
-                   d.full_name AS doctor_name
+        f"""SELECT a.*, {PATIENT_COLS}, d.full_name AS doctor_name
             FROM appointments a
-            JOIN patients p ON p.id = a.patient_id
+            LEFT JOIN patients p ON p.id = a.patient_id
             JOIN doctors d ON d.id = a.doctor_id
-            WHERE a.appt_date = ? AND p.deleted = 0{doctor_filter}
+            WHERE a.appt_date = ? AND {PATIENT_VISIBLE}{doctor_filter}
             ORDER BY a.appt_time""",
         params,
     ).fetchall()

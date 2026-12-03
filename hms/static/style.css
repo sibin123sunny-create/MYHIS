@@ -252,3 +252,14 @@ table.priv input[disabled] { opacity: .35; }
 .emp-card h3 { margin-top: 0; }
 .emp-card dl.kv { margin: 0; }
 img.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid #e3e9ee; }
+
+/* Appointments for patients not registered yet */
+.badge.unreg { background: #fff4e0; color: #8a5300; border-color: #f2d29b; }
+.seg { display: flex; gap: 18px; margin: 4px 0 10px; }
+.seg label.check { margin: 0; }
+.card.notice { border-left: 4px solid #e0a030; }
+.matches { margin-top: 10px; }
+.matches .match { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                  padding: 6px 0; border-top: 1px solid #eef1f4; }
+ul.results.static { position: static; box-shadow: none; border: 0; padding: 0; }
+ul.results.static li { cursor: default; padding: 4px 0; }

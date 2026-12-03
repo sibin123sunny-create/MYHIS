@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
@@ -5,7 +6,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from .auth import login_required
 from .db import audit, get_db
-from .modules import require, requires, status_action
+from .modules import can, require, requires, status_action
 
 bp = Blueprint("appointments", __name__, url_prefix="/appointments")
 
@@ -20,13 +21,19 @@ TRANSITIONS = {
 }
 
 
+# Patient columns for appointment lists: a registered patient, or the details typed at booking.
+PATIENT_COLS = ("COALESCE(p.full_name, a.guest_name) AS patient_name, p.mrn, "
+                "COALESCE(p.phone, a.guest_phone) AS phone")
+PATIENT_VISIBLE = "(a.patient_id IS NULL OR p.deleted = 0)"  # hide appointments of deleted patients
+PHONE_RE = re.compile(r"[+\d][\d\s()-]{4,19}")
+
+
 def get_appt(aid):
     a = get_db().execute(
-        """SELECT a.*, p.full_name AS patient_name, p.mrn, p.phone,
-                  p.date_of_birth, p.gender, p.allergies, p.blood_group,
-                  d.full_name AS doctor_name, d.consultation_fee
-           FROM appointments a JOIN patients p ON p.id = a.patient_id
-           JOIN doctors d ON d.id = a.doctor_id WHERE a.id = ? AND p.deleted = 0""",
+        f"""SELECT a.*, {PATIENT_COLS}, p.date_of_birth, COALESCE(p.gender, a.guest_gender) AS gender,
+                   p.allergies, p.blood_group, d.full_name AS doctor_name, d.consultation_fee
+            FROM appointments a LEFT JOIN patients p ON p.id = a.patient_id
+            JOIN doctors d ON d.id = a.doctor_id WHERE a.id = ? AND {PATIENT_VISIBLE}""",
         (aid,),
     ).fetchone()
     if a is None:
@@ -99,11 +106,10 @@ def index():
         where.append("a.status = ?")
         params.append(status)
     rows = get_db().execute(
-        f"""SELECT a.*, p.full_name AS patient_name, p.mrn, p.phone,
-                   d.full_name AS doctor_name
-            FROM appointments a JOIN patients p ON p.id = a.patient_id
+        f"""SELECT a.*, {PATIENT_COLS}, d.full_name AS doctor_name
+            FROM appointments a LEFT JOIN patients p ON p.id = a.patient_id
             JOIN doctors d ON d.id = a.doctor_id
-            WHERE p.deleted = 0 AND {' AND '.join(where)} ORDER BY a.appt_date, a.appt_time, d.full_name""",
+            WHERE {PATIENT_VISIBLE} AND {' AND '.join(where)} ORDER BY a.appt_date, a.appt_time, d.full_name""",
         params,
     ).fetchall()
     return render_template(
@@ -134,19 +140,62 @@ def patient_search():
     return jsonify([dict(r) for r in rows])
 
 
+def read_guest(f):
+    """Details of a caller who isn't registered yet. Returns (dict, errors)."""
+    from .fields import lookups
+    g_ = {
+        "guest_name": " ".join(f.get("guest_name", "").split())[:100] or None,
+        "guest_phone": f.get("guest_phone", "").strip()[:20] or None,
+        "guest_gender": f.get("guest_gender") or None,
+        "guest_age": f.get("guest_age", type=int),
+    }
+    errors = []
+    if not g_["guest_name"]:
+        errors.append("Enter the patient's name.")
+    if not g_["guest_phone"]:
+        errors.append("Enter the patient's mobile number.")
+    elif not PHONE_RE.fullmatch(g_["guest_phone"]):
+        errors.append("Mobile number doesn't look valid.")
+    if g_["guest_gender"] and g_["guest_gender"] not in lookups()["gender"]:
+        errors.append("Choose a valid gender.")
+    if f.get("guest_age") and (g_["guest_age"] is None or not 0 <= g_["guest_age"] <= 130):
+        errors.append("Age must be a number of years between 0 and 130.")
+    return g_, errors
+
+
+def registered_with_phone(phone):
+    """Registered patients with this mobile number (to avoid a duplicate record)."""
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) < 6:
+        return []
+    return [r for r in get_db().execute(
+        "SELECT id, mrn, full_name, phone, gender, date_of_birth FROM patients WHERE deleted = 0 AND phone IS NOT NULL"
+    ).fetchall() if re.sub(r"\D", "", r["phone"]) == digits][:10]
+
+
 def _save(appt_id=None):
-    """Validate the booking form; insert or update. Returns (appointment id | None, errors)."""
+    """Validate the booking form; insert (new booking) or move (reschedule).
+    Returns (appointment id | None, errors, phone matches for an unregistered booking)."""
     f = request.form
-    patient_id = f.get("patient_id", type=int)
     doctor_id = f.get("doctor_id", type=int)
     day = f.get("appt_date", "")
     time = f.get("appt_time", "")
     reason = f.get("reason", "").strip() or None
-    errors = []
+    errors, matches, patient_id, guest = [], [], None, {}
     db = get_db()
-    if not patient_id or not db.execute("SELECT 1 FROM patients WHERE id = ? AND deleted = 0",
-                                             (patient_id,)).fetchone():
-        errors.append("Select a patient.")
+    if not appt_id:  # the patient of an existing appointment doesn't change on reschedule
+        if f.get("patient_mode") == "new":
+            guest, errors = read_guest(f)
+            if not errors and not f.get("confirm_new"):
+                matches = registered_with_phone(guest["guest_phone"])
+                if matches:
+                    errors.append("This mobile number belongs to a registered patient. Choose them below, "
+                                  "or tick 'Book as a new patient' if it's someone else.")
+        else:
+            patient_id = f.get("patient_id", type=int)
+            if not patient_id or not db.execute("SELECT 1 FROM patients WHERE id = ? AND deleted = 0",
+                                                (patient_id,)).fetchone():
+                errors.append("Select a patient.")
     if not doctor_id:
         errors.append("Select a doctor.")
     if not day:
@@ -156,28 +205,27 @@ def _save(appt_id=None):
     if not errors and time not in free_slots(doctor_id, day, ignore_appt_id=appt_id):
         errors.append("That slot is no longer available. Pick another time.")
     if errors:
-        return None, errors
+        return None, errors, matches
     try:
         if appt_id:
             db.execute(
-                """UPDATE appointments SET patient_id = ?, doctor_id = ?, appt_date = ?, appt_time = ?,
+                """UPDATE appointments SET doctor_id = ?, appt_date = ?, appt_time = ?,
                    reason = ?, status = 'Scheduled' WHERE id = ?""",
-                (patient_id, doctor_id, day, time, reason, appt_id),
+                (doctor_id, day, time, reason, appt_id),
             )
             audit("reschedule", "appointment", appt_id)
         else:
-            cur = db.execute(
-                """INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, reason, created_by)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (patient_id, doctor_id, day, time, reason, g.user["id"]),
-            )
+            cols = {"patient_id": patient_id, "doctor_id": doctor_id, "appt_date": day, "appt_time": time,
+                    "reason": reason, "created_by": g.user["id"], **guest}
+            cur = db.execute(f"INSERT INTO appointments ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                             list(cols.values()))
             appt_id = cur.lastrowid
             audit("create", "appointment", appt_id)
         db.commit()
     except sqlite3.IntegrityError:
         db.rollback()
-        return None, ["That slot was just booked by someone else. Pick another time."]
-    return appt_id, []
+        return None, ["That slot was just booked by someone else. Pick another time."], []
+    return appt_id, [], []
 
 
 @bp.route("/new", methods=("GET", "POST"))
@@ -188,10 +236,12 @@ def create():
         "doctor_id": request.args.get("doctor_id", type=int),
         "appt_date": date.today().isoformat(),
     }
+    matches = []
     if request.method == "POST":
-        aid, errors = _save()
+        aid, errors, matches = _save()
         if not errors:
-            flash("Appointment booked.", "success")
+            flash("Appointment booked." if request.form.get("patient_mode") != "new" else
+                  "Appointment booked for an unregistered patient. Register them when they arrive.", "success")
             return redirect(url_for("appointments.view", aid=aid))
         for e in errors:
             flash(e, "error")
@@ -200,8 +250,8 @@ def create():
     if form.get("patient_id"):
         patient = get_db().execute("SELECT * FROM patients WHERE id = ? AND deleted = 0",
                                    (form["patient_id"],)).fetchone()
-    return render_template("appointments/form.html", form=form, patient=patient,
-                           doctors=active_doctors(), editing=False)
+    return render_template("appointments/form.html", form=form, patient=patient, matches=matches,
+                           doctors=active_doctors(), editing=False, genders=_genders())
 
 
 @bp.route("/<int:aid>")
@@ -220,7 +270,7 @@ def reschedule(aid):
         return redirect(url_for("appointments.view", aid=aid))
     form = dict(a)
     if request.method == "POST":
-        _, errors = _save(appt_id=aid)
+        _, errors, _m = _save(appt_id=aid)
         if not errors:
             flash("Appointment rescheduled.", "success")
             return redirect(url_for("appointments.view", aid=aid))
@@ -228,8 +278,13 @@ def reschedule(aid):
             flash(e, "error")
         form = {**form, **request.form.to_dict()}
     patient = get_db().execute("SELECT * FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
-    return render_template("appointments/form.html", form=form, patient=patient,
-                           doctors=active_doctors(), editing=True, aid=aid)
+    return render_template("appointments/form.html", form=form, patient=patient, a=a, matches=[],
+                           doctors=active_doctors(), editing=True, aid=aid, genders=_genders())
+
+
+def _genders():
+    from .fields import lookups
+    return lookups()["gender"]
 
 
 @bp.route("/<int:aid>/status", methods=("POST",))
@@ -241,6 +296,12 @@ def set_status(aid):
         flash(f"Can't change a {a['status'].lower()} appointment to {new}.", "error")
         return redirect(url_for("appointments.view", aid=aid))
     require("appointments", status_action(new))
+    if new == "Checked-in" and a["patient_id"] is None:
+        if not can("patients", "create"):
+            flash("This patient isn't registered yet. Someone with Patient Registration → Create "
+                  "must register them before check-in.", "error")
+            return redirect(url_for("appointments.view", aid=aid))
+        return redirect(url_for("patients.create", appt_id=aid, checkin=1))
     db = get_db()
     if new == "Scheduled":  # re-activating: the slot must still be free
         if a["appt_time"] not in free_slots(a["doctor_id"], a["appt_date"], ignore_appt_id=aid):
@@ -282,3 +343,31 @@ def print_slip(aid):
     audit("print", "appointment", aid)
     get_db().commit()
     return render_template("appointments/print.html", a=a)
+
+
+def link_patient(db, aid, pid, checkin):
+    """Attach a registered patient to an unregistered appointment, optionally checking it in."""
+    db.execute("UPDATE appointments SET patient_id = ? WHERE id = ? AND patient_id IS NULL", (pid, aid))
+    audit("link_patient", "appointment", aid)
+    if checkin and can("appointments", "edit"):
+        db.execute("UPDATE appointments SET status = 'Checked-in' WHERE id = ? AND status = 'Scheduled'", (aid,))
+        audit("status:Checked-in", "appointment", aid)
+
+
+@bp.route("/<int:aid>/link-patient", methods=("POST",))
+@requires("appointments", "edit")
+def link_existing(aid):
+    """The caller turned out to be a registered patient: use that record."""
+    a = get_appt(aid)
+    pid = request.form.get("patient_id", type=int)
+    db = get_db()
+    if a["patient_id"] is not None:
+        flash("This appointment already has a registered patient.", "error")
+    elif not db.execute("SELECT 1 FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone():
+        abort(404)
+    else:
+        link_patient(db, aid, pid, request.form.get("checkin"))
+        db.commit()
+        flash("Appointment linked to the registered patient" +
+              (" and checked in." if request.form.get("checkin") else "."), "success")
+    return redirect(url_for("appointments.view", aid=aid))

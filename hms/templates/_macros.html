@@ -10,7 +10,7 @@
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="status" value="{{ nxt }}">
       <input type="hidden" name="back" value="{{ back }}">
-      <button class="btn small">{{ 'Check in' if nxt == 'Checked-in' else 'Complete' }}</button>
+      <button class="btn small">{{ ('Register & check in' if not a.patient_id else 'Check in') if nxt == 'Checked-in' else 'Complete' }}</button>
     </form>
     {% endif %}
   {% endfor %}

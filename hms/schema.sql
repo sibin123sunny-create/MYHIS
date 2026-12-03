@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS lookups (
 
 CREATE TABLE IF NOT EXISTS appointments (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    patient_id    INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+    patient_id    INTEGER REFERENCES patients(id) ON DELETE CASCADE,  -- NULL: not registered yet
     doctor_id     INTEGER NOT NULL REFERENCES doctors(id),
     appt_date     TEXT    NOT NULL,   -- YYYY-MM-DD
     appt_time     TEXT    NOT NULL,   -- HH:MM
@@ -94,7 +94,11 @@ CREATE TABLE IF NOT EXISTS appointments (
     reason        TEXT,
     notes         TEXT,               -- consultation notes (doctor)
     created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    guest_name    TEXT,               -- caller's details while not registered
+    guest_phone   TEXT,
+    guest_gender  TEXT,
+    guest_age     INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_appt_doctor_day ON appointments(doctor_id, appt_date);

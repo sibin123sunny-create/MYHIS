@@ -6,17 +6,54 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="patient_id" id="patient_id" value="{{ form.patient_id or '' }}">
 
+  {% if editing %}
+  <label>Patient
+    <div class="picked"><span>{% if patient %}{{ patient.full_name }} · {{ patient.mrn }}{% if patient.phone %} · {{ patient.phone }}{% endif %}
+      {% else %}{{ a.guest_name }} · {{ a.guest_phone }} <span class="badge unreg">Unregistered</span>{% endif %}</span></div>
+  </label>
+  {% else %}
+  {% set mode = form.patient_mode or 'registered' %}
+  <div class="seg" role="radiogroup">
+    <label class="check"><input type="radio" name="patient_mode" value="registered" {{ 'checked' if mode != 'new' }}> Registered patient</label>
+    <label class="check"><input type="radio" name="patient_mode" value="new" {{ 'checked' if mode == 'new' }}> Not registered yet</label>
+  </div>
+
+  <div id="registeredBox">
   <label>Patient *
     <div id="patientPicked" class="picked" {% if not patient %}hidden{% endif %}>
       <span id="patientLabel">{% if patient %}{{ patient.full_name }} · {{ patient.mrn }}{% if patient.phone %} · {{ patient.phone }}{% endif %}{% endif %}</span>
-      {% if not editing %}<button type="button" class="link" id="changePatient">Change</button>{% endif %}
+      <button type="button" class="link" id="changePatient">Change</button>
     </div>
     <div id="patientSearchBox" {% if patient %}hidden{% endif %}>
       <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off">
       <ul id="patientResults" class="results"></ul>
-      <p class="small muted">Not registered? <a href="{{ url_for('patients.create') }}">Register a new patient</a></p>
+      <p class="small muted">Not found? Choose <em>Not registered yet</em> above to book with name and mobile only,
+        {% if can('patients', 'create') %}or <a href="{{ url_for('patients.create') }}">register the patient now</a>{% endif %}.</p>
     </div>
   </label>
+  </div>
+
+  <div id="guestBox" class="emp-card">
+    <p class="small muted">Book with minimal details. No MRN is issued now; the patient is registered when they arrive (at check-in).</p>
+    <div class="grid">
+      <label><span>Name<b class="star">*</b></span><input name="guest_name" value="{{ form.guest_name or '' }}" maxlength="100" placeholder="Full name"></label>
+      <label><span>Mobile<b class="star">*</b></span><input name="guest_phone" id="guestPhone" type="tel" value="{{ form.guest_phone or '' }}" maxlength="20"></label>
+      <label>Gender
+        <select name="guest_gender"><option value=""></option>
+          {% for gname in genders %}<option {{ 'selected' if form.guest_gender == gname }}>{{ gname }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Age (years) <input name="guest_age" type="number" min="0" max="130" value="{{ form.guest_age or '' }}"></label>
+    </div>
+    <div id="phoneMatches" class="matches" {% if not matches %}hidden{% endif %}>
+      <p class="small"><strong>Already registered?</strong> Patients with this mobile number:</p>
+      <ul class="results static" id="phoneMatchList">
+        {% for m in matches %}<li data-id="{{ m.id }}" data-label="{{ m.full_name }} · {{ m.mrn }}{{ ' · ' ~ m.phone if m.phone }}">{{ m.full_name }} · {{ m.mrn }}{% if m.phone %} · {{ m.phone }}{% endif %} — <a href="#" class="use-match">Use this patient</a></li>{% endfor %}
+      </ul>
+      <label class="check"><input type="checkbox" name="confirm_new" value="1" {{ 'checked' if form.confirm_new }}> Book as a new patient (someone else using this mobile)</label>
+    </div>
+  </div>
+  {% endif %}
 
   <label>Clinic (Specialty)
     <select id="clinic_filter">
@@ -88,9 +125,52 @@
   day.addEventListener('change', loadSlots);
   loadSlots();
 
+  const modeNew = () => { const r = document.querySelector('[name=patient_mode]:checked'); return r && r.value === 'new'; };
+  const syncMode = () => {
+    if (!$('guestBox')) return;
+    $('guestBox').hidden = !modeNew(); $('registeredBox').hidden = modeNew();
+  };
+  document.querySelectorAll('[name=patient_mode]').forEach(r => r.addEventListener('change', syncMode));
+  syncMode();
+
   $('bookForm').addEventListener('submit', e => {
-    if (!$('patient_id').value) { e.preventDefault(); alert('Select a patient.'); }
-    else if (!time.value) { e.preventDefault(); alert('Pick a time slot.'); }
+    if ($('guestBox') && modeNew()) {
+      const n = document.querySelector('[name=guest_name]'), ph = $('guestPhone');
+      if (!n.value.trim() || !ph.value.trim()) { e.preventDefault(); alert('Enter the patient\'s name and mobile number.'); return; }
+    } else if ($('guestBox') && !$('patient_id').value) { e.preventDefault(); alert('Select a patient.'); return; }
+    if (!time.value) { e.preventDefault(); alert('Pick a time slot.'); }
+  });
+
+  // Choosing a registered patient found by mobile number switches back to "Registered patient".
+  const pick = (id, label) => {
+    $('patient_id').value = id; $('patientLabel').textContent = label;
+    $('patientPicked').hidden = false; $('patientSearchBox').hidden = true;
+    document.querySelector('[name=patient_mode][value=registered]').checked = true; syncMode();
+  };
+  const matchList = $('phoneMatchList');
+  if (matchList) matchList.addEventListener('click', e => {
+    if (!e.target.classList.contains('use-match')) return;
+    e.preventDefault(); const li = e.target.closest('li'); pick(li.dataset.id, li.dataset.label);
+  });
+  const guestPhone = $('guestPhone');
+  let ptimer;
+  if (guestPhone) guestPhone.addEventListener('input', () => {
+    clearTimeout(ptimer);
+    ptimer = setTimeout(async () => {
+      const digits = guestPhone.value.replace(/\D/g, '');
+      if (digits.length < 6) { $('phoneMatches').hidden = true; return; }
+      const r = await fetch(`{{ url_for('appointments.patient_search') }}?q=${encodeURIComponent(guestPhone.value.trim())}`);
+      const list = (await r.json()).filter(p => (p.phone || '').replace(/\D/g, '') === digits);
+      matchList.innerHTML = '';
+      for (const p of list) {
+        const li = document.createElement('li'), label = `${p.name} · ${p.mrn}${p.phone ? ' · ' + p.phone : ''}`;
+        li.dataset.id = p.id; li.dataset.label = label;
+        li.append(label + ' — ');
+        const a = document.createElement('a'); a.href = '#'; a.className = 'use-match'; a.textContent = 'Use this patient';
+        li.append(a); matchList.append(li);
+      }
+      $('phoneMatches').hidden = !list.length;
+    }, 300);
   });
 
   const search = $('patientSearch'), results = $('patientResults');
@@ -108,10 +188,7 @@
       for (const p of list) {
         const li = document.createElement('li');
         li.textContent = `${p.name} · ${p.mrn}${p.phone ? ' · ' + p.phone : ''}`;
-        li.onclick = () => {
-          $('patient_id').value = p.id; $('patientLabel').textContent = li.textContent;
-          $('patientPicked').hidden = false; $('patientSearchBox').hidden = true; results.innerHTML = '';
-        };
+        li.onclick = () => { pick(p.id, li.textContent); results.innerHTML = ''; };
         results.appendChild(li);
       }
     }, 250);

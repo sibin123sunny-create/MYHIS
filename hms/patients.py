@@ -10,7 +10,7 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 from . import fields as F
 from .auth import login_required
 from .db import audit, get_db, next_mrn
-from .modules import requires
+from .modules import can, requires
 from .recycle import delete_photo, soft_delete
 
 bp = Blueprint("patients", __name__, url_prefix="/patients")
@@ -203,6 +203,12 @@ def create():
     cfg = get_cfg()
     p = {f.key: cfg[f.key].default for f in F.PATIENT_COLUMNS if cfg[f.key].default}
     lists, errors = {k: [] for k in F.LIST_TABLES}, {}
+    appt, matches = booking_to_register(request.values.get("appt_id", type=int))
+    checkin = bool(appt and request.values.get("checkin"))
+    if appt:  # registering someone who was booked without registration: start from the booking
+        first, _, last = (appt["guest_name"] or "").partition(" ")
+        p.update({k: v for k, v in {"first_name": first, "last_name": last, "phone": appt["guest_phone"],
+                                    "gender": appt["guest_gender"]}.items() if v})
     if request.method == "POST":
         data, lists, errors = read_form(cfg)
         db = get_db()
@@ -230,12 +236,34 @@ def create():
                 db.execute("UPDATE patients SET photo = ? WHERE id = ?", (photo, pid))
             save_lists(db, pid, lists)
             audit("create", "patient", pid)
+            if appt:
+                from .appointments import link_patient
+                link_patient(db, appt["id"], pid, checkin)
             db.commit()
-            flash("Patient registered.", "success")
+            flash("Patient registered" + (" and checked in." if checkin and can("appointments", "edit") else "."),
+                  "success")
+            if appt:
+                return redirect(url_for("appointments.view", aid=appt["id"]))
             if request.form.get("then") == "book":
                 return redirect(url_for("appointments.create", patient_id=pid))
             return redirect(url_for("patients.view", pid=pid))
-    return render_template("patients/form.html", **form_context(p, lists, errors, editing=False))
+    return render_template("patients/form.html", appt=appt, matches=matches, checkin=checkin,
+                           **form_context(p, lists, errors, editing=False))
+
+
+def booking_to_register(aid):
+    """An unregistered appointment being registered, and registered patients with its mobile."""
+    if not aid:
+        return None, []
+    from .appointments import registered_with_phone
+    a = get_db().execute(
+        """SELECT a.*, d.full_name AS doctor_name FROM appointments a JOIN doctors d ON d.id = a.doctor_id
+           WHERE a.id = ? AND a.patient_id IS NULL""", (aid,)).fetchone()
+    if a is None:
+        return None, []
+    if g.user["role"] == "doctor" and a["doctor_id"] != g.user["doctor_id"]:
+        abort(403)
+    return a, registered_with_phone(a["guest_phone"])
 
 
 @bp.route("/<int:pid>/edit", methods=("GET", "POST"))

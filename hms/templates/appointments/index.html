@@ -36,7 +36,8 @@
     <tr>
       {% if upcoming %}<td class="nowrap">{{ a.appt_date|nice_date }}</td>{% endif %}
       <td class="nowrap"><a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.appt_time|time12 }}</a></td>
-      <td><a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.patient_name }}</a><div class="muted small">{{ a.mrn }}</div></td>
+      <td>{% if a.patient_id %}<a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.patient_name }}</a><div class="muted small">{{ a.mrn }}</div>
+          {% else %}<a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.patient_name }}</a> <span class="badge unreg">Unregistered</span>{% endif %}</td>
       <td>{{ a.phone or '' }}</td>
       {% if g.user.role != 'doctor' %}<td>{{ a.doctor_name }}</td>{% endif %}
       <td>{{ a.reason or '' }}</td>

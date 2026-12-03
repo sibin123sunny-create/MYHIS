@@ -4,8 +4,9 @@
 {% block sheet %}
 <h1>{{ a.patient_name }}</h1>
 <dl class="kv">
-  <dt>MRN</dt><dd class="mono">{{ a.mrn }}</dd>
-  <dt>Age / Sex</dt><dd>{{ age(a.date_of_birth) or '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
+  <dt>MRN</dt><dd class="mono">{{ a.mrn or 'Not registered – please register at the front desk' }}</dd>
+  <dt>Age / Sex</dt><dd>{{ (age(a.date_of_birth) if a.patient_id else a.guest_age) or '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
+  {% if a.phone %}<dt>Mobile</dt><dd>{{ a.phone }}</dd>{% endif %}
   <dt>Doctor</dt><dd>{{ a.doctor_name }}</dd>
   <dt>Date</dt><dd><strong>{{ a.appt_date|nice_date }}</strong></dd>
   <dt>Time</dt><dd><strong>{{ a.appt_time|time12 }}</strong></dd>

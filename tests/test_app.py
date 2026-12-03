@@ -659,3 +659,123 @@ def test_deleted_records_needs_privileges(client, app):
     assert "Deleted Records" in html and "Restore</button>" not in html
     t = token(client, "/master/deleted/")
     assert client.post("/master/deleted/restore", data={"_csrf": t, "kind": "patient", "id": 1}).status_code == 403
+
+
+# ---------------- booking before registration ----------------
+
+def book_guest(client, **extra):
+    t = token(client, "/appointments/new")
+    data = {"_csrf": t, "patient_mode": "new", "guest_name": "Walk In Caller", "guest_phone": "9700000001",
+            "guest_gender": "Female", "guest_age": "34", "doctor_id": 2, "appt_date": TOMORROW,
+            "appt_time": "10:00", **extra}
+    return client.post("/appointments/new", data=data)
+
+
+def test_book_unregistered_then_register_at_checkin(client, app):
+    login(client)
+    r = book_guest(client)
+    assert r.status_code == 302
+    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM appointments WHERE id = ?", (aid,)).fetchone()
+        n_patients = get_db().execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+    assert a["patient_id"] is None and a["guest_name"] == "Walk In Caller" and a["guest_age"] == 34
+    assert n_patients == 4  # no patient record, no MRN
+    lst = client.get(f"/appointments/?date={TOMORROW}").get_data(as_text=True)
+    assert "Walk In Caller" in lst and "Unregistered" in lst
+    view = client.get(f"/appointments/{aid}").get_data(as_text=True)
+    assert "Not registered yet" in view and "Register &amp; check in" in view
+    assert "Not registered" in client.get(f"/appointments/{aid}/print").get_data(as_text=True)
+    # check-in sends the front desk to registration, pre-filled from the booking
+    t = token(client, f"/appointments/{aid}")
+    r = client.post(f"/appointments/{aid}/status", data={"_csrf": t, "status": "Checked-in"})
+    assert f"/patients/new?appt_id={aid}" in r.headers["Location"]
+    form = client.get(r.headers["Location"]).get_data(as_text=True)
+    assert 'value="Walk"' in form and 'value="9700000001"' in form and "Register &amp; check in" in form
+    r = client.post(f"/patients/new?appt_id={aid}&checkin=1",
+                    data={"_csrf": t, **BASIC, "first_name": "Walk", "last_name": "In Caller",
+                          "phone": "9700000001", "appt_id": aid, "checkin": "1"})
+    assert r.headers["Location"].endswith(f"/appointments/{aid}")
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM appointments WHERE id = ?", (aid,)).fetchone()
+        p = get_db().execute("SELECT * FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
+    assert a["status"] == "Checked-in" and p["mrn"].startswith("MRN") and p["full_name"] == "Walk In Caller"
+    assert "Unregistered" not in client.get(f"/appointments/{aid}").get_data(as_text=True)
+
+
+def test_booking_warns_when_mobile_is_registered(client, app):
+    login(client)
+    r = book_guest(client, guest_phone="98000 00001")  # Arun Kumar's number, formatted differently
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and "belongs to a registered patient" in body and "Arun Kumar" in body
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM appointments WHERE guest_name IS NOT NULL").fetchone()[0] == 0
+    r = book_guest(client, guest_phone="98000 00001", confirm_new="1")
+    assert r.status_code == 302
+
+
+def test_unregistered_booking_validation(client):
+    login(client)
+    body = book_guest(client, guest_name="", guest_phone="abc", guest_age="200").get_data(as_text=True)
+    assert "Enter the patient&#39;s name" in body and "Mobile number doesn" in body and "Age must be" in body
+
+
+def test_link_unregistered_booking_to_existing_patient(client, app):
+    login(client)
+    r = book_guest(client, guest_phone="9800000002", confirm_new="1")
+    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    form = client.get(f"/patients/new?appt_id={aid}&checkin=1").get_data(as_text=True)
+    assert "Already registered?" in form and "Meera Nair" in form
+    t = token(client, f"/appointments/{aid}")
+    r = client.post(f"/appointments/{aid}/link-patient", data={"_csrf": t, "patient_id": 2, "checkin": "1"},
+                    follow_redirects=True)
+    assert "checked in" in r.get_data(as_text=True)
+    with app.app_context():
+        a = get_db().execute("SELECT patient_id, status FROM appointments WHERE id = ?", (aid,)).fetchone()
+    assert a["patient_id"] == 2 and a["status"] == "Checked-in"
+
+
+def test_checkin_of_unregistered_needs_registration_privilege(client, app):
+    login(client)
+    r = book_guest(client)
+    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    make_user(client, app, "checker", ["fo_dashboard:view", "appointments:view", "appointments:edit"])
+    relogin(client, "checker")
+    t = token(client, f"/appointments/{aid}")
+    r = client.post(f"/appointments/{aid}/status", data={"_csrf": t, "status": "Checked-in"}, follow_redirects=True)
+    assert "isn&#39;t registered yet" in r.get_data(as_text=True)
+    # a no-show never gets an MRN
+    client.post(f"/appointments/{aid}/status", data={"_csrf": t, "status": "No-show"})
+    with app.app_context():
+        a = get_db().execute("SELECT patient_id, status FROM appointments WHERE id = ?", (aid,)).fetchone()
+    assert a["patient_id"] is None and a["status"] == "No-show"
+
+
+def test_old_appointments_table_is_migrated(app, tmp_path):
+    """Databases from before unregistered bookings have NOT NULL patient_id: rebuilt, rows kept."""
+    import sqlite3
+    path = app.config["DATABASE"]
+    con = sqlite3.connect(path)
+    n = con.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
+    con.executescript(f"""
+        PRAGMA foreign_keys = OFF;
+        CREATE TABLE old_appts AS SELECT * FROM appointments;
+        DROP TABLE appointments;
+        CREATE TABLE appointments (id INTEGER PRIMARY KEY AUTOINCREMENT,
+            patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+            doctor_id INTEGER NOT NULL, appt_date TEXT NOT NULL, appt_time TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Scheduled', reason TEXT, notes TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')), created_by INTEGER);
+        INSERT INTO appointments (id, patient_id, doctor_id, appt_date, appt_time, status, reason, notes,
+            created_at, created_by) SELECT id, patient_id, doctor_id, appt_date, appt_time, status, reason, notes,
+            created_at, created_by FROM old_appts;
+        DROP TABLE old_appts;
+    """)
+    con.close()
+    app2 = create_app({"TESTING": True, "DATABASE": path, "SECRET_KEY": "t", "UPLOAD_DIR": str(tmp_path)})
+    with app2.app_context():
+        db = get_db()
+        info = {r["name"]: r["notnull"] for r in db.execute("PRAGMA table_info(appointments)")}
+        idx = {r["name"] for r in db.execute("PRAGMA index_list(appointments)")}
+        assert db.execute("SELECT COUNT(*) FROM appointments").fetchone()[0] == n
+    assert info["patient_id"] == 0 and "guest_name" in info and "uq_appt_slot" in idx

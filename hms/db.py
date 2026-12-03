@@ -51,31 +51,37 @@ EXTRA_COLUMNS = [
     ("departments", "code", "TEXT"),
     ("departments", "active", "INTEGER NOT NULL DEFAULT 1"),
     ("doctors", "clinic_id", "INTEGER REFERENCES clinics(id)"),
+    # Appointments booked for someone not registered yet (patient_id NULL until registration).
+    ("appointments", "guest_name", "TEXT"),
+    ("appointments", "guest_phone", "TEXT"),
+    ("appointments", "guest_gender", "TEXT"),
+    ("appointments", "guest_age", "INTEGER"),
 ]
 
 
-def _make_login_optional(db):
-    """Databases from before employees-without-login have NOT NULL username/password.
-    SQLite can't drop NOT NULL in place, so rebuild the table once (ids are kept)."""
-    info = {r["name"]: r for r in db.execute("PRAGMA table_info(users)")}
-    if not info["username"]["notnull"]:
-        return
+def _drop_not_null(db, table, column):
+    """SQLite can't drop NOT NULL in place: rebuild `table` once from its schema.sql definition,
+    keeping ids and data. Returns True if rebuilt (its indexes must then be recreated)."""
+    info = {r["name"]: r for r in db.execute(f"PRAGMA table_info({table})")}
+    if not info[column]["notnull"]:
+        return False
     with current_app.open_resource("schema.sql") as f:
         schema = f.read().decode("utf8")
-    create = re.search(r"CREATE TABLE IF NOT EXISTS users \(.*?\n\);", schema, re.S).group(0)
-    create = create.replace("CREATE TABLE IF NOT EXISTS users", "CREATE TABLE users_new")
+    create = re.search(rf"CREATE TABLE IF NOT EXISTS {table} \(.*?\n\);", schema, re.S).group(0)
+    create = create.replace(f"CREATE TABLE IF NOT EXISTS {table}", f"CREATE TABLE {table}_new")
     cols = ", ".join(info)
     db.commit()
     db.executescript(f"""
         PRAGMA foreign_keys = OFF;
         BEGIN;
         {create}
-        INSERT INTO users_new ({cols}) SELECT {cols} FROM users;
-        DROP TABLE users;
-        ALTER TABLE users_new RENAME TO users;
+        INSERT INTO {table}_new ({cols}) SELECT {cols} FROM {table};
+        DROP TABLE {table};
+        ALTER TABLE {table}_new RENAME TO {table};
         COMMIT;
         PRAGMA foreign_keys = ON;
     """)
+    return True
 
 
 def _privileges_from_modules(db):
@@ -116,7 +122,11 @@ def migrate():
         have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
         if col not in have:
             db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
-    _make_login_optional(db)
+    rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
+    rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
+    if rebuilt:
+        with current_app.open_resource("schema.sql") as f:
+            db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
     # Back-fill users created before user types and modules existed.
     db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
                   WHERE user_type IS NULL""")

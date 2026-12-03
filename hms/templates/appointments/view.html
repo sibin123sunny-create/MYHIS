@@ -4,7 +4,7 @@
 {% block content %}
 <div class="head">
   <div>
-    <h1>{{ a.patient_name }} {{ status_badge(a.status) }}</h1>
+    <h1>{{ a.patient_name }} {{ status_badge(a.status) }}{% if not a.patient_id %} <span class="badge unreg">Unregistered</span>{% endif %}</h1>
     <p class="muted">{{ a.appt_date|nice_date }} · {{ a.appt_time|time12 }} · {{ a.doctor_name }}</p>
   </div>
   <div class="actions">
@@ -19,7 +19,7 @@
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="status" value="{{ s }}">
         <button class="btn {{ 'danger' if s in ('Cancelled', 'No-show') else 'primary' if s in ('Checked-in', 'Completed') }}">
-          {{ {'Checked-in': 'Check in', 'Completed': 'Mark completed', 'Cancelled': 'Cancel', 'No-show': 'No-show', 'Scheduled': 'Restore'}[s] }}
+          {{ {'Checked-in': 'Check in' if a.patient_id else 'Register & check in', 'Completed': 'Mark completed', 'Cancelled': 'Cancel', 'No-show': 'No-show', 'Scheduled': 'Restore'}[s] }}
         </button>
       </form>
       {% endif %}
@@ -33,9 +33,14 @@
   <section class="card">
     <h2>Patient</h2>
     <dl class="kv">
+      {% if not a.patient_id %}
+      <dt>MRN</dt><dd>Not registered yet{% if can('patients', 'create') and a.status in ('Scheduled', 'Checked-in') %} · <a href="{{ url_for('patients.create', appt_id=a.id) }}">Register now</a>{% endif %}</dd>
+      <dt>Age / Sex</dt><dd>{{ a.guest_age if a.guest_age is not none else '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
+      {% else %}
       <dt>MRN</dt><dd class="mono">{% if can('patients') %}<a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.mrn }}</a>{% else %}{{ a.mrn }}{% endif %}</dd>
       <dt>Age / Sex</dt><dd>{{ age(a.date_of_birth) or '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
       <dt>Blood group</dt><dd>{{ a.blood_group or '—' }}</dd>
+      {% endif %}
       <dt>Phone</dt><dd>{{ a.phone or '—' }}</dd>
       <dt>Reason</dt><dd>{{ a.reason or '—' }}</dd>
       <dt>Consultation fee</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>

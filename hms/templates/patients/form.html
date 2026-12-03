@@ -7,11 +7,33 @@
   <h1>{{ 'Edit ' ~ p.full_name if editing else 'Patient registration' }}</h1>
   <div class="actions">
     {% if editing %}<span class="mono muted">{{ p.mrn }}</span>{% endif %}
-    {% if has_module('master') %}<a class="btn small ghost" href="{{ url_for('settings.fields') }}">⚙ Customize fields</a>{% endif %}
+    {% if can('settings', 'edit') %}<a class="btn small ghost" href="{{ url_for('settings.fields') }}">⚙ Customize fields</a>{% endif %}
   </div>
 </div>
 
+{% if appt %}
+<div class="card notice">
+  <strong>Registering {{ appt.guest_name }}</strong> – booked without registration for {{ appt.doctor_name }},
+  {{ appt.appt_date|nice_date }} {{ appt.appt_time|time12 }}{% if appt.guest_age is not none %} · age given: {{ appt.guest_age }} yrs{% endif %}.
+  Saving issues the MRN{{ ' and checks the patient in' if checkin and can('appointments', 'edit') }}.
+  {% if matches %}
+  <div class="matches">
+    <p class="small"><strong>Already registered?</strong> These patients have the same mobile number:</p>
+    {% for m in matches %}
+    <form method="post" action="{{ url_for('appointments.link_existing', aid=appt.id) }}" class="match">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="patient_id" value="{{ m.id }}">
+      {% if checkin %}<input type="hidden" name="checkin" value="1">{% endif %}
+      <span><span class="mono">{{ m.mrn }}</span> {{ m.full_name }}{% if m.gender %} · {{ m.gender }}{% endif %}{% if m.date_of_birth %} · {{ age(m.date_of_birth) }} yrs{% endif %}</span>
+      <button class="btn small">Use this patient{{ ' & check in' if checkin }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
 <form id="regForm" method="post" enctype="multipart/form-data" novalidate>
+  {% if appt %}<input type="hidden" name="appt_id" value="{{ appt.id }}">{% if checkin %}<input type="hidden" name="checkin" value="1">{% endif %}{% endif %}
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 
   {# ---------------- Personal details ---------------- #}
@@ -95,9 +117,9 @@
       <label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> Register anyway (different person)</label>
     {% else %}<span class="muted small"><b class="star">*</b> mandatory</span>{% endif %}
     <div class="actions">
-      <a class="btn ghost" href="{{ url_for('patients.view', pid=p.id) if editing else url_for('patients.index') }}">Cancel</a>
-      {% if not editing %}<button class="btn" name="then" value="book">Save &amp; book appointment</button>{% endif %}
-      <button class="btn primary">{{ 'Save changes' if editing else 'Save' }}</button>
+      <a class="btn ghost" href="{{ url_for('patients.view', pid=p.id) if editing else (url_for('appointments.view', aid=appt.id) if appt else url_for('patients.index')) }}">Cancel</a>
+      {% if not editing and not appt %}<button class="btn" name="then" value="book">Save &amp; book appointment</button>{% endif %}
+      <button class="btn primary">{{ 'Save changes' if editing else ('Register & check in' if checkin else 'Save') }}</button>
     </div>
   </div>
 </form>

@@ -38,7 +38,7 @@
     {% for a in todays %}
       <tr>
         <td class="nowrap">{{ a.appt_time|time12 }}</td>
-        <td><a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.patient_name }}</a><div class="muted small">{{ a.mrn }}</div></td>
+        <td><a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.patient_name }}</a>{% if a.patient_id %}<div class="muted small">{{ a.mrn }}</div>{% else %} <span class="badge unreg">Unregistered</span>{% endif %}</td>
         {% if g.user.role != 'doctor' %}<td>{{ a.doctor_name }}</td>{% endif %}
         <td>{{ a.reason or '' }}</td>
         <td>{{ status_badge(a.status) }}</td>
