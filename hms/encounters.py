@@ -1,0 +1,348 @@
+"""Front Office → Encounter: a patient's visit. An encounter is created when the patient arrives:
+by checking in an appointment (the appointment becomes Checked-in) or as a walk-in without one.
+It records the visit number, OP / Emergency, doctor and clinic, New or Follow-up visit, payer
+(and insurance), referral and chief complaint. The doctor writes consultation notes on it and
+closes it; closing also completes its appointment."""
+from datetime import date, datetime, timedelta
+
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+
+from .db import audit, get_db
+from .modules import can, require, requires
+
+bp = Blueprint("encounters", __name__, url_prefix="/encounters")
+
+TYPES = {"OP": "Outpatient (OP)", "ER": "Emergency (ER)"}
+STATUSES = ["Open", "Closed", "Cancelled"]
+VISIT_TYPES = ["New", "Follow-up"]
+FOLLOW_UP_DAYS = 14  # a visit to the same doctor within this many days is a follow-up
+
+
+def next_encounter_no(db, etype, year=None):
+    prefix = f"{etype}{year or date.today().year}"
+    row = db.execute("SELECT encounter_no FROM encounters WHERE encounter_no LIKE ? ORDER BY encounter_no DESC LIMIT 1",
+                     (prefix + "%",)).fetchone()
+    seq = int(row["encounter_no"][len(prefix):]) + 1 if row else 1
+    return f"{prefix}{seq:06d}"
+
+
+def suggested_visit_types(db, patient_id):
+    """{doctor_id: 'Follow-up'} for doctors this patient saw in the last FOLLOW_UP_DAYS days."""
+    since = (datetime.now() - timedelta(days=FOLLOW_UP_DAYS)).strftime("%Y-%m-%d %H:%M")
+    return {r["doctor_id"]: "Follow-up" for r in db.execute(
+        """SELECT DISTINCT doctor_id FROM encounters WHERE patient_id = ? AND status != 'Cancelled'
+           AND encounter_at >= ?""", (patient_id, since))}
+
+
+def patient_insurance(db, patient_id):
+    return db.execute(
+        """SELECT * FROM patient_insurance WHERE patient_id = ? AND deleted = 0
+           AND (ins_valid_to IS NULL OR ins_valid_to >= date('now', 'localtime')) ORDER BY sort, id""",
+        (patient_id,)).fetchall()
+
+
+def get_encounter(eid):
+    e = get_db().execute(
+        """SELECT e.*, p.full_name AS patient_name, p.mrn, p.phone, p.date_of_birth, p.gender, p.allergies,
+                  p.blood_group, d.full_name AS doctor_name, d.consultation_fee, c.name AS clinic,
+                  dep.name AS department, u.full_name AS created_by_name,
+                  i.ins_company, i.ins_policy_number, i.ins_plan, a.appt_date, a.appt_time
+           FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
+           LEFT JOIN clinics c ON c.id = e.clinic_id LEFT JOIN departments dep ON dep.id = e.department_id
+           LEFT JOIN users u ON u.id = e.created_by LEFT JOIN patient_insurance i ON i.id = e.insurance_id
+           LEFT JOIN appointments a ON a.id = e.appointment_id
+           WHERE e.id = ? AND p.deleted = 0""", (eid,)).fetchone()
+    if e is None:
+        abort(404)
+    if g.user["role"] == "doctor" and e["doctor_id"] != g.user["doctor_id"]:
+        abort(403)
+    return e
+
+
+def doctors_list():
+    from .appointments import active_doctors
+    return active_doctors()
+
+
+@bp.route("/")
+@requires("encounters", "view")
+def index():
+    day = request.args.get("date", date.today().isoformat())
+    f = {k: request.args.get(k, "") for k in ("status", "type")}
+    doctor_id = request.args.get("doctor_id", type=int)
+    where, params = ["date(e.encounter_at) = ?", "p.deleted = 0"], [day]
+    if g.user["role"] == "doctor":
+        doctor_id = g.user["doctor_id"] or -1
+    if doctor_id:
+        where.append("e.doctor_id = ?")
+        params.append(doctor_id)
+    if f["status"] in STATUSES:
+        where.append("e.status = ?")
+        params.append(f["status"])
+    if f["type"] in TYPES:
+        where.append("e.encounter_type = ?")
+        params.append(f["type"])
+    rows = get_db().execute(
+        f"""SELECT e.*, p.full_name AS patient_name, p.mrn, d.full_name AS doctor_name, c.name AS clinic
+            FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
+            LEFT JOIN clinics c ON c.id = e.clinic_id
+            WHERE {' AND '.join(where)} ORDER BY e.encounter_at DESC""", params).fetchall()
+    return render_template("encounters/index.html", rows=rows, day=day, f=f, doctor_id=doctor_id,
+                           doctors=doctors_list(), types=TYPES, statuses=STATUSES)
+
+
+@bp.route("/patient-search")
+@requires("encounters", "create")
+def patient_search():
+    from .appointments import patient_search as search
+    return search()
+
+
+def read_form(f, db, patient_id, fixed_doctor=None):
+    from .fields import lookups
+    lk = lookups()
+    data = {
+        "encounter_type": f.get("encounter_type") or "OP",
+        "doctor_id": fixed_doctor or f.get("doctor_id", type=int),
+        "visit_type": f.get("visit_type") or "New",
+        "payer_type": f.get("payer_type") or None,
+        "insurance_id": f.get("insurance_id", type=int),
+        "referral_source": f.get("referral_source") or None,
+        "referred_by": f.get("referred_by", "").strip()[:100] or None,
+        "chief_complaint": f.get("chief_complaint", "").strip()[:500] or None,
+    }
+    errors = []
+    if data["encounter_type"] not in TYPES:
+        errors.append("Choose the encounter type.")
+    doc = db.execute("SELECT * FROM doctors WHERE id = ? AND active = 1", (data["doctor_id"],)).fetchone() \
+        if data["doctor_id"] else None
+    if doc is None and not fixed_doctor:
+        errors.append("Choose the doctor.")
+    if data["visit_type"] not in VISIT_TYPES:
+        errors.append("Choose New or Follow-up.")
+    if not data["payer_type"]:
+        errors.append("Choose the payer.")
+    elif data["payer_type"] not in lk["payer_type"]:
+        errors.append("Choose a valid payer.")
+    if data["payer_type"] == "Insurance":
+        if not any(i["id"] == data["insurance_id"] for i in patient_insurance(db, patient_id)):
+            errors.append("Choose the patient's insurance (add it on the patient record if it's missing).")
+    else:
+        data["insurance_id"] = None
+    if data["referral_source"] and data["referral_source"] not in lk["referral_source"]:
+        errors.append("Choose a valid referral source.")
+    if fixed_doctor or doc is not None:
+        d = doc or db.execute("SELECT * FROM doctors WHERE id = ?", (fixed_doctor,)).fetchone()
+        data["department_id"], data["clinic_id"] = d["department_id"], d["clinic_id"]
+    return data, errors
+
+
+def form_page(form, patient, appt, editing=False, e=None):
+    from .fields import lookups
+    db = get_db()
+    return render_template(
+        "encounters/form.html", form=form, patient=patient, appt=appt, editing=editing, e=e,
+        doctors=doctors_list(), types=TYPES, visit_types=VISIT_TYPES, lookups=lookups(),
+        insurances=patient_insurance(db, patient["id"]) if patient else [],
+        suggestions=suggested_visit_types(db, patient["id"]) if patient else {},
+        follow_up_days=FOLLOW_UP_DAYS)
+
+
+@bp.route("/new", methods=("GET", "POST"))
+@requires("encounters", "create")
+def create():
+    """New encounter: from an appointment (?appointment_id=, checks it in) or a walk-in (?patient_id=)."""
+    db = get_db()
+    appt = None
+    aid = request.values.get("appointment_id", type=int)
+    if aid:
+        from .appointments import get_appt
+        appt = get_appt(aid)
+        if appt["patient_id"] is None:  # register first, then come back here
+            return redirect(url_for("patients.create", appt_id=aid, checkin=1))
+        if appt["status"] != "Scheduled":
+            flash(f"This appointment is {appt['status'].lower()}; only scheduled appointments can be checked in.",
+                  "error")
+            return redirect(url_for("appointments.view", aid=aid))
+        require("appointments", "edit")  # checking in
+        pid = appt["patient_id"]
+    else:
+        pid = request.values.get("patient_id", type=int)
+    patient = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone() if pid else None
+    if patient is None:  # walk-in: choose the patient first
+        return render_template("encounters/pick_patient.html")
+    form = {"encounter_type": "OP", "payer_type": "Self pay", "referral_source": "Self",
+            "doctor_id": appt["doctor_id"] if appt else request.args.get("doctor_id", type=int),
+            "chief_complaint": appt["reason"] if appt else ""}
+    form["visit_type"] = suggested_visit_types(db, pid).get(form["doctor_id"], "New")
+    ins = patient_insurance(db, pid)
+    if ins:
+        form.update(payer_type="Insurance", insurance_id=ins[0]["id"])
+    if request.method == "POST":
+        data, errors = read_form(request.form, db, pid, fixed_doctor=appt["doctor_id"] if appt else None)
+        open_one = db.execute("""SELECT encounter_no FROM encounters WHERE patient_id = ? AND doctor_id = ?
+                                 AND status = 'Open' AND date(encounter_at) = date('now', 'localtime')""",
+                              (pid, data["doctor_id"])).fetchone()
+        if open_one and not request.form.get("confirm_open"):
+            errors.append(f"{patient['full_name']} already has an open encounter with this doctor today "
+                          f"({open_one['encounter_no']}). Tick 'Create another encounter' to continue.")
+        if errors:
+            for msg in errors:
+                flash(msg, "error")
+            form = {**form, **request.form.to_dict()}
+            form["_open"] = bool(open_one)
+        else:
+            eid = create_encounter(db, pid, data, appt)
+            db.commit()
+            e = db.execute("SELECT encounter_no FROM encounters WHERE id = ?", (eid,)).fetchone()
+            flash(f"Encounter {e['encounter_no']} created" + (" and the patient checked in." if appt else "."),
+                  "success")
+            return redirect(url_for("encounters.view", eid=eid))
+    return form_page(form, patient, appt)
+
+
+def create_encounter(db, pid, data, appt=None):
+    cols = {**data, "patient_id": pid, "appointment_id": appt["id"] if appt else None,
+            "encounter_no": next_encounter_no(db, data["encounter_type"]), "created_by": g.user["id"]}
+    eid = db.execute(f"INSERT INTO encounters ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                     list(cols.values())).lastrowid
+    audit("create", "encounter", eid)
+    if appt:
+        db.execute("UPDATE appointments SET status = 'Checked-in' WHERE id = ?", (appt["id"],))
+        audit("status:Checked-in", "appointment", appt["id"])
+    return eid
+
+
+@bp.route("/<int:eid>")
+@requires("encounters", "view")
+def view(eid):
+    e = get_encounter(eid)
+    return render_template("encounters/view.html", e=e, types=TYPES)
+
+
+@bp.route("/<int:eid>/edit", methods=("GET", "POST"))
+@requires("encounters", "edit")
+def edit(eid):
+    e = get_encounter(eid)
+    if e["status"] != "Open":
+        flash("Only open encounters can be edited.", "error")
+        return redirect(url_for("encounters.view", eid=eid))
+    db = get_db()
+    patient = db.execute("SELECT * FROM patients WHERE id = ?", (e["patient_id"],)).fetchone()
+    form = dict(e)
+    if request.method == "POST":
+        # The doctor of an appointment's encounter is the appointment's doctor.
+        data, errors = read_form(request.form, db, e["patient_id"],
+                                 fixed_doctor=e["doctor_id"] if e["appointment_id"] else None)
+        data.pop("encounter_type")  # the number carries the type; it doesn't change
+        if errors:
+            for msg in errors:
+                flash(msg, "error")
+            form = {**form, **request.form.to_dict()}
+        else:
+            db.execute(f"UPDATE encounters SET {', '.join(k + ' = ?' for k in data)} WHERE id = ?",
+                       list(data.values()) + [eid])
+            audit("update", "encounter", eid)
+            db.commit()
+            flash("Encounter saved.", "success")
+            return redirect(url_for("encounters.view", eid=eid))
+    appt = db.execute("SELECT * FROM appointments WHERE id = ?", (e["appointment_id"],)).fetchone() \
+        if e["appointment_id"] else None
+    return form_page(form, patient, appt, editing=True, e=e)
+
+
+@bp.route("/<int:eid>/notes", methods=("POST",))
+@requires("encounters", "consult")
+def save_notes(eid):
+    e = get_encounter(eid)
+    if e["status"] == "Cancelled":
+        abort(400, "This encounter is cancelled.")
+    db = get_db()
+    db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
+    audit("notes", "encounter", eid)
+    if request.form.get("close") and e["status"] == "Open":
+        close(db, e)
+    db.commit()
+    flash("Consultation notes saved" + (" and the encounter closed." if request.form.get("close") else "."),
+          "success")
+    return redirect(url_for("encounters.view", eid=eid))
+
+
+def close(db, e):
+    db.execute("UPDATE encounters SET status = 'Closed', closed_at = datetime('now', 'localtime') WHERE id = ?",
+               (e["id"],))
+    audit("close", "encounter", e["id"])
+    if e["appointment_id"]:
+        db.execute("UPDATE appointments SET status = 'Completed' WHERE id = ? AND status = 'Checked-in'",
+                   (e["appointment_id"],))
+
+
+@bp.route("/<int:eid>/close", methods=("POST",))
+@requires("encounters", "consult")
+def close_view(eid):
+    e = get_encounter(eid)
+    if e["status"] != "Open":
+        flash("Only open encounters can be closed.", "error")
+    else:
+        db = get_db()
+        close(db, e)
+        db.commit()
+        flash(f"Encounter {e['encounter_no']} closed.", "success")
+    return redirect(url_for("encounters.view", eid=eid))
+
+
+def cancel(db, e, reason):
+    """Cancel an encounter created in error; its appointment goes back to Scheduled."""
+    db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, e["id"]))
+    audit("cancel", "encounter", e["id"])
+    if e["appointment_id"]:
+        db.execute("UPDATE appointments SET status = 'Scheduled' WHERE id = ? AND status = 'Checked-in'",
+                   (e["appointment_id"],))
+
+
+@bp.route("/<int:eid>/cancel", methods=("POST",))
+@requires("encounters", "cancel")
+def cancel_view(eid):
+    e = get_encounter(eid)
+    reason = request.form.get("reason", "").strip()[:200]
+    if e["status"] != "Open":
+        flash("Only open encounters can be cancelled.", "error")
+    elif not reason:
+        flash("Give a reason for cancelling the encounter.", "error")
+    else:
+        db = get_db()
+        cancel(db, e, reason)
+        db.commit()
+        flash(f"Encounter {e['encounter_no']} cancelled." +
+              (" The appointment is back to Scheduled." if e["appointment_id"] else ""), "success")
+    return redirect(url_for("encounters.view", eid=eid))
+
+
+@bp.route("/<int:eid>/print")
+@requires("encounters", "print")
+def print_slip(eid):
+    e = get_encounter(eid)
+    audit("print", "encounter", eid)
+    get_db().commit()
+    return render_template("encounters/print.html", e=e, types=TYPES)
+
+
+def backfill(db):
+    """Encounters for visits recorded before encounters existed: every checked-in or completed
+    appointment of a registered patient gets one (its notes move along)."""
+    rows = db.execute(
+        """SELECT a.*, d.department_id, d.clinic_id FROM appointments a JOIN doctors d ON d.id = a.doctor_id
+           WHERE a.status IN ('Checked-in', 'Completed') AND a.patient_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM encounters e WHERE e.appointment_id = a.id)
+           ORDER BY a.appt_date, a.appt_time""").fetchall()
+    for a in rows:
+        at = f"{a['appt_date']} {a['appt_time']}:00"
+        still_open = a["status"] == "Checked-in"
+        db.execute(
+            """INSERT INTO encounters (encounter_no, encounter_type, patient_id, appointment_id, doctor_id,
+                   department_id, clinic_id, visit_type, chief_complaint, notes, status, encounter_at, closed_at,
+                   created_by)
+               VALUES (?, 'OP', ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?)""",
+            (next_encounter_no(db, "OP", a["appt_date"][:4]), a["patient_id"], a["id"], a["doctor_id"],
+             a["department_id"], a["clinic_id"], a["reason"], a["notes"], "Open" if still_open else "Closed",
+             at, None if still_open else at, a["created_by"]))

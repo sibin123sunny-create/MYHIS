@@ -263,3 +263,11 @@ img.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; bo
                   padding: 6px 0; border-top: 1px solid #eef1f4; }
 ul.results.static { position: static; box-shadow: none; border: 0; padding: 0; }
 ul.results.static li { cursor: default; padding: 4px 0; }
+
+/* Encounters */
+.badge.enc-open { background: #e6f4ff; color: #0b5cad; border-color: #b9dcfb; }
+.badge.enc-closed { background: #e8f6ee; color: #1d7a45; border-color: #bfe5cd; }
+.badge.enc-cancelled { background: #f4f4f4; color: #777; }
+.cancel-box { margin-top: 14px; }
+.cancel-box form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.cancel-box input { flex: 1; min-width: 180px; }

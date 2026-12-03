@@ -258,7 +258,9 @@ def create():
 @login_required
 def view(aid):
     a = get_appt(aid)
-    return render_template("appointments/view.html", a=a, next_statuses=TRANSITIONS[a["status"]])
+    enc = get_db().execute("SELECT id, encounter_no, status FROM encounters WHERE appointment_id = ? "
+                           "ORDER BY id DESC LIMIT 1", (aid,)).fetchone()
+    return render_template("appointments/view.html", a=a, enc=enc, next_statuses=TRANSITIONS[a["status"]])
 
 
 @bp.route("/<int:aid>/reschedule", methods=("GET", "POST"))
@@ -296,13 +298,19 @@ def set_status(aid):
         flash(f"Can't change a {a['status'].lower()} appointment to {new}.", "error")
         return redirect(url_for("appointments.view", aid=aid))
     require("appointments", status_action(new))
-    if new == "Checked-in" and a["patient_id"] is None:
-        if not can("patients", "create"):
-            flash("This patient isn't registered yet. Someone with Patient Registration → Create "
-                  "must register them before check-in.", "error")
+    if new == "Checked-in":  # arrival: register if needed, then create the encounter
+        if a["patient_id"] is None:
+            if not can("patients", "create"):
+                flash("This patient isn't registered yet. Someone with Patient Registration → Create "
+                      "must register them before check-in.", "error")
+                return redirect(url_for("appointments.view", aid=aid))
+            return redirect(url_for("patients.create", appt_id=aid, checkin=1))
+        if not can("encounters", "create"):
+            flash("Checking in creates an encounter, which needs the Encounter → Create privilege.", "error")
             return redirect(url_for("appointments.view", aid=aid))
-        return redirect(url_for("patients.create", appt_id=aid, checkin=1))
+        return redirect(url_for("encounters.create", appointment_id=aid))
     db = get_db()
+    enc = db.execute("SELECT * FROM encounters WHERE appointment_id = ? AND status = 'Open'", (aid,)).fetchone()
     if new == "Scheduled":  # re-activating: the slot must still be free
         if a["appt_time"] not in free_slots(a["doctor_id"], a["appt_date"], ignore_appt_id=aid):
             flash("That slot is taken or in the past now. Reschedule instead.", "error")
@@ -310,6 +318,13 @@ def set_status(aid):
     try:
         db.execute("UPDATE appointments SET status = ? WHERE id = ?", (new, aid))
         audit(f"status:{new}", "appointment", aid)
+        if enc and new == "Completed":
+            from .encounters import close
+            close(db, enc)
+        elif enc and new == "Cancelled":
+            db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = 'Appointment cancelled' "
+                       "WHERE id = ?", (enc["id"],))
+            audit("cancel", "encounter", enc["id"])
         db.commit()
     except sqlite3.IntegrityError:
         db.rollback()
@@ -322,19 +337,6 @@ def set_status(aid):
     return redirect(back)
 
 
-@bp.route("/<int:aid>/notes", methods=("POST",))
-@requires("appointments", "consult")
-def save_notes(aid):
-    get_appt(aid)
-    db = get_db()
-    db.execute("UPDATE appointments SET notes = ? WHERE id = ?",
-               (request.form.get("notes", "").strip() or None, aid))
-    audit("notes", "appointment", aid)
-    db.commit()
-    flash("Consultation notes saved.", "success")
-    return redirect(url_for("appointments.view", aid=aid))
-
-
 @bp.route("/<int:aid>/print")
 @requires("appointments", "print")
 def print_slip(aid):
@@ -345,13 +347,10 @@ def print_slip(aid):
     return render_template("appointments/print.html", a=a)
 
 
-def link_patient(db, aid, pid, checkin):
-    """Attach a registered patient to an unregistered appointment, optionally checking it in."""
+def link_patient(db, aid, pid):
+    """Attach a registered patient to an unregistered appointment."""
     db.execute("UPDATE appointments SET patient_id = ? WHERE id = ? AND patient_id IS NULL", (pid, aid))
     audit("link_patient", "appointment", aid)
-    if checkin and can("appointments", "edit"):
-        db.execute("UPDATE appointments SET status = 'Checked-in' WHERE id = ? AND status = 'Scheduled'", (aid,))
-        audit("status:Checked-in", "appointment", aid)
 
 
 @bp.route("/<int:aid>/link-patient", methods=("POST",))
@@ -366,8 +365,9 @@ def link_existing(aid):
     elif not db.execute("SELECT 1 FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone():
         abort(404)
     else:
-        link_patient(db, aid, pid, request.form.get("checkin"))
+        link_patient(db, aid, pid)
         db.commit()
-        flash("Appointment linked to the registered patient" +
-              (" and checked in." if request.form.get("checkin") else "."), "success")
+        flash("Appointment linked to the registered patient.", "success")
+        if request.form.get("checkin") and can("encounters", "create"):
+            return redirect(url_for("encounters.create", appointment_id=aid))
     return redirect(url_for("appointments.view", aid=aid))

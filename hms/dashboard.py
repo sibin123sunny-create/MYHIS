@@ -51,4 +51,13 @@ def front_office():
             params,
         ).fetchone()[0],
     }
-    return render_template("dashboard.html", todays=todays, counts=counts, stats=stats)
+    enc_filter, enc_params = "", []
+    if g.user["role"] == "doctor":
+        enc_filter, enc_params = " AND e.doctor_id = ?", [g.user["doctor_id"] or -1]
+    encounters = db.execute(
+        f"""SELECT e.*, p.full_name AS patient_name, p.mrn, d.full_name AS doctor_name
+            FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
+            WHERE p.deleted = 0 AND (e.status = 'Open' OR date(e.encounter_at) = date('now', 'localtime')){enc_filter}
+            ORDER BY e.status = 'Open' DESC, e.encounter_at""", enc_params).fetchall()
+    stats["open_encounters"] = sum(1 for e in encounters if e["status"] == "Open")
+    return render_template("dashboard.html", todays=todays, counts=counts, stats=stats, encounters=encounters)

@@ -236,6 +236,8 @@ LOOKUP_CATEGORIES = {
                                         "Driving licence", "Voter ID", "Other"]),
     "insurance_company": ("Insurance company", ["Self pay", "Corporate scheme", "Government scheme"]),
     "policy_order": ("Policy order", ["Primary", "Secondary", "Tertiary"]),
+    "payer_type": ("Encounter payer", ["Self pay", "Insurance", "Corporate"]),
+    "referral_source": ("Referral source", ["Self", "Doctor", "Hospital", "Health camp", "Other"]),
 }
 
 FIELD_DEFAULTS = {"ins_order": "Primary", "patient_status": "Valid"}

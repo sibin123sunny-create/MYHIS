@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit encounter' if editing else ('Check in' if appt else 'New encounter') }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ 'Edit encounter ' ~ e.encounter_no if editing else ('Check in – new encounter' if appt else 'New encounter (walk-in)') }}</h1></div>
+{% if patient.allergies %}<div class="alert">⚠ Allergies: {{ patient.allergies }}</div>{% endif %}
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if appt and not editing %}<input type="hidden" name="appointment_id" value="{{ appt.id }}">{% endif %}
+  {% if not appt and not editing %}<input type="hidden" name="patient_id" value="{{ patient.id }}">{% endif %}
+
+  <dl class="kv emp-card">
+    <dt>Patient</dt><dd><strong>{{ patient.full_name }}</strong> · <span class="mono">{{ patient.mrn }}</span>
+      {% if patient.date_of_birth %} · {{ age(patient.date_of_birth) }} yrs{% endif %}{% if patient.gender %} · {{ patient.gender }}{% endif %}
+      {% if patient.phone %} · {{ patient.phone }}{% endif %}</dd>
+    {% if appt %}<dt>Appointment</dt><dd>{{ appt.appt_date|nice_date }} {{ appt.appt_time|time12 }}{% if appt.doctor_name %} · {{ appt.doctor_name }}{% endif %}</dd>{% endif %}
+  </dl>
+
+  <div class="grid">
+    {% if not editing %}
+    <label><span>Encounter type<b class="star">*</b></span>
+      <select name="encounter_type">
+        {% for k, label in types.items() %}<option value="{{ k }}" {{ 'selected' if form.encounter_type == k }}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    {% if appt %}
+      <label>Doctor <input value="{% for d in doctors if d.id == appt.doctor_id %}{{ d.full_name }}{% if d.clinic %} — {{ d.clinic }}{% endif %}{% endfor %}" disabled></label>
+    {% else %}
+    <label><span>Doctor<b class="star">*</b></span>
+      <select name="doctor_id" id="doctorSel" required>
+        <option value=""></option>
+        {% set ns = namespace(dep=None) %}
+        {% for d in doctors %}
+          {% if d.department != ns.dep %}{% if ns.dep is not none %}</optgroup>{% endif %}<optgroup label="{{ d.department or 'Other' }}">{% set ns.dep = d.department %}{% endif %}
+          <option value="{{ d.id }}" {{ 'selected' if form.doctor_id|string == d.id|string }}>{{ d.full_name }}{% if d.clinic %} — {{ d.clinic }}{% endif %}</option>
+        {% endfor %}
+        {% if ns.dep is not none %}</optgroup>{% endif %}
+      </select>
+    </label>
+    {% endif %}
+    <label><span>Visit type<b class="star">*</b></span>
+      <select name="visit_type" id="visitType">
+        {% for v in visit_types %}<option {{ 'selected' if form.visit_type == v }}>{{ v }}</option>{% endfor %}
+      </select>
+      <span class="small muted">Follow-up when the patient saw the same doctor in the last {{ follow_up_days }} days.</span>
+    </label>
+    <label><span>Payer<b class="star">*</b></span>
+      <select name="payer_type" id="payerSel" required>
+        <option value=""></option>
+        {% for v in lookups['payer_type'] %}<option {{ 'selected' if form.payer_type == v }}>{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <label id="insuranceBox"><span>Insurance<b class="star">*</b></span>
+      <select name="insurance_id">
+        {% for i in insurances %}<option value="{{ i.id }}" {{ 'selected' if form.insurance_id|string == i.id|string }}>{{ i.ins_company or i.ins_tpa or 'Insurance' }}{% if i.ins_policy_number %} · {{ i.ins_policy_number }}{% endif %}{% if i.ins_valid_to %} · valid to {{ i.ins_valid_to|nice_date }}{% endif %}</option>{% else %}<option value="">No valid insurance on the patient record</option>{% endfor %}
+      </select>
+    </label>
+    <label>Referral source
+      <select name="referral_source">
+        <option value=""></option>
+        {% for v in lookups['referral_source'] %}<option {{ 'selected' if form.referral_source == v }}>{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Referred by <input name="referred_by" value="{{ form.referred_by or '' }}" maxlength="100" placeholder="Doctor / hospital name"></label>
+  </div>
+  <label>Chief complaint <textarea name="chief_complaint" rows="2" maxlength="500">{{ form.chief_complaint or '' }}</textarea></label>
+
+  {% if form._open %}
+  <label class="check"><input type="checkbox" name="confirm_open" value="1"> Create another encounter</label>
+  {% endif %}
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('encounters.view', eid=e.id) if editing else (url_for('appointments.view', aid=appt.id) if appt else url_for('encounters.index')) }}">Cancel</a>
+    <button class="btn primary">{{ 'Save' if editing else ('Check in' if appt else 'Create encounter') }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const payer = document.getElementById('payerSel'), ins = document.getElementById('insuranceBox');
+  const sync = () => ins.hidden = payer.value !== 'Insurance';
+  payer.addEventListener('change', sync); sync();
+  const sugg = {{ suggestions|tojson }}, doc = document.getElementById('doctorSel'), vt = document.getElementById('visitType');
+  if (doc) doc.addEventListener('change', () => vt.value = sugg[doc.value] || 'New');
+})();
+</script>
+{% endblock %}

@@ -133,3 +133,32 @@ CREATE TABLE IF NOT EXISTS user_privileges (
     action TEXT NOT NULL,
     PRIMARY KEY (user_id, menu, action)
 );
+
+-- Encounters (visits): created when a patient arrives, from a checked-in appointment or as a walk-in.
+CREATE TABLE IF NOT EXISTS encounters (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_no    TEXT    NOT NULL UNIQUE,        -- OP2026000001 / ER2026000001
+    encounter_type  TEXT    NOT NULL DEFAULT 'OP' CHECK (encounter_type IN ('OP', 'ER')),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    appointment_id  INTEGER REFERENCES appointments(id),
+    doctor_id       INTEGER NOT NULL REFERENCES doctors(id),
+    department_id   INTEGER REFERENCES departments(id),
+    clinic_id       INTEGER REFERENCES clinics(id),
+    visit_type      TEXT    NOT NULL DEFAULT 'New' CHECK (visit_type IN ('New', 'Follow-up')),
+    payer_type      TEXT,
+    insurance_id    INTEGER REFERENCES patient_insurance(id),
+    referral_source TEXT,
+    referred_by     TEXT,
+    chief_complaint TEXT,
+    notes           TEXT,                           -- consultation notes
+    status          TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Closed', 'Cancelled')),
+    cancel_reason   TEXT,
+    encounter_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    closed_at       TEXT,
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_enc_patient ON encounters(patient_id);
+CREATE INDEX IF NOT EXISTS idx_enc_doctor_day ON encounters(doctor_id, encounter_at);
+-- One active encounter per appointment (a cancelled one doesn't block checking in again).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_enc_appointment ON encounters(appointment_id)
+    WHERE appointment_id IS NOT NULL AND status != 'Cancelled';

@@ -19,14 +19,14 @@ ACTIONS = {
 }
 ACTION_HELP = {
     "cancel": "cancel appointments",
-    "consult": "complete appointments and write consultation notes",
+    "consult": "write consultation notes and complete the visit",
     "restore": "bring back deleted records",
 }
 
 MODULES = {
     "front_office": {
         "title": "Front Office",
-        "desc": "Patient registration and appointments",
+        "desc": "Patient registration, appointments and encounters",
         "icon": "🏥",
         "menu": [
             {"key": "fo_dashboard", "label": "Dashboard", "endpoint": "dashboard.front_office",
@@ -35,6 +35,9 @@ MODULES = {
              "blueprints": ["patients"], "actions": ["view", "create", "edit", "delete", "print"]},
             {"key": "appointments", "label": "Appointment", "endpoint": "appointments.index",
              "blueprints": ["appointments"],
+             "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
+            {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",
+             "blueprints": ["encounters"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
         ],
     },

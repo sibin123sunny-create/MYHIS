@@ -65,7 +65,16 @@ A doctor-linked login sees only their own appointments.
   double-booking prevented in the database, status flow
   `Scheduled → Checked-in → Completed` (plus Cancelled / No-show / Restore), reschedule,
   day / doctor / status filters, "all upcoming" view.
-- **Dashboard** – today's queue and counts; doctors see their own queue.
+- **Encounters (visits)** – every arrival gets an encounter numbered `OP<year><seq>` or
+  `ER<year><seq>`. Checking in an appointment opens the encounter form (an unregistered booking
+  is registered first); walk-ins without an appointment start from **Walk-in encounter** or a
+  patient's profile. The form records doctor, New / Follow-up (suggested as Follow-up when the
+  patient saw the same doctor in the last 14 days), payer (self pay, insurance from the patient's
+  record, corporate), referral and chief complaint. Consultation notes are written on the
+  encounter; closing it completes the appointment, cancelling it (reason required) puts the
+  appointment back to Scheduled. Encounter slip prints from the encounter page.
+- **Dashboard** – today's queue, patients in clinic (open encounters) and counts; doctors see
+  their own.
 - **Security basics** – hashed passwords, CSRF tokens on every form, session timeout (8 h),
   role checks on every route, audit log table of who created/changed what.
 
@@ -105,7 +114,8 @@ hms/
   dashboard.py     home page
   patients.py      registration, search, profile
   doctors.py       doctor profiles and OPD schedules
-  appointments.py  booking, slots, status flow, consultation notes
+  appointments.py  booking, slots, status flow
+  encounters.py    visits: check-in / walk-in, consultation notes, close, cancel, slip
   employees.py     staff records (/employees)
   users.py         HIS logins and privileges (/users)
   master.py        departments and clinics

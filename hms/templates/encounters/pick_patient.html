@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}New encounter{% endblock %}
+{% block content %}
+<div class="head"><h1>New encounter (walk-in)</h1></div>
+<div class="card form narrow">
+  <p class="muted">For a patient with an appointment, use <strong>Check in</strong> on the appointment instead.</p>
+  <label>Patient *
+    <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off" autofocus>
+    <ul id="patientResults" class="results"></ul>
+  </label>
+  {% if can('patients', 'create') %}
+  <p class="small muted">Not registered? <a href="{{ url_for('patients.create') }}">Register the patient</a> and use <em>Save &amp; create encounter</em>.</p>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const search = document.getElementById('patientSearch'), results = document.getElementById('patientResults');
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = search.value.trim(); results.innerHTML = '';
+      if (q.length < 2) return;
+      const r = await fetch(`{{ url_for('encounters.patient_search') }}?q=${encodeURIComponent(q)}`);
+      const list = await r.json();
+      if (!list.length) { results.innerHTML = '<li class="muted">No match</li>'; return; }
+      for (const p of list) {
+        const li = document.createElement('li');
+        li.textContent = `${p.name} · ${p.mrn}${p.phone ? ' · ' + p.phone : ''}`;
+        li.onclick = () => location.href = `{{ url_for('encounters.create') }}?patient_id=${p.id}`;
+        results.appendChild(li);
+      }
+    }, 250);
+  });
+})();
+</script>
+{% endblock %}

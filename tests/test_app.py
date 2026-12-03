@@ -245,8 +245,17 @@ def test_departments_and_clinics(client, app):
 
 FRONT_DESK = ["fo_dashboard:view", "patients:view", "patients:create", "patients:edit", "patients:print",
               "appointments:view", "appointments:create", "appointments:edit", "appointments:cancel",
-              "appointments:print"]
-DOCTOR = ["fo_dashboard:view", "patients:view", "appointments:view", "appointments:edit", "appointments:consult"]
+              "appointments:print", "encounters:view", "encounters:create", "encounters:edit",
+              "encounters:cancel", "encounters:print"]
+DOCTOR = ["fo_dashboard:view", "patients:view", "appointments:view", "appointments:edit", "appointments:consult",
+          "encounters:view", "encounters:consult"]
+ENCOUNTER = {"encounter_type": "OP", "visit_type": "New", "payer_type": "Self pay", "referral_source": "Self"}
+
+
+def check_in(client, aid, **extra):
+    """Check in an appointment: the encounter form, posted."""
+    t = token(client, f"/encounters/new?appointment_id={aid}")
+    return client.post("/encounters/new", data={"_csrf": t, "appointment_id": aid, **ENCOUNTER, **extra})
 
 
 def make_employee(client, app, name, user_type="Normal User", **extra):
@@ -287,12 +296,19 @@ def test_status_flow_and_doctor_privileges(client, app):
     assert client.get("/employees/").status_code == 403
     t = token(client, "/appointments/1")
     assert client.post("/appointments/1/status", data={"_csrf": t, "status": "Cancelled"}).status_code == 403
-    client.post("/appointments/1/status", data={"_csrf": t, "status": "Checked-in"})
-    client.post("/appointments/1/status", data={"_csrf": t, "status": "Completed"})
-    client.post("/appointments/1/notes", data={"_csrf": t, "notes": "Viral fever. Rest."})
+    # checking in creates an encounter: the doctor can't (no Encounter → Create)
+    r = client.post("/appointments/1/status", data={"_csrf": t, "status": "Checked-in"}, follow_redirects=True)
+    assert "Encounter → Create" in r.get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    eid_enc = int(check_in(client, 1).headers["Location"].rsplit("/", 1)[1])
+    relogin(client, "drasha")
+    assert "My patients in clinic" in client.get("/front-office/").get_data(as_text=True)
+    t = token(client, f"/encounters/{eid_enc}")
+    client.post(f"/encounters/{eid_enc}/notes", data={"_csrf": t, "notes": "Viral fever. Rest.", "close": "1"})
     with app.app_context():
-        a = get_db().execute("SELECT status, notes FROM appointments WHERE id = 1").fetchone()
-        assert a["status"] == "Completed" and a["notes"] == "Viral fever. Rest."
+        a = get_db().execute("SELECT status FROM appointments WHERE id = 1").fetchone()
+        e = get_db().execute("SELECT status, notes FROM encounters WHERE id = ?", (eid_enc,)).fetchone()
+    assert a["status"] == "Completed" and e["status"] == "Closed" and e["notes"] == "Viral fever. Rest."
     r = client.post("/appointments/1/status", data={"_csrf": t, "status": "Scheduled"}, follow_redirects=True)
     assert "Can&#39;t change" in r.get_data(as_text=True) or "Can't change" in r.get_data(as_text=True)
 
@@ -308,8 +324,11 @@ def test_front_desk_privileges(client, app):
     assert client.get("/patients/1/print").status_code == 200
     t = token(client, "/patients/1")
     assert client.post("/patients/1/delete", data={"_csrf": t}).status_code == 403
-    t = token(client, "/appointments/1")
-    assert client.post("/appointments/1/notes", data={"_csrf": t, "notes": "x"}).status_code == 403
+    r = check_in(client, 1)
+    enc = int(r.headers["Location"].rsplit("/", 1)[1])
+    t = token(client, f"/encounters/{enc}")
+    assert client.post(f"/encounters/{enc}/notes", data={"_csrf": t, "notes": "x"}).status_code == 403
+    assert client.post(f"/encounters/{enc}/close", data={"_csrf": t}).status_code == 403
     html = client.get("/").get_data(as_text=True)
     assert "Front Office" in html and "Clinics (Specialty)" not in html and "User Management" not in html
 
@@ -691,11 +710,12 @@ def test_book_unregistered_then_register_at_checkin(client, app):
     r = client.post(f"/appointments/{aid}/status", data={"_csrf": t, "status": "Checked-in"})
     assert f"/patients/new?appt_id={aid}" in r.headers["Location"]
     form = client.get(r.headers["Location"]).get_data(as_text=True)
-    assert 'value="Walk"' in form and 'value="9700000001"' in form and "Register &amp; check in" in form
+    assert 'value="Walk"' in form and 'value="9700000001"' in form and "Register &amp; continue to check-in" in form
     r = client.post(f"/patients/new?appt_id={aid}&checkin=1",
                     data={"_csrf": t, **BASIC, "first_name": "Walk", "last_name": "In Caller",
                           "phone": "9700000001", "appt_id": aid, "checkin": "1"})
-    assert r.headers["Location"].endswith(f"/appointments/{aid}")
+    assert r.headers["Location"].endswith(f"/encounters/new?appointment_id={aid}")  # then the encounter
+    assert check_in(client, aid).status_code == 302
     with app.app_context():
         a = get_db().execute("SELECT * FROM appointments WHERE id = ?", (aid,)).fetchone()
         p = get_db().execute("SELECT * FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
@@ -729,7 +749,8 @@ def test_link_unregistered_booking_to_existing_patient(client, app):
     t = token(client, f"/appointments/{aid}")
     r = client.post(f"/appointments/{aid}/link-patient", data={"_csrf": t, "patient_id": 2, "checkin": "1"},
                     follow_redirects=True)
-    assert "checked in" in r.get_data(as_text=True)
+    assert "Check in – new encounter" in r.get_data(as_text=True) and "Meera Nair" in r.get_data(as_text=True)
+    check_in(client, aid)
     with app.app_context():
         a = get_db().execute("SELECT patient_id, status FROM appointments WHERE id = ?", (aid,)).fetchone()
     assert a["patient_id"] == 2 and a["status"] == "Checked-in"
@@ -779,3 +800,126 @@ def test_old_appointments_table_is_migrated(app, tmp_path):
         idx = {r["name"] for r in db.execute("PRAGMA index_list(appointments)")}
         assert db.execute("SELECT COUNT(*) FROM appointments").fetchone()[0] == n
     assert info["patient_id"] == 0 and "guest_name" in info and "uq_appt_slot" in idx
+
+
+# ---------------- encounters ----------------
+
+def walk_in(client, pid, doctor_id=1, **extra):
+    t = token(client, f"/encounters/new?patient_id={pid}")
+    return client.post("/encounters/new", data={"_csrf": t, "patient_id": pid, "doctor_id": doctor_id,
+                                                "chief_complaint": "Headache", **ENCOUNTER, **extra})
+
+
+def test_walk_in_encounter_numbering_and_follow_up(client, app):
+    login(client)
+    assert "Type name, phone or MRN" in client.get("/encounters/new").get_data(as_text=True)  # pick patient
+    r = walk_in(client, 3)
+    assert r.status_code == 302
+    year = date.today().year
+    with app.app_context():
+        e = get_db().execute("SELECT * FROM encounters ORDER BY id DESC").fetchone()
+    assert e["encounter_no"] == f"OP{year}000001" and e["appointment_id"] is None and e["status"] == "Open"
+    assert e["department_id"] and e["clinic_id"] == 1 and e["chief_complaint"] == "Headache"
+    # same doctor again today: warned, needs confirmation
+    r = walk_in(client, 3)
+    assert r.status_code == 200 and "already has an open encounter" in r.get_data(as_text=True)
+    assert walk_in(client, 3, confirm_open="1").status_code == 302
+    # the form now suggests Follow-up for this doctor
+    form = client.get("/encounters/new?patient_id=3&doctor_id=1").get_data(as_text=True)
+    assert '<option selected>Follow-up</option>' in form
+    # emergency encounters are numbered separately
+    walk_in(client, 4, encounter_type="ER")
+    with app.app_context():
+        nos = [r[0] for r in get_db().execute("SELECT encounter_no FROM encounters ORDER BY id")]
+    assert nos == [f"OP{year}000001", f"OP{year}000002", f"ER{year}000001"]
+    listing = client.get("/encounters/").get_data(as_text=True)
+    assert f"OP{year}000002" in listing and "Walk-in" in listing
+    assert f"OP{year}000001" in client.get("/patients/3").get_data(as_text=True)
+    assert "Headache" in client.get(f"/encounters/{e['id']}/print").get_data(as_text=True)
+
+
+def test_encounter_insurance_payer_needs_patient_insurance(client, app):
+    import json
+    login(client)
+    r = walk_in(client, 1, payer_type="Insurance")
+    assert "Choose the patient&#39;s insurance" in r.get_data(as_text=True)
+    t = token(client, "/patients/1/edit")
+    ins = [{"ins_company": "Star Health", "ins_policy_number": "POL-9", "ins_valid_to": "2099-12-31"}]
+    client.post("/patients/1/edit", data={"_csrf": t, **BASIC, "first_name": "Arun", "phone": "9800000001",
+                                          "insurance_json": json.dumps(ins)})
+    form = client.get("/encounters/new?patient_id=1").get_data(as_text=True)
+    assert "Star Health" in form and '<option selected>Insurance</option>' in form  # defaults to insurance
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM patient_insurance WHERE patient_id = 1").fetchone()["id"]
+    r = walk_in(client, 1, payer_type="Insurance", insurance_id=iid)
+    eid = int(r.headers["Location"].rsplit("/", 1)[1])
+    assert "Star Health" in client.get(f"/encounters/{eid}").get_data(as_text=True)
+
+
+def test_cancel_encounter_returns_appointment_to_scheduled(client, app):
+    login(client)
+    r = check_in(client, 1)
+    eid = int(r.headers["Location"].rsplit("/", 1)[1])
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM appointments WHERE id = 1").fetchone()[0] == "Checked-in"
+    assert "Encounter" in client.get("/appointments/1").get_data(as_text=True)
+    t = token(client, f"/encounters/{eid}")
+    r = client.post(f"/encounters/{eid}/cancel", data={"_csrf": t, "reason": ""}, follow_redirects=True)
+    assert "Give a reason" in r.get_data(as_text=True)
+    client.post(f"/encounters/{eid}/cancel", data={"_csrf": t, "reason": "Wrong patient"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM appointments WHERE id = 1").fetchone()[0] == "Scheduled"
+        assert get_db().execute("SELECT status FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Cancelled"
+    assert client.get(f"/encounters/{eid}/edit", follow_redirects=True).get_data(as_text=True).count(
+        "Only open encounters") == 1
+    # checking in again works, and cancelling the checked-in appointment cancels its encounter
+    eid2 = int(check_in(client, 1).headers["Location"].rsplit("/", 1)[1])
+    client.post("/appointments/1/status", data={"_csrf": t, "status": "Cancelled"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM encounters WHERE id = ?", (eid2,)).fetchone()[0] == "Cancelled"
+
+
+def test_completing_appointment_closes_encounter_and_edit(client, app):
+    login(client)
+    eid = int(check_in(client, 2, chief_complaint="Chest pain").headers["Location"].rsplit("/", 1)[1])
+    t = token(client, f"/encounters/{eid}/edit")
+    r = client.post(f"/encounters/{eid}/edit", data={"_csrf": t, **ENCOUNTER, "visit_type": "Follow-up",
+                                                    "payer_type": "Corporate", "referred_by": "Dr. Out"})
+    assert r.status_code == 302
+    client.post("/appointments/2/status", data={"_csrf": t, "status": "Completed"})
+    with app.app_context():
+        e = get_db().execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+    assert e["status"] == "Closed" and e["closed_at"] and e["visit_type"] == "Follow-up"
+    assert e["payer_type"] == "Corporate" and e["referred_by"] == "Dr. Out" and e["doctor_id"] == 2
+
+
+def test_register_and_create_encounter(client, app):
+    login(client)
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9811110000", "then": "encounter"})
+    assert "/encounters/new?patient_id=" in r.headers["Location"]
+
+
+def test_existing_visits_get_encounters_on_upgrade(app, client, tmp_path):
+    login(client)
+    make_user(client, app, "deskold", ["fo_dashboard:view", "appointments:view", "appointments:edit"])
+    import sqlite3
+    path = app.config["DATABASE"]
+    con = sqlite3.connect(path)
+    con.executescript("""
+        UPDATE appointments SET status = 'Completed', notes = 'Old note' WHERE id = 1;
+        UPDATE appointments SET status = 'Checked-in' WHERE id = 2;
+        DROP TABLE encounters;
+        DELETE FROM user_privileges WHERE menu = 'encounters';
+    """)
+    con.close()
+    app2 = create_app({"TESTING": True, "DATABASE": path, "SECRET_KEY": "t", "UPLOAD_DIR": str(tmp_path)})
+    with app2.app_context():
+        db = get_db()
+        encs = {r["appointment_id"]: dict(r) for r in db.execute("SELECT * FROM encounters")}
+        uid = db.execute("SELECT id FROM users WHERE username = 'deskold'").fetchone()[0]
+        privs = {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'encounters'",
+                                          (uid,))}
+    assert set(encs) == {1, 2}
+    assert encs[1]["status"] == "Closed" and encs[1]["notes"] == "Old note" and encs[2]["status"] == "Open"
+    assert privs == {"view", "edit", "create"}

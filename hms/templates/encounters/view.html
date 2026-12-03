@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ e.encounter_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span>
+      {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">Emergency</span>{% endif %}</h1>
+    <p class="muted">{{ e.patient_name }} · {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }} · {{ e.doctor_name }}</p>
+  </div>
+  <div class="actions">
+    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">Print</a>{% endif %}
+    {% if e.status == 'Open' and can('encounters', 'edit') %}<a class="btn" href="{{ url_for('encounters.edit', eid=e.id) }}">Edit</a>{% endif %}
+    {% if e.status == 'Open' and can('encounters', 'consult') %}
+    <form method="post" action="{{ url_for('encounters.close_view', eid=e.id) }}" class="inline" onsubmit="return confirm('Close this encounter (visit completed)?')">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">Close visit</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% if e.allergies %}<div class="alert">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
+{% if e.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ e.cancel_reason }}</div>{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2>Visit</h2>
+    <dl class="kv">
+      <dt>Patient</dt><dd>{% if can('patients') %}<a href="{{ url_for('patients.view', pid=e.patient_id) }}">{{ e.patient_name }}</a>{% else %}{{ e.patient_name }}{% endif %}
+        <span class="mono muted">{{ e.mrn }}</span></dd>
+      <dt>Age / Sex</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
+      <dt>Type</dt><dd>{{ types[e.encounter_type] }} · {{ e.visit_type }} visit</dd>
+      <dt>Doctor</dt><dd>{{ e.doctor_name }}</dd>
+      <dt>Clinic / Department</dt><dd>{{ e.clinic or '—' }}{% if e.department %} · {{ e.department }}{% endif %}</dd>
+      <dt>Source</dt><dd>{% if e.appointment_id %}{% if can('appointments') %}<a href="{{ url_for('appointments.view', aid=e.appointment_id) }}">Appointment</a>{% else %}Appointment{% endif %} {{ e.appt_date|nice_date }} {{ e.appt_time|time12 }}{% else %}Walk-in{% endif %}</dd>
+      <dt>Payer</dt><dd>{{ e.payer_type or '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
+      <dt>Referral</dt><dd>{{ e.referral_source or '—' }}{% if e.referred_by %} · {{ e.referred_by }}{% endif %}</dd>
+      <dt>Chief complaint</dt><dd class="pre">{{ e.chief_complaint or '—' }}</dd>
+      <dt>Consultation fee</dt><dd>{{ '%.2f'|format(e.consultation_fee) }}</dd>
+      <dt>Created</dt><dd>{{ e.created_by_name or '—' }}{% if e.closed_at %} · closed {{ e.closed_at|nice_date }} {{ e.closed_at[11:16]|time12 }}{% endif %}</dd>
+    </dl>
+    {% if e.status == 'Open' and can('encounters', 'cancel') %}
+    <details class="cancel-box">
+      <summary class="small">Cancel encounter (created in error)</summary>
+      <form method="post" action="{{ url_for('encounters.cancel_view', eid=e.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="reason" required maxlength="200" placeholder="Reason">
+        <button class="btn danger small">Cancel encounter</button>
+        {% if e.appointment_id %}<p class="small muted">The appointment goes back to Scheduled.</p>{% endif %}
+      </form>
+    </details>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>Consultation notes</h2>
+    {% if can('encounters', 'consult') and e.status != 'Cancelled' %}
+    <form method="post" action="{{ url_for('encounters.save_notes', eid=e.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <textarea name="notes" rows="10" placeholder="Symptoms, findings, diagnosis, advice…">{{ e.notes or '' }}</textarea>
+      <div class="form-actions">
+        <button class="btn">Save notes</button>
+        {% if e.status == 'Open' %}<button class="btn primary" name="close" value="1">Save &amp; close visit</button>{% endif %}
+      </div>
+    </form>
+    {% elif e.notes and can('encounters', 'consult') %}<p class="pre">{{ e.notes }}</p>
+    {% else %}<p class="muted">Consultation notes need the Encounter → Consult privilege.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

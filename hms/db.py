@@ -59,11 +59,22 @@ EXTRA_COLUMNS = [
 ]
 
 
-def _drop_not_null(db, table, column):
-    """SQLite can't drop NOT NULL in place: rebuild `table` once from its schema.sql definition,
-    keeping ids and data. Returns True if rebuilt (its indexes must then be recreated)."""
+def _has_unique(db, table, column):
+    """True if `column` has its own UNIQUE constraint in the table definition."""
+    for idx in db.execute(f"PRAGMA index_list({table})").fetchall():
+        if idx["unique"] and idx["origin"] == "u":
+            cols = [r["name"] for r in db.execute(f"PRAGMA index_info({idx['name']})")]
+            if cols == [column]:
+                return True
+    return False
+
+
+def _drop_not_null(db, table, column, unique=False):
+    """SQLite can't drop NOT NULL (or, with unique=True, a column's UNIQUE) in place: rebuild
+    `table` once from its schema.sql definition, keeping ids and data. Returns True if rebuilt
+    (its indexes must then be recreated)."""
     info = {r["name"]: r for r in db.execute(f"PRAGMA table_info({table})")}
-    if not info[column]["notnull"]:
+    if not (_has_unique(db, table, column) if unique else info[column]["notnull"]):
         return False
     with current_app.open_resource("schema.sql") as f:
         schema = f.read().decode("utf8")
@@ -116,6 +127,7 @@ def migrate():
     had_privileges = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'user_privileges'").fetchone() is not None
     had_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
+    had_encounters = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounters'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -124,6 +136,7 @@ def migrate():
             db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
     rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
+    rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
     if rebuilt:
         with current_app.open_resource("schema.sql") as f:
             db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
@@ -137,6 +150,16 @@ def migrate():
     ensure_schema(db)
     from .recycle import ensure_columns
     ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
+    if had_users and not had_encounters:
+        from .encounters import backfill
+        backfill(db)  # visits recorded before encounters existed
+        # whoever could check in / complete appointments gets the same on encounters
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'encounters', action FROM user_privileges
+                      WHERE menu = 'appointments' AND action IN ('view', 'edit', 'cancel', 'consult', 'print')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'encounters', 'create' FROM user_privileges
+                      WHERE menu = 'appointments' AND action = 'edit'""")
     db.commit()
 
 

@@ -238,12 +238,15 @@ def create():
             audit("create", "patient", pid)
             if appt:
                 from .appointments import link_patient
-                link_patient(db, appt["id"], pid, checkin)
+                link_patient(db, appt["id"], pid)
             db.commit()
-            flash("Patient registered" + (" and checked in." if checkin and can("appointments", "edit") else "."),
-                  "success")
+            flash("Patient registered.", "success")
+            if appt and checkin and can("encounters", "create"):
+                return redirect(url_for("encounters.create", appointment_id=appt["id"]))
             if appt:
                 return redirect(url_for("appointments.view", aid=appt["id"]))
+            if request.form.get("then") == "encounter":
+                return redirect(url_for("encounters.create", patient_id=pid))
             if request.form.get("then") == "book":
                 return redirect(url_for("appointments.create", patient_id=pid))
             return redirect(url_for("patients.view", pid=pid))
@@ -324,7 +327,11 @@ def view(pid):
         (pid,),
     ).fetchall()
     lists = {k: get_rows(k, pid) for k in F.LIST_TABLES}
-    return render_template("patients/view.html", p=p, appts=appts, lists=lists, cfg=get_cfg(), F=F)
+    encounters = get_db().execute(
+        """SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
+           WHERE e.patient_id = ? ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
+    return render_template("patients/view.html", p=p, appts=appts, lists=lists, cfg=get_cfg(), F=F,
+                           encounters=encounters)
 
 
 @bp.route("/<int:pid>/delete", methods=("POST",))

@@ -48,16 +48,14 @@
     </dl>
   </section>
   <section class="card">
-    <h2>Consultation notes</h2>
-    {% if can('appointments', 'consult') %}
-    <form method="post" action="{{ url_for('appointments.save_notes', aid=a.id) }}">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <textarea name="notes" rows="10" placeholder="Symptoms, findings, diagnosis, advice…">{{ a.notes or '' }}</textarea>
-      <button class="btn primary">Save notes</button>
-    </form>
-    {% else %}
-      <p class="muted">Consultation notes need the appointment Consult privilege.</p>
-    {% endif %}
+    <h2>Encounter</h2>
+    {% if enc %}
+      <p><a class="mono" href="{{ url_for('encounters.view', eid=enc.id) if can('encounters') else '#' }}">{{ enc.encounter_no }}</a>
+        <span class="badge enc-{{ enc.status|lower }}">{{ enc.status }}</span></p>
+      <p class="muted small">Consultation notes are written on the encounter.</p>
+    {% elif a.status == 'Scheduled' %}
+      <p class="muted">No encounter yet. <strong>{{ 'Check in' if a.patient_id else 'Register & check in' }}</strong> creates it when the patient arrives.</p>
+    {% else %}<p class="muted">No encounter.</p>{% endif %}
   </section>
 </div>
 {% endblock %}
