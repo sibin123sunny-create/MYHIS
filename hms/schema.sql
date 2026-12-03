@@ -155,10 +155,95 @@ CREATE TABLE IF NOT EXISTS encounters (
     cancel_reason   TEXT,
     encounter_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     closed_at       TEXT,
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    token_no        INTEGER,                        -- queue number, per doctor per day
+    called_at       TEXT,                           -- last time the token was called
+    call_count      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_enc_patient ON encounters(patient_id);
 CREATE INDEX IF NOT EXISTS idx_enc_doctor_day ON encounters(doctor_id, encounter_at);
 -- One active encounter per appointment (a cancelled one doesn't block checking in again).
 CREATE UNIQUE INDEX IF NOT EXISTS uq_enc_appointment ON encounters(appointment_id)
     WHERE appointment_id IS NOT NULL AND status != 'Cancelled';
+
+-- Bills (invoices). One is generated with each encounter for the consultation fee.
+CREATE TABLE IF NOT EXISTS bills (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_no       TEXT    NOT NULL UNIQUE,          -- INV2026000001
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    payer_type    TEXT,
+    insurance_id  INTEGER REFERENCES patient_insurance(id),
+    gross         REAL    NOT NULL DEFAULT 0,
+    discount      REAL    NOT NULL DEFAULT 0,
+    net           REAL    NOT NULL DEFAULT 0,
+    paid          REAL    NOT NULL DEFAULT 0,       -- payments less refunds
+    status        TEXT    NOT NULL DEFAULT 'Unpaid'
+                  CHECK (status IN ('Unpaid', 'Partly paid', 'Paid', 'Cancelled')),
+    cancel_reason TEXT,
+    bill_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_bill_patient ON bills(patient_id);
+CREATE INDEX IF NOT EXISTS idx_bill_encounter ON bills(encounter_id);
+CREATE INDEX IF NOT EXISTS idx_bill_day ON bills(bill_at);
+
+CREATE TABLE IF NOT EXISTS bill_items (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id     INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+    service     TEXT    NOT NULL,                   -- e.g. consultation
+    description TEXT    NOT NULL,
+    qty         REAL    NOT NULL DEFAULT 1,
+    rate        REAL    NOT NULL DEFAULT 0,
+    amount      REAL    NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_bill_items ON bill_items(bill_id);
+
+-- Money received on a bill; refunds are negative amounts.
+CREATE TABLE IF NOT EXISTS payments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id     INTEGER NOT NULL REFERENCES bills(id),
+    amount      REAL    NOT NULL,
+    mode        TEXT    NOT NULL,
+    reference   TEXT,
+    paid_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_pay_bill ON payments(bill_id);
+
+-- EMR: medications prescribed or recorded for a patient. Active until stopped.
+CREATE TABLE IF NOT EXISTS medications (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id   INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id INTEGER REFERENCES encounters(id),  -- NULL: recorded outside a visit (home medication)
+    drug         TEXT    NOT NULL,
+    dose         TEXT,
+    route        TEXT,
+    frequency    TEXT,
+    duration     TEXT,
+    instructions TEXT,
+    start_date   TEXT    NOT NULL DEFAULT (date('now', 'localtime')),
+    status       TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Stopped')),
+    stop_reason  TEXT,
+    stopped_at   TEXT,
+    stopped_by   INTEGER REFERENCES users(id),
+    created_by   INTEGER REFERENCES users(id),
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_med_patient ON medications(patient_id, status);
+
+-- EMR: clinical reports (lab, radiology, ...) with the result text and/or a scanned file.
+CREATE TABLE IF NOT EXISTS clinical_reports (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id   INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id INTEGER REFERENCES encounters(id),
+    report_type  TEXT    NOT NULL,
+    title        TEXT    NOT NULL,
+    report_date  TEXT    NOT NULL,
+    result       TEXT,
+    abnormal     INTEGER NOT NULL DEFAULT 0,
+    file         TEXT,                               -- file name under instance/uploads
+    created_by   INTEGER REFERENCES users(id),
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_report_patient ON clinical_reports(patient_id, report_date);

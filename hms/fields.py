@@ -238,6 +238,14 @@ LOOKUP_CATEGORIES = {
     "policy_order": ("Policy order", ["Primary", "Secondary", "Tertiary"]),
     "payer_type": ("Encounter payer", ["Self pay", "Insurance", "Corporate"]),
     "referral_source": ("Referral source", ["Self", "Doctor", "Hospital", "Health camp", "Other"]),
+    "payment_mode": ("Payment mode", ["Cash", "Card", "UPI", "Bank transfer", "Insurance / corporate credit"]),
+    "med_route": ("Medication route", ["Oral", "IV", "IM", "SC", "Topical", "Inhalation", "Eye drops",
+                                       "Ear drops", "Nasal", "Rectal", "Other"]),
+    "med_frequency": ("Medication frequency", ["OD (once daily)", "BD (twice daily)", "TDS (three times daily)",
+                                               "QID (four times daily)", "HS (at bedtime)", "SOS (as needed)",
+                                               "Stat (once now)", "Weekly"]),
+    "report_type": ("Clinical report type", ["Laboratory", "Radiology", "Cardiology (ECG / Echo)", "Pathology",
+                                             "Discharge summary", "Other"]),
 }
 
 FIELD_DEFAULTS = {"ins_order": "Primary", "patient_status": "Valid"}

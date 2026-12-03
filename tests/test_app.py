@@ -62,7 +62,9 @@ def test_pages_render(client):
                  "/master/clinics", "/master/clinics/1", "/employees/new?type=Doctor",
                  "/employees/new?type=Doctor&doctor_id=2", "/employees/1/edit", "/employees/?type=Doctor",
                  "/doctors/?clinic_id=1", "/users/", "/users/new", "/users/1/edit",
-                 "/patients/1/print", "/appointments/1/print"]:
+                 "/patients/1/print", "/appointments/1/print", "/billing/", "/emr/", "/emr/?tab=walkin",
+                 "/emr/patient/1", "/emr/patient/1?tab=medications", "/emr/patient/1?tab=reports",
+                 "/emr/patient/1?tab=visits", "/encounters/token-display", "/master/deleted/?kind=medication"]:
         assert client.get(path, follow_redirects=True).status_code == 200, path
 
 
@@ -187,7 +189,7 @@ def test_mandatory_documents_and_rows(client, app):
              "doc_valid_to": "2035-01-01"}]
     r = client.post("/patients/new", data={**form, "documents_json": json.dumps(good)})
     assert r.status_code == 302
-    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     assert "P1234567" in client.get(f"/patients/{pid}").get_data(as_text=True)
     assert "Test Person" in client.get("/patients/?q=P1234567").get_data(as_text=True)
 
@@ -216,7 +218,7 @@ def test_photo_upload(client, app):
     t = token(client, "/patients/new")
     data = {"_csrf": t, **BASIC, "phone": "9844445555", "photo": (io.BytesIO(b"\x89PNG fake"), "me.png")}
     r = client.post("/patients/new", data=data, content_type="multipart/form-data")
-    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     assert client.get(f"/patients/{pid}/photo").status_code == 200
     data = {"_csrf": t, **BASIC, "phone": "9855556666", "photo": (io.BytesIO(b"x"), "evil.exe")}
     r = client.post("/patients/new", data=data, content_type="multipart/form-data", follow_redirects=True)
@@ -300,7 +302,7 @@ def test_status_flow_and_doctor_privileges(client, app):
     r = client.post("/appointments/1/status", data={"_csrf": t, "status": "Checked-in"}, follow_redirects=True)
     assert "Encounter → Create" in r.get_data(as_text=True)
     relogin(client, "admin", "admin-pass-123")
-    eid_enc = int(check_in(client, 1).headers["Location"].rsplit("/", 1)[1])
+    eid_enc = int(check_in(client, 1).headers["Location"].split("?")[0].rsplit("/", 1)[1])
     relogin(client, "drasha")
     assert "My patients in clinic" in client.get("/front-office/").get_data(as_text=True)
     t = token(client, f"/encounters/{eid_enc}")
@@ -325,7 +327,7 @@ def test_front_desk_privileges(client, app):
     t = token(client, "/patients/1")
     assert client.post("/patients/1/delete", data={"_csrf": t}).status_code == 403
     r = check_in(client, 1)
-    enc = int(r.headers["Location"].rsplit("/", 1)[1])
+    enc = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     t = token(client, f"/encounters/{enc}")
     assert client.post(f"/encounters/{enc}/notes", data={"_csrf": t, "notes": "x"}).status_code == 403
     assert client.post(f"/encounters/{enc}/close", data={"_csrf": t}).status_code == 403
@@ -567,10 +569,10 @@ def test_delete_patient_is_soft_and_restorable(client, app):
     login(client)
     t = token(client, "/patients/new")
     r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9866667777"})
-    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     r = client.post("/appointments/new", data={"_csrf": t, "patient_id": pid, "doctor_id": 2,
                                                "appt_date": TOMORROW, "appt_time": "10:00"})
-    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    aid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     # an upcoming appointment blocks the delete
     r = client.post(f"/patients/{pid}/delete", data={"_csrf": t}, follow_redirects=True)
     assert "Cancel them before deleting" in r.get_data(as_text=True)
@@ -604,7 +606,7 @@ def test_restore_patient_from_deleted_records(client, app):
     login(client)
     t = token(client, "/patients/new")
     r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9877778888"})
-    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     client.post(f"/patients/{pid}/delete", data={"_csrf": t})
     html = client.get("/master/deleted/").get_data(as_text=True)
     assert "Test Person" in html and "System Administrator" in html
@@ -624,7 +626,7 @@ def test_removed_document_row_is_soft_deleted(client, app):
     docs = [{"doc_type": "Passport", "doc_value": "P111"}, {"doc_type": "Passport", "doc_value": "P222"}]
     r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9888889999",
                                             "documents_json": json.dumps(docs)})
-    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     with app.app_context():
         rows = [dict(x) for x in get_db().execute(
             "SELECT * FROM patient_documents WHERE patient_id = ? ORDER BY id", (pid,))]
@@ -653,7 +655,7 @@ def test_replaced_photo_is_kept_and_restorable(client, app):
     r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9899990000",
                                             "photo": (io.BytesIO(b"\x89PNG one"), "a.png")},
                     content_type="multipart/form-data")
-    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     with app.app_context():
         first = get_db().execute("SELECT photo FROM patients WHERE id = ?", (pid,)).fetchone()["photo"]
     client.post(f"/patients/{pid}/edit", data={"_csrf": t, **BASIC, "phone": "9899990000", "remove_photo": "1"})
@@ -694,7 +696,7 @@ def test_book_unregistered_then_register_at_checkin(client, app):
     login(client)
     r = book_guest(client)
     assert r.status_code == 302
-    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    aid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     with app.app_context():
         a = get_db().execute("SELECT * FROM appointments WHERE id = ?", (aid,)).fetchone()
         n_patients = get_db().execute("SELECT COUNT(*) FROM patients").fetchone()[0]
@@ -743,7 +745,7 @@ def test_unregistered_booking_validation(client):
 def test_link_unregistered_booking_to_existing_patient(client, app):
     login(client)
     r = book_guest(client, guest_phone="9800000002", confirm_new="1")
-    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    aid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     form = client.get(f"/patients/new?appt_id={aid}&checkin=1").get_data(as_text=True)
     assert "Already registered?" in form and "Meera Nair" in form
     t = token(client, f"/appointments/{aid}")
@@ -759,7 +761,7 @@ def test_link_unregistered_booking_to_existing_patient(client, app):
 def test_checkin_of_unregistered_needs_registration_privilege(client, app):
     login(client)
     r = book_guest(client)
-    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    aid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     make_user(client, app, "checker", ["fo_dashboard:view", "appointments:view", "appointments:edit"])
     relogin(client, "checker")
     t = token(client, f"/appointments/{aid}")
@@ -852,14 +854,14 @@ def test_encounter_insurance_payer_needs_patient_insurance(client, app):
     with app.app_context():
         iid = get_db().execute("SELECT id FROM patient_insurance WHERE patient_id = 1").fetchone()["id"]
     r = walk_in(client, 1, payer_type="Insurance", insurance_id=iid)
-    eid = int(r.headers["Location"].rsplit("/", 1)[1])
+    eid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     assert "Star Health" in client.get(f"/encounters/{eid}").get_data(as_text=True)
 
 
 def test_cancel_encounter_returns_appointment_to_scheduled(client, app):
     login(client)
     r = check_in(client, 1)
-    eid = int(r.headers["Location"].rsplit("/", 1)[1])
+    eid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     with app.app_context():
         assert get_db().execute("SELECT status FROM appointments WHERE id = 1").fetchone()[0] == "Checked-in"
     assert "Encounter" in client.get("/appointments/1").get_data(as_text=True)
@@ -873,7 +875,7 @@ def test_cancel_encounter_returns_appointment_to_scheduled(client, app):
     assert client.get(f"/encounters/{eid}/edit", follow_redirects=True).get_data(as_text=True).count(
         "Only open encounters") == 1
     # checking in again works, and cancelling the checked-in appointment cancels its encounter
-    eid2 = int(check_in(client, 1).headers["Location"].rsplit("/", 1)[1])
+    eid2 = int(check_in(client, 1).headers["Location"].split("?")[0].rsplit("/", 1)[1])
     client.post("/appointments/1/status", data={"_csrf": t, "status": "Cancelled"})
     with app.app_context():
         assert get_db().execute("SELECT status FROM encounters WHERE id = ?", (eid2,)).fetchone()[0] == "Cancelled"
@@ -881,7 +883,7 @@ def test_cancel_encounter_returns_appointment_to_scheduled(client, app):
 
 def test_completing_appointment_closes_encounter_and_edit(client, app):
     login(client)
-    eid = int(check_in(client, 2, chief_complaint="Chest pain").headers["Location"].rsplit("/", 1)[1])
+    eid = int(check_in(client, 2, chief_complaint="Chest pain").headers["Location"].split("?")[0].rsplit("/", 1)[1])
     t = token(client, f"/encounters/{eid}/edit")
     r = client.post(f"/encounters/{eid}/edit", data={"_csrf": t, **ENCOUNTER, "visit_type": "Follow-up",
                                                     "payer_type": "Corporate", "referred_by": "Dr. Out"})
@@ -923,3 +925,230 @@ def test_existing_visits_get_encounters_on_upgrade(app, client, tmp_path):
     assert set(encs) == {1, 2}
     assert encs[1]["status"] == "Closed" and encs[1]["notes"] == "Old note" and encs[2]["status"] == "Open"
     assert privs == {"view", "edit", "create"}
+
+
+# ---------------- tokens, billing, EMR ----------------
+
+def enc_id(r):
+    return int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
+
+
+def bill_of(app, eid):
+    with app.app_context():
+        return get_db().execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,)).fetchone()
+
+
+def test_encounter_gets_token_and_bill(client, app):
+    login(client)
+    r = check_in(client, 1)  # Dr. Asha Menon, fee 300
+    assert "Token 1; bill INV" in client.get(r.headers["Location"]).get_data(as_text=True)
+    e1 = enc_id(r)
+    e2 = enc_id(walk_in(client, 2, doctor_id=1))
+    e3 = enc_id(walk_in(client, 3, doctor_id=2))  # another doctor's queue starts at 1
+    with app.app_context():
+        tokens = [get_db().execute("SELECT token_no FROM encounters WHERE id = ?", (i,)).fetchone()[0]
+                  for i in (e1, e2, e3)]
+    assert tokens == [1, 2, 1]
+    b = bill_of(app, e1)
+    year = date.today().year
+    assert b["bill_no"] == f"INV{year}000001" and b["net"] == 300 and b["status"] == "Unpaid"
+    assert bill_of(app, e3)["net"] == 800 and bill_of(app, e3)["bill_no"] == f"INV{year}000003"
+    page = client.get(f"/encounters/{e1}").get_data(as_text=True)
+    assert b["bill_no"] in page and "Token" in page
+    slip = client.get(f"/encounters/{e1}/print").get_data(as_text=True)
+    assert "token-slip" in slip and b["bill_no"] in slip
+    # changing the doctor moves the patient to that doctor's queue and re-prices an unpaid bill
+    t = token(client, f"/encounters/{e2}/edit")
+    client.post(f"/encounters/{e2}/edit", data={"_csrf": t, **ENCOUNTER, "doctor_id": 2})
+    with app.app_context():
+        assert get_db().execute("SELECT token_no FROM encounters WHERE id = ?", (e2,)).fetchone()[0] == 2
+    b2 = bill_of(app, e2)
+    assert b2["net"] == 800
+    with app.app_context():
+        assert "Dr. Rahul Varma" in get_db().execute("SELECT description FROM bill_items WHERE bill_id = ?",
+                                                     (b2["id"],)).fetchone()[0]
+
+
+def test_bill_payment_discount_and_print(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    bid = bill_of(app, eid)["id"]
+    t = token(client, f"/billing/{bid}")
+    r = client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "500", "mode": "Cash"}, follow_redirects=True)
+    assert "more than the balance" in r.get_data(as_text=True)
+    client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "50"})
+    assert bill_of(app, eid)["net"] == 250
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "100", "mode": "UPI", "reference": "U1"})
+    b = bill_of(app, eid)
+    assert b["status"] == "Partly paid" and b["paid"] == 100
+    r = client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "250"}, follow_redirects=True)
+    assert "less than what" in r.get_data(as_text=True)
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "150", "mode": "Cash"})
+    assert bill_of(app, eid)["status"] == "Paid"
+    listing = client.get("/billing/").get_data(as_text=True)
+    assert b["bill_no"] in listing and "250.00" in listing
+    assert b["bill_no"] in client.get(f"/billing/?q={b['bill_no']}").get_data(as_text=True)
+    printed = client.get(f"/billing/{bid}/print").get_data(as_text=True)
+    assert "Net payable" in printed and "UPI" in printed
+
+
+def test_paid_bill_must_be_refunded_before_cancelling_encounter(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    bid = bill_of(app, eid)["id"]
+    t = token(client, f"/billing/{bid}")
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "300", "mode": "Cash"})
+    r = client.post(f"/encounters/{eid}/cancel", data={"_csrf": t, "reason": "Error"}, follow_redirects=True)
+    assert "Cancel the bill (refund) first" in r.get_data(as_text=True)
+    r = client.post("/appointments/1/status", data={"_csrf": t, "status": "Cancelled"}, follow_redirects=True)
+    assert "Cancel the bill (refund) first" in r.get_data(as_text=True)
+    r = client.post(f"/billing/{bid}/cancel", data={"_csrf": t, "reason": "Error"}, follow_redirects=True)
+    assert "Choose how the money is refunded" in r.get_data(as_text=True)
+    client.post(f"/billing/{bid}/cancel", data={"_csrf": t, "reason": "Error", "refund_mode": "Cash"})
+    b = bill_of(app, eid)
+    assert b["status"] == "Cancelled" and b["paid"] == 0
+    client.post(f"/encounters/{eid}/cancel", data={"_csrf": t, "reason": "Error"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Cancelled"
+    # an unpaid bill is cancelled together with its encounter
+    eid2 = enc_id(check_in(client, 1))
+    client.post(f"/encounters/{eid2}/cancel", data={"_csrf": t, "reason": "Error"})
+    assert bill_of(app, eid2)["status"] == "Cancelled"
+
+
+def test_emr_patient_list_tabs_and_call_token(client, app):
+    login(client)
+    e1 = enc_id(check_in(client, 1))            # appointment patient, checked in (Dr. Asha)
+    e2 = enc_id(walk_in(client, 4, doctor_id=1))  # walk-in (Dr. Asha)
+    page = client.get("/emr/?doctor_id=1").get_data(as_text=True)
+    tiles = re.findall(r'<div class="n">(\d+)</div><div class="l">([^<]+)</div>', page)
+    assert dict((l, int(n)) for n, l in tiles) == {"All patients": 2, "Appointment patients": 1,
+                                                   "Checked-in patients": 1, "Walk-in patients": 1}
+    allp = client.get("/emr/").get_data(as_text=True)  # every doctor: appointments 2 and 3 not arrived
+    assert "Meera Nair" in allp and "Not arrived" in allp and "Fatima Sheikh" in allp
+    walkins = client.get("/emr/?tab=walkin").get_data(as_text=True)
+    assert "Fatima Sheikh" in walkins and "Arun Kumar" not in walkins
+    checked = client.get("/emr/?tab=checkedin").get_data(as_text=True)
+    assert "Arun Kumar" in checked and "Fatima Sheikh" not in checked
+    t = token(client, "/emr/")
+    r = client.post(f"/emr/encounter/{e2}/call", data={"_csrf": t, "back": "/emr/?tab=walkin"})
+    assert r.headers["Location"].endswith("/emr/?tab=walkin")
+    with app.app_context():
+        e = get_db().execute("SELECT called_at, call_count FROM encounters WHERE id = ?", (e2,)).fetchone()
+    assert e["called_at"] and e["call_count"] == 1
+    assert "Call again" in client.get("/emr/?tab=walkin").get_data(as_text=True)
+    display = client.get("/encounters/token-display").get_data(as_text=True)
+    assert "Dr. Asha Menon" in display and '<div class="num">2</div>' in display
+    assert client.post("/emr/encounter/999/call", data={"_csrf": t}).status_code == 404
+
+
+def test_emr_doctor_sees_only_own_patients(client, app):
+    login(client)
+    check_in(client, 1)  # Dr. Asha (doctor 1)
+    check_in(client, 2)  # Dr. Rahul (doctor 2)
+    eid = make_employee(client, app, "Dr. Asha Login", "Doctor")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET doctor_id = 1, role = 'doctor' WHERE id = ?", (eid,))
+        db.commit()
+    make_login(client, eid, "asha", ["emr_patients:view", "emr_patients:consult", "encounters:view"])
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET role = 'doctor', doctor_id = 1 WHERE id = ?", (eid,))
+        db.commit()
+    relogin(client, "asha")
+    page = client.get("/emr/?doctor_id=2").get_data(as_text=True)
+    assert "Arun Kumar" in page and "Meera Nair" not in page
+    assert client.get("/emr/patient/2").status_code == 403
+    assert client.get("/emr/patient/1").status_code == 200
+
+
+def test_emr_chart_medications_reports_and_prescription(client, app):
+    import io
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    chart = client.get("/emr/patient/1").get_data(as_text=True)  # defaults to the open encounter
+    assert "Save &amp; close visit" in chart and "Call token" in chart
+    t = token(client, "/emr/patient/1")
+    client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "notes": "Viral fever", "chief_complaint": "Fever"})
+    # medications
+    r = client.post("/emr/patient/1/medications", data={"_csrf": t, "eid": eid, "drug": ""}, follow_redirects=True)
+    assert "Enter the medicine name" in r.get_data(as_text=True)
+    r = client.post("/emr/patient/1/medications", data={"_csrf": t, "eid": eid, "drug": "X", "route": "Bogus"},
+                    follow_redirects=True)
+    assert "valid route" in r.get_data(as_text=True)
+    for drug in ("Paracetamol 500 mg", "Cetirizine 10 mg"):
+        client.post("/emr/patient/1/medications", data={"_csrf": t, "eid": eid, "drug": drug, "dose": "1 tab",
+                                                        "route": "Oral", "frequency": "BD (twice daily)",
+                                                        "duration": "5 days"})
+    with app.app_context():
+        mids = [r["id"] for r in get_db().execute("SELECT id FROM medications ORDER BY id")]
+    client.post(f"/emr/medication/{mids[1]}/stop", data={"_csrf": t, "reason": "Not needed"})
+    lst = client.get("/emr/").get_data(as_text=True)
+    assert "Active medications (1)" in lst and "Paracetamol 500 mg" in lst
+    client.post(f"/emr/medication/{mids[0]}/delete", data={"_csrf": t})
+    with app.app_context():
+        assert get_db().execute("SELECT deleted FROM medications WHERE id = ?", (mids[0],)).fetchone()[0] == 1
+    assert "Paracetamol" in client.get("/master/deleted/?kind=medication").get_data(as_text=True)
+    client.post("/master/deleted/restore", data={"_csrf": t, "kind": "medication", "id": mids[0]})
+    rx = client.get(f"/emr/encounter/{eid}/prescription").get_data(as_text=True)
+    assert "Paracetamol 500 mg" in rx and "Cetirizine 10 mg" in rx
+    # clinical reports
+    r = client.post("/emr/patient/1/reports", data={"_csrf": t, "eid": eid, "report_type": "Laboratory",
+                                                    "title": "CBC"}, follow_redirects=True)
+    assert "Enter the result or attach" in r.get_data(as_text=True)
+    r = client.post("/emr/patient/1/reports", data={"_csrf": t, "eid": eid, "report_type": "Radiology",
+                                                    "title": "Chest X-ray", "file": (io.BytesIO(b"x"), "a.exe")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert "must be a PDF or an image" in r.get_data(as_text=True)
+    client.post("/emr/patient/1/reports", data={"_csrf": t, "eid": eid, "report_type": "Laboratory",
+                                                "title": "CBC", "result": "Hb 9.8 g/dL (low)", "abnormal": "1"})
+    client.post("/emr/patient/1/reports", data={"_csrf": t, "eid": eid, "report_type": "Radiology",
+                                                "title": "Chest X-ray", "file": (io.BytesIO(b"%PDF-1.4"), "cxr.pdf")},
+                content_type="multipart/form-data")
+    with app.app_context():
+        reps = get_db().execute("SELECT * FROM clinical_reports ORDER BY id").fetchall()
+    assert len(reps) == 2 and reps[0]["abnormal"] == 1 and reps[1]["file"].endswith(".pdf")
+    assert client.get(f"/emr/report/{reps[1]['id']}/file").data == b"%PDF-1.4"
+    page = client.get("/emr/patient/1?tab=reports").get_data(as_text=True)
+    assert "Hb 9.8" in page and "Abnormal" in page
+    assert "Clinical reports (2)" in client.get("/emr/").get_data(as_text=True)
+    # save & close from the chart closes the encounter and completes the appointment
+    client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "notes": "Done", "close": "1"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM appointments WHERE id = 1").fetchone()[0] == "Completed"
+    visits = client.get(f"/emr/patient/1?tab=visits").get_data(as_text=True)
+    assert "Closed" in visits and "Fever" in visits
+
+
+def test_emr_write_actions_need_consult(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    make_user(client, app, "viewer", ["emr_patients:view"])
+    relogin(client, "viewer")
+    t = token(client, "/emr/")
+    page = client.get("/emr/patient/1").get_data(as_text=True)
+    assert "Add medication" not in page and "Call token" not in page
+    assert client.post(f"/emr/encounter/{eid}/call", data={"_csrf": t}).status_code == 403
+    assert client.post("/emr/patient/1/medications", data={"_csrf": t, "drug": "X"}).status_code == 403
+    assert client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "notes": "x"}).status_code == 403
+    assert client.get("/billing/").status_code == 403
+
+
+def test_billing_and_emr_privileges_on_upgrade(app, client):
+    """An existing database gets billing for front desk and EMR for doctors."""
+    login(client)
+    fd = make_user(client, app, "desk", FRONT_DESK)
+    doc = make_user(client, app, "doc", DOCTOR, "Doctor")
+    with app.app_context():
+        db = get_db()
+        for tbl in ("payments", "bill_items", "bills"):
+            db.execute(f"DROP TABLE {tbl}")
+        db.execute("DELETE FROM user_privileges WHERE menu IN ('billing', 'emr_patients')")
+        db.commit()
+        from hms.db import migrate
+        migrate()
+        privs = {(r[0], r[1], r[2]) for r in db.execute("SELECT user_id, menu, action FROM user_privileges")}
+    assert (fd, "billing", "edit") in privs and (fd, "billing", "view") in privs
+    assert (doc, "emr_patients", "consult") in privs and (doc, "billing", "view") not in privs
+    assert (fd, "emr_patients", "view") not in privs

@@ -18,15 +18,15 @@ ACTIONS = {
     "cancel": "Cancel", "consult": "Consult", "restore": "Restore",
 }
 ACTION_HELP = {
-    "cancel": "cancel appointments",
-    "consult": "write consultation notes and complete the visit",
+    "cancel": "cancel appointments, encounters or bills",
+    "consult": "write consultation notes, prescribe, add clinical reports, call tokens and complete the visit",
     "restore": "bring back deleted records",
 }
 
 MODULES = {
     "front_office": {
         "title": "Front Office",
-        "desc": "Patient registration, appointments and encounters",
+        "desc": "Patient registration, appointments, encounters and billing",
         "icon": "🏥",
         "menu": [
             {"key": "fo_dashboard", "label": "Dashboard", "endpoint": "dashboard.front_office",
@@ -39,6 +39,17 @@ MODULES = {
             {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",
              "blueprints": ["encounters"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
+            {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing"],
+             "actions": ["view", "edit", "cancel", "print"]},
+        ],
+    },
+    "emr": {
+        "title": "EMR",
+        "desc": "Doctor's patient list, consultation, medications and clinical reports",
+        "icon": "🩺",
+        "menu": [
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr"],
+             "actions": ["view", "consult", "print"]},
         ],
     },
     "master": {

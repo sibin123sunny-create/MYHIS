@@ -2,7 +2,10 @@
 by checking in an appointment (the appointment becomes Checked-in) or as a walk-in without one.
 It records the visit number, OP / Emergency, doctor and clinic, New or Follow-up visit, payer
 (and insurance), referral and chief complaint. The doctor writes consultation notes on it and
-closes it; closing also completes its appointment."""
+closes it; closing also completes its appointment.
+
+Each encounter gets a token number (the patient's place in that doctor's queue for the day,
+called from the EMR patient list) and a bill for the consultation fee (Front Office → Billing)."""
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
@@ -24,6 +27,19 @@ def next_encounter_no(db, etype, year=None):
                      (prefix + "%",)).fetchone()
     seq = int(row["encounter_no"][len(prefix):]) + 1 if row else 1
     return f"{prefix}{seq:06d}"
+
+
+def next_token(db, doctor_id):
+    """Next queue number for the doctor today (cancelled encounters keep their numbers)."""
+    row = db.execute("""SELECT MAX(token_no) FROM encounters WHERE doctor_id = ?
+                        AND date(encounter_at) = date('now', 'localtime')""", (doctor_id,)).fetchone()
+    return (row[0] or 0) + 1
+
+
+def paid_bill(db, eid):
+    """The encounter's bill if money has been collected on it (it must be refunded before cancelling)."""
+    return db.execute("SELECT * FROM bills WHERE encounter_id = ? AND status != 'Cancelled' AND paid > 0",
+                      (eid,)).fetchone()
 
 
 def suggested_visit_types(db, patient_id):
@@ -194,19 +210,23 @@ def create():
         else:
             eid = create_encounter(db, pid, data, appt)
             db.commit()
-            e = db.execute("SELECT encounter_no FROM encounters WHERE id = ?", (eid,)).fetchone()
-            flash(f"Encounter {e['encounter_no']} created" + (" and the patient checked in." if appt else "."),
-                  "success")
-            return redirect(url_for("encounters.view", eid=eid))
+            e = db.execute("""SELECT e.encounter_no, e.token_no, b.bill_no, b.net FROM encounters e
+                              LEFT JOIN bills b ON b.encounter_id = e.id WHERE e.id = ?""", (eid,)).fetchone()
+            flash(f"Encounter {e['encounter_no']} created" + (", patient checked in" if appt else "") +
+                  f". Token {e['token_no']}; bill {e['bill_no']} for {e['net']:.2f}.", "success")
+            return redirect(url_for("encounters.view", eid=eid, created=1))
     return form_page(form, patient, appt)
 
 
 def create_encounter(db, pid, data, appt=None):
     cols = {**data, "patient_id": pid, "appointment_id": appt["id"] if appt else None,
-            "encounter_no": next_encounter_no(db, data["encounter_type"]), "created_by": g.user["id"]}
+            "encounter_no": next_encounter_no(db, data["encounter_type"]), "created_by": g.user["id"],
+            "token_no": next_token(db, data["doctor_id"])}
     eid = db.execute(f"INSERT INTO encounters ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                      list(cols.values())).lastrowid
     audit("create", "encounter", eid)
+    from .billing import create_for_encounter
+    create_for_encounter(db, eid)
     if appt:
         db.execute("UPDATE appointments SET status = 'Checked-in' WHERE id = ?", (appt["id"],))
         audit("status:Checked-in", "appointment", appt["id"])
@@ -216,8 +236,9 @@ def create_encounter(db, pid, data, appt=None):
 @bp.route("/<int:eid>")
 @requires("encounters", "view")
 def view(eid):
+    from .billing import encounter_bill
     e = get_encounter(eid)
-    return render_template("encounters/view.html", e=e, types=TYPES)
+    return render_template("encounters/view.html", e=e, types=TYPES, bill=encounter_bill(get_db(), eid))
 
 
 @bp.route("/<int:eid>/edit", methods=("GET", "POST"))
@@ -240,9 +261,13 @@ def edit(eid):
                 flash(msg, "error")
             form = {**form, **request.form.to_dict()}
         else:
+            if data["doctor_id"] != e["doctor_id"]:  # joins the new doctor's queue
+                data["token_no"] = next_token(db, data["doctor_id"])
             db.execute(f"UPDATE encounters SET {', '.join(k + ' = ?' for k in data)} WHERE id = ?",
                        list(data.values()) + [eid])
             audit("update", "encounter", eid)
+            from .billing import encounter_changed
+            encounter_changed(db, eid)
             db.commit()
             flash("Encounter saved.", "success")
             return redirect(url_for("encounters.view", eid=eid))
@@ -291,11 +316,16 @@ def close_view(eid):
     return redirect(url_for("encounters.view", eid=eid))
 
 
-def cancel(db, e, reason):
-    """Cancel an encounter created in error; its appointment goes back to Scheduled."""
+def cancel(db, e, reason, appointment_back=True):
+    """Cancel an encounter created in error (its unpaid bill too); its appointment goes back to
+    Scheduled. Callers check paid_bill() first."""
     db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, e["id"]))
     audit("cancel", "encounter", e["id"])
-    if e["appointment_id"]:
+    from .billing import cancel as cancel_bill, encounter_bill
+    bill = encounter_bill(db, e["id"])
+    if bill and bill["status"] != "Cancelled":
+        cancel_bill(db, bill, f"Encounter cancelled: {reason}")
+    if e["appointment_id"] and appointment_back:
         db.execute("UPDATE appointments SET status = 'Scheduled' WHERE id = ? AND status = 'Checked-in'",
                    (e["appointment_id"],))
 
@@ -309,6 +339,9 @@ def cancel_view(eid):
         flash("Only open encounters can be cancelled.", "error")
     elif not reason:
         flash("Give a reason for cancelling the encounter.", "error")
+    elif paid_bill(get_db(), eid):
+        b = paid_bill(get_db(), eid)
+        flash(f"{b['paid']:.2f} was collected on bill {b['bill_no']}. Cancel the bill (refund) first.", "error")
     else:
         db = get_db()
         cancel(db, e, reason)
@@ -321,10 +354,25 @@ def cancel_view(eid):
 @bp.route("/<int:eid>/print")
 @requires("encounters", "print")
 def print_slip(eid):
+    from .billing import encounter_bill
     e = get_encounter(eid)
     audit("print", "encounter", eid)
     get_db().commit()
-    return render_template("encounters/print.html", e=e, types=TYPES)
+    return render_template("encounters/print.html", e=e, types=TYPES, bill=encounter_bill(get_db(), eid))
+
+
+@bp.route("/token-display")
+@requires("encounters", "view")
+def token_display():
+    """Waiting-area screen: the token each doctor called last, refreshed every few seconds."""
+    rows = get_db().execute(
+        """SELECT e.token_no, e.called_at, d.full_name AS doctor_name, c.name AS clinic
+           FROM encounters e JOIN doctors d ON d.id = e.doctor_id LEFT JOIN clinics c ON c.id = e.clinic_id
+           WHERE e.called_at IS NOT NULL AND date(e.called_at) = date('now', 'localtime') AND e.status = 'Open'
+           AND e.called_at = (SELECT MAX(x.called_at) FROM encounters x WHERE x.doctor_id = e.doctor_id
+                              AND x.status = 'Open' AND date(x.called_at) = date('now', 'localtime'))
+           ORDER BY e.called_at DESC""").fetchall()
+    return render_template("encounters/token_display.html", rows=rows)
 
 
 def backfill(db):

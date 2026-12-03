@@ -3,12 +3,13 @@
 {% block content %}
 <div class="head">
   <div>
-    <h1><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span>
+    <h1>{% if e.token_no %}<span class="token">{{ e.token_no }}</span> {% endif %}<span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span>
       {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">Emergency</span>{% endif %}</h1>
     <p class="muted">{{ e.patient_name }} · {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }} · {{ e.doctor_name }}</p>
   </div>
   <div class="actions">
-    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">Print</a>{% endif %}
+    {% if can('emr_patients') and e.status != 'Cancelled' %}<a class="btn" href="{{ url_for('emr.chart', pid=e.patient_id, eid=e.id) }}">Open in EMR</a>{% endif %}
+    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">Print slip</a>{% endif %}
     {% if e.status == 'Open' and can('encounters', 'edit') %}<a class="btn" href="{{ url_for('encounters.edit', eid=e.id) }}">Edit</a>{% endif %}
     {% if e.status == 'Open' and can('encounters', 'consult') %}
     <form method="post" action="{{ url_for('encounters.close_view', eid=e.id) }}" class="inline" onsubmit="return confirm('Close this encounter (visit completed)?')">
@@ -19,6 +20,17 @@
 </div>
 {% if e.allergies %}<div class="alert">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
 {% if e.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ e.cancel_reason }}</div>{% endif %}
+{% if request.args.created and bill %}
+<div class="created-box">
+  <div><div class="muted small">Token</div><div class="token big">{{ e.token_no }}</div></div>
+  <div><div class="muted small">Bill</div><strong class="mono">{{ bill.bill_no }}</strong> · {{ '%.2f'|format(bill.net) }}
+    <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ bill.status }}</span></div>
+  <div class="actions">
+    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">Print token slip</a>{% endif %}
+    {% if can('billing') %}<a class="btn primary" href="{{ url_for('billing.view', bid=bill.id) }}">{{ 'Collect payment' if can('billing', 'edit') and bill.status in ('Unpaid', 'Partly paid') else 'Open bill' }}</a>{% endif %}
+  </div>
+</div>
+{% endif %}
 
 <div class="two-col">
   <section class="card">
@@ -34,7 +46,9 @@
       <dt>Payer</dt><dd>{{ e.payer_type or '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
       <dt>Referral</dt><dd>{{ e.referral_source or '—' }}{% if e.referred_by %} · {{ e.referred_by }}{% endif %}</dd>
       <dt>Chief complaint</dt><dd class="pre">{{ e.chief_complaint or '—' }}</dd>
-      <dt>Consultation fee</dt><dd>{{ '%.2f'|format(e.consultation_fee) }}</dd>
+      <dt>Token</dt><dd>{{ e.token_no or '—' }}{% if e.called_at %} <span class="muted small">· called {{ e.called_at[11:16]|time12 }}{% if e.call_count > 1 %} ({{ e.call_count }}×){% endif %}</span>{% endif %}</dd>
+      <dt>Bill</dt><dd>{% if bill %}{% if can('billing') %}<a class="mono" href="{{ url_for('billing.view', bid=bill.id) }}">{{ bill.bill_no }}</a>{% else %}<span class="mono">{{ bill.bill_no }}</span>{% endif %}
+        · {{ '%.2f'|format(bill.net) }} <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ bill.status }}</span>{% else %}—{% endif %}</dd>
       <dt>Created</dt><dd>{{ e.created_by_name or '—' }}{% if e.closed_at %} · closed {{ e.closed_at|nice_date }} {{ e.closed_at[11:16]|time12 }}{% endif %}</dd>
     </dl>
     {% if e.status == 'Open' and can('encounters', 'cancel') %}

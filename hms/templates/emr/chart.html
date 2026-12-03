@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}{{ p.full_name }} · EMR{% endblock %}
+{% block content %}
+<div class="pt-banner">
+  {% if p.photo %}<img class="avatar" src="{{ url_for('emr.photo', pid=p.id) }}" alt="">{% else %}<div class="avatar initials">{{ p.full_name[:1] }}</div>{% endif %}
+  <div class="pt-banner-main">
+    <h1>{{ p.full_name }}</h1>
+    <div class="muted">
+      <span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
+      {% if p.blood_group %} · Blood group {{ p.blood_group }}{% endif %}{% if p.phone %} · {{ p.phone }}{% endif %}
+    </div>
+    {% if p.allergies %}<div class="badge allergy">⚠ Allergies: {{ p.allergies }}</div>{% endif %}
+  </div>
+  {% if e %}
+  <div class="pt-banner-enc">
+    {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
+    <div>
+      <div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></div>
+      <div class="muted small">{{ types[e.encounter_type] }} · {{ e.visit_type }} · {{ e.doctor_name }}</div>
+      <div class="muted small">{{ e.payer_type or '' }}{% if e.ins_company %} · {{ e.ins_company }}{% endif %} · {{ 'Appointment' if e.appointment_id else 'Walk-in' }}</div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="head slim">
+  <a href="{{ url_for('emr.index') }}">← Patient list</a>
+  <div class="actions">
+    {% if e and e.status == 'Open' and can('emr_patients', 'consult') %}
+    <form method="post" action="{{ url_for('emr.call_token', eid=e.id) }}" class="inline">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ request.full_path }}">
+      <button class="btn">📢 {{ 'Call again' if e.called_at else 'Call token' }}</button>
+    </form>
+    {% endif %}
+    {% if e and can('emr_patients', 'print') %}<a class="btn" href="{{ url_for('emr.prescription', eid=e.id) }}" target="_blank">Print prescription</a>{% endif %}
+    {% if can('patients') %}<a class="btn ghost" href="{{ url_for('patients.view', pid=p.id) }}">Registration record</a>{% endif %}
+  </div>
+</div>
+
+{% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
+
+<div class="tabs">
+  {% for key, label in [('consultation', 'Consultation'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ reports|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
+  <a class="tab{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab=key) }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+{% if tab == 'consultation' %}
+<div class="two-col">
+  <section class="card">
+    <h2>Consultation {% if e %}<span class="muted small">· {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</span>{% endif %}</h2>
+    {% if e and can_write and e.status != 'Cancelled' %}
+    <form method="post" action="{{ url_for('emr.save_notes', eid=e.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>Chief complaint</label>
+      <input name="chief_complaint" maxlength="500" value="{{ e.chief_complaint or '' }}">
+      <label>Notes (history, examination, diagnosis, plan)</label>
+      <textarea name="notes" rows="14">{{ e.notes or '' }}</textarea>
+      <div class="form-actions">
+        <button class="btn">Save</button>
+        {% if e.status == 'Open' %}<button class="btn primary" name="close" value="1" onclick="return confirm('Save and close this visit?')">Save &amp; close visit</button>{% endif %}
+      </div>
+    </form>
+    {% elif e %}
+      <p><strong>Chief complaint:</strong> {{ e.chief_complaint or '—' }}</p>
+      <p class="pre">{{ e.notes or 'No notes.' }}</p>
+    {% else %}<p class="muted">No encounter selected.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>At a glance</h2>
+    <h4>Active medications</h4>
+    {% for m in meds if m.status == 'Active' %}
+      <div class="med-line"><strong>{{ m.drug }}</strong> {{ m.dose or '' }} <span class="muted small">{{ [m.route, m.frequency, m.duration]|select|join(' · ') }}</span></div>
+    {% else %}<p class="muted small">None.</p>{% endfor %}
+    <h4>Latest clinical reports</h4>
+    {% for r in reports[:5] %}
+      <div class="med-line">{% if r.abnormal %}<span class="badge s-cancelled">Abnormal</span> {% endif %}<a href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab='reports') }}#report-{{ r.id }}">{{ r.title }}</a> <span class="muted small">{{ r.report_date|nice_date }}</span></div>
+    {% else %}<p class="muted small">None.</p>{% endfor %}
+    <h4>Previous visit</h4>
+    {% set prev = visits|rejectattr('id', 'equalto', e.id if e else 0)|first %}
+    {% if prev %}
+      <div class="small"><a href="{{ url_for('emr.chart', pid=p.id, eid=prev.id) }}">{{ prev.encounter_at|nice_date }}</a> · {{ prev.doctor_name }}</div>
+      <p class="pre small clip">{{ prev.notes or prev.chief_complaint or 'No notes.' }}</p>
+    {% else %}<p class="muted small">First visit.</p>{% endif %}
+  </section>
+</div>
+
+{% elif tab == 'medications' %}
+<section class="card">
+  <h2>Medications</h2>
+  {% if meds %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Medicine</th><th>Route / frequency</th><th>Duration</th><th>Started</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for m in meds %}
+      <tr class="{{ 'inactive' if m.status == 'Stopped' }}">
+        <td><strong>{{ m.drug }}</strong> {{ m.dose or '' }}{% if m.instructions %}<div class="muted small">{{ m.instructions }}</div>{% endif %}</td>
+        <td>{{ [m.route, m.frequency]|select|join(' · ') or '—' }}</td>
+        <td>{{ m.duration or '—' }}</td>
+        <td class="nowrap">{{ m.start_date|nice_date }}<div class="muted small">{{ m.encounter_no or 'Home medication' }}{% if m.by_name %} · {{ m.by_name }}{% endif %}</div></td>
+        <td>{% if m.status == 'Active' %}<span class="badge s-completed">Active</span>{% else %}<span class="badge">Stopped</span><div class="muted small">{{ m.stopped_at|nice_date }}{% if m.stop_reason %} · {{ m.stop_reason }}{% endif %}</div>{% endif %}</td>
+        <td class="nowrap">
+          {% if can_write %}
+          {% if m.status == 'Active' %}
+          <details class="inline-menu"><summary class="btn small">Stop</summary>
+            <form method="post" action="{{ url_for('emr.stop_medication', mid=m.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+              <input name="reason" maxlength="200" placeholder="Reason (optional)"><button class="btn small">Stop medicine</button>
+            </form>
+          </details>
+          {% endif %}
+          <form method="post" action="{{ url_for('emr.delete_medication', mid=m.id) }}" class="inline" onsubmit="return confirm('Remove this entry (entered in error)?')">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+            <button class="link danger-link small" title="Entered in error">Remove</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No medications recorded.</p>{% endif %}
+
+  {% if can_write %}
+  <form class="add-box" method="post" action="{{ url_for('emr.add_medication', pid=p.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e and e.status != 'Cancelled' else '' }}">
+    <h3>{{ 'Prescribe' if e else 'Record home medication' }}</h3>
+    <div class="fgrid">
+      <div class="fld span2"><label>Medicine<span class="star">*</span></label><input name="drug" required maxlength="200" placeholder="e.g. Paracetamol 500 mg tablet"></div>
+      <div class="fld"><label>Dose</label><input name="dose" maxlength="60" placeholder="1 tablet"></div>
+      <div class="fld"><label>Route</label><select name="route"><option value=""></option>{% for v in routes %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>Frequency</label><select name="frequency"><option value=""></option>{% for v in frequencies %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>Duration</label><input name="duration" maxlength="60" placeholder="5 days"></div>
+      <div class="fld"><label>Start date</label><input type="date" name="start_date" value="{{ today() }}"></div>
+      <div class="fld span2"><label>Instructions</label><input name="instructions" maxlength="200" placeholder="After food"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">Add medication</button></div>
+  </form>
+  {% endif %}
+</section>
+
+{% elif tab == 'reports' %}
+<section class="card">
+  <h2>Clinical reports</h2>
+  {% for r in reports %}
+  <div class="report{{ ' abnormal' if r.abnormal }}" id="report-{{ r.id }}">
+    <div class="report-head">
+      <div><strong>{{ r.title }}</strong> {% if r.abnormal %}<span class="badge s-cancelled">Abnormal</span>{% endif %}
+        <div class="muted small">{{ r.report_type }} · {{ r.report_date|nice_date }}{% if r.by_name %} · added by {{ r.by_name }}{% endif %}</div></div>
+      <div class="actions">
+        {% if r.file %}<a class="btn small" href="{{ url_for('emr.report_file', rid=r.id) }}" target="_blank">View file</a>{% endif %}
+        {% if can_write %}
+        <form method="post" action="{{ url_for('emr.delete_report', rid=r.id) }}" class="inline" onsubmit="return confirm('Remove this report (entered in error)?')">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+          <button class="link danger-link small">Remove</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% if r.result %}<div class="pre small">{{ r.result }}</div>{% endif %}
+  </div>
+  {% else %}<p class="muted">No clinical reports.</p>{% endfor %}
+
+  {% if can_write %}
+  <form class="add-box" method="post" enctype="multipart/form-data" action="{{ url_for('emr.add_report', pid=p.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e and e.status != 'Cancelled' else '' }}">
+    <h3>Add report</h3>
+    <div class="fgrid">
+      <div class="fld"><label>Type<span class="star">*</span></label><select name="report_type" required><option value=""></option>{% for v in report_types %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>Report<span class="star">*</span></label><input name="title" required maxlength="150" placeholder="e.g. CBC, Chest X-ray"></div>
+      <div class="fld"><label>Report date</label><input type="date" name="report_date" value="{{ today() }}"></div>
+      <div class="fld span4"><label>Result / findings</label><textarea name="result" rows="4" placeholder="Values or impression"></textarea></div>
+      <div class="fld span2"><label>File (PDF or image)</label><input type="file" name="file" accept=".pdf,image/*"></div>
+      <div class="fld"><label class="check"><input type="checkbox" name="abnormal" value="1"> Abnormal</label></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">Add report</button></div>
+  </form>
+  {% endif %}
+</section>
+
+{% else %}
+<section class="card">
+  <h2>Visits</h2>
+  {% if visits %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Date</th><th>Encounter</th><th>Doctor</th><th>Complaint / notes</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for v in visits %}
+      <tr class="{{ 'selected' if e and v.id == e.id }}">
+        <td class="nowrap">{{ v.encounter_at|nice_date }}</td>
+        <td class="nowrap"><a class="mono" href="{{ url_for('emr.chart', pid=p.id, eid=v.id) }}">{{ v.encounter_no }}</a><div class="muted small">{{ v.visit_type }}</div></td>
+        <td>{{ v.doctor_name }}</td>
+        <td><div>{{ v.chief_complaint or '' }}</div><div class="muted small clip">{{ v.notes or '' }}</div></td>
+        <td><span class="badge enc-{{ v.status|lower }}">{{ v.status }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No visits yet.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

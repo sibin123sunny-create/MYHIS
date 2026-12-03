@@ -73,6 +73,23 @@ A doctor-linked login sees only their own appointments.
   record, corporate), referral and chief complaint. Consultation notes are written on the
   encounter; closing it completes the appointment, cancelling it (reason required) puts the
   appointment back to Scheduled. Encounter slip prints from the encounter page.
+- **Token and bill on every encounter** – the patient gets a token (queue number per doctor per
+  day, printed on the slip) and a bill `INV<year><seq>` with the doctor's consultation fee.
+  **Front Office → Billing** lists bills by day/status, records payments (cash, card, UPI, …; part
+  payments allowed), applies a discount before payment and prints the bill. Cancelling a bill with
+  money on it records the refund; an encounter with a paid bill can't be cancelled until the bill
+  is. Changing the encounter's doctor moves the patient to that doctor's queue and re-prices an
+  unpaid bill. **Token display screen** (`/encounters/token-display`) is a waiting-area page showing
+  the token each doctor called last.
+- **EMR module** – the doctor's **Patient List** for the day, with tiles that act as tabs:
+  *All*, *Appointment patients* (booked for the day), *Checked-in patients* (appointment patients
+  whose encounter is created) and *Walk-in patients* (encounter without an appointment). Each row
+  shows token, patient details, allergies, arrival and bill status, **Call token**, **Open EMR**
+  and a quick view of active medications and clinical reports. The patient chart has
+  *Consultation* (complaint, notes, save & close visit), *Medications* (prescribe, stop, print
+  prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
+  upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
+  are soft-deleted and can be restored from Deleted Records.
 - **Dashboard** – today's queue, patients in clinic (open encounters) and counts; doctors see
   their own.
 - **Security basics** – hashed passwords, CSRF tokens on every form, session timeout (8 h),
@@ -115,7 +132,9 @@ hms/
   patients.py      registration, search, profile
   doctors.py       doctor profiles and OPD schedules
   appointments.py  booking, slots, status flow
-  encounters.py    visits: check-in / walk-in, consultation notes, close, cancel, slip
+  encounters.py    visits: check-in / walk-in, token, consultation notes, close, cancel, slip
+  billing.py       bills generated with encounters, payments, discount, refund, print
+  emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
   employees.py     staff records (/employees)
   users.py         HIS logins and privileges (/users)
   master.py        departments and clinics
@@ -127,5 +146,5 @@ tests/test_app.py
 
 ## Suggested next modules
 
-Admissions & bed management (IPD), billing & payments, pharmacy & inventory, lab orders/results,
+Admissions & bed management (IPD), service price list for billing, pharmacy & inventory, lab orders/results,
 reports, SMS/WhatsApp appointment reminders.

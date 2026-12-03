@@ -56,6 +56,10 @@ EXTRA_COLUMNS = [
     ("appointments", "guest_phone", "TEXT"),
     ("appointments", "guest_gender", "TEXT"),
     ("appointments", "guest_age", "INTEGER"),
+    # Encounter queue tokens.
+    ("encounters", "token_no", "INTEGER"),
+    ("encounters", "called_at", "TEXT"),
+    ("encounters", "call_count", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
@@ -128,6 +132,7 @@ def migrate():
         "SELECT 1 FROM sqlite_master WHERE name = 'user_privileges'").fetchone() is not None
     had_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
     had_encounters = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounters'").fetchone() is not None
+    had_bills = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bills'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -160,6 +165,16 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'encounters', 'create' FROM user_privileges
                       WHERE menu = 'appointments' AND action = 'edit'""")
+    if had_users and not had_bills:
+        # Billing for whoever creates encounters (front desk); EMR for whoever consults (doctors).
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT p.user_id, 'billing', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'edit' UNION SELECT 'print') a
+                      WHERE p.menu = 'encounters' AND p.action = 'create'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'consult' UNION SELECT 'print') a
+                      WHERE p.menu = 'encounters' AND p.action = 'consult'""")
     db.commit()
 
 

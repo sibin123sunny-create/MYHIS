@@ -1,0 +1,16 @@
+<table class="bill-table">
+  <thead><tr><th>#</th><th>Description</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
+  <tbody>
+  {% for it in items %}
+    <tr><td>{{ loop.index }}</td><td>{{ it.description }}</td><td class="right">{{ '%g'|format(it.qty) }}</td>
+      <td class="right">{{ '%.2f'|format(it.rate) }}</td><td class="right">{{ '%.2f'|format(it.amount) }}</td></tr>
+  {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr><td colspan="4" class="right">Total</td><td class="right">{{ '%.2f'|format(b.gross) }}</td></tr>
+    {% if b.discount %}<tr><td colspan="4" class="right">Discount</td><td class="right">− {{ '%.2f'|format(b.discount) }}</td></tr>{% endif %}
+    <tr class="strong"><td colspan="4" class="right">Net payable</td><td class="right">{{ '%.2f'|format(b.net) }}</td></tr>
+    <tr><td colspan="4" class="right">Paid</td><td class="right">{{ '%.2f'|format(b.paid) }}</td></tr>
+    {% if b.status != 'Cancelled' %}<tr class="strong"><td colspan="4" class="right">Balance</td><td class="right">{{ '%.2f'|format(b.net - b.paid) }}</td></tr>{% endif %}
+  </tfoot>
+</table>

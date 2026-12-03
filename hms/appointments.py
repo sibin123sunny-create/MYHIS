@@ -311,6 +311,13 @@ def set_status(aid):
         return redirect(url_for("encounters.create", appointment_id=aid))
     db = get_db()
     enc = db.execute("SELECT * FROM encounters WHERE appointment_id = ? AND status = 'Open'", (aid,)).fetchone()
+    if enc and new == "Cancelled":
+        from .encounters import paid_bill
+        bill = paid_bill(db, enc["id"])
+        if bill:
+            flash(f"{bill['paid']:.2f} was collected on bill {bill['bill_no']}. Cancel the bill (refund) first.",
+                  "error")
+            return redirect(url_for("appointments.view", aid=aid))
     if new == "Scheduled":  # re-activating: the slot must still be free
         if a["appt_time"] not in free_slots(a["doctor_id"], a["appt_date"], ignore_appt_id=aid):
             flash("That slot is taken or in the past now. Reschedule instead.", "error")
@@ -322,9 +329,8 @@ def set_status(aid):
             from .encounters import close
             close(db, enc)
         elif enc and new == "Cancelled":
-            db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = 'Appointment cancelled' "
-                       "WHERE id = ?", (enc["id"],))
-            audit("cancel", "encounter", enc["id"])
+            from .encounters import cancel as cancel_encounter
+            cancel_encounter(db, enc, "Appointment cancelled", appointment_back=False)
         db.commit()
     except sqlite3.IntegrityError:
         db.rollback()

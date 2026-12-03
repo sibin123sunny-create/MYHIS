@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}EMR · Patient list{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ 'My patients' if g.user.role == 'doctor' else 'Patient list' }}</h1>
+    <p class="muted">{{ day|nice_date }}{% if counts.waiting_open %} · {{ counts.waiting_open }} in clinic{% endif %}{% if counts.seen %} · {{ counts.seen }} seen{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can('encounters') %}<a class="btn" href="{{ url_for('encounters.token_display') }}" target="_blank">Token display screen</a>{% endif %}
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">
+  {% if g.user.role != 'doctor' %}
+  <select name="doctor_id" onchange="this.form.submit()">
+    <option value="">All doctors</option>
+    {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
+  </select>
+  {% elif not g.user.doctor_id %}
+  <span class="muted small">Your login isn't linked to a doctor profile, so no patients are listed.</span>
+  {% endif %}
+  {% if not is_today %}<a class="btn ghost" href="{{ url_for('emr.index', tab=tab, doctor_id=doctor_id) }}">Today</a>{% endif %}
+</form>
+
+<div class="stats tab-tiles">
+  {% for key, label in tabs.items() %}
+  <a class="stat{{ ' on' if tab == key }}" href="{{ url_for('emr.index', tab=key, date=day, doctor_id=doctor_id) }}">
+    <div class="n">{{ counts[key] }}</div><div class="l">{{ label }}</div>
+  </a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <h2>{{ tabs[tab] }}</h2>
+  {% if tab == 'appointment' %}<p class="muted small">Everyone booked for the day; checked-in patients show their token.</p>
+  {% elif tab == 'checkedin' %}<p class="muted small">Appointment patients whose encounter has been created.</p>
+  {% elif tab == 'walkin' %}<p class="muted small">Patients seen without an appointment.</p>{% endif %}
+  {% if rows %}
+  <div class="pt-list">
+  {% for r in rows %}
+    {% set has_enc = r.encounter_id %}
+    {% set st = r.status if r.kind != 'appointment' else (r.enc_status or r.status) %}
+    <div class="pt-row{{ ' done' if st in ('Closed', 'Completed', 'No-show') }}{{ ' called' if r.called_at and st == 'Open' }}" id="row-{{ r.kind }}-{{ r.encounter_id or r.appointment_id }}">
+      <div class="pt-token">{% if r.token_no %}<span class="token">{{ r.token_no }}</span>{% else %}<span class="token empty">–</span>{% endif %}</div>
+      <div class="pt-main">
+        <div class="pt-name">
+          {% if r.patient_id %}<a href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.encounter_id) }}">{{ r.patient_name }}</a>{% else %}{{ r.patient_name }} <span class="badge unreg">Not registered</span>{% endif %}
+          {% if r.allergies %}<span class="badge allergy" title="Allergies: {{ r.allergies }}">⚠ Allergy</span>{% endif %}
+          {% if r.encounter_type == 'ER' %}<span class="badge s-cancelled">ER</span>{% endif %}
+          {% if r.visit_type == 'Follow-up' %}<span class="badge s-scheduled">Follow-up</span>{% endif %}
+        </div>
+        <div class="muted small">
+          {{ r.mrn or 'no MRN yet' }}
+          · {% if r.date_of_birth %}{{ age(r.date_of_birth) }} yrs{% elif r.guest_age %}{{ r.guest_age }} yrs{% else %}age —{% endif %}{% if r.gender %} / {{ r.gender }}{% endif %}
+          {% if r.phone %} · {{ r.phone }}{% endif %}
+          {% if g.user.role != 'doctor' %} · {{ r.doctor_name }}{% endif %}
+        </div>
+        {% if r.chief_complaint or r.reason %}<div class="small">{{ r.chief_complaint or r.reason }}</div>{% endif %}
+      </div>
+      <div class="pt-when small">
+        {% if r.kind == 'walkin' %}<span class="badge walkin">Walk-in</span>{% else %}<span class="badge appt">Appt {{ r.appt_time|time12 }}</span>{% endif %}
+        {% if r.encounter_at %}<div class="muted">Arrived {{ r.encounter_at[11:16]|time12 }}</div>{% endif %}
+      </div>
+      <div class="pt-status small">
+        {% if st == 'Open' %}
+          {% if r.called_at %}<span class="badge called">Called {{ r.called_at[11:16]|time12 }}{% if r.call_count > 1 %} ×{{ r.call_count }}{% endif %}</span>{% else %}<span class="badge s-checkedin">Waiting</span>{% endif %}
+        {% elif st in ('Closed', 'Completed') %}<span class="badge s-completed">Seen</span>
+        {% elif st == 'Scheduled' %}<span class="badge s-scheduled">Not arrived</span>
+        {% elif st == 'No-show' %}<span class="badge s-noshow">No-show</span>
+        {% else %}<span class="badge">{{ st }}</span>{% endif %}
+        {% if r.bill_status %}<div><span class="badge bill-{{ r.bill_status|lower|replace(' ', '') }}">Bill: {{ r.bill_status }}</span></div>{% endif %}
+      </div>
+      <div class="pt-actions">
+        {% if st == 'Open' and has_enc and can('emr_patients', 'consult') %}
+        <form method="post" action="{{ url_for('emr.call_token', eid=r.encounter_id) }}" class="inline">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}#row-{{ r.kind }}-{{ r.encounter_id or r.appointment_id }}">
+          <button class="btn small{{ '' if r.called_at else ' primary' }}">📢 {{ 'Call again' if r.called_at else 'Call token' }}</button>
+        </form>
+        {% endif %}
+        {% if r.patient_id %}<a class="btn small" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.encounter_id) }}">Open EMR</a>{% endif %}
+      </div>
+      {% if r.patient_id %}
+      {% set pm = meds[r.patient_id] %}{% set pr = reports[r.patient_id] %}
+      <details class="pt-more">
+        <summary class="small">Patient details · Active medications ({{ pm|length }}) · Clinical reports ({{ pr|length }})</summary>
+        <div class="pt-panels">
+          <div>
+            <h4>Patient</h4>
+            <dl class="kv tight">
+              <dt>Name</dt><dd>{{ r.patient_name }}</dd>
+              <dt>MRN</dt><dd class="mono">{{ r.mrn }}</dd>
+              <dt>Age / Sex</dt><dd>{{ age(r.date_of_birth) or '—' }}{% if r.gender %} / {{ r.gender }}{% endif %}</dd>
+              <dt>Phone</dt><dd>{{ r.phone or '—' }}</dd>
+              <dt>Blood group</dt><dd>{{ r.blood_group or '—' }}</dd>
+              <dt>Allergies</dt><dd>{% if r.allergies %}<strong class="danger-text">{{ r.allergies }}</strong>{% else %}None recorded{% endif %}</dd>
+              {% if r.payer_type %}<dt>Payer</dt><dd>{{ r.payer_type }}</dd>{% endif %}
+            </dl>
+          </div>
+          <div>
+            <h4>Active medications</h4>
+            {% for m in pm %}
+              <div class="med-line"><strong>{{ m.drug }}</strong> {{ m.dose or '' }}<div class="muted small">{{ [m.route, m.frequency, m.duration]|select|join(' · ') }}</div></div>
+            {% else %}<p class="muted small">None.</p>{% endfor %}
+          </div>
+          <div>
+            <h4>Clinical reports</h4>
+            {% for rep in pr %}
+              <div class="med-line">
+                {% if rep.abnormal %}<span class="badge s-cancelled">Abnormal</span>{% endif %}
+                <a href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.encounter_id, tab='reports') }}#report-{{ rep.id }}">{{ rep.title }}</a>
+                <span class="muted small">{{ rep.report_type }} · {{ rep.report_date|nice_date }}</span>
+                {% if rep.result %}<div class="small clip">{{ rep.result }}</div>{% endif %}
+              </div>
+            {% else %}<p class="muted small">None.</p>{% endfor %}
+          </div>
+        </div>
+      </details>
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  {% else %}<p class="muted">No patients in this list.</p>{% endif %}
+</section>
+{% endblock %}

@@ -2,6 +2,7 @@
 {% block title %}{{ e.encounter_no }}{% endblock %}
 {% block subtitle %}{{ types[e.encounter_type] }} visit slip{% endblock %}
 {% block sheet %}
+{% if e.token_no %}<div class="token-slip"><span>Token</span><strong>{{ e.token_no }}</strong><span>{{ e.doctor_name }}</span></div>{% endif %}
 <h1>{{ e.patient_name }}</h1>
 <dl class="kv">
   <dt>Encounter no.</dt><dd class="mono"><strong>{{ e.encounter_no }}</strong></dd>
@@ -11,6 +12,7 @@
   <dt>Doctor</dt><dd>{{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}</dd>
   <dt>Visit</dt><dd>{{ e.visit_type }}</dd>
   <dt>Payer</dt><dd>{{ e.payer_type or '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
+  {% if bill %}<dt>Bill</dt><dd class="mono">{{ bill.bill_no }} · {{ '%.2f'|format(bill.net) }} ({{ bill.status }})</dd>{% endif %}
   {% if e.allergies %}<dt>Allergies</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
   <dt>Chief complaint</dt><dd>{{ e.chief_complaint or '' }}</dd>
 </dl>

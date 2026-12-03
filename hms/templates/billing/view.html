@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ b.bill_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono">{{ b.bill_no }}</span> <span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ b.status }}</span></h1>
+    <p class="muted">{{ b.patient_name }} · {{ b.mrn }} · {{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</p>
+  </div>
+  <div class="actions">
+    {% if b.encounter_id and can('encounters') %}<a class="btn" href="{{ url_for('encounters.view', eid=b.encounter_id) }}">Encounter {{ b.encounter_no }}</a>{% endif %}
+    {% if can('billing', 'print') %}<a class="btn primary" href="{{ url_for('billing.print_bill', bid=b.id) }}" target="_blank">Print bill</a>{% endif %}
+  </div>
+</div>
+{% if b.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ b.cancel_reason }}</div>{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2>Bill</h2>
+    <dl class="kv">
+      <dt>Patient</dt><dd>{{ b.patient_name }} <span class="mono muted">{{ b.mrn }}</span></dd>
+      <dt>Doctor</dt><dd>{{ b.doctor_name or '—' }}{% if b.token_no %} · token {{ b.token_no }}{% endif %}</dd>
+      <dt>Payer</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
+      <dt>Created by</dt><dd>{{ b.created_by_name or '—' }}</dd>
+    </dl>
+    {% include "billing/_lines.html" %}
+    {% if b.status != 'Cancelled' and can('billing', 'edit') and not b.paid %}
+    <details class="cancel-box">
+      <summary class="small">Discount</summary>
+      <form method="post" action="{{ url_for('billing.discount', bid=b.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="number" name="discount" step="0.01" min="0" max="{{ b.gross }}" value="{{ b.discount }}">
+        <button class="btn small">Apply discount</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Payments</h2>
+    {% if pays %}
+    <table>
+      <thead><tr><th>When</th><th>Mode</th><th>Reference</th><th class="right">Amount</th></tr></thead>
+      <tbody>
+      {% for p in pays %}
+        <tr><td class="nowrap">{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }}<div class="muted small">{{ p.received_by_name or '' }}</div></td>
+          <td>{{ p.mode }}</td><td>{{ p.reference or '' }}</td>
+          <td class="right{{ ' danger-text' if p.amount < 0 }}">{{ '%.2f'|format(p.amount) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="muted">No payments yet.</p>{% endif %}
+
+    {% if b.status in ('Unpaid', 'Partly paid') and can('billing', 'edit') %}
+    <form class="pay-form" method="post" action="{{ url_for('billing.pay', bid=b.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h3>Collect payment</h3>
+      <div class="fgrid">
+        <div class="fld"><label>Amount</label><input type="number" name="amount" step="0.01" min="0.01" max="{{ balance }}" value="{{ '%.2f'|format(balance) }}" required></div>
+        <div class="fld"><label>Mode</label><select name="mode" required>{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>Reference</label><input name="reference" maxlength="100" placeholder="Card / UPI ref."></div>
+      </div>
+      <div class="form-actions"><button class="btn primary">Record payment</button></div>
+    </form>
+    {% endif %}
+
+    {% if b.status != 'Cancelled' and can('billing', 'cancel') %}
+    <details class="cancel-box">
+      <summary class="small">Cancel bill</summary>
+      <form method="post" action="{{ url_for('billing.cancel_view', bid=b.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="reason" required maxlength="200" placeholder="Reason">
+        {% if b.paid > 0 %}
+        <select name="refund_mode" required><option value="">Refund {{ '%.2f'|format(b.paid) }} by…</option>{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select>
+        {% endif %}
+        <button class="btn danger small">Cancel bill</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

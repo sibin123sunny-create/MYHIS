@@ -1,0 +1,28 @@
+{% extends "print_base.html" %}
+{% block title %}Prescription {{ e.encounter_no }}{% endblock %}
+{% block subtitle %}Prescription · {{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}{% endblock %}
+{% block sheet %}
+<h1>{{ e.patient_name }}</h1>
+<dl class="kv">
+  <dt>MRN</dt><dd class="mono">{{ e.mrn }}</dd>
+  <dt>Age / Sex</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
+  <dt>Date</dt><dd>{{ e.encounter_at|nice_date }} · {{ e.encounter_no }}</dd>
+  {% if e.allergies %}<dt>Allergies</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
+  {% if e.chief_complaint %}<dt>Complaint</dt><dd>{{ e.chief_complaint }}</dd>{% endif %}
+</dl>
+<section>
+  <h2>℞</h2>
+  {% if meds %}
+  <table class="bill-table">
+    <thead><tr><th>#</th><th>Medicine</th><th>Dose</th><th>Route</th><th>Frequency</th><th>Duration</th></tr></thead>
+    <tbody>
+    {% for m in meds %}
+      <tr><td>{{ loop.index }}</td><td><strong>{{ m.drug }}</strong>{% if m.instructions %}<div class="small">{{ m.instructions }}</div>{% endif %}</td>
+        <td>{{ m.dose or '' }}</td><td>{{ m.route or '' }}</td><td>{{ m.frequency or '' }}</td><td>{{ m.duration or '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No medicines prescribed in this visit.</p>{% endif %}
+</section>
+<div class="foot">{{ e.doctor_name }} · Signature: ______________________</div>
+{% endblock %}

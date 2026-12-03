@@ -39,6 +39,18 @@ DELETABLE = {
         "detail": "COALESCE(t.ins_plan, '')",
         "patient": "t.patient_id",
     },
+    "medication": {
+        "table": "medications", "label": "Medication",
+        "title": "t.drug || COALESCE(' ' || t.dose, '')",
+        "detail": "COALESCE(t.frequency, '') || CASE WHEN t.status = 'Stopped' THEN ' · stopped' ELSE '' END",
+        "patient": "t.patient_id",
+    },
+    "clinical_report": {
+        "table": "clinical_reports", "label": "Clinical report",
+        "title": "t.report_type || ': ' || t.title",
+        "detail": "t.report_date",
+        "patient": "t.patient_id",
+    },
 }
 SOFT_DELETE_COLUMNS = [("deleted", "INTEGER NOT NULL DEFAULT 0"), ("deleted_at", "TEXT"),
                        ("deleted_by", "INTEGER REFERENCES users(id)")]

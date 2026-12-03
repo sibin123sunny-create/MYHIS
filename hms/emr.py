@@ -1,0 +1,386 @@
+"""EMR → Patient List and the patient chart.
+
+The patient list is the doctor's day: tiles that double as tabs for All, Appointment patients
+(booked for the day), Checked-in patients (appointment patients whose encounter was created) and
+Walk-in patients (encounter without an appointment). Each row shows the token, patient details,
+a Call token button, and a quick view of active medications and clinical reports. Opening a
+patient shows the chart: consultation notes for the encounter, medications (prescribe / stop),
+clinical reports (results and scanned files) and previous visits.
+
+Doctors see their own patients; other users with EMR access choose the doctor."""
+import os
+import secrets
+from datetime import date
+
+from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request,
+                   send_from_directory, url_for)
+
+from .db import audit, get_db
+from .modules import can, requires
+
+bp = Blueprint("emr", __name__, url_prefix="/emr")
+
+TABS = {"all": "All patients", "appointment": "Appointment patients", "checkedin": "Checked-in patients",
+        "walkin": "Walk-in patients"}
+REPORT_EXT = {"pdf", "jpg", "jpeg", "png", "webp"}
+PATIENT_FIELDS = """p.id AS patient_id, p.full_name AS patient_name, p.mrn, p.phone, p.gender, p.date_of_birth,
+                    p.blood_group, p.allergies, p.photo"""
+
+
+def scoped_doctor():
+    """The doctor whose list is shown: a doctor login sees only its own patients."""
+    if g.user["role"] == "doctor":
+        return g.user["doctor_id"] or -1
+    return request.args.get("doctor_id", type=int)
+
+
+def active_meds(db, patient_ids):
+    out = {pid: [] for pid in patient_ids}
+    if patient_ids:
+        marks = ",".join("?" * len(patient_ids))
+        for m in db.execute(f"""SELECT * FROM medications WHERE patient_id IN ({marks}) AND status = 'Active'
+                                AND deleted = 0 ORDER BY start_date DESC, id DESC""", list(patient_ids)):
+            out[m["patient_id"]].append(m)
+    return out
+
+
+def recent_reports(db, patient_ids, per_patient=5):
+    out = {pid: [] for pid in patient_ids}
+    if patient_ids:
+        marks = ",".join("?" * len(patient_ids))
+        for r in db.execute(f"""SELECT * FROM clinical_reports WHERE patient_id IN ({marks}) AND deleted = 0
+                                ORDER BY report_date DESC, id DESC""", list(patient_ids)):
+            if len(out[r["patient_id"]]) < per_patient:
+                out[r["patient_id"]].append(r)
+    return out
+
+
+def worklist(db, day, doctor_id):
+    """Rows for the patient list: encounters of the day and appointments not checked in yet."""
+    enc_where, appt_where, params = "", "", [day]
+    if doctor_id:
+        enc_where = appt_where = " AND {}.doctor_id = ?"
+        params.append(doctor_id)
+    encs = db.execute(
+        f"""SELECT e.*, {PATIENT_FIELDS}, d.full_name AS doctor_name, a.appt_time,
+                   b.status AS bill_status, b.net AS bill_net
+            FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
+            LEFT JOIN appointments a ON a.id = e.appointment_id
+            LEFT JOIN bills b ON b.encounter_id = e.id AND b.status != 'Cancelled'
+            WHERE date(e.encounter_at) = ? AND e.status != 'Cancelled' AND p.deleted = 0
+            {enc_where.format('e')}
+            ORDER BY e.token_no, e.encounter_at""", params).fetchall()
+    appts = db.execute(
+        f"""SELECT a.*, a.id AS appointment_id, d.full_name AS doctor_name,
+                   p.id AS patient_id, COALESCE(p.full_name, a.guest_name) AS patient_name, p.mrn,
+                   COALESCE(p.phone, a.guest_phone) AS phone, COALESCE(p.gender, a.guest_gender) AS gender,
+                   p.date_of_birth, a.guest_age, p.blood_group, p.allergies, p.photo,
+                   e.id AS encounter_id, e.token_no, e.status AS enc_status, e.called_at, e.call_count,
+                   e.encounter_at, e.visit_type, e.encounter_type, e.payer_type, e.chief_complaint,
+                   b.status AS bill_status
+            FROM appointments a JOIN doctors d ON d.id = a.doctor_id
+            LEFT JOIN patients p ON p.id = a.patient_id
+            LEFT JOIN encounters e ON e.appointment_id = a.id AND e.status != 'Cancelled'
+            LEFT JOIN bills b ON b.encounter_id = e.id AND b.status != 'Cancelled'
+            WHERE a.appt_date = ? AND a.status != 'Cancelled' AND (p.id IS NULL OR p.deleted = 0)
+            {appt_where.format('a')}
+            ORDER BY a.appt_time""", params).fetchall()
+    rows = {"checkedin": [], "walkin": [], "appointment": [], "waiting": []}
+    for e in encs:
+        rows["checkedin" if e["appointment_id"] else "walkin"].append({**dict(e), "kind": (
+            "checkedin" if e["appointment_id"] else "walkin"), "encounter_id": e["id"]})
+    for a in appts:
+        row = {**dict(a), "kind": "appointment", "id": None}
+        rows["appointment"].append(row)
+        if a["encounter_id"] is None:
+            rows["waiting"].append(row)  # booked, not arrived (or no-show)
+    open_first = sorted(rows["checkedin"] + rows["walkin"],
+                        key=lambda r: (r["status"] != "Open", r["token_no"] or 0))
+    rows["all"] = [r for r in open_first if r["status"] == "Open"] + rows["waiting"] + \
+                  [r for r in open_first if r["status"] != "Open"]
+    return rows
+
+
+@bp.route("/")
+@requires("emr_patients", "view")
+def index():
+    from .encounters import doctors_list
+    db = get_db()
+    day = request.args.get("date", date.today().isoformat())
+    tab = request.args.get("tab") if request.args.get("tab") in TABS else "all"
+    doctor_id = scoped_doctor()
+    rows = worklist(db, day, doctor_id)
+    shown = rows[tab]
+    pids = {r["patient_id"] for r in shown if r["patient_id"]}
+    counts = {k: len(rows[k]) for k in TABS}
+    counts["seen"] = sum(1 for r in rows["checkedin"] + rows["walkin"] if r["status"] == "Closed")
+    counts["waiting_open"] = sum(1 for r in rows["checkedin"] + rows["walkin"] if r["status"] == "Open")
+    return render_template(
+        "emr/index.html", rows=shown, tab=tab, tabs=TABS, counts=counts, day=day, doctor_id=doctor_id,
+        doctors=doctors_list(), meds=active_meds(db, pids), reports=recent_reports(db, pids),
+        is_today=day == date.today().isoformat())
+
+
+def back_to_list():
+    back = request.form.get("back", "")
+    if back.startswith("/") and not back.startswith("//"):
+        return redirect(back)
+    return redirect(url_for("emr.index"))
+
+
+@bp.route("/encounter/<int:eid>/call", methods=("POST",))
+@requires("emr_patients", "consult")
+def call_token(eid):
+    from .encounters import get_encounter
+    e = get_encounter(eid)  # a doctor can only call their own patients
+    if e["status"] != "Open":
+        flash("Only patients with an open encounter can be called.", "error")
+    else:
+        db = get_db()
+        db.execute("""UPDATE encounters SET called_at = datetime('now', 'localtime'), call_count = call_count + 1
+                      WHERE id = ?""", (eid,))
+        audit("call_token", "encounter", eid)
+        db.commit()
+        flash(f"Token {e['token_no']} called – {e['patient_name']}.", "success")
+    return back_to_list()
+
+
+# --- patient chart ----------------------------------------------------------------------
+
+def chart_patient(pid):
+    db = get_db()
+    p = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone()
+    if p is None:
+        abort(404)
+    if g.user["role"] == "doctor":  # their own patients: an encounter or appointment with them
+        mine = db.execute("""SELECT 1 FROM encounters WHERE patient_id = ? AND doctor_id = ?
+                             UNION SELECT 1 FROM appointments WHERE patient_id = ? AND doctor_id = ?""",
+                          (pid, g.user["doctor_id"] or -1, pid, g.user["doctor_id"] or -1)).fetchone()
+        if not mine:
+            abort(403)
+    return p
+
+
+def chart_encounter(pid, eid):
+    if not eid:
+        return None
+    from .encounters import get_encounter
+    e = get_encounter(eid)
+    if e["patient_id"] != pid:
+        abort(404)
+    return e
+
+
+@bp.route("/patient/<int:pid>")
+@requires("emr_patients", "view")
+def chart(pid):
+    from .encounters import TYPES
+    from .fields import lookups
+    db = get_db()
+    p = chart_patient(pid)
+    eid = request.args.get("eid", type=int)
+    if not eid:  # default to today's open encounter with this doctor, if any
+        doc = scoped_doctor()
+        row = db.execute(
+            f"""SELECT id FROM encounters WHERE patient_id = ? AND status = 'Open'
+                {'AND doctor_id = ?' if doc else ''} ORDER BY encounter_at DESC LIMIT 1""",
+            [pid] + ([doc] if doc else [])).fetchone()
+        eid = row["id"] if row else None
+    e = chart_encounter(pid, eid)
+    tab = request.args.get("tab", "consultation")
+    meds = db.execute("""SELECT m.*, en.encounter_no, u.full_name AS by_name FROM medications m
+                         LEFT JOIN encounters en ON en.id = m.encounter_id LEFT JOIN users u ON u.id = m.created_by
+                         WHERE m.patient_id = ? AND m.deleted = 0
+                         ORDER BY m.status = 'Active' DESC, m.start_date DESC, m.id DESC""", (pid,)).fetchall()
+    reports = db.execute("""SELECT r.*, u.full_name AS by_name FROM clinical_reports r
+                            LEFT JOIN users u ON u.id = r.created_by
+                            WHERE r.patient_id = ? AND r.deleted = 0
+                            ORDER BY r.report_date DESC, r.id DESC""", (pid,)).fetchall()
+    visits = db.execute("""SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
+                           WHERE e.patient_id = ? AND e.status != 'Cancelled'
+                           ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
+    lk = lookups()
+    return render_template(
+        "emr/chart.html", p=p, e=e, tab=tab, meds=meds, reports=reports, visits=visits, types=TYPES,
+        active_count=sum(1 for m in meds if m["status"] == "Active"),
+        routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
+        can_write=can("emr_patients", "consult"))
+
+
+def chart_redirect(pid, eid, tab):
+    return redirect(url_for("emr.chart", pid=pid, eid=eid or None, tab=tab))
+
+
+@bp.route("/encounter/<int:eid>/notes", methods=("POST",))
+@requires("emr_patients", "consult")
+def save_notes(eid):
+    from .encounters import close, get_encounter
+    e = get_encounter(eid)
+    if e["status"] == "Cancelled":
+        abort(400, "This encounter is cancelled.")
+    db = get_db()
+    db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
+    if "chief_complaint" in request.form:
+        db.execute("UPDATE encounters SET chief_complaint = ? WHERE id = ?",
+                   (request.form["chief_complaint"].strip()[:500] or None, eid))
+    audit("notes", "encounter", eid)
+    closing = request.form.get("close") and e["status"] == "Open"
+    if closing:
+        close(db, e)
+    db.commit()
+    flash("Consultation saved" + (" and the visit closed." if closing else "."), "success")
+    if closing:
+        return redirect(url_for("emr.index"))
+    return chart_redirect(e["patient_id"], eid, "consultation")
+
+
+@bp.route("/patient/<int:pid>/medications", methods=("POST",))
+@requires("emr_patients", "consult")
+def add_medication(pid):
+    from .fields import lookups
+    chart_patient(pid)
+    eid = request.form.get("eid", type=int)
+    e = chart_encounter(pid, eid)
+    f = request.form
+    data = {k: f.get(k, "").strip()[:200] or None
+            for k in ("drug", "dose", "route", "frequency", "duration", "instructions")}
+    data["start_date"] = f.get("start_date") or date.today().isoformat()
+    lk = lookups()
+    if not data["drug"]:
+        flash("Enter the medicine name.", "error")
+    elif data["route"] and data["route"] not in lk["med_route"]:
+        flash("Choose a valid route.", "error")
+    elif data["frequency"] and data["frequency"] not in lk["med_frequency"]:
+        flash("Choose a valid frequency.", "error")
+    elif e is not None and e["status"] == "Cancelled":
+        flash("This encounter is cancelled.", "error")
+    else:
+        db = get_db()
+        cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"]}
+        mid = db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                         list(cols.values())).lastrowid
+        audit("create", "medication", mid)
+        db.commit()
+        flash(f"{data['drug']} added to active medications.", "success")
+    return chart_redirect(pid, eid, "medications")
+
+
+def get_med(mid):
+    m = get_db().execute("SELECT * FROM medications WHERE id = ? AND deleted = 0", (mid,)).fetchone()
+    if m is None:
+        abort(404)
+    chart_patient(m["patient_id"])
+    return m
+
+
+@bp.route("/medication/<int:mid>/stop", methods=("POST",))
+@requires("emr_patients", "consult")
+def stop_medication(mid):
+    m = get_med(mid)
+    if m["status"] == "Active":
+        db = get_db()
+        db.execute("""UPDATE medications SET status = 'Stopped', stop_reason = ?, stopped_by = ?,
+                      stopped_at = datetime('now', 'localtime') WHERE id = ?""",
+                   (request.form.get("reason", "").strip()[:200] or None, g.user["id"], mid))
+        audit("stop", "medication", mid)
+        db.commit()
+        flash(f"{m['drug']} stopped.", "success")
+    return chart_redirect(m["patient_id"], request.form.get("eid", type=int), "medications")
+
+
+@bp.route("/medication/<int:mid>/delete", methods=("POST",))
+@requires("emr_patients", "consult")
+def delete_medication(mid):
+    from .recycle import soft_delete
+    m = get_med(mid)
+    db = get_db()
+    soft_delete(db, "medication", mid)
+    db.commit()
+    flash(f"{m['drug']} removed (entered in error). It can be restored from Master → Deleted Records.", "success")
+    return chart_redirect(m["patient_id"], request.form.get("eid", type=int), "medications")
+
+
+@bp.route("/patient/<int:pid>/reports", methods=("POST",))
+@requires("emr_patients", "consult")
+def add_report(pid):
+    from .fields import lookups
+    chart_patient(pid)
+    eid = request.form.get("eid", type=int)
+    e = chart_encounter(pid, eid)
+    f = request.form
+    data = {"report_type": f.get("report_type", ""), "title": f.get("title", "").strip()[:150],
+            "report_date": f.get("report_date") or date.today().isoformat(),
+            "result": f.get("result", "").strip()[:5000] or None, "abnormal": 1 if f.get("abnormal") else 0}
+    upload = request.files.get("file")
+    ext = upload.filename.rsplit(".", 1)[-1].lower() if upload and upload.filename and "." in upload.filename else ""
+    if data["report_type"] not in lookups()["report_type"]:
+        flash("Choose the report type.", "error")
+    elif not data["title"]:
+        flash("Enter the report name (e.g. CBC, Chest X-ray).", "error")
+    elif upload and upload.filename and ext not in REPORT_EXT:
+        flash("The file must be a PDF or an image (JPG, PNG, WEBP).", "error")
+    elif not data["result"] and not (upload and upload.filename):
+        flash("Enter the result or attach the report file.", "error")
+    else:
+        db = get_db()
+        if upload and upload.filename:
+            name = f"report-{pid}-{secrets.token_hex(6)}.{ext}"
+            upload.save(os.path.join(current_app.config["UPLOAD_DIR"], name))
+            data["file"] = name
+        cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"]}
+        rid = db.execute(f"INSERT INTO clinical_reports ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                         list(cols.values())).lastrowid
+        audit("create", "clinical_report", rid)
+        db.commit()
+        flash(f"Report {data['title']} added.", "success")
+    return chart_redirect(pid, eid, "reports")
+
+
+def get_report(rid):
+    r = get_db().execute("SELECT * FROM clinical_reports WHERE id = ? AND deleted = 0", (rid,)).fetchone()
+    if r is None:
+        abort(404)
+    chart_patient(r["patient_id"])
+    return r
+
+
+@bp.route("/patient/<int:pid>/photo")
+@requires("emr_patients", "view")
+def photo(pid):
+    p = chart_patient(pid)
+    if not p["photo"]:
+        abort(404)
+    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(p["photo"]))
+
+
+@bp.route("/report/<int:rid>/file")
+@requires("emr_patients", "view")
+def report_file(rid):
+    r = get_report(rid)
+    if not r["file"]:
+        abort(404)
+    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(r["file"]))
+
+
+@bp.route("/report/<int:rid>/delete", methods=("POST",))
+@requires("emr_patients", "consult")
+def delete_report(rid):
+    from .recycle import soft_delete
+    r = get_report(rid)
+    db = get_db()
+    soft_delete(db, "clinical_report", rid)
+    db.commit()
+    flash(f"Report {r['title']} removed. It can be restored from Master → Deleted Records.", "success")
+    return chart_redirect(r["patient_id"], request.form.get("eid", type=int), "reports")
+
+
+@bp.route("/encounter/<int:eid>/prescription")
+@requires("emr_patients", "print")
+def prescription(eid):
+    from .encounters import get_encounter
+    e = get_encounter(eid)
+    meds = get_db().execute("""SELECT * FROM medications WHERE encounter_id = ? AND deleted = 0
+                               ORDER BY id""", (eid,)).fetchall()
+    audit("print_prescription", "encounter", eid)
+    get_db().commit()
+    return render_template("emr/prescription.html", e=e, meds=meds)
