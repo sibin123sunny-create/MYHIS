@@ -125,6 +125,8 @@ def migrate():
     if had_users and not had_privileges:
         _privileges_from_modules(db)
     ensure_schema(db)
+    from .recycle import ensure_columns
+    ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
     db.commit()
 
 

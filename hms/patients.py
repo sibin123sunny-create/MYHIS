@@ -11,6 +11,7 @@ from . import fields as F
 from .auth import login_required
 from .db import audit, get_db, next_mrn
 from .modules import requires
+from .recycle import delete_photo, soft_delete
 
 bp = Blueprint("patients", __name__, url_prefix="/patients")
 PAGE_SIZE = 25
@@ -20,7 +21,7 @@ EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
 def get_patient(pid):
-    p = get_db().execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+    p = get_db().execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone()
     if p is None:
         abort(404)
     return p
@@ -29,7 +30,7 @@ def get_patient(pid):
 def get_rows(list_key, pid):
     table = F.LIST_TABLES[list_key]
     return [dict(r) for r in get_db().execute(
-        f"SELECT * FROM {table} WHERE patient_id = ? ORDER BY sort, id", (pid,))]
+        f"SELECT * FROM {table} WHERE patient_id = ? AND deleted = 0 ORDER BY sort, id", (pid,))]
 
 
 def check_value(f, val, label, allowed_extra=()):
@@ -107,6 +108,8 @@ def read_form(cfg, existing=None):
             if frm and to and to < frm:
                 errors[list_key] = f"{c.label} row {i}: 'valid to' is before 'valid from'."
             if any(out.values()):
+                if str(row.get("id", "")).isdigit():
+                    out["id"] = int(row["id"])  # existing row: updated in place, not re-created
                 clean.append(out)
         if c.mandatory and not clean:
             errors[list_key] = f"Add at least one entry under {c.label}."
@@ -133,16 +136,29 @@ def save_photo(pid):
     return name
 
 
+LIST_KINDS = {"documents": "patient_document", "insurance": "patient_insurance"}
+
+
 def save_lists(db, pid, lists):
+    """Update kept rows, insert new ones, and soft-delete rows removed on the form."""
     for list_key, rows in lists.items():
         table = F.LIST_TABLES[list_key]
         keys = [f.key for f in F.list_fields(list_key)]
-        db.execute(f"DELETE FROM {table} WHERE patient_id = ?", (pid,))
+        existing = {r["id"] for r in db.execute(
+            f"SELECT id FROM {table} WHERE patient_id = ? AND deleted = 0", (pid,))}
+        kept = set()
         for i, r in enumerate(rows):
-            db.execute(
-                f"INSERT INTO {table} (patient_id, sort, {', '.join(keys)}) VALUES (?, ?, {', '.join('?' * len(keys))})",
-                [pid, i] + [r.get(k) for k in keys],
-            )
+            rid = r.get("id")
+            if rid in existing and rid not in kept:
+                db.execute(f"UPDATE {table} SET sort = ?, {', '.join(k + ' = ?' for k in keys)} WHERE id = ?",
+                           [i] + [r.get(k) for k in keys] + [rid])
+                kept.add(rid)
+            else:
+                db.execute(
+                    f"INSERT INTO {table} (patient_id, sort, {', '.join(keys)}) "
+                    f"VALUES (?, ?, {', '.join('?' * len(keys))})", [pid, i] + [r.get(k) for k in keys])
+        for rid in existing - kept:
+            soft_delete(db, LIST_KINDS[list_key], rid)
 
 
 def get_cfg():
@@ -165,11 +181,11 @@ def form_context(p, lists, errors, editing):
 def index():
     q = request.args.get("q", "").strip()
     page = max(request.args.get("page", 1, type=int), 1)
-    sql, params = "FROM patients p", []
+    sql, params = "FROM patients p WHERE p.deleted = 0", []
     if q:
         like = f"%{q}%"
-        sql += """ WHERE p.mrn LIKE ? OR p.phone LIKE ? OR p.full_name LIKE ? OR p.full_name_ar LIKE ?
-                   OR p.id IN (SELECT patient_id FROM patient_documents WHERE doc_value LIKE ?)"""
+        sql += """ AND (p.mrn LIKE ? OR p.phone LIKE ? OR p.full_name LIKE ? OR p.full_name_ar LIKE ?
+                   OR p.id IN (SELECT patient_id FROM patient_documents WHERE doc_value LIKE ? AND deleted = 0))"""
         params = [like] * 5
     db = get_db()
     total = db.execute(f"SELECT COUNT(*) {sql}", params).fetchone()[0]
@@ -192,7 +208,8 @@ def create():
         db = get_db()
         if not errors and data.get("phone") and not request.form.get("confirm_duplicate"):
             dup = db.execute(
-                "SELECT mrn, full_name FROM patients WHERE phone = ? AND lower(first_name) = lower(?)",
+                """SELECT mrn, full_name FROM patients
+                   WHERE phone = ? AND lower(first_name) = lower(?) AND deleted = 0""",
                 (data["phone"], data.get("first_name")),
             ).fetchone()
             if dup:
@@ -243,10 +260,10 @@ def edit(pid):
             photo = save_photo(pid)
             if photo:
                 sets["photo"] = photo
-                _remove_photo(row["photo"])
+                delete_photo(db, pid, row["photo"])
             elif request.form.get("remove_photo"):
                 sets["photo"] = None
-                _remove_photo(row["photo"])
+                delete_photo(db, pid, row["photo"])
             db.execute(
                 f"UPDATE patients SET {', '.join(k + ' = ?' for k in sets)}, updated_at = datetime('now') WHERE id = ?",
                 list(sets.values()) + [pid],
@@ -257,13 +274,6 @@ def edit(pid):
             flash("Patient details saved.", "success")
             return redirect(url_for("patients.view", pid=pid))
     return render_template("patients/form.html", **form_context(p, lists, errors, editing=True))
-
-
-def _remove_photo(name):
-    if name:
-        path = os.path.join(current_app.config["UPLOAD_DIR"], os.path.basename(name))
-        if os.path.exists(path):
-            os.remove(path)
 
 
 @bp.route("/<int:pid>/photo")
@@ -292,13 +302,20 @@ def view(pid):
 @bp.route("/<int:pid>/delete", methods=("POST",))
 @requires("patients", "delete")
 def delete(pid):
+    """Soft delete: the record, its appointments and photo stay in the database with
+    deleted = 1 and are hidden in the application. Set deleted = 0 to bring them back."""
     p = get_patient(pid)
     db = get_db()
-    db.execute("DELETE FROM patients WHERE id = ?", (pid,))
-    audit("delete", "patient", pid)
+    upcoming = db.execute(
+        """SELECT COUNT(*) FROM appointments WHERE patient_id = ? AND status IN ('Scheduled', 'Checked-in')
+           AND appt_date >= date('now', 'localtime')""", (pid,)).fetchone()[0]
+    if upcoming:
+        flash(f"{p['full_name']} has {upcoming} upcoming appointment(s). Cancel them before deleting the patient.",
+              "error")
+        return redirect(url_for("patients.view", pid=pid))
+    soft_delete(db, "patient", pid)
     db.commit()
-    _remove_photo(p["photo"])
-    flash("Patient record and their appointments were deleted.", "success")
+    flash(f"Patient {p['mrn']} – {p['full_name']} was deleted.", "success")
     return redirect(url_for("patients.index"))
 
 

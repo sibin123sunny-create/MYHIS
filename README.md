@@ -11,7 +11,7 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty) |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Deleted Records |
 | **Personnel** | Doctors, Employees |
 | **User Management** | Users (HIS logins and privileges) |
 
@@ -36,6 +36,13 @@ A doctor-linked login sees only their own appointments.
 
 - **Logins with per-menu, per-action privileges** (User Management), administrator accounts,
   printable patient registration sheet and appointment slip
+- **Soft delete everywhere** – nothing is removed from the database. Deleting a patient, removing
+  an identification document or insurance row, or removing/replacing a patient photo sets the
+  row's `deleted` column to `1` (with `deleted_at`, `deleted_by`; photo files stay on disk) and
+  hides it in the application. **Master → Deleted Records** lists deleted records with who deleted
+  them and when, and *Restore* brings them back (privileges: Deleted Records → View / Restore).
+  Setting `deleted` back to `0` in the database does the same. A patient with upcoming appointments
+  can't be deleted until they are cancelled. New deletable data goes through `hms/recycle.py`.
 - **Patients** – registration with auto MRN (`MRN<year><seq>`), demographics, contact,
   emergency contact, blood group, allergies (shown as a warning banner); search by name/phone/MRN;
   duplicate-registration warning; full visit history.
@@ -96,6 +103,7 @@ hms/
   employees.py     staff records (/employees)
   users.py         HIS logins and privileges (/users)
   master.py        departments and clinics
+  recycle.py       soft delete and Master → Deleted Records (restore)
   settings.py      registration field rules and dropdown lists
   templates/, static/style.css
 tests/test_app.py

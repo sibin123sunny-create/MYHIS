@@ -15,11 +15,12 @@ from flask import abort, g, redirect, request, url_for
 
 ACTIONS = {
     "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete", "print": "Print",
-    "cancel": "Cancel", "consult": "Consult",
+    "cancel": "Cancel", "consult": "Consult", "restore": "Restore",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments",
     "consult": "complete appointments and write consultation notes",
+    "restore": "bring back deleted records",
 }
 
 MODULES = {
@@ -39,7 +40,7 @@ MODULES = {
     },
     "master": {
         "title": "Master",
-        "desc": "Settings, departments and clinics",
+        "desc": "Settings, departments, clinics and deleted records",
         "icon": "🗂",
         "menu": [
             {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
@@ -50,6 +51,8 @@ MODULES = {
              "endpoints": ["master.departments"], "actions": ["view", "create", "edit"]},
             {"key": "clinics", "label": "Clinics (Specialty)", "endpoint": "master.clinics",
              "endpoints": ["master.clinics"], "actions": ["view", "create", "edit"]},
+            {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",
+             "blueprints": ["recycle"], "actions": ["view", "restore"]},
         ],
     },
     "personnel": {

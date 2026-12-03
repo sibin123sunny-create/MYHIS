@@ -49,7 +49,7 @@
     <p class="muted small">Registered {{ p.created_at|nice_date }}{% if p.updated_at %} · updated {{ p.updated_at|nice_date }}{% endif %}</p>
     {% if can('patients', 'delete') %}
     <form method="post" action="{{ url_for('patients.delete', pid=p.id) }}"
-          onsubmit="return confirm('Permanently delete this patient and all their appointments? This cannot be undone.')">
+          onsubmit="return confirm('Delete this patient? The record is hidden but kept in the database, and can be restored from Master → Deleted Records.')">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <button class="btn danger small">Delete patient</button>
     </form>

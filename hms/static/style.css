@@ -251,3 +251,4 @@ table.priv input[disabled] { opacity: .35; }
 .emp-card { background: #f7fafb; border: 1px solid #e3e9ee; border-radius: 8px; padding: 10px 14px; margin: 4px 0 14px; }
 .emp-card h3 { margin-top: 0; }
 .emp-card dl.kv { margin: 0; }
+img.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid #e3e9ee; }

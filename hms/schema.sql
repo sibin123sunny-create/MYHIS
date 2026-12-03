@@ -114,6 +114,14 @@ CREATE TABLE IF NOT EXISTS audit_log (
     at         TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Photos removed or replaced on a patient record (kept for restore; deleted = 1).
+CREATE TABLE IF NOT EXISTS patient_photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+    photo TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- What each login may do: one row per side menu and action (view, create, edit, ...).
 CREATE TABLE IF NOT EXISTS user_privileges (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

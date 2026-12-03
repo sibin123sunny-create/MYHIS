@@ -31,7 +31,7 @@ def front_office():
             FROM appointments a
             JOIN patients p ON p.id = a.patient_id
             JOIN doctors d ON d.id = a.doctor_id
-            WHERE a.appt_date = ?{doctor_filter}
+            WHERE a.appt_date = ? AND p.deleted = 0{doctor_filter}
             ORDER BY a.appt_time""",
         params,
     ).fetchall()
@@ -41,9 +41,9 @@ def front_office():
         counts[a["status"]] += 1
 
     stats = {
-        "patients": db.execute("SELECT COUNT(*) FROM patients").fetchone()[0],
+        "patients": db.execute("SELECT COUNT(*) FROM patients WHERE deleted = 0").fetchone()[0],
         "new_patients_today": db.execute(
-            "SELECT COUNT(*) FROM patients WHERE date(created_at) = ?", (today,)).fetchone()[0],
+            "SELECT COUNT(*) FROM patients WHERE date(created_at) = ? AND deleted = 0", (today,)).fetchone()[0],
         "today_total": len(todays),
         "upcoming": db.execute(
             "SELECT COUNT(*) FROM appointments WHERE appt_date > ? AND status = 'Scheduled'"

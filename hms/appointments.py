@@ -26,7 +26,7 @@ def get_appt(aid):
                   p.date_of_birth, p.gender, p.allergies, p.blood_group,
                   d.full_name AS doctor_name, d.consultation_fee
            FROM appointments a JOIN patients p ON p.id = a.patient_id
-           JOIN doctors d ON d.id = a.doctor_id WHERE a.id = ?""",
+           JOIN doctors d ON d.id = a.doctor_id WHERE a.id = ? AND p.deleted = 0""",
         (aid,),
     ).fetchone()
     if a is None:
@@ -103,7 +103,7 @@ def index():
                    d.full_name AS doctor_name
             FROM appointments a JOIN patients p ON p.id = a.patient_id
             JOIN doctors d ON d.id = a.doctor_id
-            WHERE {' AND '.join(where)} ORDER BY a.appt_date, a.appt_time, d.full_name""",
+            WHERE p.deleted = 0 AND {' AND '.join(where)} ORDER BY a.appt_date, a.appt_time, d.full_name""",
         params,
     ).fetchall()
     return render_template(
@@ -127,7 +127,7 @@ def patient_search():
     like = f"%{q}%"
     rows = get_db().execute(
         """SELECT id, mrn, full_name AS name, phone FROM patients
-           WHERE mrn LIKE ? OR phone LIKE ? OR full_name LIKE ? OR full_name_ar LIKE ?
+           WHERE deleted = 0 AND (mrn LIKE ? OR phone LIKE ? OR full_name LIKE ? OR full_name_ar LIKE ?)
            ORDER BY full_name LIMIT 10""",
         (like, like, like, like),
     ).fetchall()
@@ -144,7 +144,8 @@ def _save(appt_id=None):
     reason = f.get("reason", "").strip() or None
     errors = []
     db = get_db()
-    if not patient_id or not db.execute("SELECT 1 FROM patients WHERE id = ?", (patient_id,)).fetchone():
+    if not patient_id or not db.execute("SELECT 1 FROM patients WHERE id = ? AND deleted = 0",
+                                             (patient_id,)).fetchone():
         errors.append("Select a patient.")
     if not doctor_id:
         errors.append("Select a doctor.")
@@ -197,7 +198,8 @@ def create():
         form = request.form.to_dict()
     patient = None
     if form.get("patient_id"):
-        patient = get_db().execute("SELECT * FROM patients WHERE id = ?", (form["patient_id"],)).fetchone()
+        patient = get_db().execute("SELECT * FROM patients WHERE id = ? AND deleted = 0",
+                                   (form["patient_id"],)).fetchone()
     return render_template("appointments/form.html", form=form, patient=patient,
                            doctors=active_doctors(), editing=False)
 

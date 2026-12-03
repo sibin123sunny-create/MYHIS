@@ -542,3 +542,120 @@ def test_inline_employee_needs_employee_create_privilege(client, app):
                                         "username": "xx1", "password": "secret-pass-1",
                                         "confirm_password": "secret-pass-1", "p:fo_dashboard:view": "1"})
     assert r.status_code == 403
+
+
+def test_delete_patient_is_soft_and_restorable(client, app):
+    login(client)
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9866667777"})
+    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    r = client.post("/appointments/new", data={"_csrf": t, "patient_id": pid, "doctor_id": 2,
+                                               "appt_date": TOMORROW, "appt_time": "10:00"})
+    aid = int(r.headers["Location"].rsplit("/", 1)[1])
+    # an upcoming appointment blocks the delete
+    r = client.post(f"/patients/{pid}/delete", data={"_csrf": t}, follow_redirects=True)
+    assert "Cancel them before deleting" in r.get_data(as_text=True)
+    client.post(f"/appointments/{aid}/status", data={"_csrf": t, "status": "Cancelled"})
+    r = client.post(f"/patients/{pid}/delete", data={"_csrf": t}, follow_redirects=True)
+    assert "was deleted" in r.get_data(as_text=True)
+    # hidden everywhere in the application
+    assert client.get(f"/patients/{pid}").status_code == 404
+    assert client.get(f"/patients/{pid}/edit").status_code == 404
+    assert client.get(f"/appointments/{aid}").status_code == 404
+    assert "Test Person" not in client.get("/patients/?q=9866667777").get_data(as_text=True)
+    assert client.get("/appointments/patient-search?q=9866667777").get_json() == []
+    assert "Test Person" not in client.get(f"/appointments/?date={TOMORROW}").get_data(as_text=True)
+    r = client.post("/appointments/new", data={"_csrf": t, "patient_id": pid, "doctor_id": 2,
+                                               "appt_date": TOMORROW, "appt_time": "10:20"}, follow_redirects=True)
+    assert "Select a patient" in r.get_data(as_text=True)
+    # ...but still in the database with its appointment, and one column brings it back
+    with app.app_context():
+        db = get_db()
+        p = db.execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+        assert p["deleted"] == 1 and p["deleted_at"] and p["deleted_by"] == 1
+        assert db.execute("SELECT COUNT(*) FROM appointments WHERE patient_id = ?", (pid,)).fetchone()[0] == 1
+        db.execute("UPDATE patients SET deleted = 0 WHERE id = ?", (pid,))
+        db.commit()
+    assert client.get(f"/patients/{pid}").status_code == 200
+    assert client.get(f"/appointments/{aid}").status_code == 200
+    assert "Test Person" in client.get("/patients/?q=9866667777").get_data(as_text=True)
+
+
+def test_restore_patient_from_deleted_records(client, app):
+    login(client)
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9877778888"})
+    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    client.post(f"/patients/{pid}/delete", data={"_csrf": t})
+    html = client.get("/master/deleted/").get_data(as_text=True)
+    assert "Test Person" in html and "System Administrator" in html
+    r = client.post("/master/deleted/restore", data={"_csrf": t, "kind": "patient", "id": pid}, follow_redirects=True)
+    assert "Patient restored" in r.get_data(as_text=True)
+    assert client.get(f"/patients/{pid}").status_code == 200
+    assert "Nothing has been deleted" in client.get("/master/deleted/?kind=patient").get_data(as_text=True)
+    with app.app_context():
+        p = get_db().execute("SELECT deleted, deleted_at FROM patients WHERE id = ?", (pid,)).fetchone()
+    assert p["deleted"] == 0 and p["deleted_at"] is None
+
+
+def test_removed_document_row_is_soft_deleted(client, app):
+    import json
+    login(client)
+    t = token(client, "/patients/new")
+    docs = [{"doc_type": "Passport", "doc_value": "P111"}, {"doc_type": "Passport", "doc_value": "P222"}]
+    r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9888889999",
+                                            "documents_json": json.dumps(docs)})
+    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    with app.app_context():
+        rows = [dict(x) for x in get_db().execute(
+            "SELECT * FROM patient_documents WHERE patient_id = ? ORDER BY id", (pid,))]
+    keep = {k: v for k, v in rows[0].items() if k.startswith("doc_") or k == "id"}
+    keep["doc_value"] = "P111-X"  # edited in place, P222 removed
+    client.post(f"/patients/{pid}/edit", data={"_csrf": t, **BASIC, "phone": "9888889999",
+                                                "documents_json": json.dumps([keep])})
+    with app.app_context():
+        after = {r["id"]: dict(r) for r in get_db().execute(
+            "SELECT * FROM patient_documents WHERE patient_id = ?", (pid,))}
+    assert len(after) == 2  # nothing removed from the database
+    assert after[rows[0]["id"]]["doc_value"] == "P111-X" and after[rows[0]["id"]]["deleted"] == 0
+    assert after[rows[1]["id"]]["deleted"] == 1
+    page = client.get(f"/patients/{pid}").get_data(as_text=True)
+    assert "P111-X" in page and "P222" not in page
+    assert "Test Person" not in client.get("/patients/?q=P222").get_data(as_text=True)
+    assert "P222" in client.get("/master/deleted/?kind=patient_document").get_data(as_text=True)
+    client.post("/master/deleted/restore", data={"_csrf": t, "kind": "patient_document", "id": rows[1]["id"]})
+    assert "P222" in client.get(f"/patients/{pid}").get_data(as_text=True)
+
+
+def test_replaced_photo_is_kept_and_restorable(client, app):
+    import io
+    login(client)
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9899990000",
+                                            "photo": (io.BytesIO(b"\x89PNG one"), "a.png")},
+                    content_type="multipart/form-data")
+    pid = int(r.headers["Location"].rsplit("/", 1)[1])
+    with app.app_context():
+        first = get_db().execute("SELECT photo FROM patients WHERE id = ?", (pid,)).fetchone()["photo"]
+    client.post(f"/patients/{pid}/edit", data={"_csrf": t, **BASIC, "phone": "9899990000", "remove_photo": "1"})
+    with app.app_context():
+        assert get_db().execute("SELECT photo FROM patients WHERE id = ?", (pid,)).fetchone()["photo"] is None
+        ph = get_db().execute("SELECT * FROM patient_photos WHERE patient_id = ?", (pid,)).fetchone()
+    assert ph["photo"] == first and ph["deleted"] == 1
+    assert client.get(f"/master/deleted/photo/{ph['id']}").status_code == 200  # file still on disk
+    client.post("/master/deleted/restore", data={"_csrf": t, "kind": "patient_photo", "id": ph["id"]})
+    with app.app_context():
+        assert get_db().execute("SELECT photo FROM patients WHERE id = ?", (pid,)).fetchone()["photo"] == first
+
+
+def test_deleted_records_needs_privileges(client, app):
+    login(client)
+    eid = make_user(client, app, "auditor", ["recycle_bin:view"])
+    make_user(client, app, "front2")
+    relogin(client, "front2")
+    assert client.get("/master/deleted/").status_code == 403
+    relogin(client, "auditor")
+    html = client.get("/master/deleted/").get_data(as_text=True)
+    assert "Deleted Records" in html and "Restore</button>" not in html
+    t = token(client, "/master/deleted/")
+    assert client.post("/master/deleted/restore", data={"_csrf": t, "kind": "patient", "id": 1}).status_code == 403
