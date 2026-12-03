@@ -12,6 +12,7 @@ MODULES = {
         "desc": "Patient registration and appointments",
         "icon": "🏥",
         "menu": [
+            {"label": "Dashboard", "endpoint": "dashboard.front_office"},
             {"label": "Patient Registration", "endpoint": "patients.index", "blueprints": ["patients"]},
             {"label": "Appointment", "endpoint": "appointments.index", "blueprints": ["appointments"]},
         ],
@@ -45,7 +46,10 @@ BLUEPRINT_MODULE = {
     "doctors": "personnel", "users": "personnel",
 }
 
-USER_TYPES = ["Doctor", "Non MD", "Nurse", "Normal User"]
+# Single pages that belong to a module although their blueprint doesn't.
+ENDPOINT_MODULE = {"dashboard.front_office": "front_office"}
+
+USER_TYPES =["Doctor", "Non MD", "Nurse", "Normal User"]
 
 
 def user_modules(user):
@@ -62,7 +66,7 @@ def has_module(module):
 
 
 def current_module():
-    return BLUEPRINT_MODULE.get(request.blueprint or "")
+    return ENDPOINT_MODULE.get(request.endpoint or "") or BLUEPRINT_MODULE.get(request.blueprint or "")
 
 
 def menu_item_active(item):

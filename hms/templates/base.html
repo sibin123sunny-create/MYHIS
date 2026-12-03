@@ -11,12 +11,7 @@
 {% if g.user %}
 <header class="topbar">
   <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="logo">+</span> CareDesk</a>
-  <nav class="module-tabs">
-    <a href="{{ url_for('dashboard.index') }}" class="{{ 'on' if request.blueprint == 'dashboard' }}">Home</a>
-    {% for key in my_modules %}
-      <a href="{{ url_for(MODULES[key].menu[0].endpoint) }}" class="{{ 'on' if cur_module == key }}">{{ MODULES[key].title }}</a>
-    {% endfor %}
-  </nav>
+  {% if cur_module %}<span class="crumb">/ {{ MODULES[cur_module].title }}</span>{% endif %}
   <details class="usermenu">
     <summary><span class="avatar-sm">{{ g.user.full_name[:1] }}</span><span class="um-name">{{ g.user.full_name }}</span></summary>
     <div class="um-pop">
@@ -29,10 +24,11 @@
     </div>
   </details>
 </header>
-<div class="shell">
+<div class="shell{{ '' if cur_module else ' full' }}">
+  {% if cur_module %}
   <aside class="sidebar">
-    {% if cur_module %}
       {% set mod = MODULES[cur_module] %}
+      <a class="back-home" href="{{ url_for('dashboard.index') }}">← Home</a>
       <div class="side-title">{{ mod.icon }} {{ mod.title }}</div>
       <nav>
         {% for item in mod.menu %}
@@ -45,15 +41,8 @@
           {% endif %}
         {% endfor %}
       </nav>
-    {% else %}
-      <div class="side-title">Modules</div>
-      <nav>
-        {% for key in my_modules %}
-          <a href="{{ url_for(MODULES[key].menu[0].endpoint) }}">{{ MODULES[key].icon }} {{ MODULES[key].title }}</a>
-        {% endfor %}
-      </nav>
-    {% endif %}
   </aside>
+  {% endif %}
   <main class="content">
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}

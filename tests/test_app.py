@@ -54,7 +54,7 @@ def test_csrf_enforced(client):
 
 def test_pages_render(client):
     login(client)
-    for path in ["/", "/patients/", "/patients/1", "/patients/new", "/appointments/",
+    for path in ["/", "/front-office/", "/patients/", "/patients/1", "/patients/new", "/appointments/",
                  "/appointments/?range=upcoming", "/appointments/new", "/appointments/1",
                  "/doctors/", "/doctors/new", "/doctors/1/edit", "/users/", "/users/new", "/account",
                  "/patients/1/edit", "/settings/fields", "/settings/lookups?cat=religion",
@@ -292,6 +292,8 @@ def test_home_shows_only_permitted_modules(client):
     relogin(client, "nurse1")
     html = client.get("/").get_data(as_text=True)
     assert "Front Office" in html and "Clinics (Specialty)" not in html
+    fo = client.get("/front-office/").get_data(as_text=True)
+    assert "Front office today" in fo and "Dashboard" in fo
     assert client.get("/master/departments").status_code == 403
     assert client.get("/users/").status_code == 403
     assert client.get("/settings/fields").status_code == 403
@@ -304,6 +306,8 @@ def test_personnel_user_cannot_create_or_edit_admins(client, app):
     relogin(client, "hr1")
     assert client.get("/users/").status_code == 200
     assert client.get("/patients/").status_code == 403
+    assert client.get("/front-office/").status_code == 403
+    assert "Front office today" not in client.get("/").get_data(as_text=True)
     assert client.get("/users/1/edit").status_code == 403  # the admin account
     make_user(client, "sneaky", modules=("personnel",), is_admin="1")
     with app.app_context():

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Welcome, {{ g.user.full_name }}</h1>
+    <p class="muted">{{ today()|nice_date }} · choose a module</p>
+  </div>
+</div>
+
+<div class="module-tiles">
+  {% for key in my_modules %}{% set m = MODULES[key] %}
+  <div class="tile">
+    <a class="tile-main" href="{{ url_for(m.menu[0].endpoint) }}">
+      <span class="tile-icon">{{ m.icon }}</span>
+      <span><strong>{{ m.title }}</strong><span class="muted small">{{ m.desc }}</span></span>
+    </a>
+    <div class="tile-links">
+      {% for item in m.menu %}<a href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>{% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <p class="muted">You don't have access to any module yet. Ask an administrator to assign one.</p>
+  {% endfor %}
+</div>
+{% endblock %}

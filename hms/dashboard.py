@@ -11,6 +11,14 @@ bp = Blueprint("dashboard", __name__)
 @bp.route("/")
 @login_required
 def index():
+    """Home: tiles for the modules this user may open."""
+    return render_template("home.html")
+
+
+@bp.route("/front-office/")
+@login_required
+def front_office():
+    """Front Office → Dashboard: today's appointments and counts."""
     db = get_db()
     today = date.today().isoformat()
     doctor_filter, params = "", [today]
@@ -36,7 +44,6 @@ def index():
         "patients": db.execute("SELECT COUNT(*) FROM patients").fetchone()[0],
         "new_patients_today": db.execute(
             "SELECT COUNT(*) FROM patients WHERE date(created_at) = ?", (today,)).fetchone()[0],
-        "doctors": db.execute("SELECT COUNT(*) FROM doctors WHERE active = 1").fetchone()[0],
         "today_total": len(todays),
         "upcoming": db.execute(
             "SELECT COUNT(*) FROM appointments WHERE appt_date > ? AND status = 'Scheduled'"

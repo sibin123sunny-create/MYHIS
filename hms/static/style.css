@@ -232,3 +232,7 @@ tr.selected td { background: var(--brand-soft); }
   .sidebar { top: auto; height: auto; }
   .list-form { grid-template-columns: 1fr; }
 }
+.shell.full { grid-template-columns: 1fr; }
+.shell.full .content { max-width: 1200px; margin: 0 auto; width: 100%; }
+.crumb { color: var(--muted); font-weight: 600; }
+.back-home { font-size: .88rem; padding: .2rem .7rem; margin-bottom: .4rem; }

@@ -1,33 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge, status_buttons with context %}
-{% block title %}Home{% endblock %}
+{% block title %}Front Office Dashboard{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Welcome, {{ g.user.full_name }}</h1>
+    <h1>{{ 'My queue today' if g.user.role == 'doctor' else 'Front office today' }}</h1>
     <p class="muted">{{ today()|nice_date }}</p>
   </div>
-</div>
-
-<div class="module-tiles">
-  {% for key in my_modules %}{% set m = MODULES[key] %}
-  <div class="tile">
-    <a class="tile-main" href="{{ url_for(m.menu[0].endpoint) }}">
-      <span class="tile-icon">{{ m.icon }}</span>
-      <span><strong>{{ m.title }}</strong><span class="muted small">{{ m.desc }}</span></span>
-    </a>
-    <div class="tile-links">
-      {% for item in m.menu %}<a href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>{% endfor %}
-    </div>
-  </div>
-  {% else %}
-  <p class="muted">You don't have access to any module yet. Ask an administrator to assign one.</p>
-  {% endfor %}
-</div>
-
-{% if has_module('front_office') %}
-<div class="head">
-  <h2 class="section-h">Front office today</h2>
   {% if g.user.role in ('admin', 'receptionist') %}
   <div class="actions">
     <a class="btn" href="{{ url_for('patients.create') }}">Register patient</a>
@@ -65,7 +44,7 @@
         {% if g.user.role != 'doctor' %}<td>{{ a.doctor_name }}</td>{% endif %}
         <td>{{ a.reason or '' }}</td>
         <td>{{ status_badge(a.status) }}</td>
-        <td class="right">{{ status_buttons(a, url_for('dashboard.index')) }}</td>
+        <td class="right">{{ status_buttons(a, url_for('dashboard.front_office')) }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -75,5 +54,4 @@
     <p class="muted">No appointments today.</p>
   {% endif %}
 </section>
-{% endif %}
 {% endblock %}
