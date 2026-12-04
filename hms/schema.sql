@@ -293,6 +293,7 @@ CREATE TABLE IF NOT EXISTS vital_params (
     abnormal_options TEXT,                           -- select: values flagged, separated by |
     sort_order     INTEGER NOT NULL DEFAULT 0,
     builtin        INTEGER NOT NULL DEFAULT 0,
+    is_mandatory   INTEGER NOT NULL DEFAULT 0,       -- must be entered when in the category's form
     active         INTEGER NOT NULL DEFAULT 1
 );
 -- Master → Vital Categories: which vitals are recorded, e.g. General (OP) or Emergency (ER, triage).

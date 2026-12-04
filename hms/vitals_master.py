@@ -2,6 +2,8 @@
 
 *Vitals* are the vital signs a nurse can record: name, short name for lists, unit, input type
 (number, dropdown or text), accepted range and the normal / critical ranges that flag a value.
+A *mandatory* vital must be entered whenever it is on the nurse's form (Nursing, or opened from
+the EMR).
 The built-in vitals (BP, pulse, temperature, …) can be renamed, re-ranged or made inactive; their
 codes are fixed because the BP pair, °F entry and BMI depend on them.
 
@@ -55,7 +57,8 @@ def params(pid=None):
              "decimals": 1 if f.get("decimals") == "1" else 0,
              "options": "|".join(opts(f.get("options"))) or None,
              "abnormal_options": "|".join(opts(f.get("abnormal_options"))) or None,
-             "sort_order": f.get("sort_order", type=int) or 0, "active": 1 if f.get("active") else 0}
+             "sort_order": f.get("sort_order", type=int) or 0, "active": 1 if f.get("active") else 0,
+             "is_mandatory": 1 if f.get("is_mandatory") else 0}
         code = current["code"] if current else f.get("code", "").strip().lower()
         errors = []
         if not d["name"]:

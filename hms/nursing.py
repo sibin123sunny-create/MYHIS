@@ -264,7 +264,7 @@ def patient_vitals(db, patient_id, limit=20):
 def read_vitals(f, params, triage):
     """Validated values from the form for the category's vitals: ({param_id: value}, triage level,
     notes, errors). Temperature may be entered in °F."""
-    values, errors, by_code = {}, [], {}
+    values, errors, by_code, missing = {}, [], {}, []
     for p in params:
         raw = f.get(p["code"])
         label, unit = p["name"], p["unit"] or ""
@@ -293,7 +293,21 @@ def read_vitals(f, params, triage):
         if v is not None:
             values[p["id"]] = v
             by_code[p["code"]] = v
+        elif p["is_mandatory"] and not (raw or "").strip():
+            missing.append((p["code"], label))
     codes = {p["code"] for p in params}
+    bp_codes = ("bp_systolic", "bp_diastolic")
+    pair = [p for p in params if p["code"] in bp_codes]
+    if len(pair) == 2 and any(p["is_mandatory"] for p in pair) and any(by_code.get(c) is None for c in bp_codes):
+        # one "Blood pressure" entry, where the pair is on the form
+        at = next((i for i, (c, _l) in enumerate(missing) if c in bp_codes), None)
+        if at is None:
+            order = [p["code"] for p in params]
+            at = sum(1 for c, _l in missing if order.index(c) < order.index("bp_systolic"))
+        missing = [m for m in missing if m[0] not in bp_codes]
+        missing.insert(at, ("bp", "Blood pressure"))
+    if missing:
+        errors.append(f"Required: {', '.join(label for _c, label in missing)}.")
     if {"bp_systolic", "bp_diastolic"} <= codes:
         sys_, dia = by_code.get("bp_systolic"), by_code.get("bp_diastolic")
         if (sys_ is None) != (dia is None) and not errors:

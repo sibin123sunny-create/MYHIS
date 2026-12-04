@@ -32,6 +32,7 @@
     {% if not cat %}<p class="muted">No vital categories are set up. An administrator adds them under Master → Vital Categories.</p>
     {% elif e.status == 'Open' and can('nursing_triage', 'create') %}
     {% set codes = params|map(attribute='code')|list %}
+    {% set bp_req = params|selectattr('code', 'in', ['bp_systolic', 'bp_diastolic'])|selectattr('is_mandatory')|list|length > 0 %}
     <form method="post" class="vitals-form">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ next_url }}">
@@ -43,21 +44,22 @@
         {% endif %}
         {% for p in params %}
         {% if p.code == 'bp_systolic' and 'bp_diastolic' in codes %}
-        <div class="fld span2"><label>Blood pressure ({{ p.unit }})</label>
-          <div class="bp-pair"><input name="bp_systolic" inputmode="numeric" value="{{ form.bp_systolic or '' }}" placeholder="Systolic"{{ ' autofocus' if not cat.triage and loop.first }}><span>/</span><input name="bp_diastolic" inputmode="numeric" value="{{ form.bp_diastolic or '' }}" placeholder="Diastolic"></div></div>
+        <div class="fld span2"><label>Blood pressure ({{ p.unit }}){% if bp_req %}<b class="star">*</b>{% endif %}</label>
+          <div class="bp-pair"><input name="bp_systolic" inputmode="numeric" value="{{ form.bp_systolic or '' }}" placeholder="Systolic"{{ ' required' if bp_req }}{{ ' autofocus' if not cat.triage and loop.first }}><span>/</span><input name="bp_diastolic" inputmode="numeric" value="{{ form.bp_diastolic or '' }}" placeholder="Diastolic"{{ ' required' if bp_req }}></div></div>
         {% elif p.code == 'bp_diastolic' and 'bp_systolic' in codes %}
         {% elif p.code == 'temperature' and p.input_type == 'number' %}
-        <div class="fld"><label>{{ p.name }}</label>
-          <div class="bp-pair"><input name="temperature" inputmode="decimal" value="{{ form.temperature or '' }}">
+        <div class="fld"><label>{{ p.name }}{% if p.is_mandatory %}<b class="star">*</b>{% endif %}</label>
+          <div class="bp-pair"><input name="temperature" inputmode="decimal" value="{{ form.temperature or '' }}"{{ ' required' if p.is_mandatory }}>
             <select name="temp_unit"><option value="C" {{ 'selected' if form.temp_unit != 'F' }}>°C</option><option value="F" {{ 'selected' if form.temp_unit == 'F' }}>°F</option></select></div></div>
         {% elif p.input_type == 'select' %}
-        <div class="fld"><label>{{ p.name }}</label>
-          <select name="{{ p.code }}"><option value=""></option>{% for o in opts(p.options) %}<option {{ 'selected' if form[p.code] == o }}>{{ o }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>{{ p.name }}{% if p.is_mandatory %}<b class="star">*</b>{% endif %}</label>
+          <select name="{{ p.code }}"{{ ' required' if p.is_mandatory }}><option value=""></option>{% for o in opts(p.options) %}<option {{ 'selected' if form[p.code] == o }}>{{ o }}</option>{% endfor %}</select></div>
         {% else %}
-        <div class="fld"><label>{{ p.name }}{% if p.unit %} ({{ p.unit }}){% endif %}</label>
+        <div class="fld"><label>{{ p.name }}{% if p.unit %} ({{ p.unit }}){% endif %}{% if p.is_mandatory %}<b class="star">*</b>{% endif %}</label>
           <input name="{{ p.code }}" value="{{ form[p.code] or '' }}"
             {%- if p.input_type == 'number' %} inputmode="{{ 'decimal' if p.decimals else 'numeric' }}"{% else %} maxlength="200"{% endif %}
             {%- if p.code in ('weight_kg', 'height_cm') %} oninput="calcBmi()"{% endif %}
+            {%- if p.is_mandatory %} required{% endif %}
             {%- if not cat.triage and loop.first %} autofocus{% endif %}></div>
         {% if p.code in ('weight_kg', 'height_cm') and 'weight_kg' in codes and 'height_cm' in codes and (codes|select('in', ['weight_kg', 'height_cm'])|list)[-1] == p.code %}
         <div class="fld"><label>BMI</label><input id="bmi" disabled></div>
@@ -66,7 +68,7 @@
         {% endfor %}
         <div class="fld span4"><label>Nursing notes</label><textarea name="notes" rows="2" maxlength="500" placeholder="e.g. Patient anxious, came with relative">{{ form.notes or '' }}</textarea></div>
       </div>
-      <p class="muted small">Leave blank what wasn't measured. Values outside the normal range are flagged for the doctor.</p>
+      <p class="muted small">Leave blank what wasn't measured{% if params|selectattr('is_mandatory')|list %} (<b class="star">*</b> is required){% endif %}. Values outside the normal range are flagged for the doctor.</p>
       <div class="form-actions"><button class="btn primary">Save vitals</button></div>
     </form>
     {% elif e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; vitals can't be added.</p>

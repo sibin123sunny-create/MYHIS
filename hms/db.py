@@ -65,6 +65,7 @@ EXTRA_COLUMNS = [
     ("encounters", "doctor_note_by", "INTEGER REFERENCES users(id)"),
     ("encounters", "doctor_note_at", "TEXT"),
     ("vitals", "category_id", "INTEGER REFERENCES vital_categories(id)"),
+    ("vital_params", "is_mandatory", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 

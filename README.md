@@ -96,6 +96,8 @@ A doctor-linked login sees only their own appointments.
   type (number, dropdown, text), accepted range and normal / critical ranges (dropdowns: values to
   flag). Built-in vitals (BP, pulse, temperature, RR, SpO₂, blood sugar, pain, weight, height, fall
   risk) can be renamed, re-ranged or deactivated; new ones (e.g. head circumference, GCS) are added here.
+  A **Mandatory** vital must be entered whenever it is on the nurse's form (marked ✱; saving without it
+  is refused), whether opened from Nursing or from the EMR.
 - **Master → Vital Categories** – sets of vitals recorded together (e.g. General, Emergency,
   Pediatric), with *Triage* on or off, mapped to an encounter type and/or department; one is the
   default when nothing matches.

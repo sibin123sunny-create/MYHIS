@@ -381,3 +381,4 @@ a.tab { text-decoration: none; }
 .vt-pick { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .7rem; margin: 0 0 .8rem; display: grid; grid-template-columns: 1fr 1fr; gap: .15rem .8rem; }
 .vt-pick legend { font-weight: 600; padding: 0 .3rem; }
 .vt-pick .check { margin: .15rem 0; }
+.badge.mandatory { background: var(--danger-soft); color: var(--danger); }

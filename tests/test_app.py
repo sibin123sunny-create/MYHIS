@@ -1407,3 +1407,33 @@ def test_vitals_recorded_before_the_master_are_converted(client, app):
     assert v["category"] == "Emergency" and v["triage_level"] == 3  # it had a triage level
     lst = client.get("/emr/").get_data(as_text=True)
     assert "<b>130/85</b>" in lst and "Fall risk <b>High</b> ▲" in lst
+
+
+def test_mandatory_vitals_must_be_entered(client, app):
+    login(client)
+    with app.app_context():
+        ids = {r["code"]: r["id"] for r in get_db().execute("SELECT id, code FROM vital_params")}
+    t = token(client, "/master/vitals")
+    for code, extra in (("spo2", {"name": "SpO₂", "short_name": "SpO₂", "unit": "%", "min_value": "50",
+                                  "max_value": "100", "normal_low": "95", "critical_low": "90"}),
+                        ("bp_systolic", {"name": "Systolic BP", "short_name": "SBP", "unit": "mmHg",
+                                         "min_value": "50", "max_value": "300"})):
+        client.post(f"/master/vitals/{ids[code]}", data={"_csrf": t, "active": "1", "is_mandatory": "1", **extra})
+    assert "Mandatory" in client.get("/master/vitals").get_data(as_text=True)
+    eid = enc_id(check_in(client, 1))
+    form = client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
+    assert 'name="spo2" value="" inputmode="numeric" required' in form and 'placeholder="Diastolic" required' in form
+    post = lambda **d: client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, **d},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "Required: Blood pressure, SpO₂." in post(pulse="80")
+    assert "Required: Blood pressure." in post(pulse="80", spo2="98", bp_systolic="120")
+    assert "Vitals recorded" in post(pulse="80", spo2="98", bp_systolic="120", bp_diastolic="80")
+    # not on the category's form → not required (Pediatric-like category without them)
+    t2 = token(client, "/master/vital-categories")
+    client.post("/master/vital-categories", data={"_csrf": t2, "name": "Quick", "param_id": [ids["pulse"]],
+                                                  "active": "1"})
+    quick = category_id(app, "Quick")
+    assert "Vitals recorded" in post(category_id=quick, pulse="82")
+    # untick → optional again
+    client.post(f"/master/vitals/{ids['spo2']}", data={"_csrf": t, "active": "1", "name": "SpO₂", "unit": "%"})
+    assert "Required: Blood pressure." in post(pulse="80")
