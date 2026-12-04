@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
+{% import "nursing/_assessments.html" as asm with context %}
 {% block title %}{{ p.full_name }} · EMR{% endblock %}
 {% block content %}
 <div class="pt-banner">
@@ -74,6 +75,13 @@
     <h4>Vitals{% if current_vitals %} <span class="muted small">· this visit</span>{% elif vitals_history %} <span class="muted small">· last recorded {{ vitals_history[0].recorded_at|nice_date }}</span>{% endif %}</h4>
     {% set cv = current_vitals or (vitals_history[0] if vitals_history else none) %}
     {% if cv %}{{ vt.card(cv) }}{% else %}<p class="muted small">Not recorded{% if e and e.status == 'Open' and can('nursing_triage', 'create') %} · <a href="{{ url_for('nursing.record', eid=e.id, next=request.full_path) }}">Record vitals</a>{% endif %}</p>{% endif %}
+    {% set ns = namespace(seen=[], latest=[]) %}
+    {% for a in assessments if a.template_name not in ns.seen %}{% set ns.seen = ns.seen + [a.template_name] %}{% set ns.latest = ns.latest + [a] %}{% endfor %}
+    {% if ns.latest or (e and e.status == 'Open' and can('nursing_assessments', 'create')) %}
+    <h4>Assessments</h4>
+    {% for a in ns.latest %}<div class="small">{{ asm.badge(a) }} <span class="muted">{{ a.recorded_at|nice_date }}</span></div>{% endfor %}
+    {% if not ns.latest %}<p class="muted small">None{% if e and e.status == 'Open' %} · <a href="{{ url_for('assessments.record', eid=e.id, next=request.full_path) }}">Fill template</a>{% endif %}</p>{% endif %}
+    {% endif %}
     <h4>Active medications</h4>
     {% for m in meds if m.status == 'Active' %}
       <div class="med-line"><strong>{{ m.drug }}</strong> {{ m.dose or '' }} <span class="muted small">{{ [m.route, m.frequency, m.duration]|select|join(' · ') }}</span></div>
@@ -193,6 +201,11 @@
   {% if vitals_history %}
   {{ vt.table(vitals_history) }}
   {% else %}<p class="muted">No vitals recorded.</p>{% endif %}
+</section>
+<section class="card">
+  <div class="card-head"><h2>Assessments (vital templates)</h2>
+    {% if e and e.status == 'Open' and can('nursing_assessments', 'create') %}<a class="btn small" href="{{ url_for('assessments.record', eid=e.id, next=request.full_path) }}">Fill template</a>{% endif %}</div>
+  {{ asm.history(assessments) }}
 </section>
 
 {% else %}

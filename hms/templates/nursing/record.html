@@ -14,7 +14,7 @@
       <div class="muted small">{{ e.doctor_name }}{% if e.chief_complaint %} · {{ e.chief_complaint }}{% endif %}</div></div>
   </div>
 </div>
-<div class="head slim"><a href="{{ url_for('nursing.index') }}">← Triage list</a></div>
+<div class="head slim"><a href="{{ url_for('nursing.index') }}">← Vitals list</a></div>
 {% if e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}</div>{% endif %}
 
 <div class="two-col">
@@ -29,7 +29,7 @@
           </select></label>
         <noscript><button class="btn small">Change</button></noscript>
       </form>{% endif %}</div>
-    {% if not cat %}<p class="muted">No vital categories are set up. An administrator adds them under Master → Vital Categories.</p>
+    {% if not cat %}<p class="muted">No vital categories are set up. An administrator adds them under Master → Vital Category.</p>
     {% elif e.status == 'Open' and can('nursing_triage', 'create') %}
     {% set codes = params|map(attribute='code')|list %}
     {% set bp_req = params|selectattr('code', 'in', ['bp_systolic', 'bp_diastolic'])|selectattr('is_mandatory')|list|length > 0 %}
@@ -72,7 +72,7 @@
       <div class="form-actions"><button class="btn primary">Save vitals</button></div>
     </form>
     {% elif e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; vitals can't be added.</p>
-    {% else %}<p class="muted">Recording vitals needs the Triage &amp; Vitals → Create privilege.</p>{% endif %}
+    {% else %}<p class="muted">Recording vitals needs the Nursing → Vitals → Create privilege.</p>{% endif %}
   </section>
   <section class="card">
     <h2>Previous vitals</h2>

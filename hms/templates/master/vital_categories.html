@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Vital Categories{% endblock %}
+{% block title %}Vital Category{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Vital Categories</h1>
+<div class="head"><div><h1>Vital Category</h1>
   <p class="muted">Sets of <a href="{{ url_for('vitalmaster.params') }}">vitals</a> recorded together. The nurse's form opens with the category mapped closest to the encounter (type, then department; otherwise the default) and the nurse can switch it. Triage levels are recorded only with triage categories.</p></div></div>
 <div class="list-form">
   <section class="card">
@@ -55,6 +55,6 @@
       {% if can_save %}<button class="btn primary">{{ 'Save' if cid else 'Add category' }}</button>{% endif %}
     </div>
   </form>
-  {% else %}<p class="muted">Adding needs the Vital Categories → Create privilege.</p>{% endif %}
+  {% else %}<p class="muted">Adding needs the Vital Category → Create privilege.</p>{% endif %}
 </div>
 {% endblock %}

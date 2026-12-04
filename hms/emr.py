@@ -17,6 +17,7 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 
 from .db import audit, get_db
 from .modules import can, requires
+from .assessments import latest_assessments, patient_assessments
 from .nursing import latest_vitals, patient_vitals
 
 bp = Blueprint("emr", __name__, url_prefix="/emr")
@@ -119,7 +120,8 @@ def index():
     return render_template(
         "emr/index.html", rows=shown, tab=tab, tabs=TABS, counts=counts, day=day, doctor_id=doctor_id,
         doctors=doctors_list(), meds=active_meds(db, pids), reports=recent_reports(db, pids),
-        vit=latest_vitals(db, [r["encounter_id"] for r in shown]), is_today=day == date.today().isoformat())
+        vit=latest_vitals(db, [r["encounter_id"] for r in shown]),
+        assess=latest_assessments(db, [r["encounter_id"] for r in shown]), is_today=day == date.today().isoformat())
 
 
 def back_to_list():
@@ -206,6 +208,7 @@ def chart(pid):
     return render_template(
         "emr/chart.html", p=p, e=e, tab=tab, meds=meds, reports=reports, visits=visits, types=TYPES,
         vitals_history=vitals_history, current_vitals=current_vitals,
+        assessments=patient_assessments(db, pid),
         active_count=sum(1 for m in meds if m["status"] == "Active"),
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"))

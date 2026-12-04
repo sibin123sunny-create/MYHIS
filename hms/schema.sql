@@ -296,7 +296,7 @@ CREATE TABLE IF NOT EXISTS vital_params (
     is_mandatory   INTEGER NOT NULL DEFAULT 0,       -- must be entered when in the category's form
     active         INTEGER NOT NULL DEFAULT 1
 );
--- Master → Vital Categories: which vitals are recorded, e.g. General (OP) or Emergency (ER, triage).
+-- Master → Vital Category: which vitals are recorded, e.g. General (OP) or Emergency (ER, triage).
 CREATE TABLE IF NOT EXISTS vital_categories (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     name           TEXT    NOT NULL UNIQUE,
@@ -321,3 +321,59 @@ CREATE TABLE IF NOT EXISTS vital_values (
     PRIMARY KEY (vitals_id, param_id)
 );
 CREATE INDEX IF NOT EXISTS idx_vitals_patient ON vitals(patient_id, recorded_at);
+
+-- Master → Vital Templates: scored questionnaires (fall risk, pain, triage, …). Each question has
+-- answers with a score; the total falls into a band that gives the result.
+CREATE TABLE IF NOT EXISTS vital_templates (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    name         TEXT    NOT NULL UNIQUE,
+    description  TEXT,
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    active       INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS vital_template_questions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id  INTEGER NOT NULL REFERENCES vital_templates(id),
+    question     TEXT    NOT NULL,
+    sort_order   INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS vital_template_answers (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    question_id  INTEGER NOT NULL REFERENCES vital_template_questions(id),
+    answer       TEXT    NOT NULL,
+    score        REAL    NOT NULL DEFAULT 0,
+    sort_order   INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS vital_template_bands (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id  INTEGER NOT NULL REFERENCES vital_templates(id),
+    min_score    REAL,                                -- NULL = no lower limit
+    max_score    REAL,                                -- NULL = no upper limit
+    result       TEXT    NOT NULL,                    -- e.g. "High risk", "Triage level 2"
+    flag         TEXT    NOT NULL DEFAULT ''          -- '' normal | high | critical
+);
+-- A template filled in for a patient's encounter. Questions and answers are copied, so later
+-- changes to the template don't change what was recorded.
+CREATE TABLE IF NOT EXISTS assessments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    template_id   INTEGER REFERENCES vital_templates(id),
+    template_name TEXT    NOT NULL,
+    total_score   REAL    NOT NULL,
+    result        TEXT,
+    flag          TEXT    NOT NULL DEFAULT '',
+    notes         TEXT,
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_assessments_encounter ON assessments(encounter_id);
+CREATE INDEX IF NOT EXISTS idx_assessments_patient ON assessments(patient_id, recorded_at);
+CREATE TABLE IF NOT EXISTS assessment_answers (
+    assessment_id INTEGER NOT NULL REFERENCES assessments(id),
+    sort_order    INTEGER NOT NULL,
+    question      TEXT    NOT NULL,
+    answer        TEXT    NOT NULL,
+    score         REAL    NOT NULL,
+    PRIMARY KEY (assessment_id, sort_order)
+);

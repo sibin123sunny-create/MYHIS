@@ -140,6 +140,7 @@ def migrate():
     had_encounters = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounters'").fetchone() is not None
     had_bills = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bills'").fetchone() is not None
     had_vitals = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'vitals'").fetchone() is not None
+    had_assessments = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'assessments'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -191,6 +192,13 @@ def migrate():
     from .nursing import convert_old_vitals, seed_vitals_master
     seed_vitals_master(db)  # default vitals and the General / Emergency categories
     convert_old_vitals(db)  # sets recorded before the Vitals master (no category yet)
+    from .assessments import seed_templates
+    seed_templates(db)  # an example template (Morse Fall Scale) on first start
+    if had_users and not had_assessments:
+        # whoever records vitals fills in vital templates too
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_assessments', action FROM user_privileges
+                      WHERE menu = 'nursing_triage'""")
     db.commit()
 
 

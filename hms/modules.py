@@ -46,11 +46,13 @@ MODULES = {
     },
     "nursing": {
         "title": "Nursing",
-        "desc": "Triage: vital signs, pain, fall risk and triage level after check-in",
+        "desc": "Vital signs after check-in and scored assessments (fall risk, pain, triage, …)",
         "icon": "💉",
         "menu": [
-            {"key": "nursing_triage", "label": "Triage & Vitals", "endpoint": "nursing.index",
+            {"key": "nursing_triage", "label": "Vitals", "endpoint": "nursing.index",
              "blueprints": ["nursing"], "actions": ["view", "create", "delete"]},
+            {"key": "nursing_assessments", "label": "Vital Templates", "endpoint": "assessments.index",
+             "blueprints": ["assessments"], "actions": ["view", "create", "delete"]},
         ],
     },
     "emr": {
@@ -77,8 +79,10 @@ MODULES = {
              "endpoints": ["master.clinics"], "actions": ["view", "create", "edit"]},
             {"key": "vital_params", "label": "Vitals", "endpoint": "vitalmaster.params",
              "endpoints": ["vitalmaster.params"], "actions": ["view", "create", "edit"]},
-            {"key": "vital_categories", "label": "Vital Categories", "endpoint": "vitalmaster.categories",
+            {"key": "vital_categories", "label": "Vital Category", "endpoint": "vitalmaster.categories",
              "endpoints": ["vitalmaster.categories"], "actions": ["view", "create", "edit"]},
+            {"key": "vital_templates", "label": "Vital Templates", "endpoint": "vitalmaster.templates",
+             "endpoints": ["vitalmaster.templates"], "actions": ["view", "create", "edit"]},
             {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",
              "blueprints": ["recycle"], "actions": ["view", "restore"]},
         ],

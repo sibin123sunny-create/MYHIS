@@ -11,8 +11,8 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Categories, Deleted Records |
-| **Nursing** | Triage & Vitals |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Deleted Records |
+| **Nursing** | Vitals, Vital Templates |
 | **EMR** | Patient List |
 | **Personnel** | Doctors, Employees |
 | **User Management** | Users (HIS logins and privileges) |
@@ -84,7 +84,7 @@ A doctor-linked login sees only their own appointments.
   is. Changing the encounter's doctor moves the patient to that doctor's queue and re-prices an
   unpaid bill. **Token display screen** (`/encounters/token-display`) is a waiting-area page showing
   the token each doctor called last.
-- **Nursing → Triage & Vitals** – after check-in the nurse sees *Vitals pending* patients (token,
+- **Nursing → Vitals** – after check-in the nurse sees *Vitals pending* patients (token,
   allergies, note to doctor) and records the vitals of the encounter's **vital category**. The
   category mapped to the encounter type (OP / ER) and department opens by default (*General* for OP,
   *Emergency* for ER) and the nurse can switch it. Triage level (1 resuscitation … 5 non-urgent) is
@@ -98,9 +98,18 @@ A doctor-linked login sees only their own appointments.
   risk) can be renamed, re-ranged or deactivated; new ones (e.g. head circumference, GCS) are added here.
   A **Mandatory** vital must be entered whenever it is on the nurse's form (marked ✱; saving without it
   is refused), whether opened from Nursing or from the EMR.
-- **Master → Vital Categories** – sets of vitals recorded together (e.g. General, Emergency,
+- **Master → Vital Category** – sets of vitals recorded together (e.g. General, Emergency,
   Pediatric), with *Triage* on or off, mapped to an encounter type and/or department; one is the
   default when nothing matches.
+- **Master → Vital Templates** – scored questionnaires: any number of questions, each with answers
+  that carry a score, and score ranges that turn the total into a result with a flag (normal, amber,
+  critical). Fall risk, pain, triage or any other score is built this way; *Morse Fall Scale* is
+  included as an example.
+- **Nursing → Vital Templates** – the nurse picks a template for a patient in clinic, chooses one
+  answer per question and sees the total and result as they go. Saved results show on the EMR
+  patient list (latest per template) and chart (*At a glance* and the *Vitals* tab, with answers).
+  Questions and answers are copied into the record, so editing a template later doesn't change it.
+  Entries made in error are soft-deleted. Logins with Nursing → Vitals get the same on upgrade.
 - **EMR module** – the doctor's **Patient List** for the day, with tiles that act as tabs:
   *All*, *Appointment patients* (booked for the day), *Checked-in patients* (appointment patients
   whose encounter is created) and *Walk-in patients* (encounter without an appointment). Each row
@@ -156,7 +165,8 @@ hms/
   billing.py       bills generated with encounters, payments, discount, refund, print
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
   nursing.py       triage & vitals: worklist, recording by category, flags and display
-  vitals_master.py Master → Vitals and Vital Categories
+  assessments.py   Nursing → Vital Templates: scored assessments, results
+  vitals_master.py Master → Vitals, Vital Category and Vital Templates
   employees.py     staff records (/employees)
   users.py         HIS logins and privileges (/users)
   master.py        departments and clinics

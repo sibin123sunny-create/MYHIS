@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% import "nursing/_assessments.html" as asm with context %}
+{% block title %}Vital templates · {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="pt-banner">
+  <div class="pt-banner-main">
+    <h1>{{ e.patient_name }}</h1>
+    <div class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}{% if e.blood_group %} · {{ e.blood_group }}{% endif %}</div>
+    {% if e.allergies %}<div class="badge allergy">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
+  </div>
+  <div class="pt-banner-enc">
+    {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
+    <div><div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></div>
+      <div class="muted small">{{ e.doctor_name }}{% if e.chief_complaint %} · {{ e.chief_complaint }}{% endif %}</div></div>
+  </div>
+</div>
+<div class="head slim"><a href="{{ url_for('assessments.index') }}">← Vital templates list</a></div>
+{% if e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}</div>{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <div class="card-head"><h2>{{ t.name if t else 'Fill a template' }}</h2>
+      {% if templates and e.status == 'Open' %}
+      <form method="get" class="inline">
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        <label class="inline-label">Template
+          <select name="template_id" onchange="this.form.submit()">
+            <option value="">Choose…</option>
+            {% for x in templates %}<option value="{{ x.id }}" {{ 'selected' if t and x.id == t.id }}>{{ x.name }}</option>{% endfor %}
+          </select></label>
+        <noscript><button class="btn small">Open</button></noscript>
+      </form>{% endif %}</div>
+    {% if e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; templates can't be filled in.</p>
+    {% elif not can('nursing_assessments', 'create') %}<p class="muted">Filling templates needs the Nursing → Vital Templates → Create privilege.</p>
+    {% elif not templates %}<p class="muted">No vital templates are set up. An administrator adds them under Master → Vital Templates.</p>
+    {% elif not t %}<p class="muted">Choose a template above.</p>
+    {% else %}
+    {% if t.description %}<p class="muted small">{{ t.description }}</p>{% endif %}
+    <form method="post" class="assess-form" oninput="scoreTotal()">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <input type="hidden" name="template_id" value="{{ t.id }}">
+      {% for q in t.questions %}
+      <fieldset class="assess-q">
+        <legend>{{ loop.index }}. {{ q.question }}<b class="star">*</b></legend>
+        {% for a in q.answers %}
+        <label class="check"><input type="radio" name="q{{ q.id }}" value="{{ a.id }}" data-score="{{ a.score }}" required {{ 'checked' if chosen.get(q.id) == a.id }}> {{ a.answer }} <span class="muted small">({{ a.score|score }})</span></label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+      <div class="assess-total">Total score <b id="total">0</b> <span id="result" class="vt"></span></div>
+      <label>Notes <textarea name="notes" rows="2" maxlength="500">{{ notes }}</textarea></label>
+      <div class="form-actions"><button class="btn primary">Save</button></div>
+    </form>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>Previous assessments</h2>
+    {{ asm.history(history, e) }}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if t %}
+<script>
+const bands = {{ t.bands|tojson }};
+function scoreTotal() {
+  let total = 0;
+  document.querySelectorAll('.assess-form input[type=radio]:checked').forEach(r => total += parseFloat(r.dataset.score));
+  document.getElementById('total').textContent = Math.round(total * 100) / 100;
+  const b = bands.find(b => (b.min_score === null || total >= b.min_score) && (b.max_score === null || total <= b.max_score));
+  const el = document.getElementById('result');
+  el.textContent = b ? '– ' + b.result + (b.flag === 'critical' ? ' ‼' : b.flag === 'high' ? ' ▲' : '') : '';
+  el.className = 'vt ' + (b ? b.flag : '');
+}
+scoreTotal();
+</script>
+{% endif %}
+{% endblock %}

@@ -376,9 +376,23 @@ a.tab { text-decoration: none; }
 .badge.triage.t4, .badge.triage.t5 { background: var(--ok-soft); color: var(--ok); }
 .vt-pending { color: var(--muted); font-size: .85rem; }
 
-/* Master → Vitals / Vital Categories */
+/* Master → Vitals / Vital Category / Vital Templates */
 .list-form.wide-list { grid-template-columns: minmax(0, 1fr) 360px; }
 .vt-pick { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .7rem; margin: 0 0 .8rem; display: grid; grid-template-columns: 1fr 1fr; gap: .15rem .8rem; }
 .vt-pick legend { font-weight: 600; padding: 0 .3rem; }
 .vt-pick .check { margin: .15rem 0; }
 .badge.mandatory { background: var(--danger-soft); color: var(--danger); }
+.assess-q { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .8rem .5rem; margin: 0 0 .7rem; }
+.assess-q legend { font-weight: 600; padding: 0 .3rem; }
+.assess-q .check { margin: .2rem 0; }
+.assess-total { font-size: 1.05rem; margin: .4rem 0 .8rem; }
+.assess-total b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+table.compact td { padding: .2rem .4rem; }
+.tpl-form h2 { margin-top: 1.2rem; }
+.tpl-q { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; margin: 0 0 .7rem; }
+.tpl-q-head { display: flex; gap: .6rem; align-items: center; margin-bottom: .4rem; }
+.tpl-q-head input { flex: 1; font-weight: 600; }
+.tpl-no { font-weight: 700; color: var(--muted); min-width: 1.5rem; }
+.tpl-answers input, .tpl-bands input, .tpl-bands select { width: 100%; }
+.tpl-answers input.num, .tpl-bands input.num { width: 6rem; }
+.tpl-answers, .tpl-bands { margin-bottom: .4rem; }

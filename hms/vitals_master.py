@@ -1,4 +1,4 @@
-"""Master → Vitals and Vital Categories.
+"""Master → Vitals, Vital Category and Vital Templates.
 
 *Vitals* are the vital signs a nurse can record: name, short name for lists, unit, input type
 (number, dropdown or text), accepted range and the normal / critical ranges that flag a value.
@@ -184,3 +184,99 @@ def categories(cid=None):
         current = {"active": 1, "sort_order": nxt}
     return render_template("master/vital_categories.html", rows=rows, current=current, cid=cid, chosen=chosen,
                            params=params, departments=depts, encounter_types=ENCOUNTER_TYPES)
+
+
+# ---------------- Vital Templates ----------------
+
+def _template_from_form(f):
+    """(head, questions, bands, errors) from the template editor."""
+    from .assessments import FLAGS
+    errors = []
+    head = {"name": f.get("name", "").strip()[:80], "description": f.get("description", "").strip()[:300] or None,
+            "sort_order": f.get("sort_order", type=int) or 0, "active": 1 if f.get("active") else 0}
+    if not head["name"]:
+        errors.append("Name is required.")
+    questions = []
+    for k in f.getlist("q_key"):
+        text = f.get(f"q_text_{k}", "").strip()[:200]
+        answers = []
+        for a_text, a_score in zip(f.getlist(f"a_text_{k}"), f.getlist(f"a_score_{k}")):
+            a_text, a_score = a_text.strip()[:120], a_score.strip().replace(",", ".")
+            if not a_text and not a_score:
+                continue
+            score, bad = _num({"x": a_score}, "x")
+            if not a_text or bad or score is None:
+                errors.append(f"Question “{text or '?'}”: every answer needs a text and a numeric score.")
+            answers.append({"answer": a_text, "score": score if score is not None else a_score})
+        if not text and not answers:
+            continue
+        if not text:
+            errors.append("Every question needs its text.")
+        if len(answers) < 2:
+            errors.append(f"Question “{text or '?'}”: give at least two answers.")
+        questions.append({"key": k, "question": text, "answers": answers})
+    if not questions:
+        errors.append("Add at least one question.")
+    bands = []
+    for lo, hi, res, fl in zip(f.getlist("b_min"), f.getlist("b_max"), f.getlist("b_result"), f.getlist("b_flag")):
+        if not (lo.strip() or hi.strip() or res.strip()):
+            continue
+        (lo_v, bad1), (hi_v, bad2) = _num({"x": lo}, "x"), _num({"x": hi}, "x")
+        if bad1 or bad2:
+            errors.append("Score ranges must be numbers.")
+        elif lo_v is not None and hi_v is not None and lo_v > hi_v:
+            errors.append(f"Result “{res.strip()}”: the from score is above the to score.")
+        if not res.strip():
+            errors.append("Every score range needs a result.")
+        bands.append({"min_score": lo_v if not bad1 else lo, "max_score": hi_v if not bad2 else hi,
+                      "result": res.strip()[:80], "flag": fl if fl in FLAGS else ""})
+    return head, questions, bands, list(dict.fromkeys(errors))
+
+
+@bp.route("/vital-templates", methods=("GET", "POST"))
+@bp.route("/vital-templates/<int:tid>", methods=("GET", "POST"))
+@bp.route("/vital-templates/new", methods=("GET", "POST"), defaults={"tid": 0})
+@login_required
+def templates(tid=None):
+    from .assessments import FLAGS, load_template, save_template
+    db = get_db()
+    if tid is None and request.method == "GET":
+        rows = db.execute("""SELECT t.*,
+                                (SELECT COUNT(*) FROM vital_template_questions q WHERE q.template_id = t.id) AS questions,
+                                (SELECT group_concat(b.result, ' · ') FROM vital_template_bands b WHERE b.template_id = t.id) AS results,
+                                (SELECT COUNT(*) FROM assessments a WHERE a.template_id = t.id AND a.deleted = 0) AS used
+                             FROM vital_templates t ORDER BY t.active DESC, t.sort_order, t.name""").fetchall()
+        return render_template("master/vital_templates.html", rows=rows)
+    if tid is None:
+        abort(405)
+    t = load_template(db, tid) if tid else None
+    if tid and t is None:
+        abort(404)
+    if request.method == "POST":
+        require("vital_templates", "edit" if tid else "create")
+        head, questions, bands, errors = _template_from_form(request.form)
+        if head["name"] and db.execute("SELECT 1 FROM vital_templates WHERE lower(name) = lower(?) AND id != ?",
+                                       (head["name"], tid or -1)).fetchone():
+            errors.append("A template with this name already exists.")
+        if errors:
+            for msg in errors:
+                flash(msg, "error")
+            t = {**head, "id": tid, "questions": questions, "bands": bands}
+        else:
+            new_id = save_template(db, tid or None, head, questions, bands)
+            audit("update" if tid else "create", "vital_template", new_id)
+            db.commit()
+            flash("Vital template saved.", "success")
+            return redirect(url_for("vitalmaster.templates"))
+    if t is None:
+        nxt = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM vital_templates").fetchone()[0]
+        t = {"id": 0, "active": 1, "sort_order": nxt, "questions": [], "bands": []}
+    for i, q in enumerate(t["questions"]):
+        q.setdefault("key", str(q.get("id") or i))
+    return render_template("master/vital_template_form.html", t=t, tid=tid, flags=FLAGS,
+                           can_save=can_save_template(tid))
+
+
+def can_save_template(tid):
+    from .modules import can
+    return can("vital_templates", "edit" if tid else "create")

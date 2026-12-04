@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
+{% import "nursing/_assessments.html" as asm with context %}
 {% block title %}EMR · Patient list{% endblock %}
 {% block content %}
 <div class="head">
@@ -63,6 +64,7 @@
         {% if r.encounter_id %}{% set v = vit.get(r.encounter_id) %}
         <div class="pt-vitals">{% if v %}{{ vt.triage(v.triage_level) }} {{ vt.line(v) }}
           {% elif st == 'Open' %}<span class="vt-pending">Vitals pending{% if can('nursing_triage', 'create') %} · <a href="{{ url_for('nursing.record', eid=r.encounter_id, next=request.full_path) }}">Record vitals</a>{% endif %}</span>{% endif %}</div>
+        {% if assess.get(r.encounter_id) %}<div class="pt-vitals">{{ asm.badges(assess[r.encounter_id]) }}</div>{% endif %}
         {% endif %}
         {% if r.doctor_note and st == 'Open' %}<div class="doctor-note sm" title="Note from front office">📝 {{ r.doctor_note }}</div>{% elif r.doctor_note %}<div class="muted small">📝 {{ r.doctor_note }}</div>{% endif %}
       </div>

@@ -48,9 +48,15 @@ DELETABLE = {
     "vitals": {
         "table": "vitals", "label": "Vital signs",
         "title": "'Vitals ' || t.recorded_at",
-        "detail": "TRIM(COALESCE('BP ' || t.bp_systolic || '/' || t.bp_diastolic || ' ', '') || "
-                  "COALESCE('P ' || t.pulse || ' ', '') || COALESCE('T ' || t.temperature || ' ', '') || "
-                  "COALESCE('SpO2 ' || t.spo2, ''))",
+        "detail": "COALESCE((SELECT group_concat(COALESCE(p.short_name, p.name) || ' ' || "
+                  "COALESCE(x.value_text, x.value_num), ' · ') FROM vital_values x "
+                  "JOIN vital_params p ON p.id = x.param_id WHERE x.vitals_id = t.id), '')",
+        "patient": "t.patient_id",
+    },
+    "assessment": {
+        "table": "assessments", "label": "Vital template (assessment)",
+        "title": "t.template_name || ' ' || t.recorded_at",
+        "detail": "'Score ' || t.total_score || COALESCE(' · ' || t.result, '')",
         "patient": "t.patient_id",
     },
     "clinical_report": {

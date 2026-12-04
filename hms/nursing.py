@@ -1,7 +1,7 @@
-"""Nursing → Triage & Vitals.
+"""Nursing → Vitals.
 
 After check-in, a nurse records the patient's vital signs on the encounter. Which vitals are on
-the form comes from the **vital category** (Master → Vital Categories, e.g. *General*, *Emergency*):
+the form comes from the **vital category** (Master → Vital Category, e.g. *General*, *Emergency*):
 the category mapped to the encounter's type (OP / ER) and department is chosen by default and the
 nurse can switch it. The triage level (1 resuscitation … 5 non-urgent) is recorded only with
 categories that have triage (Emergency). The vitals themselves, their units and normal / critical
@@ -323,14 +323,8 @@ def read_vitals(f, params, triage):
     return values, level, notes, errors
 
 
-@bp.route("/")
-@requires("nursing_triage", "view")
-def index():
-    from .encounters import doctors_list
-    db = get_db()
-    day = request.args.get("date", date.today().isoformat())
-    tab = request.args.get("tab") if request.args.get("tab") in TABS else "pending"
-    doctor_id = request.args.get("doctor_id", type=int)
+def day_encounters(db, day, doctor_id=None):
+    """(doctor filter, the day's non-cancelled encounters) for nursing worklists; doctors see their own."""
     where, params = ["date(e.encounter_at) = ?", "e.status != 'Cancelled'", "p.deleted = 0"], [day]
     if g.user["role"] == "doctor":
         doctor_id = g.user["doctor_id"] or -1
@@ -343,6 +337,17 @@ def index():
             FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
             WHERE {' AND '.join(where)}
             ORDER BY e.status != 'Open', e.encounter_at""", params).fetchall()
+    return doctor_id, encs
+
+
+@bp.route("/")
+@requires("nursing_triage", "view")
+def index():
+    from .encounters import doctors_list
+    db = get_db()
+    day = request.args.get("date", date.today().isoformat())
+    tab = request.args.get("tab") if request.args.get("tab") in TABS else "pending"
+    doctor_id, encs = day_encounters(db, day, request.args.get("doctor_id", type=int))
     vit = latest_vitals(db, [e["id"] for e in encs])
     groups = {"pending": [e for e in encs if e["id"] not in vit and e["status"] == "Open"],
               "done": [e for e in encs if e["id"] in vit],

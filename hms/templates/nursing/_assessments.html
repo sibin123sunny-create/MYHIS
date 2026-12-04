@@ -1,0 +1,30 @@
+{# Assessment (vital template) results. #}
+{% macro badge(a) -%}
+<span class="vt {{ a.flag }}" title="{{ a.template_name }}: score {{ a.total_score|score }}{{ ' – ' ~ a.result if a.result }}">{{ a.template_name }} <b>{{ a.total_score|score }}</b>{% if a.result %} {{ a.result }}{% endif %}{% if a.flag == 'critical' %} ‼{% elif a.flag == 'high' %} ▲{% endif %}</span>
+{%- endmacro %}
+
+{% macro badges(list) -%}
+{% if list %}<span class="vt-line">{% for a in list %}{{ badge(a) }}{% endfor %}</span>{% endif %}
+{%- endmacro %}
+
+{# History with answers, newest first. #}
+{% macro history(items, e=none) -%}
+{% for a in items %}
+  <div class="vt-hist">
+    <div class="small"><strong>{{ a.recorded_at|nice_date }} {{ a.recorded_at[11:16]|time12 }}</strong>
+      <span class="muted">{{ a.encounter_no or '' }}{% if a.recorded_by_name %} · {{ a.recorded_by_name }}{% endif %}</span>
+      {% if e and can('nursing_assessments', 'delete') and a.encounter_id == e.id %}
+      <form method="post" action="{{ url_for('assessments.delete', aid=a.id) }}" class="inline" onsubmit="return confirm('Remove this assessment (entered in error)?')">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">Remove</button>
+      </form>{% endif %}</div>
+    {{ badge(a) }}
+    <details class="small"><summary>Answers</summary>
+      <table class="compact">
+        {% for x in a.answers %}<tr><td>{{ x.question }}</td><td>{{ x.answer }}</td><td class="right">{{ x.score|score }}</td></tr>{% endfor %}
+        <tr><td colspan="2"><strong>Total</strong></td><td class="right"><strong>{{ a.total_score|score }}</strong></td></tr>
+      </table>
+    </details>
+    {% if a.notes %}<div class="muted small">{{ a.notes }}</div>{% endif %}
+  </div>
+{% else %}<p class="muted">No assessments recorded for this patient yet.</p>{% endfor %}
+{%- endmacro %}

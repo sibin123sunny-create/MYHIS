@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "nursing/_assessments.html" as asm with context %}
+{% block title %}Vital Templates{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Vital templates</h1>
+    <p class="muted">{{ day|nice_date }} · scored assessments (fall risk, pain, triage, …) for patients in clinic</p>
+  </div>
+</div>
+<form class="toolbar" method="get">
+  <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">
+  {% if g.user.role != 'doctor' %}
+  <select name="doctor_id" onchange="this.form.submit()">
+    <option value="">All doctors</option>
+    {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% if not is_today %}<a class="btn ghost" href="{{ url_for('assessments.index') }}">Today</a>{% endif %}
+</form>
+{% if not templates %}<p class="muted">No vital templates are set up. An administrator adds them under Master → Vital Templates.</p>{% endif %}
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Token</th><th>Patient</th><th>Doctor</th><th>Arrived</th><th>Results this visit</th><th></th></tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr class="{{ 'inactive' if e.status != 'Open' }}">
+        <td><span class="token sm">{{ e.token_no or '' }}</span></td>
+        <td><strong>{{ e.patient_name }}</strong>
+          {% if e.allergies %}<span class="badge allergy" title="{{ e.allergies }}">⚠ Allergy</span>{% endif %}
+          {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">ER</span>{% endif %}
+          <div class="muted small">{{ e.mrn }} · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}</div></td>
+        <td>{{ e.doctor_name }}</td>
+        <td class="nowrap">{{ e.encounter_at[11:16]|time12 }}</td>
+        <td>{{ asm.badges(done.get(e.id)) or '' }}{% if not done.get(e.id) %}<span class="muted small">None yet</span>{% endif %}</td>
+        <td class="nowrap right">
+          {% if e.status == 'Open' and can('nursing_assessments', 'create') and templates %}
+          <a class="btn small primary" href="{{ url_for('assessments.record', eid=e.id) }}">Fill template</a>
+          {% else %}<a class="btn small" href="{{ url_for('assessments.record', eid=e.id) }}">View</a>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No patients in clinic on this day.</p>{% endif %}
+</section>
+{% endblock %}

@@ -60,7 +60,8 @@ def test_pages_render(client):
                  "/employees/new", "/account", "/patients/1/edit", "/settings/fields",
                  "/settings/lookups?cat=religion", "/master/departments", "/master/departments/1",
                  "/master/clinics", "/master/clinics/1", "/master/vitals", "/master/vitals/1",
-                 "/master/vital-categories", "/master/vital-categories/2", "/employees/new?type=Doctor",
+                 "/master/vital-categories", "/master/vital-categories/2", "/master/vital-templates", "/master/vital-templates/new",
+                 "/master/vital-templates/1", "/nursing/templates/", "/employees/new?type=Doctor",
                  "/employees/new?type=Doctor&doctor_id=2", "/employees/1/edit", "/employees/?type=Doctor",
                  "/doctors/?clinic_id=1", "/users/", "/users/new", "/users/1/edit",
                  "/patients/1/print", "/appointments/1/print", "/billing/", "/emr/", "/emr/?tab=walkin",
@@ -1437,3 +1438,133 @@ def test_mandatory_vitals_must_be_entered(client, app):
     # untick → optional again
     client.post(f"/master/vitals/{ids['spo2']}", data={"_csrf": t, "active": "1", "name": "SpO₂", "unit": "%"})
     assert "Required: Blood pressure." in post(pulse="80")
+
+
+# ---------------- vital templates (scored assessments) ----------------
+
+def morse_answers(app, picks):
+    """Form data choosing, per Morse question (in order), the answer at that index."""
+    with app.app_context():
+        db = get_db()
+        tid = db.execute("SELECT id FROM vital_templates WHERE name = 'Morse Fall Scale'").fetchone()[0]
+        qs = db.execute("SELECT id FROM vital_template_questions WHERE template_id = ? ORDER BY sort_order", (tid,)).fetchall()
+        data = {"template_id": tid}
+        for q, i in zip(qs, picks):
+            if i is not None:
+                ans = db.execute("SELECT id FROM vital_template_answers WHERE question_id = ? ORDER BY sort_order",
+                                 (q["id"],)).fetchall()
+                data[f"q{q['id']}"] = ans[i]["id"]
+    return data
+
+
+def test_nurse_fills_vital_template_and_doctor_sees_score(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    menu = client.get("/nursing/").get_data(as_text=True)
+    assert ">Vitals<" in menu and ">Vital Templates<" in menu and "Triage &amp; Vitals" not in menu
+    assert "Fill template" in client.get("/nursing/templates/").get_data(as_text=True)
+    page = client.get(f"/nursing/encounter/{eid}".replace("encounter", "templates/encounter")
+                      + "?template_id=1").get_data(as_text=True)
+    assert "History of falling" in page and "Holds on to furniture" in page
+    t = token(client, f"/nursing/templates/encounter/{eid}")
+    url = f"/nursing/templates/encounter/{eid}"
+    r = client.post(url, data={"_csrf": t, **morse_answers(app, [1, 0, 1, None, 0, 0])}, follow_redirects=True)
+    assert "Answer every question (1 not answered)" in r.get_data(as_text=True)
+    # fall 25 + aid 15 + IV 20 + impaired gait 20 = 80 → High risk (critical)
+    r = client.post(url, data={"_csrf": t, "notes": "Unsteady", **morse_answers(app, [1, 0, 1, 1, 2, 0])},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Morse Fall Scale for Arun Kumar: score 80 – High risk. Inform the doctor." in r
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM assessments WHERE encounter_id = ?", (eid,)).fetchone()
+        n = get_db().execute("SELECT COUNT(*), SUM(score) FROM assessment_answers WHERE assessment_id = ?",
+                             (a["id"],)).fetchone()
+    assert a["total_score"] == 80 and a["result"] == "High risk" and a["flag"] == "critical" and tuple(n) == (6, 80)
+    lst = client.get("/emr/").get_data(as_text=True)
+    assert 'vt critical' in lst and "Morse Fall Scale <b>80</b> High risk" in lst
+    chart = client.get("/emr/patient/1?tab=vitals").get_data(as_text=True)
+    assert "Assessments (vital templates)" in chart and "Holds on to furniture" not in chart and "Unsteady" in chart
+    assert "Morse Fall Scale <b>80</b>" in client.get("/emr/patient/1").get_data(as_text=True)  # at a glance
+    # a later, lower score replaces it on the list
+    client.post(url, data={"_csrf": t, **morse_answers(app, [0, 0, 0, 0, 0, 0])})
+    lst = client.get("/emr/").get_data(as_text=True)
+    assert "Morse Fall Scale <b>0</b> Low risk" in lst and "<b>80</b>" not in lst
+    # removed in error → previous one is back; restorable
+    with app.app_context():
+        last = get_db().execute("SELECT MAX(id) FROM assessments").fetchone()[0]
+    client.post(f"/nursing/templates/assessment/{last}/delete", data={"_csrf": t})
+    assert "Morse Fall Scale <b>80</b>" in client.get("/emr/").get_data(as_text=True)
+    assert "Vital template (assessment)" in client.get("/master/deleted/?kind=assessment").get_data(as_text=True)
+    # closed encounters take no more
+    client.post(f"/encounters/{eid}/close", data={"_csrf": t})
+    r = client.post(url, data={"_csrf": t, **morse_answers(app, [0, 0, 0, 0, 0, 0])}, follow_redirects=True)
+    assert "only be filled in while the encounter is open" in r.get_data(as_text=True)
+
+
+def test_vital_template_master_editor(client, app):
+    login(client)
+    t = token(client, "/master/vital-templates/new")
+    base = {"_csrf": t, "name": "Pain assessment", "active": "1", "sort_order": "20",
+            "q_key": ["a", "b"], "q_text_a": "Pain at rest", "a_text_a": ["None", "Mild", "Severe"],
+            "a_score_a": ["0", "1", "3"], "q_text_b": "Pain on movement", "a_text_b": ["None", "Severe"],
+            "a_score_b": ["0", "3"], "b_min": ["0", "2", "5"], "b_max": ["1", "4", ""],
+            "b_result": ["No / mild pain", "Moderate pain", "Severe pain"], "b_flag": ["", "high", "critical"]}
+    post = lambda **d: client.post("/master/vital-templates/new", data={**base, **d},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "give at least two answers" in post(a_text_b=["None"], a_score_b=["0"])
+    assert "numeric score" in post(a_score_b=["0", "lots"])
+    assert "from score is above" in post(b_min=["5", "2", "5"])
+    assert "Add at least one question" in post(q_key=[])
+    assert "already exists" in post(name="morse fall scale")
+    assert "Vital template saved" in post()
+    with app.app_context():
+        tid = get_db().execute("SELECT id FROM vital_templates WHERE name = 'Pain assessment'").fetchone()[0]
+    page = client.get("/master/vital-templates").get_data(as_text=True)
+    assert "Pain assessment" in page and "Moderate pain" in page
+    # the nurse uses it: 1 + 3 = 4 → Moderate pain
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        qs = db.execute("SELECT id FROM vital_template_questions WHERE template_id = ? ORDER BY sort_order", (tid,)).fetchall()
+        pick = {f"q{q['id']}": db.execute("SELECT id FROM vital_template_answers WHERE question_id = ? "
+                                          "ORDER BY score DESC", (q["id"],)).fetchall()[i]["id"]
+                for q, i in zip(qs, (1, 0))}
+    r = client.post(f"/nursing/templates/encounter/{eid}", data={"_csrf": t, "template_id": tid, **pick},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "score 4 – Moderate pain" in r
+    # editing the template later doesn't change what was recorded
+    t2 = token(client, f"/master/vital-templates/{tid}")
+    client.post(f"/master/vital-templates/{tid}", data={**base, "_csrf": t2, "q_text_a": "Resting pain"})
+    with app.app_context():
+        assert get_db().execute("SELECT question FROM assessment_answers ORDER BY sort_order").fetchone()[0] \
+            == "Pain at rest"
+    # inactive templates aren't offered
+    client.post(f"/master/vital-templates/{tid}", data={**base, "_csrf": t2, "active": ""})
+    page = client.get(f"/nursing/templates/encounter/{eid}").get_data(as_text=True)
+    assert ">Pain assessment</option>" not in page and "Pain assessment <b>4</b>" in page  # history stays
+    # privileges
+    make_user(client, app, "looker", ["vital_templates:view"])
+    relogin(client, "looker")
+    t = token(client, "/master/vital-templates")
+    assert "Add template" not in client.get("/master/vital-templates").get_data(as_text=True)
+    assert client.post("/master/vital-templates/new", data={**base, "_csrf": t}).status_code == 403
+
+
+def test_vital_templates_privileges_and_upgrade_grant(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    nurse = make_user(client, app, "nina", ["nursing_triage:view", "nursing_triage:create"], "Nurse")
+    relogin(client, "nina")
+    t = token(client, "/nursing/")
+    assert client.get("/nursing/templates/").status_code == 403
+    assert client.post(f"/nursing/templates/encounter/{eid}", data={"_csrf": t}).status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        db = get_db()
+        db.execute("DROP TABLE assessment_answers")
+        db.execute("DROP TABLE assessments")
+        db.commit()
+        from hms.db import migrate
+        migrate()
+        privs = {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? "
+                                          "AND menu = 'nursing_assessments'", (nurse,))}
+    assert privs == {"view", "create"}  # same as their Vitals privileges
