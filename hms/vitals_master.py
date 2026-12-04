@@ -1,0 +1,183 @@
+"""Master → Vitals and Vital Categories.
+
+*Vitals* are the vital signs a nurse can record: name, short name for lists, unit, input type
+(number, dropdown or text), accepted range and the normal / critical ranges that flag a value.
+The built-in vitals (BP, pulse, temperature, …) can be renamed, re-ranged or made inactive; their
+codes are fixed because the BP pair, °F entry and BMI depend on them.
+
+A *Vital Category* (e.g. General, Emergency) is the set of vitals recorded together. It can be
+mapped to an encounter type (OP / ER) and a department: the closest match is chosen by default on
+the nurse's form, where it can be changed. Triage levels are recorded only with categories that
+have *Triage* ticked (Emergency)."""
+import re
+
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+
+from .auth import login_required
+from .db import audit, get_db
+from .modules import require
+from .nursing import ENCOUNTER_TYPES, opts
+
+bp = Blueprint("vitalmaster", __name__, url_prefix="/master")
+CODE_RE = re.compile(r"[a-z][a-z0-9_]{1,29}")
+RESERVED = {"notes", "triage_level", "category_id", "temp_unit", "next", "bmi", "bp"}
+INPUT_TYPES = {"number": "Number", "select": "Dropdown", "text": "Text"}
+RANGES = ["min_value", "max_value", "normal_low", "normal_high", "critical_low", "critical_high"]
+
+
+def _num(f, key):
+    raw = (f.get(key) or "").strip().replace(",", ".")
+    if not raw:
+        return None, False
+    try:
+        return float(raw), False
+    except ValueError:
+        return None, True
+
+
+@bp.route("/vitals", methods=("GET", "POST"))
+@bp.route("/vitals/<int:pid>", methods=("GET", "POST"))
+@login_required
+def params(pid=None):
+    db = get_db()
+    current = None
+    if pid is not None:
+        current = db.execute("SELECT * FROM vital_params WHERE id = ?", (pid,)).fetchone()
+        if current is None:
+            abort(404)
+    if request.method == "POST":
+        require("vital_params", "edit" if pid else "create")
+        f = request.form
+        builtin = bool(current and current["builtin"])
+        d = {"name": f.get("name", "").strip()[:60], "short_name": f.get("short_name", "").strip()[:15] or None,
+             "unit": f.get("unit", "").strip()[:15] or None,
+             "input_type": current["input_type"] if builtin else f.get("input_type", "number"),
+             "decimals": 1 if f.get("decimals") == "1" else 0,
+             "options": "|".join(opts(f.get("options"))) or None,
+             "abnormal_options": "|".join(opts(f.get("abnormal_options"))) or None,
+             "sort_order": f.get("sort_order", type=int) or 0, "active": 1 if f.get("active") else 0}
+        code = current["code"] if current else f.get("code", "").strip().lower()
+        errors = []
+        if not d["name"]:
+            errors.append("Name is required.")
+        if not current:
+            if not CODE_RE.fullmatch(code) or code in RESERVED:
+                errors.append("Code: 2–30 lower-case letters, digits or underscore, starting with a letter "
+                              "(not a reserved word such as notes or bmi).")
+            elif db.execute("SELECT 1 FROM vital_params WHERE code = ?", (code,)).fetchone():
+                errors.append("A vital with this code already exists.")
+        if d["input_type"] not in INPUT_TYPES:
+            errors.append("Choose the input type.")
+        if db.execute("SELECT 1 FROM vital_params WHERE lower(name) = lower(?) AND id != ?",
+                      (d["name"], pid or -1)).fetchone():
+            errors.append("A vital with this name already exists.")
+        for key in RANGES:
+            d[key], bad = _num(f, key) if d["input_type"] == "number" else (None, False)
+            if bad:
+                errors.append("Ranges must be numbers.")
+                break
+        for lo, hi, label in (("min_value", "max_value", "Accepted"), ("normal_low", "normal_high", "Normal"),
+                              ("critical_low", "critical_high", "Critical")):
+            if d[lo] is not None and d[hi] is not None and d[lo] > d[hi]:
+                errors.append(f"{label} range: the low value is above the high value.")
+        if d["input_type"] == "select":
+            if not d["options"]:
+                errors.append("Enter the dropdown values, separated by |.")
+            elif any(o not in opts(d["options"]) for o in opts(d["abnormal_options"])):
+                errors.append("Flagged values must be among the dropdown values.")
+        else:
+            d["options"] = d["abnormal_options"] = None
+        if errors:
+            for msg in errors:
+                flash(msg, "error")
+            current = {**(dict(current) if current else {}), **d, "code": code}
+        else:
+            if pid:
+                db.execute(f"UPDATE vital_params SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?",
+                           [*d.values(), pid])
+                audit("update", "vital_param", pid)
+            else:
+                cols = {**d, "code": code}
+                pid = db.execute(f"INSERT INTO vital_params ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                                 list(cols.values())).lastrowid
+                audit("create", "vital_param", pid)
+            db.commit()
+            flash("Vital saved.", "success")
+            return redirect(url_for("vitalmaster.params"))
+    rows = db.execute("""SELECT p.*, (SELECT COUNT(*) FROM vital_category_params cp WHERE cp.param_id = p.id)
+                                AS category_count
+                         FROM vital_params p ORDER BY p.active DESC, p.sort_order, p.id""").fetchall()
+    if current is None:
+        nxt = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM vital_params").fetchone()[0]
+        current = {"active": 1, "input_type": "number", "decimals": 0, "sort_order": nxt}
+    return render_template("master/vitals.html", rows=rows, current=current, pid=pid, input_types=INPUT_TYPES)
+
+
+@bp.route("/vital-categories", methods=("GET", "POST"))
+@bp.route("/vital-categories/<int:cid>", methods=("GET", "POST"))
+@login_required
+def categories(cid=None):
+    db = get_db()
+    current, chosen = None, set()
+    if cid is not None:
+        current = db.execute("SELECT * FROM vital_categories WHERE id = ?", (cid,)).fetchone()
+        if current is None:
+            abort(404)
+        chosen = {r[0] for r in db.execute("SELECT param_id FROM vital_category_params WHERE category_id = ?", (cid,))}
+    params = db.execute("SELECT * FROM vital_params ORDER BY active DESC, sort_order, id").fetchall()
+    depts = db.execute("SELECT * FROM departments ORDER BY active DESC, name").fetchall()
+    if request.method == "POST":
+        require("vital_categories", "edit" if cid else "create")
+        f = request.form
+        d = {"name": f.get("name", "").strip()[:60], "triage": 1 if f.get("triage") else 0,
+             "encounter_type": f.get("encounter_type") or None,
+             "department_id": f.get("department_id", type=int) or None,
+             "is_default": 1 if f.get("is_default") else 0, "active": 1 if f.get("active") else 0,
+             "sort_order": f.get("sort_order", type=int) or 0}
+        valid_ids = {p["id"] for p in params}
+        chosen = {int(x) for x in f.getlist("param_id") if x.isdigit() and int(x) in valid_ids}
+        errors = []
+        if not d["name"]:
+            errors.append("Name is required.")
+        elif db.execute("SELECT 1 FROM vital_categories WHERE lower(name) = lower(?) AND id != ?",
+                        (d["name"], cid or -1)).fetchone():
+            errors.append("A category with this name already exists.")
+        if d["encounter_type"] and d["encounter_type"] not in ENCOUNTER_TYPES:
+            errors.append("Choose a valid encounter type.")
+        if d["department_id"] and d["department_id"] not in {x["id"] for x in depts}:
+            errors.append("Choose a valid department.")
+        if not chosen and not d["triage"]:
+            errors.append("Tick the vitals recorded with this category.")
+        if d["is_default"] and not d["active"]:
+            errors.append("The default category must be active.")
+        if errors:
+            for msg in errors:
+                flash(msg, "error")
+            current = {**(dict(current) if current else {}), **d}
+        else:
+            if d["is_default"]:
+                db.execute("UPDATE vital_categories SET is_default = 0")
+            if cid:
+                db.execute(f"UPDATE vital_categories SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?",
+                           [*d.values(), cid])
+                audit("update", "vital_category", cid)
+            else:
+                cid = db.execute(f"INSERT INTO vital_categories ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
+                                 list(d.values())).lastrowid
+                audit("create", "vital_category", cid)
+            db.execute("DELETE FROM vital_category_params WHERE category_id = ?", (cid,))
+            db.executemany("INSERT INTO vital_category_params VALUES (?, ?)", [(cid, p) for p in chosen])
+            db.commit()
+            flash("Vital category saved.", "success")
+            return redirect(url_for("vitalmaster.categories"))
+    rows = db.execute("""SELECT c.*, dep.name AS department,
+                                (SELECT group_concat(p.short_name, ', ') FROM
+                                   (SELECT p.short_name FROM vital_category_params cp JOIN vital_params p ON p.id = cp.param_id
+                                    WHERE cp.category_id = c.id AND p.active = 1 ORDER BY p.sort_order) p) AS vitals
+                         FROM vital_categories c LEFT JOIN departments dep ON dep.id = c.department_id
+                         ORDER BY c.active DESC, c.sort_order, c.name""").fetchall()
+    if current is None:
+        nxt = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM vital_categories").fetchone()[0]
+        current = {"active": 1, "sort_order": nxt}
+    return render_template("master/vital_categories.html", rows=rows, current=current, cid=cid, chosen=chosen,
+                           params=params, departments=depts, encounter_types=ENCOUNTER_TYPES)

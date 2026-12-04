@@ -191,25 +191,7 @@
   <div class="card-head"><h2>Vitals</h2>
     {% if e and e.status == 'Open' and can('nursing_triage', 'create') %}<a class="btn small" href="{{ url_for('nursing.record', eid=e.id, next=request.full_path) }}">Record vitals</a>{% endif %}</div>
   {% if vitals_history %}
-  <div class="table-wrap">
-  <table class="vt-table">
-    <thead><tr><th>When</th><th>BP</th><th>Pulse</th><th>Temp °C</th><th>RR</th><th>SpO₂</th><th>RBS</th><th>Pain</th><th>Wt kg</th><th>Ht cm</th><th>BMI</th><th>Triage</th></tr></thead>
-    <tbody>
-    {% for v in vitals_history %}
-      <tr>
-        <td class="nowrap">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}<div class="muted small">{{ v.encounter_no or '' }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div></td>
-        <td>{{ vt.bp(v) or '—' }}</td>
-        {% for k in ('pulse', 'temperature', 'resp_rate', 'spo2', 'blood_sugar', 'pain_score', 'weight_kg', 'height_cm') %}
-        <td class="vt {{ vital_flag(k, v[k]) }}">{{ '%g'|format(v[k]) if v[k] is not none else '—' }}</td>
-        {% endfor %}
-        <td>{{ vital_bmi(v) or '—' }}</td>
-        <td>{{ vt.triage(v.triage_level) }}</td>
-      </tr>
-      {% if v.notes or v.fall_risk %}<tr class="sub"><td></td><td colspan="11" class="muted small">{% if v.fall_risk %}Fall risk: {{ v.fall_risk }}. {% endif %}{{ v.notes or '' }}</td></tr>{% endif %}
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
+  {{ vt.table(vitals_history) }}
   {% else %}<p class="muted">No vitals recorded.</p>{% endif %}
 </section>
 

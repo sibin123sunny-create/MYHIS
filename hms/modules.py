@@ -64,7 +64,7 @@ MODULES = {
     },
     "master": {
         "title": "Master",
-        "desc": "Settings, departments, clinics and deleted records",
+        "desc": "Settings, departments, clinics, vitals and deleted records",
         "icon": "🗂",
         "menu": [
             {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
@@ -75,6 +75,10 @@ MODULES = {
              "endpoints": ["master.departments"], "actions": ["view", "create", "edit"]},
             {"key": "clinics", "label": "Clinics (Specialty)", "endpoint": "master.clinics",
              "endpoints": ["master.clinics"], "actions": ["view", "create", "edit"]},
+            {"key": "vital_params", "label": "Vitals", "endpoint": "vitalmaster.params",
+             "endpoints": ["vitalmaster.params"], "actions": ["view", "create", "edit"]},
+            {"key": "vital_categories", "label": "Vital Categories", "endpoint": "vitalmaster.categories",
+             "endpoints": ["vitalmaster.categories"], "actions": ["view", "create", "edit"]},
             {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",
              "blueprints": ["recycle"], "actions": ["view", "restore"]},
         ],

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Vitals{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Vitals</h1>
+  <p class="muted">Vital signs nurses record. Ranges flag values for the doctor: ▼ below / ▲ above normal, ‼ critical. Which vitals are on the nurse's form is set per <a href="{{ url_for('vitalmaster.categories') }}">Vital Category</a>.</p></div></div>
+<div class="list-form wide-list">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Vital</th><th>Unit</th><th>Type</th><th>Accepted</th><th>Normal</th><th>Critical</th><th>Categories</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% macro rng(lo, hi, crit=false) -%}
+        {%- if lo is none and hi is none %}—{% elif lo is none %}{{ '≥ ' if crit else '≤ ' }}{{ '%g'|format(hi) }}{% elif hi is none %}{{ '< ' if crit else '≥ ' }}{{ '%g'|format(lo) }}{% elif crit %}&lt; {{ '%g'|format(lo) }} or ≥ {{ '%g'|format(hi) }}{% else %}{{ '%g'|format(lo) }}–{{ '%g'|format(hi) }}{% endif -%}
+      {%- endmacro %}
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == pid }}">
+          <td class="muted small">{{ r.sort_order }}</td>
+          <td>{{ r.name }}{% if r.short_name and r.short_name != r.name %} <span class="muted small">({{ r.short_name }})</span>{% endif %}
+            <div class="muted small mono">{{ r.code }}{{ ' · built-in' if r.builtin }}</div></td>
+          <td>{{ r.unit or '' }}</td>
+          <td>{{ input_types[r.input_type] }}{% if r.input_type == 'number' and r.decimals %} <span class="muted small">0.0</span>{% endif %}</td>
+          {% if r.input_type == 'number' %}
+          <td class="nowrap">{{ rng(r.min_value, r.max_value) }}</td>
+          <td class="nowrap">{{ rng(r.normal_low, r.normal_high) }}</td>
+          <td class="nowrap">{{ rng(r.critical_low, r.critical_high, true) }}</td>
+          {% elif r.input_type == 'select' %}
+          <td colspan="3" class="small">{{ r.options|replace('|', ' · ') }}{% if r.abnormal_options %} <span class="muted">(flagged: {{ r.abnormal_options|replace('|', ', ') }})</span>{% endif %}</td>
+          {% else %}<td colspan="3" class="muted">—</td>{% endif %}
+          <td>{{ r.category_count }}</td>
+          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right"><a class="btn small ghost" href="{{ url_for('vitalmaster.params', pid=r.id) }}">Edit</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% set can_save = can('vital_params', 'edit' if pid else 'create') %}
+  {% if can_save or pid is defined and pid or cid is defined and cid %}
+  <form class="card form" method="post" action="{{ url_for('vitalmaster.params', pid=pid) if pid else url_for('vitalmaster.params') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit vital' if pid else 'Add vital' }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. Head circumference"></label>
+    <label><span>Code{% if not pid %}<b class="star">*</b>{% endif %}</span>
+      {% if pid %}<input value="{{ current.code }}" disabled>{% else %}<input name="code" value="{{ current.code or '' }}" required maxlength="30" pattern="[a-z][a-z0-9_]{1,29}" placeholder="e.g. head_circ" title="lower-case letters, digits, underscore">{% endif %}</label>
+    <div class="fgrid">
+      <label class="fld">Short name <input name="short_name" value="{{ current.short_name or '' }}" maxlength="15" placeholder="for lists, e.g. HC"></label>
+      <label class="fld">Unit <input name="unit" value="{{ current.unit or '' }}" maxlength="15" placeholder="e.g. cm"></label>
+    </div>
+    <label>Input type
+      <select name="input_type" onchange="vtType()" {{ 'disabled' if current.builtin }}>
+        {% for k, l in input_types.items() %}<option value="{{ k }}" {{ 'selected' if current.input_type == k }}>{{ l }}</option>{% endfor %}
+      </select>{% if current.builtin %}<span class="muted small">Fixed for built-in vitals.</span>{% endif %}</label>
+    <div class="vt-num">
+      <label>Decimals <select name="decimals"><option value="0">Whole number</option><option value="1" {{ 'selected' if current.decimals }}>One decimal (0.0)</option></select></label>
+      <div class="fgrid">
+        <label class="fld">Accepted from <input name="min_value" inputmode="decimal" value="{{ '%g'|format(current.min_value) if current.min_value is number else '' }}"></label>
+        <label class="fld">to <input name="max_value" inputmode="decimal" value="{{ '%g'|format(current.max_value) if current.max_value is number else '' }}"></label>
+        <label class="fld">Normal from <input name="normal_low" inputmode="decimal" value="{{ '%g'|format(current.normal_low) if current.normal_low is number else '' }}"></label>
+        <label class="fld">to <input name="normal_high" inputmode="decimal" value="{{ '%g'|format(current.normal_high) if current.normal_high is number else '' }}"></label>
+        <label class="fld">Critical below <input name="critical_low" inputmode="decimal" value="{{ '%g'|format(current.critical_low) if current.critical_low is number else '' }}"></label>
+        <label class="fld">Critical at / above <input name="critical_high" inputmode="decimal" value="{{ '%g'|format(current.critical_high) if current.critical_high is number else '' }}"></label>
+      </div>
+      <p class="muted small">Leave a box empty for no limit. Values outside "accepted" are refused as typing errors.</p>
+    </div>
+    <div class="vt-sel">
+      <label>Dropdown values <input name="options" value="{{ current.options or '' }}" placeholder="e.g. Low | Moderate | High"></label>
+      <label>Flag these values <input name="abnormal_options" value="{{ current.abnormal_options or '' }}" placeholder="e.g. Moderate | High"></label>
+    </div>
+    <div class="fgrid">
+      <label class="fld">Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+      <label class="fld check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    </div>
+    <div class="form-actions">
+      {% if pid %}<a class="btn ghost" href="{{ url_for('vitalmaster.params') }}">Cancel</a>{% endif %}
+      {% if can_save %}<button class="btn primary">{{ 'Save' if pid else 'Add vital' }}</button>{% endif %}
+    </div>
+  </form>
+  {% else %}<p class="muted">Adding needs the Vitals → Create privilege.</p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function vtType() {
+  const t = document.querySelector('[name=input_type]').value;
+  document.querySelector('.vt-num').hidden = t !== 'number';
+  document.querySelector('.vt-sel').hidden = t !== 'select';
+}
+vtType();
+</script>
+{% endblock %}

@@ -59,7 +59,8 @@ def test_pages_render(client):
                  "/doctors/", "/doctors/new", "/doctors/1/edit", "/doctors/1/link", "/employees/",
                  "/employees/new", "/account", "/patients/1/edit", "/settings/fields",
                  "/settings/lookups?cat=religion", "/master/departments", "/master/departments/1",
-                 "/master/clinics", "/master/clinics/1", "/employees/new?type=Doctor",
+                 "/master/clinics", "/master/clinics/1", "/master/vitals", "/master/vitals/1",
+                 "/master/vital-categories", "/master/vital-categories/2", "/employees/new?type=Doctor",
                  "/employees/new?type=Doctor&doctor_id=2", "/employees/1/edit", "/employees/?type=Doctor",
                  "/doctors/?clinic_id=1", "/users/", "/users/new", "/users/1/edit",
                  "/patients/1/print", "/appointments/1/print", "/billing/", "/emr/", "/emr/?tab=walkin",
@@ -1193,8 +1194,25 @@ def test_front_office_note_to_doctor_shows_in_emr(client, app):
 # ---------------- nursing triage & vitals ----------------
 
 VITALS = {"bp_systolic": "150", "bp_diastolic": "95", "pulse": "88", "temperature": "37.2", "resp_rate": "18",
-          "spo2": "97", "weight_kg": "72", "height_cm": "170", "pain_score": "3", "triage_level": "4",
+          "spo2": "97", "weight_kg": "72", "height_cm": "170", "pain_score": "3",
           "fall_risk": "Low", "notes": "Came with son"}
+
+
+def latest_set(app, eid):
+    """The latest vitals set of an encounter: header row and {code: value}."""
+    with app.app_context():
+        db = get_db()
+        v = db.execute("""SELECT v.*, c.name AS category FROM vitals v LEFT JOIN vital_categories c ON c.id = v.category_id
+                          WHERE encounter_id = ? AND v.deleted = 0 ORDER BY v.id DESC LIMIT 1""", (eid,)).fetchone()
+        vals = {r["code"]: (r["value_num"] if r["value_text"] is None else r["value_text"]) for r in db.execute(
+            """SELECT p.code, x.value_num, x.value_text FROM vital_values x JOIN vital_params p ON p.id = x.param_id
+               WHERE x.vitals_id = ?""", (v["id"],))} if v else {}
+    return v, vals
+
+
+def category_id(app, name):
+    with app.app_context():
+        return get_db().execute("SELECT id FROM vital_categories WHERE name = ?", (name,)).fetchone()[0]
 
 
 def test_nurse_records_vitals_and_doctor_sees_them(client, app):
@@ -1209,14 +1227,14 @@ def test_nurse_records_vitals_and_doctor_sees_them(client, app):
     t = token(client, f"/nursing/encounter/{eid}")
     r = client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, **VITALS})
     assert r.status_code == 302
-    with app.app_context():
-        v = get_db().execute("SELECT * FROM vitals WHERE encounter_id = ?", (eid,)).fetchone()
-    assert v["bp_systolic"] == 150 and v["temperature"] == 37.2 and v["triage_level"] == 4
+    v, vals = latest_set(app, eid)
+    assert vals["bp_systolic"] == 150 and vals["temperature"] == 37.2 and vals["fall_risk"] == "Low"
+    assert v["category"] == "General" and v["triage_level"] is None  # OP encounter: General, no triage
     assert "<strong>Arun Kumar</strong>" not in client.get("/nursing/").get_data(as_text=True)  # no longer pending
     assert "Arun Kumar" in client.get("/nursing/?tab=done").get_data(as_text=True)
     relogin(client, "admin", "admin-pass-123")
     lst = client.get("/emr/?tab=checkedin").get_data(as_text=True)
-    assert "<b>150/95</b>" in lst and "4 – Less urgent" in lst and 'vt high' in lst  # BP flagged high
+    assert "<b>150/95</b>" in lst and 'vt high' in lst  # BP flagged high
     chart = client.get("/emr/patient/1").get_data(as_text=True)
     assert "this visit" in chart and "24.9" in chart  # BMI 72 / 1.7²
     assert "Came with son" in client.get("/emr/patient/1?tab=vitals").get_data(as_text=True)
@@ -1233,12 +1251,11 @@ def test_vitals_validation_and_fahrenheit(client, app):
     assert "Diastolic pressure must be lower" in post(bp_systolic="80", bp_diastolic="90")
     assert "Pulse must be between" in post(pulse="400")
     assert "SpO₂ must be a number" in post(spo2="abc")
-    assert "valid triage level" in post(triage_level="9")
+    assert "valid fall risk" in post(fall_risk="Extreme")
     page = post(temperature="102.2", temp_unit="F", spo2="86")  # 39 °C; SpO₂ 86 is critical
     assert "Critical: SpO₂" in page
-    with app.app_context():
-        v = get_db().execute("SELECT temperature, spo2 FROM vitals WHERE encounter_id = ?", (eid,)).fetchone()
-    assert v["temperature"] == 39.0 and v["spo2"] == 86
+    _v, vals = latest_set(app, eid)
+    assert vals == {"temperature": 39.0, "spo2": 86}
     assert 'vt critical' in client.get("/emr/").get_data(as_text=True)
 
 
@@ -1283,3 +1300,110 @@ def test_vitals_need_privileges_and_nurses_get_them_on_upgrade(client, app):
                                                   "WHERE menu = 'nursing_triage'")}
     assert {(nurse, "view"), (nurse, "create"), (nurse, "delete")} <= privs
     assert not any(u != nurse for u, _ in privs)
+
+
+def test_emergency_category_records_triage_and_nurse_can_switch(client, app):
+    login(client)
+    walk_in(client, 4, encounter_type="ER")
+    er = enc_id_last(app)
+    form = client.get(f"/nursing/encounter/{er}").get_data(as_text=True)
+    assert "Triage level" in form and "Height" not in form  # Emergency: triage, no height
+    t = token(client, f"/nursing/encounter/{er}")
+    em = category_id(app, "Emergency")
+    r = client.post(f"/nursing/encounter/{er}", data={"_csrf": t, "category_id": em, "triage_level": "9"},
+                    follow_redirects=True)
+    assert "valid triage level" in r.get_data(as_text=True)
+    assert "or the triage level" in client.post(f"/nursing/encounter/{er}", data={"_csrf": t, "category_id": em},
+                                                follow_redirects=True).get_data(as_text=True)
+    client.post(f"/nursing/encounter/{er}", data={"_csrf": t, "category_id": em, "triage_level": "2"})
+    v, vals = latest_set(app, er)
+    assert v["triage_level"] == 2 and v["category"] == "Emergency" and vals == {}
+    assert "2 – Emergent" in client.get("/emr/").get_data(as_text=True)
+    # OP encounter: General has no triage, so a posted level is ignored …
+    op = enc_id(check_in(client, 1))
+    form = client.get(f"/nursing/encounter/{op}").get_data(as_text=True)
+    assert "Triage level" not in form and "Height" in form
+    client.post(f"/nursing/encounter/{op}", data={"_csrf": t, "pulse": "80", "triage_level": "1"})
+    v, _ = latest_set(app, op)
+    assert v["triage_level"] is None and v["category"] == "General"
+    # … unless the nurse switches the category to Emergency
+    assert "Triage level" in client.get(f"/nursing/encounter/{op}?category_id={em}").get_data(as_text=True)
+    client.post(f"/nursing/encounter/{op}", data={"_csrf": t, "category_id": em, "pulse": "80", "triage_level": "3"})
+    v, _ = latest_set(app, op)
+    assert v["triage_level"] == 3 and v["category"] == "Emergency"
+    assert "Emergency" in client.get("/emr/patient/1?tab=vitals").get_data(as_text=True)
+
+
+def enc_id_last(app):
+    with app.app_context():
+        return get_db().execute("SELECT MAX(id) FROM encounters").fetchone()[0]
+
+
+def test_vitals_master_custom_vital_and_department_category(client, app):
+    login(client)
+    t = token(client, "/master/vitals")
+    post = lambda **d: client.post("/master/vitals", data={"_csrf": t, "active": "1", "input_type": "number", **d},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "Code: 2–30" in post(name="Notes vital", code="notes")
+    assert "low value is above" in post(name="Head circumference", code="head_circ", min_value="70", max_value="20")
+    assert "Vital saved" in post(name="Head circumference", code="head_circ", short_name="HC", unit="cm",
+                                 decimals="1", min_value="20", max_value="70", normal_low="32", normal_high="52")
+    assert "already exists" in post(name="Other", code="head_circ")
+    assert "dropdown values" in post(name="Mood", code="mood", input_type="select")
+    with app.app_context():
+        db = get_db()
+        hc = db.execute("SELECT id FROM vital_params WHERE code = 'head_circ'").fetchone()[0]
+        pulse = db.execute("SELECT id FROM vital_params WHERE code = 'pulse'").fetchone()[0]
+    # a category for the encounter's department becomes its default
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        dept = get_db().execute("SELECT department_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    t = token(client, "/master/vital-categories")
+    r = client.post("/master/vital-categories", data={"_csrf": t, "name": "Pediatric", "encounter_type": "OP",
+                                                      "department_id": dept, "param_id": [hc, pulse], "active": "1"},
+                    follow_redirects=True)
+    assert "Vital category saved" in r.get_data(as_text=True)
+    form = client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
+    assert "Head circumference (cm)" in form and "Blood pressure" not in form
+    client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, "head_circ": "30.5", "pulse": "90"})
+    v, vals = latest_set(app, eid)
+    assert v["category"] == "Pediatric" and vals == {"head_circ": 30.5, "pulse": 90}
+    assert "HC <b>30.5</b> ▼" in client.get("/emr/").get_data(as_text=True)  # below normal
+    r = client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, "head_circ": "90"}, follow_redirects=True)
+    assert "Head circumference must be between 20 and 70 cm" in r.get_data(as_text=True)
+    # an inactive vital leaves the form; built-in codes and types can't change
+    client.post(f"/master/vitals/{hc}", data={"_csrf": t, "name": "Head circumference", "short_name": "HC",
+                                              "unit": "cm", "decimals": "1", "input_type": "number"})
+    form = client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
+    assert 'name="head_circ"' not in form and "HC <b>30.5</b>" in form  # still in the history
+    client.post(f"/master/vitals/{pulse}", data={"_csrf": t, "name": "Heart rate", "input_type": "text",
+                                                 "code": "hr", "active": "1"})
+    with app.app_context():
+        p = get_db().execute("SELECT code, name, input_type FROM vital_params WHERE id = ?", (pulse,)).fetchone()
+    assert tuple(p) == ("pulse", "Heart rate", "number")
+    # privileges: view alone can't change the masters
+    make_user(client, app, "looker", ["vital_params:view", "vital_categories:view"])
+    relogin(client, "looker")
+    t = token(client, "/master/vitals")
+    assert "Add vital" not in client.get("/master/vitals").get_data(as_text=True)
+    assert client.post("/master/vitals", data={"_csrf": t, "name": "X", "code": "xx"}).status_code == 403
+    assert client.post("/master/vital-categories", data={"_csrf": t, "name": "Y"}).status_code == 403
+
+
+def test_vitals_recorded_before_the_master_are_converted(client, app):
+    login(client)
+    op = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO vitals (patient_id, encounter_id, bp_systolic, bp_diastolic, pulse, fall_risk,
+                          triage_level) VALUES (1, ?, 130, 85, 76, 'High', 3)""", (op,))
+        for table in ("vital_values", "vital_category_params", "vital_categories", "vital_params"):
+            db.execute(f"DROP TABLE {table}")
+        db.commit()
+        from hms.db import migrate
+        migrate()
+    v, vals = latest_set(app, op)
+    assert vals == {"bp_systolic": 130, "bp_diastolic": 85, "pulse": 76, "fall_risk": "High"}
+    assert v["category"] == "Emergency" and v["triage_level"] == 3  # it had a triage level
+    lst = client.get("/emr/").get_data(as_text=True)
+    assert "<b>130/85</b>" in lst and "Fall risk <b>High</b> ▲" in lst

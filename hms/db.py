@@ -64,6 +64,7 @@ EXTRA_COLUMNS = [
     ("encounters", "doctor_note", "TEXT"),
     ("encounters", "doctor_note_by", "INTEGER REFERENCES users(id)"),
     ("encounters", "doctor_note_at", "TEXT"),
+    ("vitals", "category_id", "INTEGER REFERENCES vital_categories(id)"),
 ]
 
 
@@ -186,6 +187,9 @@ def migrate():
                       SELECT u.id, 'nursing_triage', a.action FROM users u
                       JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'delete') a
                       WHERE u.user_type = 'Nurse' AND u.username IS NOT NULL AND u.role != 'admin'""")
+    from .nursing import convert_old_vitals, seed_vitals_master
+    seed_vitals_master(db)  # default vitals and the General / Emergency categories
+    convert_old_vitals(db)  # sets recorded before the Vitals master (no category yet)
     db.commit()
 
 

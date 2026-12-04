@@ -11,7 +11,9 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Deleted Records |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Categories, Deleted Records |
+| **Nursing** | Triage & Vitals |
+| **EMR** | Patient List |
 | **Personnel** | Doctors, Employees |
 | **User Management** | Users (HIS logins and privileges) |
 
@@ -83,11 +85,20 @@ A doctor-linked login sees only their own appointments.
   unpaid bill. **Token display screen** (`/encounters/token-display`) is a waiting-area page showing
   the token each doctor called last.
 - **Nursing → Triage & Vitals** – after check-in the nurse sees *Vitals pending* patients (token,
-  allergies, note to doctor) and records blood pressure, pulse, temperature (°C or °F), respiratory
-  rate, SpO₂, weight, height (BMI calculated), random blood sugar, pain score (0–10), fall risk and a
-  triage level (1 resuscitation … 5 non-urgent). Vitals can be repeated; the latest set is shown.
-  Values outside the usual adult range are flagged (▲ ▼, critical ‼ in red, and the nurse is told
-  to inform the doctor). Sets entered in error are soft-deleted. Nurse logins get this menu on upgrade.
+  allergies, note to doctor) and records the vitals of the encounter's **vital category**. The
+  category mapped to the encounter type (OP / ER) and department opens by default (*General* for OP,
+  *Emergency* for ER) and the nurse can switch it. Triage level (1 resuscitation … 5 non-urgent) is
+  recorded only with triage categories (Emergency). Temperature can be entered in °F, BMI is
+  calculated from weight and height. Vitals can be repeated; the latest set is shown. Values outside
+  the normal range are flagged (▲ ▼, critical ‼ in red, and the nurse is told to inform the doctor).
+  Sets entered in error are soft-deleted. Nurse logins get this menu on upgrade.
+- **Master → Vitals** – the vital signs that can be recorded: name, short name for lists, unit, input
+  type (number, dropdown, text), accepted range and normal / critical ranges (dropdowns: values to
+  flag). Built-in vitals (BP, pulse, temperature, RR, SpO₂, blood sugar, pain, weight, height, fall
+  risk) can be renamed, re-ranged or deactivated; new ones (e.g. head circumference, GCS) are added here.
+- **Master → Vital Categories** – sets of vitals recorded together (e.g. General, Emergency,
+  Pediatric), with *Triage* on or off, mapped to an encounter type and/or department; one is the
+  default when nothing matches.
 - **EMR module** – the doctor's **Patient List** for the day, with tiles that act as tabs:
   *All*, *Appointment patients* (booked for the day), *Checked-in patients* (appointment patients
   whose encounter is created) and *Walk-in patients* (encounter without an appointment). Each row
@@ -142,7 +153,8 @@ hms/
   encounters.py    visits: check-in / walk-in, token, consultation notes, close, cancel, slip
   billing.py       bills generated with encounters, payments, discount, refund, print
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
-  nursing.py       triage & vitals: worklist, recording, normal ranges and flags
+  nursing.py       triage & vitals: worklist, recording by category, flags and display
+  vitals_master.py Master → Vitals and Vital Categories
   employees.py     staff records (/employees)
   users.py         HIS logins and privileges (/users)
   master.py        departments and clinics

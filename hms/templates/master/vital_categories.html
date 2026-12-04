@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Vital Categories{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Vital Categories</h1>
+  <p class="muted">Sets of <a href="{{ url_for('vitalmaster.params') }}">vitals</a> recorded together. The nurse's form opens with the category mapped closest to the encounter (type, then department; otherwise the default) and the nurse can switch it. Triage levels are recorded only with triage categories.</p></div></div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Category</th><th>Applies to</th><th>Triage</th><th>Vitals</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == cid }}">
+          <td><strong>{{ r.name }}</strong>{% if r.is_default %} <span class="badge">Default</span>{% endif %}</td>
+          <td class="small">{{ encounter_types[r.encounter_type] if r.encounter_type else 'Any encounter' }}<div class="muted">{{ r.department or 'Any department' }}</div></td>
+          <td>{{ 'Yes' if r.triage else '—' }}</td>
+          <td class="small">{{ r.vitals or '—' }}</td>
+          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right"><a class="btn small ghost" href="{{ url_for('vitalmaster.categories', cid=r.id) }}">Edit</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No categories yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% set can_save = can('vital_categories', 'edit' if cid else 'create') %}
+  {% if can_save or pid is defined and pid or cid is defined and cid %}
+  <form class="card form" method="post" action="{{ url_for('vitalmaster.categories', cid=cid) if cid else url_for('vitalmaster.categories') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit category' if cid else 'Add category' }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. Pediatric"></label>
+    <label>Encounter type
+      <select name="encounter_type"><option value="">Any</option>
+        {% for k, l in encounter_types.items() %}<option value="{{ k }}" {{ 'selected' if current.encounter_type == k }}>{{ l }}</option>{% endfor %}
+      </select></label>
+    <label>Department
+      <select name="department_id"><option value="">Any</option>
+        {% for d in departments if d.active or d.id == current.department_id %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}
+      </select></label>
+    <label class="check"><input type="checkbox" name="triage" value="1" {{ 'checked' if current.triage }}> Triage – record the triage level (1 resuscitation … 5 non-urgent)</label>
+    <fieldset class="vt-pick"><legend>Vitals recorded</legend>
+      {% for p in params %}
+      <label class="check{{ ' muted' if not p.active }}"><input type="checkbox" name="param_id" value="{{ p.id }}" {{ 'checked' if p.id in chosen }}> {{ p.name }}{% if p.unit %} <span class="muted small">{{ p.unit }}</span>{% endif %}{% if not p.active %} <span class="small">(inactive)</span>{% endif %}</label>
+      {% endfor %}
+    </fieldset>
+    <div class="fgrid">
+      <label class="fld">Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+      <label class="fld check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    </div>
+    <label class="check"><input type="checkbox" name="is_default" value="1" {{ 'checked' if current.is_default }}> Default – used when no category matches the encounter</label>
+    <div class="form-actions">
+      {% if cid %}<a class="btn ghost" href="{{ url_for('vitalmaster.categories') }}">Cancel</a>{% endif %}
+      {% if can_save %}<button class="btn primary">{{ 'Save' if cid else 'Add category' }}</button>{% endif %}
+    </div>
+  </form>
+  {% else %}<p class="muted">Adding needs the Vital Categories → Create privilege.</p>{% endif %}
+</div>
+{% endblock %}

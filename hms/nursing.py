@@ -1,10 +1,14 @@
 """Nursing → Triage & Vitals.
 
-After check-in, a nurse records the patient's vital signs on the encounter: blood pressure,
-pulse, temperature, respiratory rate, SpO₂, weight, height (BMI is calculated), random blood
-sugar, pain score, fall risk and a triage level (1 resuscitation … 5 non-urgent). Vitals can be
-recorded more than once per visit; the latest set is shown to the doctor on the EMR patient
-list and chart. Values outside the usual adult range are flagged (critical ones in red).
+After check-in, a nurse records the patient's vital signs on the encounter. Which vitals are on
+the form comes from the **vital category** (Master → Vital Categories, e.g. *General*, *Emergency*):
+the category mapped to the encounter's type (OP / ER) and department is chosen by default and the
+nurse can switch it. The triage level (1 resuscitation … 5 non-urgent) is recorded only with
+categories that have triage (Emergency). The vitals themselves, their units and normal / critical
+ranges are set up under Master → Vitals.
+
+Vitals can be recorded more than once per visit; the latest set is shown to the doctor on the EMR
+patient list and chart. Values outside the normal range are flagged (critical ones in red).
 A set entered in error is soft-deleted and can be restored from Deleted Records."""
 from datetime import date
 
@@ -15,26 +19,116 @@ from .modules import requires
 
 bp = Blueprint("nursing", __name__, url_prefix="/nursing")
 
-# key: label, unit, type, valid (min, max), normal (low, high), critical (low, high); None = no limit.
-VITALS = {
-    "bp_systolic": ("Systolic BP", "mmHg", int, (50, 300), (90, 139), (80, 180)),
-    "bp_diastolic": ("Diastolic BP", "mmHg", int, (20, 200), (60, 89), (None, 120)),
-    "pulse": ("Pulse", "/min", int, (20, 250), (60, 100), (40, 130)),
-    "temperature": ("Temperature", "°C", float, (30, 45), (36.1, 37.9), (35, 40)),
-    "resp_rate": ("Respiratory rate", "/min", int, (4, 80), (12, 20), (8, 30)),
-    "spo2": ("SpO₂", "%", int, (50, 100), (95, None), (90, None)),
-    "weight_kg": ("Weight", "kg", float, (0.3, 400), (None, None), (None, None)),
-    "height_cm": ("Height", "cm", float, (20, 250), (None, None), (None, None)),
-    "blood_sugar": ("Blood sugar (random)", "mg/dL", int, (10, 1000), (70, 180), (54, 400)),
-    "pain_score": ("Pain score", "/10", int, (0, 10), (None, 6), (None, None)),
-}
 TRIAGE_LEVELS = {1: "1 – Resuscitation", 2: "2 – Emergent", 3: "3 – Urgent", 4: "4 – Less urgent",
                  5: "5 – Non-urgent"}
-FALL_RISK = ["Low", "Moderate", "High"]
 TABS = {"pending": "Vitals pending", "done": "Vitals done", "all": "All in clinic"}
+ENCOUNTER_TYPES = {"OP": "Outpatient (OP)", "ER": "Emergency (ER)"}
+
+# Built-in vitals, seeded once: code, name, short name, unit, type, decimals, accepted (min, max),
+# normal (low, high), critical (low, high), options, abnormal options. Their codes drive the
+# blood-pressure pair, °F entry of temperature and BMI.
+BUILTIN = [
+    ("bp_systolic", "Systolic BP", "SBP", "mmHg", "number", 0, (50, 300), (90, 139), (80, 180)),
+    ("bp_diastolic", "Diastolic BP", "DBP", "mmHg", "number", 0, (20, 200), (60, 89), (None, 120)),
+    ("pulse", "Pulse", "P", "/min", "number", 0, (20, 250), (60, 100), (40, 130)),
+    ("temperature", "Temperature", "T", "°C", "number", 1, (30, 45), (36.1, 37.9), (35, 40)),
+    ("resp_rate", "Respiratory rate", "RR", "/min", "number", 0, (4, 80), (12, 20), (8, 30)),
+    ("spo2", "SpO₂", "SpO₂", "%", "number", 0, (50, 100), (95, None), (90, None)),
+    ("blood_sugar", "Blood sugar (random)", "RBS", "mg/dL", "number", 0, (10, 1000), (70, 180), (54, 400)),
+    ("pain_score", "Pain score", "Pain", "/10", "number", 0, (0, 10), (None, 6), (None, None)),
+    ("weight_kg", "Weight", "Wt", "kg", "number", 1, (0.3, 400), (None, None), (None, None)),
+    ("height_cm", "Height", "Ht", "cm", "number", 1, (20, 250), (None, None), (None, None)),
+    ("fall_risk", "Fall risk", "Fall risk", "", "select", 0, (None, None), (None, None), (None, None),
+     "Low|Moderate|High", "Moderate|High"),
+]
+DEFAULT_CATEGORIES = [
+    # name, triage, encounter type, default, codes
+    ("General", 0, "OP", 1, ["bp_systolic", "bp_diastolic", "pulse", "temperature", "resp_rate", "spo2",
+                             "weight_kg", "height_cm", "blood_sugar", "pain_score", "fall_risk"]),
+    ("Emergency", 1, "ER", 0, ["bp_systolic", "bp_diastolic", "pulse", "temperature", "resp_rate", "spo2",
+                               "blood_sugar", "pain_score", "weight_kg", "fall_risk"]),
+]
 
 
-def to_number(raw, typ):
+def seed_vitals_master(db):
+    if db.execute("SELECT 1 FROM vital_params LIMIT 1").fetchone():
+        return
+    for i, row in enumerate(BUILTIN, 1):
+        code, name, short, unit, typ, dec, (lo, hi), (nlo, nhi), (clo, chi), *opts = row
+        db.execute("""INSERT INTO vital_params (code, name, short_name, unit, input_type, decimals, min_value,
+                          max_value, normal_low, normal_high, critical_low, critical_high, options,
+                          abnormal_options, sort_order, builtin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+                   (code, name, short, unit, typ, dec, lo, hi, nlo, nhi, clo, chi,
+                    opts[0] if opts else None, opts[1] if opts else None, i * 10))
+    if db.execute("SELECT 1 FROM vital_categories LIMIT 1").fetchone():
+        return
+    ids = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM vital_params")}
+    for i, (name, triage, etype, default, codes) in enumerate(DEFAULT_CATEGORIES, 1):
+        cid = db.execute("""INSERT INTO vital_categories (name, triage, encounter_type, is_default, sort_order)
+                            VALUES (?, ?, ?, ?, ?)""", (name, triage, etype, default, i * 10)).lastrowid
+        db.executemany("INSERT INTO vital_category_params VALUES (?, ?)", [(cid, ids[c]) for c in codes])
+
+
+def convert_old_vitals(db):
+    """Sets recorded before the Vitals master kept their values in columns of `vitals`."""
+    params = db.execute("SELECT id, code, input_type FROM vital_params WHERE builtin = 1").fetchall()
+    cats = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM vital_categories")}
+    for v in db.execute("""SELECT v.*, e.encounter_type FROM vitals v LEFT JOIN encounters e ON e.id = v.encounter_id
+                           WHERE v.category_id IS NULL AND v.id NOT IN (SELECT vitals_id FROM vital_values)""").fetchall():
+        for p in params:
+            if v[p["code"]] is not None:
+                num = p["input_type"] == "number"
+                db.execute("INSERT INTO vital_values VALUES (?, ?, ?, ?)",
+                           (v["id"], p["id"], v[p["code"]] if num else None, None if num else v[p["code"]]))
+        emergency = v["triage_level"] is not None or v["encounter_type"] == "ER"
+        db.execute("UPDATE vitals SET category_id = ? WHERE id = ?",
+                   (cats.get("Emergency" if emergency else "General"), v["id"]))
+
+
+# ---------------- master data ----------------
+
+def all_params(db):
+    if "vital_params" not in g:
+        g.vital_params = {r["id"]: dict(r) for r in
+                          db.execute("SELECT * FROM vital_params ORDER BY sort_order, id")}
+    return g.vital_params
+
+
+def opts(text):
+    return [o.strip() for o in (text or "").split("|") if o.strip()]
+
+
+def categories(db, include_id=None):
+    return db.execute("SELECT * FROM vital_categories WHERE active = 1 OR id = ? ORDER BY sort_order, name",
+                      (include_id or -1,)).fetchall()
+
+
+def category_params(db, cid):
+    return [dict(r) for r in db.execute(
+        """SELECT p.* FROM vital_params p JOIN vital_category_params cp ON cp.param_id = p.id
+           WHERE cp.category_id = ? AND p.active = 1 ORDER BY p.sort_order, p.id""", (cid,))]
+
+
+def default_category(db, e):
+    """The active category mapped most closely to the encounter's type and department."""
+    best, best_score = None, None
+    for c in categories(db):
+        if c["encounter_type"] and c["encounter_type"] != e["encounter_type"]:
+            continue
+        if c["department_id"] and c["department_id"] != e["department_id"]:
+            continue
+        score = (bool(c["encounter_type"]) + bool(c["department_id"]), c["is_default"], -c["sort_order"])
+        if best_score is None or score > best_score:
+            best, best_score = c, score
+    if best is None:
+        best = db.execute("""SELECT * FROM vital_categories WHERE active = 1
+                             ORDER BY is_default DESC, sort_order LIMIT 1""").fetchone()
+    return best
+
+
+# ---------------- values, flags, display ----------------
+
+def to_number(raw, decimals):
     raw = (raw or "").strip().replace(",", ".")
     if not raw:
         return None
@@ -42,49 +136,18 @@ def to_number(raw, typ):
         value = float(raw)
     except ValueError:
         return "bad"
-    return int(round(value)) if typ is int else round(value, 1)
+    return int(round(value)) if not decimals else round(value, 1)
 
 
-def read_vitals(f):
-    """Validated vitals from the form: (data, errors). Temperature may be entered in °F."""
-    data, errors = {}, []
-    for key, (label, unit, typ, (lo, hi), _n, _c) in VITALS.items():
-        raw = f.get(key)
-        if key == "temperature" and f.get("temp_unit") == "F":
-            v = to_number(raw, float)
-            if v not in (None, "bad"):
-                v = round((v - 32) * 5 / 9, 1)
-        else:
-            v = to_number(raw, typ)
-        if v == "bad":
-            errors.append(f"{label} must be a number.")
-            v = None
-        elif v is not None and not (lo <= v <= hi):
-            errors.append(f"{label} must be between {lo:g} and {hi:g} {unit}" +
-                          (" (after converting from °F)." if key == "temperature" and f.get("temp_unit") == "F" else "."))
-            v = None
-        data[key] = v
-    if (data["bp_systolic"] is None) != (data["bp_diastolic"] is None) and not errors:
-        errors.append("Enter both systolic and diastolic blood pressure.")
-    if data["bp_systolic"] and data["bp_diastolic"] and data["bp_diastolic"] >= data["bp_systolic"]:
-        errors.append("Diastolic pressure must be lower than systolic.")
-    data["triage_level"] = f.get("triage_level", type=int)
-    if data["triage_level"] is not None and data["triage_level"] not in TRIAGE_LEVELS:
-        errors.append("Choose a valid triage level.")
-    data["fall_risk"] = f.get("fall_risk") or None
-    if data["fall_risk"] and data["fall_risk"] not in FALL_RISK:
-        errors.append("Choose a valid fall risk.")
-    data["notes"] = f.get("notes", "").strip()[:500] or None
-    if not errors and all(data[k] is None for k in VITALS) and not data["triage_level"]:
-        errors.append("Enter at least one vital sign or the triage level.")
-    return data, errors
-
-
-def flag(key, value):
-    """'' (normal), 'high' / 'low', or 'critical' for a value."""
-    if value is None or key not in VITALS:
+def flag(p, value):
+    """'' (normal), 'high' / 'low', or 'critical' for a value of vital p."""
+    if value is None:
         return ""
-    _l, _u, _t, _v, (nlo, nhi), (clo, chi) = VITALS[key]
+    if p["input_type"] == "select":
+        return "high" if value in opts(p["abnormal_options"]) else ""
+    if p["input_type"] != "number":
+        return ""
+    clo, chi, nlo, nhi = p["critical_low"], p["critical_high"], p["normal_low"], p["normal_high"]
     if (clo is not None and value < clo) or (chi is not None and value >= chi):
         return "critical"
     if nlo is not None and value < nlo:
@@ -94,45 +157,156 @@ def flag(key, value):
     return ""
 
 
-def bmi(v):
-    if v and v["weight_kg"] and v["height_cm"]:
-        return round(v["weight_kg"] / (v["height_cm"] / 100) ** 2, 1)
-    return None
+def fmt(p, value):
+    if value is None:
+        return ""
+    if p["input_type"] == "number":
+        return str(int(value)) if not p["decimals"] else f"{value:g}"
+    return str(value)
 
 
-def abnormal(v):
-    """Labels of the abnormal values in a set, worst first (for list badges)."""
-    out = []
-    for key in ("bp_systolic", "bp_diastolic", "pulse", "temperature", "resp_rate", "spo2", "blood_sugar"):
-        fl = flag(key, v[key])
-        if fl:
-            out.append((fl, VITALS[key][0]))
-    return sorted(out, key=lambda x: x[0] != "critical")
+def worst(*flags):
+    return "critical" if "critical" in flags else next((f for f in flags if f), "")
+
+
+def bmi(values):
+    w, h = values.get("weight_kg"), values.get("height_cm")
+    return round(w / (h / 100) ** 2, 1) if w and h else None
+
+
+def shown_items(values, params):
+    """Display items of a set, in master order: BP as one item, BMI after weight / height."""
+    by_code = {p["code"]: p for p in params.values()}
+    out, seen_wh = [], 0
+    for p in sorted((by_code[c] for c in values if c in by_code), key=lambda p: (p["sort_order"], p["id"])):
+        code, v = p["code"], values[p["code"]]
+        if code == "bp_diastolic" and "bp_systolic" in values:
+            continue
+        if code == "bp_systolic" and "bp_diastolic" in values:
+            d = by_code["bp_diastolic"]
+            out.append({"code": "bp", "name": "Blood pressure", "short": "BP", "unit": p["unit"],
+                        "value": f"{fmt(p, v)}/{fmt(d, values['bp_diastolic'])}",
+                        "flag": worst(flag(p, v), flag(d, values["bp_diastolic"])), "order": p["sort_order"]})
+            continue
+        out.append({"code": code, "name": p["name"], "short": p["short_name"] or p["name"], "unit": p["unit"],
+                    "value": fmt(p, v), "flag": flag(p, v), "order": p["sort_order"]})
+        if code in ("weight_kg", "height_cm"):
+            seen_wh += 1
+            if seen_wh == 2 and bmi(values):  # after the later of weight and height
+                out.append({"code": "bmi", "name": "BMI", "short": "BMI", "unit": "kg/m²",
+                            "value": f"{bmi(values):g}", "flag": "", "order": p["sort_order"] + 0.5})
+    return out
+
+
+def enrich(db, rows):
+    """Recorded sets as dicts with their values (`values` by code) and display items (`shown`)."""
+    sets = [dict(r) for r in rows]
+    if not sets:
+        return sets
+    params = all_params(db)
+    marks = ",".join("?" * len(sets))
+    vals = {}
+    for r in db.execute(f"SELECT * FROM vital_values WHERE vitals_id IN ({marks})", [s["id"] for s in sets]):
+        p = params.get(r["param_id"])
+        if p:
+            vals.setdefault(r["vitals_id"], {})[p["code"]] = \
+                r["value_num"] if p["input_type"] == "number" else r["value_text"]
+    for s in sets:
+        s["values"] = vals.get(s["id"], {})
+        s["shown"] = shown_items(s["values"], params)
+        s["by_code"] = {i["code"]: i for i in s["shown"]}
+        s["abnormal"] = sorted([(i["flag"], i["name"]) for i in s["shown"] if i["flag"]],
+                               key=lambda x: x[0] != "critical")
+    return sets
+
+
+def vital_columns(sets):
+    """Columns for a history table: every item shown in any of the sets, in master order."""
+    cols = {}
+    for s in sets:
+        for i in s["shown"]:
+            cols.setdefault(i["code"], (i["order"], i["short"], i["unit"]))
+    return [(code, short, unit) for code, (_o, short, unit) in sorted(cols.items(), key=lambda kv: kv[1][0])]
 
 
 @bp.app_context_processor
 def helpers():
-    return {"vital_flag": flag, "vital_bmi": bmi, "vital_abnormal": abnormal, "TRIAGE_LEVELS": TRIAGE_LEVELS}
+    return {"TRIAGE_LEVELS": TRIAGE_LEVELS, "vital_columns": vital_columns}
+
+
+SET_SQL = """SELECT v.id, v.patient_id, v.encounter_id, v.recorded_at, v.triage_level, v.notes, v.recorded_by,
+                    v.category_id, c.name AS category_name, u.full_name AS recorded_by_name, e.encounter_no
+             FROM vitals v LEFT JOIN users u ON u.id = v.recorded_by LEFT JOIN encounters e ON e.id = v.encounter_id
+             LEFT JOIN vital_categories c ON c.id = v.category_id"""
 
 
 def latest_vitals(db, encounter_ids):
-    """{encounter_id: latest vitals row}."""
+    """{encounter_id: latest recorded set}."""
     ids = [i for i in encounter_ids if i]
     if not ids:
         return {}
     marks = ",".join("?" * len(ids))
-    rows = db.execute(f"""SELECT v.*, u.full_name AS recorded_by_name FROM vitals v
-                          LEFT JOIN users u ON u.id = v.recorded_by
-                          WHERE v.encounter_id IN ({marks}) AND v.deleted = 0
+    rows = db.execute(f"""{SET_SQL} WHERE v.encounter_id IN ({marks}) AND v.deleted = 0
                           ORDER BY v.recorded_at, v.id""", ids).fetchall()
-    return {r["encounter_id"]: r for r in rows}  # later rows overwrite earlier ones
+    latest = {}
+    for r in rows:
+        latest[r["encounter_id"]] = r  # later rows overwrite earlier ones
+    return {s["encounter_id"]: s for s in enrich(db, list(latest.values()))}
 
 
 def patient_vitals(db, patient_id, limit=20):
-    return db.execute("""SELECT v.*, u.full_name AS recorded_by_name, e.encounter_no FROM vitals v
-                         LEFT JOIN users u ON u.id = v.recorded_by LEFT JOIN encounters e ON e.id = v.encounter_id
-                         WHERE v.patient_id = ? AND v.deleted = 0
-                         ORDER BY v.recorded_at DESC, v.id DESC LIMIT ?""", (patient_id, limit)).fetchall()
+    return enrich(db, db.execute(f"""{SET_SQL} WHERE v.patient_id = ? AND v.deleted = 0
+                                     ORDER BY v.recorded_at DESC, v.id DESC LIMIT ?""", (patient_id, limit)).fetchall())
+
+
+# ---------------- recording ----------------
+
+def read_vitals(f, params, triage):
+    """Validated values from the form for the category's vitals: ({param_id: value}, triage level,
+    notes, errors). Temperature may be entered in °F."""
+    values, errors, by_code = {}, [], {}
+    for p in params:
+        raw = f.get(p["code"])
+        label, unit = p["name"], p["unit"] or ""
+        if p["input_type"] == "number":
+            fahrenheit = p["code"] == "temperature" and f.get("temp_unit") == "F"
+            v = to_number(raw, 1 if fahrenheit else p["decimals"])
+            if fahrenheit and v not in (None, "bad"):
+                v = round((v - 32) * 5 / 9, 1)
+            lo, hi = p["min_value"], p["max_value"]
+            if v == "bad":
+                errors.append(f"{label} must be a number.")
+                v = None
+            elif v is not None and ((lo is not None and v < lo) or (hi is not None and v > hi)):
+                rng = (f"between {lo:g} and {hi:g}" if lo is not None and hi is not None
+                       else f"at least {lo:g}" if lo is not None else f"at most {hi:g}")
+                errors.append(f"{label} must be {rng} {unit}".rstrip() +
+                              (" (after converting from °F)." if fahrenheit else "."))
+                v = None
+        elif p["input_type"] == "select":
+            v = (raw or "").strip() or None
+            if v and v not in opts(p["options"]):
+                errors.append(f"Choose a valid {label.lower()}.")
+                v = None
+        else:
+            v = (raw or "").strip()[:200] or None
+        if v is not None:
+            values[p["id"]] = v
+            by_code[p["code"]] = v
+    codes = {p["code"] for p in params}
+    if {"bp_systolic", "bp_diastolic"} <= codes:
+        sys_, dia = by_code.get("bp_systolic"), by_code.get("bp_diastolic")
+        if (sys_ is None) != (dia is None) and not errors:
+            errors.append("Enter both systolic and diastolic blood pressure.")
+        if sys_ and dia and dia >= sys_:
+            errors.append("Diastolic pressure must be lower than systolic.")
+    level = f.get("triage_level", type=int) if triage else None
+    if level is not None and level not in TRIAGE_LEVELS:
+        errors.append("Choose a valid triage level.")
+    notes = f.get("notes", "").strip()[:500] or None
+    if not errors and not values and not level:
+        errors.append("Enter at least one vital sign" + (" or the triage level." if triage else "."))
+    return values, level, notes, errors
 
 
 @bp.route("/")
@@ -172,23 +346,37 @@ def record(eid):
     e = get_encounter(eid)
     db = get_db()
     form = {"temp_unit": "C"}
+    src = request.form if request.method == "POST" else request.args
+    cat = None
+    cid = src.get("category_id", type=int)
+    if cid:
+        cat = db.execute("SELECT * FROM vital_categories WHERE id = ? AND active = 1", (cid,)).fetchone()
+    cat = cat or default_category(db, e)
+    params = category_params(db, cat["id"]) if cat else []
     if request.method == "POST":
         require("nursing_triage", "create")
         if e["status"] != "Open":
             flash("Vitals can only be recorded while the encounter is open.", "error")
             return redirect(url_for("nursing.record", eid=eid))
-        data, errors = read_vitals(request.form)
+        if cat is None:
+            abort(400)
+        values, level, notes, errors = read_vitals(request.form, params, cat["triage"])
         if errors:
             for msg in errors:
                 flash(msg, "error")
             form = request.form.to_dict()
         else:
-            cols = {**data, "patient_id": e["patient_id"], "encounter_id": eid, "recorded_by": g.user["id"]}
-            vid = db.execute(f"INSERT INTO vitals ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-                             list(cols.values())).lastrowid
+            vid = db.execute("""INSERT INTO vitals (patient_id, encounter_id, category_id, triage_level, notes,
+                                    recorded_by) VALUES (?, ?, ?, ?, ?, ?)""",
+                             (e["patient_id"], eid, cat["id"], level, notes, g.user["id"])).lastrowid
+            for pid, v in values.items():
+                num = isinstance(v, (int, float))
+                db.execute("INSERT INTO vital_values VALUES (?, ?, ?, ?)",
+                           (vid, pid, v if num else None, None if num else v))
             audit("create", "vitals", vid)
             db.commit()
-            bad = [lbl for fl, lbl in abnormal(data) if fl == "critical"]
+            saved = enrich(db, [db.execute(f"{SET_SQL} WHERE v.id = ?", (vid,)).fetchone()])[0]
+            bad = [name for fl, name in saved["abnormal"] if fl == "critical"]
             flash(f"Vitals recorded for {e['patient_name']}." +
                   (f" Critical: {', '.join(bad)} – inform the doctor." if bad else ""), "error" if bad else "success")
             nxt = request.form.get("next", "")
@@ -196,8 +384,9 @@ def record(eid):
                 return redirect(nxt)
             return redirect(url_for("nursing.index"))
     history = patient_vitals(db, e["patient_id"])
-    return render_template("nursing/record.html", e=e, form=form, history=history, vitals=VITALS,
-                           triage_levels=TRIAGE_LEVELS, fall_risk=FALL_RISK)
+    return render_template("nursing/record.html", e=e, form=form, history=history, cat=cat, params=params,
+                           cats=categories(db, cat["id"] if cat else None), opts=opts,
+                           triage_levels=TRIAGE_LEVELS, next_url=src.get("next", ""))
 
 
 @bp.route("/vitals/<int:vid>/delete", methods=("POST",))

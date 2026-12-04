@@ -251,7 +251,8 @@ CREATE TABLE IF NOT EXISTS clinical_reports (
 );
 CREATE INDEX IF NOT EXISTS idx_report_patient ON clinical_reports(patient_id, report_date);
 
--- Nursing triage: vital signs recorded for a patient's encounter (repeatable; the latest is shown).
+-- Nursing triage: a set of vital signs recorded for a patient's encounter (repeatable; the latest is
+-- shown). Values are in vital_values; the value columns below are from before the Vitals master.
 CREATE TABLE IF NOT EXISTS vitals (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     patient_id    INTEGER NOT NULL REFERENCES patients(id),
@@ -273,4 +274,49 @@ CREATE TABLE IF NOT EXISTS vitals (
     recorded_by   INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_vitals_encounter ON vitals(encounter_id);
+-- Master → Vitals: the vital signs nurses can record (built-in codes are used for BP pair, °F, BMI).
+CREATE TABLE IF NOT EXISTS vital_params (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    code           TEXT    NOT NULL UNIQUE,          -- lower-case letters, digits, underscore
+    name           TEXT    NOT NULL,
+    short_name     TEXT,                             -- for one-line summaries, e.g. "P", "SpO₂"
+    unit           TEXT,
+    input_type     TEXT    NOT NULL DEFAULT 'number', -- number | select | text
+    decimals       INTEGER NOT NULL DEFAULT 0,       -- number: 0 whole, 1 one decimal
+    min_value      REAL,                             -- number: accepted range
+    max_value      REAL,
+    normal_low     REAL,                             -- number: flagged ▼ below / ▲ above
+    normal_high    REAL,
+    critical_low   REAL,                             -- number: critical ‼ below / at or above
+    critical_high  REAL,
+    options        TEXT,                             -- select: values separated by |
+    abnormal_options TEXT,                           -- select: values flagged, separated by |
+    sort_order     INTEGER NOT NULL DEFAULT 0,
+    builtin        INTEGER NOT NULL DEFAULT 0,
+    active         INTEGER NOT NULL DEFAULT 1
+);
+-- Master → Vital Categories: which vitals are recorded, e.g. General (OP) or Emergency (ER, triage).
+CREATE TABLE IF NOT EXISTS vital_categories (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT    NOT NULL UNIQUE,
+    triage         INTEGER NOT NULL DEFAULT 0,       -- triage level recorded with this category
+    encounter_type TEXT,                             -- OP | ER | NULL (any): chosen by default for it
+    department_id  INTEGER REFERENCES departments(id), -- NULL = any department
+    is_default     INTEGER NOT NULL DEFAULT 0,
+    sort_order     INTEGER NOT NULL DEFAULT 0,
+    active         INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS vital_category_params (
+    category_id    INTEGER NOT NULL REFERENCES vital_categories(id),
+    param_id       INTEGER NOT NULL REFERENCES vital_params(id),
+    PRIMARY KEY (category_id, param_id)
+);
+-- One value per vital in a recorded set.
+CREATE TABLE IF NOT EXISTS vital_values (
+    vitals_id      INTEGER NOT NULL REFERENCES vitals(id),
+    param_id       INTEGER NOT NULL REFERENCES vital_params(id),
+    value_num      REAL,
+    value_text     TEXT,
+    PRIMARY KEY (vitals_id, param_id)
+);
 CREATE INDEX IF NOT EXISTS idx_vitals_patient ON vitals(patient_id, recorded_at);

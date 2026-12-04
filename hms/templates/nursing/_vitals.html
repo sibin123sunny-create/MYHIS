@@ -1,48 +1,51 @@
-{# Vital signs display. vital_flag / vital_bmi come from hms/nursing.py. #}
-{% macro val(v, key, label, unit) -%}
-  {%- if v[key] is not none -%}
-  {%- set fl = vital_flag(key, v[key]) -%}
-  <span class="vt {{ fl }}" title="{{ fl|capitalize if fl else 'Normal' }}">{{ label }} <b>{{ '%g'|format(v[key]) }}</b>{{ unit }}{% if fl == 'critical' %} ‼{% elif fl == 'high' %} ▲{% elif fl == 'low' %} ▼{% endif %}</span>
-  {%- endif -%}
-{%- endmacro %}
-
-{% macro bp(v) -%}
-  {%- if v.bp_systolic is not none -%}
-  {%- set f1, f2 = vital_flag('bp_systolic', v.bp_systolic), vital_flag('bp_diastolic', v.bp_diastolic) -%}
-  {%- set fl = 'critical' if 'critical' in (f1, f2) else (f1 or f2) -%}
-  <span class="vt {{ fl }}">BP <b>{{ v.bp_systolic }}/{{ v.bp_diastolic }}</b>{% if fl == 'critical' %} ‼{% elif fl == 'high' %} ▲{% elif fl == 'low' %} ▼{% endif %}</span>
-  {%- endif -%}
+{# Vital signs display. A set comes from hms/nursing.py enrich(): `shown` items with value and flag. #}
+{% macro mark(fl) -%}
+  {%- if fl == 'critical' %} ‼{% elif fl == 'high' %} ▲{% elif fl == 'low' %} ▼{% endif -%}
 {%- endmacro %}
 
 {% macro triage(level) -%}
   {%- if level %}<span class="badge triage t{{ level }}" title="Triage level">{{ TRIAGE_LEVELS[level] }}</span>{% endif -%}
 {%- endmacro %}
 
-{# One-line summary for lists. #}
+{# One-line summary for lists (height is left out; BMI is shown). #}
 {% macro line(v) -%}
 <span class="vt-line">
-  {{ bp(v) }}{{ val(v, 'pulse', 'P', '') }}{{ val(v, 'temperature', 'T', '°') }}{{ val(v, 'resp_rate', 'RR', '') }}{{ val(v, 'spo2', 'SpO₂', '%') }}{{ val(v, 'blood_sugar', 'RBS', '') }}{{ val(v, 'pain_score', 'Pain', '/10') }}{{ val(v, 'weight_kg', 'Wt', 'kg') }}
-  {%- if vital_bmi(v) %}<span class="vt">BMI <b>{{ vital_bmi(v) }}</b></span>{% endif -%}
-  {%- if v.fall_risk and v.fall_risk != 'Low' %}<span class="vt high">Fall risk <b>{{ v.fall_risk }}</b></span>{% endif -%}
+  {%- for it in v.shown if it.code != 'height_cm' -%}
+  <span class="vt {{ it.flag }}" title="{{ it.name }}{{ ' (' ~ it.unit ~ ')' if it.unit }}{{ ': ' ~ it.flag if it.flag }}">{{ it.short }} <b>{{ it.value }}</b>{{ mark(it.flag) }}</span>
+  {%- endfor -%}
 </span>
 {%- endmacro %}
 
 {# Full card for the chart. #}
 {% macro card(v) -%}
 <div class="vt-grid">
-  {% for key, label, unit in [('bp', 'Blood pressure', 'mmHg'), ('pulse', 'Pulse', '/min'), ('temperature', 'Temperature', '°C'), ('resp_rate', 'Resp. rate', '/min'), ('spo2', 'SpO₂', '%'), ('blood_sugar', 'Blood sugar', 'mg/dL'), ('pain_score', 'Pain', '/10'), ('weight_kg', 'Weight', 'kg'), ('height_cm', 'Height', 'cm')] %}
-  {% if key == 'bp' %}
-    {% set f1, f2 = vital_flag('bp_systolic', v.bp_systolic), vital_flag('bp_diastolic', v.bp_diastolic) %}
-    {% set fl = 'critical' if 'critical' in (f1, f2) else (f1 or f2) %}
-    <div class="vt-box {{ fl }}"><div class="muted small">{{ label }}</div><b>{{ (v.bp_systolic ~ '/' ~ v.bp_diastolic) if v.bp_systolic is not none else '—' }}</b> <span class="small muted">{{ unit }}</span></div>
-  {% else %}
-    {% set fl = vital_flag(key, v[key]) %}
-    <div class="vt-box {{ fl }}"><div class="muted small">{{ label }}</div><b>{{ '%g'|format(v[key]) if v[key] is not none else '—' }}</b> <span class="small muted">{{ unit }}</span></div>
-  {% endif %}
+  {% for it in v.shown %}
+  <div class="vt-box {{ it.flag }}"><div class="muted small">{{ it.name }}</div><b>{{ it.value }}</b>{{ mark(it.flag) }} <span class="small muted">{{ it.unit }}</span></div>
   {% endfor %}
-  <div class="vt-box"><div class="muted small">BMI</div><b>{{ vital_bmi(v) or '—' }}</b></div>
-  <div class="vt-box{{ ' high' if v.fall_risk in ('Moderate', 'High') }}"><div class="muted small">Fall risk</div><b>{{ v.fall_risk or '—' }}</b></div>
 </div>
-<div class="small muted">{{ triage(v.triage_level) }} Recorded {{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} by {{ v.recorded_by_name }}{% endif %}</div>
+<div class="small muted">{{ triage(v.triage_level) }}{% if v.category_name %} {{ v.category_name }} ·{% endif %} Recorded {{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} by {{ v.recorded_by_name }}{% endif %}</div>
 {% if v.notes %}<div class="small pre">{{ v.notes }}</div>{% endif %}
+{%- endmacro %}
+
+{# History table of several sets. #}
+{% macro table(sets, e=none, delete=false) -%}
+{% set cols = vital_columns(sets) %}
+<div class="table-wrap">
+<table class="vt-table">
+  <thead><tr><th>When</th><th>Category</th>{% for code, short, unit in cols %}<th title="{{ unit }}">{{ short }}{% if unit and code != 'bp' %} <span class="muted small">{{ unit }}</span>{% endif %}</th>{% endfor %}<th>Triage</th></tr></thead>
+  <tbody>
+  {% for v in sets %}
+    <tr>
+      <td class="nowrap">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}<div class="muted small">{{ v.encounter_no or '' }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div></td>
+      <td class="small">{{ v.category_name or '' }}</td>
+      {% for code, short, unit in cols %}{% set it = v.by_code.get(code) %}
+      <td class="vt {{ it.flag if it }}">{% if it %}{{ it.value }}{{ mark(it.flag) }}{% else %}—{% endif %}</td>
+      {% endfor %}
+      <td>{{ triage(v.triage_level) }}</td>
+    </tr>
+    {% if v.notes %}<tr class="sub"><td></td><td colspan="{{ cols|length + 2 }}" class="muted small">{{ v.notes }}</td></tr>{% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>
 {%- endmacro %}
