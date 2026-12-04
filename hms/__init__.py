@@ -34,6 +34,7 @@ def create_app(test_config=None):
     from . import db
     db.register(app)
     app.config.setdefault("MAX_CONTENT_LENGTH", 5 * 1024 * 1024)  # photo uploads
+    app.config.setdefault("MAX_FORM_MEMORY_SIZE", 5 * 1024 * 1024)  # template images and drawings
     app.config.setdefault("UPLOAD_DIR", os.path.join(app.instance_path, "uploads"))
     os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
     if os.path.exists(app.config["DATABASE"]):
@@ -77,9 +78,9 @@ def create_app(test_config=None):
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
     from . import (auth, dashboard, patients, doctors, appointments, encounters, billing, emr, nursing, assessments, employees, users,
-                   settings, master, vitals_master, recycle, modules)
+                   settings, master, vitals_master, form_templates, clinical_notes, recycle, modules)
     for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, encounters.bp, billing.bp, emr.bp, nursing.bp, assessments.bp,
-               employees.bp, users.bp, settings.bp, master.bp, vitals_master.bp, recycle.bp):
+               employees.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, recycle.bp):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded
 

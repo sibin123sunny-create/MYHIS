@@ -11,8 +11,8 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Deleted Records |
-| **Nursing** | Vitals, Vital Templates |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Deleted Records |
+| **Nursing** | Vitals, Vital Templates, Nurses Notes |
 | **EMR** | Patient List |
 | **Personnel** | Doctors, Employees |
 | **User Management** | Users (HIS logins and privileges) |
@@ -110,12 +110,30 @@ A doctor-linked login sees only their own appointments.
   patient list (latest per template) and chart (*At a glance* and the *Vitals* tab, with answers).
   Questions and answers are copied into the record, so editing a template later doesn't change it.
   Entries made in error are soft-deleted. Logins with Nursing → Vitals get the same on upgrade.
+- **Master → Templates** – forms for *EMR Doctor Template*, *Nurses Notes*, *Discharge Summary*,
+  *Procedure Note* and *Consent Form*. The Template Creation page sets the name, type, visit type
+  (ALL / OP / ER), *Valid*, *Verification Required*, *Claim Submission Applicable*, *CopyNote Required*
+  and optional gender / age limits, and lists the template's **main headings** (add, reorder, remove)
+  with a live preview. Each heading opens the **designer**: click or drag *Header* and *Row* (layout)
+  and the form elements *Input, Abbreviation* (short forms such as `c/o` expand to full text as you
+  type), *Checkbox, Radio, Combo, Label, Date, DateTime, Time, Image* (e.g. a body diagram the user
+  marks by drawing on it) and *RichText* into rows of up to four; each element has a caption, options
+  and a Mandatory tick. A heading has its own gender / age limits and can be *Confidential*. Two
+  examples (General OPD Consultation, Nursing Progress Note) are included.
+- **Notes from templates** – doctors write notes on the EMR chart's *Notes* tab and nurses under
+  **Nursing → Nurses Notes**; only templates matching the patient's gender, age and visit type are
+  offered. The note keeps a copy of the headings it was written with. Templates with verification
+  are saved as *Pending verification* until another user with the *Verify* privilege verifies them
+  (then the note is locked); until then the author can correct it. *CopyNote* offers to copy the
+  patient's previous note of the same template. Confidential headings are shown only to the author
+  and users with the *Confidential* privilege. Notes print from the browser and are soft-deleted.
+  On upgrade, Vitals users get Nurses Notes and EMR consult users get Verify and Confidential.
 - **EMR module** – the doctor's **Patient List** for the day, with tiles that act as tabs:
   *All*, *Appointment patients* (booked for the day), *Checked-in patients* (appointment patients
   whose encounter is created) and *Walk-in patients* (encounter without an appointment). Each row
   shows token, patient details, allergies, arrival and bill status, **Call token**, **Open EMR**
   and a quick view of active medications and clinical reports. The patient chart has
-  *Consultation* (complaint, notes, latest vitals, save & close visit), *Vitals* (history), *Medications* (prescribe, stop, print
+  *Consultation* (complaint, notes, latest vitals, save & close visit), *Notes* (template notes), *Vitals* (history), *Medications* (prescribe, stop, print
   prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.
@@ -167,6 +185,8 @@ hms/
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results
   vitals_master.py Master → Vitals, Vital Category and Vital Templates
+  form_templates.py Master → Templates: template set-up, heading designer, limits, rich-text sanitiser
+  clinical_notes.py notes written from templates (EMR Notes tab, Nursing → Nurses Notes), verify, copy
   employees.py     staff records (/employees)
   users.py         HIS logins and privileges (/users)
   master.py        departments and clinics

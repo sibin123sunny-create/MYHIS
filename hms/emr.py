@@ -5,6 +5,7 @@ The patient list is the doctor's day: tiles that double as tabs for All, Appoint
 Walk-in patients (encounter without an appointment). Each row shows the token, patient details,
 a Call token button, and a quick view of active medications and clinical reports. Opening a
 patient shows the chart: consultation notes for the encounter, medications (prescribe / stop),
+template notes (Master → Templates),
 clinical reports (results and scanned files), vital signs recorded by nursing, and previous visits.
 
 Doctors see their own patients; other users with EMR access choose the doctor."""
@@ -18,6 +19,8 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 from .db import audit, get_db
 from .modules import can, requires
 from .assessments import latest_assessments, patient_assessments
+from .clinical_notes import can_fill, patient_notes
+from .form_templates import TYPES as FORM_TYPES, available
 from .nursing import latest_vitals, patient_vitals
 
 bp = Blueprint("emr", __name__, url_prefix="/emr")
@@ -208,7 +211,8 @@ def chart(pid):
     return render_template(
         "emr/chart.html", p=p, e=e, tab=tab, meds=meds, reports=reports, visits=visits, types=TYPES,
         vitals_history=vitals_history, current_vitals=current_vitals,
-        assessments=patient_assessments(db, pid),
+        assessments=patient_assessments(db, pid), notes=patient_notes(db, pid), note_types=FORM_TYPES,
+        note_templates=[t for t in available(db, "emr", e) if can_fill(t["template_type"])] if e else [],
         active_count=sum(1 for m in meds if m["status"] == "Active"),
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"))

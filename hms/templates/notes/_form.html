@@ -1,0 +1,61 @@
+{# Rendering of template headings: mode 'fill' (form inputs named v_<element id>) or 'view'. #}
+{% macro field(el, v=None, mode='fill') %}
+{% set name = 'v_' ~ el.id %}
+<div class="nf-el nf-{{ el.type }}">
+{% if el.type == 'label' %}
+  <div class="nf-text">{% if el.label %}<b>{{ el.label }}</b> {% endif %}{{ el.text }}</div>
+{% else %}
+  <div class="nf-cap">{{ el.label }}{% if el.required and mode == 'fill' %}<b class="star">*</b>{% endif %}</div>
+  {% if mode == 'view' %}
+    {% if el.type == 'image' %}<img class="nf-img" src="{{ v or el.image }}" alt="{{ el.label }}">
+    {% elif v is none or v == '' or v == [] %}<div class="muted">—</div>
+    {% elif el.type == 'checkbox' %}<div>{{ v|join(', ') }}</div>
+    {% elif el.type == 'richtext' %}<div class="nf-rich">{{ v|safe }}</div>{# sanitised when saved #}
+    {% elif el.type == 'date' %}<div>{{ v|nice_date }}</div>
+    {% elif el.type == 'datetime' %}<div>{{ v[:10]|nice_date }} {{ v[11:16]|time12 }}</div>
+    {% elif el.type == 'time' %}<div>{{ v|time12 }}</div>
+    {% else %}<div class="pre">{{ v }}</div>{% endif %}
+  {% elif el.type == 'input' %}
+    <input name="{{ name }}" value="{{ v or '' }}" maxlength="1000" placeholder="{{ el.placeholder or '' }}" {{ 'required' if el.required }}>
+  {% elif el.type == 'abbreviation' %}
+    <textarea name="{{ name }}" rows="3" class="nf-abbr" data-abbr="{{ el.abbr|tojson|forceescape }}" placeholder="{{ el.placeholder or '' }}" {{ 'required' if el.required }}>{{ v or '' }}</textarea>
+    {% if el.abbr %}<div class="muted small">Abbreviations (type, then a space): {% for a in el.abbr %}<b>{{ a[0] }}</b> {{ a[1] }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+  {% elif el.type == 'checkbox' %}
+    <div class="nf-opts">{% for o in el.options %}<label class="check"><input type="checkbox" name="{{ name }}" value="{{ o }}" {{ 'checked' if v and o in v }}> {{ o }}</label>{% endfor %}</div>
+  {% elif el.type == 'radio' %}
+    <div class="nf-opts">{% for o in el.options %}<label class="check"><input type="radio" name="{{ name }}" value="{{ o }}" {{ 'checked' if v == o }} {{ 'required' if el.required }}> {{ o }}</label>{% endfor %}</div>
+  {% elif el.type == 'combo' %}
+    <select name="{{ name }}" {{ 'required' if el.required }}><option value=""></option>{% for o in el.options %}<option {{ 'selected' if v == o }}>{{ o }}</option>{% endfor %}</select>
+  {% elif el.type == 'date' %}<input type="date" name="{{ name }}" value="{{ v or '' }}" {{ 'required' if el.required }}>
+  {% elif el.type == 'datetime' %}<input type="datetime-local" name="{{ name }}" value="{{ v or '' }}" {{ 'required' if el.required }}>
+  {% elif el.type == 'time' %}<input type="time" name="{{ name }}" value="{{ v or '' }}" {{ 'required' if el.required }}>
+  {% elif el.type == 'image' %}
+    <div class="nf-draw" data-base="{{ el.image }}" data-start="{{ v or '' }}">
+      <canvas></canvas><input type="hidden" name="{{ name }}" value="{{ v or '' }}">
+      <div class="muted small">Draw on the image to mark it. <button type="button" class="link small" data-clear>Clear marks</button></div>
+    </div>
+  {% elif el.type == 'richtext' %}
+    <div class="nf-rt">
+      <div class="nf-rt-bar"><button type="button" data-cmd="bold"><b>B</b></button><button type="button" data-cmd="italic"><i>I</i></button><button type="button" data-cmd="underline"><u>U</u></button><button type="button" data-cmd="insertUnorderedList">• List</button><button type="button" data-cmd="insertOrderedList">1. List</button></div>
+      <div class="nf-rich nf-rt-edit" contenteditable="true">{{ (v or '')|safe }}</div>
+      <input type="hidden" name="{{ name }}" value="">
+    </div>
+  {% endif %}
+{% endif %}
+</div>
+{% endmacro %}
+
+{% macro heading(h, vals, mode='fill', show_conf=true) %}
+<section class="nf-heading">
+  <h3>{{ h.heading }}{% if h.confidential %} <span class="badge s-cancelled">Confidential</span>{% endif %}</h3>
+  {% if h.confidential and not show_conf %}
+  <p class="muted small">Confidential – shown only to the author and users with the Confidential privilege.</p>
+  {% else %}
+  {% for b in h.layout %}
+    {% if b.t == 'header' %}<h4 class="nf-header">{{ b.text }}</h4>
+    {% else %}<div class="nf-row cols-{{ b.cols|length }}">{% for el in b.cols %}{{ field(el, vals.get(el.id), mode) }}{% endfor %}</div>{% endif %}
+  {% endfor %}
+  {% if not h.layout %}<p class="muted small">Nothing designed under this heading yet.</p>{% endif %}
+  {% endif %}
+</section>
+{% endmacro %}

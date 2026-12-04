@@ -67,7 +67,10 @@ def test_pages_render(client):
                  "/patients/1/print", "/appointments/1/print", "/billing/", "/emr/", "/emr/?tab=walkin",
                  "/emr/patient/1", "/emr/patient/1?tab=medications", "/emr/patient/1?tab=reports",
                  "/emr/patient/1?tab=visits", "/encounters/token-display", "/master/deleted/?kind=medication",
-                 "/nursing/", "/nursing/?tab=done", "/master/deleted/?kind=vitals", "/emr/patient/1?tab=vitals"]:
+                 "/nursing/", "/nursing/?tab=done", "/master/deleted/?kind=vitals", "/emr/patient/1?tab=vitals",
+                 "/master/templates/", "/master/templates/new", "/master/templates/1", "/master/templates/1/heading/1",
+                 "/master/templates/1/preview", "/notes/nursing", "/emr/patient/1?tab=notes",
+                 "/master/deleted/?kind=clinical_note"]:
         assert client.get(path, follow_redirects=True).status_code == 200, path
 
 
@@ -1568,3 +1571,222 @@ def test_vital_templates_privileges_and_upgrade_grant(client, app):
         privs = {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? "
                                           "AND menu = 'nursing_assessments'", (nurse,))}
     assert privs == {"view", "create"}  # same as their Vitals privileges
+
+
+# ---------------- Master → Templates and clinical notes ----------------
+
+import json as _json
+
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+
+def make_form_template(app, name, ttype="doctor", heads=(), **cols):
+    """A template straight into the database; heads: dicts with heading, layout and other columns."""
+    with app.app_context():
+        db = get_db()
+        d = {"name": name, "template_type": ttype, **cols}
+        tid = db.execute(f"INSERT INTO form_templates ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
+                         list(d.values())).lastrowid
+        for i, h in enumerate(heads, 1):
+            h = {**h, "template_id": tid, "sort_order": i, "layout": _json.dumps(h["layout"])}
+            db.execute(f"INSERT INTO form_headings ({', '.join(h)}) VALUES ({', '.join('?' * len(h))})", list(h.values()))
+        db.commit()
+    return tid
+
+
+def row(*cols):
+    return {"t": "row", "cols": list(cols)}
+
+
+def test_form_template_master_and_designer(client, app):
+    login(client)
+    page = client.get("/master/templates/").get_data(as_text=True)
+    assert "General OPD Consultation" in page and "Nursing Progress Note" in page
+    t = token(client, "/master/templates/new")
+    post = lambda url, **d: client.post(url, data={"_csrf": t, **d}, follow_redirects=True).get_data(as_text=True)
+    base = {"name": "Pediatric Note", "template_type": "doctor", "visit_type": "OP", "active": "1",
+            "verification_required": "1", "copy_note": "1"}
+    assert "Tick the genders" in post("/master/templates/new", **base, gender_on="1")
+    assert "age from is above" in post("/master/templates/new", **base, age_on="1", age_from="10",
+                                       age_from_unit="Years", age_to="5", age_to_unit="Years")
+    assert "Enter the main heading" in post("/master/templates/new", **base, action="add_heading")
+    r = client.post("/master/templates/new", data={"_csrf": t, **base, "age_on": "1", "age_to": "14", "age_to_unit": "Years",
+                                                   "action": "add_heading", "main_heading": "History"})
+    assert "/heading/" in r.headers["Location"]
+    with app.app_context():
+        db = get_db()
+        tpl = db.execute("SELECT * FROM form_templates WHERE name = 'Pediatric Note'").fetchone()
+        hid = db.execute("SELECT id FROM form_headings WHERE template_id = ?", (tpl["id"],)).fetchone()[0]
+    assert tpl["verification_required"] == 1 and tpl["age_to"] == 14 and tpl["age_to_unit"] == "Years"
+    url = f"/master/templates/{tpl['id']}/heading/{hid}"
+    designer = client.get(url).get_data(as_text=True)
+    assert "Create/Modify Main Heading" in designer and "RichText" in designer and "Abbreviation" in designer
+    bad = [row({"id": "eaaaa1", "type": "radio", "label": "", "options": ["Only"]}),
+           row({"id": "eaaaa2", "type": "image", "label": "Body", "image": "data:text/html;base64,PHNjcmlwdD4="})]
+    body = post(url, heading="History", active="1", layout=_json.dumps(bad))
+    assert "at least 2 options" in body and "caption" in body and "PNG, JPEG or WebP" in body
+    good = [{"t": "header", "text": "Birth history"},
+            row({"id": "eaaaa1", "type": "radio", "label": "Delivery", "options": ["Normal", "C-section"], "required": True},
+                {"id": "eaaaa1", "type": "input", "label": "Birth weight"},  # duplicate id gets a new one
+                {"type": "nonsense"}),
+            row({"type": "image", "label": "Body diagram", "image": PNG}),
+            row({"type": "abbreviation", "label": "Notes", "abbr": [["c/o", "complains of"], ["bad key", "x"]]})]
+    assert "Heading “History” saved" in post(url, heading="History", active="1", confidential="1", layout=_json.dumps(good))
+    with app.app_context():
+        h = get_db().execute("SELECT * FROM form_headings WHERE id = ?", (hid,)).fetchone()
+    layout = _json.loads(h["layout"])
+    assert h["confidential"] == 1 and [b["t"] for b in layout] == ["header", "row", "row", "row"]
+    ids = [el["id"] for b in layout if b["t"] == "row" for el in b["cols"]]
+    assert len(ids) == 4 and len(set(ids)) == 4 and layout[1]["cols"][0]["required"] is True
+    assert layout[3]["cols"][0]["abbr"] == [["c/o", "complains of"]]
+    # a second heading; reorder; preview; remove
+    client.post(f"/master/templates/{tpl['id']}", data={"_csrf": t, **base, "action": "add_heading", "main_heading": "Plan"})
+    edit = client.get(f"/master/templates/{tpl['id']}").get_data(as_text=True)
+    assert edit.index(">History") < edit.index(">Plan") and "Birth weight" in edit
+    client.post(f"/master/templates/{tpl['id']}/heading/{hid}/move", data={"_csrf": t, "dir": "down"})
+    edit = client.get(f"/master/templates/{tpl['id']}").get_data(as_text=True)
+    assert edit.index(">Plan") < edit.index(">History")
+    assert "Delivery" in client.get(f"/master/templates/{tpl['id']}/preview").get_data(as_text=True)
+    assert "removed" in post(f"/master/templates/{tpl['id']}/heading/{hid}/delete")
+    assert "already exists" in post("/master/templates/new", **base)
+
+
+def test_template_master_needs_privileges(client, app):
+    login(client)
+    make_user(client, app, "vic", ["form_templates:view"])
+    relogin(client, "vic")
+    t = token(client, "/master/templates/1")
+    assert client.get("/master/templates/").status_code == 200
+    assert client.post("/master/templates/1", data={"_csrf": t, "name": "X", "template_type": "doctor"}).status_code == 403
+    assert client.post("/master/templates/1/heading/1", data={"_csrf": t, "heading": "X"}).status_code == 403
+    assert client.post("/master/templates/1/heading/1/delete", data={"_csrf": t}).status_code == 403
+
+
+def test_doctor_note_with_verification_confidential_and_copy(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        e = get_db().execute("SELECT e.patient_id, p.gender FROM encounters e JOIN patients p ON p.id = e.patient_id "
+                             "WHERE e.id = ?", (eid,)).fetchone()
+    pid = e["patient_id"]
+    other = "Female" if e["gender"] == "Male" else "Male"
+    tid = make_form_template(app, "Cardiology Note", verification_required=1, copy_note=1, claim_applicable=1, heads=[
+        {"heading": "Findings", "layout": [
+            row({"id": "edx001", "type": "input", "label": "Diagnosis", "required": True},
+                {"id": "esym01", "type": "checkbox", "label": "Symptoms", "options": ["Chest pain", "Dyspnoea"]}),
+            row({"id": "eplan1", "type": "richtext", "label": "Plan"},
+                {"id": "edate1", "type": "date", "label": "Review on"})]},
+        {"heading": "Private remarks", "confidential": 1, "layout": [row({"id": "esec01", "type": "input", "label": "Remark"})]},
+        {"heading": "Only other gender", "genders": other, "layout": [row({"id": "eoth01", "type": "input", "label": "Hidden"})]},
+    ])
+    make_form_template(app, "Not for this patient", genders=other,
+                       heads=[{"heading": "X", "layout": [row({"id": "enot01", "type": "input", "label": "X"})]}])
+    make_form_template(app, "ER only", visit_type="ER",
+                       heads=[{"heading": "X", "layout": [row({"id": "eer001", "type": "input", "label": "X"})]}])
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}&tab=notes").get_data(as_text=True)
+    assert "Cardiology Note" in chart and "General OPD Consultation" in chart
+    assert "Nursing Progress Note" not in chart and "Not for this patient" not in chart and "ER only" not in chart
+    url = f"/notes/encounter/{eid}"
+    form = client.get(f"{url}?kind=emr&template_id={tid}").get_data(as_text=True)
+    assert "Findings" in form and "Private remarks" in form and "Only other gender" not in form
+    assert "Copy previous note" not in form
+    t = token(client, f"{url}?kind=emr&template_id={tid}")
+    data = {"_csrf": t, "kind": "emr", "template_id": tid}
+    r = client.post(url, data={**data, "v_esym01": "Chest pain"}, follow_redirects=True).get_data(as_text=True)
+    assert "Required: Diagnosis (Findings)" in r
+    r = client.post(url, data={**data, "v_edx001": "Stable angina", "v_esym01": ["Chest pain", "Bogus"],
+                               "v_eplan1": "<p onclick='x()'>Start <b>aspirin</b></p><script>alert(1)</script>",
+                               "v_edate1": "not a date", "v_esec01": "Family dispute", "v_eoth01": "ignored"})
+    nid = int(r.headers["Location"].rsplit("/", 1)[1])
+    with app.app_context():
+        n = get_db().execute("SELECT * FROM clinical_notes WHERE id = ?", (nid,)).fetchone()
+    vals = _json.loads(n["vals"])
+    assert n["status"] == "Pending verification" and n["claim_applicable"] == 1
+    assert vals == {"edx001": "Stable angina", "esym01": ["Chest pain"], "eplan1": "<p>Start <b>aspirin</b></p>",
+                    "esec01": "Family dispute"}
+    assert [h["heading"] for h in _json.loads(n["structure"])] == ["Findings", "Private remarks"]
+    page = client.get(f"/notes/{nid}").get_data(as_text=True)
+    assert "Stable angina" in page and "<b>aspirin</b>" in page and "alert(1)" not in page
+    assert "✓ Verify" not in page  # not by the author
+    t = token(client, f"/notes/{nid}")
+    assert client.post(f"/notes/{nid}/verify", data={"_csrf": t}).status_code == 403
+    # the author corrects the note while it is unverified
+    r = client.post(f"/notes/{nid}/edit", data={"_csrf": t, "v_edx001": "Unstable angina", "v_esec01": "Family dispute"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Note updated" in r and "Unstable angina" in r
+    # copy previous note
+    form = client.get(f"{url}?kind=emr&template_id={tid}").get_data(as_text=True)
+    assert "Copy previous note" in form
+    assert 'value="Unstable angina"' in client.get(f"{url}?kind=emr&template_id={tid}&copy=1").get_data(as_text=True)
+    # another doctor verifies; without the Confidential privilege the private heading stays hidden
+    make_user(client, app, "drver", ["emr_patients:view", "emr_patients:verify", "patients:view"], "Doctor")
+    relogin(client, "drver")
+    page = client.get(f"/notes/{nid}").get_data(as_text=True)
+    assert "Unstable angina" in page and "Family dispute" not in page and "Confidential –" in page
+    t = token(client, f"/notes/{nid}")
+    r = client.post(f"/notes/{nid}/verify", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "Note verified" in r and "verified by Drver" in r
+    relogin(client, "admin", "admin-pass-123")
+    page = client.get(f"/notes/{nid}").get_data(as_text=True)
+    assert "Family dispute" in page and ">Correct<" not in page and ">Delete<" not in page
+    t = token(client, f"/notes/{nid}")
+    assert client.post(f"/notes/{nid}/edit", data={"_csrf": t, "v_edx001": "X"}).status_code == 403
+    assert client.post(f"/notes/{nid}/delete", data={"_csrf": t}).status_code == 403
+
+
+def test_nurses_notes_privileges_delete_and_upgrade_grant(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    nurse = make_user(client, app, "nora", ["nursing_notes:view", "nursing_notes:create", "nursing_notes:delete",
+                                            "nursing_triage:view", "nursing_triage:create"], "Nurse")
+    relogin(client, "nora")
+    assert "Write note" in client.get("/notes/nursing").get_data(as_text=True)
+    url = f"/notes/encounter/{eid}"
+    with app.app_context():
+        db = get_db()
+        tid = db.execute("SELECT id FROM form_templates WHERE name = 'Nursing Progress Note'").fetchone()[0]
+        doc_tid = db.execute("SELECT id FROM form_templates WHERE name = 'General OPD Consultation'").fetchone()[0]
+        layout = _json.loads(db.execute("SELECT layout FROM form_headings WHERE template_id = ?", (tid,)).fetchone()[0])
+    when, notes = layout[0]["cols"][0]["id"], layout[2]["cols"][0]["id"]
+    page = client.get(f"{url}?kind=nursing").get_data(as_text=True)
+    assert "Nursing Progress Note" in page and "General OPD Consultation" not in page
+    t = token(client, f"{url}?kind=nursing")
+    # a doctor template can't be filled from Nursing
+    r = client.post(url, data={"_csrf": t, "kind": "emr", "template_id": doc_tid}, follow_redirects=True)
+    assert "Choose a template" in r.get_data(as_text=True)
+    r = client.post(url, data={"_csrf": t, "kind": "nursing", "template_id": tid, f"v_{when}": "2026-01-02T10:30",
+                               f"v_{notes}": "pt comfortable"})
+    nid = int(r.headers["Location"].rsplit("/", 1)[1])
+    page = client.get(f"/notes/{nid}").get_data(as_text=True)
+    assert "pt comfortable" in page and ">Saved<" in page
+    t = token(client, f"/notes/{nid}")
+    r = client.post(f"/notes/{nid}/delete", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "entered in error" in r
+    assert client.get(f"/notes/{nid}").status_code == 404
+    relogin(client, "admin", "admin-pass-123")
+    assert "Nursing Progress Note" in client.get("/master/deleted/?kind=clinical_note").get_data(as_text=True)
+    # upgrade: Vitals users get Nurses Notes, EMR consult users get Verify and Confidential
+    doc = make_user(client, app, "drup", ["emr_patients:view", "emr_patients:consult"], "Doctor")
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM user_privileges WHERE menu = 'nursing_notes'")
+        db.execute("DROP TABLE clinical_notes")
+        db.commit()
+        from hms.db import migrate
+        migrate()
+        privs = lambda uid, menu: {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = ?",
+                                                            (uid, menu))}
+        assert privs(nurse, "nursing_notes") == {"view", "create"}
+        assert {"verify", "confidential"} <= privs(doc, "emr_patients")
+
+
+def test_rich_text_sanitizer_and_age_limits():
+    from hms.form_templates import age_in, applies, sanitize_html
+    assert sanitize_html('<p style="x">Hi <a href="javascript:x">there</a><img src=x onerror=y></p>') == "<p>Hi there</p>"
+    assert sanitize_html("<p><br></p>") == ""
+    assert sanitize_html("1 < 2 & <i>ok</i>") == "1 &lt; 2 &amp; <i>ok</i>"
+    born = date(2020, 3, 15)
+    assert age_in(born, "Years", date(2026, 3, 14)) == 5 and age_in(born, "Months", date(2020, 5, 15)) == 2
+    lim = {"genders": "Female|Unknown", "age_from": 2, "age_from_unit": "Years", "age_to": 14, "age_to_unit": "Years"}
+    assert applies(lim, "Female", "2015-01-01") and applies(lim, None, None)
+    assert not applies(lim, "Male", "2015-01-01") and not applies(lim, "Female", "1990-01-01")

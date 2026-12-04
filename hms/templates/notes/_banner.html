@@ -1,0 +1,12 @@
+<div class="pt-banner">
+  <div class="pt-banner-main">
+    <h1>{{ e.patient_name }}</h1>
+    <div class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}{% if e.blood_group %} · {{ e.blood_group }}{% endif %}</div>
+    {% if e.allergies %}<div class="badge allergy">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
+  </div>
+  <div class="pt-banner-enc">
+    {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
+    <div><div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></div>
+      <div class="muted small">{{ e.doctor_name }}{% if e.chief_complaint %} · {{ e.chief_complaint }}{% endif %}</div></div>
+  </div>
+</div>

@@ -15,13 +15,16 @@ from flask import abort, g, redirect, request, url_for
 
 ACTIONS = {
     "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete", "print": "Print",
-    "cancel": "Cancel", "consult": "Consult", "restore": "Restore",
+    "cancel": "Cancel", "consult": "Consult", "restore": "Restore", "verify": "Verify",
+    "confidential": "Confidential",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
     "consult": "write consultation notes, prescribe, add clinical reports, call tokens and complete the visit",
     "restore": "bring back deleted records",
     "delete": "delete (soft) records entered in error",
+    "verify": "verify notes of templates that need verification (written by someone else)",
+    "confidential": "see confidential headings of notes written by others",
 }
 
 MODULES = {
@@ -46,27 +49,29 @@ MODULES = {
     },
     "nursing": {
         "title": "Nursing",
-        "desc": "Vital signs after check-in and scored assessments (fall risk, pain, triage, …)",
+        "desc": "Vital signs after check-in, scored assessments (fall risk, pain, triage, …) and nurses notes",
         "icon": "💉",
         "menu": [
             {"key": "nursing_triage", "label": "Vitals", "endpoint": "nursing.index",
              "blueprints": ["nursing"], "actions": ["view", "create", "delete"]},
             {"key": "nursing_assessments", "label": "Vital Templates", "endpoint": "assessments.index",
              "blueprints": ["assessments"], "actions": ["view", "create", "delete"]},
+            {"key": "nursing_notes", "label": "Nurses Notes", "endpoint": "notes.nursing",
+             "endpoints": ["notes.nursing"], "actions": ["view", "create", "delete", "verify", "confidential"]},
         ],
     },
     "emr": {
         "title": "EMR",
-        "desc": "Doctor's patient list, consultation, medications and clinical reports",
+        "desc": "Doctor's patient list, consultation, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
             {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr"],
-             "actions": ["view", "consult", "print"]},
+             "actions": ["view", "consult", "print", "verify", "confidential"]},
         ],
     },
     "master": {
         "title": "Master",
-        "desc": "Settings, departments, clinics, vitals and deleted records",
+        "desc": "Settings, departments, clinics, vitals, templates and deleted records",
         "icon": "🗂",
         "menu": [
             {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
@@ -83,6 +88,8 @@ MODULES = {
              "endpoints": ["vitalmaster.categories"], "actions": ["view", "create", "edit"]},
             {"key": "vital_templates", "label": "Vital Templates", "endpoint": "vitalmaster.templates",
              "endpoints": ["vitalmaster.templates"], "actions": ["view", "create", "edit"]},
+            {"key": "form_templates", "label": "Templates", "endpoint": "formtemplates.index",
+             "blueprints": ["formtemplates"], "actions": ["view", "create", "edit"]},
             {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",
              "blueprints": ["recycle"], "actions": ["view", "restore"]},
         ],

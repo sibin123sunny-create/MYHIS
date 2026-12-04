@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "notes/_form.html" as nf %}
+{% import "notes/_list.html" as nl %}
+{% block title %}{{ note.template_name if note else (t.name if t else 'New note') }} · {{ e.patient_name }}{% endblock %}
+{% block content %}
+{% include "notes/_banner.html" %}
+<div class="head slim">
+  {% if next_url %}<a href="{{ next_url }}">← Back</a>
+  {% elif note %}<a href="{{ url_for('notes.view', nid=note.id) }}">← Back to the note</a>
+  {% elif kind == 'nursing' %}<a href="{{ url_for('notes.nursing') }}">← Nurses notes list</a>
+  {% else %}<a href="{{ url_for('emr.chart', pid=e.patient_id, eid=e.id, tab='notes') }}">← Patient chart</a>{% endif %}
+</div>
+{% if e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}</div>{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>{% if note %}Correct: {{ note.template_name }}{% else %}{{ t.name if t else ('New nurses note' if kind == 'nursing' else 'New note') }}{% endif %}</h2>
+    {% if not note and templates and e.status == 'Open' %}
+    <form method="get" class="inline">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      <label class="inline-label">Template
+        <select name="template_id" onchange="this.form.submit()">
+          <option value="">Choose…</option>
+          {% for x in templates %}<option value="{{ x.id }}" {{ 'selected' if t and x.id == t.id }}>{{ x.name }} ({{ types.get(x.template_type) }})</option>{% endfor %}
+        </select></label>
+      <noscript><button class="btn small">Open</button></noscript>
+    </form>{% endif %}
+  </div>
+  {% if not note and e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; notes can't be written.</p>
+  {% elif not note and not templates %}<p class="muted">No templates apply to this patient and visit. An administrator sets them up under Master → Templates.</p>
+  {% elif not note and not t %}<p class="muted">Choose a template above.</p>
+  {% else %}
+    {% if t and t.verification_required %}<p class="muted small">This note needs verification by another user after saving.</p>{% endif %}
+    {% if previous and not copied %}<p><a class="btn small ghost" href="{{ url_for('notes.fill', eid=e.id, kind=kind, template_id=t.id, copy=1, next=next_url or None) }}">⎘ Copy previous note ({{ previous.recorded_at[:10]|nice_date }})</a></p>{% endif %}
+    {% if copied %}<div class="alert">Copied from the note of {{ copied.recorded_at[:10]|nice_date }} by {{ copied.recorded_by_name }} – check every field before saving.</div>{% endif %}
+    {% if not structure %}<p class="muted">This template has no headings for this patient.</p>{% else %}
+    <form method="post" class="nf-form" action="{{ url_for('notes.correct', nid=note.id) if note else url_for('notes.fill', eid=e.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% if not note %}<input type="hidden" name="template_id" value="{{ t.id }}"><input type="hidden" name="kind" value="{{ kind }}">
+      <input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      {% for h in structure %}{{ nf.heading(h, vals, 'fill') }}{% endfor %}
+      <div class="form-actions"><button class="btn primary">{{ 'Save changes' if note else 'Save note' }}</button></div>
+    </form>
+    {% endif %}
+  {% endif %}
+</section>
+{% if notes %}
+<section class="card"><h2>Notes of this patient</h2>{{ nl.list(notes, types, request.full_path) }}</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='notes.js') }}"></script>{% endblock %}

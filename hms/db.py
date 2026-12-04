@@ -141,6 +141,7 @@ def migrate():
     had_bills = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bills'").fetchone() is not None
     had_vitals = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'vitals'").fetchone() is not None
     had_assessments = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'assessments'").fetchone() is not None
+    had_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'clinical_notes'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -199,6 +200,17 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'nursing_assessments', action FROM user_privileges
                       WHERE menu = 'nursing_triage'""")
+    from .form_templates import seed_templates as seed_form_templates
+    seed_form_templates(db)  # example doctor and nursing templates on first start
+    if had_users and not had_notes:
+        # whoever records vitals writes nurses notes; doctors (EMR consult) verify and see confidential headings
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_notes', action FROM user_privileges
+                      WHERE menu = 'nursing_triage' AND action IN ('view', 'create', 'delete')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
+                      JOIN (SELECT 'verify' AS action UNION SELECT 'confidential') a
+                      WHERE p.menu = 'emr_patients' AND p.action = 'consult'""")
     db.commit()
 
 

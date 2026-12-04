@@ -1,0 +1,20 @@
+{% macro status(n) %}<span class="badge {{ 'note-verified' if n.status == 'Verified' else 'note-pending' if n.status == 'Pending verification' else '' }}">{{ n.status }}</span>{% endmacro %}
+{% macro list(notes, types, back='') %}
+{% if notes %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Date</th><th>Note</th><th>Encounter</th><th>Written by</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for n in notes %}
+    <tr>
+      <td class="nowrap">{{ n.recorded_at[:10]|nice_date }} <span class="muted small">{{ n.recorded_at[11:16]|time12 }}</span></td>
+      <td><a href="{{ url_for('notes.view', nid=n.id, next=back or None) }}"><strong>{{ n.template_name }}</strong></a>
+        <div class="muted small">{{ types.get(n.template_type, n.template_type) }}{% if n.claim_applicable %} · claim{% endif %}</div></td>
+      <td class="mono small">{{ n.encounter_no or '' }}</td>
+      <td>{{ n.recorded_by_name or '' }}</td>
+      <td>{{ status(n) }}{% if n.verified_by_name %}<div class="muted small">{{ n.verified_by_name }}</div>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">No notes yet.</p>{% endif %}
+{% endmacro %}

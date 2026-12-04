@@ -59,6 +59,12 @@ DELETABLE = {
         "detail": "'Score ' || t.total_score || COALESCE(' · ' || t.result, '')",
         "patient": "t.patient_id",
     },
+    "clinical_note": {
+        "table": "clinical_notes", "label": "Clinical note (template)",
+        "title": "t.template_name || ' ' || t.recorded_at",
+        "detail": "t.status",
+        "patient": "t.patient_id",
+    },
     "clinical_report": {
         "table": "clinical_reports", "label": "Clinical report",
         "title": "t.report_type || ': ' || t.title",

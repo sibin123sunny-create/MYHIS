@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
 {% import "nursing/_assessments.html" as asm with context %}
+{% import "notes/_list.html" as nl %}
 {% block title %}{{ p.full_name }} · EMR{% endblock %}
 {% block content %}
 <div class="pt-banner">
@@ -44,7 +45,7 @@
 {% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
 
 <div class="tabs">
-  {% for key, label in [('consultation', 'Consultation'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ reports|length ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
+  {% for key, label in [('consultation', 'Consultation'), ('notes', 'Notes (' ~ notes|length ~ ')'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ reports|length ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
   <a class="tab{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab=key) }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -192,6 +193,23 @@
     <div class="form-actions"><button class="btn primary">Add report</button></div>
   </form>
   {% endif %}
+</section>
+
+{% elif tab == 'notes' %}
+<section class="card">
+  <div class="card-head"><h2>Notes</h2>
+    {% if e and e.status == 'Open' and note_templates %}
+    <form method="get" action="{{ url_for('notes.fill', eid=e.id) }}" class="inline">
+      <input type="hidden" name="kind" value="emr"><input type="hidden" name="next" value="{{ request.full_path }}">
+      <label class="inline-label">New note
+        <select name="template_id" onchange="this.form.submit()">
+          <option value="">Choose a template…</option>
+          {% for t in note_templates %}<option value="{{ t.id }}">{{ t.name }} ({{ note_types.get(t.template_type) }})</option>{% endfor %}
+        </select></label>
+      <noscript><button class="btn small">Open</button></noscript>
+    </form>{% endif %}</div>
+  {% if e and e.status == 'Open' and not note_templates and can_write %}<p class="muted small">No templates apply to this patient and visit (Master → Templates).</p>{% endif %}
+  {{ nl.list(notes, note_types, request.full_path) }}
 </section>
 
 {% elif tab == 'vitals' %}

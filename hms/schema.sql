@@ -377,3 +377,56 @@ CREATE TABLE IF NOT EXISTS assessment_answers (
     score         REAL    NOT NULL,
     PRIMARY KEY (assessment_id, sort_order)
 );
+
+-- Master → Templates: forms for doctor EMR entry, nurses notes, … A template has main headings;
+-- each heading's layout (headers and rows of form elements) is JSON, built in the designer.
+CREATE TABLE IF NOT EXISTS form_templates (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    name                  TEXT    NOT NULL UNIQUE,
+    template_type         TEXT    NOT NULL,              -- doctor | nurse | discharge | procedure | consent
+    visit_type            TEXT    NOT NULL DEFAULT 'ALL', -- ALL | OP | ER
+    verification_required INTEGER NOT NULL DEFAULT 0,
+    claim_applicable      INTEGER NOT NULL DEFAULT 0,
+    copy_note             INTEGER NOT NULL DEFAULT 0,     -- "copy previous note" offered when filling
+    genders               TEXT,                           -- pipe list; NULL = all
+    age_from              INTEGER, age_from_unit TEXT,    -- Days | Months | Years; NULL = no limit
+    age_to                INTEGER, age_to_unit   TEXT,
+    active                INTEGER NOT NULL DEFAULT 1,
+    created_by            INTEGER REFERENCES users(id),
+    created_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at            TEXT
+);
+CREATE TABLE IF NOT EXISTS form_headings (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id   INTEGER NOT NULL REFERENCES form_templates(id),
+    heading       TEXT    NOT NULL,
+    confidential  INTEGER NOT NULL DEFAULT 0,
+    active        INTEGER NOT NULL DEFAULT 1,
+    genders       TEXT,
+    age_from      INTEGER, age_from_unit TEXT,
+    age_to        INTEGER, age_to_unit   TEXT,
+    layout        TEXT    NOT NULL DEFAULT '[]',
+    sort_order    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_form_headings_template ON form_headings(template_id, sort_order);
+-- A template filled in for an encounter. The headings and layout are copied (structure), so later
+-- template changes don't change the note; values are JSON by element id.
+CREATE TABLE IF NOT EXISTS clinical_notes (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id     INTEGER REFERENCES encounters(id),
+    template_id      INTEGER REFERENCES form_templates(id),
+    template_name    TEXT    NOT NULL,
+    template_type    TEXT    NOT NULL,
+    claim_applicable INTEGER NOT NULL DEFAULT 0,
+    structure        TEXT    NOT NULL,
+    vals             TEXT    NOT NULL DEFAULT '{}',
+    status           TEXT    NOT NULL DEFAULT 'Saved',   -- Saved | Pending verification | Verified
+    recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by      INTEGER REFERENCES users(id),
+    updated_at       TEXT,
+    verified_at      TEXT,
+    verified_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_clinical_notes_patient ON clinical_notes(patient_id, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_clinical_notes_encounter ON clinical_notes(encounter_id);
