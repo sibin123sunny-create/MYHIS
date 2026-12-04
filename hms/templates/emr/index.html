@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "nursing/_vitals.html" as vt with context %}
 {% block title %}EMR · Patient list{% endblock %}
 {% block content %}
 <div class="head">
@@ -59,6 +60,10 @@
           {% if g.user.role != 'doctor' %} · {{ r.doctor_name }}{% endif %}
         </div>
         {% if r.chief_complaint or r.reason %}<div class="small">{{ r.chief_complaint or r.reason }}</div>{% endif %}
+        {% if r.encounter_id %}{% set v = vit.get(r.encounter_id) %}
+        <div class="pt-vitals">{% if v %}{{ vt.triage(v.triage_level) }} {{ vt.line(v) }}
+          {% elif st == 'Open' %}<span class="vt-pending">Vitals pending{% if can('nursing_triage', 'create') %} · <a href="{{ url_for('nursing.record', eid=r.encounter_id, next=request.full_path) }}">Record vitals</a>{% endif %}</span>{% endif %}</div>
+        {% endif %}
         {% if r.doctor_note and st == 'Open' %}<div class="doctor-note sm" title="Note from front office">📝 {{ r.doctor_note }}</div>{% elif r.doctor_note %}<div class="muted small">📝 {{ r.doctor_note }}</div>{% endif %}
       </div>
       <div class="pt-when small">

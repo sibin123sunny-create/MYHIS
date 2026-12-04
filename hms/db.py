@@ -137,6 +137,7 @@ def migrate():
     had_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
     had_encounters = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounters'").fetchone() is not None
     had_bills = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bills'").fetchone() is not None
+    had_vitals = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'vitals'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -179,6 +180,12 @@ def migrate():
                       SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
                       JOIN (SELECT 'view' AS action UNION SELECT 'consult' UNION SELECT 'print') a
                       WHERE p.menu = 'encounters' AND p.action = 'consult'""")
+    if had_users and not had_vitals:
+        # Nurses record triage; whoever uses the EMR sees vitals there (no grant needed).
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT u.id, 'nursing_triage', a.action FROM users u
+                      JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'delete') a
+                      WHERE u.user_type = 'Nurse' AND u.username IS NOT NULL AND u.role != 'admin'""")
     db.commit()
 
 

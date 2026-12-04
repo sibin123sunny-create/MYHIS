@@ -1,0 +1,48 @@
+{# Vital signs display. vital_flag / vital_bmi come from hms/nursing.py. #}
+{% macro val(v, key, label, unit) -%}
+  {%- if v[key] is not none -%}
+  {%- set fl = vital_flag(key, v[key]) -%}
+  <span class="vt {{ fl }}" title="{{ fl|capitalize if fl else 'Normal' }}">{{ label }} <b>{{ '%g'|format(v[key]) }}</b>{{ unit }}{% if fl == 'critical' %} ‼{% elif fl == 'high' %} ▲{% elif fl == 'low' %} ▼{% endif %}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro bp(v) -%}
+  {%- if v.bp_systolic is not none -%}
+  {%- set f1, f2 = vital_flag('bp_systolic', v.bp_systolic), vital_flag('bp_diastolic', v.bp_diastolic) -%}
+  {%- set fl = 'critical' if 'critical' in (f1, f2) else (f1 or f2) -%}
+  <span class="vt {{ fl }}">BP <b>{{ v.bp_systolic }}/{{ v.bp_diastolic }}</b>{% if fl == 'critical' %} ‼{% elif fl == 'high' %} ▲{% elif fl == 'low' %} ▼{% endif %}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro triage(level) -%}
+  {%- if level %}<span class="badge triage t{{ level }}" title="Triage level">{{ TRIAGE_LEVELS[level] }}</span>{% endif -%}
+{%- endmacro %}
+
+{# One-line summary for lists. #}
+{% macro line(v) -%}
+<span class="vt-line">
+  {{ bp(v) }}{{ val(v, 'pulse', 'P', '') }}{{ val(v, 'temperature', 'T', '°') }}{{ val(v, 'resp_rate', 'RR', '') }}{{ val(v, 'spo2', 'SpO₂', '%') }}{{ val(v, 'blood_sugar', 'RBS', '') }}{{ val(v, 'pain_score', 'Pain', '/10') }}{{ val(v, 'weight_kg', 'Wt', 'kg') }}
+  {%- if vital_bmi(v) %}<span class="vt">BMI <b>{{ vital_bmi(v) }}</b></span>{% endif -%}
+  {%- if v.fall_risk and v.fall_risk != 'Low' %}<span class="vt high">Fall risk <b>{{ v.fall_risk }}</b></span>{% endif -%}
+</span>
+{%- endmacro %}
+
+{# Full card for the chart. #}
+{% macro card(v) -%}
+<div class="vt-grid">
+  {% for key, label, unit in [('bp', 'Blood pressure', 'mmHg'), ('pulse', 'Pulse', '/min'), ('temperature', 'Temperature', '°C'), ('resp_rate', 'Resp. rate', '/min'), ('spo2', 'SpO₂', '%'), ('blood_sugar', 'Blood sugar', 'mg/dL'), ('pain_score', 'Pain', '/10'), ('weight_kg', 'Weight', 'kg'), ('height_cm', 'Height', 'cm')] %}
+  {% if key == 'bp' %}
+    {% set f1, f2 = vital_flag('bp_systolic', v.bp_systolic), vital_flag('bp_diastolic', v.bp_diastolic) %}
+    {% set fl = 'critical' if 'critical' in (f1, f2) else (f1 or f2) %}
+    <div class="vt-box {{ fl }}"><div class="muted small">{{ label }}</div><b>{{ (v.bp_systolic ~ '/' ~ v.bp_diastolic) if v.bp_systolic is not none else '—' }}</b> <span class="small muted">{{ unit }}</span></div>
+  {% else %}
+    {% set fl = vital_flag(key, v[key]) %}
+    <div class="vt-box {{ fl }}"><div class="muted small">{{ label }}</div><b>{{ '%g'|format(v[key]) if v[key] is not none else '—' }}</b> <span class="small muted">{{ unit }}</span></div>
+  {% endif %}
+  {% endfor %}
+  <div class="vt-box"><div class="muted small">BMI</div><b>{{ vital_bmi(v) or '—' }}</b></div>
+  <div class="vt-box{{ ' high' if v.fall_risk in ('Moderate', 'High') }}"><div class="muted small">Fall risk</div><b>{{ v.fall_risk or '—' }}</b></div>
+</div>
+<div class="small muted">{{ triage(v.triage_level) }} Recorded {{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} by {{ v.recorded_by_name }}{% endif %}</div>
+{% if v.notes %}<div class="small pre">{{ v.notes }}</div>{% endif %}
+{%- endmacro %}

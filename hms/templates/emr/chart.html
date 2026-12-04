@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "nursing/_vitals.html" as vt with context %}
 {% block title %}{{ p.full_name }} · EMR{% endblock %}
 {% block content %}
 <div class="pt-banner">
@@ -42,7 +43,7 @@
 {% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
 
 <div class="tabs">
-  {% for key, label in [('consultation', 'Consultation'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ reports|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
+  {% for key, label in [('consultation', 'Consultation'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ reports|length ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
   <a class="tab{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab=key) }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -70,6 +71,9 @@
   </section>
   <section class="card">
     <h2>At a glance</h2>
+    <h4>Vitals{% if current_vitals %} <span class="muted small">· this visit</span>{% elif vitals_history %} <span class="muted small">· last recorded {{ vitals_history[0].recorded_at|nice_date }}</span>{% endif %}</h4>
+    {% set cv = current_vitals or (vitals_history[0] if vitals_history else none) %}
+    {% if cv %}{{ vt.card(cv) }}{% else %}<p class="muted small">Not recorded{% if e and e.status == 'Open' and can('nursing_triage', 'create') %} · <a href="{{ url_for('nursing.record', eid=e.id, next=request.full_path) }}">Record vitals</a>{% endif %}</p>{% endif %}
     <h4>Active medications</h4>
     {% for m in meds if m.status == 'Active' %}
       <div class="med-line"><strong>{{ m.drug }}</strong> {{ m.dose or '' }} <span class="muted small">{{ [m.route, m.frequency, m.duration]|select|join(' · ') }}</span></div>
@@ -180,6 +184,33 @@
     <div class="form-actions"><button class="btn primary">Add report</button></div>
   </form>
   {% endif %}
+</section>
+
+{% elif tab == 'vitals' %}
+<section class="card">
+  <div class="card-head"><h2>Vitals</h2>
+    {% if e and e.status == 'Open' and can('nursing_triage', 'create') %}<a class="btn small" href="{{ url_for('nursing.record', eid=e.id, next=request.full_path) }}">Record vitals</a>{% endif %}</div>
+  {% if vitals_history %}
+  <div class="table-wrap">
+  <table class="vt-table">
+    <thead><tr><th>When</th><th>BP</th><th>Pulse</th><th>Temp °C</th><th>RR</th><th>SpO₂</th><th>RBS</th><th>Pain</th><th>Wt kg</th><th>Ht cm</th><th>BMI</th><th>Triage</th></tr></thead>
+    <tbody>
+    {% for v in vitals_history %}
+      <tr>
+        <td class="nowrap">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}<div class="muted small">{{ v.encounter_no or '' }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div></td>
+        <td>{{ vt.bp(v) or '—' }}</td>
+        {% for k in ('pulse', 'temperature', 'resp_rate', 'spo2', 'blood_sugar', 'pain_score', 'weight_kg', 'height_cm') %}
+        <td class="vt {{ vital_flag(k, v[k]) }}">{{ '%g'|format(v[k]) if v[k] is not none else '—' }}</td>
+        {% endfor %}
+        <td>{{ vital_bmi(v) or '—' }}</td>
+        <td>{{ vt.triage(v.triage_level) }}</td>
+      </tr>
+      {% if v.notes or v.fall_risk %}<tr class="sub"><td></td><td colspan="11" class="muted small">{% if v.fall_risk %}Fall risk: {{ v.fall_risk }}. {% endif %}{{ v.notes or '' }}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No vitals recorded.</p>{% endif %}
 </section>
 
 {% else %}

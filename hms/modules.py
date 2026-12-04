@@ -21,6 +21,7 @@ ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
     "consult": "write consultation notes, prescribe, add clinical reports, call tokens and complete the visit",
     "restore": "bring back deleted records",
+    "delete": "delete (soft) records entered in error",
 }
 
 MODULES = {
@@ -41,6 +42,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
             {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing"],
              "actions": ["view", "edit", "cancel", "print"]},
+        ],
+    },
+    "nursing": {
+        "title": "Nursing",
+        "desc": "Triage: vital signs, pain, fall risk and triage level after check-in",
+        "icon": "💉",
+        "menu": [
+            {"key": "nursing_triage", "label": "Triage & Vitals", "endpoint": "nursing.index",
+             "blueprints": ["nursing"], "actions": ["view", "create", "delete"]},
         ],
     },
     "emr": {

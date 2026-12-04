@@ -82,12 +82,18 @@ A doctor-linked login sees only their own appointments.
   is. Changing the encounter's doctor moves the patient to that doctor's queue and re-prices an
   unpaid bill. **Token display screen** (`/encounters/token-display`) is a waiting-area page showing
   the token each doctor called last.
+- **Nursing → Triage & Vitals** – after check-in the nurse sees *Vitals pending* patients (token,
+  allergies, note to doctor) and records blood pressure, pulse, temperature (°C or °F), respiratory
+  rate, SpO₂, weight, height (BMI calculated), random blood sugar, pain score (0–10), fall risk and a
+  triage level (1 resuscitation … 5 non-urgent). Vitals can be repeated; the latest set is shown.
+  Values outside the usual adult range are flagged (▲ ▼, critical ‼ in red, and the nurse is told
+  to inform the doctor). Sets entered in error are soft-deleted. Nurse logins get this menu on upgrade.
 - **EMR module** – the doctor's **Patient List** for the day, with tiles that act as tabs:
   *All*, *Appointment patients* (booked for the day), *Checked-in patients* (appointment patients
   whose encounter is created) and *Walk-in patients* (encounter without an appointment). Each row
   shows token, patient details, allergies, arrival and bill status, **Call token**, **Open EMR**
   and a quick view of active medications and clinical reports. The patient chart has
-  *Consultation* (complaint, notes, save & close visit), *Medications* (prescribe, stop, print
+  *Consultation* (complaint, notes, latest vitals, save & close visit), *Vitals* (history), *Medications* (prescribe, stop, print
   prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.
@@ -136,6 +142,7 @@ hms/
   encounters.py    visits: check-in / walk-in, token, consultation notes, close, cancel, slip
   billing.py       bills generated with encounters, payments, discount, refund, print
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
+  nursing.py       triage & vitals: worklist, recording, normal ranges and flags
   employees.py     staff records (/employees)
   users.py         HIS logins and privileges (/users)
   master.py        departments and clinics

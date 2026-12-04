@@ -354,3 +354,24 @@ a.tab { text-decoration: none; }
 .doctor-note.sm { padding: .25rem .6rem; margin: .3rem 0 0; font-size: .85rem; font-weight: 600; }
 .note-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
 .note-chips .pill { cursor: pointer; font-size: .8rem; }
+/* vitals */
+.vt-line { display: inline-flex; flex-wrap: wrap; gap: .25rem .7rem; font-size: .85rem; }
+.vt { white-space: nowrap; color: var(--ink); }
+.vt b { font-variant-numeric: tabular-nums; }
+.vt.high, .vt.low { color: var(--warn); font-weight: 600; }
+.vt.critical { color: var(--danger); font-weight: 700; }
+.vt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: .5rem; margin-bottom: .5rem; }
+.vt-box { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; }
+.vt-box b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.vt-box.high, .vt-box.low { border-color: var(--warn); background: var(--warn-soft); }
+.vt-box.critical { border-color: var(--danger); background: var(--danger-soft); }
+.vt-box.critical b { color: var(--danger); }
+.vt-hist { padding: .5rem 0; border-bottom: 1px dashed var(--line); }
+.vt-hist:last-child { border-bottom: 0; }
+.bp-pair { display: flex; gap: .3rem; align-items: center; }
+.bp-pair input { min-width: 0; }
+.bp-pair select { width: auto; }
+.badge.triage.t1, .badge.triage.t2 { background: var(--danger); color: #fff; }
+.badge.triage.t3 { background: var(--warn-soft); color: var(--warn); }
+.badge.triage.t4, .badge.triage.t5 { background: var(--ok-soft); color: var(--ok); }
+.vt-pending { color: var(--muted); font-size: .85rem; }

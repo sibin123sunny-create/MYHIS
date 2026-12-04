@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% import "nursing/_vitals.html" as vt with context %}
+{% block title %}Triage & Vitals{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Triage &amp; vitals</h1>
+    <p class="muted">{{ day|nice_date }} · patients checked in (open encounters) waiting for vital signs</p>
+  </div>
+</div>
+<form class="toolbar" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">
+  {% if g.user.role != 'doctor' %}
+  <select name="doctor_id" onchange="this.form.submit()">
+    <option value="">All doctors</option>
+    {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% if not is_today %}<a class="btn ghost" href="{{ url_for('nursing.index', tab=tab) }}">Today</a>{% endif %}
+</form>
+<div class="stats tab-tiles">
+  {% for key, label in tabs.items() %}
+  <a class="stat{{ ' on' if tab == key }}" href="{{ url_for('nursing.index', tab=key, date=day, doctor_id=doctor_id) }}"><div class="n">{{ counts[key] }}</div><div class="l">{{ label }}</div></a>
+  {% endfor %}
+</div>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Token</th><th>Patient</th><th>Doctor</th><th>Arrived</th><th>Latest vitals</th><th></th></tr></thead>
+    <tbody>
+    {% for e in rows %}{% set v = vit.get(e.id) %}
+      <tr class="{{ 'inactive' if e.status != 'Open' }}">
+        <td><span class="token sm">{{ e.token_no or '' }}</span></td>
+        <td><strong>{{ e.patient_name }}</strong>
+          {% if e.allergies %}<span class="badge allergy" title="{{ e.allergies }}">⚠ Allergy</span>{% endif %}
+          {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">ER</span>{% endif %}
+          <div class="muted small">{{ e.mrn }} · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}</div>
+          {% if e.doctor_note %}<div class="doctor-note sm">📝 {{ e.doctor_note }}</div>{% endif %}</td>
+        <td>{{ e.doctor_name }}</td>
+        <td class="nowrap">{{ e.encounter_at[11:16]|time12 }}</td>
+        <td>{% if v %}{{ vt.triage(v.triage_level) }} {{ vt.line(v) }}<div class="muted small">{{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div>
+            {% else %}<span class="badge s-checkedin">Pending</span>{% endif %}</td>
+        <td class="nowrap right">
+          {% if e.status == 'Open' and can('nursing_triage', 'create') %}
+          <a class="btn small{{ '' if v else ' primary' }}" href="{{ url_for('nursing.record', eid=e.id) }}">{{ 'Repeat vitals' if v else 'Record vitals' }}</a>
+          {% else %}<a class="btn small" href="{{ url_for('nursing.record', eid=e.id) }}">View</a>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ 'No patients waiting for vitals.' if tab == 'pending' else 'No patients in this list.' }}</p>{% endif %}
+</section>
+{% endblock %}

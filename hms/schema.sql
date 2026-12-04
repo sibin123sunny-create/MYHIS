@@ -250,3 +250,27 @@ CREATE TABLE IF NOT EXISTS clinical_reports (
     created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_report_patient ON clinical_reports(patient_id, report_date);
+
+-- Nursing triage: vital signs recorded for a patient's encounter (repeatable; the latest is shown).
+CREATE TABLE IF NOT EXISTS vitals (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    bp_systolic   INTEGER,                 -- mmHg
+    bp_diastolic  INTEGER,
+    pulse         INTEGER,                 -- beats/min
+    temperature   REAL,                    -- °C
+    resp_rate     INTEGER,                 -- breaths/min
+    spo2          INTEGER,                 -- %
+    weight_kg     REAL,
+    height_cm     REAL,
+    blood_sugar   INTEGER,                 -- random, mg/dL
+    pain_score    INTEGER,                 -- 0–10
+    fall_risk     TEXT,                    -- Low | Moderate | High
+    triage_level  INTEGER,                 -- 1 (resuscitation) … 5 (non-urgent)
+    notes         TEXT,
+    recorded_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_vitals_encounter ON vitals(encounter_id);
+CREATE INDEX IF NOT EXISTS idx_vitals_patient ON vitals(patient_id, recorded_at);

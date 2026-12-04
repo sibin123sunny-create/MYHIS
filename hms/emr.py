@@ -5,7 +5,7 @@ The patient list is the doctor's day: tiles that double as tabs for All, Appoint
 Walk-in patients (encounter without an appointment). Each row shows the token, patient details,
 a Call token button, and a quick view of active medications and clinical reports. Opening a
 patient shows the chart: consultation notes for the encounter, medications (prescribe / stop),
-clinical reports (results and scanned files) and previous visits.
+clinical reports (results and scanned files), vital signs recorded by nursing, and previous visits.
 
 Doctors see their own patients; other users with EMR access choose the doctor."""
 import os
@@ -17,6 +17,7 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 
 from .db import audit, get_db
 from .modules import can, requires
+from .nursing import latest_vitals, patient_vitals
 
 bp = Blueprint("emr", __name__, url_prefix="/emr")
 
@@ -118,7 +119,7 @@ def index():
     return render_template(
         "emr/index.html", rows=shown, tab=tab, tabs=TABS, counts=counts, day=day, doctor_id=doctor_id,
         doctors=doctors_list(), meds=active_meds(db, pids), reports=recent_reports(db, pids),
-        is_today=day == date.today().isoformat())
+        vit=latest_vitals(db, [r["encounter_id"] for r in shown]), is_today=day == date.today().isoformat())
 
 
 def back_to_list():
@@ -200,8 +201,11 @@ def chart(pid):
                            WHERE e.patient_id = ? AND e.status != 'Cancelled'
                            ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
     lk = lookups()
+    vitals_history = patient_vitals(db, pid, limit=50)
+    current_vitals = latest_vitals(db, [e["id"]]).get(e["id"]) if e else None
     return render_template(
         "emr/chart.html", p=p, e=e, tab=tab, meds=meds, reports=reports, visits=visits, types=TYPES,
+        vitals_history=vitals_history, current_vitals=current_vitals,
         active_count=sum(1 for m in meds if m["status"] == "Active"),
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"))

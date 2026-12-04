@@ -45,6 +45,14 @@ DELETABLE = {
         "detail": "COALESCE(t.frequency, '') || CASE WHEN t.status = 'Stopped' THEN ' · stopped' ELSE '' END",
         "patient": "t.patient_id",
     },
+    "vitals": {
+        "table": "vitals", "label": "Vital signs",
+        "title": "'Vitals ' || t.recorded_at",
+        "detail": "TRIM(COALESCE('BP ' || t.bp_systolic || '/' || t.bp_diastolic || ' ', '') || "
+                  "COALESCE('P ' || t.pulse || ' ', '') || COALESCE('T ' || t.temperature || ' ', '') || "
+                  "COALESCE('SpO2 ' || t.spo2, ''))",
+        "patient": "t.patient_id",
+    },
     "clinical_report": {
         "table": "clinical_reports", "label": "Clinical report",
         "title": "t.report_type || ': ' || t.title",

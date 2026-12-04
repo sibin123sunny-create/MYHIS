@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% import "nursing/_vitals.html" as vt with context %}
+{% block title %}Vitals · {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="pt-banner">
+  <div class="pt-banner-main">
+    <h1>{{ e.patient_name }}</h1>
+    <div class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}{% if e.blood_group %} · {{ e.blood_group }}{% endif %}</div>
+    {% if e.allergies %}<div class="badge allergy">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
+  </div>
+  <div class="pt-banner-enc">
+    {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
+    <div><div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></div>
+      <div class="muted small">{{ e.doctor_name }}{% if e.chief_complaint %} · {{ e.chief_complaint }}{% endif %}</div></div>
+  </div>
+</div>
+<div class="head slim"><a href="{{ url_for('nursing.index') }}">← Triage list</a></div>
+{% if e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}</div>{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2>Record vitals</h2>
+    {% if e.status == 'Open' and can('nursing_triage', 'create') %}
+    <form method="post" class="vitals-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.args.next or '' }}">
+      <div class="fgrid">
+        <div class="fld span2"><label>Blood pressure (mmHg)</label>
+          <div class="bp-pair"><input name="bp_systolic" inputmode="numeric" value="{{ form.bp_systolic or '' }}" placeholder="Systolic" autofocus><span>/</span><input name="bp_diastolic" inputmode="numeric" value="{{ form.bp_diastolic or '' }}" placeholder="Diastolic"></div></div>
+        <div class="fld"><label>Pulse (/min)</label><input name="pulse" inputmode="numeric" value="{{ form.pulse or '' }}"></div>
+        <div class="fld"><label>Temperature</label>
+          <div class="bp-pair"><input name="temperature" inputmode="decimal" value="{{ form.temperature or '' }}">
+            <select name="temp_unit"><option value="C" {{ 'selected' if form.temp_unit != 'F' }}>°C</option><option value="F" {{ 'selected' if form.temp_unit == 'F' }}>°F</option></select></div></div>
+        <div class="fld"><label>Resp. rate (/min)</label><input name="resp_rate" inputmode="numeric" value="{{ form.resp_rate or '' }}"></div>
+        <div class="fld"><label>SpO₂ (%)</label><input name="spo2" inputmode="numeric" value="{{ form.spo2 or '' }}"></div>
+        <div class="fld"><label>Weight (kg)</label><input name="weight_kg" inputmode="decimal" value="{{ form.weight_kg or '' }}" oninput="calcBmi()"></div>
+        <div class="fld"><label>Height (cm)</label><input name="height_cm" inputmode="decimal" value="{{ form.height_cm or '' }}" oninput="calcBmi()"></div>
+        <div class="fld"><label>BMI</label><input id="bmi" disabled></div>
+        <div class="fld"><label>Blood sugar, random (mg/dL)</label><input name="blood_sugar" inputmode="numeric" value="{{ form.blood_sugar or '' }}"></div>
+        <div class="fld"><label>Pain score (0–10)</label>
+          <select name="pain_score"><option value=""></option>{% for i in range(11) %}<option {{ 'selected' if form.pain_score|string == i|string }}>{{ i }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>Fall risk</label>
+          <select name="fall_risk"><option value=""></option>{% for r in fall_risk %}<option {{ 'selected' if form.fall_risk == r }}>{{ r }}</option>{% endfor %}</select></div>
+        <div class="fld span2"><label>Triage level</label>
+          <select name="triage_level"><option value=""></option>{% for k, l in triage_levels.items() %}<option value="{{ k }}" {{ 'selected' if form.triage_level|string == k|string }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="fld span4"><label>Nursing notes</label><textarea name="notes" rows="2" maxlength="500" placeholder="e.g. Patient anxious, came with relative">{{ form.notes or '' }}</textarea></div>
+      </div>
+      <p class="muted small">Leave blank what wasn't measured. Values outside the usual adult range are flagged for the doctor.</p>
+      <div class="form-actions"><button class="btn primary">Save vitals</button></div>
+    </form>
+    {% elif e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; vitals can't be added.</p>
+    {% else %}<p class="muted">Recording vitals needs the Triage &amp; Vitals → Create privilege.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Previous vitals</h2>
+    {% for v in history %}
+      <div class="vt-hist">
+        <div class="small"><strong>{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}</strong>
+          <span class="muted">{{ v.encounter_no or '' }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</span>
+          {% if can('nursing_triage', 'delete') and v.encounter_id == e.id %}
+          <form method="post" action="{{ url_for('nursing.delete', vid=v.id) }}" class="inline" onsubmit="return confirm('Remove this set (entered in error)?')">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">Remove</button>
+          </form>{% endif %}</div>
+        {{ vt.triage(v.triage_level) }} {{ vt.line(v) }}
+        {% if v.notes %}<div class="muted small">{{ v.notes }}</div>{% endif %}
+      </div>
+    {% else %}<p class="muted">No vitals recorded for this patient yet.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function calcBmi() {
+  const w = parseFloat(document.querySelector('[name=weight_kg]').value);
+  const h = parseFloat(document.querySelector('[name=height_cm]').value) / 100;
+  document.getElementById('bmi').value = (w > 0 && h > 0) ? (w / (h * h)).toFixed(1) : '';
+}
+calcBmi();
+</script>
+{% endblock %}

@@ -64,7 +64,8 @@ def test_pages_render(client):
                  "/doctors/?clinic_id=1", "/users/", "/users/new", "/users/1/edit",
                  "/patients/1/print", "/appointments/1/print", "/billing/", "/emr/", "/emr/?tab=walkin",
                  "/emr/patient/1", "/emr/patient/1?tab=medications", "/emr/patient/1?tab=reports",
-                 "/emr/patient/1?tab=visits", "/encounters/token-display", "/master/deleted/?kind=medication"]:
+                 "/emr/patient/1?tab=visits", "/encounters/token-display", "/master/deleted/?kind=medication",
+                 "/nursing/", "/nursing/?tab=done", "/master/deleted/?kind=vitals", "/emr/patient/1?tab=vitals"]:
         assert client.get(path, follow_redirects=True).status_code == 200, path
 
 
@@ -1187,3 +1188,98 @@ def test_front_office_note_to_doctor_shows_in_emr(client, app):
     t = token(client, f"/encounters/{eid}")
     assert "Save note" not in client.get(f"/encounters/{eid}").get_data(as_text=True)
     assert client.post(f"/encounters/{eid}/doctor-note", data={"_csrf": t, "doctor_note": "x"}).status_code == 403
+
+
+# ---------------- nursing triage & vitals ----------------
+
+VITALS = {"bp_systolic": "150", "bp_diastolic": "95", "pulse": "88", "temperature": "37.2", "resp_rate": "18",
+          "spo2": "97", "weight_kg": "72", "height_cm": "170", "pain_score": "3", "triage_level": "4",
+          "fall_risk": "Low", "notes": "Came with son"}
+
+
+def test_nurse_records_vitals_and_doctor_sees_them(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    nurse = make_employee(client, app, "Nurse Mary", "Nurse")
+    make_login(client, nurse, "mary", ["nursing_triage:view", "nursing_triage:create"])
+    relogin(client, "mary")
+    pending = client.get("/nursing/").get_data(as_text=True)
+    assert "Arun Kumar" in pending and "Record vitals" in pending
+    assert client.get("/emr/").status_code == 403  # nurses don't open the EMR
+    t = token(client, f"/nursing/encounter/{eid}")
+    r = client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, **VITALS})
+    assert r.status_code == 302
+    with app.app_context():
+        v = get_db().execute("SELECT * FROM vitals WHERE encounter_id = ?", (eid,)).fetchone()
+    assert v["bp_systolic"] == 150 and v["temperature"] == 37.2 and v["triage_level"] == 4
+    assert "<strong>Arun Kumar</strong>" not in client.get("/nursing/").get_data(as_text=True)  # no longer pending
+    assert "Arun Kumar" in client.get("/nursing/?tab=done").get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    lst = client.get("/emr/?tab=checkedin").get_data(as_text=True)
+    assert "<b>150/95</b>" in lst and "4 – Less urgent" in lst and 'vt high' in lst  # BP flagged high
+    chart = client.get("/emr/patient/1").get_data(as_text=True)
+    assert "this visit" in chart and "24.9" in chart  # BMI 72 / 1.7²
+    assert "Came with son" in client.get("/emr/patient/1?tab=vitals").get_data(as_text=True)
+
+
+def test_vitals_validation_and_fahrenheit(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    t = token(client, f"/nursing/encounter/{eid}")
+    post = lambda **d: client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, **d},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "Enter at least one vital sign" in post()
+    assert "Enter both systolic and diastolic" in post(bp_systolic="120")
+    assert "Diastolic pressure must be lower" in post(bp_systolic="80", bp_diastolic="90")
+    assert "Pulse must be between" in post(pulse="400")
+    assert "SpO₂ must be a number" in post(spo2="abc")
+    assert "valid triage level" in post(triage_level="9")
+    page = post(temperature="102.2", temp_unit="F", spo2="86")  # 39 °C; SpO₂ 86 is critical
+    assert "Critical: SpO₂" in page
+    with app.app_context():
+        v = get_db().execute("SELECT temperature, spo2 FROM vitals WHERE encounter_id = ?", (eid,)).fetchone()
+    assert v["temperature"] == 39.0 and v["spo2"] == 86
+    assert 'vt critical' in client.get("/emr/").get_data(as_text=True)
+
+
+def test_repeat_vitals_latest_shown_and_soft_delete(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    t = token(client, f"/nursing/encounter/{eid}")
+    client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, "pulse": "120"})
+    client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, "pulse": "84"})
+    lst = client.get("/emr/").get_data(as_text=True)
+    assert "P <b>84</b>" in lst and "P <b>120</b>" not in lst
+    with app.app_context():
+        vid = get_db().execute("SELECT MAX(id) FROM vitals").fetchone()[0]
+    client.post(f"/nursing/vitals/{vid}/delete", data={"_csrf": t})
+    assert "P <b>120</b>" in client.get("/emr/").get_data(as_text=True)  # previous set is latest again
+    assert "Vital signs" in client.get("/master/deleted/?kind=vitals").get_data(as_text=True)
+    client.post("/master/deleted/restore", data={"_csrf": t, "kind": "vitals", "id": vid})
+    assert "P <b>84</b>" in client.get("/emr/").get_data(as_text=True)
+    # closed encounters take no more vitals
+    client.post(f"/encounters/{eid}/close", data={"_csrf": t})
+    r = client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, "pulse": "70"}, follow_redirects=True)
+    assert "only be recorded while the encounter is open" in r.get_data(as_text=True)
+
+
+def test_vitals_need_privileges_and_nurses_get_them_on_upgrade(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    make_user(client, app, "front", FRONT_DESK)
+    nurse = make_user(client, app, "nina", ["fo_dashboard:view"], "Nurse")
+    relogin(client, "front")
+    t = token(client, "/front-office/")
+    assert client.get("/nursing/").status_code == 403
+    assert client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, "pulse": "80"}).status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        db = get_db()
+        db.execute("DROP TABLE vitals")
+        db.commit()
+        from hms.db import migrate
+        migrate()
+        privs = {(r[0], r[1]) for r in db.execute("SELECT user_id, action FROM user_privileges "
+                                                  "WHERE menu = 'nursing_triage'")}
+    assert {(nurse, "view"), (nurse, "create"), (nurse, "delete")} <= privs
+    assert not any(u != nurse for u, _ in privs)
