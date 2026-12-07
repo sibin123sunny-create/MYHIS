@@ -1,0 +1,17 @@
+{# patient and order summary of a service order `o` #}
+<div class="pt-banner slim-banner">
+  <div class="pt-banner-main">
+    <h2 style="margin:0">{{ o.patient_name }}</h2>
+    <div class="muted"><span class="mono">{{ o.mrn }}</span> · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %}
+      · visit <span class="mono">{{ o.encounter_no }}</span> · {{ o.doctor_name }}</div>
+  </div>
+  <div class="right">
+    <strong>{{ o.service_name }}</strong> <span class="mono muted small">{{ o.service_code }}</span>
+    {% if o.priority != 'Routine' %}<span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span>{% endif %}
+    <div class="muted small">Order <span class="mono">{{ o.order_no }}</span> {{ o.ordered_at|nice_date }} {{ o.ordered_at[11:16]|time12 }}
+      {% if o.sample_no %} · sample <span class="mono">{{ o.sample_no }}</span>{% endif %}
+      {% if o.accession_no %} · accession <span class="mono">{{ o.accession_no }}</span>{% endif %}
+      {% if o.resource_name %} · {{ o.resource_name }}{% endif %}</div>
+    {% if o.note %}<div class="small">Clinical note: {{ o.note }}</div>{% endif %}
+  </div>
+</div>

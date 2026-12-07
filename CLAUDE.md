@@ -26,30 +26,38 @@ The module list further down is the full target roadmap; this section records wh
 ### Built so far
 - **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,
   insurance, documents), appointments, encounters (check-in, tokens, visit types), billing (bill per
-  encounter, payments, discounts, cancel/refund, print).
+  encounter; New invoice for ordered services; payments, discounts, cancel/refund, print), Lab Reports print.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates.
 - **EMR**: doctor's patient list; chart with
   - *Consultation* – EMR entry: chief complaints from the master (with duration), notes, ICD-10
     diagnoses (primary/secondary, provisional/final), save & close visit;
   - *Orders* – services from the Service Master (Lab, Radiology, Cardiology, OP Procedures, Surgery),
-    priority, requisition print; each order is a line on the encounter bill;
+    priority, requisition print; billed by the front office (Billing → New invoice), progress and
+    authorised result shown per order;
   - *Notes* – template notes with verification and confidential headings;
   - *Medications* – prescribe by generic → recommended dose → optional brand (or free text), stop,
     prescription print;
-  - *Clinical reports*, *Vitals*, *Visits*.
+  - *Clinical reports* (authorised lab / imaging results plus uploaded reports), *Vitals*, *Visits*.
+- **Pharmacy**: OP Panel – dispense prescribed medicines (brand, quantity) on a PHM invoice (no stock yet).
+- **Service Management** (`diagnostics.py` engine, `lab.py`, `imaging.py`): billed services only.
+  Lab: collection (samples per type) → dispatch → acceptance/rejection → result entry (parameters,
+  flags) → authorisation. Radiology/Cardiology: acknowledge (accession) → arrived → start (room) →
+  completed → report (manual or PACS link + files) → authorisation → print. 1–3 authorisation levels
+  per section (`diag_settings`, privileges `level1..3`); results are `diag_results` (+ values, auth trail,
+  files); `service_orders.work_status` tracks progress and blocks bill/encounter cancellation.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
   Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
   Generic Master, Recommended Dose, Item Master, Service Master (categories, sub-categories,
-  department mapping), Deleted Records.
+  department mapping, worklist section), Diagnostics Setup (lab parameters, rooms, workflow & PACS),
+  Deleted Records.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
 
 ### Not built yet (suggested order)
-1. Lab / Radiology worklists for the ordered services (sample collection, result entry, verification)
-   feeding the Clinical reports tab.
-2. Pharmacy: dispensing prescriptions from the Item Master, stock, and billing of medicines.
-3. Allergy list with prescribing alerts (Clinical Decision Support).
-4. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
+1. Pharmacy stock (batches, expiry, receipts) and IP pharmacy; barcode labels for lab samples;
+   critical-value alerts; real PACS / LIS interfaces (HL7, DICOM).
+2. Allergy list with prescribing alerts (Clinical Decision Support).
+3. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
 
 ---
 

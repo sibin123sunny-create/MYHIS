@@ -45,7 +45,7 @@
 {% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
 
 <div class="tabs">
-  {% for key, label in [('consultation', 'Consultation'), ('orders', 'Orders (' ~ open_orders ~ ')'), ('notes', 'Notes (' ~ notes|length ~ ')'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ reports|length ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
+  {% for key, label in [('consultation', 'Consultation'), ('orders', 'Orders (' ~ open_orders ~ ')'), ('notes', 'Notes (' ~ notes|length ~ ')'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ (reports|length + diag_results|length) ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
   <a class="tab{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab=key) }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -154,6 +154,10 @@
     {% for m in meds if m.status == 'Active' %}
       <div class="med-line"><strong>{{ m.drug }}</strong> {{ m.dose or '' }} <span class="muted small">{{ [m.route, m.frequency, m.duration]|select|join(' · ') }}</span></div>
     {% else %}<p class="muted small">None.</p>{% endfor %}
+    <h4>Latest results</h4>
+    {% for d in diag_results[:5] %}
+      <div class="med-line">{% if d.flags %}<span class="flag flag-h">{{ d.flags }} abnormal</span> {% endif %}<a href="{{ url_for('emr.diag_result', rid=d.id) }}">{{ d.service_name }}</a> <span class="muted small">{{ d.authorised_at|nice_date }}</span></div>
+    {% else %}<p class="muted small">None.</p>{% endfor %}
     <h4>Latest clinical reports</h4>
     {% for r in reports[:5] %}
       <div class="med-line">{% if r.abnormal %}<span class="badge s-cancelled">Abnormal</span> {% endif %}<a href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab='reports') }}#report-{{ r.id }}">{{ r.title }}</a> <span class="muted small">{{ r.report_date|nice_date }}</span></div>
@@ -243,6 +247,28 @@
 </section>
 
 {% elif tab == 'reports' %}
+<section class="card">
+  <h2>Lab &amp; imaging results</h2>
+  {% if diag_results %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Service</th><th>Section</th><th>Visit</th><th>Authorised</th><th></th></tr></thead>
+    <tbody>
+    {% for d in diag_results %}
+      <tr>
+        <td><strong>{{ d.service_name }}</strong> <span class="mono muted small">{{ d.service_code }}</span>
+          {% if d.flags %}<span class="flag flag-h">{{ d.flags }} abnormal</span>{% endif %}
+          {% if d.images %}<span class="muted small">· {{ d.images }} image{{ 's' if d.images > 1 }}</span>{% endif %}</td>
+        <td>{{ d.section }}</td><td class="mono small">{{ d.encounter_no }}</td>
+        <td class="nowrap">{{ d.authorised_at|nice_date }} {{ d.authorised_at[11:16]|time12 }}</td>
+        <td class="right"><a class="btn small" href="{{ url_for('emr.diag_result', rid=d.id) }}">View</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No authorised lab, radiology or cardiology results yet.</p>{% endif %}
+</section>
 <section class="card">
   <h2>Clinical reports</h2>
   {% for r in reports %}

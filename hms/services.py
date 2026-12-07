@@ -244,8 +244,11 @@ def categories(cid=None):
         f = request.form
         d = {"name": " ".join(f.get("name", "").split())[:60], "code": f.get("code", "").strip().upper()[:12] or None,
              "department_id": _dept(db, f.get("department_id")), "sort_order": f.get("sort_order", type=int) or 0,
-             "active": 1 if f.get("active") else 0}
+             "active": 1 if f.get("active") else 0, "section": f.get("section") or None}
         errors = []
+        from .diagnostics import SECTIONS
+        if d["section"] and d["section"] not in SECTIONS:
+            errors.append("Choose a valid worklist.")
         if not d["name"]:
             errors.append("Name is required.")
         elif db.execute("SELECT 1 FROM service_categories WHERE name = ? AND id != ?", (d["name"], cid or -1)).fetchone():
@@ -275,8 +278,9 @@ def categories(cid=None):
     if current is None:
         nxt = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM service_categories").fetchone()[0]
         current = {"active": 1, "sort_order": nxt}
+    from .diagnostics import SECTIONS
     return render_template("master/service_categories.html", rows=rows, current=current, cid=cid,
-                           departments=departments(db))
+                           departments=departments(db), sections=list(SECTIONS))
 
 
 # ---------------- Sub-categories ----------------

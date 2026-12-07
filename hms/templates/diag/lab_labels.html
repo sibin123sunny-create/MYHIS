@@ -1,0 +1,16 @@
+{% extends "print_base.html" %}
+{% block title %}Sample labels{% endblock %}
+{% block subtitle %}Sample labels{% endblock %}
+{% block sheet %}
+<div class="labels">
+{% for s in rows %}
+  <div class="sample-label">
+    <div class="sl-no mono">{{ s.sample_no }}</div>
+    <div><strong>{{ s.patient_name }}</strong> · {{ age(s.date_of_birth) or '—' }}{% if s.gender %}/{{ s.gender[:1] }}{% endif %}</div>
+    <div class="mono small">{{ s.mrn }} · {{ s.encounter_no or '' }}</div>
+    <div class="small">{{ s.sample_type }} · {{ s.collected_at|nice_date }} {{ s.collected_at[11:16]|time12 }}</div>
+    <div class="small mono">{{ tests.get(s.id, [])|join(', ') }}</div>
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

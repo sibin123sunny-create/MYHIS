@@ -31,8 +31,9 @@ def next_order_no(db):
 
 def patient_orders(db, pid):
     return db.execute("""SELECT o.*, d.name AS department, u.full_name AS ordered_by_name, e.encounter_no,
-                                b.bill_no, b.status AS bill_status
+                                b.bill_no, b.status AS bill_status, r.id AS result_id
                          FROM service_orders o LEFT JOIN departments d ON d.id = o.department_id
+                         LEFT JOIN diag_results r ON r.order_id = o.id AND r.status = 'Authorised'
                          LEFT JOIN users u ON u.id = o.ordered_by LEFT JOIN encounters e ON e.id = o.encounter_id
                          LEFT JOIN bills b ON b.id = o.bill_id
                          WHERE o.patient_id = ? ORDER BY o.ordered_at DESC, o.id DESC""", (pid,)).fetchall()

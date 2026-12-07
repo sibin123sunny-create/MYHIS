@@ -15,6 +15,7 @@ from datetime import date
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .diagnostics import started_message, started_services
 from .modules import requires
 
 bp = Blueprint("billing", __name__, url_prefix="/billing")
@@ -308,6 +309,8 @@ def cancel_bill_view(b, back):
         flash("Give a reason for cancelling the bill.", "error")
     elif b["paid"] > 0 and mode not in lookups()["payment_mode"]:
         flash("Choose how the money is refunded.", "error")
+    elif started_services(get_db(), "o.bill_id = ?", b["id"]):
+        flash(started_message(started_services(get_db(), "o.bill_id = ?", b["id"])), "error")
     else:
         db = get_db()
         cancel(db, b, reason, mode)

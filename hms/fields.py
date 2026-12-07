@@ -247,6 +247,10 @@ LOOKUP_CATEGORIES = {
     "dosage_form": ("Dosage form", ["Tablet", "Capsule", "Syrup", "Suspension", "Drops", "Injection",
                                     "IV Infusion", "Inhaler", "Nebuliser solution", "Cream", "Ointment", "Gel",
                                     "Eye drops", "Ear drops", "Nasal spray", "Suppository", "Patch", "Sachet"]),
+    "sample_type": ("Lab sample type", ["Blood – EDTA (purple)", "Blood – Plain / SST (red / yellow)",
+                                        "Blood – Fluoride (grey)", "Blood – Citrate (blue)", "Blood culture bottle",
+                                        "Urine", "Urine – sterile container", "Stool", "Sputum", "Swab",
+                                        "Tissue (formalin)", "Body fluid", "Other"]),
     "report_type": ("Clinical report type", ["Laboratory", "Radiology", "Cardiology (ECG / Echo)", "Pathology",
                                              "Discharge summary", "Other"]),
 }

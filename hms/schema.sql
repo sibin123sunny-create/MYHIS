@@ -569,3 +569,109 @@ CREATE TABLE IF NOT EXISTS drug_items (
     active       INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_drug_items_dose ON drug_items(dose_id);
+
+-- ---------------- Service Management: Laboratory, Radiology, Cardiology ----------------
+-- Lab test set-up: the result parameters of a lab service (Hb, WBC, … for a CBC) with reference ranges.
+CREATE TABLE IF NOT EXISTS lab_parameters (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    service_id  INTEGER NOT NULL REFERENCES services(id),
+    name        TEXT    NOT NULL,
+    unit        TEXT,
+    value_type  TEXT    NOT NULL DEFAULT 'Numeric',   -- Numeric | Text | Option
+    options     TEXT,                                 -- Option: choices separated by |
+    ref_low     REAL,
+    ref_high    REAL,
+    ref_text    TEXT,                                 -- shown instead of low–high (e.g. "Negative")
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_lab_params_service ON lab_parameters(service_id, sort_order);
+-- Rooms and machines that perform imaging / cardiology services (X-Ray Room 1, CT, MRI, Echo room).
+CREATE TABLE IF NOT EXISTS diag_resources (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    section     TEXT    NOT NULL,                     -- Radiology | Cardiology
+    name        TEXT    NOT NULL COLLATE NOCASE,
+    modality    TEXT,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (section, name)
+);
+-- Workflow settings per section: authorisation levels and the PACS viewer link.
+CREATE TABLE IF NOT EXISTS diag_settings (
+    section         TEXT    PRIMARY KEY,              -- Laboratory | Radiology | Cardiology
+    auth_levels     INTEGER NOT NULL DEFAULT 1,
+    level1_name     TEXT,
+    level2_name     TEXT,
+    level3_name     TEXT,
+    distinct_users  INTEGER NOT NULL DEFAULT 1,       -- each level signed by a different user
+    pacs_url        TEXT                              -- viewer link, {accession} and {mrn} are filled in
+);
+-- Lab samples: one per sample type per collection.
+CREATE TABLE IF NOT EXISTS lab_samples (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    sample_no     TEXT    NOT NULL UNIQUE,            -- SMP2026000001
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    sample_type   TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Collected', -- Collected | Dispatched | Accepted | Rejected
+    collected_by  INTEGER REFERENCES users(id),
+    collected_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    dispatched_by INTEGER REFERENCES users(id),
+    dispatched_at TEXT,
+    accepted_by   INTEGER REFERENCES users(id),
+    accepted_at   TEXT,
+    rejected_by   INTEGER REFERENCES users(id),
+    rejected_at   TEXT,
+    reject_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_lab_samples_status ON lab_samples(status, collected_at);
+-- The result of a service order (lab values and/or a report), authorised level by level.
+CREATE TABLE IF NOT EXISTS diag_results (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id        INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
+    section         TEXT    NOT NULL,
+    source          TEXT    NOT NULL DEFAULT 'Manual', -- Manual | PACS
+    findings        TEXT,
+    impression      TEXT,
+    comment         TEXT,
+    status          TEXT    NOT NULL DEFAULT 'Draft',  -- Draft | Pending | Authorised
+    levels_required INTEGER NOT NULL DEFAULT 1,
+    level_done      INTEGER NOT NULL DEFAULT 0,
+    returned_reason TEXT,
+    entered_by      INTEGER REFERENCES users(id),
+    entered_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    submitted_at    TEXT,
+    authorised_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_diag_results_status ON diag_results(section, status);
+CREATE TABLE IF NOT EXISTS diag_result_values (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    result_id    INTEGER NOT NULL REFERENCES diag_results(id),
+    parameter_id INTEGER REFERENCES lab_parameters(id),
+    name         TEXT    NOT NULL,
+    unit         TEXT,
+    value        TEXT,
+    ref_range    TEXT,
+    flag         TEXT,                                 -- H | L
+    sort_order   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_diag_values_result ON diag_result_values(result_id);
+CREATE TABLE IF NOT EXISTS diag_result_auth (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    result_id INTEGER NOT NULL REFERENCES diag_results(id),
+    level     INTEGER NOT NULL,
+    action    TEXT    NOT NULL,                        -- Authorised | Returned
+    remark    TEXT,
+    user_id   INTEGER NOT NULL REFERENCES users(id),
+    at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_diag_auth_result ON diag_result_auth(result_id);
+CREATE TABLE IF NOT EXISTS diag_result_files (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    result_id     INTEGER NOT NULL REFERENCES diag_results(id),
+    file          TEXT    NOT NULL,                    -- name under instance/uploads
+    original_name TEXT,
+    kind          TEXT    NOT NULL DEFAULT 'image',    -- image | report
+    uploaded_by   INTEGER REFERENCES users(id),
+    uploaded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);

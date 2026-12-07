@@ -16,7 +16,7 @@ from flask import abort, g, redirect, request, url_for
 ACTIONS = {
     "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete", "print": "Print",
     "cancel": "Cancel", "consult": "Consult", "restore": "Restore", "verify": "Verify",
-    "confidential": "Confidential",
+    "confidential": "Confidential", "level1": "Auth L1", "level2": "Auth L2", "level3": "Auth L3",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
@@ -26,6 +26,9 @@ ACTION_HELP = {
     "delete": "delete (soft) records entered in error",
     "verify": "verify notes of templates that need verification (written by someone else)",
     "confidential": "see confidential headings of notes written by others",
+    "level1": "authorise results at level 1 (the levels are set in Master → Diagnostics Setup)",
+    "level2": "authorise results at level 2",
+    "level3": "authorise results at level 3 (final)",
 }
 
 MODULES = {
@@ -46,6 +49,8 @@ MODULES = {
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
             {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing"],
              "actions": ["view", "create", "edit", "cancel", "print"]},
+            {"key": "lab_reports", "label": "Lab Reports", "endpoint": "lab.reports",
+             "endpoints": ["lab.reports", "lab.report_print"], "actions": ["view", "print"]},
         ],
     },
     "nursing": {
@@ -70,6 +75,33 @@ MODULES = {
              "actions": ["view", "consult", "print", "verify", "confidential"]},
         ],
     },
+    "service_mgmt": {
+        "title": "Service Management",
+        "desc": "Laboratory, Radiology and Cardiology: billed services from sample or arrival to authorised result",
+        "icon": "🧪",
+        "menu": [
+            {"key": "lab_collection", "label": "Sample Collection", "group": "Laboratory", "endpoint": "lab.collection",
+             "endpoints": ["lab.collection", "lab.labels"], "actions": ["view", "create", "print"]},
+            {"key": "lab_dispatch", "label": "Sample Dispatch", "group": "Laboratory", "endpoint": "lab.dispatch",
+             "endpoints": ["lab.dispatch"], "actions": ["view", "edit"]},
+            {"key": "lab_acceptance", "label": "Sample Acceptance", "group": "Laboratory", "endpoint": "lab.acceptance",
+             "endpoints": ["lab.acceptance", "lab.reject"], "actions": ["view", "edit"]},
+            {"key": "lab_results", "label": "Result Entry", "group": "Laboratory", "endpoint": "lab.results",
+             "endpoints": ["lab.results", "lab.entry"], "actions": ["view", "create"]},
+            {"key": "lab_authorise", "label": "Result Authorisation", "group": "Laboratory", "endpoint": "lab.authorise",
+             "endpoints": ["lab.authorise", "lab.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "rad_worklist", "label": "Worklist & Reporting", "group": "Radiology", "endpoint": "radiology.worklist",
+             "endpoints": ["radiology.worklist", "radiology.step", "radiology.report", "radiology.print_report"],
+             "actions": ["view", "edit", "create", "print"]},
+            {"key": "rad_authorise", "label": "Result Authorisation", "group": "Radiology", "endpoint": "radiology.authorise",
+             "endpoints": ["radiology.authorise", "radiology.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "card_worklist", "label": "Worklist & Reporting", "group": "Cardiology", "endpoint": "cardiology.worklist",
+             "endpoints": ["cardiology.worklist", "cardiology.step", "cardiology.report", "cardiology.print_report"],
+             "actions": ["view", "edit", "create", "print"]},
+            {"key": "card_authorise", "label": "Result Authorisation", "group": "Cardiology", "endpoint": "cardiology.authorise",
+             "endpoints": ["cardiology.authorise", "cardiology.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+        ],
+    },
     "pharmacy": {
         "title": "Pharmacy",
         "desc": "Outpatient panel: dispense and bill prescribed medicines",
@@ -81,7 +113,7 @@ MODULES = {
     },
     "master": {
         "title": "Master",
-        "desc": "Settings, departments, clinics, vitals, templates, chief complaints, ICD-10, drugs, services and deleted records",
+        "desc": "Settings, departments, clinics, vitals, templates, chief complaints, ICD-10, drugs, services, diagnostics setup and deleted records",
         "icon": "🗂",
         "menu": [
             {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
@@ -112,6 +144,11 @@ MODULES = {
              "endpoints": ["drugs.items"], "actions": ["view", "create", "edit"]},
             {"key": "services", "label": "Service Master", "endpoint": "services.index", "blueprints": ["services"],
              "actions": ["view", "create", "edit"]},
+            {"key": "diag_setup", "label": "Diagnostics Setup", "endpoint": "diagmaster.lab_tests",
+             "blueprints": ["diagmaster"], "actions": ["view", "create", "edit"],
+             "children": [{"label": "Lab tests", "endpoint": "diagmaster.lab_tests"},
+                          {"label": "Rooms & resources", "endpoint": "diagmaster.resources"},
+                          {"label": "Workflow & PACS", "endpoint": "diagmaster.settings"}]},
             {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",
              "blueprints": ["recycle"], "actions": ["view", "restore"]},
         ],

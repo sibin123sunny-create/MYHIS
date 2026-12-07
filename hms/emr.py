@@ -19,6 +19,7 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
                    send_from_directory, url_for)
 
 from .db import audit, get_db
+from .diagnostics import emr_results
 from .modules import can, requires
 from .assessments import latest_assessments, patient_assessments
 from .clinical_master import (CERTAINTY, DURATION_UNITS, DX_TYPES, complaint_options, encounter_complaints,
@@ -224,7 +225,7 @@ def chart(pid):
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
-        certainty=CERTAINTY, **order_context(db, pid, e))
+        certainty=CERTAINTY, diag_results=emr_results(db, pid), **order_context(db, pid, e))
 
 
 def chart_redirect(pid, eid, tab):
@@ -410,6 +411,14 @@ def delete_report(rid):
     db.commit()
     flash(f"Report {r['title']} removed. It can be restored from Master → Deleted Records.", "success")
     return chart_redirect(r["patient_id"], request.form.get("eid", type=int), "reports")
+
+
+@bp.route("/result/<int:rid>")
+@requires("emr_patients", "view")
+def diag_result(rid):
+    """An authorised lab / radiology / cardiology result of the patient."""
+    from .diagnostics import emr_result_page
+    return emr_result_page(rid)
 
 
 @bp.route("/encounter/<int:eid>/prescription")

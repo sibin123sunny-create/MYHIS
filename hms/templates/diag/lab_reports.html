@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Lab Reports{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Lab Reports</h1>
+    <p class="muted">Visits with authorised lab results (last 30 days, or search any). Print the report for the patient.</p>
+  </div>
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, phone or visit no." autofocus>
+  <button class="btn">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('lab.reports') }}">Clear</a>{% endif %}
+</form>
+<div class="card">
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Patient</th><th>Visit</th><th>Doctor</th><th class="right">Ready</th><th>Last authorised</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><strong>{{ r.patient_name }}</strong><div class="muted small"><span class="mono">{{ r.mrn }}</span> · {{ age(r.date_of_birth) or '—' }} yrs{% if r.gender %} / {{ r.gender }}{% endif %}{% if r.phone %} · {{ r.phone }}{% endif %}</div></td>
+      <td class="nowrap"><span class="mono">{{ r.encounter_no }}</span><div class="muted small">{{ r.encounter_at|nice_date }}</div></td>
+      <td>{{ r.doctor_name }}</td>
+      <td class="right">{{ r.ready }} of {{ r.total }}{% if r.ready < r.total %}<div class="muted small">{{ r.total - r.ready }} pending</div>{% endif %}</td>
+      <td class="nowrap">{{ r.last_at|nice_date }} {{ r.last_at[11:16]|time12 }}</td>
+      <td class="right">{% if can('lab_reports', 'print') %}<a class="btn small primary" target="_blank" href="{{ url_for('lab.report_print', eid=r.encounter_id) }}">Print report</a>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">{{ 'No authorised lab results match.' if q else 'No authorised lab results in the last 30 days.' }}</p>{% endif %}
+</div>
+{% endblock %}

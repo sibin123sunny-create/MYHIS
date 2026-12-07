@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Rooms & resources{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Diagnostics Setup · Rooms &amp; resources</h1>
+  <p class="muted">Rooms and machines where Radiology and Cardiology services are done. The technician picks one when the service starts.</p></div></div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Section</th><th>Order</th><th>Room / resource</th><th>Modality</th><th class="right">Used</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}">
+          <td>{{ r.section }}</td><td>{{ r.sort_order }}</td><td>{{ r.name }}</td><td>{{ r.modality or '' }}</td>
+          <td class="right">{{ r.used }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right">{% if can('diag_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('diagmaster.resources', rid=r.id) }}">Edit</a>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="7" class="muted">No rooms yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('diag_setup', 'edit' if rid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('diagmaster.resources', rid=rid) if rid else url_for('diagmaster.resources') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit room / resource' if rid else 'Add room / resource' }}</h2>
+    <label>Section <select name="section">{% for s in sections %}<option {{ 'selected' if current.section == s }}>{{ s }}</option>{% endfor %}</select></label>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. X-Ray Room 1"></label>
+    <label>Modality <input name="modality" value="{{ current.modality or '' }}" maxlength="40" placeholder="X-Ray, CT, MRI, Echo…"></label>
+    <label>Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions">
+      {% if rid %}<a class="btn ghost" href="{{ url_for('diagmaster.resources') }}">Cancel</a>{% endif %}
+      <button class="btn primary">{{ 'Save' if rid else 'Add' }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

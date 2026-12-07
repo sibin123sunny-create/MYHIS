@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ o.service_name }} – {{ o.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ section }} report</h1>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for(ep ~ '.worklist', tab='report' if editable else 'pending') }}">← Worklist</a>
+    {% if pacs %}<a class="btn" href="{{ pacs }}" target="_blank" rel="noopener">Open in PACS viewer</a>{% endif %}
+    {% if r and r.status == 'Authorised' and can(menu, 'print') %}<a class="btn primary" target="_blank" href="{{ url_for(ep ~ '.print_report', oid=o.id) }}">Print report &amp; images</a>{% endif %}
+  </div>
+</div>
+{% include "diag/_order_head.html" %}
+{% if r and r.returned_reason and r.status == 'Draft' %}<div class="flash error">Returned for correction: {{ r.returned_reason }}</div>{% endif %}
+{% if editable %}
+<form method="post" enctype="multipart/form-data" class="card diag-report">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="seg-row">
+    <span class="muted small">Result from</span>
+    <label class="check"><input type="radio" name="source" value="Manual" {{ 'checked' if not r or r.source != 'PACS' }}> Report typed here</label>
+    <label class="check"><input type="radio" name="source" value="PACS" {{ 'checked' if r and r.source == 'PACS' }}> PACS</label>
+  </div>
+  <p class="muted small pacs-help">PACS: view the study {% if pacs %}with <a href="{{ pacs }}" target="_blank" rel="noopener">Open in PACS viewer</a> (accession <span class="mono">{{ o.accession_no }}</span>){% else %}in the PACS (no viewer link is set in Master → Diagnostics Setup → Workflow &amp; PACS){% endif %}, then attach the PACS report (PDF) and key images, or paste the report text below.</p>
+  <div class="fgrid">
+    <div class="fld span2"><label>Findings</label><textarea name="findings" rows="10">{{ r.findings if r and r.findings else '' }}</textarea></div>
+    <div class="fld span2"><label>Impression</label><textarea name="impression" rows="3">{{ r.impression if r and r.impression else '' }}</textarea></div>
+    <div class="fld span2"><label>Attach images (JPG, PNG, WEBP) or PDF report</label><input type="file" name="files" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"></div>
+  </div>
+  {% if files %}
+  <div class="diag-images edit">
+    {% for f in files %}<figure>{% if f.kind == 'image' %}<img src="{{ url_for('diag.file', fid=f.id) }}" alt="">{% else %}<div class="pdf-tile">PDF</div>{% endif %}
+      <figcaption class="small"><a href="{{ url_for('diag.file', fid=f.id) }}" target="_blank">{{ f.original_name or f.file }}</a>
+        <label class="check small"><input type="checkbox" name="remove_file" value="{{ f.id }}"> remove</label></figcaption></figure>{% endfor %}
+  </div>
+  {% endif %}
+  {% if can(menu, 'create') %}
+  <div class="form-actions">
+    <button class="btn" name="action" value="draft">Save draft</button>
+    <button class="btn primary" name="action" value="submit">Submit for authorisation</button>
+  </div>
+  {% endif %}
+</form>
+{% else %}
+<section class="card">
+  <h2>Report {% if r.status == 'Authorised' %}<span class="badge s-completed">Authorised</span>{% else %}<span class="badge s-scheduled">Level {{ r.level_done + 1 }} of {{ r.levels_required }}</span>{% endif %}
+    {% if r.source == 'PACS' %}<span class="badge">From PACS</span>{% endif %}</h2>
+  {% set values = [] %}
+  {% include "diag/_result_body.html" %}
+</section>
+{% endif %}
+<script>
+(function () {
+  var help = document.querySelector('.pacs-help');
+  if (!help) return;
+  function sync() { help.hidden = !document.querySelector('[name=source][value=PACS]').checked; }
+  document.querySelectorAll('[name=source]').forEach(function (r) { r.addEventListener('change', sync); });
+  sync();
+})();
+</script>
+{% if r and r.status != 'Draft' %}<section class="card"><h2>Authorisation</h2>{% include "diag/_trail.html" %}</section>{% endif %}
+{% endblock %}

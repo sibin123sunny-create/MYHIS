@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ section }} – Worklist{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ section }} · Worklist</h1>
+    <p class="muted">Billed {{ section|lower }} services: acknowledge, mark the patient's arrival, start in a room, complete, then report.</p>
+  </div>
+</div>
+<div class="tabs">
+  {% for key, label, status in tabs %}
+  <a class="tab{{ ' on' if tab == key }}" href="{{ url_for(ep ~ '.worklist', tab=key) }}">{{ label }}{% if key in counts %} ({{ counts[key] }}){% endif %}</a>
+  {% endfor %}
+</div>
+<form class="toolbar" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, visit, order no. or service">
+  {% if tab == 'done' %}<input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} onchange="this.form.submit()">{% endif %}
+  <button class="btn">Search</button>
+</form>
+<div class="card">
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Service</th><th>Patient</th><th>Ordered</th><th>Progress</th><th class="right">Action</th></tr></thead>
+  <tbody>
+  {% for o in rows %}
+    <tr>
+      <td><strong>{{ o.service_name }}</strong> <span class="mono muted small">{{ o.service_code }}</span>
+        {% if o.priority != 'Routine' %}<span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span>{% endif %}
+        {% if o.note %}<div class="muted small">{{ o.note }}</div>{% endif %}
+        {% if o.accession_no %}<div class="muted small">Accession <span class="mono">{{ o.accession_no }}</span></div>{% endif %}</td>
+      <td>{{ o.patient_name }}<div class="muted small"><span class="mono">{{ o.mrn }}</span> · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %} · {{ o.encounter_type }}</div></td>
+      <td class="nowrap">{{ o.ordered_at|nice_date }} {{ o.ordered_at[11:16]|time12 }}<div class="muted small">{{ o.doctor_name }} · {{ o.bill_no }}</div></td>
+      <td class="small">
+        {% if o.acknowledged_at %}<div>Acknowledged {{ o.acknowledged_at[11:16]|time12 }}</div>{% endif %}
+        {% if o.arrived_at %}<div>Arrived {{ o.arrived_at[11:16]|time12 }}</div>{% endif %}
+        {% if o.resource_name %}<div>Room: <strong>{{ o.resource_name }}</strong></div>{% endif %}
+        {% if o.started_at %}<div>Started {{ o.started_at[11:16]|time12 }}</div>{% endif %}
+        {% if o.completed_at %}<div>Completed {{ o.completed_at[11:16]|time12 }}</div>{% endif %}
+        {% if o.result_status == 'Draft' %}<span class="badge {{ 's-cancelled' if o.returned_reason else 's-checkedin' }}">{{ 'Returned' if o.returned_reason else 'Draft report' }}</span>{% if o.returned_reason %}<div>{{ o.returned_reason }}</div>{% endif %}
+        {% elif o.result_status == 'Pending' %}<span class="badge s-scheduled">Level {{ o.level_done + 1 }} of {{ o.levels_required }}</span>
+        {% elif o.result_status == 'Authorised' %}<span class="badge s-completed">Authorised</span>{% endif %}
+      </td>
+      <td class="right">
+        {% set nxt = request.full_path %}
+        {% if o.work_status in (none, 'Acknowledged', 'Arrived', 'In progress') and can(menu, 'edit') %}
+          {% set step = {None: 'acknowledge', 'Acknowledged': 'arrive', 'Arrived': 'start', 'In progress': 'complete'}[o.work_status] %}
+          <form method="post" action="{{ url_for(ep ~ '.step', oid=o.id, step=step) }}" class="step-form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ nxt }}">
+            {% if step in ('acknowledge', 'start') %}
+            <select name="resource_id" aria-label="Room / resource" {{ 'required' if step == 'start' }}>
+              <option value="">{{ 'Room (optional)' if step == 'acknowledge' else 'Choose room…' }}</option>
+              {% for res in resources %}<option value="{{ res.id }}" {{ 'selected' if res.id == o.resource_id }}>{{ res.name }}</option>{% endfor %}
+            </select>
+            {% endif %}
+            <button class="btn small primary">{{ {'acknowledge': 'Acknowledge', 'arrive': 'Patient arrived', 'start': 'Start', 'complete': 'Mark completed'}[step] }}</button>
+          </form>
+        {% elif o.work_status == 'Completed' %}
+          <a class="btn small primary" href="{{ url_for(ep ~ '.report', oid=o.id) }}">{{ 'Edit report' if o.result_status == 'Draft' else 'Enter report' }}</a>
+        {% elif o.work_status in ('Resulted', 'Authorised') %}
+          <a class="btn small" href="{{ url_for(ep ~ '.report', oid=o.id) }}">View</a>
+          {% if o.work_status == 'Authorised' and can(menu, 'print') %}<a class="btn small" target="_blank" href="{{ url_for(ep ~ '.print_report', oid=o.id) }}">Print</a>{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">Nothing here.</p>{% endif %}
+</div>
+{% endblock %}

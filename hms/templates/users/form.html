@@ -56,7 +56,7 @@
         <tr class="mod-row"><th colspan="{{ ACTIONS|length + 2 }}">{{ m.icon }} {{ m.title }}</th></tr>
         {% for item in m.menu %}
         <tr data-menu="{{ item.key }}">
-          <td>{{ item.label }}</td>
+          <td>{% if item.group %}<span class="muted small">{{ item.group }} ·</span> {% endif %}{{ item.label }}</td>
           {% for a in ACTIONS %}
             <td class="c">{% if a in item.actions %}
               {% set mine = g.user.role == 'admin' or (item.key, a) in my_privs %}

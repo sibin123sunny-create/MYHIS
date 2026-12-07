@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ o.service_name }} – {{ o.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ o.service_name }}</h1>
+  <div class="actions">
+    {% if mode == 'emr' %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=o.patient_id, tab='reports') }}">← Clinical reports</a>
+    {% else %}<a class="btn ghost" href="{{ url_for(ep ~ '.authorise') }}">← Result Authorisation</a>{% endif %}
+    {% if pacs %}<a class="btn" href="{{ pacs }}" target="_blank" rel="noopener">Open in PACS viewer</a>{% endif %}
+  </div>
+</div>
+{% include "diag/_order_head.html" %}
+<div class="two-col entry-layout">
+  <section class="card">
+    <h2>{{ 'Result' if r.section == 'Laboratory' else 'Report' }}
+      {% if r.status == 'Authorised' %}<span class="badge s-completed">Authorised</span>
+      {% elif r.status == 'Pending' %}<span class="badge s-scheduled">Level {{ r.level_done + 1 }} of {{ r.levels_required }}</span>
+      {% else %}<span class="badge s-checkedin">Draft</span>{% endif %}
+      {% if r.source == 'PACS' %}<span class="badge">From PACS</span>{% endif %}</h2>
+    {% set print = false %}
+    {% include "diag/_result_body.html" %}
+    {% if not values and not r.findings and not r.impression and not files %}<p class="muted">No result entered.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Authorisation</h2>
+    {% include "diag/_trail.html" %}
+    {% if mode == 'authorise' and r.status == 'Pending' %}
+      {% if can_sign %}
+      <form method="post" class="form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <h3>Sign level {{ r.level_done + 1 }}: {{ level_name(st, r.level_done + 1) }}</h3>
+        <label>Remark <input name="remark" maxlength="300" placeholder="Optional"></label>
+        <div class="form-actions"><button class="btn primary" name="action" value="authorise">{{ 'Authorise (final)' if r.level_done + 1 >= r.levels_required else 'Authorise level ' ~ (r.level_done + 1) }}</button></div>
+      </form>
+      <details class="cancel-box">
+        <summary class="small">Return for correction</summary>
+        <form method="post">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input name="reason" required maxlength="300" placeholder="What must be corrected">
+          <button class="btn danger small" name="action" value="return">Return</button>
+        </form>
+      </details>
+      {% else %}<p class="muted small">{{ why }}</p>{% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

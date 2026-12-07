@@ -83,6 +83,23 @@ EXTRA_COLUMNS = [
     ("medications", "dispense_status", "TEXT"),
     ("medications", "dispense_note", "TEXT"),
     ("medications", "bill_id", "INTEGER REFERENCES bills(id)"),
+    # Service Management: which worklist a category goes to, the lab sample type of a service and the
+    # progress of a billed order (lab: Collected → Dispatched → Accepted → Resulted → Authorised;
+    # imaging: Acknowledged → Arrived → In progress → Completed → Resulted → Authorised).
+    ("service_categories", "section", "TEXT"),
+    ("services", "sample_type", "TEXT"),
+    ("service_orders", "work_status", "TEXT"),
+    ("service_orders", "work_note", "TEXT"),
+    ("service_orders", "sample_id", "INTEGER REFERENCES lab_samples(id)"),
+    ("service_orders", "accession_no", "TEXT"),
+    ("service_orders", "resource_id", "INTEGER REFERENCES diag_resources(id)"),
+    ("service_orders", "acknowledged_by", "INTEGER REFERENCES users(id)"),
+    ("service_orders", "acknowledged_at", "TEXT"),
+    ("service_orders", "arrived_at", "TEXT"),
+    ("service_orders", "started_by", "INTEGER REFERENCES users(id)"),
+    ("service_orders", "started_at", "TEXT"),
+    ("service_orders", "completed_by", "INTEGER REFERENCES users(id)"),
+    ("service_orders", "completed_at", "TEXT"),
 ]
 
 
@@ -162,6 +179,7 @@ def migrate():
     had_icd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'icd10_codes'").fetchone() is not None
     had_services = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'services'").fetchone() is not None
     had_drugs = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_generics'").fetchone() is not None
+    had_diag = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'diag_results'").fetchone() is not None
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     with current_app.open_resource("schema.sql") as f:
@@ -251,6 +269,17 @@ def migrate():
         # services are now billed by the front office: whoever collects payments creates invoices
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'billing', 'create' FROM user_privileges WHERE menu = 'billing' AND action = 'edit'""")
+    from .diagnostics import seed_diagnostics
+    seed_diagnostics(db)  # sections of the service categories, lab parameters, rooms, settings on first start
+    if had_users and not had_diag:
+        # whoever maintains the Service Master sets up lab tests and rooms; doctors see results in the EMR
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'diag_setup', action FROM user_privileges WHERE menu = 'services'""")
+        # whoever prints bills prints lab reports
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT p.user_id, 'lab_reports', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                      WHERE p.menu = 'billing' AND p.action = 'print'""")
     from .drugs import seed_drugs
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
     if had_users and not had_drugs:

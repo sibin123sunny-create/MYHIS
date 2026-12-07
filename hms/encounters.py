@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .diagnostics import started_message, started_services
 from .modules import can, require, requires
 
 bp = Blueprint("encounters", __name__, url_prefix="/encounters")
@@ -354,6 +355,8 @@ def cancel_view(eid):
         flash("Only open encounters can be cancelled.", "error")
     elif not reason:
         flash("Give a reason for cancelling the encounter.", "error")
+    elif started_services(get_db(), "o.encounter_id = ?", eid):
+        flash(started_message(started_services(get_db(), "o.encounter_id = ?", eid)), "error")
     elif paid_bill(get_db(), eid):
         b = paid_bill(get_db(), eid)
         flash(f"{b['paid']:.2f} was collected on bill {b['bill_no']}. Cancel the bill (refund) first.", "error")

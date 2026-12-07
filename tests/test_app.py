@@ -2203,3 +2203,227 @@ def test_pharmacy_op_panel_dispense_and_bill(client, app):
     assert client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": adol,
                                    f"qty_{m_adol}": "1"}).status_code == 403
     assert client.post(f"/pharmacy/medication/{m_free}/not-dispensed", data={"_csrf": t, "reason": "x"}).status_code == 403
+
+
+def order_and_bill(client, app, codes, aid=1):
+    """Check in, order the services in the EMR and bill them at the front office. Returns (eid, pid, {code: order})."""
+    eid = enc_id(check_in(client, aid))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services")}
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=orders")
+    client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": [svc[c] for c in codes],
+                                                      "svc_qty": ["1"] * len(codes), "svc_priority": ["Routine"] * len(codes),
+                                                      "svc_note": [""] * len(codes)})
+    with app.app_context():
+        orders = {o["service_code"]: o for o in get_db().execute(
+            "SELECT * FROM service_orders WHERE encounter_id = ?", (eid,))}
+    return eid, pid, orders
+
+
+def bill_orders(client, pid, orders):
+    t = token(client, f"/billing/new?pid={pid}")
+    r = client.post(f"/billing/new?pid={pid}", data={"_csrf": t, "pid": pid, "order_id": [o["id"] for o in orders]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "created for" in r
+
+
+def test_lab_sample_to_authorised_result(client, app):
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001", "L003", "R001"])
+    cbc, fbs = orders["L001"], orders["L003"]
+    # not billed yet: not in the lab
+    assert "Complete Blood Count" not in client.get("/lab/collection").get_data(as_text=True)
+    bill_orders(client, pid, [cbc, fbs])
+    html = client.get("/lab/collection").get_data(as_text=True)
+    assert "Complete Blood Count" in html and "Fasting Blood Sugar" in html and "X-Ray" not in html
+    assert "Blood – EDTA (purple)" in html
+    t = token(client, "/lab/collection")
+    assert "Tick the tests" in client.post("/lab/collection", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    r = client.post("/lab/collection", data={"_csrf": t, "order_id": [cbc["id"], fbs["id"]]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Samples SMP" in r and "Print labels" in r
+    with app.app_context():
+        db = get_db()
+        samples = db.execute("SELECT * FROM lab_samples ORDER BY id").fetchall()
+        assert [s["sample_type"] for s in samples] == ["Blood – EDTA (purple)", "Blood – Fluoride (grey)"]
+        s_cbc, s_fbs = samples[0]["id"], samples[1]["id"]
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (cbc["id"],)).fetchone()[0]
+    assert samples[0]["sample_no"] in client.get(f"/lab/labels?ids={s_cbc},{s_fbs}").get_data(as_text=True)
+    # in progress: the invoice and the encounter can't be cancelled any more
+    r = client.post(f"/billing/{bid}/cancel", data={"_csrf": t, "reason": "x"}, follow_redirects=True).get_data(as_text=True)
+    assert "already in progress in Laboratory" in r
+    r = client.post(f"/encounters/{eid}/cancel", data={"_csrf": t, "reason": "x"}, follow_redirects=True).get_data(as_text=True)
+    assert "already in progress" in r
+    # dispatch both, accept the CBC, reject the FBS
+    assert "Fasting Blood Sugar" in client.get("/lab/dispatch").get_data(as_text=True)
+    assert "2 samples dispatched" in client.post("/lab/dispatch", data={"_csrf": t, "sample_id": [s_cbc, s_fbs]},
+                                                 follow_redirects=True).get_data(as_text=True)
+    assert "1 sample accepted" in client.post("/lab/acceptance", data={"_csrf": t, "sample_id": s_cbc},
+                                              follow_redirects=True).get_data(as_text=True)
+    assert "Enter why" in client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t},
+                                      follow_redirects=True).get_data(as_text=True)
+    assert "back in Sample Collection" in client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t, "reason": "Haemolysed"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    html = client.get("/lab/collection").get_data(as_text=True)
+    assert "Fasting Blood Sugar" in html and "rejected: Haemolysed" in html
+    # result entry
+    html = client.get("/lab/results").get_data(as_text=True)
+    assert "Complete Blood Count" in html and "Fasting Blood Sugar" not in html
+    with app.app_context():
+        params = {p["name"]: p["id"] for p in get_db().execute(
+            "SELECT id, name FROM lab_parameters WHERE service_id = ?", (cbc["service_id"],))}
+    url = f"/lab/result/{cbc['id']}"
+    html = client.get(url).get_data(as_text=True)
+    assert "Haemoglobin" in html and "13 – 17" in html
+    hb, wbc = f"v_{params['Haemoglobin']}", f"v_{params['Total WBC count']}"
+    assert "enter a number" in client.post(url, data={"_csrf": t, hb: "ten", "action": "draft"},
+                                           follow_redirects=True).get_data(as_text=True)
+    assert "draft saved" in client.post(url, data={"_csrf": t, hb: "10.2", wbc: "7", "action": "draft"},
+                                        follow_redirects=True).get_data(as_text=True)
+    assert "submitted for authorisation" in client.post(url, data={"_csrf": t, hb: "10.2", wbc: "7", "comment": "Anaemia",
+                                                                   "action": "submit"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        r = get_db().execute("SELECT * FROM diag_results WHERE order_id = ?", (cbc["id"],)).fetchone()
+        assert r["status"] == "Pending" and r["levels_required"] == 2  # Laboratory: two levels by default
+        flags = {v["name"]: v["flag"] for v in get_db().execute("SELECT * FROM diag_result_values WHERE result_id = ?", (r["id"],))}
+        assert flags["Haemoglobin"] == "L" and flags["Total WBC count"] is None
+    rid = r["id"]
+    # not visible to the doctor yet
+    assert "Complete Blood Count" not in client.get(f"/emr/patient/{pid}?eid={eid}&tab=reports").get_data(as_text=True)
+    assert client.get(f"/emr/result/{rid}").status_code == 404
+    # level 1 returns it, then signs it after correction
+    assert "Complete Blood Count" in client.get("/lab/authorise").get_data(as_text=True)
+    aurl = f"/lab/authorise/{rid}"
+    assert "returned for correction" in client.post(aurl, data={"_csrf": t, "action": "return", "reason": "Recheck WBC"},
+                                                    follow_redirects=True).get_data(as_text=True)
+    assert "Recheck WBC" in client.get("/lab/results").get_data(as_text=True)
+    client.post(url, data={"_csrf": t, hb: "10.2", wbc: "7.4", "action": "submit"})
+    assert "waiting for level 2" in client.post(aurl, data={"_csrf": t, "action": "authorise"},
+                                                follow_redirects=True).get_data(as_text=True)
+    # the same user can't sign level 2
+    assert "another user must sign" in client.get(aurl).get_data(as_text=True)
+    client.post(aurl, data={"_csrf": t, "action": "authorise"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM diag_results WHERE id = ?", (rid,)).fetchone()[0] == "Pending"
+    # a pathologist with only level 2 signs
+    make_user(client, app, "pathologist", ["lab_authorise:view", "lab_authorise:level2"])
+    relogin(client, "pathologist")
+    t2 = token(client, aurl)
+    assert "authorised: it is now visible in the EMR" in client.post(aurl, data={"_csrf": t2, "action": "authorise",
+                                                                               "remark": "Iron studies advised"},
+                                                                     follow_redirects=True).get_data(as_text=True)
+    assert client.get("/lab/collection").status_code == 403
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client)
+    # the doctor sees it in the EMR, with the abnormal flag
+    html = client.get(f"/emr/patient/{pid}?eid={eid}&tab=reports").get_data(as_text=True)
+    assert "Complete Blood Count" in html and "1 abnormal" in html
+    html = client.get(f"/emr/result/{rid}").get_data(as_text=True)
+    assert "10.2" in html and "Low" in html and "Iron studies advised" in html
+    assert "Result authorised" in client.get(f"/emr/patient/{pid}?eid={eid}&tab=orders").get_data(as_text=True)
+    # front office prints it
+    html = client.get("/lab/reports").get_data(as_text=True)
+    assert f"/lab/reports/{eid}/print" in html and "1 of 2" in html
+    html = client.get(f"/lab/reports/{eid}/print").get_data(as_text=True)
+    assert "Laboratory report" in html and "Haemoglobin" in html and "10.2" in html and "Pathologist" in html
+    # privileges: collection view only can't collect
+    make_user(client, app, "phlebo", ["lab_collection:view"])
+    relogin(client, "phlebo")
+    t3 = token(client, "/lab/collection")
+    assert client.post("/lab/collection", data={"_csrf": t3, "order_id": fbs["id"]}).status_code == 403
+    assert client.get("/lab/reports").status_code == 403
+
+
+def test_radiology_worklist_report_and_pacs(client, app):
+    import io
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["R001", "C001"])
+    xr, ecg = orders["R001"], orders["C001"]
+    bill_orders(client, pid, [xr, ecg])
+    html = client.get("/radiology/").get_data(as_text=True)
+    assert "X-Ray Chest PA" in html and "ECG" not in html
+    assert "ECG (12-lead)" in client.get("/cardiology/").get_data(as_text=True)
+    t = token(client, "/radiology/")
+    step = lambda s, **d: client.post(f"/radiology/order/{xr['id']}/{s}", data={"_csrf": t, **d},
+                                      follow_redirects=True).get_data(as_text=True)
+    assert "the list was out of date" in step("arrive")
+    assert "acknowledged" in step("acknowledge")
+    with app.app_context():
+        db = get_db()
+        acc = db.execute("SELECT accession_no FROM service_orders WHERE id = ?", (xr["id"],)).fetchone()[0]
+        room = db.execute("SELECT id FROM diag_resources WHERE name = 'X-Ray Room 1'").fetchone()[0]
+        ct = db.execute("SELECT id FROM diag_resources WHERE name = 'Echo Lab'").fetchone()[0]
+    assert acc.startswith("ACC")
+    assert "marked arrived" in step("arrive")
+    assert "Choose the room" in step("start")
+    assert "valid room" in step("start", resource_id=ct)  # a cardiology room
+    assert "started" in step("start", resource_id=room)
+    assert "X-Ray Room 1" in client.get("/radiology/?tab=progress").get_data(as_text=True)
+    assert "completed" in step("complete")
+    # PACS viewer link from the settings
+    st = token(client, "/master/diagnostics/settings")
+    assert "must start with http" in client.post("/master/diagnostics/settings", data={
+        "_csrf": st, "section": "Radiology", "auth_levels": "1", "pacs_url": "ftp://x"}, follow_redirects=True).get_data(as_text=True)
+    client.post("/master/diagnostics/settings", data={"_csrf": st, "section": "Radiology", "auth_levels": "1",
+                                                      "level1_name": "Radiologist", "distinct_users": "1",
+                                                      "pacs_url": "https://pacs.test/view?acc={accession}"})
+    url = f"/radiology/report/{xr['id']}"
+    html = client.get(url).get_data(as_text=True)
+    assert f"https://pacs.test/view?acc={acc}" in html
+    r = client.post(url, data={"_csrf": t, "source": "Manual", "action": "submit"}, follow_redirects=True).get_data(as_text=True)
+    assert "before submitting" in r
+    r = client.post(url, data={"_csrf": t, "source": "PACS", "files": (io.BytesIO(b"x"), "a.exe"), "action": "draft"},
+                    content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "only images" in r
+    r = client.post(url, data={"_csrf": t, "source": "PACS", "findings": "Lungs clear.", "impression": "Normal chest",
+                               "files": [(io.BytesIO(b"\x89PNG img"), "chest.png"), (io.BytesIO(b"%PDF-1.4"), "report.pdf")],
+                               "action": "submit"}, content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "report submitted for authorisation" in r
+    with app.app_context():
+        db = get_db()
+        res = db.execute("SELECT * FROM diag_results WHERE order_id = ?", (xr["id"],)).fetchone()
+        files = db.execute("SELECT * FROM diag_result_files WHERE result_id = ? ORDER BY id", (res["id"],)).fetchall()
+        assert res["source"] == "PACS" and [f["kind"] for f in files] == ["image", "report"]
+    assert client.get(f"/radiology/report/{xr['id']}/print").status_code == 302  # not authorised yet
+    r = client.post(f"/radiology/authorise/{res['id']}", data={"_csrf": t, "action": "authorise"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "authorised: it is now visible in the EMR" in r
+    html = client.get(f"/radiology/report/{xr['id']}/print").get_data(as_text=True)
+    assert "Normal chest" in html and f"/diagnostics/file/{files[0]['id']}" in html and "Radiologist" in html
+    assert client.get(f"/diagnostics/file/{files[0]['id']}").data == b"\x89PNG img"
+    html = client.get(f"/emr/result/{res['id']}").get_data(as_text=True)
+    assert "Lungs clear." in html and "From PACS" in html and "Open in PACS viewer" in html
+    # a lab-only user can't open radiology files or pages
+    make_user(client, app, "labtech", ["lab_results:view"])
+    relogin(client, "labtech")
+    assert client.get(f"/diagnostics/file/{files[0]['id']}").status_code == 403
+    assert client.get("/radiology/").status_code == 403
+
+
+def test_diagnostics_setup_lab_parameters_and_rooms(client, app):
+    login(client)
+    html = client.get("/master/diagnostics/lab-tests").get_data(as_text=True)
+    assert "Complete Blood Count" in html and "X-Ray" not in html
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM services WHERE code = 'L015'").fetchone()[0]
+    url = f"/master/diagnostics/lab-tests/{sid}"
+    assert "the result is entered as a text report" in client.get(url).get_data(as_text=True)
+    t = token(client, url)
+    post = lambda **d: client.post(url, data={"_csrf": t, "active": "1", **d}, follow_redirects=True).get_data(as_text=True)
+    assert "low is above" in post(name="Size", value_type="Numeric", ref_low="5", ref_high="1")
+    assert "Enter the choices" in post(name="Margin", value_type="Option")
+    assert "Parameter Margin saved" in post(name="Margin", value_type="Option", options="Clear\nInvolved")
+    assert "Clear / Involved" in client.get(url).get_data(as_text=True)
+    assert "Sample type saved" in client.post(url, data={"_csrf": t, "form": "sample", "sample_type": "Tissue (formalin)"},
+                                              follow_redirects=True).get_data(as_text=True)
+    rt = token(client, "/master/diagnostics/resources")
+    r = client.post("/master/diagnostics/resources", data={"_csrf": rt, "section": "Radiology", "name": "ct room",
+                                                           "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "already has a resource" in r
+    assert "PET-CT saved" in client.post("/master/diagnostics/resources", data={"_csrf": rt, "section": "Radiology",
+                                                                              "name": "PET-CT", "active": "1"},
+                                         follow_redirects=True).get_data(as_text=True)
+    # the category's worklist can be changed in the Service Master
+    assert "Worklist" in client.get("/master/services/categories").get_data(as_text=True)

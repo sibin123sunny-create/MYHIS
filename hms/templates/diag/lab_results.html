@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Lab Result Entry{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Result Entry</h1>
+    <p class="muted">Tests whose sample is accepted. Enter the results and submit them for authorisation ({{ st.auth_levels }} level{{ 's' if st.auth_levels > 1 }}).</p>
+  </div>
+</div>
+<div class="tabs">
+  {% for key, label in [('todo', 'To enter (' ~ counts.todo ~ ')'), ('pending', 'Awaiting authorisation (' ~ counts.pending ~ ')'), ('done', 'Authorised')] %}
+  <a class="tab{{ ' on' if show == key }}" href="{{ url_for('lab.results', show=key) }}">{{ label }}</a>
+  {% endfor %}
+</div>
+<form class="toolbar" method="get">
+  <input type="hidden" name="show" value="{{ show }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, visit, order no. or test">
+  {% if show == 'done' %}<input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">{% endif %}
+  <button class="btn">Search</button>
+</form>
+<div class="card">
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Test</th><th>Patient</th><th>Sample</th><th>Ordered</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for o in rows %}
+    <tr>
+      <td><strong>{{ o.service_name }}</strong> <span class="mono muted small">{{ o.service_code }}</span>
+        {% if o.priority != 'Routine' %}<span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span>{% endif %}</td>
+      <td>{{ o.patient_name }}<div class="muted small"><span class="mono">{{ o.mrn }}</span> · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %}</div></td>
+      <td class="mono small">{{ o.sample_no or '' }}</td>
+      <td class="nowrap">{{ o.ordered_at|nice_date }} {{ o.ordered_at[11:16]|time12 }}<div class="muted small">{{ o.doctor_name }}</div></td>
+      <td>{% if o.result_status == 'Draft' and o.returned_reason %}<span class="badge s-cancelled">Returned</span><div class="small">{{ o.returned_reason }}</div>
+          {% elif o.result_status == 'Draft' %}<span class="badge s-checkedin">Draft</span>
+          {% elif o.result_status == 'Pending' %}<span class="badge s-scheduled">Level {{ o.level_done + 1 }} of {{ o.levels_required }}</span>
+          {% elif o.result_status == 'Authorised' %}<span class="badge s-completed">Authorised</span>
+          {% else %}<span class="muted small">Not started</span>{% endif %}</td>
+      <td class="right"><a class="btn small {{ 'primary' if show == 'todo' }}" href="{{ url_for('lab.entry', oid=o.id) }}">{{ 'Enter result' if show == 'todo' else 'View' }}</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">Nothing here.</p>{% endif %}
+</div>
+{% endblock %}

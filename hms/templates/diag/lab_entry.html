@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ o.service_name }} – {{ o.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Result entry</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('lab.results') }}">← Result Entry</a></div>
+</div>
+{% include "diag/_order_head.html" %}
+{% if r and r.returned_reason and r.status == 'Draft' %}<div class="flash error">Returned for correction: {{ r.returned_reason }}</div>{% endif %}
+{% set findings = posted.findings if posted else (r.findings if r else '') %}
+{% set comment = posted.comment if posted else (r.comment if r else '') %}
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if params %}
+  <div class="table-wrap">
+  <table class="diag-entry">
+    <thead><tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Reference range</th><th>Previous</th></tr></thead>
+    <tbody>
+    {% for p in params %}
+      {% set v = current.get(p.id) %}
+      <tr>
+        <td><label for="v{{ p.id }}">{{ p.name }}</label></td>
+        <td>{% if not editable %}<strong>{{ v if v else '—' }}</strong>
+            {% elif p.value_type == 'Option' %}
+            <select id="v{{ p.id }}" name="v_{{ p.id }}"><option value="">—</option>
+              {% for c in p.options.split('|') %}<option {{ 'selected' if v == c }}>{{ c }}</option>{% endfor %}</select>
+            {% else %}
+            <input id="v{{ p.id }}" name="v_{{ p.id }}" value="{{ v or '' }}" maxlength="200" class="diag-input"
+                   {% if p.value_type == 'Numeric' %}inputmode="decimal" data-low="{{ p.ref_low if p.ref_low is not none else '' }}" data-high="{{ p.ref_high if p.ref_high is not none else '' }}"{% endif %}>
+            <span class="flag live-flag"></span>
+            {% endif %}</td>
+        <td>{{ p.unit or '' }}</td>
+        <td class="muted">{{ ref_range(p) or '' }}</td>
+        <td class="muted small">{% if hist.get(p.id) %}{{ hist[p.id].value }}{% if hist[p.id].flag %} ({{ hist[p.id].flag }}){% endif %} · {{ hist[p.id].authorised_at|nice_date }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted small">This test has no parameters in Master → Diagnostics Setup → Lab tests: type the report below.</p>
+  {% endif %}
+  <div class="fgrid">
+    <div class="fld span2"><label>{{ 'Report / interpretation' if params else 'Report' }}</label>
+      <textarea name="findings" rows="{{ 3 if params else 8 }}" {{ 'readonly' if not editable }}>{{ findings or '' }}</textarea></div>
+    <div class="fld span2"><label>Comment</label><textarea name="comment" rows="2" {{ 'readonly' if not editable }}>{{ comment or '' }}</textarea></div>
+  </div>
+  {% if editable and can('lab_results', 'create') %}
+  <div class="form-actions">
+    <button class="btn" name="action" value="draft">Save draft</button>
+    <button class="btn primary" name="action" value="submit">Submit for authorisation</button>
+  </div>
+  {% endif %}
+</form>
+{% if r and r.status != 'Draft' %}
+<section class="card"><h2>Authorisation</h2>{% include "diag/_trail.html" %}</section>
+{% endif %}
+<script>
+document.querySelectorAll('.diag-input[data-low], .diag-input[data-high]').forEach(function (i) {
+  var f = i.parentNode.querySelector('.live-flag');
+  function check() {
+    var v = parseFloat(i.value), lo = parseFloat(i.dataset.low), hi = parseFloat(i.dataset.high), t = '';
+    if (!isNaN(v)) { if (!isNaN(lo) && v < lo) t = 'Low'; else if (!isNaN(hi) && v > hi) t = 'High'; }
+    f.textContent = t; f.className = 'flag live-flag' + (t ? ' flag-' + t[0].toLowerCase() : '');
+  }
+  i.addEventListener('input', check); check();
+});
+</script>
+{% endblock %}

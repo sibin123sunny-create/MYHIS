@@ -1,0 +1,27 @@
+{# values / report / files of a result `r`; `print` hides links #}
+{% if values %}
+<table class="diag-values">
+  <thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Reference range</th></tr></thead>
+  <tbody>
+  {% for v in values %}
+    <tr class="{{ 'flagged' if v.flag }}"><td>{{ v.name }}</td>
+      <td class="diag-val">{{ v.value if v.value is not none else '—' }}{% if v.flag %} <span class="flag flag-{{ v.flag|lower }}">{{ 'High' if v.flag == 'H' else 'Low' }}</span>{% endif %}</td>
+      <td>{{ v.unit or '' }}</td><td class="muted">{{ v.ref_range or '' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if r.findings %}<h3 class="small-head">{{ 'Findings' if r.section != 'Laboratory' else 'Report' }}</h3><div class="pre">{{ r.findings }}</div>{% endif %}
+{% if r.impression %}<h3 class="small-head">Impression</h3><div class="pre"><strong>{{ r.impression }}</strong></div>{% endif %}
+{% if r.comment %}<h3 class="small-head">Comment</h3><div class="pre">{{ r.comment }}</div>{% endif %}
+{% set images = files|selectattr('kind', 'equalto', 'image')|list %}
+{% set reports = files|selectattr('kind', 'equalto', 'report')|list %}
+{% if images %}
+<div class="diag-images">
+  {% for f in images %}<figure><a href="{{ url_for('diag.file', fid=f.id) }}" target="_blank"><img src="{{ url_for('diag.file', fid=f.id) }}" alt="{{ f.original_name or 'Image' }}"></a>
+    <figcaption class="muted small">{{ f.original_name or '' }}</figcaption></figure>{% endfor %}
+</div>
+{% endif %}
+{% if reports and not print %}
+<p class="small">Report file{{ 's' if reports|length > 1 }}: {% for f in reports %}<a href="{{ url_for('diag.file', fid=f.id) }}" target="_blank">{{ f.original_name or 'report.pdf' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+{% endif %}

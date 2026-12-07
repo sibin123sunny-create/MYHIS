@@ -206,6 +206,7 @@ p.err { margin: .3rem 0; }
 .shell { min-height: calc(100vh - 56px); }
 .sidebar { top: 56px; height: calc(100vh - 56px); gap: .6rem; }
 .side-title { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; padding: .2rem .7rem; }
+.nav-group { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; padding: .7rem .7rem .15rem; border-top: 1px solid var(--line, #e5e7eb); margin-top: .35rem; }
 nav a.sub { padding: .35rem .7rem .35rem 1.6rem; font-size: .9rem; color: var(--muted); }
 nav a.on-sub { color: var(--brand); font-weight: 600; }
 .module-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
@@ -540,3 +541,28 @@ label.switch input:focus-visible + span { outline: 2px solid var(--brand); outli
 .rx-picker .rx-dose-list { max-height: none; }
 .rx-picker .rx-brands select { width: 100%; }
 .rx-picker label { flex-direction: row; gap: 0; font-size: .78rem; color: var(--muted); font-weight: 500; margin: 0 0 .2rem; }
+
+/* Service Management: lab / imaging results */
+.diag-values { width: 100%; margin-bottom: .6rem; }
+.diag-values tr.flagged td { background: var(--danger-soft); }
+.diag-val { font-weight: 600; }
+.flag { font-size: .72rem; font-weight: 700; border-radius: 4px; padding: .05rem .3rem; }
+.flag-h { background: var(--danger-soft); color: var(--danger); }
+.flag-l { background: var(--info-soft); color: var(--info); }
+.diag-entry input.diag-input { width: 8rem; }
+.diag-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .8rem; margin: .6rem 0; }
+.diag-images figure { margin: 0; }
+.diag-images img { width: 100%; border-radius: 6px; border: 1px solid var(--line); background: #000; display: block; }
+.diag-images.edit img, .diag-images .pdf-tile { height: 120px; object-fit: cover; }
+.pdf-tile { display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; font-weight: 700; color: var(--muted); }
+.seg-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.step-form { display: inline-flex; gap: .3rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.step-form select { max-width: 11rem; }
+.diag-settings { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.labels { display: flex; flex-wrap: wrap; gap: 8px; }
+.sample-label { width: 62mm; border: 1px dashed #999; padding: 6px 8px; font-size: 12px; line-height: 1.3; break-inside: avoid; }
+.sample-label .sl-no { font-size: 18px; font-weight: 700; letter-spacing: .04em; }
+@media print { .diag-images img { max-height: 90mm; object-fit: contain; } }
+.diag-report textarea { width: 100%; }
+.diag-entry td { padding-top: .3rem; padding-bottom: .3rem; vertical-align: middle; }
+.diag-entry input.diag-input, .diag-entry select { padding-top: .25rem; padding-bottom: .25rem; }

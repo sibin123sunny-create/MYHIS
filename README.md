@@ -96,6 +96,24 @@ A doctor-linked login sees only their own appointments.
   medicines become *Dispensed*. A medicine not given is marked *Not dispensed* with a reason (and can
   be put back). Payments, discount, cancel/refund and print work as in Billing; cancelling puts the
   medicines back to pending. Stock is not tracked yet.
+- **Service Management (Laboratory, Radiology, Cardiology)** – a service ordered in the EMR reaches
+  its section's worklist once the front office has billed it (the section is the service category's
+  *Worklist*). Once work starts, its invoice and encounter can't be cancelled.
+  *Laboratory*: Sample Collection (tick the tests: one sample `SMP<year><seq>` per sample type,
+  labels print) → Sample Dispatch → Sample Acceptance (or rejection with a reason: the tests go back
+  to collection) → Result Entry from the test's parameters (units, reference ranges, High / Low
+  flags, previous value; tests without parameters take a text report) → Result Authorisation.
+  Authorised results print at **Front Office → Lab Reports**.
+  *Radiology / Cardiology*: worklist tabs – acknowledge (accession number `ACC<year><seq>`, optional
+  room), patient arrived, start in a room / machine, completed – then the report: typed in, or
+  from the PACS (viewer link with the accession number, PACS report PDF and key images attached) →
+  Result Authorisation → print of report and images.
+  *Authorisation* is multilevel: 1–3 levels per section with their names, optionally each signed by
+  a different user (Master → Diagnostics Setup → Workflow & PACS; privileges *Auth L1 / L2 / L3*).
+  An authoriser can return a result for correction. Authorised results show in the EMR (Clinical
+  reports tab, latest results on the Consultation tab, status on the Orders tab).
+  **Master → Diagnostics Setup** holds the lab tests (sample type, parameters), rooms & resources
+  and the workflow / PACS settings.
 - **Nursing → Vitals** – after check-in the nurse sees *Vitals pending* patients (token,
   allergies, note to doctor) and records the vitals of the encounter's **vital category**. The
   category mapped to the encounter type (OP / ER) and department opens by default (*General* for OP,
@@ -224,6 +242,10 @@ hms/
   orders.py        EMR service ordering, requisition print
   drugs.py         Generic Master, Recommended Dose, Item Master; prescribing picker
   pharmacy.py      Pharmacy → OP Panel: dispensing and pharmacy invoices
+  diagnostics.py   Service Management engine: billed-order worklists, results, multilevel authorisation, files
+  lab.py           Laboratory: collection, dispatch, acceptance, result entry, authorisation; FO Lab Reports
+  imaging.py       Radiology and Cardiology worklists, reporting (manual / PACS), authorisation, print
+  diag_master.py   Master → Diagnostics Setup: lab test parameters, rooms, workflow & PACS settings
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results

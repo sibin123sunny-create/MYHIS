@@ -1,0 +1,19 @@
+{% extends "print_base.html" %}
+{% block title %}{{ o.service_name }} {{ o.patient_name }}{% endblock %}
+{% block subtitle %}{{ section }} report{% endblock %}
+{% block sheet %}
+<h1>{{ o.patient_name }}</h1>
+<dl class="kv tight">
+  <dt>MRN</dt><dd class="mono">{{ o.mrn }}</dd>
+  <dt>Age / sex</dt><dd>{{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %}</dd>
+  <dt>Examination</dt><dd><strong>{{ o.service_name }}</strong></dd>
+  <dt>Accession</dt><dd class="mono">{{ o.accession_no or '—' }}{% if o.resource_name %} · {{ o.resource_name }}{% endif %}</dd>
+  <dt>Done</dt><dd>{{ o.completed_at|nice_date }} {{ (o.completed_at or '')[11:16]|time12 }}</dd>
+  <dt>Referred by</dt><dd>{{ o.doctor_name }}{% if o.note %} · {{ o.note }}{% endif %}</dd>
+</dl>
+<section>
+  {% set values = [] %}{% set print = true %}
+  {% include "diag/_result_body.html" %}
+</section>
+<div class="foot">{% for n, a in sig|dictsort %}{{ level_name(st, n) }}: {{ a.user_name }}, {{ a.at|nice_date }} {{ a.at[11:16]|time12 }}{{ ' · ' if not loop.last }}{% endfor %}<br>Authorised electronically. This is a computer-generated report.</div>
+{% endblock %}
