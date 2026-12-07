@@ -1,0 +1,473 @@
+# CareDesk HMS – project guide
+
+## Current state (updated 07 Dec 2026)
+
+Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
+The module list further down is the full target roadmap; this section records what exists.
+
+### Run and test
+- Dev server: `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (database `instance/hms.sqlite`).
+- Tests: `.venv/Scripts/python -m pytest -q` (all in `tests/test_app.py`; keep them passing).
+- Try UI changes on a throwaway instance (temporary database, `init_db` + `seed_demo`), not the dev database.
+
+### Conventions
+- One blueprint per area; menus and privileges live in `hms/modules.py` (`MODULES`: menu key, actions,
+  blueprints/endpoints). Check actions with `@requires(menu, action)`, `require()` or `can()` in templates.
+- Schema: `hms/schema.sql` (`CREATE TABLE IF NOT EXISTS`); new columns go in `EXTRA_COLUMNS` in `hms/db.py`.
+  `db.migrate()` runs on every start: seed functions only fill empty tables, and new menus are granted
+  to existing users with a `had_<table>` check (usually copied from the `form_templates` privileges).
+- Records entered in error are soft-deleted (`hms/recycle.py`); masters use an Active flag instead of delete.
+  Clinical records copy names/codes/prices at the time they are saved.
+- Every POST form carries the CSRF token (`_csrf`); write actions call `audit()`.
+- Don't commit `instance/`. Commit and push only when asked; commit messages end with the
+  Co-Authored-By line. Never put the admin password in chat or files.
+- Daily chat logs go in `Daily Development/Daily Update.md` (one heading per day, numbered messages).
+
+### Built so far
+- **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,
+  insurance, documents), appointments, encounters (check-in, tokens, visit types), billing (bill per
+  encounter, payments, discounts, cancel/refund, print).
+- **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
+  Nurses Notes from templates.
+- **EMR**: doctor's patient list; chart with
+  - *Consultation* – EMR entry: chief complaints from the master (with duration), notes, ICD-10
+    diagnoses (primary/secondary, provisional/final), save & close visit;
+  - *Orders* – services from the Service Master (Lab, Radiology, Cardiology, OP Procedures, Surgery),
+    priority, requisition print; each order is a line on the encounter bill;
+  - *Notes* – template notes with verification and confidential headings;
+  - *Medications* – prescribe by generic → recommended dose → optional brand (or free text), stop,
+    prescription print;
+  - *Clinical reports*, *Vitals*, *Visits*.
+- **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
+  Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
+  Generic Master, Recommended Dose, Item Master, Service Master (categories, sub-categories,
+  department mapping), Deleted Records.
+- **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
+
+### Not built yet (suggested order)
+1. Lab / Radiology worklists for the ordered services (sample collection, result entry, verification)
+   feeding the Clinical reports tab.
+2. Pharmacy: dispensing prescriptions from the Item Master, stock, and billing of medicines.
+3. Allergy list with prescribing alerts (Clinical Decision Support).
+4. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
+
+---
+
+# Target roadmap (HMIS modules)
+
+1. Core HMIS Architecture
+Master Modules
+Patient Administration System (PAS)
+Patient Registration
+MRN Generation
+Duplicate Patient Check
+National ID / Iqama / Passport Verification
+Insurance Verification
+Demographics
+Family Linking
+VIP Patient Management
+Merging Patient Records
+Mortality Status
+Appointment Management
+Provider Scheduling
+Clinic Templates
+Multi-Specialty Booking
+Referral Appointment
+Walk-in Registration
+Waitlists
+Queue Management
+SMS/WhatsApp Reminders
+Telemedicine Appointments
+Electronic Medical Records (EMR)
+Clinical Documentation
+Progress Notes
+SOAP Notes
+Treatment Plans
+Diagnosis Management
+ICD-10 Coding
+SNOMED CT Integration
+Clinical Attachments
+Digital Signatures
+2. Clinical Modules
+Outpatient Department (OPD)
+Features
+Triage
+Consultation
+Vitals
+Diagnosis
+Orders
+Prescriptions
+Follow-Up Scheduling
+Clinical Notes
+Inpatient Management (IPD)
+Admission
+Bed Allocation
+Room Transfer
+Ward Management
+Nursing Documentation
+Physician Notes
+Discharge
+Discharge Summary
+Follow-Up Plans
+Clearance Process
+Billing Clearance
+Emergency Department (ER)
+Features
+Rapid Registration
+Triage Levels
+Emergency Tracking
+Trauma Cases
+Code Blue
+ER Discharge
+ER Conversion to Admission
+3. Nursing Module
+Nursing Assessment
+Initial Assessment
+Fall Risk Assessment
+Braden Scale
+Pain Assessment
+Nursing Activities
+Medication Administration
+Intake Output Chart
+Vital Assessment
+Care Plans
+Handover Notes
+Incident Reporting
+4. Pharmacy Management
+OP Pharmacy
+Prescription Validation
+Drug Dispensing
+Inpatient Pharmacy
+Unit Dose Dispensing
+Medication Returns
+Pharmacy Features
+Drug Interaction Checks
+Allergy Checks
+Stock Management
+Controlled Drug Register
+Narcotics Control
+Batch Expiry Tracking
+5. Laboratory Information System (LIS)
+Sample Management
+Order Creation
+Barcode Generation
+Sample Collection
+Specimen Tracking
+Laboratory
+Hematology
+Biochemistry
+Microbiology
+Histopathology
+Cytology
+Molecular Diagnostics
+Reporting
+Critical Result Alerts
+Result Verification
+Online Reports
+6. Radiology Information System (RIS)
+Imaging
+X-Ray
+CT
+MRI
+Ultrasound
+Mammography
+Fluoroscopy
+Nuclear Medicine
+Features
+Scheduling
+Technician Workflow
+Radiologist Reporting
+PACS Integration
+DICOM Viewer
+7. Operating Theatre (OT)
+Pre-Operative
+Consent
+Checklist
+Intra-Operative
+Surgical Notes
+Implant Tracking
+Procedure Documentation
+Post Operative
+Recovery Monitoring
+OT Utilization Reports
+8. Dental Management System
+Dental Charting
+Tooth Diagram
+FDI Numbering
+Procedures
+Scaling
+Root Canal
+Crown
+Bridge
+Orthodontics
+Maxillofacial Surgery
+Features
+Odontogram
+Dental Imaging
+Treatment Plans
+Progress Tracking
+9. IVF Management System
+Registration
+Couple Registration
+Infertility Assessment
+IVF Treatment Cycle
+Ovulation Induction
+Egg Retrieval
+Embryology
+Embryo Transfer
+Features
+Embryo Tracking
+Cryopreservation
+Donor Management
+Consent Management
+ART Reports
+10. Oncology Information System
+Cancer Registry
+TNM Staging
+Cancer Classification
+Chemotherapy
+Protocols
+Regimen Builder
+Toxicity Monitoring
+Radiation Oncology
+Simulation
+Planning
+Scheduling
+Features
+Tumor Board Records
+Survival Tracking
+Follow-up Monitoring
+11. Maternity & Gynecology
+ANC
+Antenatal Visits
+Obstetric Risk Assessment
+Labor & Delivery
+Delivery Notes
+Partograph
+Birth Registration
+Postnatal
+Mother Follow Up
+Baby Follow Up
+12. Neonatal ICU (NICU)
+Features
+Neonatal Assessment
+APGAR Score
+Growth Charts
+Neonatal Screening
+13. ICU Management
+Features
+Ventilator Tracking
+Critical Monitoring
+Device Integration
+ICU Scoring Systems
+14. Mortuary Management
+Features
+Deceased Registration
+Death Certificate
+Body Transfer
+Release Workflow
+Autopsy Tracking
+Mortuary Tracking
+Refrigerator Allocation
+Identification Labels
+Relatives Documentation
+Forensic Cases
+15. CSSD (Central Sterile Supply Department)
+Workflow
+Decontamination
+Instrument Collection
+Cleaning
+Packing
+Tray Preparation
+Sterilization
+Steam Sterilization
+ETO Sterilization
+Plasma Sterilization
+Distribution
+OT Distribution
+Ward Distribution
+Features
+Instrument Tracking
+Sterilization Cycles
+Biological Indicators
+Batch Traceability
+Recall Management
+16. Blood Bank
+Features
+Donor Registration
+Blood Collection
+Component Separation
+Cross Matching
+Blood Issue
+Transfusion Monitoring
+17. Rehabilitation
+Physiotherapy
+Occupational Therapy
+Speech Therapy
+18. Home Healthcare
+Features
+Home Visits
+Nurse Scheduling
+Mobile Documentation
+19. Dietary & Nutrition
+Features
+Diet Orders
+Therapeutic Diets
+Meal Distribution
+Nutrition Assessment
+20. Infection Control
+Features
+HAI Monitoring
+Isolation Alerts
+Contact Tracing
+Infection Dashboards
+21. Revenue Cycle Management
+Billing
+Cash Billing
+Insurance Billing
+Corporate Billing
+Features
+Revenue Tracking
+Package Billing
+Claims Submission
+Rejections Management
+22. Insurance Management
+Features
+Eligibility Checks
+Preauthorization
+Claim Submission
+Claim Reconciliation
+Denial Management
+23. Finance & Accounting
+Modules
+General Ledger
+Accounts Payable
+Accounts Receivable
+Assets
+Cost Centers
+Budgeting
+24. Supply Chain Management
+Procurement
+Purchase Requests
+Purchase Orders
+Vendor Management
+Inventory
+Multi Store
+Reorder Levels
+Stock Transfers
+Batch Control
+25. Human Resources
+Features
+Employee Records
+Payroll
+Leave Management
+Recruitment
+Performance Management
+26. Quality & Accreditation
+Standards
+JCI
+CBAHI
+NABH
+NABL
+CAP
+Features
+Audits
+KPI Dashboard
+Incident Reporting
+Risk Management
+27. Medical Coding
+Coding Standards
+ICD-10
+ICD-11
+CPT
+HCPCS
+DRG
+28. Telemedicine
+Features
+Video Consultation
+e-Prescriptions
+Remote Monitoring
+29. Patient Portal
+Features
+Appointments
+Reports
+Prescriptions
+Invoices
+Online Payments
+30. Mobile Applications
+Doctor App
+Patient List
+Notes
+Orders
+Nurse App
+MAR
+Vitals
+Patient App
+Appointments
+Reports
+31. Clinical Decision Support
+Features
+Drug Interaction Alerts
+Allergy Alerts
+Duplicate Therapy Checks
+Clinical Protocols
+32. Business Intelligence & Analytics
+Dashboards
+Occupancy Rate
+ALOS
+Revenue
+Claims
+Mortality
+Readmission
+33. Integrations
+Healthcare Standards
+HL7 v2
+HL7 FHIR
+DICOM
+CDA
+Integrations
+PACS
+LIS
+ERP
+Payment Gateway
+SMS Gateway
+National Health Platforms
+34. Security & Compliance
+Security
+Role-Based Access Control (RBAC)
+Multi-Factor Authentication
+Audit Trail
+Encryption
+Compliance
+HIPAA
+GDPR
+Saudi PDPL
+NPHIES
+HL7
+FHIR
+Recommended Database Design
+
+Major entities:
+
+Patient
+Encounter
+Visit
+Appointment
+Admission
+Bed
+Provider
+Department
+Order
+Result
+Medication
+Prescription
+Inventory
+Claim
+Invoice
+Payment
+Death Record
+Embryo
+Chemotherapy Cycle
+Dental Treatment
+Sterilization Batch
+Blood Product
