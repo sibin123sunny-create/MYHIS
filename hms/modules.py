@@ -62,16 +62,16 @@ MODULES = {
     },
     "emr": {
         "title": "EMR",
-        "desc": "Doctor's patient list, consultation, notes, medications and clinical reports",
+        "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
         ],
     },
     "master": {
         "title": "Master",
-        "desc": "Settings, departments, clinics, vitals, templates, chief complaints, ICD-10 and deleted records",
+        "desc": "Settings, departments, clinics, vitals, templates, chief complaints, ICD-10, services and deleted records",
         "icon": "🗂",
         "menu": [
             {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
@@ -94,6 +94,8 @@ MODULES = {
              "endpoints": ["clinicalmaster.complaints"], "actions": ["view", "create", "edit"]},
             {"key": "icd10", "label": "ICD-10 Codes", "endpoint": "clinicalmaster.icd10",
              "endpoints": ["clinicalmaster.icd10", "clinicalmaster.icd10_import"], "actions": ["view", "create", "edit"]},
+            {"key": "services", "label": "Service Master", "endpoint": "services.index", "blueprints": ["services"],
+             "actions": ["view", "create", "edit"]},
             {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",
              "blueprints": ["recycle"], "actions": ["view", "restore"]},
         ],

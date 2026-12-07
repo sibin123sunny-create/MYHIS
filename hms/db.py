@@ -68,6 +68,8 @@ EXTRA_COLUMNS = [
     ("vital_params", "is_mandatory", "INTEGER NOT NULL DEFAULT 0"),
     # EMR entry: free-text complaint details next to the complaints picked from the master.
     ("encounters", "complaint_text", "TEXT"),
+    # Bill lines that come from an EMR service order.
+    ("bill_items", "order_id", "INTEGER REFERENCES service_orders(id)"),
 ]
 
 
@@ -145,6 +147,7 @@ def migrate():
     had_assessments = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'assessments'").fetchone() is not None
     had_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'clinical_notes'").fetchone() is not None
     had_icd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'icd10_codes'").fetchone() is not None
+    had_services = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'services'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -222,6 +225,12 @@ def migrate():
                       SELECT p.user_id, m.menu, p.action FROM user_privileges p
                       JOIN (SELECT 'chief_complaints' AS menu UNION SELECT 'icd10') m
                       WHERE p.menu = 'form_templates'""")
+    from .services import seed_services
+    seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
+    if had_users and not had_services:
+        # whoever maintains Master → Templates maintains the Service Master too
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'services', action FROM user_privileges WHERE menu = 'form_templates'""")
     db.commit()
 
 

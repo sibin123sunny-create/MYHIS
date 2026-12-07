@@ -11,7 +11,7 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Deleted Records |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Service Master, Deleted Records |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes |
 | **EMR** | Patient List |
 | **Personnel** | Doctors, Employees |
@@ -134,6 +134,12 @@ A doctor-linked login sees only their own appointments.
   outpatient codes are included; import the full list from a CSV / tab-separated file (code,
   description). Inactive codes are no longer offered; visits keep the code they were saved with.
   On upgrade, users with Master → Templates privileges get the same on both lists.
+- **Master → Service Master** – *Categories* (Laboratory, Radiology, Cardiology, OP Procedures,
+  Surgery included; add more), *Sub-categories* (Hematology, X-Ray, ECG, …) and *Services* (code,
+  name, price, preparation instructions). **Department mapping**: a category or sub-category is
+  mapped to the department that performs it (Laboratory, Radiology, Operation Theatre are added);
+  a service can override it. About 40 sample services with indicative prices are included – set
+  your own tariff. On upgrade, users with Master → Templates privileges get the Service Master.
 - **EMR module** – the doctor's **Patient List** for the day, with tiles that act as tabs:
   *All*, *Appointment patients* (booked for the day), *Checked-in patients* (appointment patients
   whose encounter is created) and *Walk-in patients* (encounter without an appointment). Each row
@@ -142,7 +148,12 @@ A doctor-linked login sees only their own appointments.
   *Consultation* – the EMR entry: chief complaints picked from the master (with duration) plus
   free-text details, notes, and ICD-10 diagnoses searched by code or words (one primary,
   provisional / final, remark; the doctor's frequent codes are offered first), latest vitals,
-  save & close visit; diagnoses print on the prescription and show under Visits –, *Notes* (template notes), *Vitals* (history), *Medications* (prescribe, stop, print
+  save & close visit; diagnoses print on the prescription and show under Visits –
+  *Orders* – order services from the Service Master (category chips, search by name or code),
+  with quantity, priority (Routine / Urgent / STAT) and a clinical note; one placement is one
+  requisition `ORD<year><seq>` printed grouped by department. Each service is added to the
+  encounter's bill at the master price; cancelling an unpaid order (reason required) takes it off
+  the bill, and pending orders are cancelled with their bill or encounter –, *Notes* (template notes), *Vitals* (history), *Medications* (prescribe, stop, print
   prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.

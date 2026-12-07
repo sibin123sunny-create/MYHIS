@@ -515,3 +515,21 @@ label.switch input:focus-visible + span { outline: 2px solid var(--brand); outli
 .two-col.entry-layout { grid-template-columns: minmax(0, 1.8fr) minmax(220px, 1fr); }
 .entry-layout > * { min-width: 0; }
 @media (max-width: 900px) { .two-col.entry-layout { grid-template-columns: 1fr; } }
+
+/* EMR → Orders: service picker and basket */
+.order-cats { margin-bottom: .5rem; max-height: none; }
+.svc-q { max-width: 420px; }
+.svc-results { margin-top: .5rem; max-height: 16rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.svc-results:empty { display: none; }
+.svc-results > p { padding: .5rem .7rem; margin: 0; }
+.svc-opt { display: grid; grid-template-columns: 1fr auto; gap: 0 .8rem; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: .4rem .7rem; font: inherit; font-size: .9rem; cursor: pointer; color: inherit; }
+.svc-opt:last-child { border-bottom: 0; }
+.svc-opt:hover { background: var(--bg); }
+.svc-opt .svc-name { font-weight: 600; }
+.svc-opt .svc-meta { grid-column: 1; }
+.svc-opt .svc-price { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-variant-numeric: tabular-nums; }
+.svc-opt.picked { opacity: .45; }
+.svc-opt.picked .svc-name::before { content: "✓ "; }
+.order-basket input[name=svc_note] { width: 12rem; }
+.badge.prio-urgent { background: #fff1d6; color: #8a5a00; }
+.badge.prio-stat { background: #fde2e2; color: #a61b1b; }

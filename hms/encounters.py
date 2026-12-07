@@ -337,6 +337,8 @@ def cancel(db, e, reason, appointment_back=True):
     bill = encounter_bill(db, e["id"])
     if bill and bill["status"] != "Cancelled":
         cancel_bill(db, bill, f"Encounter cancelled: {reason}")
+    from .billing import cancel_orders
+    cancel_orders(db, "encounter_id = ?", e["id"], f"Encounter cancelled: {reason}")
     if e["appointment_id"] and appointment_back:
         db.execute("UPDATE appointments SET status = 'Scheduled' WHERE id = ? AND status = 'Checked-in'",
                    (e["appointment_id"],))

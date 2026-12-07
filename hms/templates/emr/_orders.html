@@ -1,0 +1,73 @@
+{# EMR → Orders tab: order services from the Service Master; the orders of this patient. #}
+{% if e and can_write and e.status == 'Open' %}
+<section class="card order-panel" data-url="{{ url_for('orders.services_json') }}">
+  <h2>Order services</h2>
+  <div class="chips order-cats">
+    <button type="button" class="chip on" data-cat="">All</button>
+    {% for c in order_categories %}<button type="button" class="chip" data-cat="{{ c.id }}">{{ c.name }}</button>{% endfor %}
+  </div>
+  <input type="search" class="svc-q" placeholder="Search by name or code, e.g. CBC, X-Ray chest, L005…" autocomplete="off" aria-label="Search services">
+  <div class="svc-results" role="listbox"></div>
+
+  <form method="post" action="{{ url_for('orders.place', eid=e.id) }}" class="order-basket" hidden>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h3 class="entry-h">To be ordered</h3>
+    <div class="table-wrap">
+    <table class="entry-rows">
+      <thead><tr><th>Service</th><th>Qty</th><th>Priority</th><th>Clinical note</th><th class="right">Amount</th><th></th></tr></thead>
+      <tbody></tbody>
+      <tfoot><tr><td colspan="4" class="right"><strong>Total</strong></td><td class="right"><strong class="basket-total">0.00</strong></td><td></td></tr></tfoot>
+    </table>
+    </div>
+    <div class="form-actions"><button class="btn primary">Place order</button></div>
+    <template class="basket-row"><tr><td class="grow"><input type="hidden" name="svc_id"><strong class="b-name"></strong>
+        <div class="muted small b-meta"></div><div class="small b-instr"></div></td>
+      <td><input name="svc_qty" type="number" min="1" max="99" value="1" class="num"></td>
+      <td><select name="svc_priority">{% for p in priorities %}<option>{{ p }}</option>{% endfor %}</select></td>
+      <td><input name="svc_note" maxlength="300" placeholder="Indication…"></td>
+      <td class="right nowrap b-amount"></td>
+      <td><button type="button" class="link danger-link" data-remove title="Remove">✕</button></td></tr></template>
+  </form>
+</section>
+<script src="{{ url_for('static', filename='orders.js') }}"></script>
+{% elif e and can_write %}
+<div class="alert">Services can only be ordered while the encounter is open.</div>
+{% endif %}
+
+<section class="card">
+  <h2>Orders</h2>
+  {% if orders %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Order</th><th>Service</th><th>Department</th><th class="right">Qty</th><th class="right">Amount</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for o in orders %}
+      <tr class="{{ 'inactive' if o.status == 'Cancelled' }}{{ ' selected' if e and o.encounter_id == e.id and o.status != 'Cancelled' }}">
+        <td class="nowrap">{% if can('emr_patients', 'print') %}<a class="mono" href="{{ url_for('orders.requisition', order_no=o.order_no) }}" target="_blank" title="Print requisition">{{ o.order_no }}</a>{% else %}<span class="mono">{{ o.order_no }}</span>{% endif %}
+          <div class="muted small">{{ o.ordered_at|nice_date }} {{ o.ordered_at[11:16]|time12 }}{% if o.encounter_no and not (e and o.encounter_id == e.id) %} · {{ o.encounter_no }}{% endif %}</div></td>
+        <td><strong>{{ o.service_name }}</strong> <span class="mono muted small">{{ o.service_code }}</span>
+          <div class="muted small">{{ o.category_name }}{% if o.subcategory_name %} › {{ o.subcategory_name }}{% endif %}{% if o.ordered_by_name %} · {{ o.ordered_by_name }}{% endif %}</div>
+          {% if o.note %}<div class="small">{{ o.note }}</div>{% endif %}</td>
+        <td>{{ o.department or '—' }}</td>
+        <td class="right">{{ o.qty }}</td>
+        <td class="right nowrap">{{ '%.2f'|format(o.amount) }}</td>
+        <td><span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span></td>
+        <td>{% if o.status == 'Cancelled' %}<span class="badge">Cancelled</span><div class="muted small">{{ o.cancel_reason or '' }}</div>
+            {% else %}<span class="badge s-completed">Ordered</span>{% if o.bill_no %}<div class="muted small">{{ o.bill_no }} · {{ o.bill_status }}</div>{% endif %}{% endif %}</td>
+        <td class="nowrap">
+          {% if can_write and o.status == 'Ordered' %}
+          <details class="inline-menu"><summary class="btn small">Cancel</summary>
+            <form method="post" action="{{ url_for('orders.cancel', oid=o.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input name="reason" maxlength="200" placeholder="Reason" required><button class="btn small">Cancel order</button>
+            </form>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No services ordered for this patient.</p>{% endif %}
+</section>

@@ -473,3 +473,65 @@ CREATE TABLE IF NOT EXISTS encounter_diagnoses (
 );
 CREATE INDEX IF NOT EXISTS idx_enc_diagnoses ON encounter_diagnoses(encounter_id);
 CREATE INDEX IF NOT EXISTS idx_diagnoses_patient ON encounter_diagnoses(patient_id);
+-- Master → Service Master: categories (Lab, Radiology, …), sub-categories and orderable services.
+-- department_id maps each level to the department that performs it (the service's own wins,
+-- then its sub-category's, then its category's).
+CREATE TABLE IF NOT EXISTS service_categories (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    code          TEXT,
+    department_id INTEGER REFERENCES departments(id),
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    active        INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS service_subcategories (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id   INTEGER NOT NULL REFERENCES service_categories(id),
+    name          TEXT    NOT NULL COLLATE NOCASE,
+    code          TEXT,
+    department_id INTEGER REFERENCES departments(id),
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    active        INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (category_id, name)
+);
+CREATE TABLE IF NOT EXISTS services (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    code           TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    name           TEXT    NOT NULL,
+    category_id    INTEGER NOT NULL REFERENCES service_categories(id),
+    subcategory_id INTEGER REFERENCES service_subcategories(id),
+    department_id  INTEGER REFERENCES departments(id),
+    price          REAL    NOT NULL DEFAULT 0,
+    instructions   TEXT,                -- shown when ordering and on the requisition (e.g. fasting)
+    active         INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_services_category ON services(category_id, subcategory_id);
+-- Services ordered from the EMR. Names, category and price are copied at ordering time.
+-- One requisition (order_no) can hold several services.
+CREATE TABLE IF NOT EXISTS service_orders (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_no         TEXT    NOT NULL,          -- ORD2026000001
+    encounter_id     INTEGER NOT NULL REFERENCES encounters(id),
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    service_id       INTEGER REFERENCES services(id),
+    service_code     TEXT    NOT NULL,
+    service_name     TEXT    NOT NULL,
+    category_name    TEXT    NOT NULL,
+    subcategory_name TEXT,
+    department_id    INTEGER REFERENCES departments(id),
+    qty              INTEGER NOT NULL DEFAULT 1,
+    rate             REAL    NOT NULL DEFAULT 0,
+    amount           REAL    NOT NULL DEFAULT 0,
+    priority         TEXT    NOT NULL DEFAULT 'Routine',   -- Routine | Urgent | STAT
+    note             TEXT,                                  -- clinical indication / instructions
+    status           TEXT    NOT NULL DEFAULT 'Ordered',    -- Ordered | Cancelled
+    bill_id          INTEGER REFERENCES bills(id),
+    ordered_by       INTEGER REFERENCES users(id),
+    ordered_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    cancelled_by     INTEGER REFERENCES users(id),
+    cancelled_at     TEXT,
+    cancel_reason    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_orders_encounter ON service_orders(encounter_id);
+CREATE INDEX IF NOT EXISTS idx_orders_patient ON service_orders(patient_id, ordered_at);
+CREATE INDEX IF NOT EXISTS idx_orders_no ON service_orders(order_no);

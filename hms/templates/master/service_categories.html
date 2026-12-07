@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Service Categories{% endblock %}
+{% block content %}
+<div class="head"><h1>Service Master</h1></div>
+{% include "master/_service_tabs.html" %}
+<p class="muted small">Categories are the groups the doctor orders from (Laboratory, Radiology, …). Map each to the department that performs it; sub-categories and services can override the department.</p>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Order</th><th>Category</th><th>Code</th><th>Department</th><th>Sub-categories</th><th>Services</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == cid }}">
+          <td>{{ r.sort_order }}</td>
+          <td>{{ r.name }}</td>
+          <td class="mono">{{ r.code or '' }}</td>
+          <td>{{ r.department or '—' }}</td>
+          <td><a href="{{ url_for('services.subcategories', category_id=r.id) }}">{{ r.sub_count }}</a></td>
+          <td><a href="{{ url_for('services.index', category_id=r.id) }}">{{ r.service_count }}</a></td>
+          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right">{% if can('services', 'edit') %}<a class="btn small ghost" href="{{ url_for('services.categories', cid=r.id) }}">Edit</a>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="muted">No categories yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('services', 'edit' if cid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('services.categories', cid=cid) if cid else url_for('services.categories') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit category' if cid else 'Add category' }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. Laboratory"></label>
+    <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
+    <label>Department <span class="muted small">(performs these services)</span>
+      <select name="department_id"><option value="">— None —</option>
+        {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}
+      </select></label>
+    <label>Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions">
+      {% if cid %}<a class="btn ghost" href="{{ url_for('services.categories') }}">Cancel</a>{% endif %}
+      <button class="btn primary">{{ 'Save' if cid else 'Add category' }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

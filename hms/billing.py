@@ -90,6 +90,14 @@ def cancel(db, b, reason, refund_mode=None):
     db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, b["id"]))
     recalc(db, b["id"])
     audit("cancel", "bill", b["id"])
+    cancel_orders(db, "bill_id = ?", b["id"], f"Bill {b['bill_no']} cancelled: {reason}")
+
+
+def cancel_orders(db, where, value, reason):
+    """Service orders still to be done are cancelled with their bill or encounter."""
+    db.execute(f"""UPDATE service_orders SET status = 'Cancelled', cancelled_by = ?,
+                   cancelled_at = datetime('now', 'localtime'), cancel_reason = ?
+                   WHERE {where} AND status = 'Ordered'""", (g.user["id"] if g.get("user") else None, reason[:200], value))
 
 
 def get_bill(bid):

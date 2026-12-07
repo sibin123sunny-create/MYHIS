@@ -1889,3 +1889,129 @@ def test_emr_entry_complaints_and_icd10_diagnoses(client, app):
         assert db.execute("SELECT status FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Closed"
     view = client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
     assert "No diagnosis yet." in view  # a closed visit can still be corrected, as before
+
+
+def test_service_master_categories_subcategories_and_department_mapping(client, app):
+    login(client)
+    html = client.get("/master/services/categories").get_data(as_text=True)
+    for name in ("Laboratory", "Radiology", "Cardiology", "OP Procedures", "Surgery"):
+        assert name in html
+    with app.app_context():
+        db = get_db()
+        cat = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM service_categories")}
+        dept = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM departments")}
+        hema = db.execute("SELECT id FROM service_subcategories WHERE name = 'Hematology'").fetchone()[0]
+        xray = db.execute("SELECT id FROM service_subcategories WHERE name = 'X-Ray'").fetchone()[0]
+    assert "Laboratory" in dept and "Radiology" in dept
+    t = token(client, "/master/services/")
+    post = lambda path, **d: client.post(path, data={"_csrf": t, "active": "1", **d},
+                                         follow_redirects=True).get_data(as_text=True)
+    assert "already exists" in post("/master/services/categories", name="laboratory")
+    assert "Category Physiotherapy saved" in post("/master/services/categories", name="Physiotherapy", code="PHY")
+    assert "already has a sub-category" in post("/master/services/subcategories", category_id=cat["Laboratory"],
+                                                 name="hematology")
+    assert "Sub-category Coagulation saved" in post("/master/services/subcategories", category_id=cat["Laboratory"],
+                                                    name="Coagulation", department_id=dept["Cardiology"])
+    assert "move to another category" in post(f"/master/services/subcategories/{hema}",
+                                                    category_id=cat["Radiology"], name="Hematology")
+    # services: validation, sub-category must belong to the category, department inherited or overridden
+    assert "Code L001 is already used" in post("/master/services/", code="l001", name="X", category_id=cat["Laboratory"],
+                                               price="10")
+    assert "belong to the chosen category" in post("/master/services/", code="L100", name="X",
+                                                           category_id=cat["Laboratory"], subcategory_id=xray, price="10")
+    assert "Price: a number" in post("/master/services/", code="L100", name="X", category_id=cat["Laboratory"], price="-5")
+    assert "L100 Prothrombin Time saved" in post("/master/services/", code="l100", name="Prothrombin Time",
+                                                 category_id=cat["Laboratory"], price="300")
+    with app.app_context():
+        db = get_db()
+        sub = db.execute("SELECT id FROM service_subcategories WHERE name = 'Coagulation'").fetchone()[0]
+        sid = db.execute("SELECT id FROM services WHERE code = 'L100'").fetchone()[0]
+    post(f"/master/services/{sid}", code="L100", name="Prothrombin Time", category_id=cat["Laboratory"],
+         subcategory_id=sub, price="300")
+    from hms.services import SERVICE_SQL
+    with app.app_context():
+        s = get_db().execute(f"{SERVICE_SQL} WHERE v.id = ?", (sid,)).fetchone()
+        assert s["department"] == "Cardiology" and s["dept_inherited"]  # from the sub-category
+        lab = get_db().execute(f"{SERVICE_SQL} WHERE v.code = 'L002'").fetchone()
+        assert lab["department"] == "Laboratory"  # from the category
+    html = client.get(f"/master/services/?category_id={cat['Laboratory']}&q=prothrombin").get_data(as_text=True)
+    assert "Prothrombin Time" in html and "300.00" in html
+    # view-only users can look but not change
+    make_user(client, app, "sam", ["services:view"])
+    relogin(client, "sam")
+    assert client.get("/master/services/").status_code == 200
+    t = token(client, "/master/services/")
+    assert client.post("/master/services/", data={"_csrf": t, "code": "Z1"}).status_code == 403
+    assert client.post("/master/services/categories", data={"_csrf": t, "name": "Z"}).status_code == 403
+    assert client.post("/master/services/subcategories", data={"_csrf": t, "name": "Z"}).status_code == 403
+
+
+def test_emr_service_orders_go_on_the_bill(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))  # consultation fee 300
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services")}
+        lab = db.execute("SELECT id FROM service_categories WHERE name = 'Laboratory'").fetchone()[0]
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}&tab=orders").get_data(as_text=True)
+    assert "Order services" in chart and "OP Procedures" in chart and "No services ordered" in chart
+    found = client.get(f"/emr/orders/services?q=cbc").get_json()["results"]
+    assert [r["code"] for r in found] == ["L001"]
+    assert all(r["category"] == "Laboratory" for r in client.get(f"/emr/orders/services?category_id={lab}").get_json()["results"])
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=orders")
+    url = f"/emr/orders/encounter/{eid}"
+    r = client.post(url, data={"_csrf": t, "svc_id": [svc["L001"], svc["R001"], svc["L001"]], "svc_qty": ["1", "2", "1"],
+                               "svc_priority": ["STAT", "Bogus", "Routine"], "svc_note": ["anaemia?", "", ""]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "placed: 2 services added to the bill" in r
+    with app.app_context():
+        db = get_db()
+        orders = db.execute("SELECT * FROM service_orders WHERE encounter_id = ? ORDER BY id", (eid,)).fetchall()
+        assert [(o["service_code"], o["qty"], o["priority"], o["amount"]) for o in orders] == \
+            [("L001", 1, "STAT", 250), ("R001", 2, "Routine", 700)]
+        assert orders[0]["order_no"] == orders[1]["order_no"] and orders[0]["order_no"].startswith("ORD")
+        b = db.execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,)).fetchone()
+        assert b["gross"] == 300 + 250 + 700 and orders[0]["bill_id"] == b["id"]
+        assert db.execute("SELECT COUNT(*) FROM bill_items WHERE bill_id = ? AND order_id IS NOT NULL",
+                          (b["id"],)).fetchone()[0] == 2
+        order_no = orders[0]["order_no"]
+    assert "already ordered in this visit" in client.post(url, data={"_csrf": t, "svc_id": svc["L001"], "svc_qty": "1",
+                                                                     "svc_priority": "Routine", "svc_note": ""},
+                                                          follow_redirects=True).get_data(as_text=True)
+    req = client.get(f"/emr/orders/requisition/{order_no}").get_data(as_text=True)
+    assert "Laboratory" in req and "Radiology" in req and "anaemia?" in req and "Complete Blood Count" in req
+    assert "Laboratory" in client.get(f"/billing/{b['id']}").get_data(as_text=True)
+    # pay for consultation + CBC only: the X-ray can still be cancelled, the CBC can't
+    client.post(f"/billing/{b['id']}/pay", data={"_csrf": t, "amount": "550", "mode": "Cash"})
+    r = client.post(f"/emr/orders/{orders[0]['id']}/cancel", data={"_csrf": t, "reason": ""}, follow_redirects=True)
+    assert "Enter the reason" in r.get_data(as_text=True)
+    r = client.post(f"/emr/orders/{orders[1]['id']}/cancel", data={"_csrf": t, "reason": "Not needed"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "taken off the bill" in r
+    r = client.post(f"/emr/orders/{orders[0]['id']}/cancel", data={"_csrf": t, "reason": "x"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "must be refunded in Billing first" in r
+    with app.app_context():
+        b = get_db().execute("SELECT * FROM bills WHERE id = ?", (b["id"],)).fetchone()
+        assert b["gross"] == 550 and b["status"] == "Paid"
+    # cancelling the bill (refund) cancels the orders still pending
+    with app.app_context():
+        from hms.billing import cancel as cancel_bill
+        from flask import g
+        db = get_db()
+        g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
+        cancel_bill(db, b, "Patient left")
+        db.commit()
+        assert db.execute("SELECT status FROM service_orders WHERE id = ?", (orders[0]["id"],)).fetchone()[0] == "Cancelled"
+    # a new order after the bill was cancelled goes on a new bill without the consultation fee
+    client.post(url, data={"_csrf": t, "svc_id": svc["C001"], "svc_qty": "1", "svc_priority": "Urgent", "svc_note": ""})
+    with app.app_context():
+        db = get_db()
+        nb = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND status != 'Cancelled'", (eid,)).fetchone()
+        assert nb["gross"] == 250 and nb["id"] != b["id"]
+    # orders need an open encounter
+    client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "close": "1"})
+    r = client.post(url, data={"_csrf": t, "svc_id": svc["P001"], "svc_qty": "1", "svc_priority": "Routine",
+                               "svc_note": ""}, follow_redirects=True).get_data(as_text=True)
+    assert "only be ordered while the encounter is open" in r

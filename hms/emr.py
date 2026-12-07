@@ -5,7 +5,8 @@ The patient list is the doctor's day: tiles that double as tabs for All, Appoint
 Walk-in patients (encounter without an appointment). Each row shows the token, patient details,
 a Call token button, and a quick view of active medications and clinical reports. Opening a
 patient shows the chart: the EMR entry for the encounter (chief complaints from Master → Chief
-Complaints at the top, notes, ICD-10 diagnoses from Master → ICD-10 Codes), medications (prescribe / stop),
+Complaints at the top, notes, ICD-10 diagnoses from Master → ICD-10 Codes), service orders
+(Lab, Radiology, … from Master → Service Master), medications (prescribe / stop),
 template notes (Master → Templates),
 clinical reports (results and scanned files), vital signs recorded by nursing, and previous visits.
 
@@ -25,6 +26,7 @@ from .clinical_master import (CERTAINTY, DURATION_UNITS, DX_TYPES, complaint_opt
 from .clinical_notes import can_fill, patient_notes
 from .form_templates import TYPES as FORM_TYPES, available
 from .nursing import latest_vitals, patient_vitals
+from .orders import chart_context as order_context
 
 bp = Blueprint("emr", __name__, url_prefix="/emr")
 
@@ -221,7 +223,7 @@ def chart(pid):
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
-        certainty=CERTAINTY)
+        certainty=CERTAINTY, **order_context(db, pid, e))
 
 
 def chart_redirect(pid, eid, tab):
