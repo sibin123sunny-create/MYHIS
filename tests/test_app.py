@@ -1946,7 +1946,7 @@ def test_service_master_categories_subcategories_and_department_mapping(client, 
     assert client.post("/master/services/subcategories", data={"_csrf": t, "name": "Z"}).status_code == 403
 
 
-def test_emr_service_orders_go_on_the_bill(client, app):
+def test_emr_service_orders_billed_at_front_office(client, app):
     login(client)
     eid = enc_id(check_in(client, 1))  # consultation fee 300
     with app.app_context():
@@ -1964,52 +1964,74 @@ def test_emr_service_orders_go_on_the_bill(client, app):
     r = client.post(url, data={"_csrf": t, "svc_id": [svc["L001"], svc["R001"], svc["L001"]], "svc_qty": ["1", "2", "1"],
                                "svc_priority": ["STAT", "Bogus", "Routine"], "svc_note": ["anaemia?", "", ""]},
                     follow_redirects=True).get_data(as_text=True)
-    assert "placed: 2 services added to the bill" in r
+    assert "placed: 2 services, to be billed at the front office" in r
     with app.app_context():
         db = get_db()
         orders = db.execute("SELECT * FROM service_orders WHERE encounter_id = ? ORDER BY id", (eid,)).fetchall()
         assert [(o["service_code"], o["qty"], o["priority"], o["amount"]) for o in orders] == \
             [("L001", 1, "STAT", 250), ("R001", 2, "Routine", 700)]
         assert orders[0]["order_no"] == orders[1]["order_no"] and orders[0]["order_no"].startswith("ORD")
-        b = db.execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,)).fetchone()
-        assert b["gross"] == 300 + 250 + 700 and orders[0]["bill_id"] == b["id"]
-        assert db.execute("SELECT COUNT(*) FROM bill_items WHERE bill_id = ? AND order_id IS NOT NULL",
-                          (b["id"],)).fetchone()[0] == 2
+        assert all(o["bill_id"] is None for o in orders)  # not billed until the front office does it
+        cb = db.execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,)).fetchone()
+        assert cb["bill_type"] == "Consultation" and cb["gross"] == 300
         order_no = orders[0]["order_no"]
+    assert "Unbilled" in client.get(f"/emr/patient/{pid}?eid={eid}&tab=orders").get_data(as_text=True)
     assert "already ordered in this visit" in client.post(url, data={"_csrf": t, "svc_id": svc["L001"], "svc_qty": "1",
                                                                      "svc_priority": "Routine", "svc_note": ""},
                                                           follow_redirects=True).get_data(as_text=True)
     req = client.get(f"/emr/orders/requisition/{order_no}").get_data(as_text=True)
     assert "Laboratory" in req and "Radiology" in req and "anaemia?" in req and "Complete Blood Count" in req
-    assert "Laboratory" in client.get(f"/billing/{b['id']}").get_data(as_text=True)
-    # pay for consultation + CBC only: the X-ray can still be cancelled, the CBC can't
-    client.post(f"/billing/{b['id']}/pay", data={"_csrf": t, "amount": "550", "mode": "Cash"})
+    # front office: Billing → New invoice lists the patient, then their unbilled services
+    html = client.get("/billing/").get_data(as_text=True)
+    assert "1 patient to bill" in html
+    html = client.get("/billing/new").get_data(as_text=True)
+    assert "Bill services" in html and f"pid={pid}" in html
+    html = client.get(f"/billing/new?pid={pid}").get_data(as_text=True)
+    assert "Complete Blood Count" in html and order_no in html
+    t = token(client, f"/billing/new?pid={pid}")
+    assert "Tick the services" in client.post(f"/billing/new?pid={pid}", data={"_csrf": t, "pid": pid},
+                                              follow_redirects=True).get_data(as_text=True)
+    # bill the CBC only: the X-ray stays to be billed
+    r = client.post(f"/billing/new?pid={pid}", data={"_csrf": t, "pid": pid, "order_id": orders[0]["id"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "created for 1 service" in r and "Laboratory" in r and "Services" in r
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Services'", (eid,)).fetchone()
+        assert b["gross"] == 250 and b["bill_no"].startswith("INV")
+        assert db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders[0]["id"],)).fetchone()[0] == b["id"]
+        assert db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders[1]["id"],)).fetchone()[0] is None
+    # billing the CBC again is refused
+    r = client.post(f"/billing/new?pid={pid}", data={"_csrf": t, "pid": pid, "order_id": [orders[0]["id"], orders[1]["id"]]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "billed or cancelled meanwhile" in r
+    # the doctor can cancel the unbilled X-ray, not the billed CBC
     r = client.post(f"/emr/orders/{orders[0]['id']}/cancel", data={"_csrf": t, "reason": ""}, follow_redirects=True)
     assert "Enter the reason" in r.get_data(as_text=True)
     r = client.post(f"/emr/orders/{orders[1]['id']}/cancel", data={"_csrf": t, "reason": "Not needed"},
                     follow_redirects=True).get_data(as_text=True)
-    assert "taken off the bill" in r
+    assert "X-Ray" in r and "cancelled" in r
     r = client.post(f"/emr/orders/{orders[0]['id']}/cancel", data={"_csrf": t, "reason": "x"},
                     follow_redirects=True).get_data(as_text=True)
-    assert "must be refunded in Billing first" in r
-    with app.app_context():
-        b = get_db().execute("SELECT * FROM bills WHERE id = ?", (b["id"],)).fetchone()
-        assert b["gross"] == 550 and b["status"] == "Paid"
-    # cancelling the bill (refund) cancels the orders still pending
-    with app.app_context():
-        from hms.billing import cancel as cancel_bill
-        from flask import g
-        db = get_db()
-        g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
-        cancel_bill(db, b, "Patient left")
-        db.commit()
-        assert db.execute("SELECT status FROM service_orders WHERE id = ?", (orders[0]["id"],)).fetchone()[0] == "Cancelled"
-    # a new order after the bill was cancelled goes on a new bill without the consultation fee
-    client.post(url, data={"_csrf": t, "svc_id": svc["C001"], "svc_qty": "1", "svc_priority": "Urgent", "svc_note": ""})
+    assert "must be cancelled in Billing first" in r
+    # cancelling the invoice puts the CBC back to be billed
+    client.post(f"/billing/{b['id']}/pay", data={"_csrf": t, "amount": "250", "mode": "Cash"})
+    r = client.post(f"/billing/{b['id']}/cancel", data={"_csrf": t, "reason": "Wrong patient", "refund_mode": "Cash"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "can be billed again" in r
     with app.app_context():
         db = get_db()
-        nb = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND status != 'Cancelled'", (eid,)).fetchone()
-        assert nb["gross"] == 250 and nb["id"] != b["id"]
+        o = db.execute("SELECT * FROM service_orders WHERE id = ?", (orders[0]["id"],)).fetchone()
+        assert o["bill_id"] is None and o["status"] == "Ordered"
+        assert db.execute("SELECT paid FROM bills WHERE id = ?", (b["id"],)).fetchone()[0] == 0  # refunded
+    assert "Complete Blood Count" in client.get(f"/billing/new?pid={pid}").get_data(as_text=True)
+    # a user without the create privilege can't make invoices
+    make_user(client, app, "cashier", ["billing:view", "billing:edit"])
+    relogin(client, "cashier")
+    assert client.get("/billing/new").status_code == 403
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client)
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=orders")
     # orders need an open encounter
     client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "close": "1"})
     r = client.post(url, data={"_csrf": t, "svc_id": svc["P001"], "svc_qty": "1", "svc_priority": "Routine",
@@ -2096,3 +2118,88 @@ def test_prescribe_from_generic_dose_and_brand(client, app):
                                             ("Paracetamol 650 MG Tablet", para, d650, None)]
     rx = client.get(f"/emr/encounter/{eid}/prescription").get_data(as_text=True)
     assert "Adol 500 Tablet (Paracetamol 500 MG Tablet)" in rx
+
+
+def test_pharmacy_op_panel_dispense_and_bill(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
+        adol, dolo = [db.execute("SELECT id FROM drug_items WHERE brand_name = ?", (n,)).fetchone()[0]
+                      for n in ("Adol 500 Tablet", "Dolo 500 Tablet")]
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=medications")
+    url = f"/emr/patient/{pid}/medications"
+    base = {"_csrf": t, "eid": eid, "route": "Oral", "frequency": "TDS (three times daily)", "duration": "5 days"}
+    client.post(url, data={**base, "dose": "2 tablets", "generic_id": para, "dose_id": d500, "item_id": adol})
+    client.post(url, data={**base, "dose": "1 tablet", "drug": "Grandma's tonic"})  # free text: can't be billed
+    client.post(url, data={"_csrf": t, "drug": "Home aspirin"})  # outside the visit: not for the pharmacy
+    with app.app_context():
+        meds = get_db().execute("SELECT id, drug, dispense_status FROM medications WHERE patient_id = ? ORDER BY id",
+                                (pid,)).fetchall()
+        assert [m["dispense_status"] for m in meds] == ["Pending", "Pending", None]
+        m_adol, m_free = meds[0]["id"], meds[1]["id"]
+    html = client.get("/pharmacy/").get_data(as_text=True)
+    assert f"/pharmacy/encounter/{eid}" in html and ">Dispense<" in html
+    html = client.get(f"/pharmacy/encounter/{eid}").get_data(as_text=True)
+    assert "Adol 500 Tablet" in html and "Dolo 500 Tablet" in html and "not in the drug master" in html
+    assert f'name="qty_{m_adol}" class="rx-qty" min="1" max="9999" value="30"' in html  # 2 × 3 a day × 5 days
+    t = token(client, f"/pharmacy/encounter/{eid}")
+    disp = f"/pharmacy/encounter/{eid}"
+    assert "Tick the medicines" in client.post(disp, data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(disp, data={"_csrf": t, "med_id": m_free}, follow_redirects=True).get_data(as_text=True)
+    assert "not in the Item Master" in r
+    # the pharmacist gives Dolo instead of the prescribed Adol
+    r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "30"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Pharmacy invoice PHM" in r and "Dolo 500 Tablet" in r and "24.00" in r  # 30 × 0.80
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE bill_type = 'Pharmacy' AND encounter_id = ?", (eid,)).fetchone()
+        assert b["bill_no"].startswith("PHM") and b["gross"] == 24
+        m = db.execute("SELECT * FROM medications WHERE id = ?", (m_adol,)).fetchone()
+        assert m["dispense_status"] == "Dispensed" and m["bill_id"] == b["id"]
+        item = db.execute("SELECT * FROM bill_items WHERE bill_id = ?", (b["id"],)).fetchone()
+        assert item["medication_id"] == m_adol and item["item_id"] == dolo and item["service"] == "medicine"
+        # the consultation bill is untouched
+        assert db.execute("SELECT gross FROM bills WHERE encounter_id = ? AND bill_type = 'Consultation'",
+                          (eid,)).fetchone()[0] == 300
+    # billing it twice is refused
+    r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "30"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "billed or changed meanwhile" in r
+    # the free-text medicine is not dispensed, then pending again
+    assert "Enter the reason" in client.post(f"/pharmacy/medication/{m_free}/not-dispensed", data={"_csrf": t},
+                                             follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/pharmacy/medication/{m_free}/not-dispensed", data={"_csrf": t, "reason": "Not stocked"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "marked not dispensed" in r and "Not stocked" in r
+    # nothing left to dispense: the visit drops off the waiting list
+    assert f"/pharmacy/encounter/{eid}" not in client.get("/pharmacy/").get_data(as_text=True)
+    assert f"/pharmacy/encounter/{eid}" in client.get("/pharmacy/?show=all").get_data(as_text=True)
+    assert "pending again" in client.post(f"/pharmacy/medication/{m_free}/pending", data={"_csrf": t},
+                                          follow_redirects=True).get_data(as_text=True)
+    # pay, then cancel the pharmacy invoice with a refund: the medicine is pending again
+    assert "Payment of 24.00" in client.post(f"/pharmacy/bill/{b['id']}/pay", data={"_csrf": t, "amount": "24", "mode": "Cash"},
+                                             follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/pharmacy/bill/{b['id']}/cancel", data={"_csrf": t, "reason": "Returned", "refund_mode": "Cash"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "medicines are back to pending" in r
+    with app.app_context():
+        m = get_db().execute("SELECT * FROM medications WHERE id = ?", (m_adol,)).fetchone()
+        assert m["dispense_status"] == "Pending" and m["bill_id"] is None
+    assert client.get(f"/pharmacy/bill/{b['id']}/print").status_code == 200
+    # a consultation bill can't be opened through the pharmacy
+    with app.app_context():
+        cb = get_db().execute("SELECT id FROM bills WHERE bill_type = 'Consultation'").fetchone()[0]
+    assert client.get(f"/pharmacy/bill/{cb}").status_code == 404
+    # privileges: view only can't bill
+    make_user(client, app, "pharma", ["pharmacy_op:view"])
+    relogin(client, "pharma")
+    assert client.get(f"/pharmacy/encounter/{eid}").status_code == 200
+    t = token(client, f"/pharmacy/encounter/{eid}")
+    assert client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": adol,
+                                   f"qty_{m_adol}": "1"}).status_code == 403
+    assert client.post(f"/pharmacy/medication/{m_free}/not-dispensed", data={"_csrf": t, "reason": "x"}).status_code == 403

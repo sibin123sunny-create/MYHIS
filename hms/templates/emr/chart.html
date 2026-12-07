@@ -185,7 +185,7 @@
         <td>{{ [m.route, m.frequency]|select|join(' · ') or '—' }}</td>
         <td>{{ m.duration or '—' }}</td>
         <td class="nowrap">{{ m.start_date|nice_date }}<div class="muted small">{{ m.encounter_no or 'Home medication' }}{% if m.by_name %} · {{ m.by_name }}{% endif %}</div></td>
-        <td>{% if m.status == 'Active' %}<span class="badge s-completed">Active</span>{% else %}<span class="badge">Stopped</span><div class="muted small">{{ m.stopped_at|nice_date }}{% if m.stop_reason %} · {{ m.stop_reason }}{% endif %}</div>{% endif %}</td>
+        <td>{% if m.status == 'Active' %}<span class="badge s-completed">Active</span>{% else %}<span class="badge">Stopped</span><div class="muted small">{{ m.stopped_at|nice_date }}{% if m.stop_reason %} · {{ m.stop_reason }}{% endif %}</div>{% endif %}{% if m.dispense_status %}<div class="muted small">Pharmacy: {{ m.dispense_status|lower }}{% if m.dispense_note %} ({{ m.dispense_note }}){% endif %}</div>{% endif %}</td>
         <td class="nowrap">
           {% if can_write %}
           {% if m.status == 'Active' %}

@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Dispense – {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ e.patient_name }}</h1>
+    <p class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}
+      · visit <span class="mono">{{ e.encounter_no }}</span> {{ e.encounter_at|nice_date }} · {{ e.doctor_name }} · {{ e.payer_type or 'Self pay' }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('pharmacy.index') }}">← OP Panel</a></div>
+</div>
+{% if e.status == 'Cancelled' %}<div class="flash error">This encounter is cancelled.</div>{% endif %}
+
+<form method="post" class="card rx-bill">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>To dispense</h2>
+  {% if pending %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{% if billable %}<input type="checkbox" class="pick-all" checked aria-label="Select all">{% endif %}</th><th>Prescribed</th><th>Brand</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th><th></th></tr></thead>
+    <tbody>
+    {% for m in pending %}
+      {% set opts = brands.get(m.id, []) %}
+      <tr data-med="{{ m.id }}">
+        <td>{% if opts %}<input type="checkbox" name="med_id" value="{{ m.id }}" checked aria-label="Bill {{ m.drug }}">{% endif %}</td>
+        <td><strong>{{ m.drug }}</strong>
+          <div class="muted small">{{ [m.dose, m.route, m.frequency, m.duration]|select|join(' · ') }}{% if m.instructions %} · {{ m.instructions }}{% endif %}</div>
+          <div class="muted small">{{ m.prescriber or '' }} · {{ m.created_at|nice_date }}</div></td>
+        <td>{% if opts %}
+          <select name="item_{{ m.id }}" class="rx-item" style="min-width:11em;max-width:16em" aria-label="Brand for {{ m.drug }}">
+            {% for b in opts %}<option value="{{ b.id }}" data-price="{{ b.price }}" {{ 'selected' if b.id == m.item_id }}>{{ b.brand_name }}{% if b.pack %} ({{ b.pack }}){% endif %} – {{ '%.2f'|format(b.price) }}{{ ' (inactive)' if not b.active }}</option>{% endfor %}
+          </select>
+          {% else %}<span class="muted small">{{ 'No brand in the Item Master for this dose.' if m.dose_id else 'Typed by the doctor: not in the drug master.' }}</span>{% endif %}</td>
+        <td class="right">{% if opts %}<input type="number" name="qty_{{ m.id }}" class="rx-qty" min="1" max="9999" value="{{ qty[m.id] }}" style="width:5.5em" aria-label="Quantity of {{ m.drug }}">{% endif %}</td>
+        <td class="right nowrap rx-rate"></td>
+        <td class="right nowrap rx-amount"></td>
+        <td class="right">
+          {% if can('pharmacy_op', 'edit') %}
+          <details class="cancel-box">
+            <summary class="small">Not dispensed</summary>
+            <input name="reason" maxlength="200" placeholder="Reason" style="width:9em" form="nd-{{ m.id }}" required>
+            <button class="btn small" form="nd-{{ m.id }}">Save</button>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    {% if billable %}<tfoot><tr class="strong"><td colspan="5" class="right">Total of ticked medicines</td><td class="right rx-total">0.00</td><td></td></tr></tfoot>{% endif %}
+  </table>
+  </div>
+  {% if billable and can('pharmacy_op', 'create') and e.status != 'Cancelled' %}
+  <div class="form-actions"><button class="btn primary">Save &amp; generate pharmacy invoice</button></div>
+  {% endif %}
+  {% else %}<p class="muted">Nothing to dispense for this visit.</p>{% endif %}
+</form>
+{% for m in pending %}
+<form id="nd-{{ m.id }}" method="post" action="{{ url_for('pharmacy.not_dispensed', mid=m.id) }}" class="nd-form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+</form>
+{% endfor %}
+
+{% if others %}
+<section class="card">
+  <h2>Dispensed and not dispensed</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Prescribed</th><th>Status</th><th>Invoice</th><th></th></tr></thead>
+    <tbody>
+    {% for m in others %}
+      <tr class="{{ 'inactive' if m.dispense_status != 'Dispensed' }}">
+        <td><strong>{{ m.drug }}</strong><div class="muted small">{{ [m.dose, m.frequency, m.duration]|select|join(' · ') }}</div></td>
+        <td>{% if m.dispense_status == 'Pending' %}{{ 'Stopped' if m.status == 'Stopped' else 'Deleted' }} by the doctor
+            {% else %}{{ m.dispense_status }}{% if m.dispense_note %}<div class="muted small">{{ m.dispense_note }}</div>{% endif %}{% endif %}</td>
+        <td>{% if m.bill_no %}<a class="mono" href="{{ url_for('pharmacy.view', bid=m.bill_id) }}">{{ m.bill_no }}</a> <span class="muted small">{{ m.bill_status }}</span>{% endif %}</td>
+        <td class="right">{% if m.dispense_status == 'Not dispensed' and can('pharmacy_op', 'edit') and m.status == 'Active' and not m.deleted %}
+          <form method="post" action="{{ url_for('pharmacy.to_pending', mid=m.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Back to pending</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% if bills %}
+<section class="card">
+  <h2>Pharmacy invoices for this visit</h2>
+  <table>
+    <thead><tr><th>Invoice</th><th>Time</th><th class="right">Net</th><th class="right">Paid</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for b in bills %}
+      <tr class="{{ 'inactive' if b.status == 'Cancelled' }}"><td><a class="mono" href="{{ url_for('pharmacy.view', bid=b.id) }}">{{ b.bill_no }}</a></td>
+        <td class="nowrap">{{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</td>
+        <td class="right">{{ '%.2f'|format(b.net) }}</td><td class="right">{{ '%.2f'|format(b.paid) }}</td>
+        <td><span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ b.status }}</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+<script>
+(function () {
+  var form = document.querySelector('.rx-bill'), all = form.querySelector('.pick-all');
+  if (!all) return;
+  var rows = [].slice.call(form.querySelectorAll('tr[data-med]')), out = form.querySelector('.rx-total');
+  function box(r) { return r.querySelector('input[name=med_id]'); }
+  function total() {
+    var t = 0, n = 0, m = 0;
+    rows.forEach(function (r) {
+      var sel = r.querySelector('.rx-item'), q = r.querySelector('.rx-qty');
+      if (!sel) return;
+      m++;
+      var price = parseFloat(sel.selectedOptions[0].dataset.price) || 0, amt = price * (parseInt(q.value, 10) || 0);
+      r.querySelector('.rx-rate').textContent = price.toFixed(2);
+      r.querySelector('.rx-amount').textContent = amt.toFixed(2);
+      if (box(r).checked) { t += amt; n++; }
+    });
+    out.textContent = t.toFixed(2);
+    all.checked = n === m; all.indeterminate = n > 0 && n < m;
+  }
+  all.addEventListener('change', function () { rows.forEach(function (r) { if (box(r)) box(r).checked = all.checked; }); total(); });
+  form.addEventListener('input', total);
+  form.addEventListener('change', total);
+  form.addEventListener('submit', function (ev) {
+    if (!rows.some(function (r) { return box(r) && box(r).checked; })) { ev.preventDefault(); alert('Tick the medicines to bill.'); }
+  });
+  total();
+})();
+</script>
+{% endblock %}

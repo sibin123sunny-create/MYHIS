@@ -21,6 +21,7 @@ ACTIONS = {
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
     "consult": "write consultation notes, prescribe, add clinical reports, call tokens and complete the visit",
+    "create": "create records (in Billing: invoices for ordered services; in Pharmacy: dispense and bill medicines)",
     "restore": "bring back deleted records",
     "delete": "delete (soft) records entered in error",
     "verify": "verify notes of templates that need verification (written by someone else)",
@@ -44,7 +45,7 @@ MODULES = {
              "blueprints": ["encounters"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
             {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing"],
-             "actions": ["view", "edit", "cancel", "print"]},
+             "actions": ["view", "create", "edit", "cancel", "print"]},
         ],
     },
     "nursing": {
@@ -67,6 +68,15 @@ MODULES = {
         "menu": [
             {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
+        ],
+    },
+    "pharmacy": {
+        "title": "Pharmacy",
+        "desc": "Outpatient panel: dispense and bill prescribed medicines",
+        "icon": "💊",
+        "menu": [
+            {"key": "pharmacy_op", "label": "OP Panel", "endpoint": "pharmacy.index", "blueprints": ["pharmacy"],
+             "actions": ["view", "create", "edit", "cancel", "print"]},
         ],
     },
     "master": {

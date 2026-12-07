@@ -1,6 +1,6 @@
 {% extends "print_base.html" %}
 {% block title %}{{ b.bill_no }}{% endblock %}
-{% block subtitle %}{{ 'Cancelled bill' if b.status == 'Cancelled' else 'Bill / invoice' }}{% endblock %}
+{% block subtitle %}{{ 'Cancelled bill' if b.status == 'Cancelled' else ('Pharmacy invoice' if b.bill_type == 'Pharmacy' else 'Bill / invoice') }}{% endblock %}
 {% block sheet %}
 <h1>{{ b.patient_name }}</h1>
 <dl class="kv">

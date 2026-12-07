@@ -4,10 +4,10 @@ The doctor picks services (search or category filter), sets quantity, priority (
 STAT) and a clinical note, and places the order on the open encounter. One placement is one
 requisition (order number ORD<year><seq>) and can be printed, grouped by performing department.
 
-Each ordered service becomes a line on the encounter's bill at the Service Master price, so the
-front office collects it with the consultation fee. Cancelling an order (reason required) takes the
-line off the bill; an order whose money has already been collected must be refunded in Billing
-first (the bill is cancelled there)."""
+Ordered services are *unbilled* until the front office bills them (Billing → New invoice: pick the
+patient and tick the services) at the Service Master price. The doctor can cancel an order (reason
+required) while it is unbilled; a billed order needs its invoice cancelled in Billing first, which
+puts the order back to unbilled."""
 from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
@@ -50,20 +50,6 @@ def search_services(db, q="", category_id=None, limit=30):
                           ORDER BY c.sort_order, s.sort_order, v.name LIMIT ?""", params + [limit]).fetchall()
 
 
-def bill_for_orders(db, e):
-    """The encounter's bill to add order lines to; a new one (without consultation fee) if it was cancelled."""
-    from .billing import encounter_bill, next_bill_no
-    b = encounter_bill(db, e["id"])
-    if b is not None and b["status"] != "Cancelled":
-        return b["id"]
-    bid = db.execute("""INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, insurance_id, created_by)
-                        VALUES (?, ?, ?, ?, ?, ?)""",
-                     (next_bill_no(db), e["patient_id"], e["id"], e["payer_type"], e["insurance_id"],
-                      g.user["id"])).lastrowid
-    audit("create", "bill", bid)
-    return bid
-
-
 def get_open_encounter(eid):
     from .encounters import get_encounter
     e = get_encounter(eid)  # a doctor only gets their own patients
@@ -90,7 +76,6 @@ def services_json():
 @bp.route("/encounter/<int:eid>", methods=("POST",))
 @requires("emr_patients", "consult")
 def place(eid):
-    from .billing import recalc
     e, ok = get_open_encounter(eid)
     if not ok:
         return back(e)
@@ -121,30 +106,25 @@ def place(eid):
         flash("Choose at least one service.", "error")
         return back(e)
     order_no = next_order_no(db)
-    bid = bill_for_orders(db, e)
     for s, qty, prio, note in lines:
         amount = round(s["price"] * qty, 2)
         oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_id, service_code,
                                 service_name, category_name, subcategory_name, department_id, qty, rate, amount,
-                                priority, note, bill_id, ordered_by)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                priority, note, ordered_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                          (order_no, eid, e["patient_id"], s["id"], s["code"], s["name"], s["category"],
-                          s["subcategory"], s["dept_id"], qty, s["price"], amount, prio, note, bid,
+                          s["subcategory"], s["dept_id"], qty, s["price"], amount, prio, note,
                           g.user["id"])).lastrowid
-        db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id)
-                      VALUES (?, 'order', ?, ?, ?, ?, ?)""",
-                   (bid, f"{s['category']} – {s['name']} ({s['code']})", qty, s["price"], amount, oid))
         audit("create", "service_order", oid)
-    recalc(db, bid)
     db.commit()
-    flash(f"Order {order_no} placed: {len(lines)} service{'s' if len(lines) != 1 else ''} added to the bill.", "success")
+    flash(f"Order {order_no} placed: {len(lines)} service{'s' if len(lines) != 1 else ''}, "
+          "to be billed at the front office.", "success")
     return back(e)
 
 
 @bp.route("/<int:oid>/cancel", methods=("POST",))
 @requires("emr_patients", "consult")
 def cancel(oid):
-    from .billing import recalc
     from .encounters import get_encounter
     db = get_db()
     o = db.execute("SELECT * FROM service_orders WHERE id = ?", (oid,)).fetchone()
@@ -159,20 +139,14 @@ def cancel(oid):
         flash("Enter the reason for cancelling.", "error")
         return back(e)
     b = db.execute("SELECT * FROM bills WHERE id = ?", (o["bill_id"],)).fetchone() if o["bill_id"] else None
-    if b is not None and b["status"] != "Cancelled" and b["paid"] > b["net"] - o["amount"] + 0.005:
-        flash(f"{o['service_name']} has been paid on bill {b['bill_no']}: it must be refunded in Billing first.", "error")
+    if b is not None and b["status"] != "Cancelled":
+        flash(f"{o['service_name']} is billed on {b['bill_no']}: the invoice must be cancelled in Billing first.", "error")
         return back(e)
     db.execute("""UPDATE service_orders SET status = 'Cancelled', cancelled_by = ?, cancelled_at = datetime('now', 'localtime'),
                   cancel_reason = ? WHERE id = ?""", (g.user["id"], reason, oid))
-    if b is not None and b["status"] != "Cancelled":
-        db.execute("DELETE FROM bill_items WHERE order_id = ? AND bill_id = ?", (oid, b["id"]))
-        if b["discount"]:  # keep the discount within the new total
-            gross = db.execute("SELECT COALESCE(SUM(amount), 0) FROM bill_items WHERE bill_id = ?", (b["id"],)).fetchone()[0]
-            db.execute("UPDATE bills SET discount = MIN(discount, ?) WHERE id = ?", (gross, b["id"]))
-        recalc(db, b["id"])
     audit("cancel", "service_order", oid)
     db.commit()
-    flash(f"{o['service_name']} cancelled and taken off the bill.", "success")
+    flash(f"{o['service_name']} cancelled.", "success")
     return back(e)
 
 

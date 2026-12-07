@@ -77,7 +77,7 @@ def worklist(db, day, doctor_id):
                    b.status AS bill_status, b.net AS bill_net
             FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
             LEFT JOIN appointments a ON a.id = e.appointment_id
-            LEFT JOIN bills b ON b.encounter_id = e.id AND b.status != 'Cancelled'
+            LEFT JOIN bills b ON b.encounter_id = e.id AND b.status != 'Cancelled' AND b.bill_type = 'Consultation'
             WHERE date(e.encounter_at) = ? AND e.status != 'Cancelled' AND p.deleted = 0
             {enc_where.format('e')}
             ORDER BY e.token_no, e.encounter_at""", params).fetchall()
@@ -92,7 +92,7 @@ def worklist(db, day, doctor_id):
             FROM appointments a JOIN doctors d ON d.id = a.doctor_id
             LEFT JOIN patients p ON p.id = a.patient_id
             LEFT JOIN encounters e ON e.appointment_id = a.id AND e.status != 'Cancelled'
-            LEFT JOIN bills b ON b.encounter_id = e.id AND b.status != 'Cancelled'
+            LEFT JOIN bills b ON b.encounter_id = e.id AND b.status != 'Cancelled' AND b.bill_type = 'Consultation'
             WHERE a.appt_date = ? AND a.status != 'Cancelled' AND (p.id IS NULL OR p.deleted = 0)
             {appt_where.format('a')}
             ORDER BY a.appt_time""", params).fetchall()
@@ -293,8 +293,9 @@ def add_medication(pid):
         flash("This encounter is cancelled.", "error")
     else:
         db = get_db()
-        cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"]}
-        mid = db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+        cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],
+                "dispense_status": "Pending" if e else None}  # a visit's prescription goes to the pharmacy
+        mid =db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                          list(cols.values())).lastrowid
         audit("create", "medication", mid)
         db.commit()

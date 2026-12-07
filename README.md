@@ -84,6 +84,18 @@ A doctor-linked login sees only their own appointments.
   is. Changing the encounter's doctor moves the patient to that doctor's queue and re-prices an
   unpaid bill. **Token display screen** (`/encounters/token-display`) is a waiting-area page showing
   the token each doctor called last.
+- **Billing → New invoice** – services the doctor orders in the EMR wait at the front office as
+  *unbilled*. The FO user picks the patient (the list shows everyone with services to bill), ticks
+  the services the patient pays for now and saves: an invoice `INV<year><seq>` (type *Services*) is
+  made per encounter at the ordered price. Cancelling the invoice puts its services back to be billed.
+  Bills have a type (Consultation, Services, Pharmacy) shown and filterable in the bill list.
+- **Pharmacy → OP Panel** – the visits with prescribed medicines waiting (by day, or search by MRN /
+  name). The pharmacist opens a visit, ticks the medicines given, chooses the brand from the Item
+  Master (the doctor's brand preselected) and the quantity (suggested from dose × frequency ×
+  duration for tablets and capsules) and saves: a pharmacy invoice `PHM<year><seq>` is made and the
+  medicines become *Dispensed*. A medicine not given is marked *Not dispensed* with a reason (and can
+  be put back). Payments, discount, cancel/refund and print work as in Billing; cancelling puts the
+  medicines back to pending. Stock is not tracked yet.
 - **Nursing → Vitals** – after check-in the nurse sees *Vitals pending* patients (token,
   allergies, note to doctor) and records the vitals of the encounter's **vital category**. The
   category mapped to the encounter type (OP / ER) and department opens by default (*General* for OP,
@@ -158,9 +170,9 @@ A doctor-linked login sees only their own appointments.
   save & close visit; diagnoses print on the prescription and show under Visits –
   *Orders* – order services from the Service Master (category chips, search by name or code),
   with quantity, priority (Routine / Urgent / STAT) and a clinical note; one placement is one
-  requisition `ORD<year><seq>` printed grouped by department. Each service is added to the
-  encounter's bill at the master price; cancelling an unpaid order (reason required) takes it off
-  the bill, and pending orders are cancelled with their bill or encounter –, *Notes* (template notes), *Vitals* (history), *Medications* (prescribe by searching a generic or brand, picking the recommended dose – its
+  requisition `ORD<year><seq>` printed grouped by department. Orders are billed at the front
+  office (Billing → New invoice); the doctor can cancel an unbilled order (reason required), a billed
+  one needs its invoice cancelled first; open orders are cancelled with the encounter –, *Notes* (template notes), *Vitals* (history), *Medications* (prescribe by searching a generic or brand, picking the recommended dose – its
   defaults are filled in – and optionally a brand; a medicine not in the master can be typed;
   stop, print prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
@@ -208,7 +220,10 @@ hms/
   doctors.py       doctor profiles and OPD schedules
   appointments.py  booking, slots, status flow
   encounters.py    visits: check-in / walk-in, token, consultation notes, close, cancel, slip
-  billing.py       bills generated with encounters, payments, discount, refund, print
+  billing.py       consultation bills, New invoice for ordered services, payments, discount, refund, print
+  orders.py        EMR service ordering, requisition print
+  drugs.py         Generic Master, Recommended Dose, Item Master; prescribing picker
+  pharmacy.py      Pharmacy → OP Panel: dispensing and pharmacy invoices
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results
@@ -226,5 +241,5 @@ tests/test_app.py
 
 ## Suggested next modules
 
-Admissions & bed management (IPD), service price list for billing, pharmacy & inventory, lab orders/results,
+Admissions & bed management (IPD), price lists per payer, pharmacy stock & inventory, lab / radiology worklists and results,
 reports, SMS/WhatsApp appointment reminders.

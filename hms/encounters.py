@@ -218,7 +218,8 @@ def create():
             eid = create_encounter(db, pid, data, appt)
             db.commit()
             e = db.execute("""SELECT e.encounter_no, e.token_no, b.bill_no, b.net FROM encounters e
-                              LEFT JOIN bills b ON b.encounter_id = e.id WHERE e.id = ?""", (eid,)).fetchone()
+                              LEFT JOIN bills b ON b.encounter_id = e.id AND b.bill_type = 'Consultation'
+                              WHERE e.id = ?""", (eid,)).fetchone()
             flash(f"Encounter {e['encounter_no']} created" + (", patient checked in" if appt else "") +
                   f". Token {e['token_no']}; bill {e['bill_no']} for {e['net']:.2f}.", "success")
             return redirect(url_for("encounters.view", eid=eid, created=1))
@@ -333,12 +334,12 @@ def cancel(db, e, reason, appointment_back=True):
     Scheduled. Callers check paid_bill() first."""
     db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, e["id"]))
     audit("cancel", "encounter", e["id"])
-    from .billing import cancel as cancel_bill, encounter_bill
-    bill = encounter_bill(db, e["id"])
-    if bill and bill["status"] != "Cancelled":
-        cancel_bill(db, bill, f"Encounter cancelled: {reason}")
-    from .billing import cancel_orders
+    from .billing import cancel as cancel_bill, cancel_orders
+    for bill in db.execute("SELECT * FROM bills WHERE encounter_id = ? AND status != 'Cancelled'", (e["id"],)).fetchall():
+        cancel_bill(db, bill, f"Encounter cancelled: {reason}")  # consultation, services and pharmacy bills
     cancel_orders(db, "encounter_id = ?", e["id"], f"Encounter cancelled: {reason}")
+    db.execute("""UPDATE medications SET dispense_status = 'Not dispensed', dispense_note = 'Encounter cancelled'
+                  WHERE encounter_id = ? AND dispense_status = 'Pending'""", (e["id"],))
     if e["appointment_id"] and appointment_back:
         db.execute("UPDATE appointments SET status = 'Scheduled' WHERE id = ? AND status = 'Checked-in'",
                    (e["appointment_id"],))

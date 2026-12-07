@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block title %}{{ b.bill_no }}{% endblock %}
 {% block content %}
+{% set ep = ep or 'billing' %}{% set menu = menu or 'billing' %}
 <div class="head">
   <div>
-    <h1><span class="mono">{{ b.bill_no }}</span> <span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ b.status }}</span></h1>
+    <h1><span class="mono">{{ b.bill_no }}</span> <span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ b.status }}</span> <span class="badge">{{ b.bill_type }}</span></h1>
     <p class="muted">{{ b.patient_name }} · {{ b.mrn }} · {{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</p>
   </div>
   <div class="actions">
     {% if b.encounter_id and can('encounters') %}<a class="btn" href="{{ url_for('encounters.view', eid=b.encounter_id) }}">Encounter {{ b.encounter_no }}</a>{% endif %}
-    {% if can('billing', 'print') %}<a class="btn primary" href="{{ url_for('billing.print_bill', bid=b.id) }}" target="_blank">Print bill</a>{% endif %}
+    {% if can(menu, 'print') %}<a class="btn primary" href="{{ url_for(ep ~ '.print_bill', bid=b.id) }}" target="_blank">Print bill</a>{% endif %}
   </div>
 </div>
 {% if b.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ b.cancel_reason }}</div>{% endif %}
@@ -23,10 +24,10 @@
       <dt>Created by</dt><dd>{{ b.created_by_name or '—' }}</dd>
     </dl>
     {% include "billing/_lines.html" %}
-    {% if b.status != 'Cancelled' and can('billing', 'edit') and not b.paid %}
+    {% if b.status != 'Cancelled' and can(menu, 'edit') and not b.paid %}
     <details class="cancel-box">
       <summary class="small">Discount</summary>
-      <form method="post" action="{{ url_for('billing.discount', bid=b.id) }}">
+      <form method="post" action="{{ url_for(ep ~ '.discount', bid=b.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="number" name="discount" step="0.01" min="0" max="{{ b.gross }}" value="{{ b.discount }}">
         <button class="btn small">Apply discount</button>
@@ -50,8 +51,8 @@
     </table>
     {% else %}<p class="muted">No payments yet.</p>{% endif %}
 
-    {% if b.status in ('Unpaid', 'Partly paid') and can('billing', 'edit') %}
-    <form class="pay-form" method="post" action="{{ url_for('billing.pay', bid=b.id) }}">
+    {% if b.status in ('Unpaid', 'Partly paid') and can(menu, 'edit') %}
+    <form class="pay-form" method="post" action="{{ url_for(ep ~ '.pay', bid=b.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <h3>Collect payment</h3>
       <div class="fgrid">
@@ -63,10 +64,10 @@
     </form>
     {% endif %}
 
-    {% if b.status != 'Cancelled' and can('billing', 'cancel') %}
+    {% if b.status != 'Cancelled' and can(menu, 'cancel') %}
     <details class="cancel-box">
       <summary class="small">Cancel bill</summary>
-      <form method="post" action="{{ url_for('billing.cancel_view', bid=b.id) }}">
+      <form method="post" action="{{ url_for(ep ~ '.cancel_view', bid=b.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input name="reason" required maxlength="200" placeholder="Reason">
         {% if b.paid > 0 %}

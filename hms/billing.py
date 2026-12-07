@@ -1,9 +1,15 @@
 """Front Office → Billing: bills (invoices) and payments.
 
-A bill is generated with every encounter, with the doctor's consultation fee as its first line.
-Payments are recorded against it (status Unpaid → Partly paid → Paid). Cancelling a bill that
-has money on it records the refund. Cancelling an encounter cancels its bill (only once any
-money collected has been refunded)."""
+Bill types:
+- *Consultation* – generated with every encounter, with the doctor's consultation fee.
+- *Services* – made by the front office from the services the doctor ordered in the EMR
+  (Billing → New invoice: pick the patient, tick the unbilled services). INV numbers, like
+  consultation bills.
+- *Pharmacy* – made in Pharmacy → OP Panel for dispensed medicines (PHM numbers).
+
+Payments are recorded against a bill (status Unpaid → Partly paid → Paid). Cancelling a bill that
+has money on it records the refund; its services and medicines go back to "to be billed".
+Cancelling an encounter cancels its bills (only once any money collected has been refunded)."""
 from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
@@ -14,10 +20,14 @@ from .modules import requires
 bp = Blueprint("billing", __name__, url_prefix="/billing")
 
 STATUSES = ["Unpaid", "Partly paid", "Paid", "Cancelled"]
+BILL_TYPES = ["Consultation", "Services", "Pharmacy"]
 
 
-def next_bill_no(db, year=None):
-    prefix = f"INV{year or date.today().year}"
+PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM"}
+
+
+def next_bill_no(db, year=None, bill_type="Consultation"):
+    prefix = f"{PREFIX[bill_type]}{year or date.today().year}"
     row = db.execute("SELECT bill_no FROM bills WHERE bill_no LIKE ? ORDER BY bill_no DESC LIMIT 1",
                      (prefix + "%",)).fetchone()
     seq = int(row["bill_no"][len(prefix):]) + 1 if row else 1
@@ -63,7 +73,9 @@ def create_for_encounter(db, eid):
 
 
 def encounter_bill(db, eid):
-    return db.execute("SELECT * FROM bills WHERE encounter_id = ? ORDER BY id DESC LIMIT 1", (eid,)).fetchone()
+    """The encounter's consultation bill (made at check-in)."""
+    return db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Consultation'
+                         ORDER BY id DESC LIMIT 1""", (eid,)).fetchone()
 
 
 def encounter_changed(db, eid):
@@ -90,7 +102,9 @@ def cancel(db, b, reason, refund_mode=None):
     db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, b["id"]))
     recalc(db, b["id"])
     audit("cancel", "bill", b["id"])
-    cancel_orders(db, "bill_id = ?", b["id"], f"Bill {b['bill_no']} cancelled: {reason}")
+    # its services and medicines can be billed again
+    db.execute("UPDATE service_orders SET bill_id = NULL WHERE bill_id = ? AND status = 'Ordered'", (b["id"],))
+    db.execute("UPDATE medications SET bill_id = NULL, dispense_status = 'Pending' WHERE bill_id = ?", (b["id"],))
 
 
 def cancel_orders(db, where, value, reason):
@@ -98,6 +112,15 @@ def cancel_orders(db, where, value, reason):
     db.execute(f"""UPDATE service_orders SET status = 'Cancelled', cancelled_by = ?,
                    cancelled_at = datetime('now', 'localtime'), cancel_reason = ?
                    WHERE {where} AND status = 'Ordered'""", (g.user["id"] if g.get("user") else None, reason[:200], value))
+
+
+def new_bill(db, patient_id, e, bill_type):
+    """An empty bill of the given type for the patient (and encounter, if any). Returns its id."""
+    return db.execute(
+        """INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, insurance_id, created_by, bill_type)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (next_bill_no(db, bill_type=bill_type), patient_id, e["id"] if e else None, e["payer_type"] if e else None,
+         e["insurance_id"] if e else None, g.user["id"], bill_type)).lastrowid
 
 
 def get_bill(bid):
@@ -139,6 +162,10 @@ def index():
     if status in STATUSES:
         where.append("b.status = ?")
         params.append(status)
+    btype = request.args.get("type", "")
+    if btype in BILL_TYPES:
+        where.append("b.bill_type = ?")
+        params.append(btype)
     rows = get_db().execute(
         f"""SELECT b.*, p.full_name AS patient_name, p.mrn, e.encounter_no, e.token_no
             FROM bills b JOIN patients p ON p.id = b.patient_id LEFT JOIN encounters e ON e.id = b.encounter_id
@@ -146,25 +173,89 @@ def index():
     live = [r for r in rows if r["status"] != "Cancelled"]
     totals = {"net": sum(r["net"] for r in live), "paid": sum(r["paid"] for r in live),
               "due": sum(r["net"] - r["paid"] for r in live)}
-    return render_template("billing/index.html", rows=rows, day=day, status=status, q=q,
-                           statuses=STATUSES, totals=totals)
+    unbilled = get_db().execute(f"SELECT COUNT(DISTINCT o.patient_id) FROM ({UNBILLED_SQL}) o").fetchone()[0]
+    return render_template("billing/index.html", rows=rows, day=day, status=status, q=q, btype=btype,
+                           statuses=STATUSES, bill_types=BILL_TYPES, totals=totals, unbilled=unbilled)
+
+
+UNBILLED_SQL = """SELECT o.*, e.encounter_no, e.encounter_at, e.payer_type, e.status AS enc_status,
+                         d.full_name AS doctor_name, u.full_name AS ordered_by_name, dep.name AS department
+                  FROM service_orders o JOIN encounters e ON e.id = o.encounter_id
+                  JOIN doctors d ON d.id = e.doctor_id
+                  LEFT JOIN users u ON u.id = o.ordered_by LEFT JOIN departments dep ON dep.id = o.department_id
+                  LEFT JOIN bills b ON b.id = o.bill_id
+                  WHERE o.status = 'Ordered' AND (o.bill_id IS NULL OR b.status = 'Cancelled')
+                    AND e.status != 'Cancelled'"""
+
+
+def unbilled_orders(db, pid):
+    return db.execute(f"{UNBILLED_SQL} AND o.patient_id = ? ORDER BY e.encounter_at DESC, o.order_no, o.id",
+                      (pid,)).fetchall()
+
+
+@bp.route("/new", methods=("GET", "POST"))
+@requires("billing", "create")
+def new():
+    """New invoice for ordered services: pick the patient, tick the unbilled services, save.
+    One invoice per encounter (each encounter has its own payer)."""
+    db = get_db()
+    pid = request.values.get("pid", type=int)
+    q = request.args.get("q", "").strip()
+    patient = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone() if pid else None
+    if pid and patient is None:
+        abort(404)
+    if request.method == "POST" and patient is not None:
+        chosen = {int(x) for x in request.form.getlist("order_id") if x.isdigit()}
+        rows = [o for o in unbilled_orders(db, pid) if o["id"] in chosen]
+        if not chosen:
+            flash("Tick the services to bill.", "error")
+        elif len(rows) != len(chosen):
+            flash("Some services were billed or cancelled meanwhile; check the list again.", "error")
+        else:
+            made = []
+            for eid in dict.fromkeys(o["encounter_id"] for o in rows):
+                e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+                bid = new_bill(db, pid, e, "Services")
+                for o in (o for o in rows if o["encounter_id"] == eid):
+                    db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id)
+                                  VALUES (?, 'order', ?, ?, ?, ?, ?)""",
+                               (bid, f"{o['category_name']} – {o['service_name']} ({o['service_code']})",
+                                o["qty"], o["rate"], o["amount"], o["id"]))
+                    db.execute("UPDATE service_orders SET bill_id = ? WHERE id = ?", (bid, o["id"]))
+                recalc(db, bid)
+                audit("create", "bill", bid)
+                made.append(bid)
+            db.commit()
+            nos = [db.execute("SELECT bill_no FROM bills WHERE id = ?", (b,)).fetchone()[0] for b in made]
+            flash(f"Invoice{'s' if len(nos) > 1 else ''} {', '.join(nos)} created for {len(rows)} "
+                  f"service{'s' if len(rows) != 1 else ''}.", "success")
+            return redirect(url_for("billing.view", bid=made[0]))
+    patients, orders = [], []
+    if patient is not None:
+        orders = unbilled_orders(db, pid)
+    else:
+        where, params = "", []
+        if q:
+            where = "AND (p.mrn LIKE ? OR p.full_name LIKE ? OR p.phone LIKE ?)"
+            params = [f"%{q}%"] * 3
+        patients = db.execute(
+            f"""SELECT p.id, p.full_name, p.mrn, p.phone, p.gender, p.date_of_birth, COUNT(o.id) AS n,
+                       COALESCE(SUM(o.amount), 0) AS total, MAX(o.ordered_at) AS last_at
+                FROM patients p JOIN ({UNBILLED_SQL}) o ON o.patient_id = p.id
+                WHERE p.deleted = 0 {where}
+                GROUP BY p.id ORDER BY last_at DESC LIMIT 100""", params).fetchall()
+    return render_template("billing/new.html", patient=patient, orders=orders, patients=patients, q=q)
 
 
 @bp.route("/<int:bid>")
 @requires("billing", "view")
 def view(bid):
-    from .fields import lookups
-    b = get_bill(bid)
-    items, pays = bill_lines(bid)
-    return render_template("billing/view.html", b=b, items=items, pays=pays, modes=lookups()["payment_mode"],
-                           balance=round(b["net"] - b["paid"], 2))
+    return view_page(get_bill(bid), "billing", "billing")
 
 
-@bp.route("/<int:bid>/pay", methods=("POST",))
-@requires("billing", "edit")
-def pay(bid):
+def pay_bill(b, back):
     from .fields import lookups
-    b = get_bill(bid)
+    bid = b["id"]
     balance = round(b["net"] - b["paid"], 2)
     amount = request.form.get("amount", type=float)
     mode = request.form.get("mode", "")
@@ -185,13 +276,11 @@ def pay(bid):
         audit("payment", "bill", bid)
         db.commit()
         flash(f"Payment of {amount:.2f} recorded.", "success")
-    return redirect(url_for("billing.view", bid=bid))
+    return redirect(back)
 
 
-@bp.route("/<int:bid>/discount", methods=("POST",))
-@requires("billing", "edit")
-def discount(bid):
-    b = get_bill(bid)
+def discount_bill(b, back):
+    bid = b["id"]
     value = request.form.get("discount", type=float)
     if b["status"] == "Cancelled":
         flash("This bill is cancelled.", "error")
@@ -206,14 +295,11 @@ def discount(bid):
         audit("discount", "bill", bid)
         db.commit()
         flash("Discount applied.", "success")
-    return redirect(url_for("billing.view", bid=bid))
+    return redirect(back)
 
 
-@bp.route("/<int:bid>/cancel", methods=("POST",))
-@requires("billing", "cancel")
-def cancel_view(bid):
+def cancel_bill_view(b, back):
     from .fields import lookups
-    b = get_bill(bid)
     reason = request.form.get("reason", "").strip()[:200]
     mode = request.form.get("refund_mode") or None
     if b["status"] == "Cancelled":
@@ -226,16 +312,45 @@ def cancel_view(bid):
         db = get_db()
         cancel(db, b, reason, mode)
         db.commit()
-        flash(f"Bill {b['bill_no']} cancelled." + (f" Refund {b['paid']:.2f} to the patient." if b["paid"] > 0 else ""),
-              "success")
-    return redirect(url_for("billing.view", bid=bid))
+        flash(f"Bill {b['bill_no']} cancelled." + (f" Refund {b['paid']:.2f} to the patient." if b["paid"] > 0 else "") +
+              (" Its services can be billed again." if b["bill_type"] == "Services" else "") +
+              (" Its medicines are back to pending." if b["bill_type"] == "Pharmacy" else ""), "success")
+    return redirect(back)
+
+
+def view_page(b, ep, menu):
+    from .fields import lookups
+    items, pays = bill_lines(b["id"])
+    return render_template("billing/view.html", b=b, items=items, pays=pays, modes=lookups()["payment_mode"],
+                           balance=round(b["net"] - b["paid"], 2), ep=ep, menu=menu)
+
+
+def print_page(b):
+    items, pays = bill_lines(b["id"])
+    audit("print", "bill", b["id"])
+    get_db().commit()
+    return render_template("billing/print.html", b=b, items=items, pays=pays)
+
+
+@bp.route("/<int:bid>/pay", methods=("POST",))
+@requires("billing", "edit")
+def pay(bid):
+    return pay_bill(get_bill(bid), url_for("billing.view", bid=bid))
+
+
+@bp.route("/<int:bid>/discount", methods=("POST",))
+@requires("billing", "edit")
+def discount(bid):
+    return discount_bill(get_bill(bid), url_for("billing.view", bid=bid))
+
+
+@bp.route("/<int:bid>/cancel", methods=("POST",))
+@requires("billing", "cancel")
+def cancel_view(bid):
+    return cancel_bill_view(get_bill(bid), url_for("billing.view", bid=bid))
 
 
 @bp.route("/<int:bid>/print")
 @requires("billing", "print")
 def print_bill(bid):
-    b = get_bill(bid)
-    items, pays = bill_lines(bid)
-    audit("print", "bill", bid)
-    get_db().commit()
-    return render_template("billing/print.html", b=b, items=items, pays=pays)
+    return print_page(get_bill(bid))

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}New invoice{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>New invoice</h1>
+    <p class="muted">Bill the services doctors ordered in the EMR (laboratory, radiology, procedures, …). Tick the services the patient pays for now; the rest stay to be billed.</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('billing.index') }}">← Bills</a></div>
+</div>
+
+{% if not patient %}
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone" autofocus>
+  <button class="btn">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('billing.new') }}">Clear</a>{% endif %}
+</form>
+<section class="card">
+  <h2>{{ 'Matching patients with services to bill' if q else 'Patients with services to bill' }}</h2>
+  {% if patients %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Patient</th><th>MRN</th><th>Phone</th><th class="right">Services</th><th class="right">Amount</th><th>Last ordered</th><th></th></tr></thead>
+    <tbody>
+    {% for r in patients %}
+      <tr>
+        <td><strong>{{ r.full_name }}</strong><div class="muted small">{{ age(r.date_of_birth) or '—' }} yrs{% if r.gender %} / {{ r.gender }}{% endif %}</div></td>
+        <td class="mono">{{ r.mrn }}</td>
+        <td>{{ r.phone or '' }}</td>
+        <td class="right">{{ r.n }}</td>
+        <td class="right nowrap">{{ '%.2f'|format(r.total) }}</td>
+        <td class="nowrap">{{ r.last_at|nice_date }} {{ r.last_at[11:16]|time12 }}</td>
+        <td class="right"><a class="btn small primary" href="{{ url_for('billing.new', pid=r.id) }}">Bill services</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ 'No patient with services to bill matches.' if q else 'Nothing to bill: no unbilled services.' }}</p>{% endif %}
+</section>
+
+{% else %}
+<div class="pt-banner slim-banner">
+  <div class="pt-banner-main">
+    <h2 style="margin:0">{{ patient.full_name }}</h2>
+    <div class="muted"><span class="mono">{{ patient.mrn }}</span> · {{ age(patient.date_of_birth) or '—' }} yrs{% if patient.gender %} / {{ patient.gender }}{% endif %}{% if patient.phone %} · {{ patient.phone }}{% endif %}</div>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('billing.new') }}">Change patient</a></div>
+</div>
+<form method="post" class="card invoice-pick" action="{{ url_for('billing.new', pid=patient.id) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="pid" value="{{ patient.id }}">
+  <h2>Ordered services to bill</h2>
+  {% if orders %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th><input type="checkbox" class="pick-all" checked aria-label="Select all"></th><th>Order</th><th>Service</th><th>Department</th><th>Ordered by</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
+    {% for enc, items in orders|groupby('encounter_no') %}
+    <tbody>
+      <tr class="group-row"><td colspan="8"><strong class="mono">{{ enc }}</strong> <span class="muted small">{{ items[0].encounter_at|nice_date }} · {{ items[0].doctor_name }} · {{ items[0].payer_type or 'Self pay' }}{% if items[0].enc_status != 'Open' %} · {{ items[0].enc_status }}{% endif %}</span></td></tr>
+      {% for o in items %}
+      <tr>
+        <td><input type="checkbox" name="order_id" value="{{ o.id }}" data-amount="{{ o.amount }}" checked aria-label="Bill {{ o.service_name }}"></td>
+        <td class="nowrap"><span class="mono small">{{ o.order_no }}</span><div class="muted small">{{ o.ordered_at|nice_date }} {{ o.ordered_at[11:16]|time12 }}</div></td>
+        <td><strong>{{ o.service_name }}</strong> <span class="mono muted small">{{ o.service_code }}</span>
+          <div class="muted small">{{ o.category_name }}{% if o.subcategory_name %} › {{ o.subcategory_name }}{% endif %}{% if o.priority != 'Routine' %} · <span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span>{% endif %}</div></td>
+        <td>{{ o.department or '—' }}</td>
+        <td>{{ o.ordered_by_name or o.doctor_name }}</td>
+        <td class="right">{{ o.qty }}</td>
+        <td class="right nowrap">{{ '%.2f'|format(o.rate) }}</td>
+        <td class="right nowrap">{{ '%.2f'|format(o.amount) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+    <tfoot><tr class="strong"><td colspan="7" class="right">Total of ticked services</td><td class="right pick-total">0.00</td></tr></tfoot>
+  </table>
+  </div>
+  <p class="muted small">One invoice is made per encounter, with that encounter's payer.</p>
+  <div class="form-actions"><button class="btn primary">Save &amp; generate invoice</button></div>
+  {% else %}<p class="muted">This patient has no services to bill.</p>{% endif %}
+</form>
+<script>
+(function () {
+  var form = document.querySelector('.invoice-pick'), all = form.querySelector('.pick-all');
+  if (!all) return;
+  var boxes = form.querySelectorAll('input[name=order_id]'), out = form.querySelector('.pick-total');
+  function total() {
+    var t = 0, n = 0;
+    boxes.forEach(function (b) { if (b.checked) { t += parseFloat(b.dataset.amount); n++; } });
+    out.textContent = t.toFixed(2);
+    all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+  }
+  all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); total(); });
+  boxes.forEach(function (b) { b.addEventListener('change', total); });
+  form.addEventListener('submit', function (ev) {
+    if (![].some.call(boxes, function (b) { return b.checked; })) { ev.preventDefault(); alert('Tick the services to bill.'); }
+  });
+  total();
+})();
+</script>
+{% endif %}
+{% endblock %}

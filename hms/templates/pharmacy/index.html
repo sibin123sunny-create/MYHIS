@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Pharmacy – OP Panel{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>OP Panel</h1>
+    <p class="muted">Outpatient prescriptions from the EMR. Open a visit to bill the medicines given to the patient.</p>
+  </div>
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, phone or encounter no.">
+  <input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} onchange="this.form.submit()">
+  <select name="show" onchange="this.form.submit()" {{ 'disabled' if q }}>
+    <option value="pending" {{ 'selected' if show == 'pending' }}>To dispense</option>
+    <option value="all" {{ 'selected' if show == 'all' }}>All prescriptions</option>
+  </select>
+  <button class="btn">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('pharmacy.index') }}">Clear</a>{% endif %}
+</form>
+<div class="card">
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Visit</th><th>Patient</th><th>Doctor</th><th>Payer</th><th class="right">To dispense</th><th class="right">Dispensed</th><th class="right">Not dispensed</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="nowrap"><span class="mono">{{ r.encounter_no }}</span><div class="muted small">{{ r.encounter_at|nice_date if q }} {{ r.encounter_at[11:16]|time12 }}{% if r.token_no %} · token {{ r.token_no }}{% endif %}</div></td>
+      <td><strong>{{ r.patient_name }}</strong><div class="muted small">{{ r.mrn }} · {{ age(r.date_of_birth) or '—' }} yrs{% if r.gender %} / {{ r.gender }}{% endif %}</div></td>
+      <td>{{ r.doctor_name }}</td>
+      <td>{{ r.payer_type or '—' }}</td>
+      <td class="right">{% if r.pending %}<span class="badge prio-urgent">{{ r.pending }}</span>{% else %}0{% endif %}</td>
+      <td class="right">{{ r.dispensed }}</td>
+      <td class="right">{{ r.not_dispensed }}</td>
+      <td class="right"><a class="btn small {{ 'primary' if r.pending }}" href="{{ url_for('pharmacy.dispense', eid=r.id) }}">{{ 'Dispense' if r.pending else 'Open' }}</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">{{ 'No prescriptions match.' if q else ('No prescriptions waiting on ' ~ (day|nice_date) ~ '.' if show == 'pending' else 'No prescriptions on ' ~ (day|nice_date) ~ '.') }}</p>{% endif %}
+</div>
+{% endblock %}

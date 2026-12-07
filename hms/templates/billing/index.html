@@ -4,8 +4,9 @@
 <div class="head">
   <div>
     <h1>Bills</h1>
-    <p class="muted">A bill is generated with each encounter. Open one to collect payment or print it.</p>
+    <p class="muted">A consultation bill is generated with each encounter; services the doctor orders are billed with <strong>New invoice</strong>. Open a bill to collect payment or print it.</p>
   </div>
+  {% if can('billing', 'create') %}<div class="actions"><a class="btn primary" href="{{ url_for('billing.new') }}">+ New invoice{% if unbilled %} <span class="badge">{{ unbilled }} patient{{ 's' if unbilled != 1 }} to bill</span>{% endif %}</a></div>{% endif %}
 </div>
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="Bill no., MRN, name or encounter no.">
@@ -13,6 +14,10 @@
   <select name="status" onchange="this.form.submit()">
     <option value="">Any status</option>
     {% for s in statuses %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="type" onchange="this.form.submit()">
+    <option value="">All types</option>
+    {% for t in bill_types %}<option {{ 'selected' if btype == t }}>{{ t }}</option>{% endfor %}
   </select>
   <button class="btn">Search</button>
   {% if q %}<a class="btn ghost" href="{{ url_for('billing.index') }}">Clear</a>{% endif %}
@@ -26,11 +31,12 @@
 {% if rows %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Bill</th><th>Time</th><th>Patient</th><th>Encounter</th><th>Payer</th><th class="right">Net</th><th class="right">Paid</th><th>Status</th></tr></thead>
+  <thead><tr><th>Bill</th><th>Type</th><th>Time</th><th>Patient</th><th>Encounter</th><th>Payer</th><th class="right">Net</th><th class="right">Paid</th><th>Status</th></tr></thead>
   <tbody>
   {% for b in rows %}
     <tr class="{{ 'inactive' if b.status == 'Cancelled' }}">
       <td class="nowrap"><a class="mono" href="{{ url_for('billing.view', bid=b.id) }}">{{ b.bill_no }}</a></td>
+      <td>{{ b.bill_type }}</td>
       <td class="nowrap">{{ b.bill_at|nice_date if q }} {{ b.bill_at[11:16]|time12 }}</td>
       <td>{{ b.patient_name }}<div class="muted small">{{ b.mrn }}</div></td>
       <td class="nowrap"><span class="mono">{{ b.encounter_no or '—' }}</span>{% if b.token_no %}<div class="muted small">Token {{ b.token_no }}</div>{% endif %}</td>

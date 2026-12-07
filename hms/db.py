@@ -74,6 +74,15 @@ EXTRA_COLUMNS = [
     ("medications", "generic_id", "INTEGER REFERENCES drug_generics(id)"),
     ("medications", "dose_id", "INTEGER REFERENCES drug_doses(id)"),
     ("medications", "item_id", "INTEGER REFERENCES drug_items(id)"),
+    # Bill types: the consultation bill made at check-in, services invoices made by the front office
+    # from EMR orders, and pharmacy invoices for dispensed medicines.
+    ("bills", "bill_type", "TEXT NOT NULL DEFAULT 'Consultation'"),
+    ("bill_items", "medication_id", "INTEGER REFERENCES medications(id)"),
+    ("bill_items", "item_id", "INTEGER REFERENCES drug_items(id)"),
+    # Pharmacy: Pending (prescribed in a visit) → Dispensed (billed) or Not dispensed.
+    ("medications", "dispense_status", "TEXT"),
+    ("medications", "dispense_note", "TEXT"),
+    ("medications", "bill_id", "INTEGER REFERENCES bills(id)"),
 ]
 
 
@@ -153,6 +162,8 @@ def migrate():
     had_icd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'icd10_codes'").fetchone() is not None
     had_services = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'services'").fetchone() is not None
     had_drugs = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_generics'").fetchone() is not None
+    had_pharmacy = had_users and "dispense_status" in {
+        r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -236,6 +247,10 @@ def migrate():
         # whoever maintains Master → Templates maintains the Service Master too
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'services', action FROM user_privileges WHERE menu = 'form_templates'""")
+    if had_users and not had_pharmacy:
+        # services are now billed by the front office: whoever collects payments creates invoices
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'billing', 'create' FROM user_privileges WHERE menu = 'billing' AND action = 'edit'""")
     from .drugs import seed_drugs
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
     if had_users and not had_drugs:

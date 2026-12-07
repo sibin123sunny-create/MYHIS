@@ -53,9 +53,10 @@
         <td class="right nowrap">{{ '%.2f'|format(o.amount) }}</td>
         <td><span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span></td>
         <td>{% if o.status == 'Cancelled' %}<span class="badge">Cancelled</span><div class="muted small">{{ o.cancel_reason or '' }}</div>
-            {% else %}<span class="badge s-completed">Ordered</span>{% if o.bill_no %}<div class="muted small">{{ o.bill_no }} · {{ o.bill_status }}</div>{% endif %}{% endif %}</td>
+            {% elif o.bill_no and o.bill_status != 'Cancelled' %}<span class="badge s-completed">Billed</span><div class="muted small">{{ o.bill_no }} · {{ o.bill_status }}</div>
+            {% else %}<span class="badge">Unbilled</span><div class="muted small">To be billed at the front office</div>{% endif %}</td>
         <td class="nowrap">
-          {% if can_write and o.status == 'Ordered' %}
+          {% if can_write and o.status == 'Ordered' and not (o.bill_no and o.bill_status != 'Cancelled') %}
           <details class="inline-menu"><summary class="btn small">Cancel</summary>
             <form method="post" action="{{ url_for('orders.cancel', oid=o.id) }}">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
