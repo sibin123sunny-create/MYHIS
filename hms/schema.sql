@@ -1013,3 +1013,39 @@ CREATE TABLE IF NOT EXISTS dispense_batches (
     batch_id     INTEGER NOT NULL REFERENCES stock_batches(id),
     qty          REAL    NOT NULL
 );
+
+-- Manual stock entry (stock received outside a purchase order, e.g. opening stock or a local buy).
+CREATE TABLE IF NOT EXISTS stock_entries (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    entry_no   TEXT    NOT NULL UNIQUE,
+    store_id   INTEGER NOT NULL REFERENCES inv_stores(id),
+    vendor_id  INTEGER REFERENCES vendors(id),
+    reference  TEXT,
+    remarks    TEXT,
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- A sub-store asks its main store for items; the main store issues them (a stock transfer).
+-- Status: Pending → Partly issued → Issued (or Closed with the rest not issued, Rejected, Cancelled).
+CREATE TABLE IF NOT EXISTS store_requests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    req_no        TEXT    NOT NULL UNIQUE,
+    from_store_id INTEGER NOT NULL REFERENCES inv_stores(id),   -- the requesting sub-store
+    to_store_id   INTEGER NOT NULL REFERENCES inv_stores(id),   -- the main store asked
+    priority      TEXT    NOT NULL DEFAULT 'Normal',
+    remarks       TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Pending',
+    decision_note TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    closed_by     INTEGER REFERENCES users(id),
+    closed_at     TEXT
+);
+CREATE TABLE IF NOT EXISTS store_request_lines (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id INTEGER NOT NULL REFERENCES store_requests(id),
+    item_id    INTEGER NOT NULL REFERENCES drug_items(id),
+    qty        REAL    NOT NULL,
+    issued_qty REAL    NOT NULL DEFAULT 0,
+    remarks    TEXT
+);

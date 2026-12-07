@@ -225,7 +225,7 @@ def new(gid=None):
              {"name": "rate", "label": "Rate", "type": "num", "fill": "rate"},
              {"name": "discount_pct", "label": "Disc %", "type": "num", "fill": "discount_pct", "w": "4.5rem"},
              {"name": "tax_group_id", "label": "Tax", "type": "tax"},
-             {"name": "mrp", "label": "MRP", "type": "num", "w": "5.5rem"},
+             {"name": "mrp", "label": "MRP / selling", "type": "num", "w": "5.5rem"},
              {"name": "amount", "label": "Amount", "type": "amt", "cls": "right"}]
     fields = []
     if p:
@@ -306,7 +306,8 @@ def post_grn(db, x):
             continue
         cost = round(ln["amount"] / units, 4) if units else 0
         bid = stock_in(db, x["store_id"], ln["item_id"], units, "GRN", x["grn_no"], x["id"], ln["batch_no"],
-                       ln["expiry_date"], cost, ln["mrp"], x["vendor_id"])
+                       ln["expiry_date"], cost, ln["mrp"], x["vendor_id"], sale_price=ln["mrp"],
+                       tax_group_id=ln["tax_group_id"])
         db.execute("UPDATE grn_lines SET batch_id = ? WHERE id = ?", (bid, ln["id"]))
         if ln["po_line_id"]:
             db.execute("UPDATE po_lines SET received_qty = received_qty + ? WHERE id = ?", (ln["qty"], ln["po_line_id"]))

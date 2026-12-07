@@ -1,27 +1,41 @@
-"""Pharmacy → OP Panel: bill (dispense) the medicines doctors prescribed in the EMR.
+"""Pharmacy → Outpatient Panel and Inpatient Panel.
+
+Each panel dispenses from a store linked to it in Master → Stores & Taxes (pharmacy panel OP / IP).
+A large hospital can have several OP or IP pharmacies: the pharmacist chooses the store when opening
+the panel (kept for the session; with a single store it is chosen automatically).
+
+Outpatient Panel: bill (dispense) the medicines doctors prescribed in the EMR.
 
 A medicine prescribed during a visit starts as *Pending*. The pharmacist opens the visit, ticks the
 medicines being given, chooses the brand (Item Master; the doctor's brand is preselected) and the
-quantity, and saves: one pharmacy invoice (PHM<year><seq>) is made at the item prices and the medicines
+quantity, and saves: one pharmacy invoice (PHM<year><seq>) is made and the medicines
 become *Dispensed*. A medicine the patient doesn't take is marked *Not dispensed* (with a reason) and can
 be put back to pending. Cancelling a pharmacy invoice puts its medicines back to pending.
 
-Medicines are issued from the pharmacy store (Master → Stores & Taxes), first expiry first; expired
-batches are never issued and a medicine without enough stock cannot be billed. The batches used
-are kept per bill line (dispense_batches) and go back into stock if the invoice is cancelled."""
+Medicines are issued from the panel's store first expiry first, at each batch's selling price (else
+the Item Master price); expired batches are never issued and a medicine without enough stock cannot
+be billed. The batches used are kept per bill line (dispense_batches) and go back into stock if the
+invoice is cancelled.
+
+Inpatient Panel: issue medicines and consumables to a patient from the inpatient pharmacy store on
+a pharmacy invoice (until inpatient admissions and orders exist, the pharmacist picks the items)."""
 import re
 from datetime import date
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
 from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_bill, print_page, recalc,
                       view_page)
 from .db import audit, get_db
 from .drugs import ITEM_SQL
-from .inventory import available, issue_fefo, pharmacy_store
-from .modules import requires
+from .inventory import (PANELS, available, check_item, check_qty, form_lines, issue_fefo, panel_stores, pick_fefo, r2,
+                        sale_rate, usable_batches, with_labels)
+from .modules import can, require, requires
 
 bp = Blueprint("pharmacy", __name__, url_prefix="/pharmacy")
+ip = Blueprint("ippharmacy", __name__, url_prefix="/pharmacy/ip")
+PANEL_MENU = {"OP": "pharmacy_op", "IP": "pharmacy_ip"}
+PANEL_EP = {"OP": "pharmacy", "IP": "ippharmacy"}
 
 MENU = "pharmacy_op"
 MAX_QTY = 9999
@@ -68,9 +82,74 @@ def back(eid):
     return redirect(url_for("pharmacy.dispense", eid=eid))
 
 
+# ---------------- the store a panel dispenses from ----------------
+
+def current_store(panel):
+    """(chosen store or None, the panel's stores). One store is chosen automatically."""
+    db = get_db()
+    opts = panel_stores(db, panel)
+    sid = session.get(f"pharmacy_store_{panel}")
+    st = next((x for x in opts if x["id"] == sid), None)
+    if st is None and len(opts) == 1:
+        st = opts[0]
+        session[f"pharmacy_store_{panel}"] = st["id"]
+    return st, opts
+
+
+def choose_store(panel):
+    """Pick the store for the panel (GET lists them; POST remembers the choice for the session)."""
+    st, opts = current_store(panel)
+    ep = PANEL_EP[panel]
+    if request.method == "POST":
+        sid = request.form.get("store_id", type=int)
+        if any(x["id"] == sid for x in opts):
+            session[f"pharmacy_store_{panel}"] = sid
+            return redirect(request.args.get("next") or url_for(f"{ep}.index"))
+        flash("Choose one of the stores.", "error")
+    return render_template("pharmacy/choose_store.html", panel=panel, panel_name=PANELS[panel], opts=opts, st=st, ep=ep)
+
+
+def need_store(panel):
+    """A redirect to the store choice when the panel has no store chosen yet, else None."""
+    st, opts = current_store(panel)
+    if st is None and opts:
+        return redirect(url_for(f"{PANEL_EP[panel]}.store", next=request.full_path))
+    return None
+
+
+def price_now(db, store_id, item):
+    """The price the next unit will be billed at: the selling price of the first batch to issue."""
+    bs = usable_batches(db, store_id, item["id"]) if store_id else []
+    return sale_rate(bs[0], item["price"]) if bs else item["price"]
+
+
+def issue_line(db, bid, bill_no, store_id, item, qty, description, mrn, medication_id=None):
+    """A pharmacy bill line issued from stock first expiry first, priced per batch. False when short."""
+    picks = pick_fefo(db, store_id, item["id"], qty)
+    if picks is None:
+        return False
+    amount = r2(sum(take * sale_rate(b, item["price"]) for b, take in picks))
+    line_id = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, medication_id, item_id)
+                            VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?)""",
+                         (bid, description, qty, round(amount / qty, 2), amount, medication_id, item["id"])).lastrowid
+    taken = issue_fefo(db, store_id, item["id"], qty, "Dispense", bill_no, bid, mrn)
+    db.executemany("INSERT INTO dispense_batches (bill_item_id, batch_id, qty) VALUES (?, ?, ?)",
+                   [(line_id, b, q) for b, q in taken])
+    return True
+
+
+@bp.route("/store", methods=("GET", "POST"))
+@requires(MENU, "view")
+def store():
+    return choose_store("OP")
+
+
 @bp.route("/")
 @requires(MENU, "view")
 def index():
+    r = need_store("OP")
+    if r:
+        return r
     day = request.args.get("date", date.today().isoformat())
     q = request.args.get("q", "").strip()
     show = request.args.get("show", "pending")
@@ -92,19 +171,22 @@ def index():
             JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
             WHERE m.dispense_status IS NOT NULL AND {' AND '.join(where)}
             GROUP BY e.id {having} ORDER BY e.encounter_at DESC LIMIT 200""", params).fetchall()
-    return render_template("pharmacy/index.html", rows=rows, day=day, q=q, show=show)
+    st, opts = current_store("OP")
+    return render_template("pharmacy/index.html", rows=rows, day=day, q=q, show=show, store=st, stores=opts)
 
 
 @bp.route("/encounter/<int:eid>", methods=("GET", "POST"))
 @requires(MENU, "view")
 def dispense(eid):
-    from .modules import require
     db = get_db()
     e = get_visit(eid)
     meds = visit_meds(db, eid)
     pending = [m for m in meds if m["dispense_status"] == "Pending" and m["status"] == "Active" and not m["deleted"]]
-    store = pharmacy_store(db)
-    brands, stock = {}, {}
+    r = need_store("OP")
+    if r:
+        return r
+    store, stores = current_store("OP")
+    brands, stock, prices = {}, {}, {}
     for m in pending:
         if m["dose_id"]:
             brands[m["id"]] = db.execute(f"{ITEM_SQL} WHERE i.dose_id = ? AND (i.active = 1 OR i.id = ?) "
@@ -112,6 +194,7 @@ def dispense(eid):
             for b in brands[m["id"]]:
                 if b["id"] not in stock:
                     stock[b["id"]] = available(db, store["id"], b["id"]) if store else 0
+                    prices[b["id"]] = price_now(db, store["id"] if store else None, b)
     if request.method == "POST":
         require(MENU, "create")
         chosen = {int(x) for x in request.form.getlist("med_id") if x.isdigit()}
@@ -133,7 +216,7 @@ def dispense(eid):
         if e["status"] == "Cancelled":
             errors.append("This encounter is cancelled.")
         if store is None:
-            errors.append("No pharmacy store is set up: mark one store as the pharmacy store in Master → Stores & Taxes.")
+            errors.append("No store is linked to the Outpatient Panel: set one up in Master → Stores & Taxes.")
         else:
             need = {}
             for m, item, qty in lines:
@@ -153,19 +236,13 @@ def dispense(eid):
             return back(eid)
         bid = new_bill(db, e["patient_id"], e, "Pharmacy")
         bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+        db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (store["id"], bid))
         for m, item, qty in lines:
-            amount = round(item["price"] * qty, 2)
-            line_id = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, medication_id,
-                                    item_id) VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?)""",
-                                 (bid, f"{item['brand_name']} ({item['dose_label']})", qty, item["price"], amount, m["id"],
-                                  item["id"])).lastrowid
-            taken = issue_fefo(db, store["id"], item["id"], qty, "Dispense", bill_no, bid, e["mrn"])
-            if taken is None:   # stock changed since it was checked
-                db.rollback()
+            if not issue_line(db, bid, bill_no, store["id"], item, qty, f"{item['brand_name']} ({item['dose_label']})",
+                              e["mrn"], m["id"]):
+                db.rollback()   # stock changed since it was checked
                 flash(f"{item['brand_name']}: not enough stock any more; check the quantities again.", "error")
                 return back(eid)
-            db.executemany("INSERT INTO dispense_batches (bill_item_id, batch_id, qty) VALUES (?, ?, ?)",
-                           [(line_id, b, q) for b, q in taken])
             db.execute("UPDATE medications SET dispense_status = 'Dispensed', dispense_note = NULL, bill_id = ? "
                        "WHERE id = ?", (bid, m["id"]))
         recalc(db, bid)
@@ -179,7 +256,8 @@ def dispense(eid):
     bills = db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Pharmacy'
                           ORDER BY id DESC""", (eid,)).fetchall()
     return render_template("pharmacy/dispense.html", e=e, pending=pending, others=others, brands=brands, qty=qty,
-                           bills=bills, billable=any(brands.values()), stock=stock, store=store)
+                           bills=bills, billable=any(brands.values()), stock=stock, store=store, prices=prices,
+                           stores=stores)
 
 
 def get_med(mid):
@@ -232,31 +310,127 @@ def pharmacy_bill(bid):
     return b
 
 
-@bp.route("/bill/<int:bid>")
-@requires(MENU, "view")
-def view(bid):
-    return view_page(pharmacy_bill(bid), "pharmacy", MENU)
+def bill_routes(blueprint, panel):
+    menu, ep = PANEL_MENU[panel], PANEL_EP[panel]
+
+    @blueprint.route("/bill/<int:bid>")
+    @requires(menu, "view")
+    def view(bid):
+        return view_page(pharmacy_bill(bid), ep, menu)
+
+    @blueprint.route("/bill/<int:bid>/pay", methods=("POST",))
+    @requires(menu, "edit")
+    def pay(bid):
+        return pay_bill(pharmacy_bill(bid), url_for(f"{ep}.view", bid=bid))
+
+    @blueprint.route("/bill/<int:bid>/discount", methods=("POST",))
+    @requires(menu, "edit")
+    def discount(bid):
+        return discount_bill(pharmacy_bill(bid), url_for(f"{ep}.view", bid=bid))
+
+    @blueprint.route("/bill/<int:bid>/cancel", methods=("POST",))
+    @requires(menu, "cancel")
+    def cancel_view(bid):
+        return cancel_bill_view(pharmacy_bill(bid), url_for(f"{ep}.view", bid=bid))
+
+    @blueprint.route("/bill/<int:bid>/print")
+    @requires(menu, "print")
+    def print_bill(bid):
+        return print_page(pharmacy_bill(bid))
 
 
-@bp.route("/bill/<int:bid>/pay", methods=("POST",))
-@requires(MENU, "edit")
-def pay(bid):
-    return pay_bill(pharmacy_bill(bid), url_for("pharmacy.view", bid=bid))
+bill_routes(bp, "OP")
+bill_routes(ip, "IP")
 
 
-@bp.route("/bill/<int:bid>/discount", methods=("POST",))
-@requires(MENU, "edit")
-def discount(bid):
-    return discount_bill(pharmacy_bill(bid), url_for("pharmacy.view", bid=bid))
+# ---------------- Inpatient Panel ----------------
+
+@ip.route("/store", methods=("GET", "POST"))
+@requires("pharmacy_ip", "view")
+def store():
+    return choose_store("IP")
 
 
-@bp.route("/bill/<int:bid>/cancel", methods=("POST",))
-@requires(MENU, "cancel")
-def cancel_view(bid):
-    return cancel_bill_view(pharmacy_bill(bid), url_for("pharmacy.view", bid=bid))
+@ip.route("/")
+@requires("pharmacy_ip", "view")
+def index():
+    r = need_store("IP")
+    if r:
+        return r
+    st, opts = current_store("IP")
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    patients = []
+    if q:
+        patients = db.execute("""SELECT id, mrn, full_name, gender, date_of_birth, phone FROM patients
+                                 WHERE deleted = 0 AND (mrn LIKE ? OR full_name LIKE ? OR phone LIKE ?)
+                                 ORDER BY full_name LIMIT 50""", (f"%{q}%", f"%{q}%", f"%{q}%")).fetchall()
+    day = request.args.get("date", date.today().isoformat())
+    bills = db.execute("""SELECT b.*, p.full_name AS patient_name, p.mrn FROM bills b JOIN patients p ON p.id = b.patient_id
+                          WHERE b.bill_type = 'Pharmacy' AND b.store_id = ? AND date(b.bill_at) = ?
+                          ORDER BY b.id DESC""", (st["id"] if st else -1, day)).fetchall()
+    return render_template("pharmacy/ip_index.html", store=st, stores=opts, q=q, patients=patients, bills=bills, day=day)
 
 
-@bp.route("/bill/<int:bid>/print")
-@requires(MENU, "print")
-def print_bill(bid):
-    return print_page(pharmacy_bill(bid))
+@ip.route("/patient/<int:pid>", methods=("GET", "POST"))
+@requires("pharmacy_ip", "view")
+def issue(pid):
+    r = need_store("IP")
+    if r:
+        return r
+    st, opts = current_store("IP")
+    db = get_db()
+    p = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone()
+    if p is None:
+        abort(404)
+    rows = [{}]
+    if request.method == "POST":
+        require("pharmacy_ip", "create")
+        rows = form_lines(request.form, ["item_id", "qty"])
+        errors, lines, need = [], [], {}
+        if st is None:
+            errors.append("No store is linked to the Inpatient Panel: set one up in Master → Stores & Taxes.")
+        for n, row in enumerate(rows, 1):
+            it = check_item(db, row["item_id"], errors, n)
+            qty = check_qty(row["qty"], errors, n)
+            if it and qty:
+                need[it["id"]] = need.get(it["id"], 0) + qty
+                lines.append((it, qty))
+        if not rows:
+            errors.append("Add the items to issue.")
+        if st:
+            for iid, q_ in need.items():
+                have = available(db, st["id"], iid)
+                if q_ > have + 1e-9:
+                    name = next(it["brand_name"] for it, _ in lines if it["id"] == iid)
+                    errors.append(f"{name}: only {have:g} in {st['name']} (expired stock excluded).")
+        if errors:
+            for m in errors:
+                flash(m, "error")
+            rows = with_labels(db, rows)
+        else:
+            bid = new_bill(db, pid, None, "Pharmacy")
+            bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+            db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (st["id"], bid))
+            for it, qty in lines:
+                if not issue_line(db, bid, bill_no, st["id"], it, qty, it["brand_name"], p["mrn"]):
+                    db.rollback()
+                    flash(f"{it['brand_name']}: not enough stock any more; check the quantities again.", "error")
+                    return redirect(request.url)
+            recalc(db, bid)
+            audit("create", "bill", bid)
+            db.commit()
+            flash(f"Pharmacy invoice {bill_no} created for {len(lines)} item{'s' if len(lines) != 1 else ''}.", "success")
+            return redirect(url_for("ippharmacy.view", bid=bid))
+    return render_template(
+        "inv/doc_form.html", title=f"Issue to {p['full_name']} ({p['mrn']})", back=url_for("ippharmacy.index"),
+        help=f"Items are issued from {st['name'] if st else '—'} first expiry first and billed at the batch selling price "
+             "on a pharmacy invoice.",
+        fields=[{"type": "static", "label": "Patient", "value": f"{p['full_name']} · {p['mrn']}"},
+                {"type": "static", "label": "Store", "value": st["name"] if st else "—"}],
+        cols=[{"name": "item_id", "label": "Item", "type": "item"}, {"name": "uom", "label": "Unit", "type": "static", "fill": "uom"},
+              {"name": "stock", "label": "In store", "type": "static", "fill": "stock", "cls": "right"},
+              {"name": "sale", "label": "Price", "type": "static", "fill": "sale", "cls": "right"},
+              {"name": "qty", "label": "Quantity", "type": "num"}],
+        rows=rows, taxes=[], store_value=st["id"] if st else None,
+        buttons=[("save", "Issue and bill", "primary")] if can("pharmacy_ip", "create") else [])

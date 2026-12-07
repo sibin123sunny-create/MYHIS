@@ -13,7 +13,7 @@
 
 <form method="post" class="card rx-bill">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>To dispense {% if store %}<span class="muted small">from {{ store.name }}{% if can('inv_stock', 'view') %} · <a href="{{ url_for('stock.index', store_id=store.id) }}">stock</a>{% endif %}</span>{% else %}<span class="badge allergy">No pharmacy store set up</span>{% endif %}</h2>
+  <h2>To dispense {% if store %}<span class="muted small">from {{ store.name }}{% if can('inv_stock', 'view') %} · <a href="{{ url_for('stock.index', store_id=store.id) }}">stock</a>{% endif %}</span>{% else %}<span class="badge allergy">No store linked to the Outpatient Panel</span>{% endif %}</h2>
   {% if pending %}
   <div class="table-wrap">
   <table>
@@ -28,7 +28,7 @@
           <div class="muted small">{{ m.prescriber or '' }} · {{ m.created_at|nice_date }}</div></td>
         <td>{% if opts %}
           <select name="item_{{ m.id }}" class="rx-item" style="min-width:11em;max-width:16em" aria-label="Brand for {{ m.drug }}">
-            {% for b in opts %}<option value="{{ b.id }}" data-price="{{ b.price }}" {{ 'selected' if b.id == m.item_id }}>{{ b.brand_name }}{% if b.pack %} ({{ b.pack }}){% endif %} – {{ '%.2f'|format(b.price) }} · stock {{ '%g'|format(stock.get(b.id, 0)) }}{{ ' (inactive)' if not b.active }}</option>{% endfor %}
+            {% for b in opts %}<option value="{{ b.id }}" data-price="{{ prices.get(b.id, b.price) }}" {{ 'selected' if b.id == m.item_id }}>{{ b.brand_name }}{% if b.pack %} ({{ b.pack }}){% endif %} – {{ '%.2f'|format(prices.get(b.id, b.price)) }} · stock {{ '%g'|format(stock.get(b.id, 0)) }}{{ ' (inactive)' if not b.active }}</option>{% endfor %}
           </select>
           {% else %}<span class="muted small">{{ 'No brand in the Item Master for this dose.' if m.dose_id else 'Typed by the doctor: not in the drug master.' }}</span>{% endif %}</td>
         <td class="right">{% if opts %}<input type="number" name="qty_{{ m.id }}" class="rx-qty" min="1" max="9999" value="{{ qty[m.id] }}" style="width:5.5em" aria-label="Quantity of {{ m.drug }}">{% endif %}</td>

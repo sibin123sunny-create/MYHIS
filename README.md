@@ -90,19 +90,29 @@ A doctor-linked login sees only their own appointments.
   the services the patient pays for now and saves: an invoice `INV<year><seq>` (type *Services*) is
   made per encounter at the ordered price. Cancelling the invoice puts its services back to be billed.
   Bills have a type (Consultation, Services, Pharmacy) shown and filterable in the bill list.
-- **Pharmacy → OP Panel** – the visits with prescribed medicines waiting (by day, or search by MRN /
+- **Pharmacy → Outpatient Panel** – the visits with prescribed medicines waiting (by day, or search by MRN /
   name). The pharmacist opens a visit, ticks the medicines given, chooses the brand from the Item
   Master (the doctor's brand preselected) and the quantity (suggested from dose × frequency ×
   duration for tablets and capsules) and saves: a pharmacy invoice `PHM<year><seq>` is made and the
   medicines become *Dispensed*. A medicine not given is marked *Not dispensed* with a reason (and can
   be put back). Payments, discount, cancel/refund and print work as in Billing; cancelling puts the
-  medicines back to pending. Medicines are issued from the pharmacy store, first expiry first
-  (expired batches are never issued; a brand without enough stock can't be billed; the brand list
-  shows the stock); cancelling the invoice puts the stock back into the same batches.
+  medicines back to pending. Medicines are issued from the panel's store, first expiry first, at the
+  batch's selling price (expired batches are never issued; a brand without enough stock can't be
+  billed; the brand list shows the stock and price); cancelling the invoice puts the stock back into
+  the same batches.
+- **Pharmacy → Inpatient Panel** – search the patient (MRN, name, phone) and issue medicines and
+  consumables from the inpatient pharmacy store on a pharmacy invoice (no encounter needed); the day's
+  invoices of the store are listed. Same payments, cancel (stock returned) and print.
+- **Pharmacy stores** – each panel dispenses from the stores linked to it in Master → Stores & Taxes
+  (*Pharmacy panel*: Outpatient / Inpatient). A hospital with several OP or IP pharmacies links each
+  one; the pharmacist chooses the store when opening the panel (kept for the session, *Change store*
+  in the header); with one store it is chosen automatically.
 - **Purchase & Inventory** – one Item Master for every item type (Medicine, Consumable, Surgical,
   Implant, Lab reagent, General; only medicines need a recommended dose) with unit, tax group,
-  HSN code, reorder level and whether batch/expiry is tracked. **Stores & Taxes** (Master): a Main
-  Store and sub-stores (one is the pharmacy store); taxes as groups of components, so VAT 15% or
+  HSN code, reorder level and whether batch/expiry is tracked. **Stores & Taxes** (Master): any number
+  of main stores and sub-stores; each sub-store is supplied by one main store, and a store can be
+  linked to the Outpatient or Inpatient pharmacy panel (seeded: Pharmacy Main Store, General Main Store,
+  and the Outpatient / Inpatient Pharmacy Stores as sub-stores of the Pharmacy Main Store); taxes as groups of components, so VAT 15% or
   GST 18% = CGST 9% + SGST 9% (seeded: Nil, GST 5/12/18/28%, IGST 18%, VAT 5/15%). Lines keep the
   rate and the component split they were saved with.
   - *Purchase Requests* Draft → Pending → Approved / Rejected → Ordered; *Quotations (RFQ)* to several
@@ -118,8 +128,13 @@ A doctor-linked login sees only their own appointments.
     returns set off as debit notes, due date from the vendor's terms, approval; *Supplier Payments*
     (part payments, overdue highlighted, voucher print).
   - *Stock* levels per store (reorder alerts, expired stock), batches and movement ledger per item,
-    expiry report, movements; *Stock Transfers* between stores (first expiry first, same batch /
-    cost); *Stock Adjustments* (opening stock, count differences, damage, expiry write-off).
+    expiry report, movements; *Stock Entry* – add stock by hand (opening stock, stock bought outside a
+    PO): item, batch, expiry, quantity, cost, selling price and tax are all required, and the selling
+    price and tax stay with the batch; *Store Requests* – a sub-store asks its main store for items,
+    the main store issues all or part (each issue is a transfer; Pending → Partly issued → Issued, or
+    rejected / closed with a reason, cancelled by the requester); *Stock Transfers* only from a main
+    store to a sub-store (first expiry first, same batch / cost / selling price); *Stock Adjustments*
+    (count differences, damage, expiry write-off).
   - *Vendor Master* with contracts (signed document, expiry warnings) and price agreements;
     *Vendor Evaluation* from the records (on-time %, rejected %, returns %) plus 1–5 ratings.
   - New privilege action *Approve*. Consignment stock is planned as phase 2.
@@ -268,7 +283,7 @@ hms/
   billing.py       consultation bills, New invoice for ordered services, payments, discount, refund, print
   orders.py        EMR service ordering, requisition print
   drugs.py         Generic Master, Recommended Dose, Item Master; prescribing picker
-  pharmacy.py      Pharmacy → OP Panel: dispensing from the pharmacy store and pharmacy invoices
+  pharmacy.py      Pharmacy → Outpatient / Inpatient Panels: store choice, dispensing, pharmacy invoices
   inventory.py     Purchase & Inventory engine: stores, taxes, stock batches, ledger, FEFO issue
   inv_master.py    Master → Stores & Taxes
   purchase.py      purchase requests, RFQ / quotation comparison, purchase orders; item picker API

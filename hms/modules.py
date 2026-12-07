@@ -30,7 +30,8 @@ ACTION_HELP = {
     "level1": "authorise results at level 1 (the levels are set in Master → Diagnostics Setup)",
     "level2": "authorise results at level 2",
     "level3": "authorise results at level 3 (final)",
-    "approve": "approve or reject purchase requests, purchase orders, goods receipts, purchase returns and supplier invoices",
+    "approve": "approve or reject purchase requests, purchase orders, goods receipts, purchase returns and supplier invoices; "
+               "issue store requests from the main store",
 }
 
 MODULES = {
@@ -106,10 +107,12 @@ MODULES = {
     },
     "pharmacy": {
         "title": "Pharmacy",
-        "desc": "Outpatient panel: dispense and bill prescribed medicines",
+        "desc": "Outpatient and Inpatient panels: dispense and bill medicines from the pharmacy stores",
         "icon": "💊",
         "menu": [
-            {"key": "pharmacy_op", "label": "OP Panel", "endpoint": "pharmacy.index", "blueprints": ["pharmacy"],
+            {"key": "pharmacy_op", "label": "Outpatient Panel", "endpoint": "pharmacy.index", "blueprints": ["pharmacy"],
+             "actions": ["view", "create", "edit", "cancel", "print"]},
+            {"key": "pharmacy_ip", "label": "Inpatient Panel", "endpoint": "ippharmacy.index", "blueprints": ["ippharmacy"],
              "actions": ["view", "create", "edit", "cancel", "print"]},
         ],
     },
@@ -137,6 +140,10 @@ MODULES = {
              "children": [{"label": "Stock levels", "endpoint": "stock.index"},
                           {"label": "Expiry", "endpoint": "stock.expiry"},
                           {"label": "Movements", "endpoint": "stock.moves"}]},
+            {"key": "inv_entry", "label": "Stock Entry", "group": "Stock", "endpoint": "stockentry.index",
+             "blueprints": ["stockentry"], "actions": ["view", "create"]},
+            {"key": "inv_requests", "label": "Store Requests", "group": "Stock", "endpoint": "storereq.index",
+             "blueprints": ["storereq"], "actions": ["view", "create", "approve", "cancel"]},
             {"key": "inv_transfers", "label": "Stock Transfers", "group": "Stock", "endpoint": "transfers.index",
              "blueprints": ["transfers"], "actions": ["view", "create"]},
             {"key": "inv_adjust", "label": "Stock Adjustments", "group": "Stock", "endpoint": "adjust.index",

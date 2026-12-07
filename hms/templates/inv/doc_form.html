@@ -6,6 +6,7 @@
   <a class="btn ghost" href="{{ back }}">← Back</a></div>
 <form method="post" class="card form" autocomplete="off">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if store_value %}<input type="hidden" id="fixed_store" value="{{ store_value }}">{% endif %}
   {% for name, value in hidden or [] %}<input type="hidden" name="{{ name }}" value="{{ value if value is not none else '' }}">{% endfor %}
   <div class="grid-fields">
   {% for f in fields %}
@@ -32,7 +33,7 @@
   {% if cols %}
   <h2>{{ lines_title or 'Items' }}</h2>
   <div class="table-wrap">
-  <table class="inv-lines compact" id="lines" data-api="{{ url_for('invapi.items') }}" data-store="{{ '#' ~ store_sel if store_sel }}" data-vendor="{{ '#' ~ vendor_sel if vendor_sel }}">
+  <table class="inv-lines compact" id="lines" data-api="{{ url_for('invapi.items') }}" data-store="{{ '#' ~ (store_sel or ('fixed_store' if store_value else '')) if (store_sel or store_value) }}" data-vendor="{{ '#' ~ vendor_sel if vendor_sel }}">
     <thead><tr>{% for c in cols if c.type != 'hidden' %}<th class="{{ c.cls or '' }}">{{ c.label }}</th>{% endfor %}{% if not fixed_lines %}<th></th>{% endif %}</tr></thead>
     {% macro line(r) %}
       <tr>

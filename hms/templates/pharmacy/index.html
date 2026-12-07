@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Pharmacy – OP Panel{% endblock %}
+{% block title %}Pharmacy – Outpatient Panel{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>OP Panel</h1>
+    <h1>Outpatient Panel</h1>
     <p class="muted">Outpatient prescriptions from the EMR. Open a visit to bill the medicines given to the patient.</p>
   </div>
+  {% include "pharmacy/_store.html" %}
 </div>
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, phone or encounter no.">

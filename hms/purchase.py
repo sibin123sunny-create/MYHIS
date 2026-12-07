@@ -14,7 +14,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from .auth import login_required
 from .db import audit, get_db
 from .inventory import (check_item, check_qty, doc_no, form_lines, item_search, last_rate, line_calc, num, opts, r2,
-                        stores, tax_options, tax_summary, uid, with_labels)
+                        sale_rate, stores, tax_options, tax_summary, uid, usable_batches, with_labels)
 from .modules import MODULES, can, require
 
 api = Blueprint("invapi", __name__, url_prefix="/inventory/api")
@@ -76,7 +76,7 @@ def tab_counts(db, table, tabs):
 @api.route("/items")
 @login_required
 def items():
-    if not any(can(m["key"], "view") for m in MODULES["inventory"]["menu"]) and not can("pharmacy_op", "view"):
+    if not any(can(m["key"], "view") for m in MODULES["inventory"]["menu"]) and not can("pharmacy_op", "view") and not can("pharmacy_ip", "view"):
         abort(403)
     db = get_db()
     store_id = request.args.get("store_id", type=int)
@@ -87,6 +87,9 @@ def items():
         r["rate"] = lr["rate"] if lr else None
         r["discount_pct"] = lr["discount_pct"] if lr else None
         r["stock"] = None if store_id is None else r["stock"]
+        if store_id:   # what the next unit sells at in this store: the first batch to issue
+            bs = usable_batches(db, store_id, r["id"])
+            r["sale"] = sale_rate(bs[0], r["price"]) if bs else r["price"]
     return {"results": rows}
 
 

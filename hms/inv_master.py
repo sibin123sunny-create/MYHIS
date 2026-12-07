@@ -1,11 +1,12 @@
-"""Master → Stores & Taxes: the stores stock is held in (Main Store and sub-stores; one is the
-pharmacy store the OP Panel dispenses from) and the tax groups used on items and purchase lines.
+"""Master → Stores & Taxes: the stores stock is held in (main stores receive purchases and supply
+their sub-stores; a store can serve the pharmacy Outpatient or Inpatient Panel, and a large hospital can
+have several of each) and the tax groups used on items and purchase lines.
 A tax group is one or more components, so a country with only VAT has VAT 5% / VAT 15%, while
 India has GST 18% = CGST 9% + SGST 9% (and IGST 18% for inter-state purchases)."""
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from .db import audit, get_db
-from .inventory import num, tax_groups
+from .inventory import PANELS, num, tax_groups
 from .modules import require, requires
 
 bp = Blueprint("invmaster", __name__, url_prefix="/master/inventory")
@@ -26,8 +27,9 @@ def stores(sid=None):
         require("inv_setup", "edit" if sid else "create")
         f = request.form
         d = {"name": " ".join(f.get("name", "").split())[:60], "code": f.get("code", "").strip().upper()[:10] or None,
-             "store_type": f.get("store_type", "Sub"), "is_pharmacy": 1 if f.get("is_pharmacy") else 0,
-             "department_id": f.get("department_id", type=int), "active": 1 if f.get("active") else 0}
+             "store_type": f.get("store_type", "Sub"), "main_store_id": f.get("main_store_id", type=int),
+             "pharmacy_panel": f.get("pharmacy_panel") or None, "department_id": f.get("department_id", type=int),
+             "active": 1 if f.get("active") else 0}
         errors = []
         if not d["name"]:
             errors.append("Enter the store name.")
@@ -35,19 +37,30 @@ def stores(sid=None):
             errors.append(f"A store named {d['name']} already exists.")
         if d["store_type"] not in STORE_TYPES:
             errors.append("Choose Main or Sub store.")
+        if d["store_type"] == "Main":
+            d["main_store_id"] = None
+        else:
+            if not d["main_store_id"] or not db.execute(
+                    "SELECT 1 FROM inv_stores WHERE id = ? AND store_type = 'Main' AND active = 1 AND id != ?",
+                    (d["main_store_id"], sid or -1)).fetchone():
+                errors.append("Choose the main store that supplies this sub-store.")
+            if sid and db.execute("SELECT 1 FROM inv_stores WHERE main_store_id = ?", (sid,)).fetchone():
+                errors.append("Sub-stores are supplied by this store: it must stay a main store.")
+        if d["pharmacy_panel"] and d["pharmacy_panel"] not in PANELS:
+            errors.append("Choose the pharmacy panel from the list.")
         if d["department_id"] and not db.execute("SELECT 1 FROM departments WHERE id = ?", (d["department_id"],)).fetchone():
             errors.append("Choose a department from the list.")
-        if sid and not d["active"] and db.execute("SELECT 1 FROM stock_batches WHERE store_id = ? AND qty > 0",
-                                                  (sid,)).fetchone():
-            errors.append("This store still holds stock: transfer or adjust it out before making the store inactive.")
+        if sid and not d["active"]:
+            if db.execute("SELECT 1 FROM stock_batches WHERE store_id = ? AND qty > 0", (sid,)).fetchone():
+                errors.append("This store still holds stock: transfer or adjust it out before making the store inactive.")
+            if db.execute("SELECT 1 FROM inv_stores WHERE main_store_id = ? AND active = 1", (sid,)).fetchone():
+                errors.append("Active sub-stores are supplied by this store: move them to another main store first.")
         if errors:
             for m in errors:
                 flash(m, "error")
             current = {**(dict(current) if current else {}), **d}
         else:
-            if d["is_pharmacy"] and d["active"]:
-                # one pharmacy store: the OP Panel dispenses from it
-                db.execute("UPDATE inv_stores SET is_pharmacy = 0 WHERE id != ?", (sid or -1,))
+            d["is_pharmacy"] = 1 if d["pharmacy_panel"] else 0
             if sid:
                 db.execute(f"UPDATE inv_stores SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), sid])
                 audit("update", "inv_store", sid)
@@ -58,14 +71,17 @@ def stores(sid=None):
             db.commit()
             flash(f"{d['name']} saved.", "success")
             return redirect(url_for("invmaster.stores"))
-    rows = db.execute("""SELECT s.*, d.name AS department,
+    rows = db.execute("""SELECT s.*, d.name AS department, m.name AS main_store,
                                 (SELECT COUNT(DISTINCT item_id) FROM stock_batches b WHERE b.store_id = s.id AND b.qty > 0) AS items,
                                 (SELECT COALESCE(SUM(qty * cost_rate), 0) FROM stock_batches b WHERE b.store_id = s.id) AS value
                          FROM inv_stores s LEFT JOIN departments d ON d.id = s.department_id
-                         ORDER BY s.active DESC, s.store_type = 'Main' DESC, s.name""").fetchall()
+                         LEFT JOIN inv_stores m ON m.id = s.main_store_id
+                         ORDER BY s.active DESC, COALESCE(m.name, s.name), s.store_type = 'Main' DESC, s.name""").fetchall()
     departments = db.execute("SELECT id, name FROM departments ORDER BY name").fetchall()
+    mains = [r for r in rows if r["store_type"] == "Main" and (r["active"] or (current and r["id"] == current["main_store_id"]))
+             and r["id"] != sid]
     return render_template("inv/master_stores.html", rows=rows, current=current or {"active": 1, "store_type": "Sub"},
-                           sid=sid, store_types=STORE_TYPES, departments=departments)
+                           sid=sid, store_types=STORE_TYPES, departments=departments, mains=mains, panels=PANELS)
 
 
 @bp.route("/taxes", methods=("GET", "POST"))

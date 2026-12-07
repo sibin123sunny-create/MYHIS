@@ -2,22 +2,24 @@
 {% block title %}Stores{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Stores &amp; Taxes · Stores</h1>
-  <p class="muted">Purchases are received into a store (normally the Main Store) and transferred to sub-stores. The pharmacy store is the one the OP Panel dispenses from.</p></div></div>
+  <p class="muted">Main stores receive purchases and supply their sub-stores: a sub-store requests items from its main store, the main store transfers them. A store linked to a pharmacy panel is where that panel dispenses from; with several, the pharmacist chooses one when opening the panel.</p></div></div>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Store</th><th>Code</th><th>Type</th><th>Department</th><th class="right">Items in stock</th><th class="right">Stock value</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Store</th><th>Code</th><th>Type</th><th>Supplied by</th><th>Pharmacy panel</th><th class="right">Items</th><th class="right">Stock value</th><th>Status</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == sid }}">
-          <td><strong>{{ r.name }}</strong>{% if r.is_pharmacy %} <span class="badge appt">Pharmacy</span>{% endif %}</td>
-          <td class="mono">{{ r.code or '' }}</td><td>{{ r.store_type }}</td><td>{{ r.department or '' }}</td>
+          <td>{% if r.store_type == 'Sub' %}<span class="muted">↳ </span>{% endif %}<strong>{{ r.name }}</strong></td>
+          <td class="mono">{{ r.code or '' }}</td><td>{{ 'Main store' if r.store_type == 'Main' else 'Sub-store' }}</td>
+          <td>{{ r.main_store or '' }}</td>
+          <td>{% if r.pharmacy_panel %}<span class="badge appt">{{ panels[r.pharmacy_panel] }}</span>{% endif %}</td>
           <td class="right">{{ r.items }}</td><td class="right nowrap">{{ '%.2f'|format(r.value) }}</td>
           <td>{{ 'Active' if r.active else 'Inactive' }}</td>
           <td class="right">{% if can('inv_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('invmaster.stores', sid=r.id) }}">Edit</a>{% endif %}</td>
         </tr>
-      {% else %}<tr><td colspan="8" class="muted">No stores yet.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="9" class="muted">No stores yet.</td></tr>{% endfor %}
       </tbody>
     </table>
     </div>
@@ -28,10 +30,13 @@
     <h2>{{ 'Edit store' if sid else 'Add store' }}</h2>
     <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. Ward 3 Store"></label>
     <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="10" class="mono"></label>
-    <label>Type <select name="store_type">{% for t in store_types %}<option value="{{ t }}" {{ 'selected' if current.store_type == t }}>{{ 'Main store (receives purchases)' if t == 'Main' else 'Sub-store' }}</option>{% endfor %}</select></label>
+    <label>Type <select name="store_type" id="store-type">{% for t in store_types %}<option value="{{ t }}" {{ 'selected' if current.store_type == t }}>{{ 'Main store (receives purchases)' if t == 'Main' else 'Sub-store (supplied by a main store)' }}</option>{% endfor %}</select></label>
+    <label id="main-field"><span>Supplied by main store<b class="star">*</b></span><select name="main_store_id"><option value=""></option>
+      {% for m in mains %}<option value="{{ m.id }}" {{ 'selected' if m.id == current.main_store_id }}>{{ m.name }}</option>{% endfor %}</select></label>
+    <label>Pharmacy panel <select name="pharmacy_panel"><option value="">None (not a dispensing store)</option>
+      {% for k, l in panels.items() %}<option value="{{ k }}" {{ 'selected' if current.pharmacy_panel == k }}>{{ l }} dispenses from this store</option>{% endfor %}</select></label>
     <label>Department <select name="department_id"><option value=""></option>
       {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
-    <label class="check"><input type="checkbox" name="is_pharmacy" value="1" {{ 'checked' if current.is_pharmacy }}> Pharmacy store (the OP Panel dispenses from it)</label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
     <div class="form-actions">
       {% if sid %}<a class="btn ghost" href="{{ url_for('invmaster.stores') }}">Cancel</a>{% endif %}
@@ -40,4 +45,14 @@
   </form>
   {% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var t = document.getElementById('store-type'), m = document.getElementById('main-field');
+  if (!t || !m) return;
+  function sync() { m.hidden = t.value !== 'Sub'; }
+  t.addEventListener('change', sync); sync();
+})();
+</script>
 {% endblock %}

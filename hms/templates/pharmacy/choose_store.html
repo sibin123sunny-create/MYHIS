@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Pharmacy – {{ panel_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ panel_name }} – choose the store</h1>
+  <p class="muted">Medicines are issued and billed from the store you choose; it is kept until you change it or sign out.</p></div></div>
+<div class="card">
+{% if opts %}
+<form method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="check-grid">
+  {% for x in opts %}
+    <label class="check"><input type="radio" name="store_id" value="{{ x.id }}" {{ 'checked' if (st and st.id == x.id) or (not st and loop.first) }}>
+      <strong>{{ x.name }}</strong> <span class="muted small">{{ x.code or '' }}</span></label>
+  {% endfor %}
+  </div>
+  <div class="form-actions"><button class="btn primary">Open {{ panel_name }}</button></div>
+</form>
+{% else %}
+<p>No active store is linked to the {{ panel_name }}.
+  {% if can('inv_setup', 'view') %}Set the pharmacy panel on a store in <a href="{{ url_for('invmaster.stores') }}">Master → Stores &amp; Taxes</a>.
+  {% else %}Ask an administrator to link one in Master → Stores &amp; Taxes.{% endif %}</p>
+{% endif %}
+</div>
+{% endblock %}

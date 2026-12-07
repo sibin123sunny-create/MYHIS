@@ -1,0 +1,6 @@
+{# store the panel dispenses from, with a switch when the panel has several #}
+<div class="right">
+  {% if store %}<div class="muted small">Store</div><strong>{{ store.name }}</strong>
+    {% if stores|length > 1 %}<div><a class="small" href="{{ url_for(request.blueprint ~ '.store', next=request.full_path) }}">Change store</a></div>{% endif %}
+  {% else %}<span class="badge allergy">No store linked</span>{% endif %}
+</div>

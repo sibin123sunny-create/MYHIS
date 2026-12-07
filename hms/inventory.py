@@ -22,8 +22,15 @@ UOMS = ["Tablet", "Capsule", "Bottle", "Vial", "Ampoule", "Tube", "Sachet", "Pie
 PAYMENT_MODES = ["Bank transfer", "Cheque", "Cash", "Card", "Other"]
 MONEY = 2
 
-SEED_STORES = [("Main Store", "MAIN", "Main", 0), ("OP Pharmacy", "OPPH", "Sub", 1), ("OT Store", "OT", "Sub", 0),
-               ("Lab Store", "LAB", "Sub", 0)]
+PANELS = {"OP": "Outpatient Panel", "IP": "Inpatient Panel"}
+# (name, code, type, supplied by, pharmacy panel)
+SEED_STORES = [("Pharmacy Main Store", "PHMAIN", "Main", None, None),
+               ("General Main Store", "GENMAIN", "Main", None, None),
+               ("Outpatient Pharmacy Store", "OPPH", "Sub", "Pharmacy Main Store", "OP"),
+               ("Inpatient Pharmacy Store", "IPPH", "Sub", "Pharmacy Main Store", "IP")]
+OLD_SEED = {"Main Store", "OP Pharmacy", "OT Store", "Lab Store"}
+STOCK_TABLES = ["stock_batches", "purchase_requests", "rfqs", "purchase_orders", "grns", "stock_transfers",
+                "stock_adjustments", "purchase_returns", "stock_entries", "store_requests"]
 SEED_TAXES = [
     ("Nil (0%)", []),
     ("GST 5%", [("CGST", 2.5), ("SGST", 2.5)]),
@@ -36,9 +43,23 @@ SEED_TAXES = [
 ]
 
 
+def seed_stores(db):
+    for name, code, kind, main, panel in SEED_STORES:
+        main_id = db.execute("SELECT id FROM inv_stores WHERE name = ?", (main,)).fetchone()[0] if main else None
+        db.execute("""INSERT INTO inv_stores (name, code, store_type, main_store_id, pharmacy_panel, is_pharmacy)
+                      VALUES (?, ?, ?, ?, ?, ?)""", (name, code, kind, main_id, panel, 1 if panel else 0))
+
+
 def seed_inventory(db):
-    if not db.execute("SELECT 1 FROM inv_stores").fetchone():
-        db.executemany("INSERT INTO inv_stores (name, code, store_type, is_pharmacy) VALUES (?, ?, ?, ?)", SEED_STORES)
+    names = {r[0] for r in db.execute("SELECT name FROM inv_stores")}
+    if names == OLD_SEED and not any(db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in STOCK_TABLES):
+        # the first stores seeded (never used): replace them with the pharmacy / general main stores
+        db.execute("DELETE FROM inv_stores")
+        names = set()
+    if not names:
+        seed_stores(db)
+    # stores marked as the pharmacy before panels existed serve the Outpatient Panel
+    db.execute("UPDATE inv_stores SET pharmacy_panel = 'OP' WHERE is_pharmacy = 1 AND pharmacy_panel IS NULL")
     if not db.execute("SELECT 1 FROM tax_groups").fetchone():
         for n, (name, comps) in enumerate(SEED_TAXES):
             gid = db.execute("INSERT INTO tax_groups (name, sort_order) VALUES (?, ?)", (name, n * 10)).lastrowid
@@ -84,8 +105,9 @@ def get_store(db, sid, active=True):
     return db.execute("SELECT * FROM inv_stores WHERE id = ?" + (" AND active = 1" if active else ""), (sid,)).fetchone()
 
 
-def pharmacy_store(db):
-    return db.execute("SELECT * FROM inv_stores WHERE is_pharmacy = 1 AND active = 1 ORDER BY id LIMIT 1").fetchone()
+def panel_stores(db, panel):
+    """Active stores a pharmacy panel (OP / IP) can dispense from."""
+    return db.execute("SELECT * FROM inv_stores WHERE pharmacy_panel = ? AND active = 1 ORDER BY name", (panel,)).fetchall()
 
 
 def tax_groups(db, active_only=True):
@@ -181,18 +203,21 @@ def log_move(db, store_id, item_id, batch_id, qty, kind, ref_no=None, ref_id=Non
 
 
 def stock_in(db, store_id, item_id, qty, kind, ref_no=None, ref_id=None, batch_no=None, expiry=None, cost=0,
-             mrp=None, vendor_id=None, note=None):
+             mrp=None, vendor_id=None, note=None, sale_price=None, tax_group_id=None):
     """Put stock into a store: into the same batch (number, expiry and cost) if the store has it, else a new one."""
     b = db.execute("""SELECT id FROM stock_batches WHERE store_id = ? AND item_id = ? AND COALESCE(batch_no, '') = ?
                       AND COALESCE(expiry_date, '') = ? AND abs(cost_rate - ?) < 0.0001 ORDER BY id LIMIT 1""",
                    (store_id, item_id, batch_no or "", expiry or "", cost or 0)).fetchone()
     if b:
         bid = b["id"]
-        db.execute("UPDATE stock_batches SET qty = qty + ?, mrp = COALESCE(?, mrp) WHERE id = ?", (qty, mrp, bid))
+        db.execute("""UPDATE stock_batches SET qty = qty + ?, mrp = COALESCE(?, mrp), sale_price = COALESCE(?, sale_price),
+                      tax_group_id = COALESCE(?, tax_group_id) WHERE id = ?""", (qty, mrp, sale_price, tax_group_id, bid))
     else:
-        bid = db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate, mrp, vendor_id)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                         (store_id, item_id, batch_no or None, expiry or None, qty, cost or 0, mrp, vendor_id)).lastrowid
+        bid = db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate, mrp, vendor_id,
+                                                       sale_price, tax_group_id)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                         (store_id, item_id, batch_no or None, expiry or None, qty, cost or 0, mrp, vendor_id,
+                          sale_price, tax_group_id)).lastrowid
     log_move(db, store_id, item_id, bid, qty, kind, ref_no, ref_id, note)
     return bid
 
@@ -212,6 +237,14 @@ def usable_batches(db, store_id, item_id):
     return db.execute("""SELECT * FROM stock_batches WHERE store_id = ? AND item_id = ? AND qty > 0
                          AND (expiry_date IS NULL OR expiry_date >= date('now', 'localtime'))
                          ORDER BY expiry_date IS NULL, expiry_date, id""", (store_id, item_id)).fetchall()
+
+
+def sale_rate(b, item_price):
+    """Selling price of a batch: its own, else its MRP, else the Item Master price."""
+    for v in (b["sale_price"], b["mrp"]):
+        if v is not None:
+            return v
+    return item_price or 0
 
 
 def available(db, store_id, item_id):
@@ -238,6 +271,19 @@ def issue_fefo(db, store_id, item_id, qty, kind, ref_no=None, ref_id=None, note=
     for b, take in picks:
         stock_out(db, b["id"], take, kind, ref_no, ref_id, note)
     return [(b["id"], take) for b, take in picks]
+
+
+def transfer(db, from_store, to_store, item_id, qty, ref_no, ref_id):
+    """Move qty of an item between stores, first expiry first, keeping batch, expiry, cost and price.
+    Returns the quantity moved per batch, or None (nothing moved) when the source holds too little."""
+    taken = issue_fefo(db, from_store, item_id, qty, "Transfer out", ref_no, ref_id)
+    if taken is None:
+        return None
+    for bid, qv in taken:
+        b = db.execute("SELECT * FROM stock_batches WHERE id = ?", (bid,)).fetchone()
+        stock_in(db, to_store, item_id, qv, "Transfer in", ref_no, ref_id, b["batch_no"], b["expiry_date"], b["cost_rate"],
+                 b["mrp"], b["vendor_id"], sale_price=b["sale_price"], tax_group_id=b["tax_group_id"])
+    return taken
 
 
 def stock_levels(db, store_id=None, item_type=None, q=None, only_low=False):

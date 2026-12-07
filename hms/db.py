@@ -107,6 +107,13 @@ EXTRA_COLUMNS = [
     ("drug_items", "hsn_code", "TEXT"),
     ("drug_items", "reorder_level", "REAL NOT NULL DEFAULT 0"),
     ("drug_items", "track_expiry", "INTEGER NOT NULL DEFAULT 1"),
+    # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
+    ("inv_stores", "main_store_id", "INTEGER REFERENCES inv_stores(id)"),
+    ("inv_stores", "pharmacy_panel", "TEXT"),          # OP | IP: the panel dispenses from this store
+    ("stock_batches", "sale_price", "REAL"),          # selling price per unit of this batch
+    ("stock_batches", "tax_group_id", "INTEGER REFERENCES tax_groups(id)"),
+    ("stock_transfers", "request_id", "INTEGER REFERENCES store_requests(id)"),
+    ("bills", "store_id", "INTEGER REFERENCES inv_stores(id)"),   # pharmacy invoices: the store issued from
 ]
 
 
@@ -188,6 +195,7 @@ def migrate():
     had_drugs = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_generics'").fetchone() is not None
     had_diag = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'diag_results'").fetchone() is not None
     had_inventory = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'inv_stores'").fetchone() is not None
+    had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     with current_app.open_resource("schema.sql") as f:
@@ -293,6 +301,14 @@ def migrate():
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
     from .inventory import seed_inventory
     seed_inventory(db)  # stores, tax groups and their components on first start
+    if had_users and not had_store_requests:
+        # the IP Panel works like the OP Panel; stock entry like adjustments; store requests like transfers
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'pharmacy_ip', action FROM user_privileges WHERE menu = 'pharmacy_op'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'inv_entry', action FROM user_privileges WHERE menu = 'inv_adjust'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'inv_requests', action FROM user_privileges WHERE menu = 'inv_transfers'""")
     if had_users and not had_inventory:
         # whoever maintains the Item Master sets up stores and taxes; pharmacists see the stock
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

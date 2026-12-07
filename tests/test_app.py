@@ -2154,22 +2154,23 @@ def test_pharmacy_op_panel_dispense_and_bill(client, app):
     # medicines are issued from the pharmacy store: none in stock yet
     r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "30"},
                     follow_redirects=True).get_data(as_text=True)
-    assert "only 0 in OP Pharmacy" in r
+    assert "only 0 in Outpatient Pharmacy Store" in r
     with app.app_context():
         db = get_db()
-        ph = db.execute("SELECT id FROM inv_stores WHERE is_pharmacy = 1").fetchone()[0]
+        ph = db.execute("SELECT id FROM inv_stores WHERE pharmacy_panel = 'OP'").fetchone()[0]
+        nil = db.execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
         # an expired batch is never issued
         db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate)
                       VALUES (?, ?, 'OLD1', '2020-01-31', 100, 0.4)""", (ph, dolo))
         db.commit()
-    r = client.post("/stock/adjustments/new", data={
-        "_csrf": t, "store_id": ph, "reason": "Opening stock", "item_id": [dolo, dolo], "batch_no": ["B2", "B1"],
-        "expiry_date": ["2031-06-30", "2030-01-31"], "qty": ["25", "15"], "cost": ["0.5", "0.5"], "mrp": ["", ""]},
-        follow_redirects=True).get_data(as_text=True)
-    assert "ADJ" in r and "saved" in r
+    r = client.post("/stock/entries/new", data={
+        "_csrf": t, "store_id": ph, "item_id": [dolo, dolo], "batch_no": ["B2", "B1"],
+        "expiry_date": ["2031-06-30", "2030-01-31"], "qty": ["25", "15"], "cost": ["0.5", "0.5"],
+        "sale_price": ["0.8", "0.8"], "tax_group_id": [nil, nil]}, follow_redirects=True).get_data(as_text=True)
+    assert "SE" in r and "stock added" in r
     r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "41"},
                     follow_redirects=True).get_data(as_text=True)
-    assert "only 40 in OP Pharmacy" in r
+    assert "only 40 in Outpatient Pharmacy Store" in r
     assert "stock 40" in client.get(disp).get_data(as_text=True)
     # the pharmacist gives Dolo instead of the prescribed Adol
     r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "30"},
@@ -2502,13 +2503,22 @@ def test_item_master_types_and_tax_master(client, app):
         assert g7["dose_id"] is None and g7["item_type"] == "Consumable" and g7["reorder_level"] == 50
     # not offered for prescribing (no dose), but found by the purchase item picker
     assert "Surgical" not in client.get("/emr/drugs/search?q=Surg").get_data(as_text=True)
-    found = client.get(f"/inventory/api/items?q=glov&store_id={st['Main Store']}").get_json()["results"]
+    found = client.get(f"/inventory/api/items?q=glov&store_id={st['Pharmacy Main Store']}").get_json()["results"]
     assert found[0]["brand_name"] == "Surgical gloves 7.0" and found[0]["stock"] == 0
-    # stores: one pharmacy store
-    r = client.post("/master/inventory/stores", data={"_csrf": t, "name": "Ward 3 Store", "store_type": "Sub",
-                                                      "is_pharmacy": "1", "active": "1"}, follow_redirects=True)
+    # stores: a sub-store needs its main store; a second inpatient pharmacy
+    r = client.post("/master/inventory/stores", data={"_csrf": t, "name": "Ward 3 Pharmacy", "store_type": "Sub",
+                                                      "pharmacy_panel": "IP", "active": "1"}, follow_redirects=True)
+    assert "Choose the main store that supplies this sub-store" in r.get_data(as_text=True)
+    client.post("/master/inventory/stores", data={"_csrf": t, "name": "Ward 3 Pharmacy", "store_type": "Sub",
+                                                  "main_store_id": st["Pharmacy Main Store"], "pharmacy_panel": "IP",
+                                                  "active": "1"}, follow_redirects=True)
     with app.app_context():
-        assert [x[0] for x in get_db().execute("SELECT name FROM inv_stores WHERE is_pharmacy = 1")] == ["Ward 3 Store"]
+        assert [x[0] for x in get_db().execute("SELECT name FROM inv_stores WHERE pharmacy_panel = 'IP' ORDER BY name")] ==             ["Inpatient Pharmacy Store", "Ward 3 Pharmacy"]
+    # a main store with sub-stores can't become a sub-store
+    r = client.post(f"/master/inventory/stores/{st['Pharmacy Main Store']}", data={
+        "_csrf": t, "name": "Pharmacy Main Store", "store_type": "Sub", "main_store_id": st["General Main Store"], "active": "1"},
+        follow_redirects=True)
+    assert "it must stay a main store" in r.get_data(as_text=True)
 
 
 def test_purchase_cycle_pr_rfq_po_grn_return_invoice_payment(client, app):
@@ -2528,7 +2538,7 @@ def test_purchase_cycle_pr_rfq_po_grn_return_invoice_payment(client, app):
     with app.app_context():
         v1, v2 = [get_db().execute("SELECT id FROM vendors WHERE code = ?", (c,)).fetchone()[0] for c in ("V1", "V2")]
     # purchase request → approval
-    r = client.post("/purchase/requests/new", data={"_csrf": t, "store_id": st["Main Store"], "priority": "Normal",
+    r = client.post("/purchase/requests/new", data={"_csrf": t, "store_id": st["Pharmacy Main Store"], "priority": "Normal",
                                                     "item_id": [glv, dolo], "qty": ["100", "50"], "remarks": ["", ""],
                                                     "action": "submit"}, follow_redirects=True).get_data(as_text=True)
     assert "submitted for approval" in r and "PR2" in r
@@ -2539,7 +2549,7 @@ def test_purchase_cycle_pr_rfq_po_grn_return_invoice_payment(client, app):
                                      follow_redirects=True).get_data(as_text=True)
     # RFQ to both vendors, quotations, comparison
     r = client.post(f"/purchase/rfq/new?pr_id={prid}", data={
-        "_csrf": t, "pr_id": prid, "store_id": st["Main Store"], "vendor_ids": [v1, v2], "item_id": [glv, dolo],
+        "_csrf": t, "pr_id": prid, "store_id": st["Pharmacy Main Store"], "vendor_ids": [v1, v2], "item_id": [glv, dolo],
         "qty": ["100", "50"], "pr_line_id": ["", ""]}, follow_redirects=True).get_data(as_text=True)
     assert "created for 2 vendors" in r
     rid = last_id(app, "rfqs")
@@ -2565,7 +2575,7 @@ def test_purchase_cycle_pr_rfq_po_grn_return_invoice_payment(client, app):
     pid = po["id"]
     # submit (re-save) and approve
     r = client.post(f"/purchase/orders/{pid}/edit", data={
-        "_csrf": t, "vendor_id": v2, "store_id": st["Main Store"], "expected_date": "2099-01-01", "item_id": [glv],
+        "_csrf": t, "vendor_id": v2, "store_id": st["Pharmacy Main Store"], "expected_date": "2099-01-01", "item_id": [glv],
         "qty": ["100"], "rate": ["9"], "discount_pct": [""], "tax_group_id": [tx["GST 12%"]], "pr_line_id": [""],
         "action": "submit"}, follow_redirects=True).get_data(as_text=True)
     assert "submitted for approval" in r and "CGST 6%" in r
@@ -2586,31 +2596,31 @@ def test_purchase_cycle_pr_rfq_po_grn_return_invoice_payment(client, app):
     gid = last_id(app, "grns")
     r = client.post(f"/purchase/grn/{gid}/decide", data={"_csrf": t, "action": "approve"},
                     follow_redirects=True).get_data(as_text=True)
-    assert "stock added to Main Store" in r
+    assert "stock added to Pharmacy Main Store" in r
     with app.app_context():
         db = get_db()
-        b = db.execute("SELECT * FROM stock_batches WHERE item_id = ? AND store_id = ?", (glv, st["Main Store"])).fetchone()
+        b = db.execute("SELECT * FROM stock_batches WHERE item_id = ? AND store_id = ?", (glv, st["Pharmacy Main Store"])).fetchone()
         assert b["qty"] == 65 and abs(b["cost_rate"] - 604.8 / 65) < 0.001   # free goods lower the unit cost
         assert db.execute("SELECT status FROM purchase_orders WHERE id = ?", (pid,)).fetchone()[0] == "Partly received"
         assert db.execute("SELECT received_qty FROM po_lines WHERE id = ?", (pl,)).fetchone()[0] == 60
     # transfer to a sub-store
-    r = client.post("/stock/transfers/new", data={"_csrf": t, "from_store_id": st["Main Store"], "to_store_id": st["OT Store"],
+    r = client.post("/stock/transfers/new", data={"_csrf": t, "from_store_id": st["Pharmacy Main Store"], "to_store_id": st["Inpatient Pharmacy Store"],
                                                   "item_id": [glv], "qty": ["20"]}, follow_redirects=True).get_data(as_text=True)
     assert "stock moved" in r
     assert "not enough usable stock" in client.post("/stock/transfers/new", data={
-        "_csrf": t, "from_store_id": st["Main Store"], "to_store_id": st["OT Store"], "item_id": [glv], "qty": ["999"]},
+        "_csrf": t, "from_store_id": st["Pharmacy Main Store"], "to_store_id": st["Inpatient Pharmacy Store"], "item_id": [glv], "qty": ["999"]},
         follow_redirects=True).get_data(as_text=True)
     # purchase return of 5 to the vendor
     with app.app_context():
-        bid = get_db().execute("SELECT id FROM stock_batches WHERE item_id = ? AND store_id = ?", (glv, st["Main Store"])).fetchone()[0]
-    html = client.get(f"/purchase/returns/new?vendor_id={v2}&store_id={st['Main Store']}").get_data(as_text=True)
+        bid = get_db().execute("SELECT id FROM stock_batches WHERE item_id = ? AND store_id = ?", (glv, st["Pharmacy Main Store"])).fetchone()[0]
+    html = client.get(f"/purchase/returns/new?vendor_id={v2}&store_id={st['Pharmacy Main Store']}").get_data(as_text=True)
     assert f"qty_{bid}" in html
-    r = client.post("/purchase/returns/new", data={"_csrf": t, "vendor_id": v2, "store_id": st["Main Store"],
+    r = client.post("/purchase/returns/new", data={"_csrf": t, "vendor_id": v2, "store_id": st["Pharmacy Main Store"],
                                                    f"qty_{bid}": "5", "reason": "Torn packs", "action": "save"},
                     follow_redirects=True).get_data(as_text=True)
     assert "waiting for approval" in r and "50.40" in r   # 5 × 9 + 12 %
     retid = last_id(app, "purchase_returns")
-    assert "taken out of Main Store" in client.post(f"/purchase/returns/{retid}/approve", data={"_csrf": t},
+    assert "taken out of Pharmacy Main Store" in client.post(f"/purchase/returns/{retid}/approve", data={"_csrf": t},
                                                     follow_redirects=True).get_data(as_text=True)
     with app.app_context():
         db = get_db()
@@ -2647,7 +2657,7 @@ def test_purchase_cycle_pr_rfq_po_grn_return_invoice_payment(client, app):
     assert "closed short" in client.post(f"/purchase/orders/{pid}/cancel", data={"_csrf": t, "action": "close", "note": "Discontinued"},
                                          follow_redirects=True).get_data(as_text=True)
     # stock screens and ledger
-    assert "Surgical gloves 7.0" in client.get(f"/stock/?store_id={st['OT Store']}").get_data(as_text=True)
+    assert "Surgical gloves 7.0" in client.get(f"/stock/?store_id={st['Inpatient Pharmacy Store']}").get_data(as_text=True)
     html = client.get(f"/stock/item/{glv}").get_data(as_text=True)
     assert "Transfer in" in html and "Purchase return" in html and "GRN" in html
     assert client.get("/stock/expiry?days=365").status_code == 200
@@ -2672,7 +2682,7 @@ def test_purchase_privileges(client, app):
     make_user(client, app, "storekeeper", ["inv_pr:view", "inv_pr:create", "inv_stock:view"])
     relogin(client, "storekeeper")
     t = token(client, "/purchase/requests/new")
-    r = client.post("/purchase/requests/new", data={"_csrf": t, "store_id": st["OT Store"], "item_id": [dolo], "qty": ["10"],
+    r = client.post("/purchase/requests/new", data={"_csrf": t, "store_id": st["Inpatient Pharmacy Store"], "item_id": [dolo], "qty": ["10"],
                                                     "remarks": [""], "action": "submit"}, follow_redirects=True)
     assert "submitted for approval" in r.get_data(as_text=True)
     prid = last_id(app, "purchase_requests")
@@ -2680,3 +2690,121 @@ def test_purchase_privileges(client, app):
     assert client.get("/purchase/orders/").status_code == 403
     assert client.get("/stock/").status_code == 200
     assert client.get("/master/inventory/stores").status_code == 403
+
+
+def test_stock_entry_store_request_and_transfer_rules(client, app):
+    login(client)
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        nil = get_db().execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
+    main, op, ip = st["Pharmacy Main Store"], st["Outpatient Pharmacy Store"], st["Inpatient Pharmacy Store"]
+    t = token(client, "/stock/entries/new")
+    # every column is required
+    r = client.post("/stock/entries/new", data={"_csrf": t, "store_id": main, "item_id": [dolo], "batch_no": [""],
+                                                "expiry_date": [""], "qty": ["10"], "cost": [""], "sale_price": ["0.4"],
+                                                "tax_group_id": [""]}, follow_redirects=True).get_data(as_text=True)
+    for m in ("enter the batch number", "enter the expiry date", "enter the cost price", "choose the tax"):
+        assert m in r
+    assert "below the cost price" in client.post("/stock/entries/new", data={
+        "_csrf": t, "store_id": main, "item_id": [dolo], "batch_no": ["X"], "expiry_date": ["2031-01-31"], "qty": ["10"],
+        "cost": ["0.5"], "sale_price": ["0.4"], "tax_group_id": [nil]}, follow_redirects=True).get_data(as_text=True)
+    r = client.post("/stock/entries/new", data={"_csrf": t, "store_id": main, "item_id": [dolo], "batch_no": ["M1"],
+                                                "expiry_date": ["2031-01-31"], "qty": ["100"], "cost": ["0.5"],
+                                                "sale_price": ["1.25"], "tax_group_id": [nil]}, follow_redirects=True)
+    assert "stock added" in r.get_data(as_text=True)
+    with app.app_context():
+        b = get_db().execute("SELECT * FROM stock_batches WHERE store_id = ? AND batch_no = 'M1'", (main,)).fetchone()
+        assert b["qty"] == 100 and b["sale_price"] == 1.25 and b["tax_group_id"] == nil
+    # transfers only go from a main store to a sub-store
+    assert "sub-store asks for items" in client.post("/stock/transfers/new", data={
+        "_csrf": t, "from_store_id": op, "to_store_id": ip, "item_id": [dolo], "qty": ["1"]},
+        follow_redirects=True).get_data(as_text=True)
+    assert "Transfer to a sub-store" in client.post("/stock/transfers/new", data={
+        "_csrf": t, "from_store_id": main, "to_store_id": st["General Main Store"], "item_id": [dolo], "qty": ["1"]},
+        follow_redirects=True).get_data(as_text=True)
+    # the OP pharmacy asks its main store for 50; 30 are issued, then the rest
+    r = client.post("/stock/requests/new", data={"_csrf": t, "from_store_id": op, "priority": "Urgent", "item_id": [dolo],
+                                                 "qty": ["50"], "remarks": [""]}, follow_redirects=True).get_data(as_text=True)
+    assert "sent to the main store" in r
+    rid = last_id(app, "store_requests")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT to_store_id FROM store_requests WHERE id = ?", (rid,)).fetchone()[0] == main
+        ln = db.execute("SELECT id FROM store_request_lines WHERE request_id = ?", (rid,)).fetchone()[0]
+    assert "only 50 still requested" in client.post(f"/stock/requests/{rid}/issue", data={"_csrf": t, f"issue_{ln}": "60"},
+                                                    follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/stock/requests/{rid}/issue", data={"_csrf": t, f"issue_{ln}": "30"}, follow_redirects=True)
+    assert "the rest is still pending" in r.get_data(as_text=True)
+    client.post(f"/stock/requests/{rid}/issue", data={"_csrf": t, f"issue_{ln}": "20"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM store_requests WHERE id = ?", (rid,)).fetchone()[0] == "Issued"
+        b = db.execute("SELECT * FROM stock_batches WHERE store_id = ? AND item_id = ?", (op, dolo)).fetchone()
+        assert b["qty"] == 50 and b["batch_no"] == "M1" and b["sale_price"] == 1.25   # batch and price travel along
+        assert db.execute("SELECT qty FROM stock_batches WHERE store_id = ? AND batch_no = 'M1'", (main,)).fetchone()[0] == 50
+        assert db.execute("SELECT COUNT(*) FROM stock_transfers WHERE request_id = ?", (rid,)).fetchone()[0] == 2
+    # a request can be rejected only with a reason
+    client.post("/stock/requests/new", data={"_csrf": t, "from_store_id": ip, "item_id": [dolo], "qty": ["5"], "remarks": [""]})
+    rid2 = last_id(app, "store_requests")
+    assert "Give the reason" in client.post(f"/stock/requests/{rid2}/close", data={"_csrf": t, "action": "close"},
+                                            follow_redirects=True).get_data(as_text=True)
+    client.post(f"/stock/requests/{rid2}/close", data={"_csrf": t, "action": "close", "note": "Out of stock"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM store_requests WHERE id = ?", (rid2,)).fetchone()[0] == "Rejected"
+
+
+def test_pharmacy_panels_choose_store_and_inpatient_issue(client, app):
+    login(client)
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        db = get_db()
+        nil = db.execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
+        p = db.execute("SELECT * FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()
+    ip = st["Inpatient Pharmacy Store"]
+    t = token(client, "/stock/entries/new")
+    client.post("/stock/entries/new", data={"_csrf": t, "store_id": ip, "item_id": [dolo, dolo], "batch_no": ["I2", "I1"],
+                                            "expiry_date": ["2032-01-31", "2031-01-31"], "qty": ["10", "4"],
+                                            "cost": ["0.5", "0.5"], "sale_price": ["2", "1.5"], "tax_group_id": [nil, nil]})
+    # one store per panel: chosen automatically
+    html = client.get("/pharmacy/ip/").get_data(as_text=True)
+    assert "Inpatient Panel" in html and "Inpatient Pharmacy Store" in html and "Change store" not in html
+    assert "Outpatient Pharmacy Store" in client.get("/pharmacy/").get_data(as_text=True)
+    # a second inpatient pharmacy: the pharmacist chooses
+    client.post("/master/inventory/stores", data={"_csrf": t, "name": "Ward 3 Pharmacy", "store_type": "Sub",
+                                                  "main_store_id": st["Pharmacy Main Store"], "pharmacy_panel": "IP", "active": "1"})
+    with app.app_context():
+        w3 = get_db().execute("SELECT id FROM inv_stores WHERE name = 'Ward 3 Pharmacy'").fetchone()[0]
+    with client.session_transaction() as s:
+        s.pop("pharmacy_store_IP", None)
+    r = client.get("/pharmacy/ip/")
+    assert r.status_code == 302 and "/pharmacy/ip/store" in r.headers["Location"]
+    html = client.get("/pharmacy/ip/store").get_data(as_text=True)
+    assert "Ward 3 Pharmacy" in html and "Inpatient Pharmacy Store" in html
+    client.post("/pharmacy/ip/store", data={"_csrf": t, "store_id": w3})
+    assert "Change store" in client.get("/pharmacy/ip/").get_data(as_text=True)
+    assert "only 0 in Ward 3 Pharmacy" in client.post(f"/pharmacy/ip/patient/{p['id']}", data={
+        "_csrf": t, "item_id": [dolo], "qty": ["3"]}, follow_redirects=True).get_data(as_text=True)
+    client.post("/pharmacy/ip/store", data={"_csrf": t, "store_id": ip})
+    # issue 6: 4 from the first expiring batch at 1.50 and 2 at 2.00
+    assert p["full_name"] in client.get(f"/pharmacy/ip/?q={p['mrn']}").get_data(as_text=True)
+    r = client.post(f"/pharmacy/ip/patient/{p['id']}", data={"_csrf": t, "item_id": [dolo], "qty": ["6"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Pharmacy invoice PHM" in r and "10.00" in r
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE bill_type = 'Pharmacy' ORDER BY id DESC LIMIT 1").fetchone()
+        assert b["store_id"] == ip and b["encounter_id"] is None and b["net"] == 10
+        left = dict(db.execute("SELECT batch_no, qty FROM stock_batches WHERE store_id = ?", (ip,)).fetchall())
+        assert left == {"I1": 0, "I2": 8}
+    assert b["bill_no"] in client.get("/pharmacy/ip/").get_data(as_text=True)
+    # cancelling the invoice returns the stock
+    r = client.post(f"/pharmacy/ip/bill/{b['id']}/cancel", data={"_csrf": t, "reason": "Wrong patient"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "cancelled" in r
+    with app.app_context():
+        left = dict(get_db().execute("SELECT batch_no, qty FROM stock_batches WHERE store_id = ?", (ip,)).fetchall())
+        assert left == {"I1": 4, "I2": 10}
+    # the Inpatient Panel has its own privilege
+    make_user(client, app, "oppharm", ["pharmacy_op:view"])
+    relogin(client, "oppharm")
+    assert client.get("/pharmacy/ip/").status_code == 403

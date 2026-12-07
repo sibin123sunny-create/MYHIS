@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money %}
+{% block title %}Pharmacy – Inpatient Panel{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Inpatient Panel</h1>
+    <p class="muted">Find the patient and issue medicines and consumables from the inpatient pharmacy store.</p>
+  </div>
+  {% include "pharmacy/_store.html" %}
+</div>
+{% if not store %}
+<div class="card"><p>No active store is linked to the Inpatient Panel. Set the pharmacy panel on a store in Master → Stores &amp; Taxes.</p></div>
+{% else %}
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone" autofocus>
+  <button class="btn">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('ippharmacy.index') }}">Clear</a>{% endif %}
+</form>
+{% if q %}
+<div class="card">
+  {% if patients %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>MRN</th><th>Patient</th><th>Age / sex</th><th>Phone</th><th></th></tr></thead>
+    <tbody>{% for p in patients %}
+      <tr><td class="mono">{{ p.mrn }}</td><td><strong>{{ p.full_name }}</strong></td>
+        <td>{{ age(p.date_of_birth) or '—' }}{% if p.gender %} / {{ p.gender }}{% endif %}</td><td>{{ p.phone or '' }}</td>
+        <td class="right">{% if can('pharmacy_ip', 'create') %}<a class="btn small primary" href="{{ url_for('ippharmacy.issue', pid=p.id) }}">Issue items</a>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No patients match.</p>{% endif %}
+</div>
+{% endif %}
+<div class="card">
+  <form class="toolbar" method="get"><h2 style="margin:0">Invoices from {{ store.name }}</h2>
+    <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()"></form>
+  {% if bills %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Invoice</th><th>Time</th><th>Patient</th><th class="right">Net</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for b in bills %}
+      <tr><td class="mono">{{ b.bill_no }}</td><td>{{ b.bill_at[11:16]|time12 }}</td>
+        <td>{{ b.patient_name }} <span class="muted small">{{ b.mrn }}</span></td>
+        <td class="right">{{ money(b.net) }}</td><td>{{ b.status }}</td>
+        <td class="right"><a class="btn small" href="{{ url_for('ippharmacy.view', bid=b.id) }}">Open</a></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No invoices on {{ day|nice_date }}.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
