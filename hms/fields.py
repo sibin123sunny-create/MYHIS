@@ -244,6 +244,9 @@ LOOKUP_CATEGORIES = {
     "med_frequency": ("Medication frequency", ["OD (once daily)", "BD (twice daily)", "TDS (three times daily)",
                                                "QID (four times daily)", "HS (at bedtime)", "SOS (as needed)",
                                                "Stat (once now)", "Weekly"]),
+    "dosage_form": ("Dosage form", ["Tablet", "Capsule", "Syrup", "Suspension", "Drops", "Injection",
+                                    "IV Infusion", "Inhaler", "Nebuliser solution", "Cream", "Ointment", "Gel",
+                                    "Eye drops", "Ear drops", "Nasal spray", "Suppository", "Patch", "Sachet"]),
     "report_type": ("Clinical report type", ["Laboratory", "Radiology", "Cardiology (ECG / Echo)", "Pathology",
                                              "Discharge summary", "Other"]),
 }

@@ -533,3 +533,10 @@ label.switch input:focus-visible + span { outline: 2px solid var(--brand); outli
 .order-basket input[name=svc_note] { width: 12rem; }
 .badge.prio-urgent { background: #fff1d6; color: #8a5a00; }
 .badge.prio-stat { background: #fde2e2; color: #a61b1b; }
+
+/* EMR → Medications: prescribing from the drug masters */
+.rx-picker .rx-picked { margin: .2rem 0 .5rem; }
+.rx-picker .rx-doses, .rx-picker .rx-brands { margin-top: .5rem; }
+.rx-picker .rx-dose-list { max-height: none; }
+.rx-picker .rx-brands select { width: 100%; }
+.rx-picker label { flex-direction: row; gap: 0; font-size: .78rem; color: var(--muted); font-weight: 500; margin: 0 0 .2rem; }

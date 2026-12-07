@@ -65,13 +65,13 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
         ],
     },
     "master": {
         "title": "Master",
-        "desc": "Settings, departments, clinics, vitals, templates, chief complaints, ICD-10, services and deleted records",
+        "desc": "Settings, departments, clinics, vitals, templates, chief complaints, ICD-10, drugs, services and deleted records",
         "icon": "🗂",
         "menu": [
             {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
@@ -94,6 +94,12 @@ MODULES = {
              "endpoints": ["clinicalmaster.complaints"], "actions": ["view", "create", "edit"]},
             {"key": "icd10", "label": "ICD-10 Codes", "endpoint": "clinicalmaster.icd10",
              "endpoints": ["clinicalmaster.icd10", "clinicalmaster.icd10_import"], "actions": ["view", "create", "edit"]},
+            {"key": "drug_generics", "label": "Generic Master", "endpoint": "drugs.generics",
+             "endpoints": ["drugs.generics"], "actions": ["view", "create", "edit"]},
+            {"key": "drug_doses", "label": "Recommended Dose", "endpoint": "drugs.doses",
+             "endpoints": ["drugs.doses"], "actions": ["view", "create", "edit"]},
+            {"key": "drug_items", "label": "Item Master", "endpoint": "drugs.items",
+             "endpoints": ["drugs.items"], "actions": ["view", "create", "edit"]},
             {"key": "services", "label": "Service Master", "endpoint": "services.index", "blueprints": ["services"],
              "actions": ["view", "create", "edit"]},
             {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",

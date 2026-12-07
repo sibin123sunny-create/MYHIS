@@ -27,6 +27,7 @@ from .clinical_notes import can_fill, patient_notes
 from .form_templates import TYPES as FORM_TYPES, available
 from .nursing import latest_vitals, patient_vitals
 from .orders import chart_context as order_context
+from .drugs import from_master
 
 bp = Blueprint("emr", __name__, url_prefix="/emr")
 
@@ -277,8 +278,13 @@ def add_medication(pid):
             for k in ("drug", "dose", "route", "frequency", "duration", "instructions")}
     data["start_date"] = f.get("start_date") or date.today().isoformat()
     lk = lookups()
-    if not data["drug"]:
-        flash("Enter the medicine name.", "error")
+    picked, pick_error = from_master(get_db(), f)  # generic → recommended dose → brand
+    if picked:
+        data.update(picked)
+    if pick_error:
+        flash(pick_error, "error")
+    elif not data["drug"]:
+        flash("Choose the generic and recommended dose (or type the medicine name).", "error")
     elif data["route"] and data["route"] not in lk["med_route"]:
         flash("Choose a valid route.", "error")
     elif data["frequency"] and data["frequency"] not in lk["med_frequency"]:

@@ -214,7 +214,21 @@
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e and e.status != 'Cancelled' else '' }}">
     <h3>{{ 'Prescribe' if e else 'Record home medication' }}</h3>
     <div class="fgrid">
-      <div class="fld span2"><label>Medicine<span class="star">*</span></label><input name="drug" required maxlength="200" placeholder="e.g. Paracetamol 500 mg tablet"></div>
+      <div class="fld span2 rx-picker" data-search="{{ url_for('drugsearch.search') }}" data-generic="{{ url_for('drugsearch.generic_doses', gid=0)[:-1] }}">
+        <div class="rx-master">
+          <label>Generic<span class="star">*</span></label>
+          <div class="icd-picker"><input type="search" class="rx-q" placeholder="Search generic or brand, e.g. Paracetamol, Adol…" autocomplete="off" aria-label="Search generic or brand"><div class="icd-list" hidden></div></div>
+          <input type="hidden" name="generic_id"><input type="hidden" name="dose_id">
+          <div class="rx-picked" hidden><strong class="rx-gname"></strong> <span class="muted small rx-gclass"></span> <button type="button" class="link small rx-change">Change</button></div>
+          <div class="rx-doses" hidden><label>Recommended dose<span class="star">*</span></label><div class="chips rx-dose-list"></div></div>
+          <div class="rx-brands" hidden><label>Brand</label><select name="item_id"><option value="">Any brand (generic prescription)</option></select></div>
+          <p class="small"><button type="button" class="link rx-free-on">Medicine not in the list? Type it</button></p>
+        </div>
+        <div class="rx-free" hidden>
+          <label>Medicine<span class="star">*</span></label><input name="drug" maxlength="200" placeholder="e.g. Home medicine as named by the patient">
+          <p class="small"><button type="button" class="link rx-free-off">Pick from the drug master instead</button></p>
+        </div>
+      </div>
       <div class="fld"><label>Dose</label><input name="dose" maxlength="60" placeholder="1 tablet"></div>
       <div class="fld"><label>Route</label><select name="route"><option value=""></option>{% for v in routes %}<option>{{ v }}</option>{% endfor %}</select></div>
       <div class="fld"><label>Frequency</label><select name="frequency"><option value=""></option>{% for v in frequencies %}<option>{{ v }}</option>{% endfor %}</select></div>
@@ -224,6 +238,7 @@
     </div>
     <div class="form-actions"><button class="btn primary">Add medication</button></div>
   </form>
+  <script src="{{ url_for('static', filename='prescribe.js') }}"></script>
   {% endif %}
 </section>
 

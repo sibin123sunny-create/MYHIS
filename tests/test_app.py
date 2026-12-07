@@ -1079,7 +1079,7 @@ def test_emr_chart_medications_reports_and_prescription(client, app):
     client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "notes": "Viral fever", "chief_complaint": "Fever"})
     # medications
     r = client.post("/emr/patient/1/medications", data={"_csrf": t, "eid": eid, "drug": ""}, follow_redirects=True)
-    assert "Enter the medicine name" in r.get_data(as_text=True)
+    assert "Choose the generic and recommended dose" in r.get_data(as_text=True)
     r = client.post("/emr/patient/1/medications", data={"_csrf": t, "eid": eid, "drug": "X", "route": "Bogus"},
                     follow_redirects=True)
     assert "valid route" in r.get_data(as_text=True)
@@ -2015,3 +2015,84 @@ def test_emr_service_orders_go_on_the_bill(client, app):
     r = client.post(url, data={"_csrf": t, "svc_id": svc["P001"], "svc_qty": "1", "svc_priority": "Routine",
                                "svc_note": ""}, follow_redirects=True).get_data(as_text=True)
     assert "only be ordered while the encounter is open" in r
+
+
+def test_drug_masters_generic_dose_and_brand(client, app):
+    login(client)
+    html = client.get("/master/drugs/doses").get_data(as_text=True)
+    assert "Paracetamol 500 MG Tablet" in html and "Paracetamol 1000 MG IV Infusion" in html
+    assert "Adol 500 Tablet" in client.get("/master/drugs/items?q=adol").get_data(as_text=True)
+    t = token(client, "/master/drugs/generics")
+    post = lambda path, **d: client.post(path, data={"_csrf": t, "active": "1", **d},
+                                         follow_redirects=True).get_data(as_text=True)
+    assert "already in the list" in post("/master/drugs/generics", name="paracetamol")
+    assert "Generic Diclofenac saved" in post("/master/drugs/generics", name="Diclofenac", drug_class="NSAID")
+    with app.app_context():
+        db = get_db()
+        dic = db.execute("SELECT id FROM drug_generics WHERE name = 'Diclofenac'").fetchone()[0]
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        para500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
+    assert "Choose the dosage form" in post("/master/drugs/doses", generic_id=dic, strength="50 mg", dosage_form="Bogus")
+    assert "Diclofenac 50 MG Tablet saved" in post("/master/drugs/doses", generic_id=dic, strength="50 mg",
+                                                   dosage_form="Tablet", route="Oral", default_dose="1 tablet",
+                                                   default_frequency="BD (twice daily)", default_duration="5 days")
+    assert "already has this strength" in post("/master/drugs/doses", generic_id=dic, strength="50 MG", dosage_form="Tablet")
+    assert "move to another generic" in post(f"/master/drugs/doses/{para500}", generic_id=dic, strength="500 MG",
+                                             dosage_form="Tablet")
+    with app.app_context():
+        d50 = get_db().execute("SELECT id FROM drug_doses WHERE generic_id = ?", (dic,)).fetchone()[0]
+    assert "Voveran 50 Tablet saved" in post("/master/drugs/items", dose_id=d50, brand_name="Voveran 50 Tablet",
+                                             code="v50", manufacturer="Novartis", pack="Strip of 10", price="3.5")
+    assert "already listed for this dose" in post("/master/drugs/items", dose_id=d50, brand_name="voveran 50 tablet")
+    assert "Code V50 is already used" in post("/master/drugs/items", dose_id=d50, brand_name="Other", code="V50")
+    # view-only users can't change the masters
+    make_user(client, app, "dina", ["drug_generics:view", "drug_doses:view", "drug_items:view"])
+    relogin(client, "dina")
+    assert client.get("/master/drugs/items").status_code == 200
+    t = token(client, "/master/drugs/items")
+    for path in ("/master/drugs/generics", "/master/drugs/doses", "/master/drugs/items"):
+        assert client.post(path, data={"_csrf": t, "name": "X"}).status_code == 403
+
+
+def test_prescribe_from_generic_dose_and_brand(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        d500, d650 = [r[0] for r in db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength IN "
+                                                 "('500 MG', '650 MG') ORDER BY strength", (para,))]
+        adol = db.execute("SELECT id FROM drug_items WHERE brand_name = 'Adol 500 Tablet'").fetchone()[0]
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}&tab=medications").get_data(as_text=True)
+    assert "rx-picker" in chart and "Search generic or brand" in chart
+    found = client.get("/emr/drugs/search?q=parac").get_json()["results"]
+    assert found[0]["name"] == "Paracetamol"
+    by_brand = client.get("/emr/drugs/search?q=adol 500").get_json()["results"]
+    assert by_brand[0]["brand"] == "Adol 500 Tablet" and by_brand[0]["dose_id"] == d500 and by_brand[0]["item_id"] == adol
+    g = client.get(f"/emr/drugs/generic/{para}").get_json()
+    labels = [d["label"] for d in g["doses"]]
+    assert "Paracetamol 500 MG Tablet" in labels and "Paracetamol 1000 MG IV Infusion" in labels
+    d = next(d for d in g["doses"] if d["id"] == d500)
+    assert {b["name"] for b in d["brands"]} == {"Adol 500 Tablet", "Dolo 500 Tablet"} and d["route"] == "Oral"
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=medications")
+    url = f"/emr/patient/{pid}/medications"
+    base = {"_csrf": t, "eid": eid, "dose": "1 tablet", "route": "Oral", "frequency": "TDS (three times daily)",
+            "duration": "3 days"}
+    r = client.post(url, data={**base, "generic_id": para, "dose_id": d500, "item_id": adol}, follow_redirects=True)
+    assert "Adol 500 Tablet (Paracetamol 500 MG Tablet) added" in r.get_data(as_text=True)
+    r = client.post(url, data={**base, "generic_id": para, "dose_id": d650}, follow_redirects=True)
+    assert "Paracetamol 650 MG Tablet added" in r.get_data(as_text=True)
+    # a brand of another dose, a dose of another generic, nothing chosen
+    assert "Choose the brand again" in client.post(url, data={**base, "generic_id": para, "dose_id": d650, "item_id": adol},
+                                                   follow_redirects=True).get_data(as_text=True)
+    assert "Choose the recommended dose again" in client.post(url, data={**base, "generic_id": para + 1, "dose_id": d500},
+                                                              follow_redirects=True).get_data(as_text=True)
+    assert "Choose the generic and recommended dose" in client.post(url, data=base, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        rows = get_db().execute("SELECT drug, generic_id, dose_id, item_id FROM medications WHERE encounter_id = ? "
+                                "ORDER BY id", (eid,)).fetchall()
+        assert [tuple(r) for r in rows] == [("Adol 500 Tablet (Paracetamol 500 MG Tablet)", para, d500, adol),
+                                            ("Paracetamol 650 MG Tablet", para, d650, None)]
+    rx = client.get(f"/emr/encounter/{eid}/prescription").get_data(as_text=True)
+    assert "Adol 500 Tablet (Paracetamol 500 MG Tablet)" in rx

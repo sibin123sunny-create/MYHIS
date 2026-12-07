@@ -11,7 +11,7 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Service Master, Deleted Records |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Service Master, Deleted Records |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes |
 | **EMR** | Patient List |
 | **Personnel** | Doctors, Employees |
@@ -134,6 +134,13 @@ A doctor-linked login sees only their own appointments.
   outpatient codes are included; import the full list from a CSV / tab-separated file (code,
   description). Inactive codes are no longer offered; visits keep the code they were saved with.
   On upgrade, users with Master → Templates privileges get the same on both lists.
+- **Master → Generic Master / Recommended Dose / Item Master** – drug masters in three levels:
+  the generic (Paracetamol, with drug class); its recommended doses (Paracetamol 500 MG Tablet,
+  650 MG Tablet, 1000 MG IV Infusion, …, each with default route, dose, frequency and duration);
+  and the brands for each dose in the Item Master (Adol 500 Tablet, Dolo 500 Tablet, with
+  manufacturer, pack and unit price). Dosage forms are a dropdown list in Settings. About 11 sample
+  generics with doses and brands are included. On upgrade, users with Master → Templates privileges
+  get the three drug masters.
 - **Master → Service Master** – *Categories* (Laboratory, Radiology, Cardiology, OP Procedures,
   Surgery included; add more), *Sub-categories* (Hematology, X-Ray, ECG, …) and *Services* (code,
   name, price, preparation instructions). **Department mapping**: a category or sub-category is
@@ -153,8 +160,9 @@ A doctor-linked login sees only their own appointments.
   with quantity, priority (Routine / Urgent / STAT) and a clinical note; one placement is one
   requisition `ORD<year><seq>` printed grouped by department. Each service is added to the
   encounter's bill at the master price; cancelling an unpaid order (reason required) takes it off
-  the bill, and pending orders are cancelled with their bill or encounter –, *Notes* (template notes), *Vitals* (history), *Medications* (prescribe, stop, print
-  prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
+  the bill, and pending orders are cancelled with their bill or encounter –, *Notes* (template notes), *Vitals* (history), *Medications* (prescribe by searching a generic or brand, picking the recommended dose – its
+  defaults are filled in – and optionally a brand; a medicine not in the master can be typed;
+  stop, print prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.
 - **Dashboard** – today's queue, patients in clinic (open encounters) and counts; doctors see

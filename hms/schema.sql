@@ -535,3 +535,37 @@ CREATE TABLE IF NOT EXISTS service_orders (
 CREATE INDEX IF NOT EXISTS idx_orders_encounter ON service_orders(encounter_id);
 CREATE INDEX IF NOT EXISTS idx_orders_patient ON service_orders(patient_id, ordered_at);
 CREATE INDEX IF NOT EXISTS idx_orders_no ON service_orders(order_no);
+-- Drug masters: Generic (Paracetamol) → Recommended Dose (Paracetamol 500 MG Tablet) → Item / brand
+-- (Adol 500 Tablet). The doctor prescribes a generic and dose, optionally a brand.
+CREATE TABLE IF NOT EXISTS drug_generics (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    code        TEXT,
+    drug_class  TEXT,                   -- e.g. Analgesic / antipyretic
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS drug_doses (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    generic_id        INTEGER NOT NULL REFERENCES drug_generics(id),
+    strength          TEXT    NOT NULL,     -- 500 MG, 120 MG/5 ML
+    dosage_form       TEXT    NOT NULL,     -- Tablet, Syrup, IV Infusion, … (Settings → Dropdown lists)
+    route             TEXT,                 -- default route
+    default_dose      TEXT,                 -- 1 tablet, 10 ML
+    default_frequency TEXT,
+    default_duration  TEXT,
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    active            INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (generic_id, strength, dosage_form)
+);
+CREATE INDEX IF NOT EXISTS idx_drug_doses_generic ON drug_doses(generic_id, sort_order);
+CREATE TABLE IF NOT EXISTS drug_items (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    dose_id      INTEGER NOT NULL REFERENCES drug_doses(id),
+    code         TEXT    UNIQUE COLLATE NOCASE,
+    brand_name   TEXT    NOT NULL,          -- Adol 500 Tablet
+    manufacturer TEXT,
+    pack         TEXT,                      -- Strip of 10
+    price        REAL    NOT NULL DEFAULT 0, -- per unit
+    active       INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_drug_items_dose ON drug_items(dose_id);
