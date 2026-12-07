@@ -1983,3 +1983,467 @@ GitHub doesn't have this commit or the earlier Service Master one (`0e7cff5`) ye
 
 > update Daily Development, CLAUDE.md and push the changes to GitHub
 
+
+### Claude
+
+I updated the Daily Update and CLAUDE.md, committed both, and pushed `main` to GitHub (`c31d11f..2e71a21`). That push also carried the two earlier commits that were only on this computer: Service Master (`0e7cff5`) and the drug masters (`d983227`). The working tree is now clean.
+
+**Daily Update** ([Daily Update.md](Daily%20Development/Daily%20Update.md))
+- There's a new heading for 07 Dec 2026 with messages 57–65: the ICD-10 and Chief Complaint work, the Service Master and orders, the drug masters, and the commits.
+- My reply to message 56 (closing the 04 Dec session) was missing from that day, so I added it there.
+- Each reply is my final answer only. The short progress notes in between are left out.
+- No passwords or email addresses are in the file.
+
+**CLAUDE.md** ([CLAUDE.md](CLAUDE.md))
+- Your 34-module roadmap is unchanged, now under a "Target roadmap" heading.
+- Above it is a new "Current state" section covering:
+  - how to run the app and the tests;
+  - the code conventions;
+  - what is built so far in each module;
+  - the suggested next steps: lab and radiology worklists, pharmacy, allergy alerts, prices per payer, then inpatient care.
+
+`CLAUDE.md` and the `Daily Development` folder are now on GitHub. Your repo is private, but these files hold the full chat log and project notes, so keep that in mind if you ever share it.
+
+---
+
+## 66. User  <sub>2026-12-07 06:47 UTC</sub>
+
+> what can be done next?
+
+### Claude
+
+I'd build **Lab and Radiology worklists** next. Today's work makes it the natural follow-on: doctors can order a CBC or an X-ray and it goes on the bill, but nobody can work the order yet. Results are still typed or uploaded by hand under Clinical reports.
+
+**What it would include**
+1. **Worklists** for the Laboratory and Radiology departments. Orders arrive automatically through the department mapping you already set up in the Service Master. Each list can be filtered by date, status and priority, with STAT and Urgent orders shown first.
+2. **Collection or start:**
+   - Lab: mark the sample collected, with time and staff, and print a sample label with the patient, order number and test.
+   - Radiology: mark the scan started or done.
+3. **Result entry:**
+   - Lab: a value per parameter, with units and normal ranges (CBC → Hb, WBC, platelets, …). Abnormal values are flagged.
+   - Radiology: a typed report with impression, plus an optional image or PDF.
+4. **Verification:** a second user, such as a pathologist or radiologist, verifies the result before the doctor sees it. This reuses the Verify privilege idea from Templates.
+5. **Back to the doctor:** verified results show in the EMR, both on the Orders tab and under Clinical reports. Abnormal results are highlighted on the Patient List.
+6. **Paid-before-processing option:** a setting so a self-pay order only moves forward once its bill line is paid.
+
+To make step 3 work, the Service Master would gain a **test parameters** section: each lab service lists its parameters with units and normal ranges by age and gender.
+
+**Other good candidates, in order**
+- **Pharmacy:** dispense prescriptions from the Item Master, track stock and batches, and bill the medicines.
+- **Allergy list and prescribing alerts:** record a patient's drug allergies and warn when a matching generic is prescribed. This is small, and the drug masters make it straightforward.
+- **Prices per payer:** separate cash, insurance and corporate price lists for services and medicines. This is needed before insurance claims.
+- **Inpatient care (IPD):** admission, beds, transfers and discharge summary, reusing Templates for the summary.
+
+Shall I start on the Lab and Radiology worklists, or would you rather begin with one of the others?
+
+---
+
+## 67. User  <sub>2026-12-07 06:49 UTC</sub>
+
+> for OP Patient billing needed right for ordered service?
+>
+> * in FO Billing upon selecting the patient fo user can view the ordered services and option to choose services to billing
+> * upon save invoice generation
+>
+> and Pharmacy Module - Outpatient Panel for Medicine Billing?
+
+### Claude
+
+Yes. In a real outpatient workflow the front desk (FO) decides what gets billed and when. At the moment the EMR puts each ordered service straight onto the encounter's bill, which is simpler but not how most hospitals work. A patient may want to do only some tests today, pay for the lab now and the scan later, or be covered by insurance for some services only.
+
+Here's how I'd build what you describe.
+
+**1. FO Billing: bill the ordered services**
+- **Orders no longer go onto a bill by themselves.** A new order is marked *Unbilled*. The consultation fee stays as it is: one bill created at check-in.
+- **Billing → New invoice:** the FO user searches the patient (MRN, name or phone). The screen shows that patient's unbilled orders from their open and recent encounters, with order number, service, department, ordering doctor, qty and price. Each row has a tick box, and there's a "select all".
+- **Save:** the ticked services go onto one new invoice (`INV…`), which opens for payment and printing as now. Those orders become *Billed*; anything not ticked stays *Unbilled* for later.
+- **Cancelling an invoice:** its orders go back to *Unbilled*, so they can be billed again. Money already collected is refunded, as now.
+- **Doctor side:** in the EMR Orders tab, each order shows Unbilled or Billed with its invoice number. A doctor can cancel an order only while it is unbilled.
+- **Later:** this is where the lab worklist would plug in: only billed orders, or ones marked "credit allowed" for insurance, go to the lab.
+
+**2. Pharmacy module: Outpatient Panel (medicine billing)**
+- A new **Pharmacy** module with an **OP Panel** menu, plus its own privileges.
+- **Patient list:** today's patients with medicines prescribed and not yet dispensed. It's searchable by patient or prescription.
+- **Opening a prescription:**
+  - Each prescribed medicine is shown with its generic and dose, plus the brand if the doctor chose one.
+  - The pharmacist picks or changes the brand from the Item Master, enters the quantity (e.g. 15 tablets) and can untick a medicine the patient doesn't want.
+  - The price comes from the Item Master unit price.
+- **Save:** a pharmacy invoice is created (`PHM…`) with payment and print, the same as other bills. The medicines are marked *Dispensed*. A medicine left out stays pending, or can be marked "not dispensed" with a reason.
+- **Stock:** for this first step I'd bill without tracking stock. Stock, batches, expiry and returns would be the next step. They need a store, a goods-receipt screen and stock movements, which is a module of its own.
+
+The orders already saved in your dev database were auto-billed under the old design. I'd mark them as billed on their current invoices, so nothing is billed twice.
+
+Shall I build both this way, with pharmacy billing first and stock tracking later?
+
+---
+
+## 68. User  <sub>2026-12-07 06:50 UTC</sub>
+
+> Yes, build both
+
+### Claude
+
+I've built both: front-office billing of ordered services, and a Pharmacy OP Panel for billing medicines. All 80 tests pass, and I ran both flows end to end on a throwaway demo instance.
+
+**1. Billing → New invoice (front office)**
+- Services the doctor orders are no longer added to the bill automatically. They wait as *Unbilled*, and the doctor's Orders tab shows "To be billed at the front office".
+- The Bills page has a **+ New invoice** button showing how many patients have services to bill. It opens a list of those patients, searchable by MRN, name or phone.
+- After you pick a patient, their unbilled services are listed by visit, all ticked by default, with a live total. Saving creates one `INV…` invoice per visit, so each visit keeps its own payer. On the demo, ticking only the CBC made a 250.00 invoice, and the X-ray stayed unbilled.
+- Cancelling the invoice puts its services back to unbilled. The doctor can cancel an unbilled order; a billed one needs its invoice cancelled first.
+- Bills now have a type (Consultation, Services, Pharmacy), shown and filterable in the Bills list.
+
+**2. Pharmacy → OP Panel**
+- The panel lists the visits with prescribed medicines waiting, for a chosen day, or by searching MRN or name.
+- **Dispense page:** for each medicine the pharmacist picks the brand from the Item Master (the doctor's brand is preselected) and the quantity. For tablets and capsules the quantity is suggested from dose × times a day × days. Saving creates a `PHM…` invoice and marks the medicines *Dispensed*. On the demo, swapping Adol for Dolo correctly billed 15 × 0.80 = 12.00.
+- A medicine the doctor typed in by hand (not from the drug master) can't be billed. It, or any medicine not given, can be marked *Not dispensed* with a reason, and put back to pending later.
+- Payments, discount, cancel with refund, and print work as they do in Billing. Cancelling puts the medicines back to pending.
+- The doctor's Medications tab now shows the pharmacy status of each medicine.
+- Stock is not tracked yet, as agreed.
+
+**What you need to do**
+- Only admins can use the OP Panel for now. Give pharmacists the "Pharmacy → OP Panel" privileges in User Management.
+- Existing front-office users who can edit bills automatically get the new "create" right on Billing, which New invoice needs.
+- Services that were already auto-billed before this change stay on their bills, so nothing needs fixing in existing data.
+
+I also updated the README and rewrote the old orders test for the new rules. The main new files are [hms/pharmacy.py](hms/pharmacy.py) and [hms/templates/billing/new.html](hms/templates/billing/new.html).
+
+Shall I commit this?
+
+---
+
+## 69. User  <sub>2026-12-07 07:47 UTC</sub>
+
+> Commit the working tree changes with a sensible message.
+
+### Claude
+
+I've committed all the changes as **03d6921** on `main`: "Bill ordered services at the front office and add Pharmacy OP Panel".
+
+The commit covers the 14 changed files plus the new `hms/pharmacy.py` and the `billing/new.html` and pharmacy templates. Nothing is left uncommitted, and `instance/` stayed out. The commit isn't pushed yet; GitHub is still at 2e71a21.
+
+Should I push it to GitHub?
+
+---
+
+## 70. User  <sub>2026-12-07 07:48 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I pushed the commit to GitHub: `main` on `sibin123sunny-create/MYHIS` has moved from 2e71a21 to 03d6921. The front-office billing of ordered services and the Pharmacy OP Panel are now in the repo.
+
+---
+
+## 71. User  <sub>2026-12-07 07:59 UTC</sub>
+
+> create a Service Management Suite - Inside Laboratory, Radiology, Cardiology 
+> the billed services will be visible 
+> for Lab 
+> Sample Collection
+> Sample Dispatch
+> Sample Acceptance
+> Result Entry
+> Result Authorization (multilevel)
+> Result Print option (in Front office module)
+> Authorised Results is visible in EMR Module for the patient (doctor can view)
+> for Radiology
+> Service Acknowledgement (with patient arrival marking, resource mapping(x ray room1/ CT Room/ MRI), completion marking ect...)
+> Result View from PACS or Result Entry option - if the result is from PACS user can view the report and images or user can manually enter the report
+> Result Authorization (multilevel)
+> Result Print (Image and Report) not required in front office
+> Authorised Results is visible in EMR Module for the patient (doctor can view)
+
+### Claude
+
+I've built the Service Management suite with Laboratory, Radiology and Cardiology sections. All 83 tests pass, including three new ones for the lab flow, the radiology/PACS flow and the setup pages. I also clicked through the full flow on a throwaway copy in the browser.
+
+**How a service gets there:** only services the front office has billed appear in the worklists. A bill counts once it's on a live invoice, paid or not. Once work has started on a service, its invoice and its encounter can no longer be cancelled.
+
+**Laboratory**
+- **Sample Collection:** billed tests are listed per patient; you tick the tests collected and save. One sample number (`SMP…`) is made per sample type, and sample labels can be printed.
+- **Sample Dispatch**, then **Sample Acceptance**, both ticking several samples at once. A sample can be rejected with a reason, for example haemolysed; its tests go back to collection with the reason shown.
+- **Result Entry:** each test has parameters with units and reference ranges. High/Low flags appear as you type, the patient's previous value is shown, and tests without parameters (such as a biopsy) take a text report. You can save a draft or submit it for authorisation.
+- **Result Authorisation:** multilevel (details below).
+- **Front Office → Lab Reports:** visits with authorised results, and a print of the lab report.
+
+**Radiology and Cardiology** (same workflow, each with its own menus and privileges)
+- **Worklist:** tabs for each stage. You acknowledge the service (this creates an accession number, `ACC…`, and you can pick a room), mark the patient arrived, start in a room (X-Ray Room 1, CT Room, MRI Room, Echo Lab, …), then mark it completed.
+- **Report:** either typed in, or taken from the PACS. For PACS, an "Open in PACS viewer" button uses the accession number, and you attach the PACS report (PDF) and key images.
+- **Result Authorisation**, then **Print** of the report with its images. This print is in the section itself, not the front office.
+
+**Multilevel authorisation**
+- Each section can have 1 to 3 levels, each with its own name. By default the Lab has 2 (Technologist verification, then Pathologist authorisation), and Radiology and Cardiology have 1 each.
+- "Each level signed by a different user" is on by default.
+- An authoriser can return a result for correction with a reason; it then starts again from level 1.
+
+**EMR:** the doctor sees authorised results in the Clinical reports tab, with abnormal flags and images. The latest results also show on the Consultation tab, and the Orders tab shows each service's progress with a link to its result.
+
+**Master → Diagnostics Setup** has three parts:
+- **Lab tests:** sample type and parameters. The 15 sample lab tests come with parameters and reference ranges already filled in.
+- **Rooms & resources.**
+- **Workflow & PACS:** levels, level names, and the PACS viewer link.
+
+In the Service Master, each category now has a "Worklist" field that decides which section it goes to.
+
+**Decisions I made that you may want to change**
+- You didn't describe Cardiology, so it uses the same steps as Radiology (rooms like ECG Room and Echo Lab).
+- **PACS** works through the viewer link plus attached files. A live PACS connection (DICOM/HL7) needs your PACS vendor's interface, which isn't built.
+- Sample labels show the sample number in large print but have **no barcode** yet.
+- Only admins can use the new menus for now. In User Management, give staff the menus they need, and the "Auth L1/L2/L3" columns to the people who sign results. With the default rule, one person can't sign both Lab levels, so the Lab needs at least two authorisers (for example a technologist and a pathologist).
+
+I also updated the README and the "Current state" section of `CLAUDE.md`. Nothing is committed yet.
+
+Shall I commit this?
+
+---
+
+## 72. User  <sub>2026-12-07 09:19 UTC</sub>
+
+> Commit the working tree changes with a sensible message.
+
+### Claude
+
+I've committed the Service Management suite as **c1edb31** on `main`: "Add Service Management suite: Laboratory, Radiology and Cardiology worklists".
+
+The commit includes the four new Python modules (`diagnostics.py`, `lab.py`, `imaging.py`, `diag_master.py`), the new `diag/` templates, the changes to the existing files, the tests, the README and `CLAUDE.md`. Nothing is left uncommitted, and `instance/` stayed out.
+
+It isn't pushed yet; GitHub is still at 03d6921.
+
+Push it to GitHub?
+
+---
+
+## 73. User  <sub>2026-12-07 09:19 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+The Service Management suite is now pushed to GitHub: `main` on `sibin123sunny-create/MYHIS` has moved from 03d6921 to c1edb31.
+
+---
+
+## 74. User  <sub>2026-12-07 09:20 UTC</sub>
+
+> what is next?
+
+### Claude
+
+My suggestion for next is **pharmacy stock**. The OP Panel bills medicines today but doesn't track stock, so you can't yet see what's on the shelf, what's expiring, or what needs reordering. It would cover:
+
+- **Goods receipt:** each brand from the Item Master received with batch number, expiry date, quantity and purchase price.
+- **Stock per batch:** dispensing takes from the batch that expires first, and the pharmacist can't dispense more than is in stock.
+- **Returns and adjustments:** a medicine returned by the patient goes back into stock; damaged or expired stock is written off with a reason.
+- **Reports:** current stock, items expiring soon, items below their reorder level, and the history of each item's stock movements.
+
+Other good candidates, in the order I'd do them:
+
+1. **Allergy list with alerts:** record the patient's allergies, warn the doctor when prescribing a medicine they're allergic to, and show allergies to the pharmacist.
+2. **Price lists per payer:** separate service and medicine prices for self pay, insurance and corporate patients, applied automatically on invoices.
+3. **Lab additions:** a scannable barcode on the sample label, alerts for critical values (a panic Hb or potassium alerts the doctor), and test packages such as a health check that groups several tests.
+4. **Inpatients (IPD):** admission, wards and beds, transfers, nursing charting and a discharge summary. This is the largest piece.
+
+Also, the daily log in `Daily Development/Daily Update.md` hasn't been updated with today's billing, pharmacy and Service Management work. I can add that whenever you like.
+
+Shall I start on pharmacy stock?
+
+---
+
+## 75. User  <sub>2026-12-07 09:28 UTC</sub>
+
+> pharmacy stock
+>
+> Purchase/Inventory Module -
+>
+>
+> 1. Purchase Management
+>
+> * Purchase Request (PR)
+> * PR Approval
+> * RFQ (Request for Quotation)
+> * Quotation Comparison
+> * Vendor Selection
+> * Purchase Order (PO)
+> * PO Approval
+> * GRN
+> * GRN Approval
+> * Purchase Return
+> * Supplier Invoice
+> * Invoice Approval
+> * Payment Processing
+>
+> 2. Vendor Management
+>
+> * Vendor Master
+> * Vendor Contract Management
+> * Vendor Performance Evaluation
+> * Vendor Price Agreements
+>
+> 3. Consignment Management
+>
+> * Consignment Vendor Master
+> * Consignment Agreement
+> * Consignment Stock Receipt
+> * Consignment Inventory Management
+> * Consignment Issue to Patient
+> * Consignment Consumption Confirmation
+> * Consignment Settlement
+> * Consignment Invoice Processing
+> * Consignment Return
+> * Consignment Stock Reconciliation
+
+### Claude
+
+Phase 1 of the Purchase & Inventory module is built. The pharmacy OP Panel now dispenses from stock. All 86 tests pass: the 83 existing ones, with the pharmacy test updated to stock the store first, plus 3 new ones. I also clicked through the new screens on a throwaway demo instance, and that caught one bug in the item search on the line-entry forms, which I fixed.
+
+**What's in it** (new module 📦 Purchase & Inventory, plus Master → Stores & Taxes):
+
+- **Item Master** now covers every item type: Medicine, Consumable, Surgical, Implant, Lab reagent and General. Only medicines need a recommended dose. Each item also has a unit, tax group, HSN code, reorder level and a setting for whether batch and expiry are required.
+- **Taxes are set up by you.** A tax group is made of components:
+  - VAT 15% is a single component;
+  - GST 18% is CGST 9% + SGST 9%.
+  - I seeded Nil, GST 5/12/18/28%, IGST 18% and VAT 5/15%.
+  - Each document line keeps the rate and split it was saved with.
+  - Totals show the tax split, e.g. CGST 6% / SGST 6%.
+- **Stores**: a Main Store plus sub-stores. One store is marked as the pharmacy store.
+- **Purchase flow**:
+  1. **Purchase request**, with approval.
+  2. **RFQ** to several vendors. You enter each vendor's quotation, and a comparison grid highlights the cheapest per item. Choosing a vendor per item creates one draft purchase order per vendor.
+  3. **Purchase order**: the rate comes from the vendor's price agreement, or else the last purchase. It goes through approval, can be printed, closed short or cancelled.
+  4. **GRN** against the order, or a direct receipt: batch, expiry, accepted / free / rejected quantity and MRP. You can't receive more than is still due. Approval puts the stock into the store at landed cost, so free goods lower the unit cost.
+  5. **Purchase returns**, with approval.
+  6. **Supplier invoice**, matched to the GRNs it bills. A difference over 1.00 needs an explanation in Remarks. Approved returns are set off against it, and the due date comes from the vendor's payment terms. It then goes through approval.
+  7. **Supplier payments**: part payments are allowed, overdue invoices are highlighted, and there's a payment voucher print.
+- **Stock**:
+  - stock levels per store, with reorder and expired-stock warnings;
+  - batches and a movement history per item;
+  - an expiry report;
+  - transfers between stores (earliest expiry first);
+  - adjustments for opening stock, count differences, damage and expiry write-off.
+- **Vendors**: master records, contracts with the signed document attached, price agreements, and an evaluation page. It shows on-time %, rejected % and returns % from the purchase records, plus 1–5 ratings.
+- **Pharmacy**:
+  - Medicines are issued from the pharmacy store, earliest expiry first, and expired batches are never used.
+  - A brand without enough stock can't be billed, and the brand list now shows the stock.
+  - Cancelling a pharmacy invoice puts the stock back into the same batches.
+- **Privileges**: there is a new action, **Approve**. Existing users who can maintain the Item Master get Stores & Taxes. Existing pharmacy users get Stock view. Everything else in the new module has to be granted in User Management.
+
+**Things that behave differently from before:**
+- **The pharmacy can't bill a medicine until there's stock in the pharmacy store.** On the real system, receive a GRN or enter opening stock (Stock Adjustments) and transfer it to OP Pharmacy before dispensing.
+- **The dev database is already migrated.** The new tables, stores and taxes are in `instance/hms.sqlite`.
+- **No separation of duties.** Anyone with Approve can approve their own request or order. Tell me if you want approvers to be someone other than the creator.
+
+**Not done:** consignment management, as agreed for phase 2.
+
+README and CLAUDE.md are updated. Nothing is committed yet.
+
+Shall I commit this and push?
+
+---
+
+## 76. User  <sub>2026-12-07 10:22 UTC</sub>
+
+> Commit the working tree changes with a sensible message.
+
+### Claude
+
+I committed everything as `2aebfbd` on `main`: "Add Purchase & Inventory module and dispense pharmacy stock". `instance/` is not included and the working tree is clean. Git printed warnings that line endings will switch to Windows style in these files; that changes nothing in the code.
+
+Shall I push it?
+
+---
+
+## 77. User  <sub>2026-12-07 10:29 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I pushed commit `2aebfbd` to `main` on GitHub (`sibin123sunny-create/MYHIS`).
+
+Next is phase 2 of Purchase & Inventory, the consignment workflow. Your spec lists ten steps for it, from the consignment vendor master to stock reconciliation. It can use the stock batches and the ledger that are already in place.
+
+---
+
+## 78. User  <sub>2026-12-07 10:35 UTC</sub>
+
+> add a option in the module to add stock manually 
+> with item selection, Batch Number, Selling Price , vat ect... (required fields) 
+> create Main Stores and Sub Stores master  (both can be multiple) where sub store can request items to Main Store , Main Store can transfer items to Sub Stores 
+>
+> Create a Pharmacy Main Store, General Main Store, Outpatient Pharmacy Store as sub store, Inpatient Pharmacy Store as sub store
+>
+> Pharmacy Module Outpatient Panel should be linked to Outpatient Pharmacy Store Inpatient Panel should be  linked to  Inpatient Pharmacy Store which can be done in store creation master itself 
+>
+> if it is a big house multiple OP and IP Pharmacies will be there
+> in this case user can select the store upon selecting the Pharmacy Module
+
+### Claude
+
+Manual stock entry, main stores and sub-stores, store requests and the Outpatient/Inpatient pharmacy panels are all in. The full test suite passes (88 tests, including 2 new ones), and I clicked through the new screens on a throwaway demo instance.
+
+**Stores (Master → Stores & Taxes)**
+- You can have any number of main stores and sub-stores. Each sub-store is supplied by one main store you choose.
+- A store can be linked to the **Outpatient** or **Inpatient** pharmacy panel. Several stores can be linked to the same panel.
+- The four stores you asked for are set up by default: Pharmacy Main Store, General Main Store, and the Outpatient and Inpatient Pharmacy Stores as sub-stores of the Pharmacy Main Store.
+- On your dev database, the old demo stores are replaced by these only if they have no stock activity. A database that already has stock movements keeps its stores.
+
+**Stock Entry (manual stock)**
+- Under Purchase & Inventory → Stock Entry.
+- Item, batch number, expiry date (for items that track expiry), quantity, cost price, selling price and tax (VAT/GST, with Nil 0% for untaxed items) are all required.
+- The selling price can't be below the cost price, and the expiry date must be in the future.
+- The selling price and tax stay with the batch. Goods receipts now also save the MRP as the batch's selling price.
+- "Opening stock" is no longer a stock adjustment reason; use Stock Entry for that.
+
+**Store Requests and transfers**
+- A sub-store asks its main store for items. The main store issues all of it or part of it, and each issue is recorded as a transfer.
+- Statuses go Pending → Partly issued → Issued. A request can be rejected or closed with a reason, and the person who made it can cancel it.
+- Transfers now only go from a main store to one of its sub-stores, keeping the same batch, cost and selling price.
+
+**Pharmacy**
+- The **Outpatient Panel** dispenses from the Outpatient Pharmacy Store. Medicines are now billed at the batch's selling price instead of the Item Master price.
+- The new **Inpatient Panel** lets the pharmacist search for a patient and issue items from the Inpatient Pharmacy Store on a pharmacy invoice. It has its own privilege. Cancelling the invoice puts the stock back.
+- When a panel has more than one store, the pharmacist chooses the store on opening the panel. The choice is kept for the session, and there's a *Change store* link in the header. With only one store, it is chosen automatically.
+
+For now the Inpatient Panel issues items the pharmacist picks. Issuing against inpatient orders needs IPD to be built first, so I've listed that in CLAUDE.md under "Not built yet". README and CLAUDE.md are updated. Nothing is committed yet.
+
+Should I commit and push these changes?
+
+---
+
+## 79. User  <sub>2026-12-07 10:49 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+The changes are committed as `4d8dd03` ("Add stock entry, store requests and OP/IP pharmacy panels with store choice") and pushed to `main`. The commit has 21 files: 17 changed and 4 new templates. `instance/` was left out.
+
+---
+
+## 80. User  <sub>2026-12-07 10:50 UTC</sub>
+
+> can we proceed or stop for today?
+
+### Claude
+
+Stopping for today is fine. Everything is committed and pushed, the tests pass, and nothing is half-done.
+
+Before you close, the daily chat log in `Daily Development/Daily Update.md` doesn't have today's messages about stock entry, store requests and the pharmacy panels yet. I can add them and push in a minute.
+
+When you come back, these are the next items on the list:
+1. **Consignment management**, phase 2 of Purchase & Inventory. It's the natural follow-on to today's store work.
+2. **Allergy list with prescribing alerts**, which is quick and high value for patient safety.
+3. **Price lists per payer** (insurance or corporate), then **IPD** (admission, beds, discharge). IPD would also let the Inpatient Panel dispense against doctors' orders instead of items the pharmacist picks.
+
+Shall I update the daily log and push it before you stop?
+
+---
+
+## 81. User  <sub>2026-12-07 10:50 UTC</sub>
+
+> Yes, update log
+
+### Claude
+
+I added messages 66–81 to the 07 Dec 2026 log, then committed it and pushed it to GitHub.
