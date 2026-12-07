@@ -39,7 +39,16 @@ The module list further down is the full target roadmap; this section records wh
   - *Medications* – prescribe by generic → recommended dose → optional brand (or free text), stop,
     prescription print;
   - *Clinical reports* (authorised lab / imaging results plus uploaded reports), *Vitals*, *Visits*.
-- **Pharmacy**: OP Panel – dispense prescribed medicines (brand, quantity) on a PHM invoice (no stock yet).
+- **Pharmacy**: OP Panel – dispense prescribed medicines (brand, quantity) on a PHM invoice, issued from
+  the pharmacy store first expiry first (`dispense_batches`; cancelling the invoice returns the stock).
+- **Purchase & Inventory** (`inventory.py` engine; `purchase.py` PR/RFQ/PO + item API, `receiving.py`
+  GRN/returns, `payables.py` supplier invoices/payments, `stock.py`, `vendors.py`, `inv_master.py`):
+  PR → approval → RFQ (quotes, comparison, vendor selection) → PO → approval → GRN (batch, expiry,
+  free/rejected) → approval posts stock (`stock_batches` + `stock_moves` ledger) → supplier invoice
+  (GRN match, returns as debit notes) → approval → payments. Transfers, adjustments, expiry, vendor
+  contracts / price agreements / evaluation. Item Master covers all item types (`drug_items.item_type`,
+  dose only for medicines). Taxes: `tax_groups` + `tax_components`; lines snapshot `tax_detail` JSON.
+  Generic list/form/view templates in `templates/inv/` (`doc_form.html` + `static/inv_lines.js`).
 - **Service Management** (`diagnostics.py` engine, `lab.py`, `imaging.py`): billed services only.
   Lab: collection (samples per type) → dispatch → acceptance/rejection → result entry (parameters,
   flags) → authorisation. Radiology/Cardiology: acknowledge (accession) → arrived → start (room) →
@@ -48,14 +57,14 @@ The module list further down is the full target roadmap; this section records wh
   files); `service_orders.work_status` tracks progress and blocks bill/encounter cancellation.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
   Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
-  Generic Master, Recommended Dose, Item Master, Service Master (categories, sub-categories,
+  Generic Master, Recommended Dose, Item Master, Stores & Taxes, Service Master (categories, sub-categories,
   department mapping, worklist section), Diagnostics Setup (lab parameters, rooms, workflow & PACS),
   Deleted Records.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
 
 ### Not built yet (suggested order)
-1. Pharmacy stock (batches, expiry, receipts) and IP pharmacy; barcode labels for lab samples;
-   critical-value alerts; real PACS / LIS interfaces (HL7, DICOM).
+1. Consignment management (phase 2 of Purchase & Inventory) and IP pharmacy; barcode labels for lab
+   samples; critical-value alerts; real PACS / LIS interfaces (HL7, DICOM).
 2. Allergy list with prescribing alerts (Clinical Decision Support).
 3. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
 

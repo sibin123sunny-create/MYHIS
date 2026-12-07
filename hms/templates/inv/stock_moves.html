@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import qty %}
+{% block title %}Stock movements{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stock · Movements</h1><p class="muted">Every receipt, issue, transfer, return and adjustment (latest 500 in the period).</p></div></div>
+{% include "inv/_stock_nav.html" %}
+<form method="get" class="toolbar">
+  <select name="store_id"><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select>
+  <select name="kind"><option value="">All movements</option>{% for k in kinds %}<option {{ 'selected' if k == kind }}>{{ k }}</option>{% endfor %}</select>
+  <input type="date" name="from" value="{{ d_from }}"> <input type="date" name="to" value="{{ d_to }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Item or document no.">
+  <button class="btn">Show</button>
+</form>
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>When</th><th>Store</th><th>Item</th><th>Batch</th><th>Movement</th><th>Reference</th><th class="right">Quantity</th><th>By</th></tr></thead>
+    <tbody>{% for m in rows %}
+      <tr><td class="nowrap small">{{ m.at[:16] }}</td><td>{{ m.store }}</td><td><a href="{{ url_for('stock.item', iid=m.item_id) }}">{{ m.brand_name }}</a></td>
+        <td class="mono small">{{ m.batch_no or '' }}</td><td>{{ m.kind }}</td><td class="mono small">{{ m.ref_no or '' }}{% if m.note %} <span class="muted">{{ m.note }}</span>{% endif %}</td>
+        <td class="right {{ 'danger-text' if m.qty < 0 }}">{{ '+' if m.qty > 0 }}{{ qty(m.qty) }}</td><td class="small">{{ m.user_name or '' }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">No movements in this period.</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

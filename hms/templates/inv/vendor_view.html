@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money, qty, badge %}
+{% block title %}{{ v.name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ v.name }} <span class="mono muted">{{ v.code }}</span>{% if not v.active %} <span class="badge enc-cancelled">Inactive</span>{% endif %}</h1>
+    <p class="muted">{{ v.contact_person or '' }}{% if v.phone %} · {{ v.phone }}{% endif %}{% if v.email %} · {{ v.email }}{% endif %}{% if v.tax_no %} · tax no. {{ v.tax_no }}{% endif %} · payment {{ v.payment_terms_days }} days</p></div>
+  <div class="toolbar">
+    {% if can('vendors', 'edit') %}<a class="btn" href="{{ url_for('vendors.edit', vid=v.id) }}">Edit vendor</a>{% endif %}
+    {% if can('inv_po', 'create') and v.active %}<a class="btn" href="{{ url_for('po.edit', vendor_id=v.id) }}">New order</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('vendors.index') }}">← Vendors</a>
+  </div>
+</div>
+<section class="card">
+  <dl class="facts">
+    <div><dt>Approved orders</dt><dd>{{ m.n_po }}</dd></div>
+    <div><dt>Purchased (approved GRNs)</dt><dd>{{ money(m.purchased) }}</dd></div>
+    <div><dt>On-time deliveries</dt><dd>{{ (m.ontime_pct ~ '%') if m.ontime_pct is not none else '—' }}</dd></div>
+    <div><dt>Rejected on receipt</dt><dd>{{ (m.reject_pct ~ '%') if m.reject_pct is not none else '—' }}</dd></div>
+    <div><dt>Returned</dt><dd>{{ money(m.returned) }}{% if m.return_pct %} ({{ m.return_pct }}%){% endif %}</dd></div>
+    <div><dt>Average rating</dt><dd>{{ (m.rating ~ ' / 5') if m.rating is not none else '—' }}</dd></div>
+  </dl>
+</section>
+<div class="tabs">
+  {% for key, label in [('contracts', 'Contracts'), ('prices', 'Price agreements'), ('evaluations', 'Evaluations'), ('orders', 'Recent orders')] %}
+  <a class="tab{{ ' on' if tab == key }}" href="{{ url_for('vendors.view', vid=v.id, tab=key) }}">{{ label }}</a>{% endfor %}
+</div>
+
+{% if tab == 'contracts' %}
+<div class="list-form wide-list">
+  <section class="card">
+    <table>
+      <thead><tr><th>Contract</th><th>Period</th><th>Document</th><th>Status</th><th></th></tr></thead>
+      <tbody>{% for c in contracts %}
+        <tr class="{{ 'inactive' if not c.active }}"><td><strong>{{ c.title }}</strong>{% if c.contract_no %} <span class="mono muted small">{{ c.contract_no }}</span>{% endif %}
+            {% if c.terms %}<div class="small muted">{{ c.terms|truncate(120) }}</div>{% endif %}</td>
+          <td class="nowrap">{{ c.start_date }} → {{ c.end_date }}</td>
+          <td>{% if c.file %}<a href="{{ url_for('vendors.contract_file', cid=c.id) }}">Download</a>{% endif %}</td>
+          <td>{% if not c.active %}Inactive{% elif c.end_date < today %}<span class="badge allergy">Expired</span>{% elif c.end_date <= soon %}<span class="badge prio-urgent">Ends soon</span>{% elif c.start_date > today %}Not started{% else %}<span class="badge note-verified">In force</span>{% endif %}</td>
+          <td class="right">{% if can('vendors', 'edit') %}<a class="btn small ghost" href="{{ url_for('vendors.view', vid=v.id, tab='contracts', contract=c.id) }}">Edit</a>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="muted">No contracts.</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {% if can('vendors', 'edit') %}
+  <form class="card form" method="post" enctype="multipart/form-data" action="{{ url_for('vendors.contract', vid=v.id, cid=current_c.id) if current_c.id else url_for('vendors.contract', vid=v.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit contract' if current_c.id else 'Add contract' }}</h2>
+    <label><span>Title<b class="star">*</b></span><input name="title" value="{{ current_c.title or '' }}" required maxlength="120" placeholder="e.g. Annual rate contract 2027"></label>
+    <label>Contract no. <input name="contract_no" value="{{ current_c.contract_no or '' }}" maxlength="40"></label>
+    <label><span>Start<b class="star">*</b></span><input name="start_date" type="date" value="{{ current_c.start_date or '' }}" required></label>
+    <label><span>End<b class="star">*</b></span><input name="end_date" type="date" value="{{ current_c.end_date or '' }}" required></label>
+    <label>Terms <textarea name="terms" rows="3" maxlength="2000">{{ current_c.terms or '' }}</textarea></label>
+    <label>Signed document <input type="file" name="file" accept=".pdf,.doc,.docx,image/*"></label>
+    {% if current_c.file %}<p class="small muted">A document is attached; a new file replaces it.</p>{% endif %}
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current_c.active }}> Active</label>
+    <div class="form-actions">{% if current_c.id %}<a class="btn ghost" href="{{ url_for('vendors.view', vid=v.id) }}">Cancel</a>{% endif %}<button class="btn primary">Save</button></div>
+  </form>
+  {% endif %}
+</div>
+
+{% elif tab == 'prices' %}
+<div class="list-form wide-list">
+  <section class="card">
+    <p class="muted small">The agreed rate is offered automatically when this vendor is chosen on a purchase order.</p>
+    <table>
+      <thead><tr><th>Item</th><th class="right">Rate</th><th class="right">Disc %</th><th>Valid</th><th>Status</th><th></th></tr></thead>
+      <tbody>{% for p in prices %}
+        {% set live = p.active and p.valid_from <= today and (not p.valid_to or p.valid_to >= today) %}
+        <tr class="{{ 'inactive' if not live }}"><td>{{ p.brand_name }}{% if p.code %} <span class="mono muted small">{{ p.code }}</span>{% endif %}</td>
+          <td class="right">{{ money(p.rate) }}</td><td class="right">{{ qty(p.discount_pct) if p.discount_pct }}</td>
+          <td class="nowrap">{{ p.valid_from }} → {{ p.valid_to or 'open' }}</td>
+          <td>{{ 'In force' if live else ('Inactive' if not p.active else ('Expired' if p.valid_to and p.valid_to < today else 'Future')) }}</td>
+          <td class="right">{% if can('vendors', 'edit') %}<a class="btn small ghost" href="{{ url_for('vendors.view', vid=v.id, tab='prices', price=p.id) }}">Edit</a>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">No price agreements.</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {% if can('vendors', 'edit') %}
+  <form class="card form" method="post" autocomplete="off" action="{{ url_for('vendors.price', vid=v.id, pid=current_p.id) if current_p.id else url_for('vendors.price', vid=v.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit price agreement' if current_p.id else 'Add price agreement' }}</h2>
+    <table class="inv-lines" id="price-item" data-api="{{ url_for('invapi.items') }}"><tbody><tr><td style="padding:0">
+      <label><span>Item<b class="star">*</b></span><input class="item-pick" value="{{ current_p.item_label or '' }}" placeholder="Search item…"><input type="hidden" name="item_id" value="{{ current_p.item_id or '' }}"></label>
+    </td></tr></tbody><template><tr></tr></template></table>
+    <label><span>Agreed rate<b class="star">*</b></span><input name="rate" type="number" step="any" min="0" value="{{ qty(current_p.rate) if current_p.rate is defined else '' }}" required></label>
+    <label>Discount % <input name="discount_pct" type="number" step="any" min="0" max="100" value="{{ qty(current_p.discount_pct) if current_p.discount_pct else '' }}"></label>
+    <label><span>Valid from<b class="star">*</b></span><input name="valid_from" type="date" value="{{ current_p.valid_from or '' }}" required></label>
+    <label>Valid to <input name="valid_to" type="date" value="{{ current_p.valid_to or '' }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current_p.active }}> Active</label>
+    <div class="form-actions">{% if current_p.id %}<a class="btn ghost" href="{{ url_for('vendors.view', vid=v.id, tab='prices') }}">Cancel</a>{% endif %}<button class="btn primary">Save</button></div>
+  </form>
+  {% endif %}
+</div>
+
+{% elif tab == 'evaluations' %}
+<section class="card">
+  {% if can('vendor_eval', 'create') %}<div class="toolbar"><a class="btn primary" href="{{ url_for('vendors.evaluate', vid=v.id) }}">Evaluate this vendor</a></div>{% endif %}
+  <table>
+    <thead><tr><th>Period</th>{% for k, l in criteria %}<th class="right">{{ l }}</th>{% endfor %}<th class="right">Average</th><th>Remarks</th><th>By</th></tr></thead>
+    <tbody>{% for e in evals %}
+      <tr><td class="nowrap">{{ e.period_from }} → {{ e.period_to }}</td>{% for k, l in criteria %}<td class="right">{{ e[k] }}</td>{% endfor %}
+        <td class="right"><strong>{{ '%.1f'|format((e.quality + e.delivery + e.price + e.service) / 4) }}</strong></td><td>{{ e.remarks or '' }}</td><td class="small">{{ e.evaluated_name or '' }} {{ e.evaluated_at[:10] }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">Not evaluated yet.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+{% else %}
+<section class="card">
+  <table>
+    <thead><tr><th>PO</th><th>Date</th><th class="right">Net</th><th>Status</th></tr></thead>
+    <tbody>{% for p in pos %}
+      <tr><td><a class="mono" href="{{ url_for('po.view', pid=p.id) }}">{{ p.po_no }}</a></td><td>{{ p.order_date }}</td><td class="right">{{ money(p.net) }}</td><td>{{ badge(p.status) }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No orders yet.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='inv_lines.js') }}"></script>{% endblock %}

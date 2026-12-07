@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit vendor' if vid else 'New vendor' }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ 'Edit ' ~ current.name if vid else 'New vendor' }}</h1>
+  <a class="btn ghost" href="{{ url_for('vendors.view', vid=vid) if vid else url_for('vendors.index') }}">← Back</a></div>
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="grid-fields">
+    <label><span>Code<b class="star">*</b></span><input name="code" value="{{ current.code or '' }}" required maxlength="20" class="mono"></label>
+    <label class="span2"><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="120"></label>
+    <label>Contact person <input name="contact_person" value="{{ current.contact_person or '' }}" maxlength="80"></label>
+    <label>Phone <input name="phone" value="{{ current.phone or '' }}" maxlength="30"></label>
+    <label>E-mail <input name="email" type="email" value="{{ current.email or '' }}" maxlength="120"></label>
+    <label>Tax no. (GSTIN / VAT) <input name="tax_no" value="{{ current.tax_no or '' }}" maxlength="30" class="mono"></label>
+    <label><span>Payment terms (days)<b class="star">*</b></span><input name="payment_terms_days" type="number" min="0" max="365" value="{{ current.payment_terms_days if current.payment_terms_days is not none else 30 }}" required></label>
+    <label class="span2">Address <textarea name="address" rows="2" maxlength="300">{{ current.address or '' }}</textarea></label>
+    <label class="span2">Bank details <textarea name="bank_details" rows="2" maxlength="300" placeholder="Bank, account no., IFSC / IBAN">{{ current.bank_details or '' }}</textarea></label>
+  </div>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active (can be ordered from)</label>
+  <div class="form-actions"><button class="btn primary">Save</button></div>
+</form>
+{% endblock %}

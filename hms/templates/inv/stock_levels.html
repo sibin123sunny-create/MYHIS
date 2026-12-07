@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money, qty %}
+{% block title %}Stock{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stock</h1><p class="muted">Quantity on hand {{ 'in the store chosen' if store_id else 'in all stores' }}. Amber: at or below the reorder level; red: holds expired stock.</p></div>
+  <div class="toolbar">
+    {% if can('inv_transfers', 'create') %}<a class="btn" href="{{ url_for('transfers.new') }}">Transfer</a>{% endif %}
+    {% if can('inv_pr', 'create') %}<a class="btn" href="{{ url_for('pr.edit', store_id=store_id) }}">Purchase request</a>{% endif %}
+  </div></div>
+{% include "inv/_stock_nav.html" %}
+<form method="get" class="toolbar">
+  <select name="store_id" onchange="this.form.submit()"><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select>
+  <select name="type" onchange="this.form.submit()"><option value="">All item types</option>{% for t in item_types %}<option {{ 'selected' if t == item_type }}>{{ t }}</option>{% endfor %}</select>
+  <input type="search" name="q" value="{{ q }}" placeholder="Item or code">
+  <label class="inline-label"><input type="checkbox" name="low" value="1" {{ 'checked' if low }} onchange="this.form.submit()"> At / below reorder level</label>
+  <label class="inline-label"><input type="checkbox" name="all" value="1" {{ 'checked' if not in_stock }} onchange="this.form.submit()"> Include items without stock</label>
+  <button class="btn">Search</button>
+</form>
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Item</th><th>Type</th><th class="right">On hand</th><th class="right">Of which expired</th><th class="right">Reorder level</th><th>Next expiry</th><th class="right">Value (cost)</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{{ r.cls }}">
+        <td><a href="{{ url_for('stock.item', iid=r.id, store_id=store_id) }}"><strong>{{ r.brand_name }}</strong></a>{% if r.code %} <span class="mono muted small">{{ r.code }}</span>{% endif %}</td>
+        <td>{{ r.item_type }}</td>
+        <td class="right">{{ qty(r.qty) }} <span class="muted small">{{ r.uom or '' }}</span></td>
+        <td class="right">{{ qty(r.expired_qty) if r.expired_qty }}</td>
+        <td class="right">{{ qty(r.reorder_level) if r.reorder_level }}</td>
+        <td class="{{ 'danger-text' if r.expired }}">{{ r.next_expiry or '' }}{% if r.expiring and not r.expired %} <span class="badge prio-urgent">soon</span>{% endif %}</td>
+        <td class="right">{{ money(r.value) }}</td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">No stock found.</td></tr>{% endfor %}
+    </tbody>
+    {% if rows %}<tfoot><tr><th colspan="6" class="right">Total value</th><th class="right">{{ money(total) }}</th></tr></tfoot>{% endif %}
+  </table>
+  </div>
+</section>
+{% endblock %}

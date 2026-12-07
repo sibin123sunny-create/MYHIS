@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money %}
+{% block title %}Vendor Evaluation{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Vendor Evaluation</h1>
+  <p class="muted">Performance from the purchase records (on-time = received on or before the order's expected date; rejected = quantity rejected on receipt) and the periodic ratings (1–5 for quality, delivery, price and service).</p></div></div>
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Vendor</th><th class="right">Orders</th><th class="right">Purchased</th><th class="right">On time</th><th class="right">Rejected</th><th class="right">Returned</th><th class="right">Rating</th><th>Last evaluated</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="{{ 'inactive' if not r.active }}{{ ' warn' if r.active and ((r.ontime_pct is not none and r.ontime_pct < 80) or (r.reject_pct or 0) > 5 or (r.rating is not none and r.rating < 3)) }}">
+        <td><a href="{{ url_for('vendors.view', vid=r.id, tab='evaluations') }}"><strong>{{ r.name }}</strong></a> <span class="mono muted small">{{ r.code }}</span></td>
+        <td class="right">{{ r.n_po }}</td><td class="right">{{ money(r.purchased) }}</td>
+        <td class="right">{{ (r.ontime_pct ~ '%') if r.ontime_pct is not none else '—' }}</td>
+        <td class="right">{{ (r.reject_pct ~ '%') if r.reject_pct is not none else '—' }}</td>
+        <td class="right">{{ (r.return_pct ~ '%') if r.return_pct is not none else '—' }}</td>
+        <td class="right">{{ r.rating if r.rating is not none else '—' }}</td><td>{{ r.last_eval or '' }}</td>
+        <td class="right">{% if can('vendor_eval', 'create') and r.active %}<a class="btn small ghost" href="{{ url_for('vendors.evaluate', vid=r.id) }}">Evaluate</a>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="9" class="muted">No vendors yet.</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

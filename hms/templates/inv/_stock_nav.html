@@ -1,0 +1,5 @@
+<div class="tabs">
+  <a class="tab{{ ' on' if request.endpoint == 'stock.index' }}" href="{{ url_for('stock.index', store_id=store_id) }}">Stock levels</a>
+  <a class="tab{{ ' on' if request.endpoint == 'stock.expiry' }}" href="{{ url_for('stock.expiry', store_id=store_id) }}">Expiry</a>
+  <a class="tab{{ ' on' if request.endpoint == 'stock.moves' }}" href="{{ url_for('stock.moves', store_id=store_id) }}">Movements</a>
+</div>

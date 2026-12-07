@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Tax Master{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stores &amp; Taxes · Tax Master</h1>
+  <p class="muted">Set up the taxes of your country. A tax group is one or more components: VAT 15% has one component (VAT 15), GST 18% has two (CGST 9 + SGST 9). Items carry a default tax group; purchase lines can use another.</p></div></div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Order</th><th>Tax group</th><th>Components</th><th class="right">Total rate</th><th class="right">Items</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == tid }}">
+          <td>{{ r.sort_order }}</td><td><strong>{{ r.name }}</strong></td>
+          <td>{% for c in r.components %}{{ c.name }} {{ '%g'|format(c.rate) }}%{{ ' + ' if not loop.last }}{% else %}<span class="muted">none (0%)</span>{% endfor %}</td>
+          <td class="right">{{ '%g'|format(r.rate) }}%</td><td class="right">{{ used.get(r.id, 0) }}</td>
+          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right">{% if can('inv_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('invmaster.taxes', tid=r.id) }}">Edit</a>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="7" class="muted">No tax groups yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('inv_setup', 'edit' if tid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('invmaster.taxes', tid=tid) if tid else url_for('invmaster.taxes') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit tax group' if tid else 'Add tax group' }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="40" placeholder="e.g. GST 18%, VAT 15%"></label>
+    <div>
+      <span class="small">Components (leave empty for a 0% group)</span>
+      <table class="compact" id="tax-comps">
+        <thead><tr><th>Name</th><th class="right">Rate %</th></tr></thead>
+        <tbody>
+        {% set comps = current.components or [] %}
+        {% for i in range([comps|length + 1, 3]|max) %}{% set c = comps[i] if i < comps|length else {} %}
+          <tr><td><input name="comp_name" value="{{ c.name or '' }}" maxlength="20" placeholder="{{ ['CGST', 'SGST', ''][i] if i < 3 else '' }}"></td>
+              <td><input name="comp_rate" type="number" step="any" min="0" max="100" value="{{ '%g'|format(c.rate) if c.rate is defined else '' }}" class="right"></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="btn small ghost" onclick="var t=document.querySelector('#tax-comps tbody'),r=t.rows[t.rows.length-1].cloneNode(true);r.querySelectorAll('input').forEach(function(i){i.value='';i.placeholder=''});t.appendChild(r)">+ Component</button>
+    </div>
+    <label>Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions">
+      {% if tid %}<a class="btn ghost" href="{{ url_for('invmaster.taxes') }}">Cancel</a>{% endif %}
+      <button class="btn primary">{{ 'Save' if tid else 'Add tax group' }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

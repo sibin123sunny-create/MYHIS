@@ -16,6 +16,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 from .auth import login_required
 from .db import audit, get_db
+from .inventory import ITEM_TYPES, UOMS, num, tax_groups
 from .modules import require, requires
 
 bp = Blueprint("drugs", __name__, url_prefix="/master/drugs")
@@ -106,8 +107,11 @@ DOSE_SQL = """SELECT d.*, g.name AS generic, g.active AS generic_active,
                      g.name || ' ' || d.strength || ' ' || d.dosage_form AS label,
                      (SELECT COUNT(*) FROM drug_items i WHERE i.dose_id = d.id) AS item_count
               FROM drug_doses d JOIN drug_generics g ON g.id = d.generic_id"""
-ITEM_SQL = """SELECT i.*, d.generic_id, g.name AS generic, g.name || ' ' || d.strength || ' ' || d.dosage_form AS dose_label
-              FROM drug_items i JOIN drug_doses d ON d.id = i.dose_id JOIN drug_generics g ON g.id = d.generic_id"""
+# Medicines join their recommended dose; other item types (consumables, implants, …) have none.
+ITEM_SQL = """SELECT i.*, d.generic_id, g.name AS generic, g.name || ' ' || d.strength || ' ' || d.dosage_form AS dose_label,
+                     t.name AS tax_name
+              FROM drug_items i LEFT JOIN drug_doses d ON d.id = i.dose_id LEFT JOIN drug_generics g ON g.id = d.generic_id
+              LEFT JOIN tax_groups t ON t.id = i.tax_group_id"""
 
 
 def _flash_all(errors):
@@ -249,29 +253,39 @@ def items(iid=None):
     if request.method == "POST":
         require("drug_items", "edit" if iid else "create")
         f = request.form
-        d = {"dose_id": f.get("dose_id", type=int), "code": f.get("code", "").strip().upper()[:20] or None,
+        d = {"item_type": f.get("item_type", "Medicine"), "dose_id": f.get("dose_id", type=int),
+             "code": f.get("code", "").strip().upper()[:20] or None,
              "brand_name": " ".join(f.get("brand_name", "").split())[:120],
              "manufacturer": f.get("manufacturer", "").strip()[:100] or None,
-             "pack": f.get("pack", "").strip()[:60] or None, "active": 1 if f.get("active") else 0}
+             "pack": f.get("pack", "").strip()[:60] or None, "uom": f.get("uom", "").strip()[:30] or None,
+             "tax_group_id": f.get("tax_group_id", type=int), "hsn_code": f.get("hsn_code", "").strip()[:20] or None,
+             "track_expiry": 1 if f.get("track_expiry") else 0, "active": 1 if f.get("active") else 0}
         errors = []
-        try:
-            d["price"] = round(float((f.get("price") or "0").replace(",", "")), 2)
-            if d["price"] < 0:
-                raise ValueError
-        except ValueError:
-            errors.append("Price: a number of 0 or more.")
-            d["price"] = 0
-        if not d["dose_id"] or not db.execute("SELECT 1 FROM drug_doses WHERE id = ?", (d["dose_id"],)).fetchone():
-            errors.append("Choose the recommended dose.")
+        if d["item_type"] not in ITEM_TYPES:
+            errors.append("Choose the item type.")
+        if d["item_type"] != "Medicine":
+            d["dose_id"] = None
+        for key, label in (("price", "Selling price"), ("reorder_level", "Reorder level")):
+            v = num(f.get(key), 0)
+            if v is False or v < 0:
+                errors.append(f"{label}: a number of 0 or more.")
+                v = 0
+            d[key] = round(v, 2)
+        if d["item_type"] == "Medicine" and (
+                not d["dose_id"] or not db.execute("SELECT 1 FROM drug_doses WHERE id = ?", (d["dose_id"],)).fetchone()):
+            errors.append("Choose the recommended dose (medicines are brands of a recommended dose).")
+        if d["tax_group_id"] and not db.execute("SELECT 1 FROM tax_groups WHERE id = ?", (d["tax_group_id"],)).fetchone():
+            errors.append("Choose a tax group from the list.")
         if not d["brand_name"]:
-            errors.append("Brand name is required.")
+            errors.append("Item name is required.")
         if d["code"] and not CODE_RE.fullmatch(d["code"]):
             errors.append("Code: up to 20 letters, digits, dash or underscore.")
         elif d["code"] and db.execute("SELECT 1 FROM drug_items WHERE code = ? AND id != ?", (d["code"], iid or -1)).fetchone():
             errors.append(f"Code {d['code']} is already used.")
-        if not errors and db.execute("SELECT 1 FROM drug_items WHERE dose_id = ? AND lower(brand_name) = lower(?) AND id != ?",
-                                     (d["dose_id"], d["brand_name"], iid or -1)).fetchone():
-            errors.append("This brand is already listed for this dose.")
+        if not errors and db.execute("""SELECT 1 FROM drug_items WHERE COALESCE(dose_id, 0) = ? AND item_type = ?
+                                        AND lower(brand_name) = lower(?) AND id != ?""",
+                                     (d["dose_id"] or 0, d["item_type"], d["brand_name"], iid or -1)).fetchone():
+            errors.append("This item is already listed" + (" for this dose." if d["dose_id"] else "."))
         if _flash_all(errors):
             current = {**(dict(current) if current else {}), **d}
         else:
@@ -285,14 +299,18 @@ def items(iid=None):
             db.commit()
             flash(f"{d['brand_name']} saved.", "success")
             return redirect(url_for("drugs.items", dose_id=request.args.get("dose_id") or None,
-                                    q=request.args.get("q") or None))
+                                    type=request.args.get("type") or None, q=request.args.get("q") or None))
     q = request.args.get("q", "").strip()
     dose_filter = request.args.get("dose_id", type=int)
     gen_filter = request.args.get("generic_id", type=int)
+    type_filter = request.args.get("type", "")
     where, params = ["1 = 1"], []
     if q:
         where.append("(i.brand_name LIKE ? OR i.code LIKE ? OR g.name LIKE ? OR i.manufacturer LIKE ?)")
         params += [f"%{q}%", q + "%", f"%{q}%", f"%{q}%"]
+    if type_filter in ITEM_TYPES:
+        where.append("i.item_type = ?")
+        params.append(type_filter)
     if dose_filter:
         where.append("i.dose_id = ?")
         params.append(dose_filter)
@@ -301,13 +319,17 @@ def items(iid=None):
         params.append(gen_filter)
     page = max(request.args.get("page", 1, type=int), 1)
     w = " AND ".join(where)
-    total = db.execute(f"""SELECT COUNT(*) FROM drug_items i JOIN drug_doses d ON d.id = i.dose_id
-                           JOIN drug_generics g ON g.id = d.generic_id WHERE {w}""", params).fetchone()[0]
-    rows = db.execute(f"{ITEM_SQL} WHERE {w} ORDER BY g.name, d.sort_order, i.brand_name LIMIT ? OFFSET ?",
-                      params + [PAGE, (page - 1) * PAGE]).fetchall()
-    return render_template("master/drug_items.html", rows=rows, current=current or {"active": 1, "dose_id": dose_filter},
-                           iid=iid, q=q, dose_filter=dose_filter, gen_filter=gen_filter, page=page, total=total,
-                           pages=max((total + PAGE - 1) // PAGE, 1), doses=doses_list(db), generics=generics_list(db))
+    total = db.execute(f"""SELECT COUNT(*) FROM drug_items i LEFT JOIN drug_doses d ON d.id = i.dose_id
+                           LEFT JOIN drug_generics g ON g.id = d.generic_id WHERE {w}""", params).fetchone()[0]
+    rows = db.execute(f"""{ITEM_SQL} WHERE {w} ORDER BY i.item_type != 'Medicine', i.item_type, g.name, d.sort_order,
+                          i.brand_name LIMIT ? OFFSET ?""", params + [PAGE, (page - 1) * PAGE]).fetchall()
+    if current is None:
+        current = {"active": 1, "dose_id": dose_filter, "track_expiry": 1,
+                   "item_type": type_filter if type_filter in ITEM_TYPES else "Medicine"}
+    return render_template("master/drug_items.html", rows=rows, current=current, iid=iid, q=q, dose_filter=dose_filter,
+                           gen_filter=gen_filter, type_filter=type_filter, page=page, total=total,
+                           pages=max((total + PAGE - 1) // PAGE, 1), doses=doses_list(db), generics=generics_list(db),
+                           item_types=ITEM_TYPES, uoms=UOMS, taxes=tax_groups(db, active_only=False))
 
 
 # ---------------- EMR: prescribing from the masters ----------------

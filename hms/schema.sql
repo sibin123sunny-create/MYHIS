@@ -558,15 +558,23 @@ CREATE TABLE IF NOT EXISTS drug_doses (
     UNIQUE (generic_id, strength, dosage_form)
 );
 CREATE INDEX IF NOT EXISTS idx_drug_doses_generic ON drug_doses(generic_id, sort_order);
+-- Item Master: every item that is bought, stocked or sold. Medicines are the brands of a recommended
+-- dose (dose_id); other item types (consumables, surgical items, implants, …) have no dose.
 CREATE TABLE IF NOT EXISTS drug_items (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    dose_id      INTEGER NOT NULL REFERENCES drug_doses(id),
-    code         TEXT    UNIQUE COLLATE NOCASE,
-    brand_name   TEXT    NOT NULL,          -- Adol 500 Tablet
-    manufacturer TEXT,
-    pack         TEXT,                      -- Strip of 10
-    price        REAL    NOT NULL DEFAULT 0, -- per unit
-    active       INTEGER NOT NULL DEFAULT 1
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    dose_id       INTEGER REFERENCES drug_doses(id),
+    code          TEXT    UNIQUE COLLATE NOCASE,
+    brand_name    TEXT    NOT NULL,          -- item name: Adol 500 Tablet, Surgical gloves 7.0
+    manufacturer  TEXT,
+    pack          TEXT,                      -- Strip of 10
+    price         REAL    NOT NULL DEFAULT 0, -- selling price per unit
+    active        INTEGER NOT NULL DEFAULT 1,
+    item_type     TEXT    NOT NULL DEFAULT 'Medicine',
+    uom           TEXT,                      -- unit of stock / issue: Tablet, Piece, Box
+    tax_group_id  INTEGER REFERENCES tax_groups(id),
+    hsn_code      TEXT,                      -- tax classification code (HSN / SAC / customs)
+    reorder_level REAL    NOT NULL DEFAULT 0,
+    track_expiry  INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_drug_items_dose ON drug_items(dose_id);
 
@@ -674,4 +682,334 @@ CREATE TABLE IF NOT EXISTS diag_result_files (
     kind          TEXT    NOT NULL DEFAULT 'image',    -- image | report
     uploaded_by   INTEGER REFERENCES users(id),
     uploaded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- ---------------- Purchase & Inventory ----------------
+CREATE TABLE IF NOT EXISTS inv_stores (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    code          TEXT,
+    store_type    TEXT    NOT NULL DEFAULT 'Sub',    -- Main (receives purchases) | Sub
+    is_pharmacy   INTEGER NOT NULL DEFAULT 0,        -- the OP Panel dispenses from this store
+    department_id INTEGER REFERENCES departments(id),
+    active        INTEGER NOT NULL DEFAULT 1
+);
+-- Taxes: a group (GST 18%, VAT 15%) is made of components (CGST 9% + SGST 9%).
+CREATE TABLE IF NOT EXISTS tax_groups (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active     INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS tax_components (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id   INTEGER NOT NULL REFERENCES tax_groups(id),
+    name       TEXT    NOT NULL,
+    rate       REAL    NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS vendors (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    code               TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    name               TEXT    NOT NULL,
+    contact_person     TEXT,
+    phone              TEXT,
+    email              TEXT,
+    address            TEXT,
+    tax_no             TEXT,                 -- GSTIN / VAT number
+    payment_terms_days INTEGER NOT NULL DEFAULT 30,
+    bank_details       TEXT,
+    active             INTEGER NOT NULL DEFAULT 1,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS vendor_contracts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    vendor_id   INTEGER NOT NULL REFERENCES vendors(id),
+    contract_no TEXT,
+    title       TEXT    NOT NULL,
+    start_date  TEXT    NOT NULL,
+    end_date    TEXT    NOT NULL,
+    terms       TEXT,
+    file        TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- Price agreements: the agreed rate of an item with a vendor, offered when ordering.
+CREATE TABLE IF NOT EXISTS vendor_prices (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    vendor_id    INTEGER NOT NULL REFERENCES vendors(id),
+    item_id      INTEGER NOT NULL REFERENCES drug_items(id),
+    rate         REAL    NOT NULL,
+    discount_pct REAL    NOT NULL DEFAULT 0,
+    valid_from   TEXT    NOT NULL,
+    valid_to     TEXT,
+    active       INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_vendor_prices ON vendor_prices(item_id, vendor_id);
+CREATE TABLE IF NOT EXISTS vendor_evaluations (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    vendor_id    INTEGER NOT NULL REFERENCES vendors(id),
+    period_from  TEXT    NOT NULL,
+    period_to    TEXT    NOT NULL,
+    quality      INTEGER NOT NULL,   -- 1–5
+    delivery     INTEGER NOT NULL,
+    price        INTEGER NOT NULL,
+    service      INTEGER NOT NULL,
+    remarks      TEXT,
+    evaluated_by INTEGER REFERENCES users(id),
+    evaluated_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- Purchase documents. Status flows: PR Draft → Pending → Approved / Rejected (→ Closed);
+-- PO Draft → Pending → Approved → Partly received → Received (or Rejected / Cancelled);
+-- GRN Draft → Approved (stock posted); returns Draft → Approved (stock out);
+-- supplier invoice Pending → Approved → Partly paid → Paid (or Cancelled).
+CREATE TABLE IF NOT EXISTS purchase_requests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    pr_no         TEXT    NOT NULL UNIQUE,
+    store_id      INTEGER NOT NULL REFERENCES inv_stores(id),
+    required_by   TEXT,
+    priority      TEXT    NOT NULL DEFAULT 'Normal',
+    remarks       TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Draft',
+    decision_note TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by   INTEGER REFERENCES users(id),
+    approved_at   TEXT
+);
+CREATE TABLE IF NOT EXISTS pr_lines (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    pr_id   INTEGER NOT NULL REFERENCES purchase_requests(id),
+    item_id INTEGER NOT NULL REFERENCES drug_items(id),
+    qty     REAL    NOT NULL,
+    remarks TEXT
+);
+CREATE TABLE IF NOT EXISTS rfqs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    rfq_no     TEXT    NOT NULL UNIQUE,
+    pr_id      INTEGER REFERENCES purchase_requests(id),
+    store_id   INTEGER NOT NULL REFERENCES inv_stores(id),
+    due_date   TEXT,
+    remarks    TEXT,
+    status     TEXT    NOT NULL DEFAULT 'Open',   -- Open | Closed (POs made) | Cancelled
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS rfq_lines (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    rfq_id     INTEGER NOT NULL REFERENCES rfqs(id),
+    item_id    INTEGER NOT NULL REFERENCES drug_items(id),
+    qty        REAL    NOT NULL,
+    pr_line_id INTEGER REFERENCES pr_lines(id)
+);
+CREATE TABLE IF NOT EXISTS rfq_vendors (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    rfq_id        INTEGER NOT NULL REFERENCES rfqs(id),
+    vendor_id     INTEGER NOT NULL REFERENCES vendors(id),
+    quote_ref     TEXT,
+    quoted_at     TEXT,
+    delivery_days INTEGER,
+    remarks       TEXT,
+    UNIQUE (rfq_id, vendor_id)
+);
+CREATE TABLE IF NOT EXISTS rfq_quotes (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    rfq_line_id  INTEGER NOT NULL REFERENCES rfq_lines(id),
+    vendor_id    INTEGER NOT NULL REFERENCES vendors(id),
+    rate         REAL    NOT NULL,
+    discount_pct REAL    NOT NULL DEFAULT 0,
+    tax_group_id INTEGER REFERENCES tax_groups(id),
+    selected     INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (rfq_line_id, vendor_id)
+);
+CREATE TABLE IF NOT EXISTS purchase_orders (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    po_no         TEXT    NOT NULL UNIQUE,
+    vendor_id     INTEGER NOT NULL REFERENCES vendors(id),
+    store_id      INTEGER NOT NULL REFERENCES inv_stores(id),
+    pr_id         INTEGER REFERENCES purchase_requests(id),
+    rfq_id        INTEGER REFERENCES rfqs(id),
+    order_date    TEXT    NOT NULL DEFAULT (date('now', 'localtime')),
+    expected_date TEXT,
+    terms         TEXT,
+    remarks       TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Draft',
+    gross         REAL    NOT NULL DEFAULT 0,
+    discount      REAL    NOT NULL DEFAULT 0,
+    tax           REAL    NOT NULL DEFAULT 0,
+    net           REAL    NOT NULL DEFAULT 0,
+    decision_note TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by   INTEGER REFERENCES users(id),
+    approved_at   TEXT
+);
+CREATE TABLE IF NOT EXISTS po_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    po_id        INTEGER NOT NULL REFERENCES purchase_orders(id),
+    item_id      INTEGER NOT NULL REFERENCES drug_items(id),
+    qty          REAL    NOT NULL,
+    rate         REAL    NOT NULL DEFAULT 0,
+    discount_pct REAL    NOT NULL DEFAULT 0,
+    tax_group_id INTEGER REFERENCES tax_groups(id),
+    tax_rate     REAL    NOT NULL DEFAULT 0,
+    tax_amount   REAL    NOT NULL DEFAULT 0,
+    tax_detail   TEXT,                          -- JSON: [{"name": "CGST", "rate": 9, "amount": 4.5}, …]
+    amount       REAL    NOT NULL DEFAULT 0,    -- after discount and tax
+    received_qty REAL    NOT NULL DEFAULT 0,
+    pr_line_id   INTEGER REFERENCES pr_lines(id)
+);
+CREATE TABLE IF NOT EXISTS grns (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    grn_no            TEXT    NOT NULL UNIQUE,
+    po_id             INTEGER REFERENCES purchase_orders(id),
+    vendor_id         INTEGER NOT NULL REFERENCES vendors(id),
+    store_id          INTEGER NOT NULL REFERENCES inv_stores(id),
+    supplier_doc_no   TEXT,                     -- supplier's delivery challan / invoice no.
+    supplier_doc_date TEXT,
+    received_date     TEXT    NOT NULL DEFAULT (date('now', 'localtime')),
+    remarks           TEXT,
+    status            TEXT    NOT NULL DEFAULT 'Draft',
+    gross             REAL    NOT NULL DEFAULT 0,
+    discount          REAL    NOT NULL DEFAULT 0,
+    tax               REAL    NOT NULL DEFAULT 0,
+    net               REAL    NOT NULL DEFAULT 0,
+    invoice_id        INTEGER REFERENCES supplier_invoices(id),
+    created_by        INTEGER REFERENCES users(id),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by       INTEGER REFERENCES users(id),
+    approved_at       TEXT
+);
+CREATE TABLE IF NOT EXISTS grn_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    grn_id       INTEGER NOT NULL REFERENCES grns(id),
+    po_line_id   INTEGER REFERENCES po_lines(id),
+    item_id      INTEGER NOT NULL REFERENCES drug_items(id),
+    batch_no     TEXT,
+    expiry_date  TEXT,
+    qty          REAL    NOT NULL,              -- accepted quantity (billed)
+    free_qty     REAL    NOT NULL DEFAULT 0,
+    rejected_qty REAL    NOT NULL DEFAULT 0,
+    rate         REAL    NOT NULL DEFAULT 0,
+    discount_pct REAL    NOT NULL DEFAULT 0,
+    tax_group_id INTEGER REFERENCES tax_groups(id),
+    tax_rate     REAL    NOT NULL DEFAULT 0,
+    tax_amount   REAL    NOT NULL DEFAULT 0,
+    tax_detail   TEXT,
+    amount       REAL    NOT NULL DEFAULT 0,
+    mrp          REAL,
+    batch_id     INTEGER REFERENCES stock_batches(id)
+);
+-- Stock: quantity per store, item and batch; every change is a movement.
+CREATE TABLE IF NOT EXISTS stock_batches (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    store_id    INTEGER NOT NULL REFERENCES inv_stores(id),
+    item_id     INTEGER NOT NULL REFERENCES drug_items(id),
+    batch_no    TEXT,
+    expiry_date TEXT,
+    qty         REAL    NOT NULL DEFAULT 0,
+    cost_rate   REAL    NOT NULL DEFAULT 0,    -- landed cost per unit (after discount, with tax)
+    mrp         REAL,
+    vendor_id   INTEGER REFERENCES vendors(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_stock_batches ON stock_batches(store_id, item_id, expiry_date);
+CREATE TABLE IF NOT EXISTS stock_moves (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    store_id INTEGER NOT NULL REFERENCES inv_stores(id),
+    item_id  INTEGER NOT NULL REFERENCES drug_items(id),
+    batch_id INTEGER REFERENCES stock_batches(id),
+    qty      REAL    NOT NULL,                 -- + in, − out
+    kind     TEXT    NOT NULL,                 -- GRN | Purchase return | Transfer out | Transfer in | Dispense | Dispense return | Adjustment
+    ref_no   TEXT,
+    ref_id   INTEGER,
+    note     TEXT,
+    user_id  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_stock_moves ON stock_moves(item_id, store_id, at);
+CREATE TABLE IF NOT EXISTS purchase_returns (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    return_no   TEXT    NOT NULL UNIQUE,
+    vendor_id   INTEGER NOT NULL REFERENCES vendors(id),
+    store_id    INTEGER NOT NULL REFERENCES inv_stores(id),
+    grn_id      INTEGER REFERENCES grns(id),
+    reason      TEXT    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'Draft',
+    tax         REAL    NOT NULL DEFAULT 0,
+    net         REAL    NOT NULL DEFAULT 0,
+    invoice_id  INTEGER REFERENCES supplier_invoices(id),   -- adjusted against this invoice (debit note)
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by INTEGER REFERENCES users(id),
+    approved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS purchase_return_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    return_id   INTEGER NOT NULL REFERENCES purchase_returns(id),
+    batch_id    INTEGER NOT NULL REFERENCES stock_batches(id),
+    item_id     INTEGER NOT NULL REFERENCES drug_items(id),
+    qty         REAL    NOT NULL,
+    rate        REAL    NOT NULL DEFAULT 0,
+    tax_rate    REAL    NOT NULL DEFAULT 0,
+    tax_amount  REAL    NOT NULL DEFAULT 0,
+    tax_detail  TEXT,
+    amount      REAL    NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS supplier_invoices (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_no              TEXT    NOT NULL UNIQUE,      -- SIN2026000001
+    vendor_id           INTEGER NOT NULL REFERENCES vendors(id),
+    supplier_invoice_no TEXT    NOT NULL,
+    invoice_date        TEXT    NOT NULL,
+    due_date            TEXT,
+    grn_total           REAL    NOT NULL DEFAULT 0,   -- what was received (GRNs)
+    invoice_amount      REAL    NOT NULL DEFAULT 0,   -- what the supplier billed
+    returns_total       REAL    NOT NULL DEFAULT 0,   -- purchase returns adjusted (debit notes)
+    payable             REAL    NOT NULL DEFAULT 0,
+    paid                REAL    NOT NULL DEFAULT 0,
+    status              TEXT    NOT NULL DEFAULT 'Pending',
+    remarks             TEXT,
+    decision_note       TEXT,
+    created_by          INTEGER REFERENCES users(id),
+    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by         INTEGER REFERENCES users(id),
+    approved_at         TEXT
+);
+CREATE TABLE IF NOT EXISTS supplier_payments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    pay_no     TEXT    NOT NULL UNIQUE,
+    invoice_id INTEGER NOT NULL REFERENCES supplier_invoices(id),
+    vendor_id  INTEGER NOT NULL REFERENCES vendors(id),
+    amount     REAL    NOT NULL,
+    mode       TEXT    NOT NULL,
+    reference  TEXT,
+    paid_on    TEXT    NOT NULL DEFAULT (date('now', 'localtime')),
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS stock_transfers (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    transfer_no   TEXT    NOT NULL UNIQUE,
+    from_store_id INTEGER NOT NULL REFERENCES inv_stores(id),
+    to_store_id   INTEGER NOT NULL REFERENCES inv_stores(id),
+    remarks       TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS stock_adjustments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    adj_no     TEXT    NOT NULL UNIQUE,
+    store_id   INTEGER NOT NULL REFERENCES inv_stores(id),
+    reason     TEXT    NOT NULL,
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- Batches a dispensed bill line was taken from (put back if the pharmacy invoice is cancelled).
+CREATE TABLE IF NOT EXISTS dispense_batches (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_item_id INTEGER NOT NULL REFERENCES bill_items(id),
+    batch_id     INTEGER NOT NULL REFERENCES stock_batches(id),
+    qty          REAL    NOT NULL
 );

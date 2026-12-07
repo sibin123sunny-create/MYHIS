@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import tax_select %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ title }}</h1>{% if help %}<p class="muted">{{ help }}</p>{% endif %}</div>
+  <a class="btn ghost" href="{{ back }}">← Back</a></div>
+<form method="post" class="card form" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% for name, value in hidden or [] %}<input type="hidden" name="{{ name }}" value="{{ value if value is not none else '' }}">{% endfor %}
+  <div class="grid-fields">
+  {% for f in fields %}
+    {% if f.type == 'static' %}
+      <label>{{ f.label }} <input value="{{ f.value or '' }}" readonly></label>
+    {% elif f.type == 'select' %}
+      <label><span>{{ f.label }}{% if f.required %}<b class="star">*</b>{% endif %}</span>
+        <select name="{{ f.name }}" id="{{ f.name }}" {{ 'required' if f.required }} {{ 'onchange=this.form.requestSubmit(this.form.querySelector("[value=refresh]"))' if f.refresh }}>
+          {% if not f.no_blank %}<option value=""></option>{% endif %}
+          {% for v, l in f.options %}<option value="{{ v }}" {{ 'selected' if v|string == f.value|string }}>{{ l }}</option>{% endfor %}
+        </select></label>
+    {% elif f.type == 'textarea' %}
+      <label class="span2">{{ f.label }} <textarea name="{{ f.name }}" rows="2" maxlength="{{ f.max or 1000 }}">{{ f.value or '' }}</textarea></label>
+    {% elif f.type == 'checks' %}
+      <fieldset class="span2"><legend>{{ f.label }}{% if f.required %}<b class="star">*</b>{% endif %}</legend>
+        <div class="check-grid">{% for v, l in f.options %}<label class="check"><input type="checkbox" name="{{ f.name }}" value="{{ v }}" {{ 'checked' if v|string in f.value|map('string')|list }}> {{ l }}</label>{% else %}<span class="muted">{{ f.empty }}</span>{% endfor %}</div>
+      </fieldset>
+    {% else %}
+      <label><span>{{ f.label }}{% if f.required %}<b class="star">*</b>{% endif %}</span>
+        <input name="{{ f.name }}" id="{{ f.name }}" type="{{ f.type or 'text' }}" value="{{ f.value if f.value is not none else '' }}" {{ 'required' if f.required }} maxlength="{{ f.max or 100 }}" {% if f.type == 'number' %}step="any" min="0"{% endif %}></label>
+    {% endif %}
+  {% endfor %}
+  </div>
+  {% if cols %}
+  <h2>{{ lines_title or 'Items' }}</h2>
+  <div class="table-wrap">
+  <table class="inv-lines compact" id="lines" data-api="{{ url_for('invapi.items') }}" data-store="{{ '#' ~ store_sel if store_sel }}" data-vendor="{{ '#' ~ vendor_sel if vendor_sel }}">
+    <thead><tr>{% for c in cols if c.type != 'hidden' %}<th class="{{ c.cls or '' }}">{{ c.label }}</th>{% endfor %}{% if not fixed_lines %}<th></th>{% endif %}</tr></thead>
+    {% macro line(r) %}
+      <tr>
+        {% for c in cols if c.type == 'hidden' %}<input type="hidden" name="{{ c.name }}" value="{{ r[c.name] or '' }}">{% endfor %}
+        {% for c in cols if c.type != 'hidden' %}
+        <td class="{{ c.cls or '' }}">
+          {% if c.type == 'item' %}
+            {% if fixed_lines %}<input type="hidden" name="item_id" value="{{ r.item_id or '' }}"><span>{{ r.item_label }}</span>
+            {% else %}<input class="item-pick" value="{{ r.item_label or '' }}" placeholder="Search item…" style="min-width:16rem"><input type="hidden" name="item_id" value="{{ r.item_id or '' }}">{% endif %}
+          {% elif c.type == 'tax' %}{{ tax_select(taxes, r[c.name]) }}
+          {% elif c.type == 'amt' %}<span class="amt">0.00</span>
+          {% elif c.type == 'static' %}<span {% if c.fill %}data-fill="{{ c.fill }}"{% endif %}>{{ r[c.name] if r[c.name] is not none else '' }}</span>
+          {% elif c.type == 'num' %}<input name="{{ c.name }}" type="number" step="any" {% if not c.negative %}min="0"{% endif %} value="{{ r[c.name] if r[c.name] is not none else '' }}" class="right" style="width:{{ c.w or '6rem' }}" {% if c.fill %}data-fill="{{ c.fill }}"{% endif %}>
+          {% elif c.type == 'date' %}<input name="{{ c.name }}" type="date" value="{{ r[c.name] or '' }}" class="{{ 'needs-expiry' if c.name == 'expiry_date' }}">
+          {% else %}<input name="{{ c.name }}" value="{{ r[c.name] or '' }}" maxlength="{{ c.max or 60 }}" style="width:{{ c.w or '8rem' }}">{% endif %}
+        </td>
+        {% endfor %}
+        {% if not fixed_lines %}<td><button type="button" class="btn small ghost rm" title="Remove line">×</button></td>{% endif %}
+      </tr>
+    {% endmacro %}
+    <tbody>
+      {% for r in rows %}{{ line(r) }}{% endfor %}
+    </tbody>
+    <template>{{ line({}) }}</template>
+  </table>
+  </div>
+  {% if not fixed_lines %}<button type="button" class="btn small add-line" data-table="#lines">+ Add line</button>{% endif %}
+  {% if cols|selectattr('type', 'equalto', 'amt')|list %}
+  <div class="doc-totals">
+    <div><span>Gross</span><strong data-total="gross">0.00</strong></div>
+    <div><span>Discount</span><strong data-total="discount">0.00</strong></div>
+    <div><span>Tax</span><strong data-total="tax">0.00</strong></div>
+    <div class="net"><span>Net</span><strong data-total="net">0.00</strong></div>
+  </div>
+  {% endif %}
+  {% endif %}
+  {% block extra %}{% endblock %}
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ back }}">Cancel</a>
+    {% for value, label, cls in buttons %}<button class="btn {{ cls }}" name="action" value="{{ value }}">{{ label }}</button>{% endfor %}
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='inv_lines.js') }}"></script>{% endblock %}

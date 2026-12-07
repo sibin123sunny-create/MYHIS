@@ -1,0 +1,10 @@
+{% macro badge(s) -%}
+<span class="badge {{ STATUS_CLASS.get(s, '') }}">{{ s }}</span>
+{%- endmacro %}
+{% macro money(v) -%}{{ '%.2f'|format(v or 0) }}{%- endmacro %}
+{% macro qty(v) -%}{{ '%g'|format(v or 0) }}{%- endmacro %}
+{% macro tax_select(taxes, current, name='tax_group_id') -%}
+<select name="{{ name }}" data-fill="tax_group_id"><option value="" data-rate="0">No tax</option>
+  {% for id, label, rate in taxes %}<option value="{{ id }}" data-rate="{{ rate }}" {{ 'selected' if current|string == id|string }}>{{ label }}</option>{% endfor %}
+</select>
+{%- endmacro %}

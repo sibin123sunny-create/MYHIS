@@ -11,7 +11,8 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Service Master, Deleted Records |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Stores & Taxes, Service Master, Diagnostics Setup, Deleted Records |
+| **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Supplier Payments, Stock, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes |
 | **EMR** | Patient List |
 | **Personnel** | Doctors, Employees |
@@ -95,7 +96,33 @@ A doctor-linked login sees only their own appointments.
   duration for tablets and capsules) and saves: a pharmacy invoice `PHM<year><seq>` is made and the
   medicines become *Dispensed*. A medicine not given is marked *Not dispensed* with a reason (and can
   be put back). Payments, discount, cancel/refund and print work as in Billing; cancelling puts the
-  medicines back to pending. Stock is not tracked yet.
+  medicines back to pending. Medicines are issued from the pharmacy store, first expiry first
+  (expired batches are never issued; a brand without enough stock can't be billed; the brand list
+  shows the stock); cancelling the invoice puts the stock back into the same batches.
+- **Purchase & Inventory** – one Item Master for every item type (Medicine, Consumable, Surgical,
+  Implant, Lab reagent, General; only medicines need a recommended dose) with unit, tax group,
+  HSN code, reorder level and whether batch/expiry is tracked. **Stores & Taxes** (Master): a Main
+  Store and sub-stores (one is the pharmacy store); taxes as groups of components, so VAT 15% or
+  GST 18% = CGST 9% + SGST 9% (seeded: Nil, GST 5/12/18/28%, IGST 18%, VAT 5/15%). Lines keep the
+  rate and the component split they were saved with.
+  - *Purchase Requests* Draft → Pending → Approved / Rejected → Ordered; *Quotations (RFQ)* to several
+    vendors, quotation entry per vendor, comparison (net unit price, cheapest highlighted), vendor
+    selection per item and one draft PO per chosen vendor; *Purchase Orders* (rate offered from the
+    vendor's price agreement or last purchase) Draft → Pending → Approved → Partly received →
+    Received, close short, cancel, print.
+  - *Goods Receipt (GRN)* against an approved PO (never more than is due) or direct: batch, expiry,
+    accepted / free / rejected quantity, rate, discount, tax, MRP; approval puts the stock into the
+    store at landed cost (free goods lower the unit cost) and updates the PO.
+  - *Purchase Returns* of a vendor's batches (approval takes the stock out); *Supplier Invoices*
+    matched to the approved GRNs they bill (a difference over 1.00 needs an explanation), approved
+    returns set off as debit notes, due date from the vendor's terms, approval; *Supplier Payments*
+    (part payments, overdue highlighted, voucher print).
+  - *Stock* levels per store (reorder alerts, expired stock), batches and movement ledger per item,
+    expiry report, movements; *Stock Transfers* between stores (first expiry first, same batch /
+    cost); *Stock Adjustments* (opening stock, count differences, damage, expiry write-off).
+  - *Vendor Master* with contracts (signed document, expiry warnings) and price agreements;
+    *Vendor Evaluation* from the records (on-time %, rejected %, returns %) plus 1–5 ratings.
+  - New privilege action *Approve*. Consignment stock is planned as phase 2.
 - **Service Management (Laboratory, Radiology, Cardiology)** – a service ordered in the EMR reaches
   its section's worklist once the front office has billed it (the section is the service category's
   *Worklist*). Once work starts, its invoice and encounter can't be cancelled.
@@ -241,7 +268,14 @@ hms/
   billing.py       consultation bills, New invoice for ordered services, payments, discount, refund, print
   orders.py        EMR service ordering, requisition print
   drugs.py         Generic Master, Recommended Dose, Item Master; prescribing picker
-  pharmacy.py      Pharmacy → OP Panel: dispensing and pharmacy invoices
+  pharmacy.py      Pharmacy → OP Panel: dispensing from the pharmacy store and pharmacy invoices
+  inventory.py     Purchase & Inventory engine: stores, taxes, stock batches, ledger, FEFO issue
+  inv_master.py    Master → Stores & Taxes
+  purchase.py      purchase requests, RFQ / quotation comparison, purchase orders; item picker API
+  receiving.py     goods receipt (GRN) and purchase returns
+  payables.py      supplier invoices and payments
+  stock.py         stock levels, expiry, movements, transfers, adjustments
+  vendors.py       vendor master, contracts, price agreements, evaluation
   diagnostics.py   Service Management engine: billed-order worklists, results, multilevel authorisation, files
   lab.py           Laboratory: collection, dispatch, acceptance, result entry, authorisation; FO Lab Reports
   imaging.py       Radiology and Cardiology worklists, reporting (manual / PACS), authorisation, print
@@ -263,5 +297,5 @@ tests/test_app.py
 
 ## Suggested next modules
 
-Admissions & bed management (IPD), price lists per payer, pharmacy stock & inventory, lab / radiology worklists and results,
+Consignment stock (phase 2 of Purchase & Inventory), IP pharmacy, admissions & bed management (IPD), price lists per payer,
 reports, SMS/WhatsApp appointment reminders.

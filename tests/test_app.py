@@ -2151,10 +2151,35 @@ def test_pharmacy_op_panel_dispense_and_bill(client, app):
     assert "Tick the medicines" in client.post(disp, data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
     r = client.post(disp, data={"_csrf": t, "med_id": m_free}, follow_redirects=True).get_data(as_text=True)
     assert "not in the Item Master" in r
+    # medicines are issued from the pharmacy store: none in stock yet
+    r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "30"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "only 0 in OP Pharmacy" in r
+    with app.app_context():
+        db = get_db()
+        ph = db.execute("SELECT id FROM inv_stores WHERE is_pharmacy = 1").fetchone()[0]
+        # an expired batch is never issued
+        db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate)
+                      VALUES (?, ?, 'OLD1', '2020-01-31', 100, 0.4)""", (ph, dolo))
+        db.commit()
+    r = client.post("/stock/adjustments/new", data={
+        "_csrf": t, "store_id": ph, "reason": "Opening stock", "item_id": [dolo, dolo], "batch_no": ["B2", "B1"],
+        "expiry_date": ["2031-06-30", "2030-01-31"], "qty": ["25", "15"], "cost": ["0.5", "0.5"], "mrp": ["", ""]},
+        follow_redirects=True).get_data(as_text=True)
+    assert "ADJ" in r and "saved" in r
+    r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "41"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "only 40 in OP Pharmacy" in r
+    assert "stock 40" in client.get(disp).get_data(as_text=True)
     # the pharmacist gives Dolo instead of the prescribed Adol
     r = client.post(disp, data={"_csrf": t, "med_id": m_adol, f"item_{m_adol}": dolo, f"qty_{m_adol}": "30"},
                     follow_redirects=True).get_data(as_text=True)
     assert "Pharmacy invoice PHM" in r and "Dolo 500 Tablet" in r and "24.00" in r  # 30 × 0.80
+    with app.app_context():
+        db = get_db()
+        left = dict(db.execute("SELECT batch_no, qty FROM stock_batches WHERE item_id = ? AND store_id = ?", (dolo, ph)).fetchall())
+        assert left == {"OLD1": 100, "B1": 0, "B2": 10}   # first expiry first, expired skipped
+        assert db.execute("SELECT SUM(qty) FROM dispense_batches").fetchone()[0] == 30
     with app.app_context():
         db = get_db()
         b = db.execute("SELECT * FROM bills WHERE bill_type = 'Pharmacy' AND encounter_id = ?", (eid,)).fetchone()
@@ -2188,8 +2213,13 @@ def test_pharmacy_op_panel_dispense_and_bill(client, app):
                     follow_redirects=True).get_data(as_text=True)
     assert "medicines are back to pending" in r
     with app.app_context():
-        m = get_db().execute("SELECT * FROM medications WHERE id = ?", (m_adol,)).fetchone()
+        db = get_db()
+        m = db.execute("SELECT * FROM medications WHERE id = ?", (m_adol,)).fetchone()
         assert m["dispense_status"] == "Pending" and m["bill_id"] is None
+        # the stock is back in its batches
+        left = dict(db.execute("SELECT batch_no, qty FROM stock_batches WHERE item_id = ? AND store_id = ?", (dolo, ph)).fetchall())
+        assert left == {"OLD1": 100, "B1": 15, "B2": 25}
+        assert db.execute("SELECT SUM(qty) FROM stock_moves WHERE kind = 'Dispense return'").fetchone()[0] == 30
     assert client.get(f"/pharmacy/bill/{b['id']}/print").status_code == 200
     # a consultation bill can't be opened through the pharmacy
     with app.app_context():
@@ -2427,3 +2457,226 @@ def test_diagnostics_setup_lab_parameters_and_rooms(client, app):
                                          follow_redirects=True).get_data(as_text=True)
     # the category's worklist can be changed in the Service Master
     assert "Worklist" in client.get("/master/services/categories").get_data(as_text=True)
+
+
+# ---------------- Purchase & Inventory ----------------
+
+def inv_ids(app):
+    with app.app_context():
+        db = get_db()
+        st = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM inv_stores")}
+        tx = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM tax_groups")}
+        dolo = db.execute("SELECT id FROM drug_items WHERE brand_name = 'Dolo 500 Tablet'").fetchone()[0]
+    return st, tx, dolo
+
+
+def last_id(app, table):
+    with app.app_context():
+        return get_db().execute(f"SELECT MAX(id) FROM {table}").fetchone()[0]
+
+
+def test_item_master_types_and_tax_master(client, app):
+    login(client)
+    st, tx, dolo = inv_ids(app)
+    t = token(client, "/master/drugs/items")
+    # taxes: GST is CGST + SGST, VAT a single component
+    html = client.get("/master/inventory/taxes").get_data(as_text=True)
+    assert "CGST 9% + SGST 9%" in html and "VAT 15%" in html
+    r = client.post("/master/inventory/taxes", data={"_csrf": t, "name": "GST 3%", "comp_name": ["CGST", "SGST", ""],
+                                                     "comp_rate": ["1.5", "1.5", ""], "active": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "GST 3% saved (3%)" in r
+    assert "rate between 0 and 100" in client.post("/master/inventory/taxes", data={
+        "_csrf": t, "name": "Bad", "comp_name": ["X"], "comp_rate": ["150"]}, follow_redirects=True).get_data(as_text=True)
+    # a consumable has no recommended dose; a medicine must have one
+    r = client.post("/master/drugs/items", data={"_csrf": t, "item_type": "Consumable", "brand_name": "Surgical gloves 7.0",
+                                           "code": "GLV7", "uom": "Pair", "price": "15", "tax_group_id": tx["GST 12%"],
+                                           "reorder_level": "50", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Surgical gloves 7.0 saved" in r
+    assert "Choose the recommended dose" in client.post("/master/drugs/items", data={
+        "_csrf": t, "item_type": "Medicine", "brand_name": "No dose", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    html = client.get("/master/drugs/items?type=Consumable").get_data(as_text=True)
+    assert "Surgical gloves 7.0" in html and "Dolo 500 Tablet" not in html and "GST 12%" in html
+    with app.app_context():
+        g7 = get_db().execute("SELECT * FROM drug_items WHERE code = 'GLV7'").fetchone()
+        assert g7["dose_id"] is None and g7["item_type"] == "Consumable" and g7["reorder_level"] == 50
+    # not offered for prescribing (no dose), but found by the purchase item picker
+    assert "Surgical" not in client.get("/emr/drugs/search?q=Surg").get_data(as_text=True)
+    found = client.get(f"/inventory/api/items?q=glov&store_id={st['Main Store']}").get_json()["results"]
+    assert found[0]["brand_name"] == "Surgical gloves 7.0" and found[0]["stock"] == 0
+    # stores: one pharmacy store
+    r = client.post("/master/inventory/stores", data={"_csrf": t, "name": "Ward 3 Store", "store_type": "Sub",
+                                                      "is_pharmacy": "1", "active": "1"}, follow_redirects=True)
+    with app.app_context():
+        assert [x[0] for x in get_db().execute("SELECT name FROM inv_stores WHERE is_pharmacy = 1")] == ["Ward 3 Store"]
+
+
+def test_purchase_cycle_pr_rfq_po_grn_return_invoice_payment(client, app):
+    login(client)
+    st, tx, dolo = inv_ids(app)
+    t = token(client, "/master/drugs/items")
+    client.post("/master/drugs/items", data={"_csrf": t, "item_type": "Consumable", "brand_name": "Surgical gloves 7.0",
+                                       "code": "GLV7", "uom": "Pair", "price": "15", "tax_group_id": tx["GST 12%"],
+                                       "active": "1"})
+    with app.app_context():
+        glv = get_db().execute("SELECT id FROM drug_items WHERE code = 'GLV7'").fetchone()[0]
+    # vendors
+    for code, name in (("V1", "Medi Supply"), ("V2", "Care Distributors")):
+        r = client.post("/vendors/new", data={"_csrf": t, "code": code, "name": name, "payment_terms_days": "30",
+                                              "active": "1"}, follow_redirects=True).get_data(as_text=True)
+        assert f"{name} saved" in r
+    with app.app_context():
+        v1, v2 = [get_db().execute("SELECT id FROM vendors WHERE code = ?", (c,)).fetchone()[0] for c in ("V1", "V2")]
+    # purchase request → approval
+    r = client.post("/purchase/requests/new", data={"_csrf": t, "store_id": st["Main Store"], "priority": "Normal",
+                                                    "item_id": [glv, dolo], "qty": ["100", "50"], "remarks": ["", ""],
+                                                    "action": "submit"}, follow_redirects=True).get_data(as_text=True)
+    assert "submitted for approval" in r and "PR2" in r
+    prid = last_id(app, "purchase_requests")
+    assert "Give the reason" in client.post(f"/purchase/requests/{prid}/decide", data={"_csrf": t, "action": "reject"},
+                                            follow_redirects=True).get_data(as_text=True)
+    assert "approved" in client.post(f"/purchase/requests/{prid}/decide", data={"_csrf": t, "action": "approve"},
+                                     follow_redirects=True).get_data(as_text=True)
+    # RFQ to both vendors, quotations, comparison
+    r = client.post(f"/purchase/rfq/new?pr_id={prid}", data={
+        "_csrf": t, "pr_id": prid, "store_id": st["Main Store"], "vendor_ids": [v1, v2], "item_id": [glv, dolo],
+        "qty": ["100", "50"], "pr_line_id": ["", ""]}, follow_redirects=True).get_data(as_text=True)
+    assert "created for 2 vendors" in r
+    rid = last_id(app, "rfqs")
+    with app.app_context():
+        lg, ld = [x[0] for x in get_db().execute("SELECT id FROM rfq_lines WHERE rfq_id = ? ORDER BY id", (rid,))]
+    for vid, pg, pd in ((v1, "10", "0.5"), (v2, "9", "0.6")):
+        r = client.post(f"/purchase/rfq/{rid}/quote", data={
+            "_csrf": t, "vendor_id": vid, "quote_ref": f"Q-{vid}", f"rate_{lg}": pg, f"tax_{lg}": tx["GST 12%"],
+            f"rate_{ld}": pd, f"tax_{ld}": tx["GST 5%"]}, follow_redirects=True).get_data(as_text=True)
+        assert "2 items priced" in r
+    # the cheapest per item: gloves from V2, Dolo from V1 → two draft orders
+    r = client.post(f"/purchase/rfq/{rid}/select", data={"_csrf": t, f"sel_{lg}": v2, f"sel_{ld}": v1, "action": "order"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Draft purchase orders" in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM rfqs WHERE id = ?", (rid,)).fetchone()[0] == "Closed"
+        assert db.execute("SELECT status FROM purchase_requests WHERE id = ?", (prid,)).fetchone()[0] == "Ordered"
+        po = db.execute("SELECT * FROM purchase_orders WHERE vendor_id = ?", (v2,)).fetchone()
+        assert po["status"] == "Draft" and po["net"] == 1008  # 100 × 9 + 12 % GST
+        line = db.execute("SELECT * FROM po_lines WHERE po_id = ?", (po["id"],)).fetchone()
+        assert '"CGST"' in line["tax_detail"] and line["tax_amount"] == 108
+    pid = po["id"]
+    # submit (re-save) and approve
+    r = client.post(f"/purchase/orders/{pid}/edit", data={
+        "_csrf": t, "vendor_id": v2, "store_id": st["Main Store"], "expected_date": "2099-01-01", "item_id": [glv],
+        "qty": ["100"], "rate": ["9"], "discount_pct": [""], "tax_group_id": [tx["GST 12%"]], "pr_line_id": [""],
+        "action": "submit"}, follow_redirects=True).get_data(as_text=True)
+    assert "submitted for approval" in r and "CGST 6%" in r
+    assert "approved" in client.post(f"/purchase/orders/{pid}/decide", data={"_csrf": t, "action": "approve"},
+                                     follow_redirects=True).get_data(as_text=True)
+    assert client.get(f"/purchase/orders/{pid}/print").status_code == 200
+    # GRN against the order: no more than is due
+    with app.app_context():
+        pl = get_db().execute("SELECT id FROM po_lines WHERE po_id = ?", (pid,)).fetchone()[0]
+    grn = {"_csrf": t, "po_id": pid, "supplier_doc_no": "INV-77", "received_date": "2026-01-10", "item_id": [glv],
+           "po_line_id": [pl], "batch_no": [""], "expiry_date": [""], "qty": ["101"], "free_qty": ["5"],
+           "rejected_qty": ["2"], "rate": ["9"], "discount_pct": [""], "tax_group_id": [tx["GST 12%"]], "mrp": [""],
+           "action": "submit"}
+    assert "more than the 100 still due" in client.post(f"/purchase/grn/new?po_id={pid}", data=grn,
+                                                        follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/purchase/grn/new?po_id={pid}", data={**grn, "qty": ["60"]}, follow_redirects=True).get_data(as_text=True)
+    assert "submitted for approval" in r
+    gid = last_id(app, "grns")
+    r = client.post(f"/purchase/grn/{gid}/decide", data={"_csrf": t, "action": "approve"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "stock added to Main Store" in r
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM stock_batches WHERE item_id = ? AND store_id = ?", (glv, st["Main Store"])).fetchone()
+        assert b["qty"] == 65 and abs(b["cost_rate"] - 604.8 / 65) < 0.001   # free goods lower the unit cost
+        assert db.execute("SELECT status FROM purchase_orders WHERE id = ?", (pid,)).fetchone()[0] == "Partly received"
+        assert db.execute("SELECT received_qty FROM po_lines WHERE id = ?", (pl,)).fetchone()[0] == 60
+    # transfer to a sub-store
+    r = client.post("/stock/transfers/new", data={"_csrf": t, "from_store_id": st["Main Store"], "to_store_id": st["OT Store"],
+                                                  "item_id": [glv], "qty": ["20"]}, follow_redirects=True).get_data(as_text=True)
+    assert "stock moved" in r
+    assert "not enough usable stock" in client.post("/stock/transfers/new", data={
+        "_csrf": t, "from_store_id": st["Main Store"], "to_store_id": st["OT Store"], "item_id": [glv], "qty": ["999"]},
+        follow_redirects=True).get_data(as_text=True)
+    # purchase return of 5 to the vendor
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM stock_batches WHERE item_id = ? AND store_id = ?", (glv, st["Main Store"])).fetchone()[0]
+    html = client.get(f"/purchase/returns/new?vendor_id={v2}&store_id={st['Main Store']}").get_data(as_text=True)
+    assert f"qty_{bid}" in html
+    r = client.post("/purchase/returns/new", data={"_csrf": t, "vendor_id": v2, "store_id": st["Main Store"],
+                                                   f"qty_{bid}": "5", "reason": "Torn packs", "action": "save"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "waiting for approval" in r and "50.40" in r   # 5 × 9 + 12 %
+    retid = last_id(app, "purchase_returns")
+    assert "taken out of Main Store" in client.post(f"/purchase/returns/{retid}/approve", data={"_csrf": t},
+                                                    follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT qty FROM stock_batches WHERE id = ?", (bid,)).fetchone()[0] == 40
+        assert db.execute("SELECT SUM(qty) FROM stock_batches WHERE item_id = ?", (glv,)).fetchone()[0] == 60
+    # supplier invoice: matched to the GRN, return set off
+    inv = {"_csrf": t, "vendor_id": v2, "grn_ids": [gid], "return_ids": [retid], "supplier_invoice_no": "INV-77",
+           "invoice_date": "2026-01-10", "invoice_amount": "650", "action": "save"}
+    assert "explain the difference" in client.post("/payables/invoices/new", data=inv,
+                                                   follow_redirects=True).get_data(as_text=True)
+    r = client.post("/payables/invoices/new", data={**inv, "invoice_amount": "604.80"}, follow_redirects=True).get_data(as_text=True)
+    assert "booked" in r
+    iid = last_id(app, "supplier_invoices")
+    with app.app_context():
+        x = get_db().execute("SELECT * FROM supplier_invoices WHERE id = ?", (iid,)).fetchone()
+        assert x["payable"] == 554.4 and x["due_date"] == "2026-02-09"   # 30 days' terms
+    assert "already booked" in client.post("/payables/invoices/new", data={**inv, "invoice_amount": "604.80"},
+                                           follow_redirects=True).get_data(as_text=True)
+    assert "approved for payment" in client.post(f"/payables/invoices/{iid}/decide", data={"_csrf": t, "action": "approve"},
+                                                 follow_redirects=True).get_data(as_text=True)
+    pay = {"_csrf": t, "mode": "Bank transfer", "reference": "UTR1", "paid_on": "2026-01-15"}
+    assert "300.00 paid" in client.post(f"/payables/payments/invoice/{iid}", data={**pay, "amount": "300"},
+                                        follow_redirects=True).get_data(as_text=True)
+    assert "cannot be more" in client.post(f"/payables/payments/invoice/{iid}", data={**pay, "amount": "300"},
+                                           follow_redirects=True).get_data(as_text=True)
+    client.post(f"/payables/payments/invoice/{iid}", data={**pay, "amount": "254.40"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM supplier_invoices WHERE id = ?", (iid,)).fetchone()[0] == "Paid"
+        payid = db.execute("SELECT MAX(id) FROM supplier_payments").fetchone()[0]
+    assert client.get(f"/payables/payments/{payid}/voucher").status_code == 200
+    assert "INV-77" in client.get("/payables/payments/?tab=Payments").get_data(as_text=True)
+    # the rest will not come: close the order short
+    assert "closed short" in client.post(f"/purchase/orders/{pid}/cancel", data={"_csrf": t, "action": "close", "note": "Discontinued"},
+                                         follow_redirects=True).get_data(as_text=True)
+    # stock screens and ledger
+    assert "Surgical gloves 7.0" in client.get(f"/stock/?store_id={st['OT Store']}").get_data(as_text=True)
+    html = client.get(f"/stock/item/{glv}").get_data(as_text=True)
+    assert "Transfer in" in html and "Purchase return" in html and "GRN" in html
+    assert client.get("/stock/expiry?days=365").status_code == 200
+    assert "Transfer out" in client.get("/stock/moves").get_data(as_text=True)
+    # vendor price agreement is offered on the next order; evaluation from the records
+    r = client.post(f"/vendors/{v1}/price", data={"_csrf": t, "item_id": dolo, "rate": "0.45", "valid_from": "2020-01-01",
+                                                  "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Price agreement for Dolo 500 Tablet saved" in r
+    found = client.get(f"/inventory/api/items?q=Dolo&vendor_id={v1}").get_json()["results"]
+    assert found[0]["rate"] == 0.45
+    html = client.get("/vendors/evaluation").get_data(as_text=True)
+    assert "Care Distributors" in html and "3.2%" in html    # 2 rejected of 62 delivered
+    r = client.post(f"/vendors/{v2}/evaluate", data={"_csrf": t, "period_from": "2026-01-01", "period_to": "2026-03-31",
+                                                     "quality": "4", "delivery": "3", "price": "5", "service": "4"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Evaluation of Care Distributors saved" in r
+
+
+def test_purchase_privileges(client, app):
+    login(client)
+    st, tx, dolo = inv_ids(app)
+    make_user(client, app, "storekeeper", ["inv_pr:view", "inv_pr:create", "inv_stock:view"])
+    relogin(client, "storekeeper")
+    t = token(client, "/purchase/requests/new")
+    r = client.post("/purchase/requests/new", data={"_csrf": t, "store_id": st["OT Store"], "item_id": [dolo], "qty": ["10"],
+                                                    "remarks": [""], "action": "submit"}, follow_redirects=True)
+    assert "submitted for approval" in r.get_data(as_text=True)
+    prid = last_id(app, "purchase_requests")
+    assert client.post(f"/purchase/requests/{prid}/decide", data={"_csrf": t, "action": "approve"}).status_code == 403
+    assert client.get("/purchase/orders/").status_code == 403
+    assert client.get("/stock/").status_code == 200
+    assert client.get("/master/inventory/stores").status_code == 403

@@ -5,7 +5,10 @@ medicines being given, chooses the brand (Item Master; the doctor's brand is pre
 quantity, and saves: one pharmacy invoice (PHM<year><seq>) is made at the item prices and the medicines
 become *Dispensed*. A medicine the patient doesn't take is marked *Not dispensed* (with a reason) and can
 be put back to pending. Cancelling a pharmacy invoice puts its medicines back to pending.
-Billing only for now: stock is not tracked yet."""
+
+Medicines are issued from the pharmacy store (Master → Stores & Taxes), first expiry first; expired
+batches are never issued and a medicine without enough stock cannot be billed. The batches used
+are kept per bill line (dispense_batches) and go back into stock if the invoice is cancelled."""
 import re
 from datetime import date
 
@@ -15,6 +18,7 @@ from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_b
                       view_page)
 from .db import audit, get_db
 from .drugs import ITEM_SQL
+from .inventory import available, issue_fefo, pharmacy_store
 from .modules import requires
 
 bp = Blueprint("pharmacy", __name__, url_prefix="/pharmacy")
@@ -99,11 +103,15 @@ def dispense(eid):
     e = get_visit(eid)
     meds = visit_meds(db, eid)
     pending = [m for m in meds if m["dispense_status"] == "Pending" and m["status"] == "Active" and not m["deleted"]]
-    brands = {}
+    store = pharmacy_store(db)
+    brands, stock = {}, {}
     for m in pending:
         if m["dose_id"]:
             brands[m["id"]] = db.execute(f"{ITEM_SQL} WHERE i.dose_id = ? AND (i.active = 1 OR i.id = ?) "
                                          "ORDER BY i.brand_name", (m["dose_id"], m["item_id"] or 0)).fetchall()
+            for b in brands[m["id"]]:
+                if b["id"] not in stock:
+                    stock[b["id"]] = available(db, store["id"], b["id"]) if store else 0
     if request.method == "POST":
         require(MENU, "create")
         chosen = {int(x) for x in request.form.getlist("med_id") if x.isdigit()}
@@ -124,6 +132,17 @@ def dispense(eid):
                 lines.append((m, item, qty))
         if e["status"] == "Cancelled":
             errors.append("This encounter is cancelled.")
+        if store is None:
+            errors.append("No pharmacy store is set up: mark one store as the pharmacy store in Master → Stores & Taxes.")
+        else:
+            need = {}
+            for m, item, qty in lines:
+                need[item["id"]] = need.get(item["id"], 0) + qty
+            for m, item, qty in lines:
+                have = stock.get(item["id"], 0)
+                if need.get(item["id"], 0) > have + 1e-9:
+                    errors.append(f"{item['brand_name']}: only {have:g} in {store['name']} (expired stock excluded).")
+                    need.pop(item["id"])
         if not chosen:
             errors.append("Tick the medicines to bill.")
         elif chosen - {m["id"] for m in pending}:
@@ -133,18 +152,25 @@ def dispense(eid):
                 flash(msg, "error")
             return back(eid)
         bid = new_bill(db, e["patient_id"], e, "Pharmacy")
+        bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
         for m, item, qty in lines:
             amount = round(item["price"] * qty, 2)
-            db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, medication_id, item_id)
-                          VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?)""",
-                       (bid, f"{item['brand_name']} ({item['dose_label']})", qty, item["price"], amount, m["id"],
-                        item["id"]))
+            line_id = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, medication_id,
+                                    item_id) VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?)""",
+                                 (bid, f"{item['brand_name']} ({item['dose_label']})", qty, item["price"], amount, m["id"],
+                                  item["id"])).lastrowid
+            taken = issue_fefo(db, store["id"], item["id"], qty, "Dispense", bill_no, bid, e["mrn"])
+            if taken is None:   # stock changed since it was checked
+                db.rollback()
+                flash(f"{item['brand_name']}: not enough stock any more; check the quantities again.", "error")
+                return back(eid)
+            db.executemany("INSERT INTO dispense_batches (bill_item_id, batch_id, qty) VALUES (?, ?, ?)",
+                           [(line_id, b, q) for b, q in taken])
             db.execute("UPDATE medications SET dispense_status = 'Dispensed', dispense_note = NULL, bill_id = ? "
                        "WHERE id = ?", (bid, m["id"]))
         recalc(db, bid)
         audit("create", "bill", bid)
         db.commit()
-        bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
         flash(f"Pharmacy invoice {bill_no} created for {len(lines)} medicine{'s' if len(lines) != 1 else ''}.",
               "success")
         return redirect(url_for("pharmacy.view", bid=bid))
@@ -153,7 +179,7 @@ def dispense(eid):
     bills = db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Pharmacy'
                           ORDER BY id DESC""", (eid,)).fetchall()
     return render_template("pharmacy/dispense.html", e=e, pending=pending, others=others, brands=brands, qty=qty,
-                           bills=bills, billable=any(brands.values()))
+                           bills=bills, billable=any(brands.values()), stock=stock, store=store)
 
 
 def get_med(mid):

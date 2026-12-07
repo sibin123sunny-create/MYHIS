@@ -75,17 +75,20 @@ def create_app(test_config=None):
         except ValueError:
             return value
 
-    app.jinja_env.globals.update(csrf_token=csrf_token, age=age, today=lambda: date.today().isoformat())
+    from .inventory import STATUS_CLASS
+    app.jinja_env.globals.update(csrf_token=csrf_token, age=age, today=lambda: date.today().isoformat(),
+                                 STATUS_CLASS=STATUS_CLASS)
     app.jinja_env.filters["nice_date"] = nice_date
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
     from . import (auth, dashboard, patients, doctors, appointments, encounters, billing, emr, nursing, assessments, employees, users,
                    settings, master, vitals_master, form_templates, clinical_notes, clinical_master, services, orders, drugs, pharmacy, lab, imaging, diag_master, diagnostics, recycle,
-                   modules)
+                   inv_master, purchase, receiving, payables, stock, vendors, modules)
     for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, encounters.bp, billing.bp, emr.bp, nursing.bp, assessments.bp,
                employees.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
                services.bp, orders.bp, drugs.bp, drugs.emr_bp, pharmacy.bp, lab.bp, imaging.radiology, imaging.cardiology, diag_master.bp, diagnostics.bp,
-               recycle.bp):
+               recycle.bp, inv_master.bp, purchase.api, purchase.pr, purchase.rfq, purchase.po, receiving.grn,
+               receiving.preturn, payables.sinvoice, payables.spay, stock.stock, stock.transfers, stock.adjust, vendors.bp):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded
 

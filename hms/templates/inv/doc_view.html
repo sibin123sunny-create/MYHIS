@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import badge, money %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ title }} <span class="mono">{{ number }}</span> {{ badge(status) }}</h1>
+    {% if subtitle %}<p class="muted">{{ subtitle }}</p>{% endif %}</div>
+  <div class="toolbar">
+    {% for a in actions if not a.post %}<a class="btn {{ a.cls or '' }}" href="{{ a.url }}" {{ 'target=_blank' if a.blank }}>{{ a.label }}</a>{% endfor %}
+    <a class="btn ghost" href="{{ back }}">← Back</a>
+  </div>
+</div>
+<section class="card">
+  <dl class="facts">
+    {% for label, value in facts if value not in (none, '') %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+  </dl>
+</section>
+{% if lines is not none %}
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>#</th>{% for label, key, cls in cols %}<th class="{{ cls }}">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in lines %}
+      <tr class="{{ r._cls or '' }}"><td class="muted">{{ loop.index }}</td>{% for label, key, cls in cols %}<td class="{{ cls }}">{{ r[key] if r[key] is not none else '' }}</td>{% endfor %}</tr>
+    {% else %}<tr><td colspan="{{ cols|length + 1 }}" class="muted">No lines.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if totals %}
+  <div class="doc-totals">
+    {% for label, value in taxes.items() %}<div class="muted"><span>{{ label }}</span><strong>{{ money(value) }}</strong></div>{% endfor %}
+    {% for label, value in totals %}<div class="{{ 'net' if loop.last }}"><span>{{ label }}</span><strong>{{ money(value) }}</strong></div>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% block extra %}{% for html in extra or [] %}{{ html }}{% endfor %}{% endblock %}
+{% set posts = actions|selectattr('post')|list %}
+{% if posts %}
+<section class="card">
+  <h2 class="card-title">Actions</h2>
+  <div class="doc-actions">
+  {% for a in posts %}
+    <form method="post" action="{{ a.url }}" class="toolbar" {% if a.confirm %}onsubmit="return confirm('{{ a.confirm }}')"{% endif %}>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% if a.name %}<input type="hidden" name="action" value="{{ a.name }}">{% endif %}
+      {% if a.reason %}<input name="note" placeholder="{{ a.reason }}" maxlength="300" {{ 'required' if a.reason_required }} style="min-width:18rem">{% endif %}
+      <button class="btn {{ a.cls or '' }}">{{ a.label }}</button>
+    </form>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if trail %}<p class="muted small">{% for t in trail %}{{ t }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% endblock %}

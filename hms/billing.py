@@ -106,6 +106,14 @@ def cancel(db, b, reason, refund_mode=None):
     # its services and medicines can be billed again
     db.execute("UPDATE service_orders SET bill_id = NULL WHERE bill_id = ? AND status = 'Ordered'", (b["id"],))
     db.execute("UPDATE medications SET bill_id = NULL, dispense_status = 'Pending' WHERE bill_id = ?", (b["id"],))
+    # medicines issued from stock go back into the batches they came from
+    from .inventory import log_move
+    for d in db.execute("""SELECT d.*, s.store_id, s.item_id FROM dispense_batches d JOIN bill_items i ON i.id = d.bill_item_id
+                           JOIN stock_batches s ON s.id = d.batch_id WHERE i.bill_id = ?""", (b["id"],)).fetchall():
+        db.execute("UPDATE stock_batches SET qty = qty + ? WHERE id = ?", (d["qty"], d["batch_id"]))
+        log_move(db, d["store_id"], d["item_id"], d["batch_id"], d["qty"], "Dispense return", b["bill_no"], b["id"],
+                 "Pharmacy invoice cancelled")
+        db.execute("DELETE FROM dispense_batches WHERE id = ?", (d["id"],))
 
 
 def cancel_orders(db, where, value, reason):

@@ -566,3 +566,24 @@ label.switch input:focus-visible + span { outline: 2px solid var(--brand); outli
 .diag-report textarea { width: 100%; }
 .diag-entry td { padding-top: .3rem; padding-bottom: .3rem; vertical-align: middle; }
 .diag-entry input.diag-input, .diag-entry select { padding-top: .25rem; padding-bottom: .25rem; }
+
+/* Purchase & Inventory */
+.grid-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem 1rem; }
+.grid-fields .span2 { grid-column: span 2; }
+.grid-fields fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .8rem; margin: 0; }
+.check-grid { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; }
+.doc-totals { display: flex; flex-direction: column; align-items: flex-end; gap: .15rem; margin-top: .8rem; }
+.doc-totals div { display: flex; gap: 1rem; min-width: 260px; justify-content: space-between; }
+.doc-totals .net { border-top: 1px solid var(--line); padding-top: .3rem; font-size: 1.1rem; }
+.doc-actions { display: flex; flex-direction: column; gap: .5rem; }
+.doc-actions form { margin: 0; }
+dl.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .6rem 1.2rem; margin: 0; }
+dl.facts dt { font-size: .8rem; color: var(--muted); }
+dl.facts dd { margin: 0; font-weight: 500; }
+.inv-lines td { vertical-align: middle; }
+.inv-lines input, .inv-lines select { padding: .3rem .4rem; }
+.inv-lines input.needs-expiry.muted { opacity: .6; }
+.quote-grid td.best { background: var(--ok-soft); }
+.quote-grid td.sel { outline: 2px solid var(--brand); outline-offset: -2px; }
+tr.warn td { background: var(--warn-soft); }
+tr.bad td { background: var(--danger-soft); }

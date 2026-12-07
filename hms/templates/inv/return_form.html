@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money, qty %}
+{% block title %}New purchase return{% endblock %}
+{% block content %}
+<div class="head"><div><h1>New purchase return</h1>
+  <p class="muted">Choose the vendor and the store; the batches of that vendor held in the store are listed. Enter the quantity to send back.</p></div>
+  <a class="btn ghost" href="{{ url_for('preturn.index') }}">← Back</a></div>
+<form method="get" class="card toolbar">
+  <label class="inline-label">Vendor <select name="vendor_id" required><option value=""></option>{% for v, l in vendors %}<option value="{{ v }}" {{ 'selected' if v == vendor_id }}>{{ l }}</option>{% endfor %}</select></label>
+  <label class="inline-label">Store <select name="store_id" required><option value=""></option>{% for v, l in stores %}<option value="{{ v }}" {{ 'selected' if v == store_id }}>{{ l }}</option>{% endfor %}</select></label>
+  <button class="btn">Show batches</button>
+</form>
+{% if vendor_id and store_id %}
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="vendor_id" value="{{ vendor_id }}"><input type="hidden" name="store_id" value="{{ store_id }}">
+  <div class="table-wrap">
+  <table class="compact">
+    <thead><tr><th>Item</th><th>Batch</th><th>Expiry</th><th>GRN</th><th class="right">In stock</th><th class="right">Net rate</th><th>Return qty</th></tr></thead>
+    <tbody>
+    {% for b in batches %}
+      <tr class="{{ 'bad' if b.expiry_date and b.expiry_date < today() }}"><td>{{ b.brand_name }}{% if b.code %} <span class="mono muted small">{{ b.code }}</span>{% endif %}</td>
+        <td class="mono">{{ b.batch_no or '' }}</td><td>{{ b.expiry_date or '' }}</td><td class="mono small">{{ b.grn_no or '' }}</td>
+        <td class="right">{{ qty(b.qty) }} {{ b.uom or '' }}</td>
+        <td class="right">{{ money(b.grn_rate * (1 - (b.discount_pct or 0) / 100)) if b.grn_rate is not none else money(b.cost_rate) }}</td>
+        <td><input name="qty_{{ b.id }}" type="number" step="any" min="0" max="{{ b.qty }}" value="{{ form.get('qty_' ~ b.id, '') }}" style="width:6rem"></td></tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">This store holds no stock received from this vendor.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if batches %}
+  <label><span>Reason<b class="star">*</b></span><input name="reason" value="{{ form.get('reason', '') }}" required maxlength="300" placeholder="e.g. Damaged in transit, near expiry, wrong item"></label>
+  <div class="form-actions"><button class="btn primary" name="action" value="save">Save return for approval</button></div>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}

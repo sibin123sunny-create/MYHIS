@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Stores{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stores &amp; Taxes · Stores</h1>
+  <p class="muted">Purchases are received into a store (normally the Main Store) and transferred to sub-stores. The pharmacy store is the one the OP Panel dispenses from.</p></div></div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Store</th><th>Code</th><th>Type</th><th>Department</th><th class="right">Items in stock</th><th class="right">Stock value</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == sid }}">
+          <td><strong>{{ r.name }}</strong>{% if r.is_pharmacy %} <span class="badge appt">Pharmacy</span>{% endif %}</td>
+          <td class="mono">{{ r.code or '' }}</td><td>{{ r.store_type }}</td><td>{{ r.department or '' }}</td>
+          <td class="right">{{ r.items }}</td><td class="right nowrap">{{ '%.2f'|format(r.value) }}</td>
+          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right">{% if can('inv_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('invmaster.stores', sid=r.id) }}">Edit</a>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="8" class="muted">No stores yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('inv_setup', 'edit' if sid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('invmaster.stores', sid=sid) if sid else url_for('invmaster.stores') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit store' if sid else 'Add store' }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. Ward 3 Store"></label>
+    <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="10" class="mono"></label>
+    <label>Type <select name="store_type">{% for t in store_types %}<option value="{{ t }}" {{ 'selected' if current.store_type == t }}>{{ 'Main store (receives purchases)' if t == 'Main' else 'Sub-store' }}</option>{% endfor %}</select></label>
+    <label>Department <select name="department_id"><option value=""></option>
+      {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="is_pharmacy" value="1" {{ 'checked' if current.is_pharmacy }}> Pharmacy store (the OP Panel dispenses from it)</label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions">
+      {% if sid %}<a class="btn ghost" href="{{ url_for('invmaster.stores') }}">Cancel</a>{% endif %}
+      <button class="btn primary">{{ 'Save' if sid else 'Add store' }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

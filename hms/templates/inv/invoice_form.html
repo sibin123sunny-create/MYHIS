@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money %}
+{% block title %}New supplier invoice{% endblock %}
+{% block content %}
+<div class="head"><div><h1>New supplier invoice</h1>
+  <p class="muted">Choose the vendor, tick the goods receipts the invoice bills and any approved returns to set off, then enter the invoice as the vendor issued it.</p></div>
+  <a class="btn ghost" href="{{ url_for('sinvoice.index') }}">← Back</a></div>
+<form method="get" class="card toolbar">
+  <label class="inline-label">Vendor <select name="vendor_id" required onchange="this.form.submit()"><option value=""></option>{% for v, l in vendors %}<option value="{{ v }}" {{ 'selected' if vendor and v == vendor.id }}>{{ l }}</option>{% endfor %}</select></label>
+  <noscript><button class="btn">Show</button></noscript>
+</form>
+{% if vendor %}
+<form method="post" class="card form" id="inv-form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="vendor_id" value="{{ vendor.id }}">
+  <h2>Goods received, not yet invoiced</h2>
+  {% set gsel = form.getlist('grn_ids') %}
+  <table class="compact">
+    <thead><tr><th></th><th>GRN</th><th>Received</th><th>PO</th><th>Supplier doc.</th><th>Store</th><th class="right">Amount</th></tr></thead>
+    <tbody>{% for g_ in grns %}
+      <tr><td><input type="checkbox" name="grn_ids" value="{{ g_.id }}" data-amt="{{ g_.net }}" class="sum-g" {{ 'checked' if g_.id|string in gsel }}></td>
+        <td class="mono">{{ g_.grn_no }}</td><td>{{ g_.received_date }}</td><td class="mono">{{ g_.po_no or '' }}</td>
+        <td>{{ g_.supplier_doc_no or '' }}</td><td>{{ g_.store }}</td><td class="right">{{ money(g_.net) }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">No approved goods receipts of {{ vendor.name }} are waiting for an invoice.</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if rets %}
+  <h2>Approved purchase returns to set off</h2>
+  {% set rsel = form.getlist('return_ids') %}
+  <table class="compact">
+    <thead><tr><th></th><th>Return</th><th>Reason</th><th class="right">Amount</th></tr></thead>
+    <tbody>{% for r in rets %}
+      <tr><td><input type="checkbox" name="return_ids" value="{{ r.id }}" data-amt="{{ r.net }}" class="sum-r" {{ 'checked' if r.id|string in rsel or not form }}></td>
+        <td class="mono">{{ r.return_no }}</td><td>{{ r.reason }}</td><td class="right">{{ money(r.net) }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if grns %}
+  <h2>Invoice</h2>
+  <div class="grid-fields">
+    <label><span>Supplier invoice no.<b class="star">*</b></span><input name="supplier_invoice_no" value="{{ form.get('supplier_invoice_no', '') }}" required maxlength="40"></label>
+    <label><span>Invoice date<b class="star">*</b></span><input name="invoice_date" type="date" value="{{ form.get('invoice_date', today()) }}" required></label>
+    <label>Due date <input name="due_date" type="date" value="{{ form.get('due_date', '') }}" placeholder="from payment terms"></label>
+    <label><span>Invoice amount<b class="star">*</b></span><input name="invoice_amount" id="inv-amt" type="number" step="0.01" min="0" value="{{ form.get('invoice_amount', '') }}" required></label>
+    <label class="span2">Remarks <textarea name="remarks" rows="2" maxlength="500">{{ form.get('remarks', '') }}</textarea></label>
+  </div>
+  <p class="muted small">Due date left empty = invoice date + {{ vendor.payment_terms_days }} days (the vendor's payment terms). A difference of more than {{ money(tolerance) }} between the invoice and the goods received needs an explanation in Remarks.</p>
+  <div class="doc-totals">
+    <div><span>Goods received (ticked GRNs)</span><strong id="t-g">0.00</strong></div>
+    <div><span>Invoice amount</span><strong id="t-i">0.00</strong></div>
+    <div><span>Variance</span><strong id="t-v">0.00</strong></div>
+    <div><span>Returns set off</span><strong id="t-r">0.00</strong></div>
+    <div class="net"><span>Payable</span><strong id="t-p">0.00</strong></div>
+  </div>
+  <div class="form-actions"><button class="btn primary" name="action" value="save">Book invoice for approval</button></div>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var f = document.getElementById('inv-form'); if (!f) return;
+  function sum(cls) { var t = 0; f.querySelectorAll('.' + cls + ':checked').forEach(function (c) { t += parseFloat(c.dataset.amt) || 0; }); return t; }
+  function put(id, v) { var el = document.getElementById(id); if (el) el.textContent = v.toFixed(2); }
+  function calc() {
+    var g = sum('sum-g'), r = sum('sum-r'), a = document.getElementById('inv-amt'), i = a ? parseFloat(a.value) || 0 : 0;
+    put('t-g', g); put('t-i', i); put('t-v', i - g); put('t-r', r); put('t-p', i - r);
+    var v = document.getElementById('t-v'); if (v) v.style.color = Math.abs(i - g) > {{ tolerance }} && i ? 'var(--danger)' : '';
+  }
+  f.addEventListener('input', calc); f.addEventListener('change', calc); calc();
+})();
+</script>
+{% endblock %}

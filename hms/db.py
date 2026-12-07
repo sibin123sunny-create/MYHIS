@@ -100,6 +100,13 @@ EXTRA_COLUMNS = [
     ("service_orders", "started_at", "TEXT"),
     ("service_orders", "completed_by", "INTEGER REFERENCES users(id)"),
     ("service_orders", "completed_at", "TEXT"),
+    # Item Master for every item type (purchase, stock and sale).
+    ("drug_items", "item_type", "TEXT NOT NULL DEFAULT 'Medicine'"),
+    ("drug_items", "uom", "TEXT"),
+    ("drug_items", "tax_group_id", "INTEGER REFERENCES tax_groups(id)"),
+    ("drug_items", "hsn_code", "TEXT"),
+    ("drug_items", "reorder_level", "REAL NOT NULL DEFAULT 0"),
+    ("drug_items", "track_expiry", "INTEGER NOT NULL DEFAULT 1"),
 ]
 
 
@@ -180,6 +187,7 @@ def migrate():
     had_services = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'services'").fetchone() is not None
     had_drugs = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_generics'").fetchone() is not None
     had_diag = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'diag_results'").fetchone() is not None
+    had_inventory = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'inv_stores'").fetchone() is not None
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     with current_app.open_resource("schema.sql") as f:
@@ -191,6 +199,7 @@ def migrate():
     rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
     rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
     rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
+    rebuilt |= _drop_not_null(db, "drug_items", "dose_id")  # items that are not medicines
     if rebuilt:
         with current_app.open_resource("schema.sql") as f:
             db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
@@ -282,6 +291,14 @@ def migrate():
                       WHERE p.menu = 'billing' AND p.action = 'print'""")
     from .drugs import seed_drugs
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
+    from .inventory import seed_inventory
+    seed_inventory(db)  # stores, tax groups and their components on first start
+    if had_users and not had_inventory:
+        # whoever maintains the Item Master sets up stores and taxes; pharmacists see the stock
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'inv_setup', action FROM user_privileges WHERE menu = 'drug_items'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'inv_stock', 'view' FROM user_privileges WHERE menu = 'pharmacy_op' AND action = 'view'""")
     if had_users and not had_drugs:
         # whoever maintains Master → Templates maintains the drug masters too
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

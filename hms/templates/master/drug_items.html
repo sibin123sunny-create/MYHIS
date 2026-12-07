@@ -4,7 +4,11 @@
 <div class="head">
   <h1>Item Master</h1>
   <form method="get" class="toolbar">
-    <input type="search" name="q" value="{{ q }}" placeholder="Brand, code, generic, manufacturer">
+    <input type="search" name="q" value="{{ q }}" placeholder="Name, code, generic, manufacturer">
+    <select name="type" onchange="this.form.submit()">
+      <option value="">All item types</option>
+      {% for t in item_types %}<option {{ 'selected' if t == type_filter }}>{{ t }}</option>{% endfor %}
+    </select>
     <select name="dose_id" onchange="this.form.submit()">
       <option value="">All recommended doses</option>
       {% for d in doses %}<option value="{{ d.id }}" {{ 'selected' if d.id == dose_filter }}>{{ d.label }}</option>{% endfor %}
@@ -13,58 +17,81 @@
   </form>
 </div>
 {% include "master/_drug_tabs.html" %}
-<p class="muted small">The brands available for each recommended dose, e.g. Adol 500 Tablet and Dolo 500 Tablet for Paracetamol 500 MG Tablet. {{ total }} item{{ 's' if total != 1 }}{{ ' found' if q or dose_filter or gen_filter }}.</p>
+<p class="muted small">Everything that is bought, stocked or sold. Medicines are the brands of a recommended dose (e.g. Adol 500 Tablet for Paracetamol 500 MG Tablet); consumables, surgical items, implants and reagents have no dose. {{ total }} item{{ 's' if total != 1 }}{{ ' found' if q or dose_filter or gen_filter }}.</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Brand</th><th>Recommended dose</th><th>Manufacturer</th><th>Pack</th><th class="right">Unit price</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Item</th><th>Type / recommended dose</th><th>Manufacturer</th><th>Pack / unit</th><th>Tax</th><th class="right">Unit price</th><th>Status</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == iid }}">
           <td><strong>{{ r.brand_name }}</strong>{% if r.code %} <span class="mono muted small">{{ r.code }}</span>{% endif %}</td>
-          <td>{{ r.dose_label }}</td>
+          <td>{% if r.item_type == 'Medicine' %}{{ r.dose_label or '' }}{% else %}<span class="badge">{{ r.item_type }}</span>{% endif %}</td>
           <td>{{ r.manufacturer or '' }}</td>
-          <td>{{ r.pack or '' }}</td>
+          <td>{{ r.pack or '' }}{% if r.uom %}<span class="muted small">{{ ' · ' if r.pack }}{{ r.uom }}</span>{% endif %}</td>
+          <td class="small">{{ r.tax_name or '' }}</td>
           <td class="right nowrap">{{ '%.2f'|format(r.price) }}</td>
           <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('drug_items', 'edit') %}<a class="btn small ghost" href="{{ url_for('drugs.items', iid=r.id, dose_id=dose_filter, q=q or None) }}">Edit</a>{% endif %}</td>
+          <td class="right">{% if can('drug_items', 'edit') %}<a class="btn small ghost" href="{{ url_for('drugs.items', iid=r.id, dose_id=dose_filter, type=type_filter or None, q=q or None) }}">Edit</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="muted">No items found.</td></tr>
+        <tr><td colspan="8" class="muted">No items found.</td></tr>
       {% endfor %}
       </tbody>
     </table>
     </div>
     {% if pages > 1 %}
     <div class="pager">
-      {% if page > 1 %}<a href="{{ url_for('drugs.items', q=q or None, dose_id=dose_filter, generic_id=gen_filter, page=page-1) }}">← Prev</a>{% endif %}
+      {% if page > 1 %}<a href="{{ url_for('drugs.items', q=q or None, type=type_filter or None, dose_id=dose_filter, generic_id=gen_filter, page=page-1) }}">← Prev</a>{% endif %}
       <span class="muted">Page {{ page }} of {{ pages }}</span>
-      {% if page < pages %}<a href="{{ url_for('drugs.items', q=q or None, dose_id=dose_filter, generic_id=gen_filter, page=page+1) }}">Next →</a>{% endif %}
+      {% if page < pages %}<a href="{{ url_for('drugs.items', q=q or None, type=type_filter or None, dose_id=dose_filter, generic_id=gen_filter, page=page+1) }}">Next →</a>{% endif %}
     </div>
     {% endif %}
   </section>
   {% if can('drug_items', 'edit' if iid else 'create') %}
-  <form class="card form" method="post" action="{{ url_for('drugs.items', iid=iid, dose_id=dose_filter, q=q or None) if iid else url_for('drugs.items', dose_id=dose_filter) }}">
+  <form class="card form" method="post" action="{{ url_for('drugs.items', iid=iid, dose_id=dose_filter, type=type_filter or None, q=q or None) if iid else url_for('drugs.items', dose_id=dose_filter, type=type_filter or None) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <h2>{{ 'Edit item' if iid else 'Add item' }}</h2>
-    <label><span>Recommended dose<b class="star">*</b></span>
-      <select name="dose_id" required><option value=""></option>
+    <label><span>Item type<b class="star">*</b></span>
+      <select name="item_type" id="item-type">
+        {% for t in item_types %}<option {{ 'selected' if t == current.item_type }}>{{ t }}</option>{% endfor %}
+      </select></label>
+    <label id="dose-field"><span>Recommended dose<b class="star">*</b></span>
+      <select name="dose_id"><option value=""></option>
         {% for gname, ds in doses|groupby('generic') %}<optgroup label="{{ gname }}">
           {% for d in ds if (d.active and d.generic_active) or d.id == current.dose_id %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.dose_id }}>{{ d.label }}</option>{% endfor %}
         </optgroup>{% endfor %}
       </select></label>
-    <label><span>Brand name<b class="star">*</b></span><input name="brand_name" value="{{ current.brand_name or '' }}" required maxlength="120" placeholder="e.g. Adol 500 Tablet"></label>
+    <label><span>Item / brand name<b class="star">*</b></span><input name="brand_name" value="{{ current.brand_name or '' }}" required maxlength="120" placeholder="e.g. Adol 500 Tablet, Surgical gloves 7.0"></label>
     <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="20" class="mono"></label>
     <label>Manufacturer <input name="manufacturer" value="{{ current.manufacturer or '' }}" maxlength="100"></label>
     <label>Pack <input name="pack" value="{{ current.pack or '' }}" maxlength="60" placeholder="e.g. Strip of 10"></label>
-    <label>Unit price <input name="price" type="number" step="0.01" min="0" value="{{ current.price if current.price is not none else '' }}"></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active (can be prescribed)</label>
+    <label>Unit of stock / issue <input name="uom" value="{{ current.uom or '' }}" maxlength="30" list="uom-list" placeholder="e.g. Tablet, Piece">
+      <datalist id="uom-list">{% for u in uoms %}<option value="{{ u }}">{% endfor %}</datalist></label>
+    <label>Selling price per unit <input name="price" type="number" step="0.01" min="0" value="{{ current.price if current.price is not none else '' }}"></label>
+    <label>Tax group <select name="tax_group_id"><option value="">No tax</option>
+      {% for t in taxes if t.active or t.id == current.tax_group_id %}<option value="{{ t.id }}" {{ 'selected' if t.id == current.tax_group_id }}>{{ t.name }}</option>{% endfor %}
+    </select></label>
+    <label>HSN / tax code <input name="hsn_code" value="{{ current.hsn_code or '' }}" maxlength="20" class="mono"></label>
+    <label>Reorder level <input name="reorder_level" type="number" step="any" min="0" value="{{ current.reorder_level or '' }}" placeholder="0 = no alert"></label>
+    <label class="check"><input type="checkbox" name="track_expiry" value="1" {{ 'checked' if current.track_expiry }}> Batch and expiry required on receipt</label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active (can be ordered, prescribed and sold)</label>
     <div class="form-actions">
-      {% if iid %}<a class="btn ghost" href="{{ url_for('drugs.items', dose_id=dose_filter, q=q or None) }}">Cancel</a>{% endif %}
+      {% if iid %}<a class="btn ghost" href="{{ url_for('drugs.items', dose_id=dose_filter, type=type_filter or None, q=q or None) }}">Cancel</a>{% endif %}
       <button class="btn primary">{{ 'Save' if iid else 'Add item' }}</button>
     </div>
   </form>
   {% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var t = document.getElementById('item-type'), d = document.getElementById('dose-field');
+  if (!t || !d) return;
+  function sync() { var med = t.value === 'Medicine'; d.hidden = !med; d.querySelector('select').required = med; }
+  t.addEventListener('change', sync); sync();
+})();
+</script>
 {% endblock %}

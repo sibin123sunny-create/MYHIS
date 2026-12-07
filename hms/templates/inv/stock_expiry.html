@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money, qty %}
+{% block title %}Expiry{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stock · Expiry</h1><p class="muted">Batches expired or expiring within {{ days }} days: return them to the vendor (Purchase Returns) or write them off (Stock Adjustments). Value at cost {{ money(value) }}.</p></div></div>
+{% include "inv/_stock_nav.html" %}
+<form method="get" class="toolbar">
+  <select name="store_id" onchange="this.form.submit()"><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select>
+  <select name="days" onchange="this.form.submit()">{% for d in (0, 30, 60, 90, 180, 365) %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ 'Expired only' if d == 0 else 'Within ' ~ d ~ ' days' }}</option>{% endfor %}</select>
+</form>
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Expiry</th><th>Item</th><th>Batch</th><th>Store</th><th class="right">Quantity</th><th class="right">Value</th><th>Vendor</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="{{ 'bad' if r.expiry_date < today else 'warn' }}"><td>{{ r.expiry_date }}</td>
+        <td><a href="{{ url_for('stock.item', iid=r.item_id, store_id=store_id) }}">{{ r.brand_name }}</a></td><td class="mono">{{ r.batch_no or '' }}</td>
+        <td>{{ r.store }}</td><td class="right">{{ qty(r.qty) }} {{ r.uom or '' }}</td><td class="right">{{ money(r.qty * r.cost_rate) }}</td><td>{{ r.vendor or '' }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">Nothing expired or expiring in this period.</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}
