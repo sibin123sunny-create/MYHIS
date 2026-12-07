@@ -4,7 +4,8 @@ The patient list is the doctor's day: tiles that double as tabs for All, Appoint
 (booked for the day), Checked-in patients (appointment patients whose encounter was created) and
 Walk-in patients (encounter without an appointment). Each row shows the token, patient details,
 a Call token button, and a quick view of active medications and clinical reports. Opening a
-patient shows the chart: consultation notes for the encounter, medications (prescribe / stop),
+patient shows the chart: the EMR entry for the encounter (chief complaints from Master → Chief
+Complaints at the top, notes, ICD-10 diagnoses from Master → ICD-10 Codes), medications (prescribe / stop),
 template notes (Master → Templates),
 clinical reports (results and scanned files), vital signs recorded by nursing, and previous visits.
 
@@ -19,6 +20,8 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 from .db import audit, get_db
 from .modules import can, requires
 from .assessments import latest_assessments, patient_assessments
+from .clinical_master import (CERTAINTY, DURATION_UNITS, DX_TYPES, complaint_options, encounter_complaints,
+                              encounter_diagnoses, frequent_icd, save_entry, search_icd)
 from .clinical_notes import can_fill, patient_notes
 from .form_templates import TYPES as FORM_TYPES, available
 from .nursing import latest_vitals, patient_vitals
@@ -206,6 +209,7 @@ def chart(pid):
                            WHERE e.patient_id = ? AND e.status != 'Cancelled'
                            ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
     lk = lookups()
+    dx = encounter_diagnoses(db, [v["id"] for v in visits])
     vitals_history = patient_vitals(db, pid, limit=50)
     current_vitals = latest_vitals(db, [e["id"]]).get(e["id"]) if e else None
     return render_template(
@@ -215,7 +219,9 @@ def chart(pid):
         note_templates=[t for t in available(db, "emr", e) if can_fill(t["template_type"])] if e else [],
         active_count=sum(1 for m in meds if m["status"] == "Active"),
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
-        can_write=can("emr_patients", "consult"))
+        can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
+        complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
+        certainty=CERTAINTY)
 
 
 def chart_redirect(pid, eid, tab):
@@ -231,7 +237,9 @@ def save_notes(eid):
         abort(400, "This encounter is cancelled.")
     db = get_db()
     db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
-    if "chief_complaint" in request.form:
+    if request.form.get("entry"):  # the EMR entry: complaints picked from the master, ICD-10 diagnoses
+        save_entry(db, e, request.form)
+    elif "chief_complaint" in request.form:
         db.execute("UPDATE encounters SET chief_complaint = ? WHERE id = ?",
                    (request.form["chief_complaint"].strip()[:500] or None, eid))
     audit("notes", "encounter", eid)
@@ -243,6 +251,16 @@ def save_notes(eid):
     if closing:
         return redirect(url_for("emr.index"))
     return chart_redirect(e["patient_id"], eid, "consultation")
+
+
+@bp.route("/icd10")
+@requires("emr_patients", "view")
+def icd_search():
+    """ICD-10 codes for the diagnosis picker: matches for q, or the user's most used codes."""
+    db = get_db()
+    q = request.args.get("q", "")
+    rows = search_icd(db, q) if q.strip() else frequent_icd(db, g.user["id"])
+    return {"frequent": not q.strip(), "results": [dict(r) for r in rows]}
 
 
 @bp.route("/patient/<int:pid>/medications", methods=("POST",))
@@ -394,4 +412,4 @@ def prescription(eid):
                                ORDER BY id""", (eid,)).fetchall()
     audit("print_prescription", "encounter", eid)
     get_db().commit()
-    return render_template("emr/prescription.html", e=e, meds=meds)
+    return render_template("emr/prescription.html", e=e, meds=meds, diagnoses=encounter_diagnoses(get_db(), [eid])[eid])

@@ -1790,3 +1790,102 @@ def test_rich_text_sanitizer_and_age_limits():
     lim = {"genders": "Female|Unknown", "age_from": 2, "age_from_unit": "Years", "age_to": 14, "age_to_unit": "Years"}
     assert applies(lim, "Female", "2015-01-01") and applies(lim, None, None)
     assert not applies(lim, "Male", "2015-01-01") and not applies(lim, "Female", "1990-01-01")
+
+
+def test_chief_complaint_and_icd10_masters(client, app):
+    login(client)
+    html = client.get("/master/complaints").get_data(as_text=True)
+    assert "Fever" in html and "Chief Complaints" in html
+    t = token(client, "/master/complaints")
+    r = client.post("/master/complaints", data={"_csrf": t, "name": "fever", "active": "1"}, follow_redirects=True)
+    assert "already in the list" in r.get_data(as_text=True)
+    r = client.post("/master/complaints", data={"_csrf": t, "name": "Hiccups", "sort_order": "5", "active": "1"},
+                    follow_redirects=True)
+    assert "Chief complaint saved" in r.get_data(as_text=True)
+    html = client.get("/master/icd10?q=J06").get_data(as_text=True)
+    assert "J06.9" in html and "Acute upper respiratory infection" in html
+    t = token(client, "/master/icd10")
+    post = lambda **d: client.post("/master/icd10", data={"_csrf": t, "active": "1", **d},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "an ICD-10 code such as" in post(code="hello", description="X")
+    assert "J06.9 is already in the list" in post(code="j069", description="Dup")
+    assert "A15.0 saved" in post(code="a150", description="Tuberculosis of lung")
+    csv_data = "Code,Description\nB05.9,Measles without complication\nI10,Hypertension (renamed)\nnot a code,x\n"
+    import io
+    r = client.post("/master/icd10/import", data={"_csrf": t, "update": "1",
+                                                  "file": (io.BytesIO(csv_data.encode()), "codes.csv")},
+                    content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "1 added, 1 updated, 2 lines skipped" in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT description FROM icd10_codes WHERE code = 'I10'").fetchone()[0] == "Hypertension (renamed)"
+        assert db.execute("SELECT 1 FROM icd10_codes WHERE code = 'B05.9'").fetchone()
+    # view-only users can't change the lists
+    make_user(client, app, "cora", ["chief_complaints:view", "icd10:view"])
+    relogin(client, "cora")
+    assert client.get("/master/icd10").status_code == 200
+    t = token(client, "/master/complaints")
+    assert client.post("/master/complaints", data={"_csrf": t, "name": "X"}).status_code == 403
+    assert client.post("/master/icd10", data={"_csrf": t, "code": "B06.9", "description": "X"}).status_code == 403
+    assert client.post("/master/icd10/import", data={"_csrf": t}).status_code == 403
+
+
+def test_emr_entry_complaints_and_icd10_diagnoses(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        cc = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM chief_complaints")}
+        icd = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM icd10_codes")}
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "EMR entry" in chart and 'data-name="Fever"' in chart and "Diagnosis" in chart
+    t = token(client, f"/emr/patient/{pid}?eid={eid}")
+    with app.app_context():
+        get_db().execute("UPDATE encounters SET chief_complaint = 'Fever since Monday' WHERE id = ?", (eid,))
+        get_db().commit()
+    assert "At check-in: <strong>Fever since Monday" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "entry": "1", "notes": "Seen."})
+    with app.app_context():  # nothing picked yet: the check-in complaint stays
+        assert get_db().execute("SELECT chief_complaint FROM encounters WHERE id = ?", (eid,)).fetchone()[0] ==             "Fever since Monday"
+    found = client.get("/emr/icd10?q=upper resp").get_json()
+    assert [r["code"] for r in found["results"]] == ["J06.9"]
+    assert client.get("/emr/icd10?q=j069").get_json()["results"][0]["code"] == "J06.9"
+    assert client.get("/emr/icd10").get_json() == {"frequent": True, "results": []}
+    t = token(client, f"/emr/patient/{pid}?eid={eid}")
+    r = client.post(f"/emr/encounter/{eid}/notes", data={
+        "_csrf": t, "entry": "1", "notes": "Throat congested.",
+        "cc_id": [cc["Fever"], cc["Cough"], cc["Fever"], "999"], "cc_dur": ["3", "", "1", "1"],
+        "cc_unit": ["Days", "Days", "Days", "Days"], "complaint_text": "worse at night",
+        "dx_id": [icd["R50.9"], icd["J06.9"], "99999"], "dx_type": ["Secondary", "Primary", "Primary"],
+        "dx_cert": ["Final", "Provisional", "Final"], "dx_remark": ["", "viral", ""]}, follow_redirects=True)
+    assert "Consultation saved" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        assert e["chief_complaint"] == "Fever (3 Days), Cough; worse at night"
+        dx = db.execute("SELECT code, dx_type, certainty, remark FROM encounter_diagnoses WHERE encounter_id = ? "
+                        "ORDER BY sort_order", (eid,)).fetchall()
+        assert [tuple(d) for d in dx] == [("R50.9", "Secondary", "Final", None), ("J06.9", "Primary", "Provisional", "viral")]
+    # the most used codes are offered before typing; the prescription and visits show the diagnosis
+    assert [r["code"] for r in client.get("/emr/icd10").get_json()["results"]] == ["J06.9", "R50.9"] or \
+        {r["code"] for r in client.get("/emr/icd10").get_json()["results"]} == {"J06.9", "R50.9"}
+    rx = client.get(f"/emr/encounter/{eid}/prescription").get_data(as_text=True)
+    assert "J06.9 – Acute upper respiratory infection, unspecified (provisional)" in rx
+    assert "R50.9" in client.get(f"/emr/patient/{pid}?eid={eid}&tab=visits").get_data(as_text=True)
+    # no primary chosen → the first becomes primary; removing all clears them
+    r = client.post(f"/emr/encounter/{eid}/notes", data={
+        "_csrf": t, "entry": "1", "dx_id": [icd["I10"], icd["E11.9"]], "dx_type": ["Secondary", "Secondary"],
+        "dx_cert": ["Final", "Final"], "dx_remark": ["", ""]})
+    with app.app_context():
+        db = get_db()
+        assert [tuple(d) for d in db.execute("SELECT code, dx_type FROM encounter_diagnoses WHERE encounter_id = ? "
+                                             "ORDER BY sort_order", (eid,))] == [("I10", "Primary"), ("E11.9", "Secondary")]
+        assert db.execute("SELECT chief_complaint FROM encounters WHERE id = ?", (eid,)).fetchone()[0] is None
+    client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "entry": "1", "close": "1"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM encounter_diagnoses WHERE encounter_id = ?", (eid,)).fetchone()[0] == 0
+        assert db.execute("SELECT status FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Closed"
+    view = client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "No diagnosis yet." in view  # a closed visit can still be corrected, as before

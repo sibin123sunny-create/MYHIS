@@ -66,6 +66,8 @@ EXTRA_COLUMNS = [
     ("encounters", "doctor_note_at", "TEXT"),
     ("vitals", "category_id", "INTEGER REFERENCES vital_categories(id)"),
     ("vital_params", "is_mandatory", "INTEGER NOT NULL DEFAULT 0"),
+    # EMR entry: free-text complaint details next to the complaints picked from the master.
+    ("encounters", "complaint_text", "TEXT"),
 ]
 
 
@@ -142,6 +144,7 @@ def migrate():
     had_vitals = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'vitals'").fetchone() is not None
     had_assessments = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'assessments'").fetchone() is not None
     had_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'clinical_notes'").fetchone() is not None
+    had_icd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'icd10_codes'").fetchone() is not None
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -211,6 +214,14 @@ def migrate():
                       SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
                       JOIN (SELECT 'verify' AS action UNION SELECT 'confidential') a
                       WHERE p.menu = 'emr_patients' AND p.action = 'consult'""")
+    from .clinical_master import seed_clinical_masters
+    seed_clinical_masters(db)  # common chief complaints and ICD-10 codes on first start
+    if had_users and not had_icd:
+        # whoever maintains Master → Templates maintains the complaint and ICD-10 lists too
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT p.user_id, m.menu, p.action FROM user_privileges p
+                      JOIN (SELECT 'chief_complaints' AS menu UNION SELECT 'icd10') m
+                      WHERE p.menu = 'form_templates'""")
     db.commit()
 
 

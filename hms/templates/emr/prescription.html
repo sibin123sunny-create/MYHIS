@@ -9,6 +9,7 @@
   <dt>Date</dt><dd>{{ e.encounter_at|nice_date }} · {{ e.encounter_no }}</dd>
   {% if e.allergies %}<dt>Allergies</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
   {% if e.chief_complaint %}<dt>Complaint</dt><dd>{{ e.chief_complaint }}</dd>{% endif %}
+  {% if diagnoses %}<dt>Diagnosis</dt><dd>{% for d in diagnoses %}<div>{{ d.code }} – {{ d.description }}{% if d.certainty == 'Provisional' %} (provisional){% endif %}</div>{% endfor %}</dd>{% endif %}
 </dl>
 <section>
   <h2>℞</h2>

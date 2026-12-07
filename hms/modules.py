@@ -71,7 +71,7 @@ MODULES = {
     },
     "master": {
         "title": "Master",
-        "desc": "Settings, departments, clinics, vitals, templates and deleted records",
+        "desc": "Settings, departments, clinics, vitals, templates, chief complaints, ICD-10 and deleted records",
         "icon": "🗂",
         "menu": [
             {"key": "settings", "label": "Settings", "endpoint": "settings.fields", "blueprints": ["settings"],
@@ -90,6 +90,10 @@ MODULES = {
              "endpoints": ["vitalmaster.templates"], "actions": ["view", "create", "edit"]},
             {"key": "form_templates", "label": "Templates", "endpoint": "formtemplates.index",
              "blueprints": ["formtemplates"], "actions": ["view", "create", "edit"]},
+            {"key": "chief_complaints", "label": "Chief Complaints", "endpoint": "clinicalmaster.complaints",
+             "endpoints": ["clinicalmaster.complaints"], "actions": ["view", "create", "edit"]},
+            {"key": "icd10", "label": "ICD-10 Codes", "endpoint": "clinicalmaster.icd10",
+             "endpoints": ["clinicalmaster.icd10", "clinicalmaster.icd10_import"], "actions": ["view", "create", "edit"]},
             {"key": "recycle_bin", "label": "Deleted Records", "endpoint": "recycle.index",
              "blueprints": ["recycle"], "actions": ["view", "restore"]},
         ],

@@ -430,3 +430,46 @@ CREATE TABLE IF NOT EXISTS clinical_notes (
 );
 CREATE INDEX IF NOT EXISTS idx_clinical_notes_patient ON clinical_notes(patient_id, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_clinical_notes_encounter ON clinical_notes(encounter_id);
+-- Master → Chief Complaints: the list the doctor picks from at the top of the EMR entry.
+CREATE TABLE IF NOT EXISTS chief_complaints (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    code        TEXT,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+-- Master → ICD-10: diagnosis codes (a common OPD subset is seeded; the full list can be imported).
+CREATE TABLE IF NOT EXISTS icd10_codes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    code        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT    NOT NULL,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+-- Complaints chosen for an encounter (name copied, so master changes don't alter the record).
+CREATE TABLE IF NOT EXISTS encounter_complaints (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id  INTEGER NOT NULL REFERENCES encounters(id),
+    complaint_id  INTEGER REFERENCES chief_complaints(id),
+    name          TEXT    NOT NULL,
+    duration      INTEGER,
+    duration_unit TEXT,                 -- Hours | Days | Weeks | Months | Years
+    sort_order    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_enc_complaints ON encounter_complaints(encounter_id);
+-- Diagnoses of an encounter (ICD-10 code and description copied).
+CREATE TABLE IF NOT EXISTS encounter_diagnoses (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id INTEGER NOT NULL REFERENCES encounters(id),
+    patient_id   INTEGER NOT NULL REFERENCES patients(id),
+    icd_id       INTEGER REFERENCES icd10_codes(id),
+    code         TEXT    NOT NULL,
+    description  TEXT    NOT NULL,
+    dx_type      TEXT    NOT NULL DEFAULT 'Secondary',   -- Primary | Secondary
+    certainty    TEXT    NOT NULL DEFAULT 'Provisional', -- Provisional | Final
+    remark       TEXT,
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    created_by   INTEGER REFERENCES users(id),
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_enc_diagnoses ON encounter_diagnoses(encounter_id);
+CREATE INDEX IF NOT EXISTS idx_diagnoses_patient ON encounter_diagnoses(patient_id);

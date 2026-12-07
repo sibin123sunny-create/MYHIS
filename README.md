@@ -11,7 +11,7 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Deleted Records |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Deleted Records |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes |
 | **EMR** | Patient List |
 | **Personnel** | Doctors, Employees |
@@ -128,12 +128,21 @@ A doctor-linked login sees only their own appointments.
   patient's previous note of the same template. Confidential headings are shown only to the author
   and users with the *Confidential* privilege. Notes print from the browser and are soft-deleted.
   On upgrade, Vitals users get Nurses Notes and EMR consult users get Verify and Confidential.
+- **Master → Chief Complaints** – the complaints the doctor picks at the top of the EMR entry
+  (order, active). About 35 common complaints are included.
+- **Master → ICD-10 Codes** – diagnosis codes, searchable by code or words. About 120 common
+  outpatient codes are included; import the full list from a CSV / tab-separated file (code,
+  description). Inactive codes are no longer offered; visits keep the code they were saved with.
+  On upgrade, users with Master → Templates privileges get the same on both lists.
 - **EMR module** – the doctor's **Patient List** for the day, with tiles that act as tabs:
   *All*, *Appointment patients* (booked for the day), *Checked-in patients* (appointment patients
   whose encounter is created) and *Walk-in patients* (encounter without an appointment). Each row
   shows token, patient details, allergies, arrival and bill status, **Call token**, **Open EMR**
   and a quick view of active medications and clinical reports. The patient chart has
-  *Consultation* (complaint, notes, latest vitals, save & close visit), *Notes* (template notes), *Vitals* (history), *Medications* (prescribe, stop, print
+  *Consultation* – the EMR entry: chief complaints picked from the master (with duration) plus
+  free-text details, notes, and ICD-10 diagnoses searched by code or words (one primary,
+  provisional / final, remark; the doctor's frequent codes are offered first), latest vitals,
+  save & close visit; diagnoses print on the prescription and show under Visits –, *Notes* (template notes), *Vitals* (history), *Medications* (prescribe, stop, print
   prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.

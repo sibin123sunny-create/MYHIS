@@ -49,6 +49,8 @@ def create_app(test_config=None):
 
     @app.before_request
     def check_csrf():
+        if request.endpoint == "clinicalmaster.icd10_import":
+            request.max_content_length = 32 * 1024 * 1024  # a full ICD-10 code list
         if request.method == "POST" and not app.config.get("WTF_CSRF_DISABLED"):
             sent = request.form.get("_csrf") or request.headers.get("X-CSRF-Token")
             if not sent or sent != session.get("_csrf"):
@@ -78,9 +80,10 @@ def create_app(test_config=None):
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
     from . import (auth, dashboard, patients, doctors, appointments, encounters, billing, emr, nursing, assessments, employees, users,
-                   settings, master, vitals_master, form_templates, clinical_notes, recycle, modules)
+                   settings, master, vitals_master, form_templates, clinical_notes, clinical_master, recycle, modules)
     for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, encounters.bp, billing.bp, emr.bp, nursing.bp, assessments.bp,
-               employees.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, recycle.bp):
+               employees.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
+               recycle.bp):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded
 
