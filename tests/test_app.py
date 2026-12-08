@@ -99,6 +99,10 @@ def test_booking_and_double_booking(client):
     login(client)
     slots = client.get(f"/appointments/slots?doctor_id=2&date={TOMORROW}").get_json()
     assert slots and slots[0] == "10:00"
+    html = client.get("/appointments/new").get_data(as_text=True)
+    # the patient picker must not sit in a <label>: a click on a result would also click "Change" and clear it
+    picker = html[html.index('id="registeredBox"'):html.index('id="guestBox"')]
+    assert "<label" not in picker and 'id="changePatient"' in picker
     t = token(client, "/appointments/new")
     data = {"_csrf": t, "patient_id": 1, "doctor_id": 2, "appt_date": TOMORROW, "appt_time": "10:00"}
     assert client.post("/appointments/new", data=data).status_code == 302

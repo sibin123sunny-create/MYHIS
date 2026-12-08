@@ -69,6 +69,7 @@ tr.inactive { opacity: .55; }
 button.link { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; cursor: pointer; text-align: left; }
 form.inline { display: inline; }
 
+[hidden] { display: none !important; }  /* hidden wins over display rules such as .picked */
 label, .label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; font-weight: 500; margin-bottom: .9rem; }
 input, select, textarea { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; width: 100%; font-weight: 400; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: -1px; border-color: transparent; }

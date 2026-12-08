@@ -4,10 +4,10 @@
 <div class="head"><h1>New encounter (walk-in)</h1></div>
 <div class="card form narrow">
   <p class="muted">For a patient with an appointment, use <strong>Check in</strong> on the appointment instead.</p>
-  <label>Patient *
-    <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off" autofocus>
+  <div class="label">Patient *
+    <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off" autofocus aria-label="Search patient">
     <ul id="patientResults" class="results"></ul>
-  </label>
+  </div>
   {% if can('patients', 'create') %}
   <p class="small muted">Not registered? <a href="{{ url_for('patients.create') }}">Register the patient</a> and use <em>Save &amp; create encounter</em>.</p>
   {% endif %}

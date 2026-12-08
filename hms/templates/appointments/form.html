@@ -19,18 +19,19 @@
   </div>
 
   <div id="registeredBox">
-  <label>Patient *
+  {# a div, not a label: a click in the results would also "click" the Change button and clear the patient #}
+  <div class="label">Patient *
     <div id="patientPicked" class="picked" {% if not patient %}hidden{% endif %}>
       <span id="patientLabel">{% if patient %}{{ patient.full_name }} · {{ patient.mrn }}{% if patient.phone %} · {{ patient.phone }}{% endif %}{% endif %}</span>
       <button type="button" class="link" id="changePatient">Change</button>
     </div>
     <div id="patientSearchBox" {% if patient %}hidden{% endif %}>
-      <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off">
+      <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off" aria-label="Search patient">
       <ul id="patientResults" class="results"></ul>
       <p class="small muted">Not found? Choose <em>Not registered yet</em> above to book with name and mobile only,
         {% if can('patients', 'create') %}or <a href="{{ url_for('patients.create') }}">register the patient now</a>{% endif %}.</p>
     </div>
-  </label>
+  </div>
   </div>
 
   <div id="guestBox" class="emp-card">
