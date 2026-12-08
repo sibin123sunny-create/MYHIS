@@ -104,7 +104,10 @@ The module list further down is the full target roadmap; this section records wh
   `ip_wards`, `ip_beds` (blocked_reason); `admission_requests` from the EMR chart (`ip/_chart_panel.html`), with optional admission orders
   (`admission_request_orders`, page `ipemr.request_orders`: services + medicines, prescribing form shared as
   `emr/_rx_form.html`, checks via `orders.place_services` / `emr.check_prescription`; shown on the ADT list and admit
-  form; `ipd.apply_request_orders` places them on admission, also when ADT admits directly and takes up the waiting request);
+  form; ADT admitting directly takes up the waiting request). Nursing IP list: *Mark arrived in bed*
+  (`admissions.arrived_at`, `nursing.arrived`; vitals only after arrival) pops up the admission orders; the nurse ticks
+  them *executed* (`nursing.execute_orders` → `ipd.apply_request_orders`: services placed on the IP account so lab
+  collection / imaging "To acknowledge" get them, medicines to the Inpatient Panel; `executed_at/by`);
   an admission = encounter_type 'IP' + `admissions` (status Admitted → Discharge advised → Discharged; final_at,
   cleared_at) + `bed_stays` (rates copied). Running IP account = bill_type 'IP' (`admissions.bill_id`, prefix IPB):
   `orders.place` posts IP orders to it (`ipd.post_orders`, blocked after the final bill), deposits are payments.

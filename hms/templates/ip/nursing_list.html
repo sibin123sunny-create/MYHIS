@@ -28,12 +28,20 @@
         <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
         <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}
           {% if a.status == 'Discharge advised' %}<span class="badge ip-advised">Discharge advised</span>{% endif %}
+          {% if not a.arrived_at %}<span class="badge s-checkedin">Awaiting arrival</span>{% endif %}
           <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}</div></td>
         <td>{{ a.doctor_name }}</td>
         <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }}</div></td>
         {% if endpoint == 'nursing.index' %}
         <td>{% if v %}{{ vt.triage(v.triage_level) }} {{ vt.line(v) }}<div class="muted small">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div>{% else %}<span class="muted">None yet</span>{% endif %}</td>
-        <td class="right nowrap">{% if can('nursing_triage', 'create') %}<a class="btn small primary" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('nursing.index', view='ip')) }}">Record vitals</a>{% endif %}</td>
+        <td class="right nowrap">{% set ao = adm_orders.get(a.id, []) %}
+          {% if not a.arrived_at %}
+            {% if can('nursing_triage', 'create') %}<form method="post" action="{{ url_for('nursing.arrived', aid=a.id) }}" class="inline">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small primary">🛏️ Mark arrived in bed</button></form>{% endif %}
+          {% else %}
+            {% if ao %}<button type="button" class="btn small warn" data-open-dialog="adm-orders-{{ a.id }}">📋 Admission orders ({{ ao|length }})</button>{% endif %}
+            {% if can('nursing_triage', 'create') %}<a class="btn small{{ '' if ao else ' primary' }}" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('nursing.index', view='ip')) }}">Record vitals</a>{% endif %}
+          {% endif %}</td>
         {% else %}
         <td>{{ notes.get(a.encounter_id, 0) }}</td>
         <td class="right nowrap">{% if can('nursing_notes', 'create') %}<a class="btn small primary" href="{{ url_for('notes.fill', eid=a.encounter_id, kind='nursing') }}">Write note</a>
@@ -43,5 +51,37 @@
     {% else %}<tr><td colspan="6" class="muted">No inpatients in this station.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
+{% for a in rows if a.arrived_at and adm_orders.get(a.id) %}{% set ao = adm_orders[a.id] %}
+<dialog id="adm-orders-{{ a.id }}" class="adm-dialog"{% if open_orders == a.id %} data-autoopen{% endif %}>
+  <form method="post" action="{{ url_for('nursing.execute_orders', aid=a.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>📋 Admission orders</h2>
+    <p class="muted small"><strong>{{ a.patient_name }}</strong> · {{ a.mrn }} · bed {{ a.bed_no }} · ordered by the admitting doctor.
+      Tick the orders you executed: lab tests go to sample collection, radiology / cardiology to acknowledge,
+      medicines to the Inpatient Pharmacy panel.</p>
+    {% for o in ao %}
+    <label class="adm-order">
+      <input type="checkbox" name="order_id" value="{{ o.id }}" checked {{ 'disabled' if not can('nursing_triage', 'create') }}>
+      <span>{% if o.kind == 'service' %}🧪 <strong>{{ o.service_name }}</strong> <span class="muted small">{{ o.category_name }}{% if o.qty > 1 %} × {{ o.qty }}{% endif %} · {{ o.priority }}{% if o.note %} · {{ o.note }}{% endif %}</span>
+        {% else %}💊 <strong>{{ o.drug }}</strong> <span class="muted small">{{ [o.dose, o.route, o.frequency, o.duration]|select|join(' · ') }}{% if o.instructions %} · {{ o.instructions }}{% endif %}</span>{% endif %}</span>
+    </label>
+    {% endfor %}
+    <div class="form-actions">
+      {% if can('nursing_triage', 'create') %}<button class="btn primary">Mark executed</button>{% endif %}
+      <button type="button" class="btn ghost" data-close-dialog>Later</button>
+    </div>
+  </form>
+</dialog>
+{% endfor %}
+<script>
+document.querySelectorAll('[data-open-dialog]').forEach(function (b) {
+  b.addEventListener('click', function () { document.getElementById(b.dataset.openDialog).showModal(); });
+});
+document.querySelectorAll('[data-close-dialog]').forEach(function (b) {
+  b.addEventListener('click', function () { b.closest('dialog').close(); });
+});
+var auto = document.querySelector('dialog[data-autoopen]');
+if (auto) auto.showModal();
+</script>
 {% endif %}
 {% endblock %}

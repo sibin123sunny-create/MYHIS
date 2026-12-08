@@ -837,3 +837,9 @@ label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .entry-layout .emr-flow { margin: -.2rem 0 .9rem; }
 .adm-orders { border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 8px; padding: .6rem .8rem; margin: .6rem 0; background: var(--bg); }
 .adm-orders ul { margin: .4rem 0 0; padding-left: 1.2rem; }
+.btn.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.adm-dialog { border: 1px solid var(--line); border-radius: 12px; padding: 1.2rem 1.4rem; width: min(640px, 94vw); background: var(--card); color: var(--ink); }
+.adm-dialog::backdrop { background: rgba(0,0,0,.35); }
+.adm-dialog h2 { margin: 0 0 .3rem; }
+.adm-order { display: flex; flex-direction: row; gap: .6rem; margin: 0; align-items: flex-start; padding: .5rem .2rem; border-bottom: 1px solid var(--line); font-weight: 400; cursor: pointer; }
+.adm-order input { margin-top: .25rem; width: auto; flex: none; }

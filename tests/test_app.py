@@ -3357,7 +3357,10 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
     assert ip["encounter_no"] in emr_ip and "Open chart" in emr_ip
     assert "Choose your nursing station" in client.get("/nursing/?view=ip").get_data(as_text=True)
     nurse = client.get(f"/nursing/?view=ip&station_id={st1}").get_data(as_text=True)
-    assert "202" in nurse and "Record vitals" in nurse
+    assert "202" in nurse and "Awaiting arrival" in nurse and "Mark arrived in bed" in nurse
+    client.post(f"/nursing/admission/{aid}/arrived", data={"_csrf": token(client, "/nursing/?view=ip")})
+    nurse = client.get("/nursing/?view=ip").get_data(as_text=True)
+    assert "Awaiting arrival" not in nurse and "Record vitals" in nurse
     assert "202" in client.get("/nursing/?view=ip").get_data(as_text=True)  # station kept
     assert "Write note" in client.get("/notes/nursing?view=ip").get_data(as_text=True)
     # services ordered for the inpatient go onto the IP account at once
@@ -3555,6 +3558,7 @@ def admit_for_test(client, app, appt=1):
     with app.app_context():
         a = get_db().execute("SELECT * FROM admissions WHERE patient_id = ?", (e["patient_id"],)).fetchone()
     assert a is not None
+    client.post(f"/nursing/admission/{a['id']}/arrived", data={"_csrf": t})
     return e["patient_id"], a["encounter_id"], a
 
 
@@ -3672,6 +3676,7 @@ def test_admission_request_with_admission_orders(client, app):
         pid, doc = e["patient_id"], e["doctor_id"]
         bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
         cbc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+        xray = db.execute("SELECT id FROM services WHERE code = 'R001'").fetchone()[0]
         para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
         d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
     chart = f"/emr/patient/{pid}?eid={eid}"
@@ -3685,8 +3690,8 @@ def test_admission_request_with_admission_orders(client, app):
     html = client.get(page).get_data(as_text=True)
     assert "Services after admission" in html and "Medicines after admission" in html and "No admission orders yet" in html
     t = token(client, page)
-    client.post(f"/emr/ip/request/{rid}/services", data={"_csrf": t, "svc_id": [cbc], "svc_qty": ["1"],
-                                                       "svc_priority": ["Routine"], "svc_note": ["Baseline"]})
+    client.post(f"/emr/ip/request/{rid}/services", data={"_csrf": t, "svc_id": [cbc, xray], "svc_qty": ["1", "1"],
+                                                       "svc_priority": ["Routine", "Urgent"], "svc_note": ["Baseline", ""]})
     # the same service again is not added twice
     client.post(f"/emr/ip/request/{rid}/services", data={"_csrf": t, "svc_id": [cbc], "svc_qty": ["1"],
                                                        "svc_priority": ["Routine"], "svc_note": [""]})
@@ -3697,13 +3702,13 @@ def test_admission_request_with_admission_orders(client, app):
     with app.app_context():
         db = get_db()
         rows = db.execute("SELECT * FROM admission_request_orders WHERE request_id = ? ORDER BY id", (rid,)).fetchall()
-    assert [r["kind"] for r in rows] == ["service", "medicine", "medicine"]
+    assert [r["kind"] for r in rows] == ["service", "service", "medicine", "medicine"]
     # one medicine removed again
-    client.post(f"/emr/ip/request/order/{rows[2]['id']}/remove", data={"_csrf": t})
+    client.post(f"/emr/ip/request/order/{rows[3]['id']}/remove", data={"_csrf": t})
     html = client.get(page).get_data(as_text=True)
-    assert "Complete Blood Count" in html and "Waiting to be placed <span class=\"count muted\">(2)" in html
-    assert "admission orders: 1 service, 1 medicine" in client.get(chart).get_data(as_text=True)
-    assert "Admission orders: 1 service, 1 medicine" in client.get("/adt/requests").get_data(as_text=True)
+    assert "Complete Blood Count" in html and "Waiting to be placed <span class=\"count muted\">(3)" in html
+    assert "admission orders: 2 services, 1 medicine" in client.get(chart).get_data(as_text=True)
+    assert "Admission orders: 2 services, 1 medicine" in client.get("/adt/requests").get_data(as_text=True)
     # ADT admits directly (no request chosen): the waiting request is taken up with its orders
     admit_page = client.get(f"/adt/admit?pid={pid}").get_data(as_text=True)
     assert "Admission orders from" in admit_page and "Complete Blood Count" in admit_page
@@ -3711,26 +3716,48 @@ def test_admission_request_with_admission_orders(client, app):
     r = client.post("/adt/admit", data={"_csrf": t, "pid": pid, "doctor_id": doc, "admission_type": "Emergency",
                                         "reason": "Cellulitis", "payer_type": "Self pay", "bed_id": bed,
                                         "deposit": "0", "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
-    assert "Admission orders placed: 1 service on the IP account, 1 medicine to the Inpatient Panel" in r or \
-        "Admission orders placed: 1 services on the IP account, 1 medicines to the Inpatient Panel" in r
+    assert "3 admission orders wait for the ward nurse" in r
     with app.app_context():
         db = get_db()
-        a = db.execute("SELECT * FROM admissions WHERE patient_id = ?", (pid,)).fetchone()
+        a = db.execute("SELECT a.*, w.station_id FROM admissions a JOIN bed_stays s ON s.admission_id = a.id "
+                       "JOIN ip_beds b ON b.id = s.bed_id JOIN ip_wards w ON w.id = b.ward_id WHERE a.patient_id = ?",
+                       (pid,)).fetchone()
         assert db.execute("SELECT status FROM admission_requests WHERE id = ?", (rid,)).fetchone()[0] == "Admitted"
+        # nothing is placed before the nurse executes the orders
+        assert db.execute("SELECT COUNT(*) FROM service_orders WHERE encounter_id = ?", (a["encounter_id"],)).fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM medications WHERE encounter_id = ?", (a["encounter_id"],)).fetchone()[0] == 0
+    nurse = client.get(f"/nursing/?view=ip&station_id={a['station_id']}").get_data(as_text=True)
+    assert "Mark arrived in bed" in nurse and "adm-orders-" not in nurse
+    t = token(client, "/nursing/?view=ip")
+    # orders can't be executed before the patient arrived
+    r = client.post(f"/nursing/admission/{a['id']}/orders", data={"_csrf": t, "order_id": [rows[0]["id"]]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Mark the patient arrived in the bed first" in r
+    r = client.post(f"/nursing/admission/{a['id']}/arrived", data={"_csrf": t})
+    assert r.headers["Location"].endswith(f"orders={a['id']}")
+    nurse = client.get(r.headers["Location"]).get_data(as_text=True)
+    assert f'id="adm-orders-{a["id"]}"' in nurse and "data-autoopen" in nurse and "Admission orders (3)" in nurse
+    assert "Complete Blood Count" in nurse and "Mark executed" in nurse
+    # the nurse executes the service first, the medicine later
+    r = client.post(f"/nursing/admission/{a['id']}/orders", data={"_csrf": t, "order_id": [rows[0]["id"], rows[1]["id"]]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "2 services placed" in r and "Admission orders (1)" in r
+    with app.app_context():
+        db = get_db()
         so = db.execute("SELECT * FROM service_orders WHERE encounter_id = ?", (a["encounter_id"],)).fetchall()
-        assert len(so) == 1 and so[0]["service_id"] == cbc and so[0]["bill_id"] == a["bill_id"]
-        assert db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] == 250
+        assert [o["service_id"] for o in so] == [cbc, xray] and {o["bill_id"] for o in so} == {a["bill_id"]}
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] == 600
+        assert db.execute("SELECT executed_by FROM admission_request_orders WHERE id = ?", (rows[0]["id"],)).fetchone()[0]
+    assert "Complete Blood Count" in client.get("/lab/collection").get_data(as_text=True)  # waiting for sample collection
+    assert "X-Ray Chest PA" in client.get("/radiology/").get_data(as_text=True)  # to acknowledge
+    client.post(f"/nursing/admission/{a['id']}/orders", data={"_csrf": t, "order_id": [rows[2]["id"]]})
+    with app.app_context():
+        db = get_db()
         m = db.execute("SELECT * FROM medications WHERE encounter_id = ?", (a["encounter_id"],)).fetchall()
         assert len(m) == 1 and m[0]["dispense_status"] == "Pending" and m[0]["duration"] == "3 days"
         st_ = {r["kind"]: r["status"] for r in db.execute(
             "SELECT kind, status FROM admission_request_orders WHERE request_id = ? AND status != 'Removed'", (rid,))}
         assert st_ == {"service": "Placed", "medicine": "Placed"}
+    assert "Admission orders (" not in client.get("/nursing/?view=ip").get_data(as_text=True)
     assert f"/pharmacy/ip/admission/{a['encounter_id']}" in client.get("/pharmacy/ip/").get_data(as_text=True)
-    # nothing more can be added once the patient is admitted
-    r = client.post(f"/emr/ip/request/{rid}/services", data={"_csrf": t, "svc_id": [cbc], "svc_qty": ["1"],
-                                                           "svc_priority": ["Routine"], "svc_note": [""]},
-                    follow_redirects=True).get_data(as_text=True)
-    assert "Placed on admission" in client.get(page).get_data(as_text=True)
-    with app.app_context():
-        assert get_db().execute("SELECT COUNT(*) FROM admission_request_orders WHERE request_id = ? AND status = 'Pending'",
-                                (rid,)).fetchone()[0] == 0
+    assert "Executed by the nurse" in client.get(page).get_data(as_text=True)

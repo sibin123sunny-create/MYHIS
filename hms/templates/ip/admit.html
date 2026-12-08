@@ -28,7 +28,7 @@
   {% if req %}<p class="small">Requested bed category: <strong>{{ req.category or 'Any' }}</strong> · Reason: {{ req.reason }}{% if req.notes %} · {{ req.notes }}{% endif %}</p>{% endif %}
   {% if adm_orders %}
   <div class="adm-orders">
-    <strong>📋 Admission orders from {{ req.doctor_name }}</strong> <span class="muted small">– placed on the IP visit when you admit: services onto the IP account, medicines to the Inpatient Panel</span>
+    <strong>📋 Admission orders from {{ req.doctor_name }}</strong> <span class="muted small">– the ward nurse executes them when the patient arrives in the bed</span>
     <ul>{% for o in adm_orders %}<li>{% if o.kind == 'service' %}{{ o.service_name }} <span class="muted small">{{ o.category_name }}{% if o.qty > 1 %} × {{ o.qty }}{% endif %}{% if o.priority != 'Routine' %} · {{ o.priority }}{% endif %}</span>
       {% else %}💊 {{ o.drug }} <span class="muted small">{{ [o.dose, o.route, o.frequency, o.duration]|select|join(' · ') }}</span>{% endif %}</li>{% endfor %}</ul>
   </div>{% endif %}

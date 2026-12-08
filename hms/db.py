@@ -41,6 +41,10 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("admissions", "arrived_at", "TEXT"),    # the ward nurse received the patient in the bed
+    ("admissions", "arrived_by", "INTEGER REFERENCES users(id)"),
+    ("admission_request_orders", "executed_at", "TEXT"),  # the nurse executed the admission order
+    ("admission_request_orders", "executed_by", "INTEGER REFERENCES users(id)"),
     ("users", "user_type", "TEXT"),          # Doctor | Non MD | Nurse | Normal User
     ("users", "modules", "TEXT"),            # comma list: front_office,master,personnel
     ("users", "employee_no", "TEXT"),
@@ -232,6 +236,7 @@ def migrate():
     had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
     had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
     had_ipd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'admissions'").fetchone() is not None
+    had_arrival = had_ipd and "arrived_at" in {r["name"] for r in db.execute("PRAGMA table_info(admissions)")}
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -257,6 +262,8 @@ def migrate():
     db.execute("UPDATE users SET modules = 'front_office' WHERE modules IS NULL")
     if had_users and not had_privileges:
         _privileges_from_modules(db)
+    if had_ipd and not had_arrival:  # patients admitted before arrival was recorded are in their beds
+        db.execute("UPDATE admissions SET arrived_at = admitted_at WHERE arrived_at IS NULL")
     ensure_schema(db)
     from .recycle import ensure_columns
     ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)

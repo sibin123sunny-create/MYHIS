@@ -1247,6 +1247,8 @@ CREATE TABLE IF NOT EXISTS admission_request_orders (
     order_id           INTEGER REFERENCES service_orders(id),
     medication_id      INTEGER REFERENCES medications(id),
     status_note        TEXT,
+    executed_at        TEXT,                    -- executed by the ward nurse after the patient arrived
+    executed_by        INTEGER REFERENCES users(id),
     created_by         INTEGER REFERENCES users(id),
     created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
@@ -1264,6 +1266,8 @@ CREATE TABLE IF NOT EXISTS admissions (
                     CHECK (status IN ('Admitted', 'Discharge advised', 'Discharged', 'Cancelled')),
     admitted_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     admitted_by     INTEGER REFERENCES users(id),
+    arrived_at      TEXT,                            -- the ward nurse received the patient in the bed
+    arrived_by      INTEGER REFERENCES users(id),
     advised_at      TEXT,                            -- discharge advised (doctor or ADT)
     advised_by      INTEGER REFERENCES users(id),
     discharge_type  TEXT,                            -- Normal, LAMA, Referred, Death, Absconded

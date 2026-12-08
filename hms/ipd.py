@@ -644,24 +644,27 @@ def remove_request_order(oid):
     return redirect(url_for("ipemr.request_orders", rid=o["request_id"]))
 
 
-def apply_request_orders(db, rid, e):
-    """On admission: the request's orders are placed on the IP visit – services onto the IP account, medicines to
-    the Inpatient Panel. Returns (services placed, medicines placed, [names not placed])."""
+def apply_request_orders(db, rid, e, ids):
+    """The ward nurse executes admission orders (ids) after the patient arrived in the bed: services are placed on
+    the IP visit and its account (so the lab collects the sample and imaging acknowledges them), medicines go to the
+    Inpatient Panel. Returns (services placed, medicines placed, [names not placed])."""
     from .allergies import matches, record_overrides
     from . import interactions as ix
     from .orders import place_services
-    rows = request_orders_of(db, rid)
+    rows = [o for o in request_orders_of(db, rid) if o["id"] in set(ids)]
+    by, at = g.user["id"], now()
     skipped = []
     svc = [o for o in rows if o["kind"] == "service"]
     placed_ids = []
     for o in svc:  # one at a time, so a service that is no longer available doesn't hold up the others
-        _no, ids, errors = place_services(db, e, [(o["service_id"], o["qty"], o["priority"], o["note"])])
-        if ids:
-            db.execute("UPDATE admission_request_orders SET status = 'Placed', order_id = ? WHERE id = ?", (ids[0], o["id"]))
-            placed_ids += ids
+        _no, placed, errors = place_services(db, e, [(o["service_id"], o["qty"], o["priority"], o["note"])])
+        if placed:
+            db.execute("""UPDATE admission_request_orders SET status = 'Placed', order_id = ?, executed_at = ?, executed_by = ?
+                          WHERE id = ?""", (placed[0], at, by, o["id"]))
+            placed_ids += placed
         else:
-            db.execute("UPDATE admission_request_orders SET status = 'Not placed', status_note = ? WHERE id = ?",
-                       ("; ".join(errors)[:200] or "Not available", o["id"]))
+            db.execute("""UPDATE admission_request_orders SET status = 'Not placed', status_note = ?, executed_at = ?,
+                          executed_by = ? WHERE id = ?""", ("; ".join(errors)[:200] or "Not available", at, by, o["id"]))
             skipped.append(o["service_name"])
     if placed_ids:
         post_orders(db, e, placed_ids)
@@ -683,9 +686,69 @@ def apply_request_orders(db, rid, e):
         if alerts:
             ix.record_overrides(db, e["patient_id"], alerts, o["drug"], o["interaction_reason"], mid)
         audit("create", "medication", mid)
-        db.execute("UPDATE admission_request_orders SET status = 'Placed', medication_id = ? WHERE id = ?", (mid, o["id"]))
+        db.execute("""UPDATE admission_request_orders SET status = 'Placed', medication_id = ?, executed_at = ?, executed_by = ?
+                      WHERE id = ?""", (mid, at, by, o["id"]))
         meds += 1
     return len(placed_ids), meds, skipped
+
+
+def admission_orders_pending(db, aids):
+    """{admission id: [admission orders still to be executed by the nurse]}."""
+    out = {}
+    if aids:
+        for o in db.execute(f"""SELECT o.*, a.id AS admission_id, u.full_name AS by_name FROM admissions a
+                                JOIN admission_request_orders o ON o.request_id = a.request_id AND o.status = 'Pending'
+                                LEFT JOIN users u ON u.id = o.created_by
+                                WHERE a.id IN ({','.join('?' * len(aids))}) ORDER BY o.kind DESC, o.id""", list(aids)):
+            out.setdefault(o["admission_id"], []).append(o)
+    return out
+
+
+def mark_arrived(aid):
+    """Nursing: the patient arrived in the bed. Returns where to go next (the admission orders pop up)."""
+    db = get_db()
+    a = get_admission(aid)
+    if a["status"] not in CURRENT:
+        flash("The patient is not admitted.", "error")
+    elif a["arrived_at"]:
+        flash(f"{a['patient_name']} already arrived in the bed.", "error")
+    else:
+        db.execute("UPDATE admissions SET arrived_at = ?, arrived_by = ? WHERE id = ?", (now(), g.user["id"], aid))
+        audit("arrived", "admission", aid)
+        db.commit()
+        flash(f"{a['patient_name']} arrived in bed {a['bed_no']}.", "success")
+        if admission_orders_pending(db, [aid]):
+            return url_for("nursing.index", view="ip", orders=aid)
+    return url_for("nursing.index", view="ip")
+
+
+def execute_admission_orders(aid, ids):
+    """Nursing: execute the chosen admission orders of an arrived patient."""
+    from .encounters import get_encounter
+    db = get_db()
+    a = get_admission(aid)
+    e = get_encounter(a["encounter_id"])
+    ok, msg = can_order(db, e)
+    pending = {o["id"] for o in admission_orders_pending(db, [aid]).get(aid, [])}
+    ids = [i for i in ids if i in pending]
+    if not a["arrived_at"]:
+        flash("Mark the patient arrived in the bed first.", "error")
+    elif not ok:
+        flash(msg, "error")
+    elif not ids:
+        flash("Choose the admission orders to mark executed.", "error")
+        return url_for("nursing.index", view="ip", orders=aid) if pending else url_for("nursing.index", view="ip")
+    else:
+        n_svc, n_med, skipped = apply_request_orders(db, a["request_id"], e, ids)
+        audit("execute_orders", "admission", aid)
+        db.commit()
+        parts = ([f"{n_svc} service{'s' if n_svc != 1 else ''} placed (lab samples to collection, imaging to "
+                  "acknowledge)"] if n_svc else []) +                 ([f"{n_med} medicine{'s' if n_med != 1 else ''} to the Inpatient Pharmacy panel"] if n_med else [])
+        if parts:
+            flash("Admission orders executed: " + ", ".join(parts) + ".", "success")
+        if skipped:
+            flash("Not placed (no longer available): " + ", ".join(skipped) + ".", "error")
+    return url_for("nursing.index", view="ip")
 
 
 @ipemr.route("/request/<int:rid>/cancel", methods=("POST",))
@@ -792,6 +855,8 @@ def nursing_inpatients(endpoint, title):
     return render_template("ip/nursing_list.html", rows=rows, station=station, stations=stations(db), counts=counts,
                            endpoint=endpoint, title=title, days=stay_days,
                            vit=latest_vitals(db, [r["encounter_id"] for r in rows]),
+                           adm_orders=admission_orders_pending(db, [r["id"] for r in rows]),
+                           open_orders=request.args.get("orders", type=int),
                            notes=encounter_note_counts(db, [r["encounter_id"] for r in rows]))
 
 
@@ -920,20 +985,17 @@ def admit():
                 db.execute("INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
                            (bill_id, deposit, mode, ("Deposit " + f.get("reference", "").strip())[:100], g.user["id"]))
             recalc(db, bill_id)
-            n_svc = n_med = 0
-            skipped = []
+            waiting = 0
             if rid:
                 db.execute("UPDATE admission_requests SET status = 'Admitted', admission_id = ? WHERE id = ?", (aid, rid))
-                n_svc, n_med, skipped = apply_request_orders(db, rid, e)
+                waiting = len(request_orders_of(db, rid))
             audit("create", "admission", aid)
             db.commit()
             flash(f"{patient['full_name']} admitted: {e['encounter_no']}, {bed_label(bed)}" +
                   (f", deposit {deposit:.2f} received." if deposit else "."), "success")
-            if n_svc or n_med:
-                flash(f"Admission orders placed: {n_svc} service{'s' if n_svc != 1 else ''} on the IP account, "
-                      f"{n_med} medicine{'s' if n_med != 1 else ''} to the Inpatient Panel.", "success")
-            if skipped:
-                flash("Not placed (no longer available): " + ", ".join(skipped) + ".", "error")
+            if waiting:
+                flash(f"{waiting} admission order{'s' if waiting != 1 else ''} wait for the ward nurse: they are executed "
+                      "when the patient arrives in the bed.", "success")
             return redirect(url_for("adt.view", aid=aid))
     patients = []
     q = request.args.get("q", "").strip()

@@ -411,6 +411,20 @@ def record(eid):
                            triage_levels=TRIAGE_LEVELS, next_url=src.get("next", ""))
 
 
+@bp.route("/admission/<int:aid>/arrived", methods=("POST",))
+@requires("nursing_triage", "create")
+def arrived(aid):
+    from .ipd import mark_arrived
+    return redirect(mark_arrived(aid))
+
+
+@bp.route("/admission/<int:aid>/orders", methods=("POST",))
+@requires("nursing_triage", "create")
+def execute_orders(aid):
+    from .ipd import execute_admission_orders
+    return redirect(execute_admission_orders(aid, request.form.getlist("order_id", type=int)))
+
+
 @bp.route("/vitals/<int:vid>/delete", methods=("POST",))
 @requires("nursing_triage", "delete")
 def delete(vid):
