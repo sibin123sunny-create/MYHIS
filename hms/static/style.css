@@ -843,3 +843,18 @@ label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .adm-dialog h2 { margin: 0 0 .3rem; }
 .adm-order { display: flex; flex-direction: row; gap: .6rem; margin: 0; align-items: flex-start; padding: .5rem .2rem; border-bottom: 1px solid var(--line); font-weight: 400; cursor: pointer; }
 .adm-order input { margin-top: .25rem; width: auto; flex: none; }
+/* Bed Master hierarchy */
+.bm-tree ul { list-style: none; margin: .2rem 0 .2rem .4rem; padding-left: 1.1rem; border-left: 1px dashed var(--line); }
+.bm-tree li { margin: .35rem 0; }
+.bm-building { margin-bottom: 1rem; }
+.bm-row { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.bm-tree .inactive > .bm-row, .bm-building.inactive > .bm-row { opacity: .55; }
+.bm-beds { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 .2rem 1.4rem; }
+.bm-bed { display: inline-block; padding: .1rem .45rem; border-radius: 6px; border: 1px solid var(--line); font-size: .8rem; font-weight: 600; color: var(--ink); text-decoration: none; }
+.bm-bed:hover { text-decoration: none; border-color: var(--muted); }
+.bm-bed.bed-available { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.bm-bed.bed-occupied { background: var(--info-soft); border-color: var(--info); color: var(--info); }
+.bm-bed.bed-blocked { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.bm-bed.bed-inactive { opacity: .5; }
+.bm-indent { padding-left: 1.6rem !important; }
+.bed-group { font-size: .95rem; margin: .9rem 0 .4rem; }

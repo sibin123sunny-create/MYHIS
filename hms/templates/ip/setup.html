@@ -1,24 +1,70 @@
 {% extends "base.html" %}
-{% set titles = {'categories': 'Bed Categories', 'stations': 'Nursing Stations', 'wards': 'Wards', 'beds': 'Beds'} %}
-{% block title %}IP Setup · {{ titles[kind] }}{% endblock %}
+{% set titles = {'hierarchy': 'Hierarchy', 'categories': 'Bed Categories', 'buildings': 'Buildings & Floors',
+                 'stations': 'Nursing Stations', 'wards': 'Units / Wards', 'rooms': 'Rooms', 'beds': 'Beds'} %}
+{% block title %}Bed Master · {{ titles[kind] }}{% endblock %}
+{% macro bed_chips(beds) %}<div class="bm-beds">{% for b in beds %}{% set st = state(b) %}
+  <a class="bm-bed bed-{{ st|lower }}" href="{{ url_for('ipsetup.beds', bid=b.id) }}" title="{{ b.category }} · {{ st }}{% if st == 'Occupied' %}: {{ b.occ_patient }}{% elif st == 'Blocked' %}: {{ b.blocked_reason }}{% endif %}">{{ b.bed_no }}</a>
+  {% else %}<span class="muted small">No beds</span>{% endfor %}</div>{% endmacro %}
+{% macro station_node(n) %}{% set s = n.station %}
+  <li class="bm-station{{ ' inactive' if not s.active }}"><div class="bm-row">🩺 <strong>{{ s.name }}</strong>{% if s.code %} <span class="mono small muted">{{ s.code }}</span>{% endif %}
+    <span class="muted small">nursing station</span>{% if not s.active %} <span class="badge">Inactive</span>{% endif %}
+    {% if can('ip_setup', 'edit') %}<a class="link small" href="{{ url_for('ipsetup.stations', sid=s.id) }}">Edit</a>{% endif %}</div>
+    <ul>
+      {% for w, beds in n.wards %}<li class="{{ 'inactive' if not w.active }}"><div class="bm-row">🏥 <strong>{{ w.name }}</strong> <span class="muted small">unit / ward · {{ beds|length }} bed{{ 's' if beds|length != 1 }}</span>
+        {% if can('ip_setup', 'edit') %}<a class="link small" href="{{ url_for('ipsetup.wards', wid=w.id) }}">Edit</a>{% endif %}
+        {% if can('ip_setup', 'create') and w.active %}<a class="link small" href="{{ url_for('ipsetup.beds', loc='w' ~ w.id) }}">+ beds</a>{% endif %}</div>
+        {{ bed_chips(beds) }}</li>{% endfor %}
+      {% for r, beds in n.rooms %}<li class="{{ 'inactive' if not r.active }}"><div class="bm-row">🚪 <strong>Room {{ r.room_no }}</strong> <span class="muted small">{{ r.occupancy|lower }} occupancy · {{ beds|length }}/{{ r.capacity }} bed{{ 's' if r.capacity != 1 }}</span>
+        {% if can('ip_setup', 'edit') %}<a class="link small" href="{{ url_for('ipsetup.rooms', rid=r.id) }}">Edit</a>{% endif %}
+        {% if can('ip_setup', 'create') and r.active and beds|length < r.capacity %}<a class="link small" href="{{ url_for('ipsetup.beds', loc='r' ~ r.id) }}">+ beds</a>{% endif %}</div>
+        {{ bed_chips(beds) }}</li>{% endfor %}
+      {% if not n.wards and not n.rooms %}<li class="muted small">No units / wards or rooms yet.</li>{% endif %}
+    </ul></li>{% endmacro %}
 {% block content %}
-<div class="head"><h1>IP Setup</h1></div>
+<div class="head"><div><h1>Bed Master</h1>
+  <p class="muted small">Building → Floor → Nursing Station → Unit / Ward → Bed (ICU, general wards) or → Room → Bed (single, dual, triple occupancy rooms)</p></div></div>
 <div class="tabs">
   {% for k, t in titles.items() %}<a class="tab{{ ' on' if kind == k }}" href="{{ url_for('ipsetup.' ~ k) }}">{{ t }}</a>{% endfor %}
 </div>
 {% set ep = 'ipsetup.' ~ kind %}
 {% set editing = rid is not none %}
+{% if kind == 'hierarchy' %}
+<p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Blocked', 'Inactive') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+<section class="card bm-tree">
+  {% for bld, fls in tree %}
+  <div class="bm-building{{ ' inactive' if not bld.active }}">
+    <div class="bm-row">🏢 <strong>{{ bld.name }}</strong>{% if bld.code %} <span class="mono small muted">{{ bld.code }}</span>{% endif %}
+      {% if can('ip_setup', 'edit') %}<a class="link small" href="{{ url_for('ipsetup.buildings', bid=bld.id) }}">Edit</a>{% endif %}</div>
+    <ul>{% for f, sts in fls %}
+      <li class="{{ 'inactive' if not f.active }}"><div class="bm-row">🧱 <strong>{{ f.name }}</strong>
+        {% if can('ip_setup', 'edit') %}<a class="link small" href="{{ url_for('ipsetup.buildings', floor_id=f.id) }}">Edit</a>{% endif %}</div>
+        <ul>{% for n in sts %}{{ station_node(n) }}{% else %}<li class="muted small">No nursing stations on this floor.</li>{% endfor %}</ul></li>
+    {% else %}<li class="muted small">No floors yet.</li>{% endfor %}</ul>
+  </div>
+  {% else %}<p class="muted">No buildings yet: start with Buildings &amp; Floors.</p>{% endfor %}
+  {% if loose %}<div class="bm-building"><div class="bm-row">⚠ <strong>Nursing stations without a floor</strong> <span class="muted small">edit them to set the floor</span></div>
+    <ul>{% for n in loose %}{{ station_node(n) }}{% endfor %}</ul></div>{% endif %}
+</section>
+<p class="muted small">Bed colours: <span class="bm-bed bed-available">Available</span> <span class="bm-bed bed-occupied">Occupied</span>
+  <span class="bm-bed bed-blocked">Blocked</span> <span class="bm-bed bed-inactive">Inactive</span> – click a bed to edit it.</p>
+{% else %}
 {% if kind == 'categories' %}
 <p class="muted small">How a bed is charged. <strong>Per day</strong>: calendar days, the admission day counts and the discharge day doesn't
   (unless the stay is within one day); each day is charged at the bed the patient is in at the end of that day.
   <strong>Per hour</strong> (ICU, high-dependency): the started hours in that bed, at least the minimum hours. A deposit, if required,
   must be paid at admission by self-pay patients. Changes apply to beds allocated from now on.</p>
 {% elif kind == 'stations' %}
-<p class="muted small">Nurses choose their station in Nursing → IP patients and see the patients of its wards.</p>
+<p class="muted small">A nursing station is on a floor of a building. Nurses choose their station in Nursing → IP patients and see the
+  patients of its units / wards and rooms.</p>
+{% elif kind == 'wards' %}
+<p class="muted small">A unit / ward (e.g. ICU, Male Ward) belongs to a nursing station and holds its beds directly – no rooms.</p>
+{% elif kind == 'rooms' %}
+<p class="muted small">A room belongs straight to a nursing station (no unit / ward). Its occupancy is the number of beds:
+  single 1, dual 2, triple 3, multi 4–12. A new room gets its beds at once (202, or 201-A, 201-B…).</p>
 {% elif kind == 'beds' %}
 <form method="get" class="toolbar">
-  <select name="ward_id" onchange="this.form.submit()"><option value="">All wards</option>
-    {% for w in ward_rows %}<option value="{{ w.id }}" {{ 'selected' if w.id == ward_filter }}>{{ w.station }} · {{ w.name }}</option>{% endfor %}
+  <select name="loc" onchange="this.form.submit()"><option value="">All units / wards and rooms</option>
+    {% for v, label in locs %}<option value="{{ v }}" {{ 'selected' if v == loc_filter }}>{{ label }}</option>{% endfor %}
   </select>
 </form>
 {% endif %}
@@ -37,38 +83,85 @@
           <td class="right">{{ r.beds }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
           <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, cid=r.id) }}">Edit</a>{% endif %}</td>
         </tr>{% else %}<tr><td colspan="7" class="muted">No bed categories.</td></tr>{% endfor %}</tbody>
-      {% elif kind == 'stations' %}
-      <thead><tr><th>Nursing station</th><th>Code</th><th class="right">Wards</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
+      {% elif kind == 'buildings' %}
+      <thead><tr><th>Building / floor</th><th>Code / order</th><th class="right">Stations</th><th>Status</th><th></th></tr></thead>
       <tbody>{% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}">
-          <td><strong>{{ r.name }}</strong></td><td class="mono">{{ r.code or '' }}</td><td class="right">{{ r.wards }}</td>
+          <td>🏢 <strong>{{ r.name }}</strong></td><td class="mono">{{ r.code or '' }}</td><td></td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, bid=r.id) }}">Edit</a>{% endif %}</td></tr>
+        {% for fl in floor_rows if fl.building_id == r.id %}
+        <tr class="{{ 'inactive' if not fl.active }}{{ ' selected' if fl.id == fid }}">
+          <td class="bm-indent">🧱 {{ fl.name }}</td><td class="muted small">{{ fl.sort_order }}</td><td class="right">{{ fl.stations }}</td>
+          <td>{{ 'Active' if fl.active else 'Inactive' }}</td>
+          <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, floor_id=fl.id) }}">Edit</a>{% endif %}</td></tr>
+        {% endfor %}
+      {% else %}<tr><td colspan="5" class="muted">No buildings.</td></tr>{% endfor %}</tbody>
+      {% elif kind == 'stations' %}
+      <thead><tr><th>Nursing station</th><th>Building · floor</th><th class="right">Units</th><th class="right">Rooms</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}">
+          <td><strong>{{ r.name }}</strong>{% if r.code %} <span class="mono small muted">{{ r.code }}</span>{% endif %}</td>
+          <td>{% if r.floor %}{{ r.building }} · {{ r.floor }}{% else %}<span class="badge s-cancelled">Floor not set</span>{% endif %}</td>
+          <td class="right">{{ r.wards }}</td><td class="right">{{ r.rooms }}</td>
           <td class="right">{{ r.beds }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
           <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, sid=r.id) }}">Edit</a>{% endif %}</td>
-        </tr>{% else %}<tr><td colspan="6" class="muted">No nursing stations.</td></tr>{% endfor %}</tbody>
+        </tr>{% else %}<tr><td colspan="7" class="muted">No nursing stations.</td></tr>{% endfor %}</tbody>
       {% elif kind == 'wards' %}
-      <thead><tr><th>Ward</th><th>Nursing station</th><th>Department</th><th>Floor</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Unit / ward</th><th>Nursing station</th><th>Department</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
       <tbody>{% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}">
-          <td><strong>{{ r.name }}</strong></td><td>{{ r.station }}</td><td>{{ r.department or '—' }}</td><td>{{ r.floor or '' }}</td>
-          <td class="right"><a href="{{ url_for('ipsetup.beds', ward_id=r.id) }}">{{ r.beds }}</a></td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td><strong>{{ r.name }}</strong></td><td>{{ r.station }}<div class="muted small">{{ r.floor_name or '' }}</div></td><td>{{ r.department or '—' }}</td>
+          <td class="right"><a href="{{ url_for('ipsetup.beds', loc='w' ~ r.id) }}">{{ r.beds }}</a></td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
           <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, wid=r.id) }}">Edit</a>{% endif %}</td>
-        </tr>{% else %}<tr><td colspan="7" class="muted">No wards.</td></tr>{% endfor %}</tbody>
+        </tr>{% else %}<tr><td colspan="6" class="muted">No units / wards.</td></tr>{% endfor %}</tbody>
+      {% elif kind == 'rooms' %}
+      <thead><tr><th>Room</th><th>Nursing station</th><th>Occupancy</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}">
+          <td><strong>Room {{ r.room_no }}</strong>{% if r.department %}<div class="muted small">{{ r.department }}</div>{% endif %}</td>
+          <td>{{ r.station }}<div class="muted small">{{ r.floor_name or '' }}</div></td><td>{{ r.occupancy }}</td>
+          <td class="right"><a href="{{ url_for('ipsetup.beds', loc='r' ~ r.id) }}">{{ r.beds }}/{{ r.capacity }}</a></td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, rid=r.id) }}">Edit</a>{% endif %}</td>
+        </tr>{% else %}<tr><td colspan="6" class="muted">No rooms.</td></tr>{% endfor %}</tbody>
       {% else %}
-      <thead><tr><th>Bed</th><th>Ward</th><th>Category</th><th>Now</th><th></th></tr></thead>
+      <thead><tr><th>Bed</th><th>Unit / ward or room</th><th>Category</th><th>Now</th><th></th></tr></thead>
       <tbody>{% for r in rows %}{% set st = state(r) %}
         <tr class="{{ 'inactive' if st == 'Inactive' }}{{ ' selected' if r.id == rid }}">
-          <td><strong>{{ r.bed_no }}</strong>{% if r.room_no %} <span class="muted small">room {{ r.room_no }}</span>{% endif %}</td>
-          <td>{{ r.ward }}<div class="muted small">{{ r.station }}</div></td>
+          <td><strong>{{ r.bed_no }}</strong></td>
+          <td>{{ r.ward }}<div class="muted small">{{ r.station }}{% if r.floor %} · {{ r.floor }}{% endif %}</div></td>
           <td>{{ r.category }} <span class="muted small">{{ '%.2f'|format(r.rate) }} {{ r.charge_basis|lower }}</span></td>
           <td><span class="badge bed-{{ st|lower }}">{{ st }}</span>{% if st == 'Occupied' %} <span class="small">{{ r.occ_patient }}</span>{% elif st == 'Blocked' %} <span class="muted small">{{ r.blocked_reason }}</span>{% endif %}</td>
-          <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, bid=r.id, ward_id=ward_filter) }}">Edit</a>{% endif %}</td>
+          <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, bid=r.id, loc=loc_filter or None) }}">Edit</a>{% endif %}</td>
         </tr>{% else %}<tr><td colspan="5" class="muted">No beds.</td></tr>{% endfor %}</tbody>
       {% endif %}
     </table>
     </div>
   </section>
-  {% if can('ip_setup', 'edit' if editing else 'create') %}
-  {% set args = {'categories': 'cid', 'stations': 'sid', 'wards': 'wid', 'beds': 'bid'} %}
+  <div>
+  {% if kind == 'buildings' %}
+    {% set floor_editing = fid is not none %}
+    {% if can('ip_setup', 'edit' if editing else 'create') and not floor_editing %}
+    <form class="card form" method="post" action="{{ url_for(ep, bid=rid) if editing else url_for(ep) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="building">
+      <h2>{{ 'Edit building' if editing else 'Add building' }}</h2>
+      <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80" placeholder="e.g. Main Building, Block B"></label>
+      <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+      <div class="form-actions">{% if editing %}<a class="btn ghost" href="{{ url_for(ep) }}">Cancel</a>{% endif %}<button class="btn primary">{{ 'Save' if editing else 'Add' }}</button></div>
+    </form>{% endif %}
+    {% if can('ip_setup', 'edit' if floor_editing else 'create') and not editing %}
+    <form class="card form" method="post" action="{{ url_for(ep, floor_id=fid) if floor_editing else url_for(ep) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="floor">
+      <h2>{{ 'Edit floor' if floor_editing else 'Add floor' }}</h2>
+      <label><span>Building<b class="star">*</b></span><select name="building_id" required><option value="">Choose…</option>
+        {% for b in buildings %}<option value="{{ b.id }}" {{ 'selected' if b.id == floor.building_id }}>{{ b.name }}</option>{% endfor %}</select></label>
+      <label><span>Floor<b class="star">*</b></span><input name="name" value="{{ floor.name or '' }}" required maxlength="40" placeholder="e.g. Ground floor, 1st floor"></label>
+      <label>Order <input type="number" name="sort_order" value="{{ floor.sort_order or 0 }}" min="-5" max="200"></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if floor.active }}> Active</label>
+      <div class="form-actions">{% if floor_editing %}<a class="btn ghost" href="{{ url_for(ep) }}">Cancel</a>{% endif %}<button class="btn primary">{{ 'Save' if floor_editing else 'Add' }}</button></div>
+    </form>{% endif %}
+  {% elif can('ip_setup', 'edit' if editing else 'create') %}
+  {% set args = {'categories': 'cid', 'stations': 'sid', 'wards': 'wid', 'rooms': 'rid', 'beds': 'bid'} %}
   <form class="card form" method="post" action="{{ url_for(ep, **{args[kind]: rid}) if editing else url_for(ep) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     {% if kind == 'categories' %}
@@ -91,20 +184,40 @@
     <h2>{{ 'Edit nursing station' if editing else 'Add nursing station' }}</h2>
     <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80"></label>
     <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
+    <label><span>Building · floor<b class="star">*</b></span><select name="floor_id" required><option value="">Choose…</option>
+      {% for f in floors %}<option value="{{ f.id }}" {{ 'selected' if f.id == current.floor_id }}>{{ f.building }} · {{ f.name }}</option>{% endfor %}</select></label>
     {% elif kind == 'wards' %}
-    <h2>{{ 'Edit ward' if editing else 'Add ward' }}</h2>
-    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80"></label>
+    <h2>{{ 'Edit unit / ward' if editing else 'Add unit / ward' }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80" placeholder="e.g. ICU, Male Ward"></label>
     <label><span>Nursing station<b class="star">*</b></span><select name="station_id" required><option value="">Choose…</option>
       {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == current.station_id }}>{{ s.name }}</option>{% endfor %}</select></label>
     <label>Department <select name="department_id"><option value="">Any</option>
       {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
-    <label>Floor <input name="floor" value="{{ current.floor or '' }}" maxlength="40"></label>
+    {% elif kind == 'rooms' %}
+    <h2>{{ 'Edit room' if editing else 'Add room' }}</h2>
+    <label><span>Nursing station<b class="star">*</b></span><select name="station_id" required><option value="">Choose…</option>
+      {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == current.station_id }}>{{ s.name }}</option>{% endfor %}</select></label>
+    <label><span>Room number<b class="star">*</b></span><input name="room_no" value="{{ current.room_no or '' }}" required maxlength="20" placeholder="e.g. 204"></label>
+    <label><span>Occupancy<b class="star">*</b></span><select name="occupancy" class="bm-occ" required>
+      {% for o, n in occupancies.items() %}<option value="{{ o }}" {{ 'selected' if o == current.occupancy }}>{{ o }}{{ ' (' ~ n ~ ' bed' ~ ('s' if n != 1 else '') ~ ')' if o != 'Multi' else ' (4–12 beds)' }}</option>{% endfor %}</select></label>
+    <label class="bm-cap"><span>Beds in the room</span><input type="number" name="capacity" min="4" max="12" value="{{ current.capacity if current.occupancy == 'Multi' else 4 }}"></label>
+    {% if not editing %}<label><span>Bed category of its beds<b class="star">*</b></span><select name="category_id" required><option value="">Choose…</option>
+      {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.category_id }}>{{ c.name }} – {{ '%.2f'|format(c.rate) }} {{ c.charge_basis|lower }}</option>{% endfor %}</select></label>
+    {% else %}<p class="muted small">Add or change the room's beds in Beds (up to its occupancy).</p>{% endif %}
+    <label>Department <select name="department_id"><option value="">Any</option>
+      {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
+    <script>
+      (function () {
+        var s = document.querySelector('.bm-occ'), c = document.querySelector('.bm-cap');
+        function upd() { c.hidden = s.value !== 'Multi'; }
+        s.addEventListener('change', upd); upd();
+      })();
+    </script>
     {% else %}
     <h2>{{ 'Edit bed' if editing else 'Add beds' }}</h2>
-    <label><span>Ward<b class="star">*</b></span><select name="ward_id" required><option value="">Choose…</option>
-      {% for w in ward_rows %}<option value="{{ w.id }}" {{ 'selected' if w.id == current.ward_id }}>{{ w.station }} · {{ w.name }}</option>{% endfor %}</select></label>
+    <label><span>Unit / ward or room<b class="star">*</b></span><select name="loc" required><option value="">Choose…</option>
+      {% for v, label in locs %}<option value="{{ v }}" {{ 'selected' if v == cur_loc }}>{{ label }}</option>{% endfor %}</select></label>
     <label><span>Bed number{{ '' if editing else 's' }}<b class="star">*</b></span><input name="bed_no" value="{{ current.bed_no or '' }}" required maxlength="{{ 20 if editing else 400 }}" placeholder="{{ 'M-07' if editing else 'M-07, M-08, M-09' }}"></label>
-    <label>Room <input name="room_no" value="{{ current.room_no or '' }}" maxlength="20"></label>
     <label><span>Bed category<b class="star">*</b></span><select name="category_id" required><option value="">Choose…</option>
       {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.category_id }}>{{ c.name }} – {{ '%.2f'|format(c.rate) }} {{ c.charge_basis|lower }}</option>{% endfor %}</select></label>
     {% endif %}
@@ -115,5 +228,7 @@
     </div>
   </form>
   {% endif %}
+  </div>
 </div>
+{% endif %}
 {% endblock %}

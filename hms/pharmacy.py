@@ -464,7 +464,7 @@ def index():
     orders = db.execute(
         f"""SELECT e.id AS encounter_id, e.encounter_no, p.id AS patient_id, p.full_name AS patient_name, p.mrn, p.gender,
                    p.date_of_birth, p.allergies, p.allergy_status, {ALLERGY_LIST_SQL} AS allergy_list,
-                   d.full_name AS doctor_name, a.status AS adm_status, a.final_at, bd.bed_no, w.name AS ward,
+                   d.full_name AS doctor_name, a.status AS adm_status, a.final_at, bd.bed_no, COALESCE(w.name, 'Room ' || rm.room_no) AS ward,
                    SUM(m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0) AS pending,
                    SUM(m.dispense_status = 'Dispensed') AS dispensed,
                    MAX(CASE WHEN m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0
@@ -473,6 +473,7 @@ def index():
             JOIN doctors d ON d.id = e.doctor_id
             LEFT JOIN bed_stays st ON st.admission_id = a.id AND st.to_at IS NULL
             LEFT JOIN ip_beds bd ON bd.id = st.bed_id LEFT JOIN ip_wards w ON w.id = bd.ward_id
+            LEFT JOIN ip_rooms rm ON rm.id = bd.room_id
             LEFT JOIN medications m ON m.encounter_id = e.id AND m.dispense_status IS NOT NULL
             WHERE a.status IN ({marks}) AND p.deleted = 0
             GROUP BY a.id ORDER BY pending = 0, last_order, w.name, bd.bed_no""", CURRENT).fetchall()

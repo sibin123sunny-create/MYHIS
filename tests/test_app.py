@@ -3320,7 +3320,7 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
         pid, doc = e["patient_id"], e["doctor_id"]
         bed = {r["bed_no"]: r["id"] for r in db.execute("SELECT id, bed_no FROM ip_beds")}
         cat = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM ip_bed_categories")}
-        st1 = db.execute("SELECT id FROM ip_stations ORDER BY id").fetchone()[0]
+        st1 = db.execute("SELECT id FROM ip_stations WHERE code = 'NS3'").fetchone()[0]  # rooms 201–203
         svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services")}
     chart_url = f"/emr/patient/{pid}?eid={eid}"
     assert "Request admission" in client.get(chart_url).get_data(as_text=True)
@@ -3381,7 +3381,7 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
     t = token(client, f"/adt/admission/{aid}")
     r = client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": t, "bed_id": bed["ICU-1"], "reason": "Desaturation"},
                     follow_redirects=True).get_data(as_text=True)
-    assert "transferred from Rooms 202 to ICU · ICU-1" in r
+    assert "transferred from Room 202 to ICU · ICU-1" in r
     # bed charges: day 0 10:00 Private Room, day 1 20:00 to ICU, final at day 2 09:00
     d0 = (datetime.now() - timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
     t1, t2 = d0 + timedelta(days=1, hours=10), d0 + timedelta(days=1, hours=23)
@@ -3425,7 +3425,7 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
     client.post(f"{acct_url}/payment", data={"_csrf": t, "kind": "Payment", "amount": due, "mode": "Card"})
     assert "Billing clearance given" in client.post(f"{acct_url}/clear", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
     r = client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
-    assert "discharged; ICU ICU-1 is free" in r
+    assert "discharged; ICU · ICU-1 is free" in r
     with app.app_context():
         db = get_db()
         assert db.execute("SELECT status FROM encounters WHERE id = ?", (ipe,)).fetchone()[0] == "Closed"
@@ -3761,3 +3761,95 @@ def test_admission_request_with_admission_orders(client, app):
     assert "Admission orders (" not in client.get("/nursing/?view=ip").get_data(as_text=True)
     assert f"/pharmacy/ip/admission/{a['encounter_id']}" in client.get("/pharmacy/ip/").get_data(as_text=True)
     assert "Executed by the nurse" in client.get(page).get_data(as_text=True)
+
+
+def test_bed_master_hierarchy(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        cat = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM ip_bed_categories")}
+    page = client.get("/master/ip/").get_data(as_text=True)
+    for text in ("Main Building", "2nd floor", "Nursing Station 3 – Rooms", "Room 201", "dual occupancy", "201-A", "ICU-1"):
+        assert text in page, text
+    t = token(client, "/master/ip/buildings")
+    client.post("/master/ip/buildings", data={"_csrf": t, "what": "building", "name": "Block B", "active": "1"})
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM ip_buildings WHERE name = 'Block B'").fetchone()[0]
+    client.post("/master/ip/buildings", data={"_csrf": t, "what": "floor", "building_id": bid, "name": "3rd floor",
+                                              "sort_order": "3", "active": "1"})
+    with app.app_context():
+        fid = get_db().execute("SELECT id FROM ip_floors WHERE name = '3rd floor'").fetchone()[0]
+    # a nursing station needs its floor
+    r = client.post("/master/ip/stations", data={"_csrf": t, "name": "NS 4", "active": "1"}, follow_redirects=True)
+    assert "Choose the building and floor" in r.get_data(as_text=True)
+    client.post("/master/ip/stations", data={"_csrf": t, "name": "NS 4", "floor_id": fid, "active": "1"})
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM ip_stations WHERE name = 'NS 4'").fetchone()[0]
+    # unit / ward: beds straight in it
+    client.post("/master/ip/wards", data={"_csrf": t, "name": "HDU", "station_id": sid, "active": "1"})
+    with app.app_context():
+        wid = get_db().execute("SELECT id FROM ip_wards WHERE name = 'HDU'").fetchone()[0]
+    client.post("/master/ip/beds", data={"_csrf": t, "loc": f"w{wid}", "bed_no": "H-1, H-2", "category_id": cat["ICU"],
+                                         "active": "1"})
+    # a triple room gets its three beds at once; no fourth bed fits
+    client.post("/master/ip/rooms", data={"_csrf": t, "station_id": sid, "room_no": "301", "occupancy": "Triple",
+                                          "category_id": cat["Semi-private Room"], "active": "1"})
+    with app.app_context():
+        db = get_db()
+        room = db.execute("SELECT * FROM ip_rooms WHERE room_no = '301'").fetchone()
+        assert room["capacity"] == 3
+        assert [r[0] for r in db.execute("SELECT bed_no FROM ip_beds WHERE room_id = ? ORDER BY bed_no", (room["id"],))] == \
+            ["301-A", "301-B", "301-C"]
+    r = client.post("/master/ip/beds", data={"_csrf": t, "loc": f"r{room['id']}", "bed_no": "301-D",
+                                             "category_id": cat["Semi-private Room"], "active": "1"}, follow_redirects=True)
+    assert "triple occupancy (3 beds) and has 3 already" in r.get_data(as_text=True)
+    # bed numbers are unique within the nursing station
+    r = client.post("/master/ip/beds", data={"_csrf": t, "loc": f"w{wid}", "bed_no": "301-A", "category_id": cat["ICU"],
+                                             "active": "1"}, follow_redirects=True)
+    assert "Bed 301-A is already in this nursing station" in r.get_data(as_text=True)
+    page = client.get("/master/ip/").get_data(as_text=True)
+    assert "Block B" in page and "3rd floor" in page and "HDU" in page and "Room 301" in page and "301-C" in page
+    board = client.get(f"/adt/beds?station_id={sid}").get_data(as_text=True)
+    assert "HDU" in board and "Room 301" in board and "triple occupancy" in board and "Block B · 3rd floor" in board
+    # the new beds can be admitted to, and the nurse of NS 4 sees the patient
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = '301-B'").fetchone()[0]
+    t = token(client, f"/adt/admit?pid={e['patient_id']}")
+    r = client.post("/adt/admit", data={"_csrf": t, "pid": e["patient_id"], "doctor_id": e["doctor_id"],
+                                        "admission_type": "Planned", "reason": "Observation", "payer_type": "Self pay",
+                                        "bed_id": bed, "deposit": "5000", "mode": "Cash"}, follow_redirects=True)
+    assert "Room 301 · bed 301-B" in r.get_data(as_text=True)
+    assert "301-B" in client.get(f"/nursing/?view=ip&station_id={sid}").get_data(as_text=True)
+    # an occupied room can't be made inactive
+    r = client.post(f"/master/ip/rooms/{room['id']}", data={"_csrf": t, "station_id": sid, "room_no": "301",
+                                                            "occupancy": "Triple"}, follow_redirects=True)
+    assert "Patients are admitted in this room" in r.get_data(as_text=True)
+
+
+def test_bed_hierarchy_upgrade_of_old_setup(app):
+    from hms.ipd import upgrade_bed_hierarchy
+    with app.app_context():
+        db = get_db()
+        # the setup as it was: wards with a floor text, room numbers on beds, no buildings / rooms
+        db.execute("UPDATE ip_stations SET floor_id = NULL")
+        db.execute("DELETE FROM ip_floors")
+        db.execute("DELETE FROM ip_buildings")
+        st = db.execute("SELECT id FROM ip_stations WHERE code = 'NS1'").fetchone()[0]
+        cat = db.execute("SELECT id FROM ip_bed_categories WHERE name = 'Semi-private Room'").fetchone()[0]
+        db.execute("UPDATE ip_wards SET floor = '1st floor' WHERE station_id = ?", (st,))
+        wid = db.execute("INSERT INTO ip_wards (name, station_id, floor) VALUES ('Old Rooms', ?, '1st floor')", (st,)).lastrowid
+        for bed_no, room in (("501-A", "501"), ("501-B", "501"), ("502", "502")):
+            db.execute("INSERT INTO ip_beds (ward_id, bed_no, room_no, category_id) VALUES (?, ?, ?, ?)", (wid, bed_no, room, cat))
+        upgrade_bed_hierarchy(db)
+        assert db.execute("SELECT name FROM ip_buildings").fetchall()[0][0] == "Main Building"
+        fl = db.execute("SELECT f.name FROM ip_stations s JOIN ip_floors f ON f.id = s.floor_id WHERE s.id = ?", (st,)).fetchone()
+        assert fl[0] == "1st floor"
+        assert db.execute("SELECT COUNT(*) FROM ip_stations WHERE floor_id IS NULL").fetchone()[0] == 0
+        rooms = {r["room_no"]: r for r in db.execute("SELECT * FROM ip_rooms WHERE station_id = ?", (st,))}
+        assert rooms["501"]["occupancy"] == "Dual" and rooms["502"]["occupancy"] == "Single"
+        b = db.execute("SELECT * FROM ip_beds WHERE bed_no = '501-B'").fetchone()
+        assert b["room_id"] == rooms["501"]["id"] and b["ward_id"] is None and b["room_no"] is None
+        assert db.execute("SELECT active FROM ip_wards WHERE id = ?", (wid,)).fetchone()[0] == 0

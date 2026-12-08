@@ -95,13 +95,17 @@ The module list further down is the full target roadmap; this section records wh
   accepted sample from result entry (drafts cleared); `service_orders.work_note` shows on the EMR Orders tab.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
   Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
-  Generic Master, Recommended Dose, Item Master, Stores & Taxes, Service Master (categories, sub-categories,
+  Generic Master, Recommended Dose, Item Master, Stores & Taxes, Bed Master, Service Master (categories, sub-categories,
   department mapping, worklist section), Diagnostics Setup (lab parameters, rooms, workflow & PACS),
   Deleted Records.
 - **Inpatients (IPD, phase 1)** (`ipd.py`: blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
   /ip-billing; menus `ip_setup`, `adt_requests`, `adt_inpatients` (actions incl. `discharge`), `adt_beds`, `ip_billing`
-  (`approve` = clearance)): `ip_bed_categories` (charge_basis Per day / Per hour, min_hours, deposit), `ip_stations`,
-  `ip_wards`, `ip_beds` (blocked_reason); `admission_requests` from the EMR chart (`ip/_chart_panel.html`), with optional admission orders
+  (`approve` = clearance)): `ip_bed_categories` (charge_basis Per day / Per hour, min_hours, deposit).
+  Bed Master (menu `ip_setup`, /master/ip, tree view `ipsetup.hierarchy`): `ip_buildings` → `ip_floors` → `ip_stations`
+  (`floor_id`) → `ip_wards` (unit / ward, beds directly, e.g. ICU) or `ip_rooms` (station's rooms, occupancy Single / Dual /
+  Triple / Multi = capacity; beds created with the room) → `ip_beds` (`ward_id` or `room_id`, blocked_reason; bed_no unique
+  per station). SQL goes through `ipd.loc_join()` / `LOC_COLS` (`ward` = unit name or "Room 201"); `upgrade_bed_hierarchy`
+  moved old room-numbered beds into rooms. ADT Bed Board groups beds by station → unit / room; `admission_requests` from the EMR chart (`ip/_chart_panel.html`), with optional admission orders
   (`admission_request_orders`, page `ipemr.request_orders`: services + medicines, prescribing form shared as
   `emr/_rx_form.html`, checks via `orders.place_services` / `emr.check_prescription`; shown on the ADT list and admit
   form; ADT admitting directly takes up the waiting request). Nursing IP list: *Mark arrived in bed*

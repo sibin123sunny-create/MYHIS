@@ -1175,10 +1175,27 @@ CREATE TABLE IF NOT EXISTS ip_bed_categories (
     deposit_amount  REAL    NOT NULL DEFAULT 0,
     active          INTEGER NOT NULL DEFAULT 1
 );
+-- Bed Master hierarchy: Building → Floor → Nursing Station → Unit / Ward → Bed (e.g. ICU, general wards)
+--                                                       or → Room → Bed (single / dual / triple occupancy rooms).
+CREATE TABLE IF NOT EXISTS ip_buildings (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT    NOT NULL UNIQUE,
+    code    TEXT,
+    active  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS ip_floors (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    building_id INTEGER NOT NULL REFERENCES ip_buildings(id),
+    name        TEXT    NOT NULL,                    -- Ground floor, 1st floor, ...
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (building_id, name)
+);
 CREATE TABLE IF NOT EXISTS ip_stations (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     name    TEXT    NOT NULL UNIQUE,                 -- nursing station
     code    TEXT,
+    floor_id INTEGER REFERENCES ip_floors(id),
     active  INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ip_wards (
@@ -1189,11 +1206,24 @@ CREATE TABLE IF NOT EXISTS ip_wards (
     floor         TEXT,
     active        INTEGER NOT NULL DEFAULT 1
 );
+-- A room of a nursing station (no unit / ward): its beds are the occupancy (Single 1, Dual 2, Triple 3, Multi more).
+CREATE TABLE IF NOT EXISTS ip_rooms (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    station_id    INTEGER NOT NULL REFERENCES ip_stations(id),
+    room_no       TEXT    NOT NULL,
+    occupancy     TEXT    NOT NULL DEFAULT 'Single' CHECK (occupancy IN ('Single', 'Dual', 'Triple', 'Multi')),
+    capacity      INTEGER NOT NULL DEFAULT 1,
+    department_id INTEGER REFERENCES departments(id),
+    active        INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (station_id, room_no)
+);
+-- A bed is in a unit / ward (ward_id) or in a room (room_id), never both.
 CREATE TABLE IF NOT EXISTS ip_beds (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    ward_id        INTEGER NOT NULL REFERENCES ip_wards(id),
+    ward_id        INTEGER REFERENCES ip_wards(id),
+    room_id        INTEGER REFERENCES ip_rooms(id),
     bed_no         TEXT    NOT NULL,
-    room_no        TEXT,
+    room_no        TEXT,                             -- legacy room label (moved into ip_rooms)
     category_id    INTEGER NOT NULL REFERENCES ip_bed_categories(id),
     blocked_reason TEXT,                             -- not available (cleaning, maintenance); NULL = usable
     active         INTEGER NOT NULL DEFAULT 1,

@@ -64,27 +64,89 @@ def seed_ipd(db):
                                                   ("ICU", "Per hour", 500, 6, 1, 25000)):
         cats[name] = db.execute("""INSERT INTO ip_bed_categories (name, charge_basis, rate, min_hours, deposit_required,
                                    deposit_amount) VALUES (?, ?, ?, ?, ?, ?)""", (name, basis, rate, minh, dep_req, dep)).lastrowid
-    st1 = db.execute("INSERT INTO ip_stations (name, code) VALUES ('Nursing Station 1 – Wards', 'NS1')").lastrowid
-    st2 = db.execute("INSERT INTO ip_stations (name, code) VALUES ('Nursing Station 2 – ICU', 'NS2')").lastrowid
-    for ward, station, floor, beds in (
-            ("Male Ward", st1, "1st floor", [(f"M-{i:02d}", None, "General Ward") for i in range(1, 7)]),
-            ("Female Ward", st1, "1st floor", [(f"F-{i:02d}", None, "General Ward") for i in range(1, 5)]),
-            ("Rooms", st1, "2nd floor", [("201-A", "201", "Semi-private Room"), ("201-B", "201", "Semi-private Room"),
-                                          ("202", "202", "Private Room"), ("203", "203", "Private Room")]),
-            ("ICU", st2, "Ground floor", [(f"ICU-{i}", None, "ICU") for i in range(1, 5)])):
-        wid = db.execute("INSERT INTO ip_wards (name, station_id, floor) VALUES (?, ?, ?)", (ward, station, floor)).lastrowid
-        for bed_no, room, cat in beds:
-            db.execute("INSERT INTO ip_beds (ward_id, bed_no, room_no, category_id) VALUES (?, ?, ?, ?)",
-                       (wid, bed_no, room, cats[cat]))
+    bld = db.execute("INSERT INTO ip_buildings (name, code) VALUES ('Main Building', 'MB')").lastrowid
+    fl = {name: db.execute("INSERT INTO ip_floors (building_id, name, sort_order) VALUES (?, ?, ?)",
+                           (bld, name, n)).lastrowid for n, name in enumerate(("Ground floor", "1st floor", "2nd floor"))}
+    st = {}
+    for name, code, floor in (("Nursing Station 1 – Wards", "NS1", "1st floor"), ("Nursing Station 2 – ICU", "NS2", "Ground floor"),
+                              ("Nursing Station 3 – Rooms", "NS3", "2nd floor")):
+        st[code] = db.execute("INSERT INTO ip_stations (name, code, floor_id) VALUES (?, ?, ?)", (name, code, fl[floor])).lastrowid
+    # units / wards: beds straight in the unit
+    for ward, station, beds in (("Male Ward", "NS1", [f"M-{i:02d}" for i in range(1, 7)]),
+                                ("Female Ward", "NS1", [f"F-{i:02d}" for i in range(1, 5)]),
+                                ("ICU", "NS2", [f"ICU-{i}" for i in range(1, 5)])):
+        wid = db.execute("INSERT INTO ip_wards (name, station_id) VALUES (?, ?)", (ward, st[station])).lastrowid
+        for bed_no in beds:
+            db.execute("INSERT INTO ip_beds (ward_id, bed_no, category_id) VALUES (?, ?, ?)",
+                       (wid, bed_no, cats["ICU" if ward == "ICU" else "General Ward"]))
+    # rooms of a station: the beds are the room's occupancy
+    for room, occ, cat in (("201", "Dual", "Semi-private Room"), ("202", "Single", "Private Room"),
+                           ("203", "Single", "Private Room")):
+        rid = db.execute("INSERT INTO ip_rooms (station_id, room_no, occupancy, capacity) VALUES (?, ?, ?, ?)",
+                         (st["NS3"], room, occ, OCCUPANCY[occ])).lastrowid
+        for bed_no in room_bed_numbers(room, OCCUPANCY[occ]):
+            db.execute("INSERT INTO ip_beds (room_id, bed_no, category_id) VALUES (?, ?, ?)", (rid, bed_no, cats[cat]))
+
+
+OCCUPANCY = {"Single": 1, "Dual": 2, "Triple": 3, "Multi": 4}
+
+
+def room_bed_numbers(room_no, n):
+    """Bed numbers of a new room: the room number itself for a single room, else 201-A, 201-B, ..."""
+    return [room_no] if n == 1 else [f"{room_no}-{chr(65 + i)}" for i in range(n)]
+
+
+def upgrade_bed_hierarchy(db):
+    """Beds set up before the hierarchy: one building, floors from the wards' floor text (each station on the floor of
+    its first ward), and beds that had a room number moved into rooms of their ward's station."""
+    if db.execute("SELECT 1 FROM ip_buildings").fetchone() or not db.execute("SELECT 1 FROM ip_stations").fetchone():
+        return
+    bld = db.execute("INSERT INTO ip_buildings (name, code) VALUES ('Main Building', 'MB')").lastrowid
+    floors = {}
+    for s_ in db.execute("SELECT * FROM ip_stations ORDER BY id").fetchall():
+        w = db.execute("SELECT floor FROM ip_wards WHERE station_id = ? ORDER BY id", (s_["id"],)).fetchone()
+        name = (w["floor"] if w else None) or "Ground floor"
+        if name not in floors:
+            floors[name] = db.execute("INSERT INTO ip_floors (building_id, name, sort_order) VALUES (?, ?, ?)",
+                                      (bld, name, len(floors))).lastrowid
+        db.execute("UPDATE ip_stations SET floor_id = ? WHERE id = ?", (floors[name], s_["id"]))
+    rows = db.execute("""SELECT b.id, b.room_no, b.ward_id, w.station_id FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id
+                         WHERE b.room_no IS NOT NULL AND b.room_id IS NULL ORDER BY b.id""").fetchall()
+    rooms, emptied = {}, set()
+    for b in rows:
+        key = (b["station_id"], b["room_no"])
+        if key not in rooms:
+            n = sum(1 for x in rows if (x["station_id"], x["room_no"]) == key)
+            occ = {1: "Single", 2: "Dual", 3: "Triple"}.get(n, "Multi")
+            rooms[key] = db.execute("INSERT INTO ip_rooms (station_id, room_no, occupancy, capacity) VALUES (?, ?, ?, ?)",
+                                    (*key, occ, n)).lastrowid
+        db.execute("UPDATE ip_beds SET room_id = ?, ward_id = NULL, room_no = NULL WHERE id = ?", (rooms[key], b["id"]))
+        emptied.add(b["ward_id"])
+    for wid in emptied:
+        if not db.execute("SELECT 1 FROM ip_beds WHERE ward_id = ?", (wid,)).fetchone():
+            db.execute("UPDATE ip_wards SET active = 0 WHERE id = ?", (wid,))
 
 
 # ---------------- beds and admissions ----------------
 
-BED_SQL = """SELECT b.*, w.name AS ward, w.station_id, w.active AS ward_active, s.name AS station, c.name AS category,
+def loc_join(bed="b", station="s"):
+    """Joins from a bed (alias `bed`) up the hierarchy: unit / ward or room → station (alias `station`) → floor → building."""
+    return (f"LEFT JOIN ip_wards w ON w.id = {bed}.ward_id LEFT JOIN ip_rooms rm ON rm.id = {bed}.room_id "
+            f"LEFT JOIN ip_stations {station} ON {station}.id = COALESCE(w.station_id, rm.station_id) "
+            f"LEFT JOIN ip_floors fl ON fl.id = {station}.floor_id LEFT JOIN ip_buildings bl ON bl.id = fl.building_id")
+
+
+# `ward` is where the bed is: the unit / ward name, or "Room 201" for a room's bed.
+LOC_COLS = ("COALESCE(w.name, 'Room ' || rm.room_no) AS ward, rm.room_no AS room, rm.occupancy, "
+            "fl.name AS floor, bl.name AS building")
+BED_ORDER = "bl.name, fl.sort_order, s.name, w.id IS NULL, COALESCE(w.name, rm.room_no), b.bed_no"
+
+BED_SQL = f"""SELECT b.*, {LOC_COLS}, s.id AS station_id, COALESCE(w.active, rm.active) AS ward_active,
+                    s.active AS station_active, s.name AS station, c.name AS category,
                     c.charge_basis, c.rate, c.min_hours, c.deposit_required, c.deposit_amount,
                     st.admission_id, a.status AS occ_status, p.full_name AS occ_patient, p.mrn AS occ_mrn,
                     p.gender AS occ_gender, en.encounter_no AS occ_ip_no, st.from_at AS occ_from
-             FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id JOIN ip_stations s ON s.id = w.station_id
+             FROM ip_beds b {loc_join()}
              JOIN ip_bed_categories c ON c.id = b.category_id
              LEFT JOIN bed_stays st ON st.bed_id = b.id AND st.to_at IS NULL
              LEFT JOIN admissions a ON a.id = st.admission_id LEFT JOIN patients p ON p.id = a.patient_id
@@ -94,29 +156,30 @@ BED_SQL = """SELECT b.*, w.name AS ward, w.station_id, w.active AS ward_active, 
 def bed_state(b):
     if b["admission_id"]:
         return "Occupied"
-    if not b["active"] or not b["ward_active"]:
+    if not b["active"] or not b["ward_active"] or not b["station_active"]:
         return "Inactive"
     return "Blocked" if b["blocked_reason"] else "Available"
 
 
 def available_beds(db):
-    return [b for b in db.execute(f"{BED_SQL} ORDER BY s.name, w.name, b.bed_no") if bed_state(b) == "Available"]
+    return [b for b in db.execute(f"{BED_SQL} ORDER BY {BED_ORDER}") if bed_state(b) == "Available"]
 
 
 def bed_label(r):
-    return f"{r['ward']} · {r['bed_no']}" + (f" (room {r['room_no']})" if r["room_no"] and r["room_no"] != r["bed_no"] else "")
+    if r["room"]:
+        return f"Room {r['room']}" + (f" · bed {r['bed_no']}" if r["bed_no"] != r["room"] else "")
+    return f"{r['ward']} · {r['bed_no']}"
 
 
-ADM_SQL = """SELECT a.*, e.encounter_no, e.emr_completed_at, e.doctor_id, e.department_id, e.payer_type, e.insurance_id, e.status AS enc_status,
+ADM_SQL = f"""SELECT a.*, e.encounter_no, e.emr_completed_at, e.doctor_id, e.department_id, e.payer_type, e.insurance_id, e.status AS enc_status,
                     p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, p.phone, p.allergies, p.blood_group,
                     d.full_name AS doctor_name, dep.name AS department,
-                    st.bed_id, st.category, st.charge_basis, st.rate, bd.bed_no, bd.room_no, w.name AS ward,
-                    w.station_id, sn.name AS station, b.bill_no, b.net AS bill_net, b.paid AS bill_paid
+                    st.bed_id, st.category, st.charge_basis, st.rate, bd.bed_no, {LOC_COLS},
+                    sn.id AS station_id, sn.name AS station, b.bill_no, b.net AS bill_net, b.paid AS bill_paid
              FROM admissions a JOIN encounters e ON e.id = a.encounter_id JOIN patients p ON p.id = a.patient_id
              JOIN doctors d ON d.id = e.doctor_id LEFT JOIN departments dep ON dep.id = e.department_id
              LEFT JOIN bed_stays st ON st.id = (SELECT MAX(id) FROM bed_stays WHERE admission_id = a.id)
-             LEFT JOIN ip_beds bd ON bd.id = st.bed_id LEFT JOIN ip_wards w ON w.id = bd.ward_id
-             LEFT JOIN ip_stations sn ON sn.id = w.station_id LEFT JOIN bills b ON b.id = a.bill_id"""
+             LEFT JOIN ip_beds bd ON bd.id = st.bed_id {loc_join("bd", "sn")} LEFT JOIN bills b ON b.id = a.bill_id"""
 
 
 def get_admission(aid):
@@ -137,7 +200,7 @@ def current_admission(db, pid):
 def inpatients(db, where="", params=(), statuses=CURRENT):
     marks = ",".join("?" * len(statuses))
     return db.execute(f"""{ADM_SQL} WHERE a.status IN ({marks}) AND p.deleted = 0 {where}
-                          ORDER BY sn.name, w.name, bd.bed_no, a.admitted_at""", [*statuses, *params]).fetchall()
+                          ORDER BY sn.name, w.id IS NULL, COALESCE(w.name, rm.room_no), bd.bed_no, a.admitted_at""", [*statuses, *params]).fetchall()
 
 
 def stay_days(a):
@@ -146,8 +209,8 @@ def stay_days(a):
 
 
 def stays(db, aid):
-    return db.execute("""SELECT st.*, b.bed_no, b.room_no, w.name AS ward, u.full_name AS by_name FROM bed_stays st
-                         JOIN ip_beds b ON b.id = st.bed_id JOIN ip_wards w ON w.id = b.ward_id
+    return db.execute(f"""SELECT st.*, b.bed_no, {LOC_COLS}, u.full_name AS by_name FROM bed_stays st
+                         JOIN ip_beds b ON b.id = st.bed_id {loc_join()}
                          LEFT JOIN users u ON u.id = st.created_by WHERE st.admission_id = ? ORDER BY st.id""", (aid,)).fetchall()
 
 
@@ -293,7 +356,72 @@ def _setup_page(kind, **kw):
     return render_template("ip/setup.html", kind=kind, **kw)
 
 
-@ipsetup.route("/", endpoint="categories")
+def _save(db, table, key, d, audit_name):
+    """Insert or update a master row; returns its id."""
+    if key:
+        db.execute(f"UPDATE {table} SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), key])
+        audit("update", audit_name, key)
+        return key
+    key = db.execute(f"INSERT INTO {table} ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})", list(d.values())).lastrowid
+    audit("create", audit_name, key)
+    return key
+
+
+def _occupied(db, where, params):
+    return db.execute(f"""SELECT 1 FROM bed_stays st JOIN ip_beds b ON b.id = st.bed_id
+                          WHERE st.to_at IS NULL AND {where}""", params).fetchone() is not None
+
+
+def floors(db, active_only=True):
+    return db.execute(f"""SELECT f.*, bl.name AS building, bl.active AS building_active FROM ip_floors f
+                          JOIN ip_buildings bl ON bl.id = f.building_id
+                          {'WHERE f.active = 1 AND bl.active = 1' if active_only else ''}
+                          ORDER BY bl.name, f.sort_order, f.name""").fetchall()
+
+
+def locations(db):
+    """Where beds go: active units / wards and rooms, as (value, label) – value 'w<id>' or 'r<id>'."""
+    out = [(f"w{r['id']}", f"{r['station']} · {r['name']} (unit / ward)") for r in db.execute(
+        """SELECT w.id, w.name, s.name AS station FROM ip_wards w JOIN ip_stations s ON s.id = w.station_id
+           WHERE w.active = 1 AND s.active = 1 ORDER BY s.name, w.name""")]
+    out += [(f"r{r['id']}", f"{r['station']} · Room {r['room_no']} ({r['occupancy'].lower()}, {r['capacity']} bed"
+             f"{'s' if r['capacity'] != 1 else ''})") for r in db.execute(
+        """SELECT r.*, s.name AS station FROM ip_rooms r JOIN ip_stations s ON s.id = r.station_id
+           WHERE r.active = 1 AND s.active = 1 ORDER BY s.name, r.room_no""")]
+    return out
+
+
+@ipsetup.route("/", endpoint="hierarchy")
+@ipsetup.route("/hierarchy", endpoint="hierarchy")
+@requires("ip_setup", "view")
+def hierarchy_view():
+    """Bed Master: Building → Floor → Nursing Station → Unit / Ward or Room → Bed."""
+    db = get_db()
+    beds_ = db.execute(f"{BED_SQL} ORDER BY {BED_ORDER}").fetchall()
+    by_ward, by_room = {}, {}
+    for b in beds_:
+        (by_ward.setdefault(b["ward_id"], []) if b["ward_id"] else by_room.setdefault(b["room_id"], [])).append(b)
+    wards_ = db.execute("SELECT * FROM ip_wards ORDER BY active DESC, name").fetchall()
+    rooms_ = db.execute("SELECT * FROM ip_rooms ORDER BY active DESC, room_no").fetchall()
+    stations_ = db.execute("SELECT * FROM ip_stations ORDER BY active DESC, name").fetchall()
+    tree = []
+    for bld in db.execute("SELECT * FROM ip_buildings ORDER BY active DESC, name").fetchall():
+        fls = []
+        for f in db.execute("SELECT * FROM ip_floors WHERE building_id = ? ORDER BY sort_order, name", (bld["id"],)):
+            sts = [{"station": s_, "wards": [(w, by_ward.get(w["id"], [])) for w in wards_ if w["station_id"] == s_["id"]],
+                    "rooms": [(r, by_room.get(r["id"], [])) for r in rooms_ if r["station_id"] == s_["id"]]}
+                   for s_ in stations_ if s_["floor_id"] == f["id"]]
+            fls.append((f, sts))
+        tree.append((bld, fls))
+    loose = [{"station": s_, "wards": [(w, by_ward.get(w["id"], [])) for w in wards_ if w["station_id"] == s_["id"]],
+              "rooms": [(r, by_room.get(r["id"], [])) for r in rooms_ if r["station_id"] == s_["id"]]}
+             for s_ in stations_ if not s_["floor_id"]]
+    summary = {}
+    for b in beds_:
+        summary[bed_state(b)] = summary.get(bed_state(b), 0) + 1
+    return _setup_page("hierarchy", tree=tree, loose=loose, state=bed_state, summary=summary, total=len(beds_), rid=None)
+
+
 @ipsetup.route("/categories", methods=("GET", "POST"), endpoint="categories")
 @ipsetup.route("/categories/<int:cid>", methods=("GET", "POST"), endpoint="categories")
 @requires("ip_setup", "view")
@@ -325,13 +453,7 @@ def categories_view(cid=None):
         if _flash_errors(errors):
             current = {**(dict(current) if current else {}), **d}
         else:
-            if cid:
-                db.execute(f"UPDATE ip_bed_categories SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), cid])
-                audit("update", "ip_bed_category", cid)
-            else:
-                cid = db.execute(f"INSERT INTO ip_bed_categories ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
-                                 list(d.values())).lastrowid
-                audit("create", "ip_bed_category", cid)
+            _save(db, "ip_bed_categories", cid, d, "ip_bed_category")
             db.commit()
             flash(f"Bed category {d['name']} saved. Beds admitted from now on use these charges.", "success")
             return redirect(url_for("ipsetup.categories"))
@@ -339,6 +461,74 @@ def categories_view(cid=None):
                          FROM ip_bed_categories c ORDER BY c.active DESC, c.rate, c.name""").fetchall()
     return _setup_page("categories", rows=rows, rid=cid, bases=BASES,
                        current=current or {"active": 1, "charge_basis": "Per day", "min_hours": 1})
+
+
+@ipsetup.route("/buildings", methods=("GET", "POST"), endpoint="buildings")
+@ipsetup.route("/buildings/<int:bid>", methods=("GET", "POST"), endpoint="buildings")
+@requires("ip_setup", "view")
+def buildings_view(bid=None):
+    """Buildings and their floors (one page: a building form and a floor form)."""
+    db = get_db()
+    current = db.execute("SELECT * FROM ip_buildings WHERE id = ?", (bid,)).fetchone() if bid else None
+    if bid and current is None:
+        abort(404)
+    fid = request.values.get("floor_id", type=int)
+    floor = db.execute("SELECT * FROM ip_floors WHERE id = ?", (fid,)).fetchone() if fid else None
+    if fid and floor is None:
+        abort(404)
+    if request.method == "POST" and request.form.get("what") == "floor":
+        require("ip_setup", "edit" if fid else "create")
+        f = request.form
+        d = {"building_id": f.get("building_id", type=int), "name": " ".join(f.get("name", "").split())[:40],
+             "sort_order": f.get("sort_order", type=int) or 0, "active": 1 if f.get("active") else 0}
+        errors = []
+        if not db.execute("SELECT 1 FROM ip_buildings WHERE id = ? AND active = 1", (d["building_id"],)).fetchone():
+            errors.append("Choose the building.")
+        if not d["name"]:
+            errors.append("Enter the floor name (e.g. Ground floor, 1st floor).")
+        elif db.execute("SELECT 1 FROM ip_floors WHERE building_id = ? AND name = ? COLLATE NOCASE AND id != ?",
+                        (d["building_id"], d["name"], fid or 0)).fetchone():
+            errors.append(f"{d['name']} is already a floor of this building.")
+        if fid and not d["active"] and _occupied(db, """(b.ward_id IN (SELECT w.id FROM ip_wards w JOIN ip_stations s ON s.id = w.station_id
+                       WHERE s.floor_id = ?) OR b.room_id IN (SELECT r.id FROM ip_rooms r JOIN ip_stations s ON s.id = r.station_id
+                       WHERE s.floor_id = ?))""", (fid, fid)):
+            errors.append("Patients are admitted on this floor: transfer them before making it inactive.")
+        if _flash_errors(errors):
+            floor = {**(dict(floor) if floor else {}), **d}
+        else:
+            _save(db, "ip_floors", fid, d, "ip_floor")
+            db.commit()
+            flash(f"Floor {d['name']} saved.", "success")
+            return redirect(url_for("ipsetup.buildings"))
+    elif request.method == "POST":
+        require("ip_setup", "edit" if bid else "create")
+        f = request.form
+        d = {"name": " ".join(f.get("name", "").split())[:80], "code": f.get("code", "").strip().upper()[:12] or None,
+             "active": 1 if f.get("active") else 0}
+        errors = []
+        if not d["name"]:
+            errors.append("Name is required.")
+        elif db.execute("SELECT 1 FROM ip_buildings WHERE name = ? COLLATE NOCASE AND id != ?", (d["name"], bid or 0)).fetchone():
+            errors.append(f"{d['name']} is already in the list.")
+        if bid and not d["active"] and db.execute("""SELECT 1 FROM ip_stations s JOIN ip_floors f ON f.id = s.floor_id
+                                                     WHERE f.building_id = ? AND s.active = 1""", (bid,)).fetchone():
+            errors.append("The building has active nursing stations: make them inactive (or move them) first.")
+        if _flash_errors(errors):
+            current = {**(dict(current) if current else {}), **d}
+        else:
+            _save(db, "ip_buildings", bid, d, "ip_building")
+            db.commit()
+            flash(f"Building {d['name']} saved.", "success")
+            return redirect(url_for("ipsetup.buildings"))
+    rows = db.execute("""SELECT bl.*, (SELECT COUNT(*) FROM ip_floors f WHERE f.building_id = bl.id) AS n_floors
+                         FROM ip_buildings bl ORDER BY bl.active DESC, bl.name""").fetchall()
+    floor_rows = db.execute("""SELECT f.*, bl.name AS building,
+                                      (SELECT COUNT(*) FROM ip_stations s WHERE s.floor_id = f.id AND s.active = 1) AS stations
+                               FROM ip_floors f JOIN ip_buildings bl ON bl.id = f.building_id
+                               ORDER BY bl.name, f.sort_order, f.name""").fetchall()
+    return _setup_page("buildings", rows=rows, floor_rows=floor_rows, rid=bid, fid=fid,
+                       current=current or {"active": 1}, floor=floor or {"active": 1, "building_id": bid},
+                       buildings=db.execute("SELECT * FROM ip_buildings WHERE active = 1 ORDER BY name").fetchall())
 
 
 @ipsetup.route("/stations", methods=("GET", "POST"), endpoint="stations")
@@ -353,35 +543,42 @@ def stations_view(sid=None):
         require("ip_setup", "edit" if sid else "create")
         f = request.form
         d = {"name": " ".join(f.get("name", "").split())[:80], "code": f.get("code", "").strip().upper()[:12] or None,
-             "active": 1 if f.get("active") else 0}
+             "floor_id": f.get("floor_id", type=int), "active": 1 if f.get("active") else 0}
         errors = []
         if not d["name"]:
             errors.append("Name is required.")
         elif db.execute("SELECT 1 FROM ip_stations WHERE name = ? COLLATE NOCASE AND id != ?", (d["name"], sid or 0)).fetchone():
             errors.append(f"{d['name']} is already in the list.")
+        if not any(fl["id"] == d["floor_id"] for fl in floors(db)):
+            errors.append("Choose the building and floor of the nursing station.")
+        if sid and not d["active"] and _occupied(db, """(b.ward_id IN (SELECT id FROM ip_wards WHERE station_id = ?)
+                                                         OR b.room_id IN (SELECT id FROM ip_rooms WHERE station_id = ?))""",
+                                                  (sid, sid)):
+            errors.append("Patients are admitted in this station: transfer them before making it inactive.")
         if _flash_errors(errors):
             current = {**(dict(current) if current else {}), **d}
         else:
-            if sid:
-                db.execute("UPDATE ip_stations SET name = ?, code = ?, active = ? WHERE id = ?", (*d.values(), sid))
-                audit("update", "ip_station", sid)
-            else:
-                sid = db.execute("INSERT INTO ip_stations (name, code, active) VALUES (?, ?, ?)", tuple(d.values())).lastrowid
-                audit("create", "ip_station", sid)
+            _save(db, "ip_stations", sid, d, "ip_station")
             db.commit()
             flash(f"Nursing station {d['name']} saved.", "success")
             return redirect(url_for("ipsetup.stations"))
-    rows = db.execute("""SELECT s.*, (SELECT COUNT(*) FROM ip_wards w WHERE w.station_id = s.id AND w.active = 1) AS wards,
-                                (SELECT COUNT(*) FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id
-                                 WHERE w.station_id = s.id AND b.active = 1) AS beds
-                         FROM ip_stations s ORDER BY s.active DESC, s.name""").fetchall()
-    return _setup_page("stations", rows=rows, rid=sid, current=current or {"active": 1})
+    rows = db.execute("""SELECT s.*, f.name AS floor, bl.name AS building,
+                                (SELECT COUNT(*) FROM ip_wards w WHERE w.station_id = s.id AND w.active = 1) AS wards,
+                                (SELECT COUNT(*) FROM ip_rooms r WHERE r.station_id = s.id AND r.active = 1) AS rooms,
+                                (SELECT COUNT(*) FROM ip_beds b LEFT JOIN ip_wards w ON w.id = b.ward_id
+                                 LEFT JOIN ip_rooms r ON r.id = b.room_id
+                                 WHERE COALESCE(w.station_id, r.station_id) = s.id AND b.active = 1) AS beds
+                         FROM ip_stations s LEFT JOIN ip_floors f ON f.id = s.floor_id
+                         LEFT JOIN ip_buildings bl ON bl.id = f.building_id
+                         ORDER BY s.active DESC, bl.name, f.sort_order, s.name""").fetchall()
+    return _setup_page("stations", rows=rows, rid=sid, current=current or {"active": 1}, floors=floors(db))
 
 
 @ipsetup.route("/wards", methods=("GET", "POST"))
 @ipsetup.route("/wards/<int:wid>", methods=("GET", "POST"))
 @requires("ip_setup", "view")
 def wards(wid=None):
+    """Units / wards (ICU, general wards): beds straight in the unit, no rooms."""
     db = get_db()
     current = db.execute("SELECT * FROM ip_wards WHERE id = ?", (wid,)).fetchone() if wid else None
     if wid and current is None:
@@ -390,8 +587,7 @@ def wards(wid=None):
         require("ip_setup", "edit" if wid else "create")
         f = request.form
         d = {"name": " ".join(f.get("name", "").split())[:80], "station_id": f.get("station_id", type=int),
-             "department_id": f.get("department_id", type=int), "floor": f.get("floor", "").strip()[:40] or None,
-             "active": 1 if f.get("active") else 0}
+             "department_id": f.get("department_id", type=int), "active": 1 if f.get("active") else 0}
         errors = []
         if not d["name"]:
             errors.append("Name is required.")
@@ -399,29 +595,81 @@ def wards(wid=None):
             errors.append(f"{d['name']} is already in the list.")
         if not db.execute("SELECT 1 FROM ip_stations WHERE id = ? AND active = 1", (d["station_id"],)).fetchone():
             errors.append("Choose the nursing station.")
-        if wid and not d["active"] and db.execute("""SELECT 1 FROM bed_stays st JOIN ip_beds b ON b.id = st.bed_id
-                                                     WHERE b.ward_id = ? AND st.to_at IS NULL""", (wid,)).fetchone():
-            errors.append("Patients are admitted in this ward: transfer them before making it inactive.")
+        if wid and not d["active"] and _occupied(db, "b.ward_id = ?", (wid,)):
+            errors.append("Patients are admitted in this unit: transfer them before making it inactive.")
         if _flash_errors(errors):
             current = {**(dict(current) if current else {}), **d}
         else:
-            if wid:
-                db.execute(f"UPDATE ip_wards SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), wid])
-                audit("update", "ip_ward", wid)
-            else:
-                wid = db.execute(f"INSERT INTO ip_wards ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
-                                 list(d.values())).lastrowid
-                audit("create", "ip_ward", wid)
+            _save(db, "ip_wards", wid, d, "ip_ward")
             db.commit()
-            flash(f"Ward {d['name']} saved.", "success")
+            flash(f"Unit / ward {d['name']} saved.", "success")
             return redirect(url_for("ipsetup.wards"))
-    rows = db.execute("""SELECT w.*, s.name AS station, dep.name AS department,
+    rows = db.execute("""SELECT w.*, s.name AS station, dep.name AS department, f.name AS floor_name,
                                 (SELECT COUNT(*) FROM ip_beds b WHERE b.ward_id = w.id AND b.active = 1) AS beds
                          FROM ip_wards w JOIN ip_stations s ON s.id = w.station_id
-                         LEFT JOIN departments dep ON dep.id = w.department_id
+                         LEFT JOIN ip_floors f ON f.id = s.floor_id LEFT JOIN departments dep ON dep.id = w.department_id
                          ORDER BY w.active DESC, s.name, w.name""").fetchall()
     return _setup_page("wards", rows=rows, rid=wid, current=current or {"active": 1}, stations=stations(db),
                        departments=departments(db))
+
+
+@ipsetup.route("/rooms", methods=("GET", "POST"))
+@ipsetup.route("/rooms/<int:rid>", methods=("GET", "POST"))
+@requires("ip_setup", "view")
+def rooms(rid=None):
+    """Rooms of a nursing station (no unit / ward): single, dual, triple or multi occupancy – the room's beds."""
+    db = get_db()
+    current = db.execute("SELECT * FROM ip_rooms WHERE id = ?", (rid,)).fetchone() if rid else None
+    if rid and current is None:
+        abort(404)
+    if request.method == "POST":
+        require("ip_setup", "edit" if rid else "create")
+        f = request.form
+        occ = f.get("occupancy")
+        d = {"station_id": f.get("station_id", type=int), "room_no": f.get("room_no", "").strip().upper()[:20],
+             "occupancy": occ, "capacity": OCCUPANCY.get(occ, 0) if occ != "Multi" else (f.get("capacity", type=int) or 0),
+             "department_id": f.get("department_id", type=int), "active": 1 if f.get("active") else 0}
+        cat = f.get("category_id", type=int)
+        errors = []
+        if not db.execute("SELECT 1 FROM ip_stations WHERE id = ? AND active = 1", (d["station_id"],)).fetchone():
+            errors.append("Choose the nursing station.")
+        if not d["room_no"]:
+            errors.append("Enter the room number.")
+        elif db.execute("SELECT 1 FROM ip_rooms WHERE station_id = ? AND room_no = ? COLLATE NOCASE AND id != ?",
+                        (d["station_id"], d["room_no"], rid or 0)).fetchone():
+            errors.append(f"Room {d['room_no']} is already in this nursing station.")
+        if occ not in OCCUPANCY:
+            errors.append("Choose the occupancy.")
+        elif occ == "Multi" and not 4 <= d["capacity"] <= 12:
+            errors.append("A multi-occupancy room has 4 to 12 beds.")
+        if rid:
+            n = db.execute("SELECT COUNT(*) FROM ip_beds WHERE room_id = ? AND active = 1", (rid,)).fetchone()[0]
+            if d["capacity"] and n > d["capacity"]:
+                errors.append(f"The room has {n} active beds: make some inactive before lowering the occupancy.")
+            if not d["active"] and _occupied(db, "b.room_id = ?", (rid,)):
+                errors.append("Patients are admitted in this room: transfer them before making it inactive.")
+        elif not db.execute("SELECT 1 FROM ip_bed_categories WHERE id = ? AND active = 1", (cat,)).fetchone():
+            errors.append("Choose the bed category of the room's beds.")
+        if _flash_errors(errors):
+            current = {**(dict(current) if current else {}), **d, "category_id": cat}
+        else:
+            new = rid is None
+            rid = _save(db, "ip_rooms", rid, d, "ip_room")
+            numbers = room_bed_numbers(d["room_no"], d["capacity"]) if new else []
+            for n_ in numbers:  # the room's beds are created with it
+                bed = db.execute("INSERT INTO ip_beds (room_id, bed_no, category_id) VALUES (?, ?, ?)", (rid, n_, cat)).lastrowid
+                audit("create", "ip_bed", bed)
+            db.commit()
+            flash(f"Room {d['room_no']} saved" + (f" with bed{'s' if len(numbers) > 1 else ''} {', '.join(numbers)}." if numbers
+                                                 else "."), "success")
+            return redirect(url_for("ipsetup.rooms"))
+    rows = db.execute("""SELECT r.*, s.name AS station, f.name AS floor_name, dep.name AS department,
+                                (SELECT COUNT(*) FROM ip_beds b WHERE b.room_id = r.id AND b.active = 1) AS beds
+                         FROM ip_rooms r JOIN ip_stations s ON s.id = r.station_id
+                         LEFT JOIN ip_floors f ON f.id = s.floor_id LEFT JOIN departments dep ON dep.id = r.department_id
+                         ORDER BY r.active DESC, s.name, r.room_no""").fetchall()
+    return _setup_page("rooms", rows=rows, rid=rid, current=current or {"active": 1, "occupancy": "Single"},
+                       stations=stations(db), departments=departments(db), cats=categories(db), occupancies=OCCUPANCY)
 
 
 @ipsetup.route("/beds", methods=("GET", "POST"))
@@ -432,55 +680,69 @@ def beds(bid=None):
     current = db.execute("SELECT * FROM ip_beds WHERE id = ?", (bid,)).fetchone() if bid else None
     if bid and current is None:
         abort(404)
-    ward_filter = request.args.get("ward_id", type=int)
+    loc_filter = request.args.get("loc", "")
     if request.method == "POST":
         require("ip_setup", "edit" if bid else "create")
         f = request.form
-        d = {"ward_id": f.get("ward_id", type=int), "category_id": f.get("category_id", type=int),
-             "room_no": f.get("room_no", "").strip()[:20] or None, "active": 1 if f.get("active") else 0}
-        numbers = [n.strip()[:20] for n in f.get("bed_no", "").replace("\n", ",").split(",") if n.strip()]
+        loc = f.get("loc", "")
+        ward_id = int(loc[1:]) if loc[:1] == "w" and loc[1:].isdigit() else None
+        room_id = int(loc[1:]) if loc[:1] == "r" and loc[1:].isdigit() else None
+        d = {"ward_id": ward_id, "room_id": room_id, "category_id": f.get("category_id", type=int),
+             "active": 1 if f.get("active") else 0}
+        numbers = [n.strip().upper()[:20] for n in f.get("bed_no", "").replace("\n", ",").split(",") if n.strip()]
         errors = []
-        if not db.execute("SELECT 1 FROM ip_wards WHERE id = ? AND active = 1", (d["ward_id"],)).fetchone():
-            errors.append("Choose the ward.")
+        room = db.execute("SELECT * FROM ip_rooms WHERE id = ? AND active = 1", (room_id,)).fetchone() if room_id else None
+        station = None
+        if ward_id:
+            station = db.execute("SELECT station_id FROM ip_wards WHERE id = ? AND active = 1", (ward_id,)).fetchone()
+        elif room:
+            station = room
+        if station is None:
+            errors.append("Choose the unit / ward or room.")
         if not db.execute("SELECT 1 FROM ip_bed_categories WHERE id = ? AND active = 1", (d["category_id"],)).fetchone():
             errors.append("Choose the bed category.")
         if not numbers:
             errors.append("Enter the bed number" + ("" if bid else " (several separated by commas)") + ".")
         elif bid and len(numbers) > 1:
             errors.append("One bed number when editing a bed.")
-        elif len(set(n.lower() for n in numbers)) != len(numbers):
+        elif len(set(numbers)) != len(numbers):
             errors.append("A bed number is repeated.")
-        else:
-            for n in numbers:
-                if db.execute("SELECT 1 FROM ip_beds WHERE ward_id = ? AND bed_no = ? COLLATE NOCASE AND id != ?",
-                              (d["ward_id"], n, bid or 0)).fetchone():
-                    errors.append(f"Bed {n} is already in this ward.")
-        if bid and current["ward_id"] != d["ward_id"] or bid and not d["active"]:
-            if db.execute("SELECT 1 FROM bed_stays WHERE bed_id = ? AND to_at IS NULL", (bid,)).fetchone():
-                errors.append("A patient is in this bed: transfer the patient first.")
+        elif station is not None:
+            for n in numbers:  # bed numbers are unique within the nursing station
+                if db.execute("""SELECT 1 FROM ip_beds b LEFT JOIN ip_wards w ON w.id = b.ward_id
+                                 LEFT JOIN ip_rooms r ON r.id = b.room_id
+                                 WHERE COALESCE(w.station_id, r.station_id) = ? AND b.bed_no = ? COLLATE NOCASE AND b.id != ?""",
+                              (station["station_id"], n, bid or 0)).fetchone():
+                    errors.append(f"Bed {n} is already in this nursing station.")
+        if room and d["active"]:
+            n = db.execute("SELECT COUNT(*) FROM ip_beds WHERE room_id = ? AND active = 1 AND id != ?",
+                           (room["id"], bid or 0)).fetchone()[0]
+            if n + len(numbers) > room["capacity"]:
+                errors.append(f"Room {room['room_no']} is {room['occupancy'].lower()} occupancy ({room['capacity']} bed"
+                              f"{'s' if room['capacity'] != 1 else ''}) and has {n} already.")
+        moved = bid and (current["ward_id"], current["room_id"]) != (ward_id, room_id)
+        if (moved or bid and not d["active"]) and _occupied(db, "b.id = ?", (bid,)):
+            errors.append("A patient is in this bed: transfer the patient first.")
         if _flash_errors(errors):
             current = {**(dict(current) if current else {}), **d, "bed_no": f.get("bed_no", "")}
+            loc_filter = loc_filter or loc
         else:
             if bid:
-                db.execute("UPDATE ip_beds SET ward_id = ?, category_id = ?, room_no = ?, active = ?, bed_no = ? WHERE id = ?",
-                           (*d.values(), numbers[0], bid))
-                audit("update", "ip_bed", bid)
+                _save(db, "ip_beds", bid, {**d, "bed_no": numbers[0]}, "ip_bed")
             else:
                 for n in numbers:
-                    new = db.execute("INSERT INTO ip_beds (ward_id, category_id, room_no, active, bed_no) VALUES (?, ?, ?, ?, ?)",
-                                     (*d.values(), n)).lastrowid
-                    audit("create", "ip_bed", new)
+                    _save(db, "ip_beds", None, {**d, "bed_no": n}, "ip_bed")
             db.commit()
             flash(f"Bed{'s' if len(numbers) > 1 else ''} {', '.join(numbers)} saved.", "success")
-            return redirect(url_for("ipsetup.beds", ward_id=d["ward_id"]))
+            return redirect(url_for("ipsetup.beds", loc=loc))
     where, params = "", []
-    if ward_filter:
-        where, params = "WHERE b.ward_id = ?", [ward_filter]
-    rows = db.execute(f"{BED_SQL} {where} ORDER BY s.name, w.name, b.bed_no", params).fetchall()
-    ward_rows = db.execute("""SELECT w.id, w.name, s.name AS station FROM ip_wards w JOIN ip_stations s ON s.id = w.station_id
-                              WHERE w.active = 1 ORDER BY s.name, w.name""").fetchall()
-    return _setup_page("beds", rows=rows, rid=bid, ward_filter=ward_filter, ward_rows=ward_rows, cats=categories(db),
-                       state=bed_state, current=current or {"active": 1, "ward_id": ward_filter})
+    if loc_filter[:1] in ("w", "r") and loc_filter[1:].isdigit():
+        where, params = f"WHERE b.{'ward_id' if loc_filter[0] == 'w' else 'room_id'} = ?", [int(loc_filter[1:])]
+    rows = db.execute(f"{BED_SQL} {where} ORDER BY {BED_ORDER}", params).fetchall()
+    cur = dict(current) if current else {}
+    cur_loc = f"w{cur['ward_id']}" if cur.get("ward_id") else (f"r{cur['room_id']}" if cur.get("room_id") else "")
+    return _setup_page("beds", rows=rows, rid=bid, loc_filter=loc_filter, locs=locations(db), cats=categories(db),
+                       state=bed_state, current=current or {"active": 1}, cur_loc=cur_loc or loc_filter)
 
 
 # ---------------- EMR: admission request, discharge advice ----------------
@@ -850,8 +1112,8 @@ def nursing_inpatients(endpoint, title):
             session.pop("nursing_station", None)
     sid = session.get("nursing_station")
     station = db.execute("SELECT * FROM ip_stations WHERE id = ? AND active = 1", (sid,)).fetchone() if sid else None
-    rows = inpatients(db, "AND w.station_id = ?", [station["id"]]) if station else []
-    counts = {s["id"]: n for s, n in ((s, len(inpatients(db, "AND w.station_id = ?", [s["id"]]))) for s in stations(db))}
+    rows = inpatients(db, "AND sn.id = ?", [station["id"]]) if station else []
+    counts = {s["id"]: n for s, n in ((s, len(inpatients(db, "AND sn.id = ?", [s["id"]]))) for s in stations(db))}
     return render_template("ip/nursing_list.html", rows=rows, station=station, stations=stations(db), counts=counts,
                            endpoint=endpoint, title=title, days=stay_days,
                            vit=latest_vitals(db, [r["encounter_id"] for r in rows]),
@@ -1017,7 +1279,7 @@ def inpatients_view():
     q = request.args.get("q", "").strip()
     where, params = [], []
     if station_id:
-        where.append("AND w.station_id = ?")
+        where.append("AND sn.id = ?")
         params.append(station_id)
     if q:
         where.append("AND (p.full_name LIKE ? OR p.mrn LIKE ? OR e.encounter_no LIKE ?)")
@@ -1070,7 +1332,7 @@ def transfer(aid):
                     "Transfer: " + reason, g.user["id"]))
         audit("transfer", "admission", aid)
         db.commit()
-        flash(f"{a['patient_name']} transferred from {a['ward']} {a['bed_no']} to {bed_label(bed)}.", "success")
+        flash(f"{a['patient_name']} transferred from {bed_label(a)} to {bed_label(bed)}.", "success")
     return _back(aid)
 
 
@@ -1121,7 +1383,7 @@ def discharge(aid):
         db.execute("UPDATE encounters SET status = 'Closed', closed_at = ? WHERE id = ?", (at, a["encounter_id"]))
         audit("discharge", "admission", aid)
         db.commit()
-        flash(f"{a['patient_name']} discharged; {a['ward']} {a['bed_no']} is free.", "success")
+        flash(f"{a['patient_name']} discharged; {bed_label(a)} is free.", "success")
     return _back(aid)
 
 
@@ -1164,14 +1426,15 @@ def cancel_admission(aid):
 def beds_board():
     db = get_db()
     station_id = request.args.get("station_id", type=int)
-    where, params = "WHERE b.active = 1 AND w.active = 1", []
+    where, params = "WHERE b.active = 1 AND COALESCE(w.active, rm.active) = 1 AND s.active = 1", []
     if station_id:
-        where += " AND w.station_id = ?"
+        where += " AND s.id = ?"
         params.append(station_id)
-    rows = db.execute(f"{BED_SQL} {where} ORDER BY s.name, w.name, b.bed_no", params).fetchall()
-    wards_map = {}
+    rows = db.execute(f"{BED_SQL} {where} ORDER BY {BED_ORDER}", params).fetchall()
+    wards_map = {}  # {(building, floor, station): {unit / room label: [beds]}}
     for b in rows:
-        wards_map.setdefault((b["station"], b["ward"]), []).append(b)
+        wards_map.setdefault((b["building"], b["floor"], b["station"]), {}).setdefault(
+            (b["ward"], b["occupancy"]), []).append(b)
     summary = {}
     for b in rows:
         summary[bed_state(b)] = summary.get(bed_state(b), 0) + 1

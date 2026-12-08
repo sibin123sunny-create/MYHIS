@@ -41,6 +41,8 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy
+    ("ip_beds", "room_id", "INTEGER REFERENCES ip_rooms(id)"),
     ("admissions", "arrived_at", "TEXT"),    # the ward nurse received the patient in the bed
     ("admissions", "arrived_by", "INTEGER REFERENCES users(id)"),
     ("admission_request_orders", "executed_at", "TEXT"),  # the nurse executed the admission order
@@ -252,6 +254,8 @@ def migrate():
     rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
     rebuilt |= _drop_not_null(db, "drug_items", "dose_id")  # items that are not medicines
     rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
+    if had_ipd:
+        rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward
     if rebuilt:
         with current_app.open_resource("schema.sql") as f:
             db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
@@ -262,6 +266,9 @@ def migrate():
     db.execute("UPDATE users SET modules = 'front_office' WHERE modules IS NULL")
     if had_users and not had_privileges:
         _privileges_from_modules(db)
+    if had_ipd:  # beds set up before the Bed Master hierarchy (does nothing once a building exists)
+        from .ipd import upgrade_bed_hierarchy
+        upgrade_bed_hierarchy(db)
     if had_ipd and not had_arrival:  # patients admitted before arrival was recorded are in their beds
         db.execute("UPDATE admissions SET arrived_at = admitted_at WHERE arrived_at IS NULL")
     ensure_schema(db)

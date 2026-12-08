@@ -11,7 +11,7 @@
   <p class="muted small">Your choice is kept until you sign out; change it any time.</p>
   <div class="station-pick">
     {% for s in stations %}<a class="stat" href="{{ url_for(endpoint, view='ip', station_id=s.id) }}"><div class="n">{{ counts.get(s.id, 0) }}</div><div class="l">{{ s.name }}</div></a>
-    {% else %}<p class="muted">No nursing stations: add them in Master → IP Setup.</p>{% endfor %}
+    {% else %}<p class="muted">No nursing stations: add them in Master → Bed Master.</p>{% endfor %}
   </div>
 </section>
 {% else %}
