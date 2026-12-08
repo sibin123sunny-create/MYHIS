@@ -2306,6 +2306,9 @@ def test_lab_sample_to_authorised_result(client, app):
                                                       follow_redirects=True).get_data(as_text=True)
     html = client.get("/lab/collection").get_data(as_text=True)
     assert "Fasting Blood Sugar" in html and "rejected: Haemolysed" in html
+    # the rejected test is highlighted and counted for the collector
+    assert "1 test needs a new sample" in html and 'class="row-rejected"' in html
+    assert "collect-rejected" in html and "Rejected sample – collect again" in html
     # result entry
     html = client.get("/lab/results").get_data(as_text=True)
     assert "Complete Blood Count" in html and "Fasting Blood Sugar" not in html

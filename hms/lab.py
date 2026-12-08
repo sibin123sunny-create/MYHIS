@@ -95,7 +95,11 @@ def collection():
     printed = [int(x) for x in request.args.get("printed", "").split(",") if x.isdigit()]
     recent = db.execute(f"""SELECT s.*, p.full_name AS patient_name FROM lab_samples s JOIN patients p ON p.id = s.patient_id
                             WHERE s.id IN ({','.join('?' * len(printed))})""", printed).fetchall() if printed else []
-    return render_template("diag/lab_collection.html", visits=group_by_visit(rows), q=q, recent=recent)
+    visits = group_by_visit(rows)
+    # visits with a rejected sample to collect again come first
+    visits.sort(key=lambda tests: not any(t["work_note"] for t in tests))
+    rejected = sum(1 for r in rows if r["work_note"])
+    return render_template("diag/lab_collection.html", visits=visits, q=q, recent=recent, rejected=rejected)
 
 
 @bp.route("/labels")

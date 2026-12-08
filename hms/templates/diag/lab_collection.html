@@ -11,6 +11,9 @@
 <div class="flash success">Collected: {% for s in recent %}<span class="mono">{{ s.sample_no }}</span> ({{ s.sample_type }}){{ ', ' if not loop.last }}{% endfor %}.
   {% if can('lab_collection', 'print') %}<a class="btn small" target="_blank" href="{{ url_for('lab.labels', ids=recent|map(attribute='id')|join(',')) }}">Print labels</a>{% endif %}</div>
 {% endif %}
+{% if rejected %}
+<div class="flash error recollect-notice">↺ {{ rejected }} test{{ 's' if rejected != 1 }} {{ 'need' if rejected != 1 else 'needs' }} a new sample: the laboratory rejected the earlier sample. They are listed first and marked <span class="badge recollect">↺ Recollect</span>.</div>
+{% endif %}
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, visit, order no. or test">
   <button class="btn">Search</button>
@@ -18,11 +21,13 @@
 </form>
 {% for tests in visits %}
 {% set o = tests[0] %}
-<form method="post" class="card collect-form">
+{% set redo = tests|selectattr('work_note')|list %}
+<form method="post" class="card collect-form{{ ' collect-rejected' if redo }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="card-head">
     <div><strong>{{ o.patient_name }}</strong> <span class="mono muted small">{{ o.mrn }}</span>
       <span class="muted small">· {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %} · visit <span class="mono">{{ o.encounter_no }}</span> · {{ o.doctor_name }}</span></div>
+    {% if redo %}<span class="badge recollect">↺ Rejected sample – collect again</span>{% endif %}
     {% if can('lab_collection', 'create') %}<button class="btn primary small">Collect ticked</button>{% endif %}
   </div>
   <div class="table-wrap">
@@ -30,12 +35,13 @@
     <thead><tr><th></th><th>Test</th><th>Sample type</th><th>Ordered</th><th>Bill</th></tr></thead>
     <tbody>
     {% for t in tests %}
-      <tr>
+      <tr{{ ' class="row-rejected"'|safe if t.work_note }}>
         <td><input type="checkbox" name="order_id" value="{{ t.id }}" checked aria-label="Collect {{ t.service_name }}"></td>
         <td><strong>{{ t.service_name }}</strong> <span class="mono muted small">{{ t.service_code }}</span>
+          {% if t.work_note %}<span class="badge recollect">↺ Recollect</span>{% endif %}
           {% if t.priority != 'Routine' %}<span class="badge prio-{{ t.priority|lower }}">{{ t.priority }}</span>{% endif %}
           {% if t.note %}<div class="muted small">{{ t.note }}</div>{% endif %}
-          {% if t.work_note %}<div class="danger-text small">{{ t.work_note }}</div>{% endif %}</td>
+          {% if t.work_note %}<div class="danger-text small"><strong>Rejected:</strong> {{ t.work_note }}</div>{% endif %}</td>
         <td>{{ t.sample_type or 'Not set' }}</td>
         <td class="nowrap">{{ t.ordered_at|nice_date }} {{ t.ordered_at[11:16]|time12 }}<div class="muted small">{{ t.ordered_by_name or '' }}</div></td>
         <td class="mono small">{{ t.bill_no }}</td>

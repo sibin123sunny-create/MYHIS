@@ -612,3 +612,9 @@ tr.bad td { background: var(--danger-soft); }
 .visit-lock { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .55rem .9rem;
   margin-bottom: .8rem; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
 .visit-lock.editing { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+/* lab sample collection: tests whose sample was rejected */
+.badge.recollect { background: var(--danger); color: #fff; }
+.card.collect-rejected { border-left: 4px solid var(--danger); }
+.card.collect-rejected .card-head { gap: .6rem; }
+tr.row-rejected td { background: var(--danger-soft); }
+tr.row-rejected td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
