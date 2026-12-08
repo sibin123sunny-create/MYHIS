@@ -15,9 +15,6 @@
       <span class="tile-icon">{{ m.icon }}</span>
       <span><strong>{{ m.title }}</strong><span class="muted small">{{ m.desc }}</span></span>
     </a>
-    <div class="tile-links">
-      {% for item in m.menu %}<a href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>{% endfor %}
-    </div>
   </div>
   {% else %}
   <p class="muted">You don't have access to any module yet. Ask an administrator to assign one.</p>
