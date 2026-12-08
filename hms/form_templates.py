@@ -28,7 +28,7 @@ bp = Blueprint("formtemplates", __name__, url_prefix="/master/templates")
 TYPES = {"doctor": "EMR Doctor Template", "nurse": "Nurses Notes", "discharge": "Discharge Summary",
          "procedure": "Procedure Note", "consent": "Consent Form"}
 FILLED_IN = {"doctor": "emr", "discharge": "emr", "procedure": "emr", "nurse": "nursing", "consent": "nursing"}
-VISIT_TYPES = {"ALL": "ALL", "OP": "Outpatient (OP)", "ER": "Emergency (ER)"}
+VISIT_TYPES = {"ALL": "ALL", "OP": "Outpatient (OP)", "ER": "Emergency (ER)", "IP": "Inpatient (IP)"}
 GENDERS = ["Male", "Female", "Other", "Unknown"]
 AGE_UNITS = ["Days", "Months", "Years"]
 ELEMENTS = {"input": "Input", "abbreviation": "Abbreviation", "checkbox": "Checkbox", "radio": "Radio",
@@ -315,6 +315,43 @@ def seed_templates(db):
         for i, (heading, layout) in enumerate(heads, 1):
             db.execute("INSERT INTO form_headings (template_id, heading, layout, sort_order) VALUES (?, ?, ?, ?)",
                        (tid, heading, json.dumps(layout), i * 10))
+
+
+ROUND_NOTE = "Daily Round Note"
+
+
+def seed_round_note(db):
+    """The doctor's daily round note for inpatients (added once; edited like any template afterwards)."""
+    if db.execute("SELECT 1 FROM form_templates WHERE lower(name) = lower(?)", (ROUND_NOTE,)).fetchone():
+        return
+    heads = [
+        ("Subjective", [
+            {"t": "row", "cols": [_el("abbreviation", "Overnight events and complaints",
+                                      placeholder="Type c/o, h/o, nad … and a space to expand",
+                                      abbr=[["c/o", "complains of"], ["h/o", "history of"],
+                                            ["nad", "no acute distress"], ["uneventful", "uneventful night"]],
+                                      required=True)]},
+        ]),
+        ("Objective", [
+            {"t": "row", "cols": [_el("radio", "General condition", options=["Good", "Fair", "Poor", "Critical"]),
+                                  _el("combo", "Consciousness", options=["Alert", "Drowsy", "Unresponsive"])]},
+            {"t": "row", "cols": [_el("input", "CVS"), _el("input", "RS")]},
+            {"t": "row", "cols": [_el("input", "Abdomen"), _el("input", "CNS")]},
+            {"t": "row", "cols": [_el("input", "Investigations reviewed")]},
+        ]),
+        ("Assessment & plan", [
+            {"t": "row", "cols": [_el("combo", "Progress", options=["Improving", "Stable", "Worsening"], required=True),
+                                  _el("combo", "Diet", options=["Normal", "Soft", "Liquid", "NBM", "Diabetic"])]},
+            {"t": "row", "cols": [_el("richtext", "Plan")]},
+            {"t": "row", "cols": [_el("combo", "Discharge planning",
+                                      options=["Not yet", "Likely in 24–48 hours", "Fit for discharge"])]},
+        ]),
+    ]
+    tid = db.execute("INSERT INTO form_templates (name, template_type, visit_type) VALUES (?, 'doctor', 'IP')",
+                     (ROUND_NOTE,)).lastrowid
+    for i, (heading, layout) in enumerate(heads, 1):
+        db.execute("INSERT INTO form_headings (template_id, heading, layout, sort_order) VALUES (?, ?, ?, ?)",
+                   (tid, heading, json.dumps(layout), i * 10))
 
 
 # ---------------- master pages ----------------

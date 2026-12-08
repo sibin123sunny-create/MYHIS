@@ -3539,3 +3539,124 @@ def test_emr_entry_steps_consultation_orders_medicines_completed(client, app):
     with app.app_context():
         e3 = get_db().execute("SELECT status, emr_completed_at FROM encounters WHERE id = ?", (eid3,)).fetchone()
     assert e3["emr_completed_at"] and e3["status"] == "Open" and pid3
+
+
+def admit_for_test(client, app, appt=1):
+    """Check in, then admit straight to General Ward M-01 (no deposit). Returns (pid, ip encounter id, admission)."""
+    eid = enc_id(check_in(client, appt))
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+    t = token(client, f"/adt/admit?pid={e['patient_id']}")
+    client.post("/adt/admit", data={"_csrf": t, "pid": e["patient_id"], "doctor_id": e["doctor_id"],
+                                    "admission_type": "Emergency", "reason": "Cellulitis", "payer_type": "Self pay",
+                                    "bed_id": bed, "deposit": "0", "mode": "Cash"})
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM admissions WHERE patient_id = ?", (e["patient_id"],)).fetchone()
+    assert a is not None
+    return e["patient_id"], a["encounter_id"], a
+
+
+def test_inpatient_round_notes_and_medicine_orders_on_the_ip_account(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        db = get_db()
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
+        nil = db.execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
+        rn = db.execute("SELECT * FROM form_templates WHERE name = 'Daily Round Note'").fetchone()
+        rn_head = db.execute("SELECT layout FROM form_headings WHERE template_id = ? ORDER BY sort_order",
+                             (rn["id"],)).fetchall()
+    assert rn["visit_type"] == "IP" and rn["template_type"] == "doctor"
+    req = {}
+    for h in rn_head:
+        for row in _json.loads(h["layout"]):
+            for el in row.get("cols", []):
+                if el.get("required"):
+                    req[el["label"]] = f"v_{el['id']}"
+    chart = f"/emr/patient/{pid}?eid={ipe}"
+    # the round note: template only (no free text), the Daily Round Note preselected
+    html = client.get(chart + "&tab=consultation").get_data(as_text=True)
+    assert "Daily round" in html and "Round note" in html and 'name="notes"' not in html
+    assert f'<option value="{rn["id"]}" selected>Daily Round Note' in html and "data-autoload" in html
+    assert "Save &amp; complete today&#39;s round" in html or "Save &amp; complete today's round" in html
+    t = token(client, chart)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET notes = 'Admitted with cellulitis' WHERE id = ?", (ipe,))
+        db.commit()
+    r = client.post(f"/emr/encounter/{ipe}/notes", data={"_csrf": t, "entry": "1", "note_template_id": rn["id"],
+                                                         req["Overnight events and complaints"]: "Afebrile, pain less",
+                                                         req["Progress"]: "Improving"})
+    assert r.headers["Location"].endswith("tab=orders")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT notes FROM encounters WHERE id = ?", (ipe,)).fetchone()[0] == "Admitted with cellulitis"
+        assert db.execute("SELECT template_name FROM clinical_notes WHERE encounter_id = ?", (ipe,)).fetchone()[0] == \
+            "Daily Round Note"
+    assert 'class="cn-chip"' in client.get(chart + "&tab=consultation").get_data(as_text=True)
+    assert "Pending" in client.get("/emr/?view=ip").get_data(as_text=True)
+    # the doctor prescribes: the order goes to the Inpatient Panel, not the OP panel
+    t = token(client, chart + "&tab=medications")
+    client.post(f"/emr/patient/{pid}/medications", data={"_csrf": t, "eid": ipe, "generic_id": para, "dose_id": d500,
+                                                         "item_id": dolo, "dose": "1 tablet", "route": "Oral",
+                                                         "frequency": "TDS (three times daily)", "duration": "2 days",
+                                                         "complete": "1"})
+    assert "Round ✓ today" in client.get(chart).get_data(as_text=True)
+    assert "✓ " in client.get("/emr/?view=ip").get_data(as_text=True)
+    with app.app_context():
+        m = get_db().execute("SELECT * FROM medications WHERE encounter_id = ?", (ipe,)).fetchone()
+    assert m["dispense_status"] == "Pending"
+    assert f"/pharmacy/encounter/{ipe}" not in client.get("/pharmacy/?q=" + str(pid)).get_data(as_text=True)
+    assert client.get(f"/pharmacy/encounter/{ipe}").headers["Location"].endswith(f"/pharmacy/ip/admission/{ipe}")
+    panel = client.get("/pharmacy/ip/").get_data(as_text=True)
+    assert "Medicine orders of admitted patients" in panel and f"/pharmacy/ip/admission/{ipe}" in panel and "M-01" in panel
+    page = client.get(f"/pharmacy/ip/admission/{ipe}").get_data(as_text=True)
+    assert "Issue &amp; charge to the IP account" in page and "Dolo 500 Tablet" in page
+    # issued from the IP store onto the IP account (no pharmacy invoice)
+    ips = st["Inpatient Pharmacy Store"]
+    t = token(client, "/stock/entries/new")
+    client.post("/stock/entries/new", data={"_csrf": t, "store_id": ips, "item_id": [dolo], "batch_no": ["W1"],
+                                            "expiry_date": ["2032-01-31"], "qty": ["20"], "cost": ["0.5"],
+                                            "sale_price": ["2"], "tax_group_id": [nil]})
+    disp = f"/pharmacy/ip/admission/{ipe}"
+    t = token(client, disp)
+    r = client.post(disp, data={"_csrf": t, "med_id": m["id"], f"item_{m['id']}": dolo, f"qty_{m['id']}": "6"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "charged to the IP account IPB" in r and "Issued onto the IP account" in r
+    with app.app_context():
+        db = get_db()
+        m2 = db.execute("SELECT * FROM medications WHERE id = ?", (m["id"],)).fetchone()
+        line = db.execute("SELECT * FROM bill_items WHERE medication_id = ?", (m["id"],)).fetchone()
+        assert m2["dispense_status"] == "Dispensed" and m2["bill_id"] == a["bill_id"] == line["bill_id"]
+        assert line["amount"] == 12 and db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] == 12
+        assert db.execute("SELECT qty FROM stock_batches WHERE store_id = ? AND batch_no = 'W1'", (ips,)).fetchone()[0] == 14
+        assert db.execute("SELECT COUNT(*) FROM bills WHERE bill_type = 'Pharmacy'").fetchone()[0] == 0
+    assert "Dolo 500 Tablet" in client.get(f"/ip-billing/{a['id']}").get_data(as_text=True)
+    # returned from the ward: stock back, off the account, the order pending again
+    r = client.post(f"/pharmacy/ip/line/{line['id']}/return", data={"_csrf": t, "reason": "Stopped by doctor"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "returned to stock" in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT qty FROM stock_batches WHERE store_id = ? AND batch_no = 'W1'", (ips,)).fetchone()[0] == 20
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] == 0
+        assert db.execute("SELECT dispense_status FROM medications WHERE id = ?", (m["id"],)).fetchone()[0] == "Pending"
+    # items issued by hand to an admitted patient also go onto the IP account
+    r = client.post(f"/pharmacy/ip/patient/{pid}", data={"_csrf": t, "item_id": [dolo], "qty": ["2"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "charged to the IP account" in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] == 4
+        # after the final bill nothing more is issued
+        db.execute("UPDATE admissions SET final_at = datetime('now') WHERE id = ?", (a["id"],))
+        db.commit()
+    r = client.post(disp, data={"_csrf": t, "med_id": m["id"], f"item_{m['id']}": dolo, f"qty_{m['id']}": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "The final bill is prepared" in r
+    with app.app_context():
+        assert get_db().execute("SELECT dispense_status FROM medications WHERE id = ?", (m["id"],)).fetchone()[0] == "Pending"

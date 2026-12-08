@@ -87,7 +87,7 @@
     var id = cnSel.value, my = ++cnSeq;
     cnFields.innerHTML = '';
     cnFields.hidden = !id;
-    cnFree.hidden = !!id && !cnFree.querySelector('textarea').value.trim();  // keep any free text in view
+    if (cnFree) cnFree.hidden = !!id && !cnFree.querySelector('textarea').value.trim();  // keep any free text in view
     if (!id) return;
     cnFields.innerHTML = '<p class="muted small">Loading…</p>';
     fetch(cnSel.dataset.url + '?template_id=' + encodeURIComponent(id))
@@ -99,6 +99,8 @@
       })
       .catch(function () { if (my === cnSeq) cnFields.innerHTML = '<p class="alert">Could not load the template.</p>'; });
   });
+
+  if (cnSel && cnSel.hasAttribute('data-autoload') && cnSel.value) cnSel.dispatchEvent(new Event('change'));  // IP: the round note
 
   // --- ICD-10 diagnoses ---------------------------------------------------------------
   var picker = form.querySelector('.icd-picker'), q = picker.querySelector('.icd-q'), list = picker.querySelector('.icd-list');

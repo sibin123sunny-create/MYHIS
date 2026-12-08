@@ -380,7 +380,8 @@ def save_notes(eid):
         if vals and missing:
             flash("The note is not saved – required: " + ", ".join(missing) + ". Nothing was saved.", "error")
             return chart_redirect(e["patient_id"], eid, "consultation")
-    db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
+    if "notes" in request.form:  # inpatients: round notes are template notes only
+        db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
     if vals:
         create_note(db, e, tpl, structure, vals)
     if request.form.get("entry"):  # the EMR entry: complaints picked from the master, ICD-10 diagnoses
@@ -396,8 +397,11 @@ def save_notes(eid):
     if completing:
         complete_emr(db, e)
     db.commit()
-    flash("Consultation saved" + (f" with the {tpl['name']} note" if vals else "") +
-          (" and the visit closed." if closing else " and the EMR note completed." if completing else "."), "success")
+    what = "Round" if e["encounter_type"] == "IP" else "Consultation"
+    flash(f"{what} saved" + (f" with the {tpl['name']} note" if vals else "") +
+          (" and the visit closed." if closing else
+           " and today's round completed." if completing and what == "Round" else
+           " and the EMR note completed." if completing else "."), "success")
     if closing:
         return redirect(url_for("emr.index"))
     if completing:
@@ -427,7 +431,7 @@ def complete(eid):
     db = get_db()
     complete_emr(db, e)
     db.commit()
-    flash("EMR note completed.", "success")
+    flash("Today's round completed." if e["encounter_type"] == "IP" else "EMR note completed.", "success")
     return chart_redirect(e["patient_id"], eid, "overview")
 
 
@@ -514,7 +518,7 @@ def add_medication(pid):
         if f.get("complete") and e is not None:  # "Save & complete EMR" with a medicine still in the form
             complete_emr(db, e)
             db.commit()
-            flash("EMR note completed.", "success")
+            flash("Today's round completed." if e["encounter_type"] == "IP" else "EMR note completed.", "success")
             return chart_redirect(pid, eid, "overview")
     return chart_redirect(pid, eid, "medications")
 

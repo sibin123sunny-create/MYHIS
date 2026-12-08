@@ -83,8 +83,17 @@ def visit_meds(db, eid):
            WHERE m.encounter_id = ? AND m.dispense_status IS NOT NULL ORDER BY m.id""", (eid,)).fetchall()
 
 
-def back(eid):
-    return redirect(url_for("pharmacy.dispense", eid=eid))
+def back(eid, panel="OP"):
+    return redirect(url_for(f"{PANEL_EP[panel]}.dispense", eid=eid))
+
+
+def ip_account(db, e):
+    """(admission, error) for issuing an inpatient's medicines onto the running IP account."""
+    from .ipd import admission_of, can_order
+    ok, msg = can_order(db, e)
+    if not ok:
+        return None, msg
+    return admission_of(db, e["id"]), None
 
 
 # ---------------- the store a panel dispenses from ----------------
@@ -158,7 +167,7 @@ def index():
     day = request.args.get("date", date.today().isoformat())
     q = request.args.get("q", "").strip()
     show = request.args.get("show", "pending")
-    where, params = ["p.deleted = 0", "e.status != 'Cancelled'"], []
+    where, params = ["p.deleted = 0", "e.status != 'Cancelled'", "e.encounter_type != 'IP'"], []  # IP: Inpatient Panel
     if q:
         where.append("(p.mrn LIKE ? OR p.full_name LIKE ? OR p.phone LIKE ? OR e.encounter_no LIKE ?)")
         params += [f"%{q}%"] * 4
@@ -184,17 +193,27 @@ def index():
 @bp.route("/encounter/<int:eid>", methods=("GET", "POST"))
 @requires(MENU, "view")
 def dispense(eid):
-    db = get_db()
     e = get_visit(eid)
+    if e["encounter_type"] == "IP":  # inpatients' medicines are issued from the Inpatient Panel
+        return redirect(url_for("ippharmacy.dispense", eid=eid))
+    return dispense_page(e, "OP")
+
+
+def dispense_page(e, panel):
+    """Dispense a visit's prescribed medicines. OP: one pharmacy invoice; IP: lines on the running IP account."""
+    db = get_db()
+    eid = e["id"]
+    menu = PANEL_MENU[panel]
     meds = visit_meds(db, eid)
     pending = [m for m in meds if m["dispense_status"] == "Pending" and m["status"] == "Active" and not m["deleted"]]
     allergies = patient_allergies(db, e["patient_id"])
     alerts = {m["id"]: [describe(a) for a in matches(db, e["patient_id"], m["generic_id"], None if m["generic_id"] else m["drug"],
                                                        allergies=allergies)] for m in pending}
-    r = need_store("OP")
+    r = need_store(panel)
     if r:
         return r
-    store, stores = current_store("OP")
+    store, stores = current_store(panel)
+    adm, acct_error = ip_account(db, e) if panel == "IP" else (None, None)
     brands, stock, prices = {}, {}, {}
     for m in pending:
         if m["dose_id"]:
@@ -205,7 +224,7 @@ def dispense(eid):
                     stock[b["id"]] = available(db, store["id"], b["id"]) if store else 0
                     prices[b["id"]] = price_now(db, store["id"] if store else None, b)
     if request.method == "POST":
-        require(MENU, "create")
+        require(menu, "create")
         chosen = {int(x) for x in request.form.getlist("med_id") if x.isdigit()}
         lines, errors = [], []
         for m in pending:
@@ -229,8 +248,10 @@ def dispense(eid):
                 lines.append((m, item, qty, found, why))
         if e["status"] == "Cancelled":
             errors.append("This encounter is cancelled.")
+        if acct_error:
+            errors.append(acct_error)
         if store is None:
-            errors.append("No store is linked to the Outpatient Panel: set one up in Master → Stores & Taxes.")
+            errors.append(f"No store is linked to the {PANELS[panel]}: set one up in Master → Stores & Taxes.")
         else:
             need = {}
             for m, item, qty, *_ in lines:
@@ -247,10 +268,13 @@ def dispense(eid):
         if errors:
             for msg in errors:
                 flash(msg, "error")
-            return back(eid)
-        bid = new_bill(db, e["patient_id"], e, "Pharmacy")
+            return back(eid, panel)
+        if adm:  # inpatient: onto the running IP account
+            bid = adm["bill_id"]
+        else:
+            bid = new_bill(db, e["patient_id"], e, "Pharmacy")
+            db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (store["id"], bid))
         bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
-        db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (store["id"], bid))
         for m, item, qty, found, why in lines:
             if found:
                 record_overrides(db, e["patient_id"], found, "Dispense", item["brand_name"], why, m["id"], bid)
@@ -258,20 +282,31 @@ def dispense(eid):
                               e["mrn"], m["id"]):
                 db.rollback()   # stock changed since it was checked
                 flash(f"{item['brand_name']}: not enough stock any more; check the quantities again.", "error")
-                return back(eid)
+                return back(eid, panel)
             db.execute("UPDATE medications SET dispense_status = 'Dispensed', dispense_note = NULL, bill_id = ? "
                        "WHERE id = ?", (bid, m["id"]))
         recalc(db, bid)
+        n = f"{len(lines)} medicine{'s' if len(lines) != 1 else ''}"
+        if adm:
+            audit("ip_issue", "bill", bid)
+            db.commit()
+            flash(f"{n} issued and charged to the IP account {bill_no}.", "success")
+            return back(eid, panel)
         audit("create", "bill", bid)
         db.commit()
-        flash(f"Pharmacy invoice {bill_no} created for {len(lines)} medicine{'s' if len(lines) != 1 else ''}.",
-              "success")
+        flash(f"Pharmacy invoice {bill_no} created for {n}.", "success")
         return redirect(url_for("pharmacy.view", bid=bid))
     qty = {m["id"]: suggest_qty(m) for m in pending}
     others = [m for m in meds if m not in pending]
     bills = db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Pharmacy'
                           ORDER BY id DESC""", (eid,)).fetchall()
-    return render_template("pharmacy/dispense.html", e=e, pending=pending, others=others, brands=brands, qty=qty,
+    issued = []
+    if panel == "IP":  # what was issued onto the IP account, with the lines that can still be returned
+        issued = db.execute("""SELECT i.*, m.drug, m.id AS med_id FROM bill_items i JOIN medications m ON m.id = i.medication_id
+                               WHERE i.bill_id = (SELECT bill_id FROM admissions WHERE encounter_id = ?)
+                               ORDER BY i.id DESC""", (eid,)).fetchall()
+    return render_template("pharmacy/dispense.html", e=e, panel=panel, menu=menu, ep=PANEL_EP[panel],
+                           panel_name=PANELS[panel], adm=adm, acct_error=acct_error, issued=issued, pending=pending, others=others, brands=brands, qty=qty,
                            bills=bills, billable=any(brands.values()), stock=stock, store=store, prices=prices,
                            stores=stores, allergies=allergies, alerts=alerts, allergy_nka=allergy_check(db, e["patient_id"]),
                            prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]),
@@ -294,10 +329,16 @@ def get_med(mid):
     return m
 
 
-@bp.route("/medication/<int:mid>/not-dispensed", methods=("POST",))
-@requires(MENU, "edit")
-def not_dispensed(mid):
+def panel_of(m):
+    """OP or IP: the panel that dispenses the medication (by its visit)."""
+    t = get_db().execute("SELECT encounter_type FROM encounters WHERE id = ?", (m["encounter_id"],)).fetchone()
+    return "IP" if t and t[0] == "IP" else "OP"
+
+
+def not_dispensed(mid, panel):
     m = get_med(mid)
+    if panel_of(m) != panel:
+        abort(404)
     reason = request.form.get("reason", "").strip()[:200]
     if m["dispense_status"] != "Pending":
         flash(f"{m['drug']} is not pending.", "error")
@@ -310,13 +351,13 @@ def not_dispensed(mid):
         audit("not_dispensed", "medication", mid)
         db.commit()
         flash(f"{m['drug']} marked not dispensed.", "success")
-    return back(m["encounter_id"])
+    return back(m["encounter_id"], panel)
 
 
-@bp.route("/medication/<int:mid>/pending", methods=("POST",))
-@requires(MENU, "edit")
-def to_pending(mid):
+def to_pending(mid, panel):
     m = get_med(mid)
+    if panel_of(m) != panel:
+        abort(404)
     if m["dispense_status"] != "Not dispensed":
         flash(f"{m['drug']} can't be put back to pending.", "error")
     else:
@@ -325,7 +366,15 @@ def to_pending(mid):
         audit("to_pending", "medication", mid)
         db.commit()
         flash(f"{m['drug']} is pending again.", "success")
-    return back(m["encounter_id"])
+    return back(m["encounter_id"], panel)
+
+
+for _bp, _panel in ((bp, "OP"), (ip, "IP")):
+    _menu = PANEL_MENU[_panel]
+    _bp.add_url_rule("/medication/<int:mid>/not-dispensed", "not_dispensed",
+                     requires(_menu, "edit")(lambda mid, _p=_panel: not_dispensed(mid, _p)), methods=("POST",))
+    _bp.add_url_rule("/medication/<int:mid>/pending", "to_pending",
+                     requires(_menu, "edit")(lambda mid, _p=_panel: to_pending(mid, _p)), methods=("POST",))
 
 
 # ---------------- pharmacy invoices (the Billing screens, with the pharmacy's privileges) ----------------
@@ -410,7 +459,72 @@ def index():
     bills = db.execute("""SELECT b.*, p.full_name AS patient_name, p.mrn FROM bills b JOIN patients p ON p.id = b.patient_id
                           WHERE b.bill_type = 'Pharmacy' AND b.store_id = ? AND date(b.bill_at) = ?
                           ORDER BY b.id DESC""", (st["id"] if st else -1, day)).fetchall()
-    return render_template("pharmacy/ip_index.html", store=st, stores=opts, q=q, patients=patients, bills=bills, day=day)
+    from .ipd import CURRENT
+    marks = ",".join("?" * len(CURRENT))
+    orders = db.execute(
+        f"""SELECT e.id AS encounter_id, e.encounter_no, p.id AS patient_id, p.full_name AS patient_name, p.mrn, p.gender,
+                   p.date_of_birth, p.allergies, p.allergy_status, {ALLERGY_LIST_SQL} AS allergy_list,
+                   d.full_name AS doctor_name, a.status AS adm_status, a.final_at, bd.bed_no, w.name AS ward,
+                   SUM(m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0) AS pending,
+                   SUM(m.dispense_status = 'Dispensed') AS dispensed,
+                   MAX(CASE WHEN m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0
+                            THEN m.created_at END) AS last_order
+            FROM admissions a JOIN encounters e ON e.id = a.encounter_id JOIN patients p ON p.id = a.patient_id
+            JOIN doctors d ON d.id = e.doctor_id
+            LEFT JOIN bed_stays st ON st.admission_id = a.id AND st.to_at IS NULL
+            LEFT JOIN ip_beds bd ON bd.id = st.bed_id LEFT JOIN ip_wards w ON w.id = bd.ward_id
+            LEFT JOIN medications m ON m.encounter_id = e.id AND m.dispense_status IS NOT NULL
+            WHERE a.status IN ({marks}) AND p.deleted = 0
+            GROUP BY a.id ORDER BY pending = 0, last_order, w.name, bd.bed_no""", CURRENT).fetchall()
+    show = request.args.get("show", "pending")
+    if show == "pending":
+        orders = [o for o in orders if o["pending"]]
+    return render_template("pharmacy/ip_index.html", store=st, stores=opts, q=q, patients=patients, bills=bills, day=day,
+                           orders=orders, show=show)
+
+
+@ip.route("/admission/<int:eid>", methods=("GET", "POST"))
+@requires("pharmacy_ip", "view")
+def dispense(eid):
+    """The doctor's medicine orders for an inpatient, issued onto the running IP account."""
+    e = get_visit(eid)
+    if e["encounter_type"] != "IP":
+        return redirect(url_for("pharmacy.dispense", eid=eid))
+    return dispense_page(e, "IP")
+
+
+@ip.route("/line/<int:line_id>/return", methods=("POST",))
+@requires("pharmacy_ip", "cancel")
+def return_line(line_id):
+    """Return a medicine issued onto the IP account (before the final bill): stock back, the order pending again."""
+    from .billing import recalc
+    from .inventory import log_move
+    db = get_db()
+    line = db.execute("""SELECT i.*, b.bill_no, a.final_at, a.encounter_id FROM bill_items i JOIN bills b ON b.id = i.bill_id
+                         JOIN admissions a ON a.bill_id = b.id WHERE i.id = ? AND i.medication_id IS NOT NULL""",
+                      (line_id,)).fetchone()
+    if line is None:
+        abort(404)
+    reason = request.form.get("reason", "").strip()[:200]
+    if line["final_at"]:
+        flash("The final bill is prepared: IP Billing must reopen it before medicines are returned.", "error")
+    elif not reason:
+        flash("Enter the reason for the return.", "error")
+    else:
+        for d in db.execute("""SELECT d.*, s.store_id, s.item_id FROM dispense_batches d
+                               JOIN stock_batches s ON s.id = d.batch_id WHERE d.bill_item_id = ?""", (line_id,)).fetchall():
+            db.execute("UPDATE stock_batches SET qty = qty + ? WHERE id = ?", (d["qty"], d["batch_id"]))
+            log_move(db, d["store_id"], d["item_id"], d["batch_id"], d["qty"], "Dispense return", line["bill_no"],
+                     line["bill_id"], f"Returned from the ward: {reason}")
+            db.execute("DELETE FROM dispense_batches WHERE id = ?", (d["id"],))
+        db.execute("DELETE FROM bill_items WHERE id = ?", (line_id,))
+        db.execute("UPDATE medications SET dispense_status = 'Pending', bill_id = NULL, dispense_note = ? WHERE id = ?",
+                   (f"Returned: {reason}", line["medication_id"]))
+        recalc(db, line["bill_id"])
+        audit("ip_return", "bill_item", line_id)
+        db.commit()
+        flash(f"{line['description']} returned to stock and taken off the IP account.", "success")
+    return redirect(url_for("ippharmacy.dispense", eid=line["encounter_id"]))
 
 
 @ip.route("/patient/<int:pid>", methods=("GET", "POST"))
@@ -426,10 +540,14 @@ def issue(pid):
         abort(404)
     rows = [{}]
     show_reason = False
+    from .ipd import current_admission
+    adm = current_admission(db, pid)  # an admitted patient's items go onto the running IP account
     if request.method == "POST":
         require("pharmacy_ip", "create")
         rows = form_lines(request.form, ["item_id", "qty"])
         errors, lines, need = [], [], {}
+        if adm and adm["final_at"]:
+            errors.append("The final bill is prepared: IP Billing must reopen it before more items are charged.")
         if st is None:
             errors.append("No store is linked to the Inpatient Panel: set one up in Master → Stores & Taxes.")
         for n, row in enumerate(rows, 1):
@@ -462,9 +580,12 @@ def issue(pid):
                 flash(m, "error")
             rows = with_labels(db, rows)
         else:
-            bid = new_bill(db, pid, None, "Pharmacy")
+            if adm:
+                bid = adm["bill_id"]
+            else:
+                bid = new_bill(db, pid, None, "Pharmacy")
+                db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (st["id"], bid))
             bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
-            db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (st["id"], bid))
             for it, found in alerts:
                 record_overrides(db, pid, found, "Dispense", it["brand_name"], why, bill_id=bid)
             for it, qty in lines:
@@ -473,15 +594,22 @@ def issue(pid):
                     flash(f"{it['brand_name']}: not enough stock any more; check the quantities again.", "error")
                     return redirect(request.url)
             recalc(db, bid)
+            n = f"{len(lines)} item{'s' if len(lines) != 1 else ''}"
+            if adm:
+                audit("ip_issue", "bill", bid)
+                db.commit()
+                flash(f"{n} issued and charged to the IP account {bill_no}.", "success")
+                return redirect(url_for("ippharmacy.dispense", eid=adm["encounter_id"]))
             audit("create", "bill", bid)
             db.commit()
-            flash(f"Pharmacy invoice {bill_no} created for {len(lines)} item{'s' if len(lines) != 1 else ''}.", "success")
+            flash(f"Pharmacy invoice {bill_no} created for {n}.", "success")
             return redirect(url_for("ippharmacy.view", bid=bid))
     return render_template(
         "inv/doc_form.html", title=f"Issue to {p['full_name']} ({p['mrn']})", back=url_for("ippharmacy.index"),
         help=f"Items are issued from {st['name'] if st else '—'} first expiry first and billed at the batch selling price "
-             "on a pharmacy invoice.",
-        fields=[{"type": "static", "label": "Patient", "value": f"{p['full_name']} · {p['mrn']}"},
+             + (f"onto the IP account of the admission {adm['encounter_no']}." if adm else "on a pharmacy invoice."),
+        fields=[{"type": "static", "label": "Patient", "value": f"{p['full_name']} · {p['mrn']}"
+                 + (f" · admitted, bed {adm['bed_no']} ({adm['ward']})" if adm else "")},
                 {"type": "static", "label": "Store", "value": st["name"] if st else "—"}] +
                ([{"name": "allergy_reason", "label": "Reason to issue despite the allergy alert", "type": "textarea",
                   "value": request.form.get("allergy_reason"), "max": 300}] if show_reason else []),

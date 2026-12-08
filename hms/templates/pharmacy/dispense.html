@@ -8,14 +8,18 @@
     <p class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}
       · visit <span class="mono">{{ e.encounter_no }}</span> {{ e.encounter_at|nice_date }} · {{ e.doctor_name }} · {{ e.payer_type or 'Self pay' }}</p>
   </div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('pharmacy.index') }}">← OP Panel</a></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for(ep ~ '.index') }}">← {{ panel_name }}</a></div>
 </div>
-{{ al.banner(allergies, e.allergies, url_for('pharmacy.allergies', pid=e.patient_id, back=request.full_path), check=allergy_nka) }}
+{{ al.banner(allergies, e.allergies, url_for(ep ~ '.allergies', pid=e.patient_id, back=request.full_path), check=allergy_nka) }}
 {% if e.status == 'Cancelled' %}<div class="flash error">This encounter is cancelled.</div>{% endif %}
+{% if panel == 'IP' %}
+<div class="alert">🛏️ <strong>Inpatient</strong>{% if adm %} · bed {{ adm.bed_no }} ({{ adm.ward }}) · issued medicines are charged to the IP account <span class="mono">{{ adm.bill_no }}</span>{% endif %}
+  {% if acct_error %}<span class="badge allergy">{{ acct_error }}</span>{% endif %}</div>
+{% endif %}
 
 <form method="post" class="card rx-bill">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>To dispense {% if store %}<span class="muted small">from {{ store.name }}{% if can('inv_stock', 'view') %} · <a href="{{ url_for('stock.index', store_id=store.id) }}">stock</a>{% endif %}</span>{% else %}<span class="badge allergy">No store linked to the Outpatient Panel</span>{% endif %}</h2>
+  <h2>To dispense {% if store %}<span class="muted small">from {{ store.name }}{% if can('inv_stock', 'view') %} · <a href="{{ url_for('stock.index', store_id=store.id) }}">stock</a>{% endif %}</span>{% else %}<span class="badge allergy">No store linked to the {{ panel_name }}</span>{% endif %}</h2>
   {% if pending %}
   <div class="table-wrap">
   <table>
@@ -43,7 +47,7 @@
         <td class="right nowrap rx-rate"></td>
         <td class="right nowrap rx-amount"></td>
         <td class="right">
-          {% if can('pharmacy_op', 'edit') %}
+          {% if can(menu, 'edit') %}
           <details class="cancel-box">
             <summary class="small">Not dispensed</summary>
             <input name="reason" maxlength="200" placeholder="Reason" style="width:9em" form="nd-{{ m.id }}" required>
@@ -57,13 +61,13 @@
     {% if billable %}<tfoot><tr class="strong"><td colspan="5" class="right">Total of ticked medicines</td><td class="right rx-total">0.00</td><td></td></tr></tfoot>{% endif %}
   </table>
   </div>
-  {% if billable and can('pharmacy_op', 'create') and e.status != 'Cancelled' %}
-  <div class="form-actions"><button class="btn primary">Save &amp; generate pharmacy invoice</button></div>
+  {% if billable and can(menu, 'create') and e.status != 'Cancelled' and not acct_error %}
+  <div class="form-actions"><button class="btn primary">{{ 'Issue &amp; charge to the IP account'|safe if panel == 'IP' else 'Save &amp; generate pharmacy invoice'|safe }}</button></div>
   {% endif %}
-  {% else %}<p class="muted">Nothing to dispense for this visit.</p>{% endif %}
+  {% else %}<p class="muted">{{ 'No medicine orders waiting for this admission.' if panel == 'IP' else 'Nothing to dispense for this visit.' }}</p>{% endif %}
 </form>
 {% for m in pending %}
-<form id="nd-{{ m.id }}" method="post" action="{{ url_for('pharmacy.not_dispensed', mid=m.id) }}" class="nd-form">
+<form id="nd-{{ m.id }}" method="post" action="{{ url_for(ep ~ '.not_dispensed', mid=m.id) }}" class="nd-form">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 </form>
 {% endfor %}
@@ -80,14 +84,33 @@
         <td><strong>{{ m.drug }}</strong><div class="muted small">{{ [m.dose, m.frequency, m.duration]|select|join(' · ') }}</div></td>
         <td>{% if m.dispense_status == 'Pending' %}{{ 'Stopped' if m.status == 'Stopped' else 'Deleted' }} by the doctor
             {% else %}{{ m.dispense_status }}{% if m.dispense_note %}<div class="muted small">{{ m.dispense_note }}</div>{% endif %}{% endif %}</td>
-        <td>{% if m.bill_no %}<a class="mono" href="{{ url_for('pharmacy.view', bid=m.bill_id) }}">{{ m.bill_no }}</a> <span class="muted small">{{ m.bill_status }}</span>{% endif %}</td>
-        <td class="right">{% if m.dispense_status == 'Not dispensed' and can('pharmacy_op', 'edit') and m.status == 'Active' and not m.deleted %}
-          <form method="post" action="{{ url_for('pharmacy.to_pending', mid=m.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Back to pending</button></form>{% endif %}</td>
+        <td>{% if m.bill_no %}{% if panel == 'IP' %}<span class="mono">{{ m.bill_no }}</span> <span class="muted small">IP account</span>{% else %}<a class="mono" href="{{ url_for('pharmacy.view', bid=m.bill_id) }}">{{ m.bill_no }}</a> <span class="muted small">{{ m.bill_status }}</span>{% endif %}{% endif %}</td>
+        <td class="right">{% if m.dispense_status == 'Not dispensed' and can(menu, 'edit') and m.status == 'Active' and not m.deleted %}
+          <form method="post" action="{{ url_for(ep ~ '.to_pending', mid=m.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Back to pending</button></form>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
+</section>
+{% endif %}
+
+{% if issued %}
+<section class="card">
+  <h2>Issued onto the IP account <span class="mono muted small">{{ adm.bill_no if adm else '' }}</span></h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Amount</th><th></th></tr></thead>
+    <tbody>{% for i in issued %}
+      <tr><td><strong>{{ i.description }}</strong><div class="muted small">{{ i.drug }}</div></td>
+        <td class="right">{{ '%g'|format(i.qty) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td>
+        <td class="right">{% if adm and not adm.final_at and can(menu, 'cancel') %}
+          <details class="cancel-box"><summary class="small">Return</summary>
+            <form method="post" action="{{ url_for('ippharmacy.return_line', line_id=i.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input name="reason" maxlength="200" placeholder="Reason, e.g. stopped by doctor" required style="width:12em">
+              <button class="btn small">Return to stock</button></form></details>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
 </section>
 {% endif %}
 

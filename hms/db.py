@@ -298,6 +298,8 @@ def migrate():
                       WHERE menu = 'nursing_triage'""")
     from .form_templates import seed_templates as seed_form_templates
     seed_form_templates(db)  # example doctor and nursing templates on first start
+    from .form_templates import seed_round_note
+    seed_round_note(db)  # inpatients: the doctor's daily round note
     if had_users and not had_notes:
         # whoever records vitals writes nurses notes; doctors (EMR consult) verify and see confidential headings
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

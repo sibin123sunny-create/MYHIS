@@ -11,7 +11,7 @@
 {% elif not g.user.doctor_id %}<p class="muted small">Your login isn't linked to a doctor profile, so no patients are listed.</p>{% endif %}
 <section class="card">
   <div class="table-wrap"><table>
-    <thead><tr><th>Bed</th><th>Patient</th><th>Admitted</th><th>Reason</th><th>Latest vitals</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Bed</th><th>Patient</th><th>Admitted</th><th>Reason</th><th>Latest vitals</th><th>Today's round</th><th>Status</th><th></th></tr></thead>
     <tbody>{% for a in rows %}{% set v = vit.get(a.encounter_id) %}
       <tr>
         <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
@@ -20,10 +20,11 @@
         <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }} · <span class="mono">{{ a.encounter_no }}</span></div></td>
         <td class="small">{{ a.reason or '' }}</td>
         <td>{% if v %}{{ vt.line(v) }}<div class="muted small">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if a.emr_completed_at and a.emr_completed_at[:10] == today() %}<span class="badge s-completed">✓ {{ a.emr_completed_at[11:16]|time12 }}</span>{% else %}<span class="badge s-checkedin">Pending</span>{% endif %}</td>
         <td>{% include "ip/_status.html" %}</td>
         <td class="right"><a class="btn small primary" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">Open chart</a></td>
       </tr>
-    {% else %}<tr><td colspan="7" class="muted">No inpatients.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="8" class="muted">No inpatients.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% endblock %}

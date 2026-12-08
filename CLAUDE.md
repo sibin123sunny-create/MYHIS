@@ -107,11 +107,17 @@ The module list further down is the full target roadmap; this section records wh
   `orders.place` posts IP orders to it (`ipd.post_orders`, blocked after the final bill), deposits are payments.
   `ipd.bed_charges()` holds the charging rule. OP lists (EMR worklist, nursing, notes, FO encounters) exclude IP
   encounters; `?view=ip` shows the IP lists (nursing station in `session["nursing_station"]`).
+  IPD phase 2 (doctor side): on the IP chart the Consultation step is the *daily round* – a template note only
+  (`Daily Round Note`, `form_templates.seed_round_note`, visit type IP, preselected), no free text; completing marks
+  today's round (`emr_completed_at` date = today; EMR IP list "Today's round"). IP medicine orders go to the Inpatient
+  Panel (`ippharmacy.dispense`, same screen as OP via `pharmacy.dispense_page`) and are issued onto the running IP
+  account (bill lines with `medication_id`, no PHM invoice); `ippharmacy.return_line` returns a line before the final
+  bill; items issued by hand to an admitted patient also go onto the IP account. The OP panel skips IP visits.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
 
 ### Not built yet (suggested order)
-1. IPD phase 2: discharge summary, IP nursing / doctor round notes and IP doctor's orders, IP pharmacy orders
-   (issues charged to the IP account), admission slip / bed census reports.
+1. IPD phase 2 (rest): discharge summary, IP nursing (shift notes, medication administration record),
+   admission slip / bed census reports.
 2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples; real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
 3. Price lists per payer (insurance / corporate).

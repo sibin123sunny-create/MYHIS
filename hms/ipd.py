@@ -107,7 +107,7 @@ def bed_label(r):
     return f"{r['ward']} · {r['bed_no']}" + (f" (room {r['room_no']})" if r["room_no"] and r["room_no"] != r["bed_no"] else "")
 
 
-ADM_SQL = """SELECT a.*, e.encounter_no, e.doctor_id, e.department_id, e.payer_type, e.insurance_id, e.status AS enc_status,
+ADM_SQL = """SELECT a.*, e.encounter_no, e.emr_completed_at, e.doctor_id, e.department_id, e.payer_type, e.insurance_id, e.status AS enc_status,
                     p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, p.phone, p.allergies, p.blood_group,
                     d.full_name AS doctor_name, dep.name AS department,
                     st.bed_id, st.category, st.charge_basis, st.rate, bd.bed_no, bd.room_no, w.name AS ward,

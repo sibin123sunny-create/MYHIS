@@ -24,7 +24,7 @@
   <div class="pt-banner-enc">
     {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
     <div>
-      <div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span>{% if e.emr_completed_at %} <span class="badge s-completed" title="EMR note completed {{ e.emr_completed_at|nice_date }} {{ e.emr_completed_at[11:16]|time12 }}">EMR ✓</span>{% endif %}</div>
+      <div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span>{% if e.emr_completed_at and (e.encounter_type != 'IP' or e.emr_completed_at[:10] == today()) %} <span class="badge s-completed" title="{{ 'Round completed' if e.encounter_type == 'IP' else 'EMR note completed' }} {{ e.emr_completed_at|nice_date }} {{ e.emr_completed_at[11:16]|time12 }}">{{ 'Round ✓ today' if e.encounter_type == 'IP' else 'EMR ✓' }}</span>{% endif %}</div>
       <div class="muted small">{{ types[e.encounter_type] }} · {{ e.visit_type }} · {{ e.doctor_name }}</div>
       <div class="muted small">{{ e.payer_type or '' }}{% if e.ins_company %} · {{ e.ins_company }}{% endif %} · {{ 'Appointment' if e.appointment_id else 'Walk-in' }}</div>
     </div>
@@ -78,7 +78,8 @@
 {% elif tab == 'consultation' %}
 <div class="two-col entry-layout">
   <section class="card">
-    <h2>EMR entry {% if e %}<span class="muted small">· {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</span>{% endif %}</h2>
+    {% set is_ip = e and e.encounter_type == 'IP' %}
+    <h2>{{ 'Daily round' if is_ip else 'EMR entry' }} {% if e %}<span class="muted small">· {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</span>{% endif %}</h2>
     {% set my_dx = dx.get(e.id, []) if e else [] %}
     {% if e and can_write and visit_open %}
     {% set step = 'consultation' %}{% include "emr/_flow.html" %}
@@ -117,18 +118,20 @@
       <label>Complaint details <span class="muted small">(optional)</span>
         <input name="complaint_text" maxlength="500" value="{{ e.complaint_text or '' }}" placeholder="Anything not in the list, onset, severity…"></label>
 
-      <h3 class="entry-h">Notes</h3>
+      <h3 class="entry-h">{{ 'Round note' if is_ip else 'Notes' }}{% if is_ip %} <span class="muted small">(today's notes are shown; earlier days under Notes)</span>{% endif %}</h3>
       {% set visit_notes = notes|selectattr('encounter_id', 'equalto', e.id)|list %}
+      {% if is_ip %}{% set visit_notes = visit_notes|selectattr('recorded_at', 'ge', today())|list %}{% endif %}
       {% if visit_notes %}<div class="cn-saved">
         {% for n in visit_notes %}<a class="cn-chip" href="{{ url_for('notes.view', nid=n.id, next=request.full_path) }}">📋 {{ n.template_name }} <span class="muted small">{{ n.recorded_at[11:16]|time12 }}{% if n.status != 'Saved' %} · {{ n.status }}{% endif %}</span></a>{% endfor %}
       </div>{% endif %}
       <label class="cn-pick">Template
-        <select class="cn-template" name="note_template_id" data-url="{{ url_for('emr.note_form', eid=e.id) }}">
-          <option value="">Free text (history, examination, plan)</option>
-          {% for t in note_templates %}<option value="{{ t.id }}">{{ t.name }} ({{ note_types.get(t.template_type) }})</option>{% endfor %}
+        {% set ip_default = (note_templates|selectattr('visit_type', 'equalto', 'IP')|first) if is_ip else none %}
+        <select class="cn-template" name="note_template_id" data-url="{{ url_for('emr.note_form', eid=e.id) }}"{{ ' data-autoload' if ip_default }}>
+          <option value="">{{ 'Choose a note template…' if is_ip else 'Free text (history, examination, plan)' }}</option>
+          {% for t in note_templates %}<option value="{{ t.id }}"{{ ' selected' if ip_default and t.id == ip_default.id }}>{{ t.name }} ({{ note_types.get(t.template_type) }})</option>{% endfor %}
         </select></label>
       <div class="cn-fields nf-form" hidden></div>
-      <div class="cn-free"><textarea name="notes" rows="10" placeholder="History, examination, plan…">{{ e.notes or '' }}</textarea></div>
+      {% if not is_ip %}<div class="cn-free"><textarea name="notes" rows="10" placeholder="History, examination, plan…">{{ e.notes or '' }}</textarea></div>{% endif %}
 
       <h3 class="entry-h">Diagnosis <span class="muted small">(ICD-10)</span></h3>
       <div class="icd-picker" data-url="{{ url_for('emr.icd_search') }}">
@@ -152,7 +155,7 @@
 
       <div class="form-actions">
         <button class="btn primary" name="go" value="orders" title="Default: saves and opens the service orders (Enter)">Save &amp; next: Service orders →</button>
-        <button class="btn" name="complete" value="1" title="Saves and completes the EMR note without orders or medicines">✓ Save &amp; complete EMR</button>
+        <button class="btn" name="complete" value="1" title="Saves and completes {{ 'today\'s round' if is_ip else 'the EMR note' }} without orders or medicines">✓ Save &amp; complete {{ "today's round" if is_ip else 'EMR' }}</button>
         {% if e.status == 'Open' and e.encounter_type != 'IP' %}<button class="btn" name="close" value="1" onclick="return confirm('Save and close this visit?')">Save &amp; close visit</button>{% endif %}
       </div>
       <template class="cc-row"><tr><td class="grow"><input type="hidden" name="cc_id"><span></span></td>

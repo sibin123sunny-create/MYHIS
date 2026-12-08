@@ -1,23 +1,25 @@
 {# EMR entry steps for an open visit: consultation → service orders (optional) → medicines (optional) → completed. #}
 {% if e and can_write and visit_open %}
 {% set step_no = ['consultation', 'orders', 'medications'].index(step) %}
+{% set is_ip = e.encounter_type == 'IP' %}
+{% set done_at = e.emr_completed_at if e.emr_completed_at and (not is_ip or e.emr_completed_at[:10] == today()) else none %}
 <div class="emr-flow" data-step="{{ step }}">
   <ol class="emr-steps">
-    {% for key, label, hint in [('consultation', 'Consultation', ''), ('orders', 'Service orders', 'optional'), ('medications', 'Medicines', 'optional')] %}
+    {% for key, label, hint in [('consultation', 'Round note' if is_ip else 'Consultation', ''), ('orders', 'Service orders', 'optional'), ('medications', 'Medicines', 'optional')] %}
     <li class="{{ 'on' if key == step }}{{ ' done' if loop.index0 < step_no }}">
       <a href="{{ url_for('emr.chart', pid=p.id, eid=e.id, tab=key) }}"><b>{{ loop.index }}</b> {{ label }}{% if hint %} <span class="muted small">({{ hint }})</span>{% endif %}</a></li>
     {% endfor %}
-    <li class="{{ 'done' if e.emr_completed_at }}"><b>✓</b> {{ 'Completed ' ~ (e.emr_completed_at[11:16]|time12) if e.emr_completed_at else 'Completed' }}</li>
+    <li class="{{ 'done' if done_at }}"><b>✓</b> {{ ("Round done today " if is_ip else 'Completed ') ~ (done_at[11:16]|time12) if done_at else ("Round done" if is_ip else 'Completed') }}</li>
   </ol>
   <div class="emr-flow-actions">
     {% if step == 'orders' %}
-      <a class="btn" href="{{ url_for('emr.chart', pid=p.id, eid=e.id, tab='consultation') }}">← Consultation</a>
+      <a class="btn" href="{{ url_for('emr.chart', pid=p.id, eid=e.id, tab='consultation') }}">← {{ 'Round note' if is_ip else 'Consultation' }}</a>
       <a class="btn primary" data-flow-next href="{{ url_for('emr.chart', pid=p.id, eid=e.id, tab='medications') }}">Save &amp; next: Medicines →</a>
     {% elif step == 'medications' %}
       <a class="btn" href="{{ url_for('emr.chart', pid=p.id, eid=e.id, tab='orders') }}">← Service orders</a>
       <form method="post" action="{{ url_for('emr.complete', eid=e.id) }}" class="inline emr-complete">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button class="btn primary" data-flow-complete>✓ Save &amp; complete EMR</button>
+        <button class="btn primary" data-flow-complete>✓ Save &amp; complete {{ "today's round" if is_ip else 'EMR' }}</button>
       </form>
     {% endif %}
   </div>

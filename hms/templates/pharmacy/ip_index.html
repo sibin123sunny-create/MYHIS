@@ -5,15 +5,40 @@
 <div class="head">
   <div>
     <h1>Inpatient Panel</h1>
-    <p class="muted">Find the patient and issue medicines and consumables from the inpatient pharmacy store.</p>
+    <p class="muted">Issue the doctors' medicine orders for admitted patients onto their IP accounts, or find a patient to issue items.</p>
   </div>
   {% include "pharmacy/_store.html" %}
 </div>
 {% if not store %}
 <div class="card"><p>No active store is linked to the Inpatient Panel. Set the pharmacy panel on a store in Master → Stores &amp; Taxes.</p></div>
 {% else %}
+<section class="card">
+  <div class="card-head"><h2>Medicine orders of admitted patients</h2>
+    <div class="tabs sub" style="margin:0;border:0">
+      <a class="tab{{ ' on' if show == 'pending' }}" href="{{ url_for('ippharmacy.index', show='pending') }}">Waiting</a>
+      <a class="tab{{ ' on' if show == 'all' }}" href="{{ url_for('ippharmacy.index', show='all') }}">All inpatients</a></div></div>
+  {% if orders %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Bed</th><th>Patient</th><th>Doctor</th><th class="right">Waiting</th><th class="right">Issued</th><th>Last order</th><th></th></tr></thead>
+    <tbody>{% for o in orders %}
+      <tr>
+        <td><strong>{{ o.bed_no or '—' }}</strong><div class="muted small">{{ o.ward or '' }}</div></td>
+        <td><strong>{{ o.patient_name }}</strong>{% if o.allergy_list or o.allergies %} <a class="badge allergy" href="{{ url_for('ippharmacy.allergies', pid=o.patient_id, back=request.full_path) }}" title="Allergies: {{ o.allergy_list or o.allergies }}">⚠ Allergy</a>{% elif o.allergy_status == 'NKA' %} <span class="badge nka" title="No known allergies">NKA</span>{% endif %}
+          <div class="muted small">{{ o.mrn }} · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %} · <span class="mono">{{ o.encounter_no }}</span>{% if o.final_at %} · <span class="warn-text">final bill prepared</span>{% endif %}</div></td>
+        <td>{{ o.doctor_name }}</td>
+        <td class="right">{% if o.pending %}<span class="badge s-checkedin">{{ o.pending }}</span>{% else %}0{% endif %}</td>
+        <td class="right">{{ o.dispensed or 0 }}</td>
+        <td class="nowrap small">{{ (o.last_order|nice_date ~ ' ' ~ o.last_order[11:16]|time12) if o.last_order else '—' }}</td>
+        <td class="right"><a class="btn small{{ ' primary' if o.pending }}" href="{{ url_for('ippharmacy.dispense', eid=o.encounter_id) }}">{{ 'Issue' if o.pending else 'Open' }}</a></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">{{ 'No medicine orders waiting.' if show == 'pending' else 'No patients admitted.' }}</p>{% endif %}
+</section>
+
+<h2>Issue without an order</h2>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone" autofocus>
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone">
   <button class="btn">Search</button>
   {% if q %}<a class="btn ghost" href="{{ url_for('ippharmacy.index') }}">Clear</a>{% endif %}
 </form>
