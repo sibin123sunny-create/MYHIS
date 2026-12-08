@@ -148,6 +148,14 @@ A doctor-linked login sees only their own appointments.
   to collection) → Result Entry from the test's parameters (units, reference ranges, High / Low
   flags, previous value; tests without parameters take a text report) → Result Authorisation.
   Authorised results print at **Front Office → Lab Reports**.
+  **Critical results** – a lab parameter can have critical (panic) limits, or critical choices for
+  option results (e.g. blood culture *Growth*); typical limits come with the default tests (potassium
+  < 2.8 or > 6.2, haemoglobin < 7, platelets < 20…). Result entry shows "‼ Critical" live and warns;
+  the authoriser sees the critical count. Authorising such a result raises an alert: *Laboratory →
+  Critical Results* records whom the lab informed, how, and whether the values were read back; the
+  doctor of the visit sees a red badge in the header and a banner on the chart, and acknowledges in
+  *EMR → Critical Results* (or on the banner) with the action taken. Doctors see only their own
+  patients' alerts; every step keeps who and when.
   Tests whose sample was rejected are listed first in Sample Collection, highlighted in red with a
   *Recollect* badge. **Sample Log** lists every sample (search, status, collection dates) with who
   collected, dispatched, accepted or rejected it and when, the rejection reason and the

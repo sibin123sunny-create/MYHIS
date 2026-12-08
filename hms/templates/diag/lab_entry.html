@@ -22,16 +22,18 @@
         <td><label for="v{{ p.id }}">{{ p.name }}</label></td>
         <td>{% if not editable %}<strong>{{ v if v else '—' }}</strong>
             {% elif p.value_type == 'Option' %}
-            <select id="v{{ p.id }}" name="v_{{ p.id }}"><option value="">—</option>
+            <select id="v{{ p.id }}" name="v_{{ p.id }}" class="diag-select" data-crit="{{ p.crit_options or '' }}"><option value="">—</option>
               {% for c in p.options.split('|') %}<option {{ 'selected' if v == c }}>{{ c }}</option>{% endfor %}</select>
+            <span class="flag live-flag"></span>
             {% else %}
             <input id="v{{ p.id }}" name="v_{{ p.id }}" value="{{ v or '' }}" maxlength="200" class="diag-input"
-                   {% if p.value_type == 'Numeric' %}inputmode="decimal" data-low="{{ p.ref_low if p.ref_low is not none else '' }}" data-high="{{ p.ref_high if p.ref_high is not none else '' }}"{% endif %}>
+                   {% if p.value_type == 'Numeric' %}inputmode="decimal" data-low="{{ p.ref_low if p.ref_low is not none else '' }}" data-high="{{ p.ref_high if p.ref_high is not none else '' }}"
+                   data-clow="{{ p.crit_low if p.crit_low is not none else '' }}" data-chigh="{{ p.crit_high if p.crit_high is not none else '' }}"{% endif %}>
             <span class="flag live-flag"></span>
             {% endif %}</td>
         <td>{{ p.unit or '' }}</td>
-        <td class="muted">{{ ref_range(p) or '' }}</td>
-        <td class="muted small">{% if hist.get(p.id) %}{{ hist[p.id].value }}{% if hist[p.id].flag %} ({{ hist[p.id].flag }}){% endif %} · {{ hist[p.id].authorised_at|nice_date }}{% endif %}</td>
+        <td class="muted">{{ ref_range(p) or '' }}{% if crit_range(p) %}<div class="danger-text small">Critical: {{ crit_range(p) }}</div>{% endif %}</td>
+        <td class="muted small">{% if hist.get(p.id) %}{{ hist[p.id].value }}{% if hist[p.id].flag %} ({{ FLAG_LABEL.get(hist[p.id].flag, hist[p.id].flag) }}){% endif %} · {{ hist[p.id].authorised_at|nice_date }}{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -45,6 +47,7 @@
       <textarea name="findings" rows="{{ 3 if params else 8 }}" {{ 'readonly' if not editable }}>{{ findings or '' }}</textarea></div>
     <div class="fld span2"><label>Comment</label><textarea name="comment" rows="2" {{ 'readonly' if not editable }}>{{ comment or '' }}</textarea></div>
   </div>
+  <div class="flash error crit-warn" hidden>‼ Critical value entered. Check it (repeat the test if in doubt): once authorised, the doctor gets a critical result alert and the laboratory must inform them.</div>
   {% if editable and can('lab_results', 'create') %}
   <div class="form-actions">
     <button class="btn" name="action" value="draft">Save draft</button>
@@ -56,14 +59,30 @@
 <section class="card"><h2>Authorisation</h2>{% include "diag/_trail.html" %}</section>
 {% endif %}
 <script>
+var warn = document.querySelector('.crit-warn');
+function critWarn() { warn.hidden = !document.querySelector('.live-flag.flag-crit'); }
 document.querySelectorAll('.diag-input[data-low], .diag-input[data-high]').forEach(function (i) {
   var f = i.parentNode.querySelector('.live-flag');
   function check() {
-    var v = parseFloat(i.value), lo = parseFloat(i.dataset.low), hi = parseFloat(i.dataset.high), t = '';
-    if (!isNaN(v)) { if (!isNaN(lo) && v < lo) t = 'Low'; else if (!isNaN(hi) && v > hi) t = 'High'; }
-    f.textContent = t; f.className = 'flag live-flag' + (t ? ' flag-' + t[0].toLowerCase() : '');
+    var v = parseFloat(i.value), lo = parseFloat(i.dataset.low), hi = parseFloat(i.dataset.high), t = '', c = false;
+    var clo = parseFloat(i.dataset.clow), chi = parseFloat(i.dataset.chigh);
+    if (!isNaN(v)) {
+      if (!isNaN(clo) && v < clo) { t = 'Critical low'; c = true; }
+      else if (!isNaN(chi) && v > chi) { t = 'Critical high'; c = true; }
+      else if (!isNaN(lo) && v < lo) t = 'Low'; else if (!isNaN(hi) && v > hi) t = 'High';
+    }
+    f.textContent = c ? '‼ ' + t : t; f.className = 'flag live-flag' + (c ? ' flag-crit' : t ? ' flag-' + t[0].toLowerCase() : '');
+    critWarn();
   }
   i.addEventListener('input', check); check();
+});
+document.querySelectorAll('.diag-select[data-crit]').forEach(function (s) {
+  var f = s.parentNode.querySelector('.live-flag'), crit = s.dataset.crit ? s.dataset.crit.split('|') : [];
+  function check() {
+    var c = s.value && crit.indexOf(s.value) >= 0;
+    f.textContent = c ? '‼ Critical' : ''; f.className = 'flag live-flag' + (c ? ' flag-crit' : ''); critWarn();
+  }
+  s.addEventListener('change', check); check();
 });
 </script>
 {% endblock %}

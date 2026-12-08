@@ -92,6 +92,9 @@ EXTRA_COLUMNS = [
     ("service_orders", "work_note", "TEXT"),
     ("service_orders", "sample_id", "INTEGER REFERENCES lab_samples(id)"),
     ("lab_samples", "recollect_of", "INTEGER REFERENCES lab_samples(id)"),  # the rejected sample it replaces
+    ("lab_parameters", "crit_low", "REAL"),        # below: critical (LL)
+    ("lab_parameters", "crit_high", "REAL"),       # above: critical (HH)
+    ("lab_parameters", "crit_options", "TEXT"),    # Option choices that are critical (C), separated by |
     ("service_orders", "accession_no", "TEXT"),
     ("service_orders", "resource_id", "INTEGER REFERENCES diag_resources(id)"),
     ("service_orders", "acknowledged_by", "INTEGER REFERENCES users(id)"),
@@ -198,6 +201,7 @@ def migrate():
     had_inventory = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'inv_stores'").fetchone() is not None
     had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
     had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
+    had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     with current_app.open_resource("schema.sql") as f:
@@ -299,6 +303,19 @@ def migrate():
                       SELECT p.user_id, 'lab_reports', a.action FROM user_privileges p
                       JOIN (SELECT 'view' AS action UNION SELECT 'print') a
                       WHERE p.menu = 'billing' AND p.action = 'print'""")
+    if not had_critical:
+        from .diagnostics import seed_critical_limits
+        seed_critical_limits(db)  # typical critical limits for the default lab tests
+    if had_users and not had_critical:
+        # doctors who consult acknowledge critical results; result authorisers record whom they informed
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'emr_critical', 'view' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'view'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'emr_critical', 'acknowledge' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'consult'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT p.user_id, 'lab_critical', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
+                      WHERE p.menu IN ('lab_authorise', 'lab_results') AND p.action = 'view'""")
     from .drugs import seed_drugs
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
     from .inventory import seed_inventory

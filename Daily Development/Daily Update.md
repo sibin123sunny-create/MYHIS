@@ -2447,3 +2447,461 @@ Shall I update the daily log and push it before you stop?
 ### Claude
 
 I added messages 66–81 to the 07 Dec 2026 log, then committed it and pushed it to GitHub.
+
+---
+
+# CareDesk HMS – development session, 08 Dec 2026
+
+---
+
+## 82. User  <sub>2026-12-08 04:10 UTC</sub>
+
+> what is the current working link?
+
+### Claude
+
+The working link is **http://127.0.0.1:5001**.
+
+The dev server had stopped when the last session ended, so I restarted it and the sign-in page loads. It uses your dev database (`instance/hms.sqlite`). Sign in with your usual admin login.
+
+The link works only on this computer, and only while the server is running from this session.
+
+---
+
+## 83. User  <sub>2026-12-08 04:12 UTC</sub>
+
+> *[screenshot attached]*
+>
+> remove the highlighted details to keep the UI Clean
+
+### Claude
+
+I've removed the menu links from the bottom of the module cards on the home page. Each card now shows only its icon, title and short description.
+
+- **Clicking a card** still opens the module's first page, and the module's sidebar has all its menus as before.
+- **Whole card clickable:** the clickable area now fills the whole card, since the empty link strip is gone.
+- **Checked:** the home-page tests pass. On a throwaway instance the home page renders all 9 module cards with no menu links.
+- **Browser check:** I haven't looked at it in the browser, because the browser pane isn't signed in to your dev server. Refresh http://127.0.0.1:5001 (Ctrl+F5 to pick up the updated stylesheet) to see it.
+
+The changes are in `hms/templates/home.html` and `hms/static/style.css` and aren't committed yet.
+
+---
+
+## 84. User  <sub>2026-12-08 04:14 UTC</sub>
+
+> commit the changes
+
+### Claude
+
+I committed the home-page change as `fd395c9`, "Remove menu links from home page module cards". It covers `home.html` and `style.css`, and the working tree is clean.
+
+The commit is only on this computer so far; GitHub doesn't have it.
+
+Push it to GitHub?
+
+---
+
+## 85. User  <sub>2026-12-08 04:14 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I pushed `fd395c9` to `main` on GitHub, so the home-page change is now in the repository.
+
+---
+
+## 86. User  <sub>2026-12-08 04:17 UTC</sub>
+
+> what can be done next
+
+### Claude
+
+I'd do the **allergy list with prescribing alerts** next. It's small (about one session), adds real patient safety, and builds on prescribing and both pharmacy panels, which already work. It would cover:
+- recording allergies per patient (to a generic, a drug class or food, with severity and reaction), shown as a red banner on the EMR chart and in the pharmacy screens;
+- a warning when a doctor prescribes, or the pharmacy dispenses, a medicine whose generic matches an allergy. Going ahead needs a reason, which is kept in the record.
+
+Other options, in the order I'd suggest:
+1. **Consignment stock** (phase 2 of Purchase & Inventory). Items stay the vendor's property in your store until used, and are billed to you on use. This finishes the inventory work while it's fresh.
+2. **Price lists per payer** (cash, insurance, corporate), with prices picked automatically on invoices from the patient's payer. You need this before insurance billing makes sense.
+3. **IPD**: admission, wards and beds, bed transfers, doctor and nurse notes, discharge summary and billing clearance. It's the biggest piece and would take several sessions. It would also let the Inpatient Panel dispense against doctors' orders instead of items the pharmacist picks.
+4. **Smaller lab add-ons**: barcode labels for samples and critical-value alerts on results.
+
+Shall I start on the allergy alerts?
+
+---
+
+## 87. User  <sub>2026-12-08 04:17 UTC</sub>
+
+> * recording allergies per patient (to a generic, a drug class or food, with severity and reaction), shown as a red banner on the EMR chart and in the pharmacy screens;
+> * a warning when a doctor prescribes, or the pharmacy dispenses, a medicine whose generic matches an allergy. Going ahead needs a reason, which is kept in the record.
+
+### Claude
+
+Allergy recording and the prescribing/dispensing alerts are working: all 89 tests pass (one new test covers the whole flow), and I clicked through it on a throwaway instance.
+
+**Recording allergies.** The EMR chart has a new **Allergies** tab.
+- The patient can be allergic to a generic from the Generic Master, a drug class, a food or anything else. Severity is required (Mild, Moderate, Severe or Life-threatening); reaction and notes are optional.
+- A drug allergy has to be a generic from the master, so that prescribing can be checked against it. Anything else can be recorded as Other.
+- To remove an allergy you mark it *Resolved* or *Entered in error* and give a reason. Recording needs the EMR consult privilege.
+
+**Red banner.** Active allergies show in a red banner on the EMR chart, the Outpatient Panel dispense screen and the Inpatient Panel issue screen. Severe and life-threatening ones are highlighted. The free-text allergy note from registration is shown in the banner too.
+
+**Matching.** A medicine matches an allergy if:
+- its generic is the allergic generic, or a combination containing it;
+- its generic's class contains the allergy's drug class. "Penicillin" therefore catches both Amoxicillin and Amoxicillin + Clavulanic Acid;
+- for a medicine typed as free text, the text contains the name of a drug allergy.
+
+Food and Other allergies are only shown in the banner, not checked against medicines.
+
+**Alerts with a reason.**
+- **Prescribing:** saving a matching medicine shows the alert and asks for a reason before it saves.
+- **Outpatient Panel:** the matching line shows the alert, plus the doctor's reason if there is one. The pharmacist must give their own reason before billing.
+- **Inpatient Panel:** issuing a matching item asks for a reason.
+- **Record:** every override is saved with who, when, where, the medicine, the allergy and the reason, and listed on the Allergies tab.
+
+Allergies already typed in the registration's free-text field are only shown, not checked. To have prescribing checked, record them on the new tab.
+
+Your dev server reloads changed code on its own and creates the two new tables when it restarts, so http://127.0.0.1:5001 should have it now.
+
+README and CLAUDE.md are updated. Nothing is committed yet.
+
+Should I commit and push these changes?
+
+---
+
+## 88. User  <sub>2026-12-08 04:26 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the allergy work as `4a30a1a`, "Add patient allergies with prescribing and dispensing alerts", and pushed it to `main` on GitHub. The commit has 15 files, including the new `hms/allergies.py` and the banner template, and leaves out `instance/`. The working tree is clean.
+
+The first commit attempt failed without showing an error; the second one went through.
+
+---
+
+## 89. User  <sub>2026-12-08 04:26 UTC</sub>
+
+> Generic Wise and Drug Class wise allergy marking
+> for one generic or drug class user should be able to add multiple reaction with different severity 
+>
+> the allergy should be viewed in Pharmacy Module also
+
+### Claude
+
+One allergen can now hold several reactions, each with its own severity, and pharmacists can see the full allergy list from the Pharmacy module. All 89 tests pass, and I clicked through it on a throwaway instance.
+
+**Generic-wise and drug-class-wise allergies.** The *Allergic to* choices are now **Generic**, **Drug class**, Food and Other. The allergen box suggests generics or drug classes from the Generic Master to match the choice. Matching works as before: a "Penicillin" drug-class allergy also catches combinations such as Amoxicillin + Clavulanic Acid.
+
+**Several reactions per allergen.**
+- The record form has one line per reaction (reaction plus severity) and a *+ Another reaction* link. The reaction box suggests common reactions such as Rash, Anaphylaxis and Angioedema, but you can type anything.
+- Recording an allergen that's already on the list adds the new reactions to it instead of creating a duplicate. A reaction already recorded for it is refused.
+- In the allergy table each allergen lists its reactions with severity badges. *+ Add reaction* adds one later, and *×* removes one as entered in error, with a reason. The last reaction can't be removed; remove the allergy instead.
+- The allergy's overall severity follows its worst reaction. The banner and the alerts list every reaction, for example "Penicillin (drug class): Anaphylaxis (Life-threatening), Rash (Moderate)".
+
+**Viewing allergies in the Pharmacy module.**
+- Patients with allergies show a red **⚠ Allergy** badge in the Outpatient Panel list and the Inpatient Panel search. Hovering shows the allergens, and clicking opens the details.
+- The details page is read-only and lists every allergen, its reactions and severities, who recorded it, and any alerts that were overridden with their reasons.
+- The red banner on the dispense and issue screens now has a **View details** link to the same page.
+
+Allergies recorded before this change keep their single reaction and severity as their first reaction line. Any recorded without a reaction show "Not specified". Your dev database has no allergies yet, so nothing there changes.
+
+README and CLAUDE.md are updated. Nothing is committed yet.
+
+Should I commit and push these changes?
+
+---
+
+## 90. User  <sub>2026-12-08 04:44 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed and pushed the change as `ea2b20c`, "Allow several reactions per allergy and show allergies in the Pharmacy module". It includes the multiple-reactions-per-allergy change and the allergy views in the Pharmacy module. The working tree is clean, and `instance/` was not included.
+
+The first try didn't commit: `git add` returned an error because of the ignored `instance/` folder. The files were staged anyway, so I ran the commit again separately and it went through.
+
+---
+
+## 91. User  <sub>2026-12-08 04:48 UTC</sub>
+
+> *[screenshot attached]*
+>
+> the doctor order not showing for billing
+
+### Claude
+
+The order for MRN202600003 (John Mathew) isn't showing because it was never saved; it isn't a billing fault.
+
+What your dev database shows for today's visit `OP2026000004`:
+
+- **Doctor's actions:** Dr Leena prescribed Paracetamol 500 MG, saved the consultation and closed the visit at 10:16.
+- **Orders:** there are no service orders for this patient at all, and the log has no order being placed.
+- **Visit status:** the visit is now **Closed**, and the Orders tab only accepts orders while the visit is open. That's why the doctor can't add it now.
+
+The most likely cause is that the doctor added services to the order list but didn't click **Place order** before switching tabs or closing the visit. The list is only kept on that page, so it was lost without any warning. That's a gap in the screen, and it's easy to fall into.
+
+What I'd fix:
+
+1. **Warn before losing an order list:** if services are listed but not placed, leaving the Orders tab or closing the visit asks first. I'd do this either way.
+2. **Reopen a closed visit:** a *Reopen visit* button for the doctor, so a forgotten order or note can be added. I'd limit it to the same day and require a reason, which is kept in the record.
+
+Should I build both, or only the warning?
+
+---
+
+## 92. User  <sub>2026-12-08 04:54 UTC</sub>
+
+> build edit option (editing can be done until today 23:59)
+
+### Claude
+
+I found why the order wasn't showing for billing, and closed visits can now be edited until 23:59 on the day they were closed.
+
+**Cause:** visit OP2026000004 has no order on it. The doctor saved the consultation and closed the visit, but never clicked **Place order**. Services left in the order basket are never saved, so billing had nothing to show. The billing screen itself works.
+
+**What I changed:**
+- **✎ Edit visit:** a closed visit's chart now shows a bar with an **✎ Edit visit** button until 23:59 on the closing day. It reopens orders, prescriptions and notes for changes. Each reopening is recorded in the audit log, and a **Done editing** button ends it. After midnight the visit can't be changed. The server applies the same rule, so changes can't get in another way.
+- **Unplaced order warning:** if the doctor leaves the Orders tab with services still in the basket, the browser asks them to confirm. The Orders tab also now says services are not ordered until **Place order** is clicked.
+- **Docs and tests:** README.md and CLAUDE.md describe the new option. A new test covers it, and all 90 tests pass.
+
+I tried it on a throwaway copy of the database: **Edit visit** on a closed visit reopened the order panel. I didn't place a test order while in edit mode; the new test covers placing one.
+
+**For the missing order:** the doctor can open visit OP2026000004 today, click **✎ Edit visit**, add the services and click **Place order**. They will then appear under Billing → New invoice. This works only until 23:59 tonight.
+
+Should I commit and push these changes?
+
+---
+
+## 93. User  <sub>2026-12-08 05:10 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the change as `ae5e62b` ("Allow editing a closed visit until 23:59 on its closing day") and pushed it to `main` on GitHub. The commit has the docs, code and tests, and nothing is left uncommitted. `instance/` was not included.
+
+---
+
+## 94. User  <sub>2026-12-08 05:14 UTC</sub>
+
+> what is the current reject workflow in Laboratory ?
+
+### Claude
+
+In the Laboratory, a sample can only be rejected at **Sample Acceptance**. Its tests then go back to **Sample Collection** to be collected again.
+
+**How it works now**
+
+1. **Collection:** the collector ticks the billed tests. One sample (`SMP…`) is made for each sample type in the visit, and its tests move to *Collected*.
+2. **Dispatch:** the sample is sent to the lab and becomes *Dispatched*.
+3. **Acceptance:** for each dispatched sample, the lab can either:
+   - **Accept** it, so its tests move to result entry; or
+   - **Reject** it, using the *Reject* box on the row. A reason is required, for example haemolysed, clotted or wrong container.
+4. **What a rejection does** ([lab.py:155](hms/lab.py:155)):
+   - The sample is marked *Rejected*, with who rejected it, when, and the reason.
+   - Its tests are cleared from the sample and go back to the Sample Collection list. They show a red note: "Sample SMP… rejected: reason. Collect again."
+   - The rejection is written to the audit log.
+   - Collecting the tests again makes a new sample number and clears the note.
+5. **Permission:** rejecting needs the *edit* action on the Sample Acceptance menu (`lab_acceptance`).
+
+A separate step exists after results are entered: an authoriser can **return a result for correction**. The test goes back to result entry and authorisation starts again at level 1. No new sample is collected in that case.
+
+**What it doesn't do yet**
+- A sample can't be rejected once it has been accepted, for example when a problem is found during result entry. Only *Dispatched* samples can be rejected.
+- Rejection reasons are typed in. There is no master list of reasons and no rejection report or statistics.
+- The ordering doctor isn't told. The "Collect again" note only shows on the Sample Collection screen, not in the EMR order progress.
+- There is no screen listing rejected samples. They stay in `lab_samples` with status *Rejected*, but no screen shows them.
+
+---
+
+## 95. User  <sub>2026-12-08 05:15 UTC</sub>
+
+> color change or some notification needed in sample collection to understand it is a rejected sample
+
+### Claude
+
+Sample Collection now makes rejected samples easy to spot:
+- **Notice at the top:** a red message says how many tests need a new sample, for example "↺ 1 test needs a new sample: the laboratory rejected the earlier sample."
+- **Listed first:** visits with a rejected sample appear above the others, whatever their order time.
+- **Visit card:** it has a red left border and a "↺ Rejected sample – collect again" badge next to *Collect ticked*.
+- **Test row:** it has a light red background, a red "↺ Recollect" badge, and the line "Rejected: Sample SMP… rejected: Haemolysed. Collect again."
+
+Once the sample is collected again, the highlighting goes away. I checked this on a throwaway demo, which I have now stopped. The changes are in `hms/lab.py`, `hms/templates/diag/lab_collection.html`, `hms/static/style.css` and the lab test in `tests/test_app.py`.
+
+Should I commit and push these changes?
+
+---
+
+## 96. User  <sub>2026-12-08 05:17 UTC</sub>
+
+> run full test
+
+### Claude
+
+All 90 tests pass. The suite took 2 min 54 s and included the new checks for rejected samples.
+
+---
+
+## 97. User  <sub>2026-12-08 05:23 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the rejected-sample highlighting as `69d3310` ("Highlight rejected lab samples in Sample Collection") and pushed it to `main` on GitHub. Nothing is left uncommitted.
+
+---
+
+## 98. User  <sub>2026-12-08 05:25 UTC</sub>
+
+> user should need to view sample collection details, sample dispatch details, sample accepted or rejected details, recollection details if rejected (logs) should be available
+
+### Claude
+
+Laboratory now has a **Sample Log** menu that shows each sample's full history: collection, dispatch, acceptance or rejection, and recollection. All 91 tests pass, and I checked both screens in the browser on a throwaway demo.
+
+**Sample Log (list):**
+- Shows every sample, with today's samples by default.
+- You can search by sample number, MRN, name or visit, filter by status, and pick collection dates. The status filter includes *Awaiting recollection* and *Recollected*.
+- Each row shows the tests and the status. A history column gives the date, time and user for each step: collected, dispatched, then accepted or rejected (with the reason), then "recollected as SMP…".
+- Rejected samples that haven't been collected again are highlighted in red.
+
+**Sample page (click a sample number):**
+- Shows the whole chain, oldest first: for example, the rejected SMP…02 and then its recollection SMP…04.
+- Each sample has a step timeline and its list of tests, with each test's progress now: dispatched, result status, "in a later sample", "waiting for a new sample" or "order cancelled".
+
+**Behind it:**
+- Until now, rejecting a sample dropped the record of which tests were in it. Each sample now keeps its test list, and a new sample collected for rejected tests is linked to the one it replaces.
+- Samples from before this change get their test lists filled in on the next start. One gap remains: an old rejected sample whose tests were already collected again shows "tests not recorded", because that link was never saved.
+- Anyone who can view Sample Collection, Dispatch or Acceptance gets view access to the Sample Log. It can also be granted per user in User Management.
+
+README.md and CLAUDE.md describe the new screens.
+
+Should I commit and push these changes?
+
+---
+
+## 99. User  <sub>2026-12-08 06:09 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the Sample Log as `6e3c67c` ("Add Laboratory Sample Log with rejection and recollection history") and pushed it to `main` on GitHub. The commit includes the three new templates, and nothing is left uncommitted.
+
+When the dev server on port 5001 next restarts, it will add the new table to the database. It will also give Sample Log access to anyone who can already view the sample screens.
+
+---
+
+## 100. User  <sub>2026-12-08 06:10 UTC</sub>
+
+> try to create a appointment there is a issue even after i selected the patient issue coming as 'select patient'
+
+### Claude
+
+I've fixed the appointment form: a patient picked from the search now stays selected, and booking goes through. I checked it on a throwaway demo: I searched "Arun", picked the patient, chose a doctor and a 12:00 PM slot, and it showed "Appointment booked." All 91 tests pass.
+
+**Cause:**
+- The patient search box and the selected-patient box with its **Change** button were all inside one `<label>`.
+- When you clicked a search result, the patient was set. But a click inside a label also "clicks" the first button in it, which was **Change**, so the patient was cleared straight away.
+- The name still looked selected because a style rule kept the selected-patient box on screen even when it was meant to be hidden. So the form looked right, but sent no patient, and you got "Select a patient."
+
+**Fix:**
+- **Appointment form:** the patient picker is no longer inside a `<label>` (`hms/templates/appointments/form.html`).
+- **All screens:** in `hms/static/style.css`, hidden parts of the page now always stay hidden, whatever other style rules say. On this form that also removes the empty green "Change" bar that appeared before any patient was chosen.
+- **Walk-in "New encounter" page:** it had the same pattern, so I changed it too. It had no Change button, so it wasn't failing.
+- **Tests:** a check now fails if the picker is put back inside a label.
+
+Should I commit and push these changes?
+
+---
+
+## 101. User  <sub>2026-12-08 06:15 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the appointment fix as `efba98d` ("Fix appointment booking losing the selected patient") and pushed it to `main` on GitHub. Nothing is left uncommitted.
+
+The dev server on port 5001 picks up template changes on its own, so refresh the Book appointment page and it should work.
+
+---
+
+## 102. User  <sub>2026-12-08 06:18 UTC</sub>
+
+> in Patient Registration user should be able to select the unregistered patient who taken a appointment
+
+### Claude
+
+You can now pick an unregistered patient's appointment on the Patient Registration page. All 92 tests pass, and I checked it in the browser on a throwaway demo.
+
+**How it works:**
+- **New panel:** the top of the registration form has a **"Booked without registration?"** panel. It lists scheduled appointments, from today on, for callers not registered yet, with today's first. It shows how many there are (and how many today) and is open by default when any are today.
+- **What each row shows:** name with an *Unregistered* badge, mobile, gender and age, and the appointment date, time and doctor. A filter box narrows the list by name, mobile or doctor.
+- **Register button:** it opens the form pre-filled from the booking with first and last name, mobile and gender, and the banner shows the age given. If the mobile matches an existing patient, that record is offered with *Use this patient*. **Not this booking** goes back to a blank form.
+- **Saving:** it issues the MRN, links the appointment to the new patient and opens the appointment. The appointment then disappears from the list, and *Check in* on it works like for any registered patient.
+- **Doctors:** a doctor with registration rights only sees their own bookings.
+
+The panel is in `hms/patients.py` and `hms/templates/patients/form.html`, with a few styles in `style.css`. The README is updated, and there is a new test.
+
+Should I commit and push these changes?
+
+---
+
+## 103. User  <sub>2026-12-08 06:23 UTC</sub>
+
+> Yes
+
+### Claude
+
+I committed the registration change as `410b460` ("Pick an unregistered booking in Patient Registration") and pushed it to `main` on GitHub. Nothing is left uncommitted.
+
+---
+
+## 104. User  <sub>2026-12-08 06:24 UTC</sub>
+
+> what can be done next?
+
+### Claude
+
+These are the strongest options for what to build next, based on the gaps noted today and the "Not built yet" list in CLAUDE.md.
+
+**Small, close to what we built today**
+1. **Daily log for 08 Dec:** today's work isn't in `Daily Development/Daily Update.md` yet. That covers the closed-visit editing, the rejected-sample highlighting, the Sample Log, the appointment fix and booking-to-registration.
+2. **Lab rejection follow-ups:**
+   - a master list of rejection reasons (haemolysed, clotted, insufficient, wrong container…) instead of free text;
+   - a way to reject a sample after it was accepted, for example when a problem is found at result entry;
+   - showing "Sample rejected – recollection pending" on the doctor's EMR Orders tab;
+   - a rejection report (by reason, collector or ward).
+3. **Barcode labels for lab samples:** sample labels already print, but without a barcode. This is on the roadmap.
+
+**Clinical safety (decision support, next on the roadmap)**
+
+4. **Critical-value alerts:** when a lab result is outside the critical limits, flag it at authorisation and alert the ordering doctor with an acknowledgement trail.
+5. **Drug interactions and duplicate therapy:** check on prescribing, the same way the allergy check works (alert plus override reason).
+6. **"No known allergies" status:** record that allergies were checked and none were found, so a blank list is not ambiguous.
+
+**Bigger modules**
+
+7. **Price lists per payer (insurance and corporate):** this is needed before insurance billing and claims.
+8. **IPD (inpatient care):** admission, bed allocation, transfers, nursing documentation, discharge summary and billing clearance. This then enables IP pharmacy orders.
+9. **Consignment management:** phase 2 of Purchase & Inventory.
+
+**My recommendation:** do 1 now, then 4 (critical-value alerts). It builds on the lab workflow we just extended and is a real patient-safety gap. After that, 7 and then 8 is the main path to a complete HIS.
+
+Which should I start with?
+
+---
+
+## 105. User  <sub>2026-12-08 06:24 UTC</sub>
+
+> Log, then alerts
+
+### Claude
+
+I added messages 82–105 to the log under a new 08 Dec 2026 heading, then started on critical-value alerts.

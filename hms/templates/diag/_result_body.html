@@ -4,8 +4,9 @@
   <thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Reference range</th></tr></thead>
   <tbody>
   {% for v in values %}
-    <tr class="{{ 'flagged' if v.flag }}"><td>{{ v.name }}</td>
-      <td class="diag-val">{{ v.value if v.value is not none else '—' }}{% if v.flag %} <span class="flag flag-{{ v.flag|lower }}">{{ 'High' if v.flag == 'H' else 'Low' }}</span>{% endif %}</td>
+    {% set crit = v.flag in ('HH', 'LL', 'C') %}
+    <tr class="{{ 'flagged' if v.flag }}{{ ' critical' if crit }}"><td>{{ v.name }}</td>
+      <td class="diag-val">{{ v.value if v.value is not none else '—' }}{% if v.flag %} <span class="flag {{ 'flag-crit' if crit else 'flag-' ~ v.flag|lower }}">{{ '‼ ' if crit }}{{ FLAG_LABEL.get(v.flag, v.flag) }}</span>{% endif %}</td>
       <td>{{ v.unit or '' }}</td><td class="muted">{{ v.ref_range or '' }}</td></tr>
   {% endfor %}
   </tbody>

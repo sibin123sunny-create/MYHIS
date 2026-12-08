@@ -17,7 +17,7 @@ ACTIONS = {
     "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete", "print": "Print",
     "cancel": "Cancel", "consult": "Consult", "restore": "Restore", "verify": "Verify",
     "confidential": "Confidential", "level1": "Auth L1", "level2": "Auth L2", "level3": "Auth L3",
-    "approve": "Approve",
+    "approve": "Approve", "acknowledge": "Acknowledge",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
@@ -27,6 +27,7 @@ ACTION_HELP = {
     "delete": "delete (soft) records entered in error",
     "verify": "verify notes of templates that need verification (written by someone else)",
     "confidential": "see confidential headings of notes written by others",
+    "acknowledge": "acknowledge critical lab results of their patients, with the action taken",
     "level1": "authorise results at level 1 (the levels are set in Master → Diagnostics Setup)",
     "level2": "authorise results at level 2",
     "level3": "authorise results at level 3 (final)",
@@ -76,6 +77,8 @@ MODULES = {
         "menu": [
             {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
+            {"key": "emr_critical", "label": "Critical Results", "endpoint": "critical.doctor_list",
+             "endpoints": ["critical.doctor_list", "critical.acknowledge"], "actions": ["view", "acknowledge"]},
         ],
     },
     "service_mgmt": {
@@ -95,6 +98,8 @@ MODULES = {
              "endpoints": ["lab.results", "lab.entry"], "actions": ["view", "create"]},
             {"key": "lab_authorise", "label": "Result Authorisation", "group": "Laboratory", "endpoint": "lab.authorise",
              "endpoints": ["lab.authorise", "lab.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "lab_critical", "label": "Critical Results", "group": "Laboratory", "endpoint": "critical.lab_list",
+             "endpoints": ["critical.lab_list", "critical.notify"], "actions": ["view", "edit"]},
             {"key": "rad_worklist", "label": "Worklist & Reporting", "group": "Radiology", "endpoint": "radiology.worklist",
              "endpoints": ["radiology.worklist", "radiology.step", "radiology.report", "radiology.print_report"],
              "actions": ["view", "edit", "create", "print"]},

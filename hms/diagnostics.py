@@ -97,6 +97,24 @@ SEED_LAB = {
 }
 
 
+# typical critical (panic) limits: (service code, parameter): (low, high) or the critical choices
+SEED_CRITICAL = {
+    ("L001", "Haemoglobin"): (7, 20), ("L001", "Total WBC count"): (2, 30), ("L001", "Platelet count"): (20, 1000),
+    ("L003", "Fasting blood sugar"): (50, 400), ("L007", "Sodium"): (120, 160), ("L007", "Potassium"): (2.8, 6.2),
+    ("L007", "Creatinine"): (None, 7), ("L014", "Culture"): "Growth",
+}
+
+
+def seed_critical_limits(db):
+    for (code, name), lim in SEED_CRITICAL.items():
+        where = """WHERE name = ? AND service_id = (SELECT id FROM services WHERE code = ?)
+                   AND crit_low IS NULL AND crit_high IS NULL AND crit_options IS NULL"""
+        if isinstance(lim, str):
+            db.execute(f"UPDATE lab_parameters SET crit_options = ? {where}", (lim, name, code))
+        else:
+            db.execute(f"UPDATE lab_parameters SET crit_low = ?, crit_high = ? {where}", (*lim, name, code))
+
+
 def seed_diagnostics(db):
     """Worklist sections of the default categories, workflow settings, rooms and lab test parameters,
     on first start."""
@@ -151,7 +169,9 @@ ORDER_SQL = """SELECT o.*, c.section, v.sample_type, p.full_name AS patient_name
                       p.phone, e.encounter_no, e.encounter_type, e.encounter_at, e.token_no, d.full_name AS doctor_name,
                       b.bill_no, b.status AS bill_status, r.id AS result_id, r.status AS result_status, r.level_done,
                       r.levels_required, r.returned_reason, r.authorised_at, s.sample_no, s.status AS sample_status,
-                      res.name AS resource_name, u.full_name AS ordered_by_name
+                      res.name AS resource_name, u.full_name AS ordered_by_name,
+                      (SELECT COUNT(*) FROM diag_result_values x WHERE x.result_id = r.id
+                       AND x.flag IN ('HH', 'LL', 'C')) AS criticals
                FROM service_orders o JOIN services v ON v.id = o.service_id
                JOIN service_categories c ON c.id = v.category_id
                JOIN patients p ON p.id = o.patient_id JOIN encounters e ON e.id = o.encounter_id
@@ -247,10 +267,35 @@ def ref_range(p):
     return None
 
 
+FLAG_LABEL = {"H": "High", "L": "Low", "HH": "Critical high", "LL": "Critical low", "C": "Critical"}
+CRITICAL_FLAGS = ("HH", "LL", "C")
+
+
+def crit_range(p):
+    """Critical limits of a parameter as text, e.g. "< 2.8 or > 6.2"."""
+    if p["value_type"] == "Option":
+        return " / ".join((p["crit_options"] or "").split("|")) or None
+    parts = []
+    if p["crit_low"] is not None:
+        parts.append(f"< {p['crit_low']:g}")
+    if p["crit_high"] is not None:
+        parts.append(f"> {p['crit_high']:g}")
+    return " or ".join(parts) or None
+
+
 def flag_for(p, value):
-    if p["value_type"] != "Numeric" or value in (None, ""):
+    """H / L outside the reference range; HH / LL beyond the critical limits; C for a critical choice."""
+    if value in (None, ""):
+        return None
+    if p["value_type"] == "Option":
+        return "C" if value in (p["crit_options"] or "").split("|") else None
+    if p["value_type"] != "Numeric":
         return None
     v = float(value)
+    if p["crit_low"] is not None and v < p["crit_low"]:
+        return "LL"
+    if p["crit_high"] is not None and v > p["crit_high"]:
+        return "HH"
     if p["ref_low"] is not None and v < p["ref_low"]:
         return "L"
     if p["ref_high"] is not None and v > p["ref_high"]:
@@ -347,6 +392,8 @@ def authorise(db, r, o, remark):
         db.execute("""UPDATE diag_results SET level_done = ?, status = 'Authorised',
                       authorised_at = datetime('now', 'localtime') WHERE id = ?""", (n, r["id"]))
         db.execute("UPDATE service_orders SET work_status = 'Authorised' WHERE id = ?", (o["id"],))
+        from .critical import raise_alert
+        raise_alert(db, r["id"])
     else:
         db.execute("UPDATE diag_results SET level_done = ? WHERE id = ?", (n, r["id"]))
     audit(f"authorise_l{n}", "diag_result", r["id"])
@@ -451,6 +498,8 @@ def emr_results(db, pid):
     return db.execute("""SELECT r.id, r.section, r.authorised_at, o.service_name, o.service_code, o.order_no,
                                 o.category_name, e.encounter_no,
                                 (SELECT COUNT(*) FROM diag_result_values x WHERE x.result_id = r.id AND x.flag IS NOT NULL) AS flags,
+                                (SELECT COUNT(*) FROM diag_result_values x WHERE x.result_id = r.id
+                                 AND x.flag IN ('HH', 'LL', 'C')) AS criticals,
                                 (SELECT COUNT(*) FROM diag_result_files x WHERE x.result_id = r.id AND x.kind = 'image') AS images
                          FROM diag_results r JOIN service_orders o ON o.id = r.order_id
                          JOIN encounters e ON e.id = o.encounter_id

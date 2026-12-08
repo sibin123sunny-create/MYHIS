@@ -70,6 +70,10 @@ The module list further down is the full target roadmap; this section records wh
   completed → report (manual or PACS link + files) → authorisation → print. 1–3 authorisation levels
   per section (`diag_settings`, privileges `level1..3`); results are `diag_results` (+ values, auth trail,
   files); `service_orders.work_status` tracks progress and blocks bill/encounter cancellation.
+  Critical values (`critical.py`): lab parameters have `crit_low` / `crit_high` / `crit_options`; values are
+  flagged HH / LL / C; authorising such a result raises a `critical_alerts` row (Open → Notified by the lab,
+  menu `lab_critical` → Acknowledged by the visit's doctor with the action taken, menu `emr_critical`);
+  header badge, chart banner.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
   Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
   Generic Master, Recommended Dose, Item Master, Stores & Taxes, Service Master (categories, sub-categories,
@@ -79,7 +83,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Consignment management (phase 2 of Purchase & Inventory) and IP pharmacy orders (after IPD); barcode labels for lab
-   samples; critical-value alerts; real PACS / LIS interfaces (HL7, DICOM).
+   samples; real PACS / LIS interfaces (HL7, DICOM); escalation of unacknowledged critical results.
 2. More decision support: drug interactions, duplicate therapy, "no known allergies" status.
 3. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
 

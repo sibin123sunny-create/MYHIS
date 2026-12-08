@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Critical Results{% endblock %}
+{% block content %}
+{% set lab = mode == 'lab' %}
+<div class="head">
+  <div>
+    <h1>Critical Results</h1>
+    <p class="muted">{{ 'Authorised lab results with critical values. Inform the doctor of the visit (or the nurse in charge) at once and record it: whom you told, how, and whether they read the values back.'
+      if lab else 'Lab results of your patients with critical values. Acknowledge each one with the action taken; the laboratory records whom it informed.' }}</p>
+  </div>
+</div>
+<div class="tabs">
+  <a class="tab{{ ' on' if show == 'todo' }}" href="{{ url_for(request.endpoint, show='todo', q=q or None) }}">{{ 'To inform' if lab else 'To acknowledge' }}{% if todo_count %} <span class="badge recollect">{{ todo_count }}</span>{% endif %}</a>
+  <a class="tab{{ ' on' if show != 'todo' }}" href="{{ url_for(request.endpoint, show='all', q=q or None) }}">Last 30 days</a>
+</div>
+<form class="toolbar" method="get">
+  <input type="hidden" name="show" value="{{ show }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, visit or test">
+  <button class="btn">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for(request.endpoint, show=show) }}">Clear</a>{% endif %}
+</form>
+{% for a in rows %}
+<div class="card critical-card status-{{ a.status|lower }}">
+  <div class="card-head">
+    <div><strong>{{ a.patient_name }}</strong> <span class="mono muted small">{{ a.mrn }}</span>
+      <span class="muted small">· {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}{% if a.encounter_no %} · visit <span class="mono">{{ a.encounter_no }}</span>{% endif %} · {{ a.doctor_name or '—' }}</span></div>
+    <span class="badge {{ {'Open': 'recollect', 'Notified': 'walkin', 'Acknowledged': 'enc-closed'}[a.status] }}">{{ 'Not yet informed' if a.status == 'Open' else a.status }}</span>
+  </div>
+  <p class="crit-values"><strong>{{ a.service_name }}</strong> <span class="mono muted small">{{ a.order_no }}</span> — <span class="danger-text">‼ {{ a.summary }}</span></p>
+  <dl class="kv tight">
+    <dt>Authorised</dt><dd>{{ a.authorised_at|nice_date }} {{ a.authorised_at[11:16]|time12 }}{% if not lab %} · <a href="{{ url_for('emr.diag_result', rid=a.result_id) }}">View result</a>{% endif %}</dd>
+    <dt>Lab informed</dt><dd>{% if a.notified_at %}{{ a.notified_to }} · {{ a.notify_method }}{{ ' · values read back' if a.read_back else ' · not read back' }}
+        <span class="muted small">— {{ a.notified_by_name }}, {{ a.notified_at|nice_date }} {{ a.notified_at[11:16]|time12 }}</span>{% if a.notify_note %}<div class="small">{{ a.notify_note }}</div>{% endif %}
+      {% else %}<span class="danger-text">Not recorded</span>{% endif %}</dd>
+    <dt>Doctor</dt><dd>{% if a.acknowledged_at %}✔ {{ a.acknowledged_by_name }}, {{ a.acknowledged_at|nice_date }} {{ a.acknowledged_at[11:16]|time12 }}<div class="small">Action: {{ a.ack_note }}</div>
+      {% else %}<span class="muted">Not acknowledged</span>{% endif %}</dd>
+  </dl>
+  {% if lab and a.status == 'Open' and can('lab_critical', 'edit') %}
+  <form method="post" action="{{ url_for('critical.notify', aid=a.id) }}" class="crit-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <input name="notified_to" maxlength="120" required placeholder="Informed whom (e.g. {{ a.doctor_name or 'Dr …' }})" aria-label="Informed whom">
+    <select name="notify_method" aria-label="How">{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select>
+    <label class="check"><input type="checkbox" name="read_back" value="1" checked> Values read back</label>
+    <input name="notify_note" maxlength="300" placeholder="Note (optional)" aria-label="Note">
+    <button class="btn primary small">Record notification</button>
+  </form>
+  {% elif not lab and a.status != 'Acknowledged' and can('emr_critical', 'acknowledge') %}
+  <form method="post" action="{{ url_for('critical.acknowledge', aid=a.id) }}" class="crit-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <input name="ack_note" maxlength="500" required placeholder="Action taken (e.g. patient called back, treatment started, repeat test ordered)" aria-label="Action taken" class="grow">
+    <button class="btn primary small">Acknowledge</button>
+  </form>
+  {% endif %}
+</div>
+{% else %}
+<div class="card"><p class="muted">{{ 'No critical result matches.' if q else ('No critical results waiting.' if show == 'todo' else 'No critical results in the last 30 days.') }}</p></div>
+{% endfor %}
+{% endblock %}

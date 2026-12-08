@@ -636,3 +636,26 @@ tr.row-rejected td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .bookings-pick summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; }
 .bookings-pick[open] summary { margin-bottom: .7rem; }
 .bookings-pick #bookingSearch { max-width: 360px; margin-bottom: .5rem; }
+.check-row { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
+/* critical lab results */
+.flag-crit { background: var(--danger); color: #fff; }
+.diag-values tr.critical td { background: color-mix(in srgb, var(--danger) 16%, var(--card)); font-weight: 600; }
+.crit-alert { margin-left: auto; background: var(--danger); color: #fff !important; font-weight: 700; font-size: .85rem; padding: .3rem .7rem; border-radius: 999px; text-decoration: none; animation: crit-pulse 2s ease-in-out infinite; }
+.crit-alert + .usermenu { margin-left: 0; }
+@keyframes crit-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .crit-alert { animation: none; } }
+.critical-banner { border: 2px solid var(--danger); background: var(--danger-soft); border-radius: 10px; padding: .7rem .9rem; margin: 0 0 1rem; }
+.critical-banner .cb-title { color: var(--danger); font-weight: 700; margin-bottom: .3rem; }
+.critical-banner .cb-item { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .45rem 0; border-top: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); }
+.critical-banner .cb-item:first-of-type { border-top: 0; }
+.cb-ack { display: flex; gap: .4rem; flex: 1 1 320px; max-width: 520px; }
+.cb-ack input { flex: 1; }
+.btn.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+.critical-card.status-open { border-left: 4px solid var(--danger); }
+.critical-card.status-notified { border-left: 4px solid var(--warn); }
+.critical-card .crit-values { margin: .2rem 0 .6rem; }
+.crit-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .4rem; }
+.crit-form input:not([type=checkbox]) { width: auto; flex: 1 1 180px; }
+.crit-form label.check { margin: 0; }
+.crit-form .grow { flex: 3 1 300px; }
+.crit-form select { width: auto; flex: 0 0 auto; }

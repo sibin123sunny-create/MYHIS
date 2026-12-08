@@ -26,6 +26,7 @@
   </div>
   {% endif %}
 </div>
+{% include "critical/_banner.html" %}
 
 <div class="head slim">
   <a href="{{ url_for('emr.index') }}">← Patient list</a>
@@ -174,7 +175,7 @@
     {% else %}<p class="muted small">None.</p>{% endfor %}
     <h4>Latest results</h4>
     {% for d in diag_results[:5] %}
-      <div class="med-line">{% if d.flags %}<span class="flag flag-h">{{ d.flags }} abnormal</span> {% endif %}<a href="{{ url_for('emr.diag_result', rid=d.id) }}">{{ d.service_name }}</a> <span class="muted small">{{ d.authorised_at|nice_date }}</span></div>
+      <div class="med-line">{% if d.criticals %}<span class="flag flag-crit">‼ critical</span> {% elif d.flags %}<span class="flag flag-h">{{ d.flags }} abnormal</span> {% endif %}<a href="{{ url_for('emr.diag_result', rid=d.id) }}">{{ d.service_name }}</a> <span class="muted small">{{ d.authorised_at|nice_date }}</span></div>
     {% else %}<p class="muted small">None.</p>{% endfor %}
     <h4>Latest clinical reports</h4>
     {% for r in reports[:5] %}
@@ -417,7 +418,8 @@
     {% for d in diag_results %}
       <tr>
         <td><strong>{{ d.service_name }}</strong> <span class="mono muted small">{{ d.service_code }}</span>
-          {% if d.flags %}<span class="flag flag-h">{{ d.flags }} abnormal</span>{% endif %}
+          {% if d.criticals %}<span class="flag flag-crit">‼ {{ d.criticals }} critical</span>{% endif %}
+          {% if d.flags - d.criticals > 0 %}<span class="flag flag-h">{{ d.flags - d.criticals }} abnormal</span>{% endif %}
           {% if d.images %}<span class="muted small">· {{ d.images }} image{{ 's' if d.images > 1 }}</span>{% endif %}</td>
         <td>{{ d.section }}</td><td class="mono small">{{ d.encounter_no }}</td>
         <td class="nowrap">{{ d.authorised_at|nice_date }} {{ d.authorised_at[11:16]|time12 }}</td>

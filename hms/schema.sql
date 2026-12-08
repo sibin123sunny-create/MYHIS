@@ -671,6 +671,30 @@ CREATE TABLE IF NOT EXISTS diag_result_values (
     sort_order   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_diag_values_result ON diag_result_values(result_id);
+-- A lab result with critical values (flag HH / LL / C), raised when the result is authorised:
+-- the laboratory records whom it informed, the doctor acknowledges with the action taken.
+CREATE TABLE IF NOT EXISTS critical_alerts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    result_id       INTEGER NOT NULL UNIQUE REFERENCES diag_results(id),
+    order_id        INTEGER NOT NULL REFERENCES service_orders(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id    INTEGER REFERENCES encounters(id),
+    doctor_id       INTEGER REFERENCES doctors(id),          -- doctor of the visit
+    summary         TEXT    NOT NULL,                        -- "Potassium 6.9 mmol/L (critical high)"
+    status          TEXT    NOT NULL DEFAULT 'Open',         -- Open | Notified | Acknowledged
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    notified_by     INTEGER REFERENCES users(id),
+    notified_at     TEXT,
+    notified_to     TEXT,                                    -- who was told (name / role)
+    notify_method   TEXT,                                    -- Phone | In person | Message
+    read_back       INTEGER NOT NULL DEFAULT 0,              -- the receiver read the values back
+    notify_note     TEXT,
+    acknowledged_by INTEGER REFERENCES users(id),
+    acknowledged_at TEXT,
+    ack_note        TEXT                                     -- action taken
+);
+CREATE INDEX IF NOT EXISTS idx_critical_status ON critical_alerts(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_critical_patient ON critical_alerts(patient_id, status);
 CREATE TABLE IF NOT EXISTS diag_result_auth (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     result_id INTEGER NOT NULL REFERENCES diag_results(id),

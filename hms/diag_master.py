@@ -3,7 +3,7 @@ resources, and per-section workflow settings (authorisation levels, PACS viewer 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from .db import audit, get_db
-from .diagnostics import IMAGING, SECTIONS, VALUE_TYPES, ref_range, settings
+from .diagnostics import IMAGING, SECTIONS, VALUE_TYPES, crit_range, ref_range, settings
 from .modules import require, requires
 
 bp = Blueprint("diagmaster", __name__, url_prefix="/master/diagnostics")
@@ -70,6 +70,8 @@ def lab_test(sid, pid=None):
         d = {"name": " ".join(f.get("name", "").split())[:80], "unit": f.get("unit", "").strip()[:30] or None,
              "value_type": f.get("value_type", "Numeric"), "ref_low": _num(f.get("ref_low")),
              "ref_high": _num(f.get("ref_high")), "ref_text": f.get("ref_text", "").strip()[:80] or None,
+             "crit_low": _num(f.get("crit_low")), "crit_high": _num(f.get("crit_high")),
+             "crit_options": "|".join(o for o in f.getlist("crit_options") if o.strip())[:300] or None,
              "options": "|".join(o.strip() for o in f.get("options", "").replace("\n", "|").split("|") if o.strip())[:500] or None,
              "sort_order": f.get("sort_order", type=int) or 0, "active": 1 if f.get("active") else 0}
         errors = []
@@ -81,17 +83,26 @@ def lab_test(sid, pid=None):
             errors.append("Reference low / high must be numbers.")
         elif d["ref_low"] is not None and d["ref_high"] is not None and d["ref_low"] > d["ref_high"]:
             errors.append("Reference low is above reference high.")
+        if d["crit_low"] is False or d["crit_high"] is False:
+            errors.append("Critical low / high must be numbers.")
+        else:
+            if d["crit_low"] is not None and d["ref_low"] not in (None, False) and d["crit_low"] > d["ref_low"]:
+                errors.append("Critical low must not be above the reference low.")
+            if d["crit_high"] is not None and d["ref_high"] not in (None, False) and d["crit_high"] < d["ref_high"]:
+                errors.append("Critical high must not be below the reference high.")
         if d["value_type"] == "Option" and not d["options"]:
             errors.append("Enter the choices for an Option parameter (one per line or separated by |).")
         if d["value_type"] != "Option":
-            d["options"] = None
+            d["options"] = d["crit_options"] = None
+        elif d["crit_options"]:  # only choices of the list can be critical
+            d["crit_options"] = "|".join(c for c in d["crit_options"].split("|") if c in d["options"].split("|")) or None
         if d["value_type"] != "Numeric":
-            d["ref_low"] = d["ref_high"] = None
+            d["ref_low"] = d["ref_high"] = d["crit_low"] = d["crit_high"] = None
         if errors:
             for m in errors:
                 flash(m, "error")
-            current = {**(dict(current) if current else {}), **d, "ref_low": None if d["ref_low"] is False else d["ref_low"],
-                       "ref_high": None if d["ref_high"] is False else d["ref_high"]}
+            current = {**(dict(current) if current else {}), **d,
+                       **{k: None for k in ("ref_low", "ref_high", "crit_low", "crit_high") if d[k] is False}}
         else:
             if pid:
                 db.execute(f"UPDATE lab_parameters SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), pid])
@@ -110,7 +121,8 @@ def lab_test(sid, pid=None):
                          (sid,)).fetchone()[0]
         current = {"active": 1, "value_type": "Numeric", "sort_order": nxt}
     return render_template("diag/master_lab_test.html", svc=svc, rows=rows, current=current, pid=pid,
-                           value_types=VALUE_TYPES, sample_types=lookups()["sample_type"], ref_range=ref_range)
+                           value_types=VALUE_TYPES, sample_types=lookups()["sample_type"], ref_range=ref_range,
+                           crit_range=crit_range)
 
 
 @bp.route("/resources", methods=("GET", "POST"))

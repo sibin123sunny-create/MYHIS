@@ -2437,6 +2437,101 @@ def test_lab_sample_log_with_rejection_and_recollection(client, app):
     assert "Accepted" in accepted and "Complete Blood Count" in accepted
 
 
+def test_critical_lab_result_alert_notify_and_acknowledge(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE diag_settings SET auth_levels = 1 WHERE section = 'Laboratory'")
+        db.commit()
+        k = db.execute("""SELECT p.* FROM lab_parameters p JOIN services s ON s.id = p.service_id
+                          WHERE s.code = 'L007' AND p.name = 'Potassium'""").fetchone()
+    assert (k["crit_low"], k["crit_high"]) == (2.8, 6.2)  # default critical limits
+    # set-up: critical limits are validated and listed
+    t = token(client, f"/master/diagnostics/lab-tests/{k['service_id']}")
+    murl = f"/master/diagnostics/lab-tests/{k['service_id']}/param/{k['id']}"
+    body = client.post(murl, data={"_csrf": t, "name": "Potassium", "unit": "mmol/L", "value_type": "Numeric",
+                                   "ref_low": "3.5", "ref_high": "5.1", "crit_low": "4", "crit_high": "6.2",
+                                   "sort_order": "50", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Critical low must not be above the reference low" in body
+    assert "&lt; 2.8 or &gt; 6.2" in client.get(f"/master/diagnostics/lab-tests/{k['service_id']}").get_data(as_text=True)
+    # a doctor of the visit (doctor 1) and another doctor
+    t = token(client, "/users/new")
+    dr = make_employee(client, app, "Dr. Asha Menon", "Doctor")
+    client.post("/doctors/1/link", data={"_csrf": t, "user_id": dr})
+    make_login(client, dr, "drasha", ["emr_patients:view", "emr_patients:consult", "emr_critical:view",
+                                      "emr_critical:acknowledge"])
+    other = make_employee(client, app, "Dr. Rahul Varma", "Doctor")
+    client.post("/doctors/2/link", data={"_csrf": t, "user_id": other})
+    make_login(client, other, "drrahul", ["emr_patients:view", "emr_critical:view", "emr_critical:acknowledge"])
+    eid, pid, orders = order_and_bill(client, app, ["L007"])
+    rft = orders["L007"]
+    bill_orders(client, pid, [rft])
+    t = token(client, "/lab/collection")
+    client.post("/lab/collection", data={"_csrf": t, "order_id": rft["id"]})
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM lab_samples ORDER BY id DESC").fetchone()[0]
+        params = {p["name"]: p["id"] for p in get_db().execute(
+            "SELECT id, name FROM lab_parameters WHERE service_id = ?", (rft["service_id"],))}
+    client.post("/lab/dispatch", data={"_csrf": t, "sample_id": sid})
+    client.post("/lab/acceptance", data={"_csrf": t, "sample_id": sid})
+    url = f"/lab/result/{rft['id']}"
+    html = client.get(url).get_data(as_text=True)
+    assert "Critical: &lt; 2.8 or &gt; 6.2" in html and 'data-chigh="6.2"' in html
+    client.post(url, data={"_csrf": t, f"v_{params['Potassium']}": "6.9", f"v_{params['Sodium']}": "150",
+                           f"v_{params['Creatinine']}": "1", "action": "submit"})
+    with app.app_context():
+        r = get_db().execute("SELECT * FROM diag_results WHERE order_id = ?", (rft["id"],)).fetchone()
+        flags = {v["name"]: v["flag"] for v in get_db().execute("SELECT * FROM diag_result_values WHERE result_id = ?", (r["id"],))}
+    assert flags["Potassium"] == "HH" and flags["Sodium"] == "H" and flags["Creatinine"] is None
+    assert "1 critical" in client.get("/lab/authorise").get_data(as_text=True)
+    assert "Critical high" in client.get(f"/lab/authorise/{r['id']}").get_data(as_text=True)
+    with app.app_context():  # no alert before authorisation
+        assert get_db().execute("SELECT COUNT(*) FROM critical_alerts").fetchone()[0] == 0
+    client.post(f"/lab/authorise/{r['id']}", data={"_csrf": t, "action": "authorise"})
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM critical_alerts").fetchone()
+    assert a["status"] == "Open" and a["doctor_id"] == 1 and "Potassium 6.9 mmol/L (critical high)" == a["summary"]
+    # the laboratory records whom it informed
+    html = client.get("/critical/lab").get_data(as_text=True)
+    assert "Not yet informed" in html and "Potassium 6.9" in html and "critical result" in html  # header badge
+    assert "Enter whom you informed" in client.post(f"/critical/{a['id']}/notify", data={"_csrf": t, "notify_method": "Phone"},
+                                                    follow_redirects=True).get_data(as_text=True)
+    client.post(f"/critical/{a['id']}/notify", data={"_csrf": t, "notified_to": "Dr. Asha Menon", "notify_method": "Phone",
+                                                     "read_back": "1"})
+    assert "To inform" in client.get("/critical/lab").get_data(as_text=True)
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM critical_alerts").fetchone()
+    assert a["status"] == "Notified" and a["read_back"] == 1 and a["notified_to"] == "Dr. Asha Menon"
+    # another doctor neither sees nor acknowledges it
+    relogin(client, "drrahul")
+    assert "Potassium 6.9" not in client.get("/critical/emr").get_data(as_text=True)
+    t = token(client, "/critical/emr")
+    assert client.post(f"/critical/{a['id']}/acknowledge", data={"_csrf": t, "ack_note": "x"}).status_code == 403
+    # the doctor of the visit: header badge, chart banner, acknowledgement with the action taken
+    relogin(client, "drasha")
+    html = client.get(f"/emr/patient/{pid}").get_data(as_text=True)
+    assert "1 critical result" in html and "Critical result – action needed" in html and "Potassium 6.9" in html
+    assert "lab informed Dr. Asha Menon" in html
+    t = token(client, "/critical/emr")
+    assert "Enter the action taken" in client.post(f"/critical/{a['id']}/acknowledge", data={"_csrf": t},
+                                                   follow_redirects=True).get_data(as_text=True)
+    client.post(f"/critical/{a['id']}/acknowledge", data={"_csrf": t, "ack_note": "Patient recalled, ECG and repeat K+"})
+    html = client.get(f"/emr/patient/{pid}").get_data(as_text=True)
+    assert "action needed" not in html and "critical result" not in html.split("</header>")[0]
+    assert "Patient recalled" in client.get("/critical/emr?show=all").get_data(as_text=True)
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM critical_alerts").fetchone()
+    assert a["status"] == "Acknowledged" and a["ack_note"].startswith("Patient recalled")
+
+
+def test_critical_choice_flags_option_parameters(app):
+    from hms.diagnostics import flag_for
+    p = {"value_type": "Option", "crit_options": "Growth", "crit_low": None, "crit_high": None, "ref_low": None, "ref_high": None}
+    assert flag_for(p, "Growth") == "C" and flag_for(p, "No growth after 5 days") is None
+    n = {"value_type": "Numeric", "crit_options": None, "crit_low": 7, "crit_high": 20, "ref_low": 13, "ref_high": 17}
+    assert [flag_for(n, v) for v in ("6.9", "7", "12", "15", "18", "20.5", "")] == ["LL", "L", "L", None, "H", "HH", None]
+
+
 def test_radiology_worklist_report_and_pacs(client, app):
     import io
     login(client)

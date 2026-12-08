@@ -12,6 +12,8 @@
 <header class="topbar">
   <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="logo">+</span> CareDesk</a>
   {% if cur_module %}<span class="crumb">/ {{ MODULES[cur_module].title }}</span>{% endif %}
+  {% set crit_n, crit_url = critical_header() %}
+  {% if crit_n %}<a class="crit-alert" href="{{ crit_url }}" title="Critical lab results waiting">‼ {{ crit_n }} critical result{{ 's' if crit_n > 1 }}</a>{% endif %}
   <details class="usermenu">
     <summary><span class="avatar-sm">{{ g.user.full_name[:1] }}</span><span class="um-name">{{ g.user.full_name }}</span></summary>
     <div class="um-pop">
