@@ -91,12 +91,19 @@
       <input type="hidden" name="entry" value="1">
 
       <h3 class="entry-h">Chief complaints</h3>
+      {% set picked = complaints|map(attribute='complaint_id')|list %}
       <div class="cc-picker">
-        <input type="search" class="cc-filter" placeholder="Search complaints…" autocomplete="off" aria-label="Search complaints">
-        <div class="chips">
-          {% set picked = complaints|map(attribute='complaint_id')|list %}
-          {% for c in complaint_options %}<button type="button" class="chip{{ ' on' if c.id in picked }}" data-id="{{ c.id }}" data-name="{{ c.name }}">{{ c.name }}</button>{% endfor %}
-          {% if not complaint_options %}<span class="muted small">No complaints in Master → Chief Complaints.</span>{% endif %}
+        <button type="button" class="cc-toggle" aria-haspopup="listbox" aria-expanded="false">
+          <span class="cc-summary" data-empty="Select chief complaints…">{{ complaints|map(attribute='name')|join(', ') or 'Select chief complaints…' }}</span>
+          <span class="cc-caret">▾</span>
+        </button>
+        <div class="cc-panel" hidden>
+          <input type="search" class="cc-filter" placeholder="Search" autocomplete="off" aria-label="Search complaints">
+          <div class="cc-list" role="listbox" aria-multiselectable="true">
+            {% for c in complaint_options %}<label class="cc-opt"><input type="checkbox" data-id="{{ c.id }}" data-name="{{ c.name }}"{{ ' checked' if c.id in picked }}> <span>{{ c.name }}</span></label>{% endfor %}
+            {% if not complaint_options %}<span class="muted small">No complaints in Master → Chief Complaints.</span>{% endif %}
+            <div class="cc-none muted small" hidden>No matching complaint.</div>
+          </div>
         </div>
       </div>
       <table class="entry-rows cc-rows">

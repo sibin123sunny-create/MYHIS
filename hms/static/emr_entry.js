@@ -1,4 +1,4 @@
-// EMR entry: chief complaints picked from chips at the top, ICD-10 diagnoses from a search list.
+// EMR entry: chief complaints picked from a searchable checkbox dropdown, ICD-10 diagnoses from a search list.
 (function () {
   var form = document.querySelector('form.emr-entry');
   if (!form) return;
@@ -8,43 +8,77 @@
     if (!rm) return;
     var tr = rm.closest('tr'), body = tr.parentNode;
     if (body.closest('.cc-rows')) {
-      var chip = form.querySelector('.chip[data-id="' + tr.dataset.id + '"]');
-      if (chip) chip.classList.remove('on');
+      var box = form.querySelector('.cc-opt input[data-id="' + tr.dataset.id + '"]');
+      if (box) box.checked = false;
     }
     tr.remove();
     dxState();
+    ccSummary();
   });
 
   // --- chief complaints ---------------------------------------------------------------
   var ccBody = form.querySelector('.cc-rows tbody'), ccTpl = form.querySelector('template.cc-row');
-  function addComplaint(id, name) {
+  function addComplaint(id, name, keepFocus) {
     var tr = ccTpl.content.firstElementChild.cloneNode(true);
     tr.dataset.id = id;
     tr.querySelector('input[name=cc_id]').value = id;
     tr.querySelector('span').textContent = name;
     ccBody.appendChild(tr);
-    tr.querySelector('input[name=cc_dur]').focus();
+    if (!keepFocus) tr.querySelector('input[name=cc_dur]').focus();
   }
-  form.querySelectorAll('.chip').forEach(function (chip) {
-    chip.addEventListener('click', function () {
-      var row = ccBody.querySelector('tr[data-id="' + chip.dataset.id + '"]');
-      if (row) { row.remove(); chip.classList.remove('on'); }
-      else { addComplaint(chip.dataset.id, chip.dataset.name); chip.classList.add('on'); }
+  // a dropdown with a search box and a checkbox per complaint (ticked ones listed first)
+  var cc = form.querySelector('.cc-picker'), ccToggle = cc.querySelector('.cc-toggle'),
+      ccPanel = cc.querySelector('.cc-panel'), ccList = cc.querySelector('.cc-list'),
+      filter = cc.querySelector('.cc-filter'), ccNone = cc.querySelector('.cc-none'),
+      ccSum = cc.querySelector('.cc-summary');
+  function ccBoxes() { return [].slice.call(ccList.querySelectorAll('.cc-opt input')); }
+  function ccSummary() {
+    var names = [].map.call(ccBody.querySelectorAll('tr td.grow'), function (n) { return n.textContent.trim(); });
+    ccSum.textContent = names.length ? names.join(', ') : ccSum.dataset.empty;
+    ccSum.classList.toggle('empty', !names.length);
+  }
+  function ccOpen() {
+    var boxes = ccBoxes(), first = ccNone;  // ticked first, then the rest in master order
+    boxes.filter(function (b) { return b.checked; }).concat(boxes.filter(function (b) { return !b.checked; }))
+      .forEach(function (b) { ccList.insertBefore(b.parentNode, ccNone); });
+    ccPanel.hidden = false;
+    ccToggle.setAttribute('aria-expanded', 'true');
+    filter.value = ''; ccFilter();
+    filter.focus();
+  }
+  function ccClose() { ccPanel.hidden = true; ccToggle.setAttribute('aria-expanded', 'false'); }
+  function ccFilter() {
+    var q = filter.value.trim().toLowerCase(), shown = 0;
+    ccBoxes().forEach(function (b) {
+      var hide = !!q && b.dataset.name.toLowerCase().indexOf(q) < 0;
+      b.parentNode.hidden = hide;
+      if (!hide) shown++;
     });
+    ccNone.hidden = shown > 0 || !ccBoxes().length;
+  }
+  ccToggle.addEventListener('click', function () { if (ccPanel.hidden) ccOpen(); else ccClose(); });
+  ccList.addEventListener('change', function (ev) {
+    var b = ev.target;
+    if (!b.matches('.cc-opt input')) return;
+    var row = ccBody.querySelector('tr[data-id="' + b.dataset.id + '"]');
+    if (b.checked && !row) addComplaint(b.dataset.id, b.dataset.name, true);
+    if (!b.checked && row) row.remove();
+    ccSummary();
   });
-  var filter = form.querySelector('.cc-filter');
-  filter.addEventListener('input', function () {
-    var q = filter.value.trim().toLowerCase();
-    form.querySelectorAll('.chip').forEach(function (c) {
-      c.hidden = q && c.dataset.name.toLowerCase().indexOf(q) < 0;
-    });
-  });
-  filter.addEventListener('keydown', function (ev) {  // Enter picks the only / first match
+  filter.addEventListener('input', ccFilter);
+  filter.addEventListener('keydown', function (ev) {  // Enter ticks the first match; Esc closes
+    if (ev.key === 'Escape') { ev.preventDefault(); ccClose(); ccToggle.focus(); return; }
     if (ev.key !== 'Enter') return;
     ev.preventDefault();
-    var first = form.querySelector('.chip:not([hidden]):not(.on)');
-    if (first && filter.value.trim()) { first.click(); filter.value = ''; filter.dispatchEvent(new Event('input')); }
+    var first = ccBoxes().filter(function (b) { return !b.parentNode.hidden && !b.checked; })[0];
+    if (first && filter.value.trim()) {
+      first.checked = true; first.dispatchEvent(new Event('change', { bubbles: true }));
+      filter.value = ''; ccFilter();
+    }
   });
+  document.addEventListener('mousedown', function (ev) { if (!ccPanel.hidden && !cc.contains(ev.target)) ccClose(); });
+  cc.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !ccPanel.hidden) { ccClose(); ccToggle.focus(); } });
+  ccSummary();
 
   // --- ICD-10 diagnoses ---------------------------------------------------------------
   var picker = form.querySelector('.icd-picker'), q = picker.querySelector('.icd-q'), list = picker.querySelector('.icd-list');

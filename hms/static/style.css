@@ -492,7 +492,20 @@ label.switch input:focus-visible + span { outline: 2px solid var(--brand); outli
 /* EMR entry: chief complaints (chips) and ICD-10 diagnoses */
 .emr-entry .entry-h { margin: 1.1rem 0 .4rem; font-size: .95rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
 .emr-entry .entry-h:first-of-type { margin-top: .2rem; }
-.cc-picker .cc-filter { max-width: 280px; margin-bottom: .45rem; }
+.cc-picker { position: relative; max-width: 440px; margin-bottom: .5rem; }
+.cc-toggle { width: 100%; display: flex; align-items: center; gap: .5rem; text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; font: inherit; cursor: pointer; }
+.cc-toggle:hover, .cc-toggle[aria-expanded="true"] { border-color: var(--brand); }
+.cc-summary { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-summary.empty { color: var(--muted); }
+.cc-caret { color: var(--brand); }
+.cc-panel { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: .5rem; }
+.cc-panel .cc-filter { width: 100%; margin-bottom: .4rem; }
+.cc-list { max-height: 260px; overflow-y: auto; }
+label.cc-opt { display: flex; flex-direction: row; align-items: center; gap: .6rem; padding: .4rem .5rem; border-radius: 5px; cursor: pointer; font-weight: 400; margin: 0; }
+.cc-opt:hover { background: var(--bg); }
+label.cc-opt input { width: 17px; height: 17px; margin: 0; accent-color: var(--brand); flex: none; }
+.cc-opt input:checked + span { color: var(--brand); }
+.cc-opt[hidden] { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: .3rem; max-height: 9.5rem; overflow-y: auto; }
 .chip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: .2rem .7rem; font: inherit; font-size: .82rem; cursor: pointer; color: inherit; }
 .chip:hover { border-color: var(--brand); }
