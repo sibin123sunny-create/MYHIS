@@ -27,7 +27,7 @@
   {% for r in rows %}
     <tr>
       <td class="nowrap"><span class="mono">{{ r.encounter_no }}</span><div class="muted small">{{ r.encounter_at|nice_date if q }} {{ r.encounter_at[11:16]|time12 }}{% if r.token_no %} · token {{ r.token_no }}{% endif %}</div></td>
-      <td><strong>{{ r.patient_name }}</strong>{% if r.allergy_list or r.allergies %} <a class="badge allergy" href="{{ url_for('pharmacy.allergies', pid=r.patient_id, back=request.full_path) }}" title="Allergies: {{ r.allergy_list or r.allergies }}">⚠ Allergy</a>{% endif %}<div class="muted small">{{ r.mrn }} · {{ age(r.date_of_birth) or '—' }} yrs{% if r.gender %} / {{ r.gender }}{% endif %}</div></td>
+      <td><strong>{{ r.patient_name }}</strong>{% if r.allergy_list or r.allergies %} <a class="badge allergy" href="{{ url_for('pharmacy.allergies', pid=r.patient_id, back=request.full_path) }}" title="Allergies: {{ r.allergy_list or r.allergies }}">⚠ Allergy</a>{% elif r.allergy_status == 'NKA' %} <span class="badge nka" title="No known allergies">NKA</span>{% else %} <span class="badge nka-unknown" title="Allergy status not recorded">Allergies ?</span>{% endif %}<div class="muted small">{{ r.mrn }} · {{ age(r.date_of_birth) or '—' }} yrs{% if r.gender %} / {{ r.gender }}{% endif %}</div></td>
       <td>{{ r.doctor_name }}</td>
       <td>{{ r.payer_type or '—' }}</td>
       <td class="right">{% if r.pending %}<span class="badge prio-urgent">{{ r.pending }}</span>{% else %}0{% endif %}</td>

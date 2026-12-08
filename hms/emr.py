@@ -32,7 +32,7 @@ from .drugs import from_master
 from .encounters import EDIT_CLOSED, editable
 from .critical import patient_alerts
 
-from .allergies import REACTIONS, SEVERITIES, TYPES as ALLERGY_TYPES, class_options, describe, matches, overrides as allergy_overrides, \
+from .allergies import REACTIONS, SEVERITIES, TYPES as ALLERGY_TYPES, allergy_check, class_options, describe, matches, overrides as allergy_overrides, \
     patient_allergies, record_overrides
 
 bp = Blueprint("emr", __name__, url_prefix="/emr")
@@ -234,7 +234,7 @@ def chart(pid):
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
         certainty=CERTAINTY, diag_results=emr_results(db, pid), allergies=patient_allergies(db, pid, active=False),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
-        critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [],
+        critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [], allergy_nka=allergy_check(db, pid),
         allergy_reactions=REACTIONS,
         allergy_classes=class_options(db), visit_open=visit_open, visit_editable=editable(e),
         allergy_generics=[r[0] for r in db.execute("SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")],

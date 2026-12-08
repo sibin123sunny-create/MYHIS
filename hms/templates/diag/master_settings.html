@@ -14,6 +14,10 @@
   <label>Level {{ n }} name <input name="level{{ n }}_name" value="{{ s['level' ~ n ~ '_name'] or '' }}" maxlength="60" placeholder="{{ ['e.g. Technologist verification', 'e.g. Pathologist authorisation', 'e.g. Head of department'][n - 1] }}"></label>
   {% endfor %}
   <label class="check"><input type="checkbox" name="distinct_users" value="1" {{ 'checked' if s.distinct_users }}> Each level signed by a different user</label>
+  {% if s.section == 'Laboratory' %}
+  <label>Escalate critical results not acknowledged after <span class="muted small">(minutes: they show as overdue to the supervisors)</span>
+    <input name="crit_escalate_min" type="number" min="5" max="1440" value="{{ s.crit_escalate_min or 30 }}" required style="max-width:8em"></label>
+  {% endif %}
   {% if s.section in imaging %}
   <label>PACS viewer link <span class="muted small">({accession} and {mrn} are filled in)</span>
     <input name="pacs_url" value="{{ s.pacs_url or '' }}" maxlength="300" placeholder="https://pacs.hospital.local/viewer?accession={accession}"></label>

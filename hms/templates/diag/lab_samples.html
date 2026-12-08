@@ -32,7 +32,9 @@
         {% if not dispatch %}
         <td class="right">{% if can('lab_acceptance', 'edit') %}
           <details class="cancel-box"><summary class="small">Reject</summary>
-            <input name="reason" form="rj-{{ s.id }}" maxlength="200" placeholder="Reason" required style="width:10em">
+            <select name="reason_code" form="rj-{{ s.id }}" required aria-label="Rejection reason"><option value="">Reason…</option>
+              {% for rr in reject_reasons %}<option>{{ rr }}</option>{% endfor %}</select>
+            <input name="reason" form="rj-{{ s.id }}" maxlength="200" placeholder="Detail (optional)" style="width:10em" aria-label="Detail">
             <button class="btn danger small" form="rj-{{ s.id }}">Reject</button>
           </details>{% endif %}</td>
         {% endif %}

@@ -155,7 +155,16 @@ A doctor-linked login sees only their own appointments.
   Critical Results* records whom the lab informed, how, and whether the values were read back; the
   doctor of the visit sees a red badge in the header and a banner on the chart, and acknowledges in
   *EMR → Critical Results* (or on the banner) with the action taken. Doctors see only their own
-  patients' alerts; every step keeps who and when.
+  patients' alerts; every step keeps who and when. An alert not acknowledged within the escalation
+  time (Diagnostics Setup → Workflow, Laboratory: 30 minutes by default) is **overdue**: supervisors
+  (the *Supervise* action – given to level 2 / 3 result authorisers) see "⏰ N overdue" in the header
+  and every doctor's overdue alerts, and record whom they escalated to (on-call doctor, head of
+  department).
+  **Sample rejection** – the reason is chosen from a list (Master → Settings → dropdown lists,
+  *Lab sample rejection reason*: haemolysed, clotted, QNS, wrong tube…; *Other* needs a detail). A
+  sample can also be rejected after acceptance, from Result Entry (*Problem with the sample?*) while
+  no result of it is submitted: draft values are cleared and all its tests go back to collection.
+  The doctor's Orders tab shows "Sample rejected – recollection pending" with the reason.
   Tests whose sample was rejected are listed first in Sample Collection, highlighted in red with a
   *Recollect* badge. **Sample Log** lists every sample (search, status, collection dates) with who
   collected, dispatched, accepted or rejected it and when, the rejection reason and the
@@ -270,7 +279,10 @@ A doctor-linked login sees only their own appointments.
   Inpatient Panel needs the pharmacist's reason as well (the doctor's reason is shown). In the Pharmacy
   module, patients with allergies carry an *⚠ Allergy* badge in both panels' lists, and *View details*
   opens a read-only page with every allergen, reaction and severity and the overrides. Every override
-  is kept (`allergy_overrides`) and listed on the chart's Allergies tab.
+  is kept (`allergy_overrides`) and listed on the chart's Allergies tab. With no allergies, the doctor
+  records **✔ No known allergies** (who and when are kept): the chart and pharmacy screens show
+  "NKA" instead of a blank, and "Allergy status not recorded" until someone has asked; recording an
+  allergy ends NKA.
 - **Dashboard** – today's queue, patients in clinic (open encounters) and counts; doctors see
   their own.
 - **Security basics** – hashed passwords, CSRF tokens on every form, session timeout (8 h),

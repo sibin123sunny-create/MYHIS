@@ -92,7 +92,17 @@ EXTRA_COLUMNS = [
     ("service_orders", "work_note", "TEXT"),
     ("service_orders", "sample_id", "INTEGER REFERENCES lab_samples(id)"),
     ("lab_samples", "recollect_of", "INTEGER REFERENCES lab_samples(id)"),  # the rejected sample it replaces
+    ("lab_samples", "reject_code", "TEXT"),        # reason from the list (Master → Settings → dropdown lists)
+    ("lab_samples", "rejected_stage", "TEXT"),     # Acceptance | Result entry
+    ("patients", "allergy_status", "TEXT"),        # 'NKA': checked, no known allergies (else not recorded)
+    ("patients", "allergy_checked_by", "INTEGER REFERENCES users(id)"),
+    ("patients", "allergy_checked_at", "TEXT"),
     ("lab_parameters", "crit_low", "REAL"),        # below: critical (LL)
+    ("diag_settings", "crit_escalate_min", "INTEGER NOT NULL DEFAULT 30"),  # critical result overdue after (minutes)
+    ("critical_alerts", "escalated_by", "INTEGER REFERENCES users(id)"),
+    ("critical_alerts", "escalated_at", "TEXT"),
+    ("critical_alerts", "escalated_to", "TEXT"),
+    ("critical_alerts", "escalate_note", "TEXT"),
     ("lab_parameters", "crit_high", "REAL"),       # above: critical (HH)
     ("lab_parameters", "crit_options", "TEXT"),    # Option choices that are critical (C), separated by |
     ("service_orders", "accession_no", "TEXT"),
@@ -202,6 +212,7 @@ def migrate():
     had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
     had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
     had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
+    had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     with current_app.open_resource("schema.sql") as f:
@@ -306,6 +317,15 @@ def migrate():
     if not had_critical:
         from .diagnostics import seed_critical_limits
         seed_critical_limits(db)  # typical critical limits for the default lab tests
+    if had_users and not had_escalation:
+        # senior result authorisers (level 2 / 3) supervise overdue critical results
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT p.user_id, m.menu, 'supervise' FROM user_privileges p
+                      JOIN (SELECT 'lab_critical' AS menu UNION SELECT 'emr_critical') m
+                      WHERE p.menu = 'lab_authorise' AND p.action IN ('level2', 'level3')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'emr_critical', 'view' FROM user_privileges
+                      WHERE menu = 'lab_authorise' AND action IN ('level2', 'level3')""")
     if had_users and not had_critical:
         # doctors who consult acknowledge critical results; result authorisers record whom they informed
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

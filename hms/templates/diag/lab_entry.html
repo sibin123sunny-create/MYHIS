@@ -55,6 +55,19 @@
   </div>
   {% endif %}
 </form>
+{% if can_reject and can('lab_results', 'create') %}
+<details class="card reject-late">
+  <summary><strong>Problem with the sample?</strong> <span class="muted small">Reject sample <span class="mono">{{ o.sample_no }}</span> – clotted, haemolysed, insufficient…</span></summary>
+  <form method="post" action="{{ url_for('lab.reject_accepted', oid=o.id) }}" class="crit-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="reason_code" required aria-label="Rejection reason"><option value="">Reason…</option>
+      {% for rr in reject_reasons %}<option>{{ rr }}</option>{% endfor %}</select>
+    <input name="reason" maxlength="200" placeholder="Detail (optional)" aria-label="Detail">
+    <button class="btn small danger">Reject sample</button>
+  </form>
+  <p class="muted small">All tests of this sample go back to Sample Collection{% if sample_tests|length > 1 %} ({{ sample_tests|join(', ') }}){% endif %}; values entered on it are cleared. The doctor's Orders tab shows the recollection.</p>
+</details>
+{% endif %}
 {% if r and r.status != 'Draft' %}
 <section class="card"><h2>Authorisation</h2>{% include "diag/_trail.html" %}</section>
 {% endif %}

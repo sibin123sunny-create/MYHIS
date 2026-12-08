@@ -2327,9 +2327,9 @@ def test_lab_sample_to_authorised_result(client, app):
                                                  follow_redirects=True).get_data(as_text=True)
     assert "1 sample accepted" in client.post("/lab/acceptance", data={"_csrf": t, "sample_id": s_cbc},
                                               follow_redirects=True).get_data(as_text=True)
-    assert "Enter why" in client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t},
+    assert "Choose why" in client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t},
                                       follow_redirects=True).get_data(as_text=True)
-    assert "back in Sample Collection" in client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t, "reason": "Haemolysed"},
+    assert "back in Sample Collection" in client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t, "reason_code": "Haemolysed"},
                                                       follow_redirects=True).get_data(as_text=True)
     html = client.get("/lab/collection").get_data(as_text=True)
     assert "Fasting Blood Sugar" in html and "rejected: Haemolysed" in html
@@ -2417,7 +2417,7 @@ def test_lab_sample_log_with_rejection_and_recollection(client, app):
     assert "SMP" in html and "Fasting Blood Sugar" in html and "Collected" in html
     client.post("/lab/dispatch", data={"_csrf": t, "sample_id": [s_cbc, s_fbs]})
     client.post("/lab/acceptance", data={"_csrf": t, "sample_id": s_cbc})
-    client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t, "reason": "Clotted"})
+    client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t, "reason_code": "Clotted"})
     html = client.get("/lab/samples?status=Awaiting+recollection").get_data(as_text=True)
     assert "Clotted" in html and "Complete Blood Count" not in html
     html = client.get(f"/lab/samples/{s_fbs}").get_data(as_text=True)
@@ -2435,6 +2435,30 @@ def test_lab_sample_log_with_rejection_and_recollection(client, app):
     assert "Recollected" in client.get("/lab/samples?status=Recollected").get_data(as_text=True)
     accepted = client.get(f"/lab/samples/{s_cbc}").get_data(as_text=True)
     assert "Accepted" in accepted and "Complete Blood Count" in accepted
+    # an accepted sample found clotted at result entry: rejected from there, draft values cleared
+    url = f"/lab/result/{cbc['id']}"
+    with app.app_context():
+        hb = get_db().execute("SELECT id FROM lab_parameters WHERE service_id = ? AND name = 'Haemoglobin'",
+                              (cbc["service_id"],)).fetchone()[0]
+    client.post(url, data={"_csrf": t, f"v_{hb}": "11", "action": "draft"})
+    html = client.get(url).get_data(as_text=True)
+    assert "Problem with the sample?" in html and "Insufficient quantity (QNS)" in html
+    assert "Describe the problem" in client.post(f"/lab/result/{cbc['id']}/reject-sample", data={"_csrf": t, "reason_code": "Other"},
+                                                 follow_redirects=True).get_data(as_text=True)
+    assert "back in Sample Collection" in client.post(f"/lab/result/{cbc['id']}/reject-sample",
+                                                      data={"_csrf": t, "reason_code": "Clotted", "reason": "micro clots"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        o = db.execute("SELECT * FROM service_orders WHERE id = ?", (cbc["id"],)).fetchone()
+        s = db.execute("SELECT * FROM lab_samples WHERE id = ?", (s_cbc,)).fetchone()
+        n_vals = db.execute("""SELECT COUNT(*) FROM diag_result_values x JOIN diag_results r ON r.id = x.result_id
+                               WHERE r.order_id = ?""", (cbc["id"],)).fetchone()[0]
+    assert o["work_status"] is None and o["sample_id"] is None and "Clotted – micro clots" in o["work_note"]
+    assert s["status"] == "Rejected" and s["reject_code"] == "Clotted" and s["rejected_stage"] == "Result entry" and n_vals == 0
+    assert "at result entry" in client.get(f"/lab/samples/{s_cbc}").get_data(as_text=True)
+    html = client.get(f"/emr/patient/{pid}?eid={eid}&tab=orders").get_data(as_text=True)
+    assert "Sample rejected – recollection pending" in html and "Clotted – micro clots" in html
 
 
 def test_critical_lab_result_alert_notify_and_acknowledge(client, app):
@@ -2502,11 +2526,26 @@ def test_critical_lab_result_alert_notify_and_acknowledge(client, app):
     with app.app_context():
         a = get_db().execute("SELECT * FROM critical_alerts").fetchone()
     assert a["status"] == "Notified" and a["read_back"] == 1 and a["notified_to"] == "Dr. Asha Menon"
+    # escalation: not overdue yet; after the escalation time (30 min) supervisors see it in the header
+    assert "not overdue yet" in client.post(f"/critical/{a['id']}/escalate", data={"_csrf": t, "escalated_to": "HOD"},
+                                            follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE critical_alerts SET created_at = datetime('now', 'localtime', '-45 minutes')")
+        db.commit()
+    html = client.get("/critical/lab?show=overdue").get_data(as_text=True)
+    assert "⏰ 1 overdue" in html and "Overdue · 45 min" in html and "Record escalation" in html
+    client.post(f"/critical/{a['id']}/escalate", data={"_csrf": t, "escalated_to": "Dr. Head of Medicine",
+                                                       "escalate_note": "Phoned, will see the patient"})
+    html = client.get("/critical/lab?show=overdue").get_data(as_text=True)
+    assert "to Dr. Head of Medicine" in html and "Record escalation" not in html
     # another doctor neither sees nor acknowledges it
     relogin(client, "drrahul")
     assert "Potassium 6.9" not in client.get("/critical/emr").get_data(as_text=True)
     t = token(client, "/critical/emr")
     assert client.post(f"/critical/{a['id']}/acknowledge", data={"_csrf": t, "ack_note": "x"}).status_code == 403
+    assert client.post(f"/critical/{a['id']}/escalate", data={"_csrf": t, "escalated_to": "x"}).status_code == 403
+    assert "overdue" not in client.get("/critical/emr").get_data(as_text=True).split("</header>")[0]
     # the doctor of the visit: header badge, chart banner, acknowledgement with the action taken
     relogin(client, "drasha")
     html = client.get(f"/emr/patient/{pid}").get_data(as_text=True)
@@ -2565,6 +2604,13 @@ def test_radiology_worklist_report_and_pacs(client, app):
     client.post("/master/diagnostics/settings", data={"_csrf": st, "section": "Radiology", "auth_levels": "1",
                                                       "level1_name": "Radiologist", "distinct_users": "1",
                                                       "pacs_url": "https://pacs.test/view?acc={accession}"})
+    # critical results escalation time (Laboratory)
+    assert "5 to 1440 minutes" in client.post("/master/diagnostics/settings", data={
+        "_csrf": st, "section": "Laboratory", "auth_levels": "2", "crit_escalate_min": "2"}, follow_redirects=True).get_data(as_text=True)
+    client.post("/master/diagnostics/settings", data={"_csrf": st, "section": "Laboratory", "auth_levels": "2",
+                                                      "distinct_users": "1", "crit_escalate_min": "60"})
+    with app.app_context():
+        assert get_db().execute("SELECT crit_escalate_min FROM diag_settings WHERE section = 'Laboratory'").fetchone()[0] == 60
     url = f"/radiology/report/{xr['id']}"
     html = client.get(url).get_data(as_text=True)
     assert f"https://pacs.test/view?acc={acc}" in html
@@ -2973,6 +3019,32 @@ def test_pharmacy_panels_choose_store_and_inpatient_issue(client, app):
     make_user(client, app, "oppharm", ["pharmacy_op:view"])
     relogin(client, "oppharm")
     assert client.get("/pharmacy/ip/").status_code == 403
+
+
+def test_no_known_allergies_status(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        pid = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    chart = f"/emr/patient/{pid}?eid={eid}&tab=allergies"
+    html = client.get(chart).get_data(as_text=True)
+    assert "Allergy status not recorded" in html and "✔ No known allergies" in html
+    assert "Allergy status not recorded" in client.get(f"/pharmacy/patient/{pid}/allergies").get_data(as_text=True)
+    t = token(client, chart)
+    assert "Recorded: no known allergies" in client.post(f"/emr/allergies/patient/{pid}/nka", data={"_csrf": t, "eid": eid},
+                                                         follow_redirects=True).get_data(as_text=True)
+    html = client.get(chart).get_data(as_text=True)
+    assert "✔ NKA" in html and "Allergy status not recorded" not in html and "Undo" in html
+    assert "✔ NKA" in client.get(f"/pharmacy/patient/{pid}/allergies").get_data(as_text=True)
+    assert 'class="badge nka"' in client.get("/pharmacy/ip/?q=Arun", follow_redirects=True).get_data(as_text=True)
+    # recording an allergy ends "no known allergies"; NKA can't be recorded while an allergy is active
+    client.post(f"/emr/allergies/patient/{pid}", data={"_csrf": t, "eid": eid, "allergen_type": "Food", "allergen": "Peanuts",
+                                                       "reaction": "Hives", "severity": "Severe"})
+    with app.app_context():
+        assert get_db().execute("SELECT allergy_status FROM patients WHERE id = ?", (pid,)).fetchone()[0] is None
+    assert "active allergies" in client.post(f"/emr/allergies/patient/{pid}/nka", data={"_csrf": t, "eid": eid},
+                                             follow_redirects=True).get_data(as_text=True)
+    assert "✔ NKA" not in client.get(chart).get_data(as_text=True)
 
 
 def test_allergies_banner_prescribe_and_dispense_alerts(client, app):

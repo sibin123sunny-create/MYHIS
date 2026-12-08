@@ -8,7 +8,8 @@
   <li class="step {{ 'done' if s.dispatched_at else 'todo' }}"><b>Dispatched</b>
     <span>{{ when(s.dispatched_at, s.dispatched_by_name) if s.dispatched_at else 'Waiting for dispatch' }}</span></li>
   {% if s.status == 'Rejected' %}
-  <li class="step rejected"><b>Rejected</b> <span>{{ when(s.rejected_at, s.rejected_by_name) }}</span>
+  {% if s.accepted_at %}<li class="step done"><b>Accepted</b> <span>{{ when(s.accepted_at, s.accepted_by_name) }}</span></li>{% endif %}
+  <li class="step rejected"><b>Rejected</b> <span>{{ when(s.rejected_at, s.rejected_by_name) }}{% if s.rejected_stage == 'Result entry' %} · at result entry{% endif %}</span>
     <div class="reason">Reason: {{ s.reject_reason }}</div></li>
   <li class="step {{ 'done' if s.recollected_id else 'wait' }}"><b>{{ 'Recollected' if s.recollected_id else 'Awaiting recollection' }}</b>
     {% if s.recollected_id %}<span>as <a class="mono" href="{{ url_for('lab.sample_view', sid=s.recollected_id) }}">{{ s.recollected_no }}</a>

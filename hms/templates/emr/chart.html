@@ -13,7 +13,7 @@
       <span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
       {% if p.blood_group %} · Blood group {{ p.blood_group }}{% endif %}{% if p.phone %} · {{ p.phone }}{% endif %}
     </div>
-    {{ al.banner(allergies, p.allergies) }}
+    {{ al.banner(allergies, p.allergies, check=allergy_nka) }}
   </div>
   {% if e %}
   <div class="pt-banner-enc">
@@ -352,6 +352,22 @@
   </table>
   </div>
   {% else %}<p class="muted">No allergies recorded.{% if p.allergies %} Registration note: <strong>{{ p.allergies }}</strong> – record it here so prescribing is checked.{% endif %}</p>{% endif %}
+  {% set has_active = allergies|selectattr('status', 'equalto', 'Active')|list %}
+  {% if not has_active %}
+  <div class="nka-box">
+    {% if allergy_nka.status == 'NKA' %}
+      <span><strong>✔ No known allergies</strong> <span class="muted small">recorded by {{ allergy_nka.by or '—' }}, {{ allergy_nka.at|nice_date }} {{ allergy_nka.at[11:16]|time12 }}</span></span>
+      {% if can_write %}<form method="post" action="{{ url_for('allergies.set_nka', pid=p.id) }}" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+        <button class="btn small ghost" name="clear" value="1">Undo</button></form>{% endif %}
+    {% else %}
+      <span><strong>Allergy status not recorded.</strong> <span class="muted small">Ask the patient: record each allergy below, or that they have none.</span></span>
+      {% if can_write %}<form method="post" action="{{ url_for('allergies.set_nka', pid=p.id) }}" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+        <button class="btn small primary">✔ No known allergies</button></form>{% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
 
   {% if can_write %}
   <form class="add-box" method="post" action="{{ url_for('allergies.add', pid=p.id) }}" id="allergy-form">

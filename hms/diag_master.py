@@ -184,21 +184,24 @@ def settings_page():
             abort(400)
         levels = f.get("auth_levels", type=int)
         url = f.get("pacs_url", "").strip()[:300] or None
+        escalate = f.get("crit_escalate_min", type=int) if section == "Laboratory" else 30
         if levels not in (1, 2, 3):
             flash("Choose 1, 2 or 3 authorisation levels.", "error")
+        elif escalate is None or not 5 <= escalate <= 1440:
+            flash("Critical results escalate after 5 to 1440 minutes.", "error")
         elif url and not url.lower().startswith(("http://", "https://")):
             flash("The PACS viewer link must start with http:// or https://.", "error")
         else:
             names = [f.get(f"level{n}_name", "").strip()[:60] or None for n in (1, 2, 3)]
             db.execute("""INSERT INTO diag_settings (section, auth_levels, level1_name, level2_name, level3_name,
-                                                     distinct_users, pacs_url)
-                          VALUES (?, ?, ?, ?, ?, ?, ?)
+                                                     distinct_users, pacs_url, crit_escalate_min)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                           ON CONFLICT(section) DO UPDATE SET auth_levels = excluded.auth_levels,
                             level1_name = excluded.level1_name, level2_name = excluded.level2_name,
                             level3_name = excluded.level3_name, distinct_users = excluded.distinct_users,
-                            pacs_url = excluded.pacs_url""",
+                            pacs_url = excluded.pacs_url, crit_escalate_min = excluded.crit_escalate_min""",
                        (section, levels, *names, 1 if f.get("distinct_users") else 0,
-                        url if section in IMAGING else None))
+                        url if section in IMAGING else None, escalate))
             audit("update", "diag_settings", None)
             db.commit()
             flash(f"{section} workflow saved. Results already waiting keep the levels they were submitted with.",

@@ -23,7 +23,7 @@
   <div class="table-wrap"><table>
     <thead><tr><th>MRN</th><th>Patient</th><th>Age / sex</th><th>Phone</th><th></th></tr></thead>
     <tbody>{% for p in patients %}
-      <tr><td class="mono">{{ p.mrn }}</td><td><strong>{{ p.full_name }}</strong>{% if p.allergy_list or p.allergies %} <a class="badge allergy" href="{{ url_for('ippharmacy.allergies', pid=p.id, back=request.full_path) }}" title="Allergies: {{ p.allergy_list or p.allergies }}">⚠ Allergy</a>{% endif %}</td>
+      <tr><td class="mono">{{ p.mrn }}</td><td><strong>{{ p.full_name }}</strong>{% if p.allergy_list or p.allergies %} <a class="badge allergy" href="{{ url_for('ippharmacy.allergies', pid=p.id, back=request.full_path) }}" title="Allergies: {{ p.allergy_list or p.allergies }}">⚠ Allergy</a>{% elif p.allergy_status == 'NKA' %} <span class="badge nka" title="No known allergies">NKA</span>{% else %} <span class="badge nka-unknown" title="Allergy status not recorded">Allergies ?</span>{% endif %}</td>
         <td>{{ age(p.date_of_birth) or '—' }}{% if p.gender %} / {{ p.gender }}{% endif %}</td><td>{{ p.phone or '' }}</td>
         <td class="right">{% if can('pharmacy_ip', 'create') %}<a class="btn small primary" href="{{ url_for('ippharmacy.issue', pid=p.id) }}">Issue items</a>{% endif %}</td></tr>
     {% endfor %}</tbody>

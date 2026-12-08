@@ -251,6 +251,10 @@ LOOKUP_CATEGORIES = {
                                         "Blood – Fluoride (grey)", "Blood – Citrate (blue)", "Blood culture bottle",
                                         "Urine", "Urine – sterile container", "Stool", "Sputum", "Swab",
                                         "Tissue (formalin)", "Body fluid", "Other"]),
+    "sample_reject_reason": ("Lab sample rejection reason", ["Haemolysed", "Clotted", "Insufficient quantity (QNS)",
+                                                             "Wrong container / tube", "Unlabelled / mislabelled",
+                                                             "Leaked / broken", "Delayed transport", "Lipaemic",
+                                                             "Contaminated", "Other"]),
     "report_type": ("Clinical report type", ["Laboratory", "Radiology", "Cardiology (ECG / Echo)", "Pathology",
                                              "Discharge summary", "Other"]),
 }

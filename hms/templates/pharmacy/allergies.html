@@ -8,7 +8,7 @@
       · recorded by the doctors in the EMR</p></div>
   <a class="btn ghost" href="{{ back if back.startswith('/') and not back.startswith('//') else url_for(request.blueprint ~ '.index') }}">← Back</a>
 </div>
-{{ al.banner(allergies, p.allergies) }}
+{{ al.banner(allergies, p.allergies, check=allergy_nka) }}
 <section class="card">
   {% if allergies %}
   <div class="table-wrap"><table>

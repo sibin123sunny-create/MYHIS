@@ -56,7 +56,8 @@
         <td>{% if o.status == 'Cancelled' %}<span class="badge">Cancelled</span><div class="muted small">{{ o.cancel_reason or '' }}</div>
             {% elif o.bill_no and o.bill_status != 'Cancelled' %}<span class="badge s-completed">Billed</span><div class="muted small">{{ o.bill_no }} · {{ o.bill_status }}</div>
               {% if o.result_id %}<div class="small"><a href="{{ url_for('emr.diag_result', rid=o.result_id) }}">Result authorised – view</a></div>
-              {% elif o.work_status %}<div class="small">In progress: {{ o.work_status|lower }}</div>{% endif %}
+              {% elif o.work_status %}<div class="small">In progress: {{ o.work_status|lower }}</div>
+              {% elif o.work_note %}<div class="small danger-text"><strong>⚠ Sample rejected – recollection pending</strong></div><div class="muted small">{{ o.work_note }}</div>{% endif %}
             {% else %}<span class="badge">Unbilled</span><div class="muted small">To be billed at the front office</div>{% endif %}</td>
         <td class="nowrap">
           {% if can_write and o.status == 'Ordered' and not (o.bill_no and o.bill_status != 'Cancelled') %}

@@ -24,7 +24,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
-from .allergies import describe, generic_of_item, matches, overrides as allergy_overrides, patient_allergies, record_overrides
+from .allergies import allergy_check, describe, generic_of_item, matches, overrides as allergy_overrides, patient_allergies, record_overrides
 from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_bill, print_page, recalc,
                       view_page)
 from .db import audit, get_db
@@ -168,7 +168,7 @@ def index():
     rows = get_db().execute(
         f"""SELECT e.id, e.encounter_no, e.encounter_at, e.token_no, e.status, e.payer_type,
                    p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, d.full_name AS doctor_name,
-                   p.id AS patient_id, p.allergies, {ALLERGY_LIST_SQL} AS allergy_list,
+                   p.id AS patient_id, p.allergies, p.allergy_status, {ALLERGY_LIST_SQL} AS allergy_list,
                    SUM(m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0) AS pending,
                    SUM(m.dispense_status = 'Dispensed') AS dispensed,
                    SUM(m.dispense_status = 'Not dispensed') AS not_dispensed
@@ -272,7 +272,7 @@ def dispense(eid):
                           ORDER BY id DESC""", (eid,)).fetchall()
     return render_template("pharmacy/dispense.html", e=e, pending=pending, others=others, brands=brands, qty=qty,
                            bills=bills, billable=any(brands.values()), stock=stock, store=store, prices=prices,
-                           stores=stores, allergies=allergies, alerts=alerts,
+                           stores=stores, allergies=allergies, alerts=alerts, allergy_nka=allergy_check(db, e["patient_id"]),
                            prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]))
 
 
@@ -371,6 +371,7 @@ def allergies(pid):
     if p is None:
         abort(404)
     return render_template("pharmacy/allergies.html", p=p, allergies=patient_allergies(db, pid, active=False),
+                           allergy_nka=allergy_check(db, pid),
                            overrides=allergy_overrides(db, pid), back=request.args.get("back") or "")
 
 
@@ -399,7 +400,7 @@ def index():
     q = request.args.get("q", "").strip()
     patients = []
     if q:
-        patients = db.execute(f"""SELECT p.id, mrn, full_name, gender, date_of_birth, phone, allergies,
+        patients = db.execute(f"""SELECT p.id, mrn, full_name, gender, date_of_birth, phone, allergies, allergy_status,
                                          {ALLERGY_LIST_SQL} AS allergy_list FROM patients p
                                  WHERE deleted = 0 AND (mrn LIKE ? OR full_name LIKE ? OR phone LIKE ?)
                                  ORDER BY full_name LIMIT 50""", (f"%{q}%", f"%{q}%", f"%{q}%")).fetchall()
@@ -482,7 +483,7 @@ def issue(pid):
                 {"type": "static", "label": "Store", "value": st["name"] if st else "—"}] +
                ([{"name": "allergy_reason", "label": "Reason to issue despite the allergy alert", "type": "textarea",
                   "value": request.form.get("allergy_reason"), "max": 300}] if show_reason else []),
-        allergies=patient_allergies(db, pid), legacy_allergy=p["allergies"],
+        allergies=patient_allergies(db, pid), legacy_allergy=p["allergies"], allergy_nka=allergy_check(db, pid),
         allergy_details=url_for("ippharmacy.allergies", pid=pid, back=request.full_path),
         cols=[{"name": "item_id", "label": "Item", "type": "item"}, {"name": "uom", "label": "Unit", "type": "static", "fill": "uom"},
               {"name": "stock", "label": "In store", "type": "static", "fill": "stock", "cls": "right"},

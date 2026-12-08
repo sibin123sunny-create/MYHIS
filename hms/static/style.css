@@ -659,3 +659,16 @@ tr.row-rejected td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .crit-form label.check { margin: 0; }
 .crit-form .grow { flex: 3 1 300px; }
 .crit-form select { width: auto; flex: 0 0 auto; }
+/* no known allergies */
+.nka-banner { margin-top: .4rem; padding: .3rem .6rem; border-radius: 8px; background: #e8f6ee; color: #1d7a45; font-size: .88rem; display: inline-block; }
+.nka-banner.unknown { background: var(--warn-soft); color: var(--warn); }
+.nka-box { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .6rem .8rem; margin: .6rem 0; border: 1px dashed var(--line); border-radius: 8px; }
+.badge.nka { background: #e8f6ee; color: #1d7a45; }
+.badge.nka-unknown { background: var(--warn-soft); color: var(--warn); font-weight: 500; }
+.crit-alerts { margin-left: auto; display: flex; gap: .4rem; align-items: center; }
+.crit-alerts .crit-alert { margin-left: 0; }
+.crit-alerts + .usermenu { margin-left: 0; }
+.crit-alert.overdue { background: #7a1010; }
+.badge.overdue { background: #7a1010; color: #fff; }
+.escalate-form { border-top: 1px dashed var(--line); padding-top: .5rem; }
+.reject-late summary { cursor: pointer; } .reject-late[open] summary { margin-bottom: .5rem; }

@@ -10,7 +10,7 @@
   </div>
   <div class="actions"><a class="btn ghost" href="{{ url_for('pharmacy.index') }}">← OP Panel</a></div>
 </div>
-{{ al.banner(allergies, e.allergies, url_for('pharmacy.allergies', pid=e.patient_id, back=request.full_path)) }}
+{{ al.banner(allergies, e.allergies, url_for('pharmacy.allergies', pid=e.patient_id, back=request.full_path), check=allergy_nka) }}
 {% if e.status == 'Cancelled' %}<div class="flash error">This encounter is cancelled.</div>{% endif %}
 
 <form method="post" class="card rx-bill">

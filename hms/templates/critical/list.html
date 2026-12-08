@@ -11,7 +11,8 @@
 </div>
 <div class="tabs">
   <a class="tab{{ ' on' if show == 'todo' }}" href="{{ url_for(request.endpoint, show='todo', q=q or None) }}">{{ 'To inform' if lab else 'To acknowledge' }}{% if todo_count %} <span class="badge recollect">{{ todo_count }}</span>{% endif %}</a>
-  <a class="tab{{ ' on' if show != 'todo' }}" href="{{ url_for(request.endpoint, show='all', q=q or None) }}">Last 30 days</a>
+  {% if supervisor %}<a class="tab{{ ' on' if show == 'overdue' }}" href="{{ url_for(request.endpoint, show='overdue', q=q or None) }}">Overdue{% if overdue_count %} <span class="badge recollect">{{ overdue_count }}</span>{% endif %}</a>{% endif %}
+  <a class="tab{{ ' on' if show == 'all' }}" href="{{ url_for(request.endpoint, show='all', q=q or None) }}">Last 30 days</a>
 </div>
 <form class="toolbar" method="get">
   <input type="hidden" name="show" value="{{ show }}">
@@ -24,7 +25,9 @@
   <div class="card-head">
     <div><strong>{{ a.patient_name }}</strong> <span class="mono muted small">{{ a.mrn }}</span>
       <span class="muted small">· {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}{% if a.encounter_no %} · visit <span class="mono">{{ a.encounter_no }}</span>{% endif %} · {{ a.doctor_name or '—' }}</span></div>
-    <span class="badge {{ {'Open': 'recollect', 'Notified': 'walkin', 'Acknowledged': 'enc-closed'}[a.status] }}">{{ 'Not yet informed' if a.status == 'Open' else a.status }}</span>
+    {% set late = a.status != 'Acknowledged' and a.age_min >= limit %}
+    <span>{% if late %}<span class="badge overdue" title="Not acknowledged within {{ limit }} minutes">⏰ Overdue · {{ a.age_min // 60 ~ ' h ' if a.age_min >= 60 }}{{ a.age_min % 60 }} min</span> {% endif %}
+    <span class="badge {{ {'Open': 'recollect', 'Notified': 'walkin', 'Acknowledged': 'enc-closed'}[a.status] }}">{{ 'Not yet informed' if a.status == 'Open' else a.status }}</span></span>
   </div>
   <p class="crit-values"><strong>{{ a.service_name }}</strong> <span class="mono muted small">{{ a.order_no }}</span> — <span class="danger-text">‼ {{ a.summary }}</span></p>
   <dl class="kv tight">
@@ -32,9 +35,20 @@
     <dt>Lab informed</dt><dd>{% if a.notified_at %}{{ a.notified_to }} · {{ a.notify_method }}{{ ' · values read back' if a.read_back else ' · not read back' }}
         <span class="muted small">— {{ a.notified_by_name }}, {{ a.notified_at|nice_date }} {{ a.notified_at[11:16]|time12 }}</span>{% if a.notify_note %}<div class="small">{{ a.notify_note }}</div>{% endif %}
       {% else %}<span class="danger-text">Not recorded</span>{% endif %}</dd>
+    {% if a.escalated_at %}<dt>Escalated</dt><dd>to {{ a.escalated_to }} <span class="muted small">— {{ a.escalated_by_name }}, {{ a.escalated_at|nice_date }} {{ a.escalated_at[11:16]|time12 }}</span>{% if a.escalate_note %}<div class="small">{{ a.escalate_note }}</div>{% endif %}</dd>{% endif %}
     <dt>Doctor</dt><dd>{% if a.acknowledged_at %}✔ {{ a.acknowledged_by_name }}, {{ a.acknowledged_at|nice_date }} {{ a.acknowledged_at[11:16]|time12 }}<div class="small">Action: {{ a.ack_note }}</div>
       {% else %}<span class="muted">Not acknowledged</span>{% endif %}</dd>
   </dl>
+  {% if supervisor and late and not a.escalated_at %}
+  <form method="post" action="{{ url_for('critical.escalate', aid=a.id) }}" class="crit-form escalate-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <strong class="small">Escalate:</strong>
+    <input name="escalated_to" maxlength="120" required placeholder="Escalated to (on-call doctor / head of department)" aria-label="Escalated to">
+    <input name="escalate_note" maxlength="300" placeholder="Note (optional)" aria-label="Escalation note">
+    <button class="btn small danger-solid">Record escalation</button>
+  </form>
+  {% endif %}
   {% if lab and a.status == 'Open' and can('lab_critical', 'edit') %}
   <form method="post" action="{{ url_for('critical.notify', aid=a.id) }}" class="crit-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -55,6 +69,6 @@
   {% endif %}
 </div>
 {% else %}
-<div class="card"><p class="muted">{{ 'No critical result matches.' if q else ('No critical results waiting.' if show == 'todo' else 'No critical results in the last 30 days.') }}</p></div>
+<div class="card"><p class="muted">{{ 'No critical result matches.' if q else {'todo': 'No critical results waiting.', 'overdue': 'No overdue critical results.'}.get(show, 'No critical results in the last 30 days.') }}</p></div>
 {% endfor %}
 {% endblock %}

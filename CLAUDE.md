@@ -45,7 +45,8 @@ The module list further down is the full target roadmap; this section records wh
     its severity; the allergy's severity = worst active reaction): generic, drug class (substring of the
     generic's class), food, other; pharmacy badge + read-only `pharmacy/ippharmacy.allergies`; red banner (`allergies/_banner.html`) on chart and pharmacy screens;
     `matches()` checks prescribing (JS check before save + server) and OP/IP dispensing; going ahead
-    needs a reason, stored in `allergy_overrides`.
+    needs a reason, stored in `allergy_overrides`. "No known allergies": `patients.allergy_status = 'NKA'`
+    (`allergies.set_nka`, cleared when an allergy is recorded).
 - **Pharmacy**: Outpatient Panel – dispense prescribed medicines (brand, quantity) on a PHM invoice;
   Inpatient Panel (`ippharmacy` blueprint, menu `pharmacy_ip`) – issue items to a patient on a PHM invoice
   without an encounter. Each panel uses the stores with `inv_stores.pharmacy_panel` OP / IP (chosen per
@@ -73,7 +74,10 @@ The module list further down is the full target roadmap; this section records wh
   Critical values (`critical.py`): lab parameters have `crit_low` / `crit_high` / `crit_options`; values are
   flagged HH / LL / C; authorising such a result raises a `critical_alerts` row (Open → Notified by the lab,
   menu `lab_critical` → Acknowledged by the visit's doctor with the action taken, menu `emr_critical`);
-  header badge, chart banner.
+  header badge, chart banner. Overdue after `diag_settings.crit_escalate_min` (Laboratory): the `supervise`
+  action sees every doctor's overdue alerts and records the escalation (`escalated_to`).
+  Sample rejection reasons are the `sample_reject_reason` dropdown list; `lab.reject_accepted` rejects an
+  accepted sample from result entry (drafts cleared); `service_orders.work_note` shows on the EMR Orders tab.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
   Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
   Generic Master, Recommended Dose, Item Master, Stores & Taxes, Service Master (categories, sub-categories,
@@ -83,8 +87,8 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Consignment management (phase 2 of Purchase & Inventory) and IP pharmacy orders (after IPD); barcode labels for lab
-   samples; real PACS / LIS interfaces (HL7, DICOM); escalation of unacknowledged critical results.
-2. More decision support: drug interactions, duplicate therapy, "no known allergies" status.
+   samples; real PACS / LIS interfaces (HL7, DICOM); rejection statistics report.
+2. More decision support: drug interactions, duplicate therapy.
 3. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
 
 ---

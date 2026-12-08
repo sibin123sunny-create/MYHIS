@@ -159,7 +159,37 @@ def acceptance():
         return redirect(url_for("lab.acceptance"))
     q = request.args.get("q", "").strip()
     rows, tests = samples(db, "Dispatched", q)
-    return render_template("diag/lab_samples.html", rows=rows, tests=tests, q=q, stage="acceptance")
+    from .fields import lookups
+    return render_template("diag/lab_samples.html", rows=rows, tests=tests, q=q, stage="acceptance",
+                           reject_reasons=lookups()["sample_reject_reason"])
+
+
+def read_reject_reason(f):
+    """(code, text, error) from the reject form: a reason from the list, plus an optional detail."""
+    from .fields import lookups
+    code = f.get("reason_code", "")
+    detail = " ".join(f.get("reason", "").split())[:200]
+    if code not in lookups()["sample_reject_reason"]:
+        return None, None, "Choose why the sample is rejected."
+    if code == "Other" and not detail:
+        return None, None, "Describe the problem with the sample (reason: Other)."
+    return code, f"{code} – {detail}" if detail else code, None
+
+
+def reject_sample(db, s, code, text, stage):
+    """The tests of sample s go back to Sample Collection; draft results entered on it are cleared."""
+    db.execute("""UPDATE lab_samples SET status = 'Rejected', rejected_by = ?, rejected_at = datetime('now', 'localtime'),
+                  reject_reason = ?, reject_code = ?, rejected_stage = ? WHERE id = ?""",
+               (g.user["id"], text, code, stage, s["id"]))
+    drafts = [r[0] for r in db.execute("""SELECT r.id FROM diag_results r JOIN service_orders o ON o.id = r.order_id
+                                          WHERE o.sample_id = ? AND r.status = 'Draft'""", (s["id"],))]
+    for rid in drafts:  # values measured on the rejected sample must not be reused
+        db.execute("DELETE FROM diag_result_values WHERE result_id = ?", (rid,))
+        db.execute("UPDATE diag_results SET findings = NULL, comment = NULL WHERE id = ?", (rid,))
+    db.execute("""UPDATE service_orders SET work_status = NULL, sample_id = NULL, work_note = ?
+                  WHERE sample_id = ? AND status = 'Ordered'""",
+               (f"Sample {s['sample_no']} rejected: {text}. Collect again.", s["id"]))
+    audit("reject", "lab_sample", s["id"])
 
 
 @bp.route("/sample/<int:sid>/reject", methods=("POST",))
@@ -167,23 +197,47 @@ def acceptance():
 def reject(sid):
     db = get_db()
     s = db.execute("SELECT * FROM lab_samples WHERE id = ?", (sid,)).fetchone()
-    reason = request.form.get("reason", "").strip()[:200]
     if s is None:
         abort(404)
+    code, text, error = read_reject_reason(request.form)
     if s["status"] != "Dispatched":
         flash(f"Sample {s['sample_no']} is not waiting for acceptance.", "error")
-    elif not reason:
-        flash("Enter why the sample is rejected (e.g. haemolysed, clotted, wrong container).", "error")
+    elif error:
+        flash(error, "error")
     else:
-        db.execute("""UPDATE lab_samples SET status = 'Rejected', rejected_by = ?, rejected_at = datetime('now', 'localtime'),
-                      reject_reason = ? WHERE id = ?""", (g.user["id"], reason, sid))
-        db.execute("""UPDATE service_orders SET work_status = NULL, sample_id = NULL, work_note = ?
-                      WHERE sample_id = ? AND status = 'Ordered'""",
-                   (f"Sample {s['sample_no']} rejected: {reason}. Collect again.", sid))
-        audit("reject", "lab_sample", sid)
+        reject_sample(db, s, code, text, "Acceptance")
         db.commit()
         flash(f"Sample {s['sample_no']} rejected: its tests are back in Sample Collection.", "success")
     return redirect(url_for("lab.acceptance"))
+
+
+def accepted_sample_rejectable(db, s):
+    """An accepted sample can be rejected while none of its tests has a submitted result. Returns why not, or None."""
+    if s is None or s["status"] != "Accepted":
+        return "Only an accepted sample can be rejected here."
+    busy = db.execute("""SELECT o.service_name FROM service_orders o JOIN diag_results r ON r.order_id = o.id
+                         WHERE o.sample_id = ? AND r.status != 'Draft'""", (s["id"],)).fetchone()
+    if busy:
+        return f"{busy['service_name']} on this sample is already submitted: return it for correction first."
+    return None
+
+
+@bp.route("/result/<int:oid>/reject-sample", methods=("POST",))
+@requires("lab_results", "create")
+def reject_accepted(oid):
+    """Found at result entry (clotted, haemolysed…): reject the accepted sample; its tests are collected again."""
+    db = get_db()
+    o = get_order(db, oid, LAB)
+    s = db.execute("SELECT * FROM lab_samples WHERE id = ?", (o["sample_id"],)).fetchone() if o["sample_id"] else None
+    code, text, error = read_reject_reason(request.form)
+    why = accepted_sample_rejectable(db, s)
+    if why or error:
+        flash(why or error, "error")
+        return redirect(url_for("lab.entry", oid=oid))
+    reject_sample(db, s, code, text, "Result entry")
+    db.commit()
+    flash(f"Sample {s['sample_no']} rejected: its tests are back in Sample Collection.", "success")
+    return redirect(url_for("lab.results"))
 
 
 # ---------------- sample log ----------------
@@ -328,6 +382,7 @@ def entry(oid):
 
 
 def render_page(o, params, r, editable, posted):
+    from .fields import lookups
     db = get_db()
     values, files, trail = result_parts(db, r) if r else ([], [], [])
     current = {v["parameter_id"]: v["value"] for v in values}
@@ -341,7 +396,18 @@ def render_page(o, params, r, editable, posted):
         hist.setdefault(v["parameter_id"], v)  # the previous authorised value
     return render_template("diag/lab_entry.html", o=o, params=params, r=r, editable=editable, current=current,
                            posted=posted, trail=trail, hist=hist, ref_range=ref_range,
-                           sig=signatures(trail, r) if r else {}, st=settings(db, LAB), level_name=level_name)
+                           sig=signatures(trail, r) if r else {}, st=settings(db, LAB), level_name=level_name,
+                           reject_reasons=lookups()["sample_reject_reason"], sample_tests=same_sample_tests(db, o),
+                           can_reject=editable and o["sample_id"] and not accepted_sample_rejectable(
+                               db, db.execute("SELECT * FROM lab_samples WHERE id = ?", (o["sample_id"],)).fetchone()))
+
+
+def same_sample_tests(db, o):
+    """Names of the tests in the same sample (a rejection sends all of them back)."""
+    if not o["sample_id"]:
+        return []
+    return [r[0] for r in db.execute("SELECT service_name FROM service_orders WHERE sample_id = ? AND status = 'Ordered' "
+                                     "ORDER BY id", (o["sample_id"],))]
 
 
 # ---------------- authorisation ----------------

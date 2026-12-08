@@ -143,7 +143,7 @@ def seed_diagnostics(db):
 def settings(db, section):
     s = db.execute("SELECT * FROM diag_settings WHERE section = ?", (section,)).fetchone()
     return s or {"section": section, "auth_levels": 1, "level1_name": None, "level2_name": None,
-                 "level3_name": None, "distinct_users": 1, "pacs_url": None}
+                 "level3_name": None, "distinct_users": 1, "pacs_url": None, "crit_escalate_min": 30}
 
 
 def level_name(st, n):

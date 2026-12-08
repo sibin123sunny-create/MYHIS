@@ -3,8 +3,16 @@
 <strong>{{ a.allergen }}</strong>{% if a.allergen_type == 'Drug class' %} (drug class){% elif a.allergen_type == 'Food' %} (food){% endif %}:
 {% for r in a.reactions %}{{ r.reaction }} <em>({{ r.severity }})</em>{{ ', ' if not loop.last }}{% else %}{{ a.severity }}{% endfor %}
 {%- endmacro %}
-{% macro banner(allergies, legacy=None, details=None) %}
+{% macro banner(allergies, legacy=None, details=None, check=None) %}
+{# check: allergy_check() – without allergies it shows "No known allergies" or "Allergy status not recorded" #}
 {% set active = allergies|selectattr('status', 'equalto', 'Active')|list %}
+{% if not active and not legacy and check %}
+  {% if check.status == 'NKA' %}
+  <div class="nka-banner"><strong>✔ NKA</strong> – no known allergies <span class="small">(checked{% if check.by %} by {{ check.by }}{% endif %} {{ check.at|nice_date }})</span></div>
+  {% else %}
+  <div class="nka-banner unknown"><strong>Allergy status not recorded</strong> <span class="small">– ask the patient before prescribing or dispensing</span></div>
+  {% endif %}
+{% endif %}
 {% if active or legacy %}
 <div class="allergy-banner" role="alert"><strong>⚠ Allergies</strong>
   {% for a in active %}<span class="allergy-chip{{ ' severe' if a.severity in ('Severe', 'Life-threatening') }}">{{ label(a) }}</span>{% endfor %}

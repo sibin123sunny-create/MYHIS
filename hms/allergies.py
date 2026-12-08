@@ -137,6 +137,14 @@ def overrides(db, pid):
                          WHERE o.patient_id = ? ORDER BY o.id DESC""", (pid,)).fetchall()
 
 
+def allergy_check(db, pid):
+    """{"status": "NKA" or None, "at", "by"}: whether "no known allergies" was recorded, for the banner."""
+    r = db.execute("""SELECT p.allergy_status, p.allergy_checked_at, u.full_name AS by_name FROM patients p
+                      LEFT JOIN users u ON u.id = p.allergy_checked_by WHERE p.id = ?""", (pid,)).fetchone()
+    return {"status": r["allergy_status"] if r else None, "at": r["allergy_checked_at"] if r else None,
+            "by": r["by_name"] if r else None}
+
+
 def back(pid):
     return redirect(url_for("emr.chart", pid=pid, eid=request.form.get("eid", type=int) or None, tab="allergies"))
 
@@ -192,6 +200,7 @@ def add(pid):
         db.commit()
         flash(f"{len(added)} reaction{'s' if len(added) != 1 else ''} added to the allergy to {name}.", "success")
         return back(pid)
+    db.execute("UPDATE patients SET allergy_status = NULL WHERE id = ? AND allergy_status = 'NKA'", (pid,))  # no longer NKA
     aid = db.execute("""INSERT INTO patient_allergies (patient_id, allergen_type, allergen, generic_id, drug_class, severity,
                                                        notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                      (pid, kind, name, generic_id, drug_class, pairs[0][1], notes, g.user["id"])).lastrowid
@@ -199,6 +208,30 @@ def add(pid):
     audit("create", "allergy", aid)
     db.commit()
     flash(f"Allergy to {name} recorded.", "success")
+    return back(pid)
+
+
+@bp.route("/patient/<int:pid>/nka", methods=("POST",))
+@requires("emr_patients", "consult")
+def set_nka(pid):
+    """Record "no known allergies" (asked, none found), or clear it."""
+    from .emr import chart_patient
+    chart_patient(pid)
+    db = get_db()
+    if request.form.get("clear"):
+        db.execute("UPDATE patients SET allergy_status = NULL WHERE id = ?", (pid,))
+        audit("nka_clear", "patient", pid)
+        flash("“No known allergies” removed: the allergy status is not recorded.", "success")
+    elif db.execute("SELECT 1 FROM patient_allergies WHERE patient_id = ? AND status = 'Active'", (pid,)).fetchone():
+        flash("The patient has active allergies: remove them (resolved / entered in error) before recording “No known allergies”.",
+              "error")
+        return back(pid)
+    else:
+        db.execute("""UPDATE patients SET allergy_status = 'NKA', allergy_checked_by = ?,
+                      allergy_checked_at = datetime('now', 'localtime') WHERE id = ?""", (g.user["id"], pid))
+        audit("nka", "patient", pid)
+        flash("Recorded: no known allergies.", "success")
+    db.commit()
     return back(pid)
 
 
