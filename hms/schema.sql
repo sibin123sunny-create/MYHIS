@@ -1219,6 +1219,39 @@ CREATE TABLE IF NOT EXISTS admission_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_adm_req_status ON admission_requests(status, requested_at);
 -- An admission is an IP encounter (EMR, orders, medicines, vitals and notes work on it) plus these details.
+-- IPD: orders the doctor writes with the admission request, placed on the IP visit when the patient is admitted
+-- (services onto the IP account, medicines to the Inpatient Panel). Names copied when written.
+CREATE TABLE IF NOT EXISTS admission_request_orders (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id         INTEGER NOT NULL REFERENCES admission_requests(id),
+    kind               TEXT    NOT NULL CHECK (kind IN ('service', 'medicine')),
+    service_id         INTEGER REFERENCES services(id),
+    service_code       TEXT,
+    service_name       TEXT,
+    category_name      TEXT,
+    qty                INTEGER NOT NULL DEFAULT 1,
+    priority           TEXT,
+    note               TEXT,
+    generic_id         INTEGER REFERENCES drug_generics(id),
+    dose_id            INTEGER REFERENCES drug_doses(id),
+    item_id            INTEGER REFERENCES drug_items(id),
+    drug               TEXT,
+    dose               TEXT,
+    route              TEXT,
+    frequency          TEXT,
+    duration           TEXT,
+    instructions       TEXT,
+    allergy_reason     TEXT,
+    interaction_reason TEXT,
+    status             TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Placed', 'Removed', 'Not placed')),
+    order_id           INTEGER REFERENCES service_orders(id),
+    medication_id      INTEGER REFERENCES medications(id),
+    status_note        TEXT,
+    created_by         INTEGER REFERENCES users(id),
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_adm_req_orders ON admission_request_orders(request_id, status);
+
 CREATE TABLE IF NOT EXISTS admissions (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     encounter_id    INTEGER NOT NULL UNIQUE REFERENCES encounters(id),

@@ -75,6 +75,51 @@ def services_json():
                          "instructions": r["instructions"]} for r in rows]}
 
 
+def service_lines(db, rows, already=()):
+    """Validated services from (service id, qty, priority, note) rows: ([(service, qty, priority, note)], errors)."""
+    lines, seen, errors = [], set(), []
+    for sid, qty, prio, note in rows:
+        sid = str(sid or "")
+        if not sid.isdigit() or int(sid) in seen:
+            continue
+        s = db.execute(f"{SERVICE_SQL} WHERE v.id = ? AND v.active = 1", (int(sid),)).fetchone()
+        if s is None:
+            errors.append("A chosen service is no longer available.")
+            continue
+        seen.add(s["id"])
+        if s["id"] in already:
+            errors.append(f"{s['name']} is already ordered in this visit.")
+            continue
+        qty = str(qty or "")
+        qty = int(qty) if qty.strip().isdigit() and 1 <= int(qty) <= MAX_QTY else 1
+        lines.append((s, qty, prio if prio in PRIORITIES else "Routine", (note or "").strip()[:300] or None))
+    return lines, errors
+
+
+def place_services(db, e, rows):
+    """Order services on the encounter (one order number): (order_no, [order ids], errors). Nothing is
+    written when there are errors. The caller commits (and posts inpatient orders to the IP account)."""
+    already = {r[0] for r in db.execute("SELECT service_id FROM service_orders WHERE encounter_id = ? "
+                                        "AND status != 'Cancelled'", (e["id"],))}
+    lines, errors = service_lines(db, rows, already)
+    if errors or not lines:
+        return None, [], errors
+    order_no = next_order_no(db)
+    placed = []
+    for s, qty, prio, note in lines:
+        amount = round(s["price"] * qty, 2)
+        oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_id, service_code,
+                                service_name, category_name, subcategory_name, department_id, qty, rate, amount,
+                                priority, note, ordered_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                         (order_no, e["id"], e["patient_id"], s["id"], s["code"], s["name"], s["category"],
+                          s["subcategory"], s["dept_id"], qty, s["price"], amount, prio, note,
+                          g.user["id"])).lastrowid
+        audit("create", "service_order", oid)
+        placed.append(oid)
+    return order_no, placed, []
+
+
 @bp.route("/encounter/<int:eid>", methods=("POST",))
 @requires("emr_patients", "consult")
 def place(eid):
@@ -88,43 +133,14 @@ def place(eid):
         flash(msg, "error")
         return back(e)
     f = request.form
-    lines, seen, errors = [], set(), []
-    already = {r[0] for r in db.execute("SELECT service_id FROM service_orders WHERE encounter_id = ? "
-                                        "AND status != 'Cancelled'", (eid,))}
-    for sid, qty, prio, note in zip(f.getlist("svc_id"), f.getlist("svc_qty"), f.getlist("svc_priority"),
-                                    f.getlist("svc_note")):
-        if not sid.isdigit() or int(sid) in seen:
-            continue
-        s = db.execute(f"{SERVICE_SQL} WHERE v.id = ? AND v.active = 1", (int(sid),)).fetchone()
-        if s is None:
-            errors.append("A chosen service is no longer available.")
-            continue
-        seen.add(s["id"])
-        if s["id"] in already:
-            errors.append(f"{s['name']} is already ordered in this visit.")
-            continue
-        qty = int(qty) if qty.strip().isdigit() and 1 <= int(qty) <= MAX_QTY else 1
-        lines.append((s, qty, prio if prio in PRIORITIES else "Routine", note.strip()[:300] or None))
-    if errors:
-        for m in errors:
+    order_no, placed, errors = place_services(db, e, zip(f.getlist("svc_id"), f.getlist("svc_qty"),
+                                                         f.getlist("svc_priority"), f.getlist("svc_note")))
+    if errors or not placed:
+        db.rollback()
+        for m in errors or ["Choose at least one service."]:
             flash(m, "error")
         return back(e)
-    if not lines:
-        flash("Choose at least one service.", "error")
-        return back(e)
-    order_no = next_order_no(db)
-    placed = []
-    for s, qty, prio, note in lines:
-        amount = round(s["price"] * qty, 2)
-        oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_id, service_code,
-                                service_name, category_name, subcategory_name, department_id, qty, rate, amount,
-                                priority, note, ordered_by)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                         (order_no, eid, e["patient_id"], s["id"], s["code"], s["name"], s["category"],
-                          s["subcategory"], s["dept_id"], qty, s["price"], amount, prio, note,
-                          g.user["id"])).lastrowid
-        audit("create", "service_order", oid)
-        placed.append(oid)
+    lines = placed
     if e["encounter_type"] == "IP":
         post_orders(db, e, placed)  # inpatients: straight onto the IP account
     db.commit()

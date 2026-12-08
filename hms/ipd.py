@@ -273,8 +273,10 @@ def pending_request(db, pid):
 
 def chart_context(db, p, e):
     """For the EMR chart: the admission of an IP visit, or the admission request panel of an OP / ER visit."""
+    req = pending_request(db, p["id"])
     return {"admission": admission_of(db, e["id"]) if e and e["encounter_type"] == "IP" else None,
-            "adm_request": pending_request(db, p["id"]), "adm_current": current_admission(db, p["id"]),
+            "adm_request": req, "adm_current": current_admission(db, p["id"]),
+            "adm_request_counts": order_counts(db, [req["id"]]).get(req["id"], (0, 0)) if req else (0, 0),
             "ip_doctors": doctors(db), "ip_departments": departments(db), "ip_categories": categories(db),
             "adm_priorities": PRIORITIES, "discharge_types": DISCHARGE_TYPES}
 
@@ -522,8 +524,168 @@ def request_admission(eid):
                          (e["patient_id"], eid, *d.values(), g.user["id"])).lastrowid
         audit("create", "admission_request", rid)
         db.commit()
-        flash("Admission requested: ADT will allocate the bed.", "success")
+        flash("Admission requested: ADT will allocate the bed. Add the admission orders now (optional).", "success")
+        return redirect(url_for("ipemr.request_orders", rid=rid))
     return _chart_back(e["patient_id"], eid)
+
+
+# ---------------- admission orders (written with the request, placed on admission) ----------------
+
+def request_orders_of(db, rid, status="Pending"):
+    return db.execute("""SELECT o.*, u.full_name AS by_name FROM admission_request_orders o
+                         LEFT JOIN users u ON u.id = o.created_by
+                         WHERE o.request_id = ? AND o.status = ? ORDER BY o.kind DESC, o.id""", (rid, status)).fetchall()
+
+
+def order_counts(db, rids):
+    """{request id: (services, medicines)} still waiting to be placed."""
+    out = {}
+    if rids:
+        for r in db.execute(f"""SELECT request_id, SUM(kind = 'service'), SUM(kind = 'medicine')
+                                FROM admission_request_orders WHERE status = 'Pending'
+                                AND request_id IN ({','.join('?' * len(rids))}) GROUP BY request_id""", list(rids)):
+            out[r[0]] = (r[1] or 0, r[2] or 0)
+    return out
+
+
+def _open_request(rid):
+    """The waiting request, for writing its admission orders (the doctor's patients only)."""
+    from .emr import chart_patient
+    db = get_db()
+    r = db.execute(f"{REQ_SQL} WHERE r.id = ?", (rid,)).fetchone()
+    if r is None:
+        abort(404)
+    chart_patient(r["patient_id"])
+    return db, r
+
+
+@ipemr.route("/request/<int:rid>/orders")
+@requires("emr_patients", "view")
+def request_orders(rid):
+    from .fields import lookups
+    from .orders import PRIORITIES as ORDER_PRIORITIES, categories_list
+    db, r = _open_request(rid)
+    lk = lookups()
+    p = db.execute("SELECT * FROM patients WHERE id = ?", (r["patient_id"],)).fetchone()
+    placed = request_orders_of(db, rid, "Placed") + request_orders_of(db, rid, "Not placed")
+    return render_template("ip/request_orders.html", r=r, p=p, orders=request_orders_of(db, rid), placed=placed,
+                           editable=r["status"] == "Requested" and can("emr_patients", "consult"),
+                           order_categories=categories_list(db, active_only=True), priorities=ORDER_PRIORITIES,
+                           routes=lk["med_route"], frequencies=lk["med_frequency"])
+
+
+def _editable_request(rid):
+    db, r = _open_request(rid)
+    if r["status"] != "Requested":
+        flash("The request is no longer waiting: admission orders can't be changed.", "error")
+        return db, None
+    return db, r
+
+
+@ipemr.route("/request/<int:rid>/services", methods=("POST",))
+@requires("emr_patients", "consult")
+def request_services(rid):
+    from .orders import service_lines
+    db, r = _editable_request(rid)
+    if r:
+        f = request.form
+        already = {x["service_id"] for x in request_orders_of(db, rid) if x["kind"] == "service"}
+        lines, errors = service_lines(db, zip(f.getlist("svc_id"), f.getlist("svc_qty"), f.getlist("svc_priority"),
+                                              f.getlist("svc_note")), already)
+        errors = [m.replace("in this visit", "for admission") for m in errors]
+        if not _flash_errors(errors or ([] if lines else ["Choose at least one service."])):
+            for sv, qty, prio, note in lines:
+                db.execute("""INSERT INTO admission_request_orders (request_id, kind, service_id, service_code, service_name,
+                                  category_name, qty, priority, note, created_by) VALUES (?, 'service', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                           (rid, sv["id"], sv["code"], sv["name"], sv["category"], qty, prio, note, g.user["id"]))
+            audit("admission_orders", "admission_request", rid)
+            db.commit()
+            flash(f"{len(lines)} service{'s' if len(lines) != 1 else ''} added to the admission orders.", "success")
+    return redirect(url_for("ipemr.request_orders", rid=rid))
+
+
+@ipemr.route("/request/<int:rid>/medicine", methods=("POST",))
+@requires("emr_patients", "consult")
+def request_medicine(rid):
+    from .emr import check_prescription
+    db, r = _editable_request(rid)
+    if r:
+        f = request.form
+        data, found, rx_alerts, error = check_prescription(db, r["patient_id"], f)
+        if error:
+            flash(error, "error")
+        else:
+            db.execute("""INSERT INTO admission_request_orders (request_id, kind, generic_id, dose_id, item_id, drug, dose,
+                              route, frequency, duration, instructions, allergy_reason, interaction_reason, created_by)
+                          VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (rid, data.get("generic_id"), data.get("dose_id"), data.get("item_id"), data["drug"], data["dose"],
+                        data["route"], data["frequency"], data["duration"], data["instructions"],
+                        f.get("allergy_reason", "").strip()[:300] if found else None,
+                        f.get("interaction_reason", "").strip()[:300] if rx_alerts else None, g.user["id"]))
+            audit("admission_orders", "admission_request", rid)
+            db.commit()
+            flash(f"{data['drug']} added to the admission orders.", "success")
+    return redirect(url_for("ipemr.request_orders", rid=rid))
+
+
+@ipemr.route("/request/order/<int:oid>/remove", methods=("POST",))
+@requires("emr_patients", "consult")
+def remove_request_order(oid):
+    db = get_db()
+    o = db.execute("SELECT * FROM admission_request_orders WHERE id = ?", (oid,)).fetchone()
+    if o is None:
+        abort(404)
+    db, r = _editable_request(o["request_id"])
+    if r and o["status"] == "Pending":
+        db.execute("UPDATE admission_request_orders SET status = 'Removed' WHERE id = ?", (oid,))
+        audit("admission_orders", "admission_request", r["id"])
+        db.commit()
+        flash(f"{o['service_name'] or o['drug']} removed from the admission orders.", "success")
+    return redirect(url_for("ipemr.request_orders", rid=o["request_id"]))
+
+
+def apply_request_orders(db, rid, e):
+    """On admission: the request's orders are placed on the IP visit – services onto the IP account, medicines to
+    the Inpatient Panel. Returns (services placed, medicines placed, [names not placed])."""
+    from .allergies import matches, record_overrides
+    from . import interactions as ix
+    from .orders import place_services
+    rows = request_orders_of(db, rid)
+    skipped = []
+    svc = [o for o in rows if o["kind"] == "service"]
+    placed_ids = []
+    for o in svc:  # one at a time, so a service that is no longer available doesn't hold up the others
+        _no, ids, errors = place_services(db, e, [(o["service_id"], o["qty"], o["priority"], o["note"])])
+        if ids:
+            db.execute("UPDATE admission_request_orders SET status = 'Placed', order_id = ? WHERE id = ?", (ids[0], o["id"]))
+            placed_ids += ids
+        else:
+            db.execute("UPDATE admission_request_orders SET status = 'Not placed', status_note = ? WHERE id = ?",
+                       ("; ".join(errors)[:200] or "Not available", o["id"]))
+            skipped.append(o["service_name"])
+    if placed_ids:
+        post_orders(db, e, placed_ids)
+    meds = 0
+    for o in (x for x in rows if x["kind"] == "medicine"):
+        cols = {"patient_id": e["patient_id"], "encounter_id": e["id"], "drug": o["drug"], "dose": o["dose"],
+                "route": o["route"], "frequency": o["frequency"], "duration": o["duration"],
+                "instructions": o["instructions"], "generic_id": o["generic_id"], "dose_id": o["dose_id"],
+                "item_id": o["item_id"], "start_date": date.today().isoformat(), "created_by": o["created_by"],
+                "dispense_status": "Pending"}
+        mid = db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                         list(cols.values())).lastrowid
+        found = matches(db, e["patient_id"], o["generic_id"], None if o["generic_id"] else o["drug"])
+        if found:
+            record_overrides(db, e["patient_id"], found, "Prescribe", o["drug"],
+                             o["allergy_reason"] or "Admission order (written before admission)", medication_id=mid)
+        alerts = [a for a in ix.check(db, e["patient_id"], o["generic_id"], None if o["generic_id"] else o["drug"],
+                                      exclude_id=mid) if a["reason"]] if o["interaction_reason"] else []
+        if alerts:
+            ix.record_overrides(db, e["patient_id"], alerts, o["drug"], o["interaction_reason"], mid)
+        audit("create", "medication", mid)
+        db.execute("UPDATE admission_request_orders SET status = 'Placed', medication_id = ? WHERE id = ?", (mid, o["id"]))
+        meds += 1
+    return len(placed_ids), meds, skipped
 
 
 @ipemr.route("/request/<int:rid>/cancel", methods=("POST",))
@@ -659,6 +821,7 @@ def requests():
     for b in available_beds(db):
         free[b["category_id"]] = free.get(b["category_id"], 0) + 1
     return render_template("ip/requests.html", rows=rows, tab=tab, free=free, cats=categories(db),
+                           counts=order_counts(db, [r["id"] for r in rows]),
                            waiting=db.execute("SELECT COUNT(*) FROM admission_requests WHERE status = 'Requested'").fetchone()[0])
 
 
@@ -686,6 +849,11 @@ def admit():
         flash("This admission request is no longer waiting.", "error")
         return redirect(url_for("adt.requests"))
     pid = req["patient_id"] if req else request.values.get("pid", type=int)
+    if req is None and pid:  # admitted directly: a waiting request of the patient is taken up with its orders
+        waiting = pending_request(db, pid)
+        if waiting:
+            rid = waiting["id"]
+            req = db.execute(f"{REQ_SQL} WHERE r.id = ?", (rid,)).fetchone()
     patient = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone() if pid else None
     if pid and patient is None:
         abort(404)
@@ -752,12 +920,20 @@ def admit():
                 db.execute("INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
                            (bill_id, deposit, mode, ("Deposit " + f.get("reference", "").strip())[:100], g.user["id"]))
             recalc(db, bill_id)
+            n_svc = n_med = 0
+            skipped = []
             if rid:
                 db.execute("UPDATE admission_requests SET status = 'Admitted', admission_id = ? WHERE id = ?", (aid, rid))
+                n_svc, n_med, skipped = apply_request_orders(db, rid, e)
             audit("create", "admission", aid)
             db.commit()
             flash(f"{patient['full_name']} admitted: {e['encounter_no']}, {bed_label(bed)}" +
                   (f", deposit {deposit:.2f} received." if deposit else "."), "success")
+            if n_svc or n_med:
+                flash(f"Admission orders placed: {n_svc} service{'s' if n_svc != 1 else ''} on the IP account, "
+                      f"{n_med} medicine{'s' if n_med != 1 else ''} to the Inpatient Panel.", "success")
+            if skipped:
+                flash("Not placed (no longer available): " + ", ".join(skipped) + ".", "error")
             return redirect(url_for("adt.view", aid=aid))
     patients = []
     q = request.args.get("q", "").strip()
@@ -765,6 +941,7 @@ def admit():
         patients = db.execute("""SELECT * FROM patients WHERE deleted = 0 AND (mrn LIKE ? OR full_name LIKE ? OR phone LIKE ?)
                                  ORDER BY full_name LIMIT 30""", [f"%{q}%"] * 3).fetchall()
     return render_template("ip/admit.html", req=req, patient=patient, patients=patients, q=q, form=form, ins=ins,
+                           adm_orders=request_orders_of(db, rid) if rid else [],
                            beds=available_beds(db), doctors=doctors(db), departments=departments(db),
                            adm_types=ADM_TYPES, payers=lk["payer_type"], modes=lk["payment_mode"], cats=categories(db))
 

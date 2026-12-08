@@ -1,0 +1,91 @@
+{# The prescribing form (generic → recommended dose → brand, or typed), with the allergy / interaction check.
+   Set before including: rx_action, rx_hidden (dict), rx_title, rx_button, rx_pid, rx_no_start, routes, frequencies. #}
+  <form class="add-box rx-form" method="post" action="{{ rx_action }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% for k, v in (rx_hidden or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <h3>{{ rx_title }}</h3>
+    <div class="fgrid">
+      <div class="fld span2 rx-picker" data-search="{{ url_for('drugsearch.search') }}" data-generic="{{ url_for('drugsearch.generic_doses', gid=0)[:-1] }}">
+        <div class="rx-master">
+          <label>Generic<span class="star">*</span></label>
+          <div class="icd-picker"><input type="search" class="rx-q" placeholder="Search generic or brand, e.g. Paracetamol, Adol…" autocomplete="off" aria-label="Search generic or brand"><div class="icd-list" hidden></div></div>
+          <input type="hidden" name="generic_id"><input type="hidden" name="dose_id">
+          <div class="rx-picked" hidden><strong class="rx-gname"></strong> <span class="muted small rx-gclass"></span> <button type="button" class="link small rx-change">Change</button></div>
+          <div class="rx-doses" hidden><label>Recommended dose<span class="star">*</span></label><div class="chips rx-dose-list"></div></div>
+          <div class="rx-brands" hidden><label>Brand</label><select name="item_id"><option value="">Any brand (generic prescription)</option></select></div>
+          <p class="small"><button type="button" class="link rx-free-on">Medicine not in the list? Type it</button></p>
+        </div>
+        <div class="rx-free" hidden>
+          <label>Medicine<span class="star">*</span></label><input name="drug" maxlength="200" placeholder="e.g. Home medicine as named by the patient">
+          <p class="small"><button type="button" class="link rx-free-off">Pick from the drug master instead</button></p>
+        </div>
+      </div>
+      <div class="fld"><label>Dose</label><input name="dose" maxlength="60" placeholder="1 tablet"></div>
+      <div class="fld"><label>Route</label><select name="route"><option value=""></option>{% for v in routes %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>Frequency</label><select name="frequency"><option value=""></option>{% for v in frequencies %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>Duration</label><input name="duration" maxlength="60" placeholder="5 days"></div>
+      {% if not rx_no_start %}<div class="fld"><label>Start date</label><input type="date" name="start_date" value="{{ today() }}"></div>{% endif %}
+      <div class="fld span2"><label>Instructions</label><input name="instructions" maxlength="200" placeholder="After food"></div>
+    </div>
+    <div class="allergy-warn" hidden>
+      <strong>⚠ Allergy alert: this medicine matches the patient's allergies</strong>
+      <ul></ul>
+      <label><span>Reason to prescribe anyway<span class="star">*</span></span>
+        <input name="allergy_reason" maxlength="300" placeholder="e.g. Tolerated before; benefit outweighs risk"></label>
+    </div>
+    <div class="rx-warn" hidden>
+      <strong>⚠ Check with the patient's active medicines</strong>
+      <ul></ul>
+      <label class="rx-warn-reason"><span>Reason to prescribe anyway<span class="star">*</span></span>
+        <input name="interaction_reason" maxlength="300" placeholder="e.g. Short course, INR to be checked on day 3"></label>
+      <p class="small muted rx-warn-info">For information only: press {{ rx_button }} again to go ahead.</p>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ rx_button }}</button></div>
+  </form>
+  <script src="{{ url_for('static', filename='prescribe.js') }}"></script>
+  <script>
+  (function () {
+    var form = document.querySelector('form.rx-form'), box = form.querySelector('.allergy-warn');
+    var rxBox = form.querySelector('.rx-warn'), rxReason = form.querySelector('[name=interaction_reason]');
+    var url = {{ url_for('allergies.check', pid=rx_pid)|tojson }};
+    function fill(ul, items) {
+      ul.innerHTML = '';
+      items.forEach(function (it) {
+        var li = document.createElement('li');
+        if (typeof it === 'string') { li.textContent = it; }
+        else {
+          li.className = 'sev-' + it.severity.toLowerCase();
+          var b = document.createElement('strong'); b.textContent = it.text; li.appendChild(b);
+          if (it.advice) { var a = document.createElement('div'); a.className = 'small'; a.textContent = 'Advice: ' + it.advice; li.appendChild(a); }
+        }
+        ul.appendChild(li);
+      });
+    }
+    // a different medicine needs a new check
+    form.addEventListener('change', function (ev) {
+      if (ev.target.name !== 'allergy_reason' && ev.target.name !== 'interaction_reason') { delete form.dataset.warned; }
+    });
+    form.addEventListener('submit', function (ev) {
+      if (ev.defaultPrevented || form.dataset.checked) return;
+      ev.preventDefault();
+      var gid = form.querySelector('[name=generic_id]').value, drug = form.querySelector('[name=drug]').value;
+      var key = gid ? 'g' + gid : 'd' + drug;
+      fetch(url + '?' + new URLSearchParams(gid ? { generic_id: gid } : { drug: drug }), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (r) {
+          var reason = form.querySelector('[name=allergy_reason]'), alerts = r.alerts || [];
+          var needs = alerts.some(function (a) { return a.reason; }), stop = false;
+          box.hidden = !r.matches.length; reason.required = !!r.matches.length;
+          if (r.matches.length) { fill(box.querySelector('ul'), r.matches); if (!reason.value.trim()) stop = true; }
+          rxBox.hidden = !alerts.length; rxReason.required = needs;
+          rxBox.querySelector('.rx-warn-reason').hidden = !needs; rxBox.querySelector('.rx-warn-info').hidden = needs;
+          if (alerts.length) {
+            fill(rxBox.querySelector('ul'), alerts);
+            if (needs ? !rxReason.value.trim() : form.dataset.warned !== key) stop = true;
+          }
+          form.dataset.warned = key;
+          if (stop) { (reason.required && !reason.value.trim() ? reason : needs ? rxReason : rxBox).focus(); rxBox.scrollIntoView({ block: 'nearest' }); return; }
+          form.dataset.checked = '1'; form.submit();
+        });
+    });
+  })();
+  </script>

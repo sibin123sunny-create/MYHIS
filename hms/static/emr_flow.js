@@ -14,7 +14,7 @@
 
   var done = document.querySelector('[data-flow-complete]');
   if (done) done.addEventListener('click', function (ev) {
-    var rx = document.querySelector('form.add-box[action*="/medications"]');
+    var rx = document.querySelector('form.rx-form');
     if (!rx) return;
     var picked = (rx.querySelector('[name=generic_id]') || {}).value || (rx.querySelector('[name=drug]') || {}).value;
     if (!picked || !picked.trim()) return;  // no medicine in the form: complete straight away

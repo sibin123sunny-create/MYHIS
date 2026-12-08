@@ -1,6 +1,6 @@
 # CareDesk HMS – project guide
 
-## Current state (updated 07 Dec 2026)
+## Current state (updated 08 Dec 2026)
 
 Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
 The module list further down is the full target roadmap; this section records what exists.
@@ -101,7 +101,10 @@ The module list further down is the full target roadmap; this section records wh
 - **Inpatients (IPD, phase 1)** (`ipd.py`: blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
   /ip-billing; menus `ip_setup`, `adt_requests`, `adt_inpatients` (actions incl. `discharge`), `adt_beds`, `ip_billing`
   (`approve` = clearance)): `ip_bed_categories` (charge_basis Per day / Per hour, min_hours, deposit), `ip_stations`,
-  `ip_wards`, `ip_beds` (blocked_reason); `admission_requests` from the EMR chart (`ip/_chart_panel.html`);
+  `ip_wards`, `ip_beds` (blocked_reason); `admission_requests` from the EMR chart (`ip/_chart_panel.html`), with optional admission orders
+  (`admission_request_orders`, page `ipemr.request_orders`: services + medicines, prescribing form shared as
+  `emr/_rx_form.html`, checks via `orders.place_services` / `emr.check_prescription`; shown on the ADT list and admit
+  form; `ipd.apply_request_orders` places them on admission, also when ADT admits directly and takes up the waiting request);
   an admission = encounter_type 'IP' + `admissions` (status Admitted → Discharge advised → Discharged; final_at,
   cleared_at) + `bed_stays` (rates copied). Running IP account = bill_type 'IP' (`admissions.bill_id`, prefix IPB):
   `orders.place` posts IP orders to it (`ipd.post_orders`, blocked after the final bill), deposits are payments.

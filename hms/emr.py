@@ -465,41 +465,52 @@ def icd_search():
     return {"frequent": not q.strip(), "results": [dict(r) for r in rows]}
 
 
-@bp.route("/patient/<int:pid>/medications", methods=("POST",))
-@requires("emr_patients", "consult")
-def add_medication(pid):
+def check_prescription(db, pid, f):
+    """A prescription from the form checked like the EMR does it: (data, allergy matches, interaction alerts,
+    error or None). Alerts need the form's allergy_reason / interaction_reason."""
     from .fields import lookups
-    chart_patient(pid)
-    eid = request.form.get("eid", type=int)
-    e = chart_encounter(pid, eid)
-    f = request.form
     data = {k: f.get(k, "").strip()[:200] or None
             for k in ("drug", "dose", "route", "frequency", "duration", "instructions")}
     data["start_date"] = f.get("start_date") or date.today().isoformat()
     lk = lookups()
-    picked, pick_error = from_master(get_db(), f)  # generic → recommended dose → brand
+    picked, pick_error = from_master(db, f)  # generic → recommended dose → brand
     if picked:
         data.update(picked)
+    found, rx_alerts = [], []
     if pick_error:
-        flash(pick_error, "error")
-    elif not data["drug"]:
-        flash("Choose the generic and recommended dose (or type the medicine name).", "error")
-    elif data["route"] and data["route"] not in lk["med_route"]:
-        flash("Choose a valid route.", "error")
-    elif data["frequency"] and data["frequency"] not in lk["med_frequency"]:
-        flash("Choose a valid frequency.", "error")
-    elif e is not None and e["status"] == "Cancelled":
-        flash("This encounter is cancelled.", "error")
-    elif e is not None and not editable(e):
-        flash(EDIT_CLOSED, "error")
-    elif (found := matches(get_db(), pid, data.get("generic_id"), None if data.get("generic_id") else data["drug"])) \
-            and not f.get("allergy_reason", "").strip():
-        flash(f"Allergy alert – {data['drug']} matches: " + "; ".join(describe(a) for a in found) +
-              ". Give the reason to prescribe it anyway.", "error")
-    elif (rx_alerts := [a for a in ix.check(get_db(), pid, data.get("generic_id"),
-                                             None if data.get("generic_id") else data["drug"]) if a["reason"]])             and not f.get("interaction_reason", "").strip():
-        flash(f"{data['drug']}: " + " ".join(a["text"] for a in rx_alerts) +
-              " Give the reason to prescribe it anyway.", "error")
+        return data, found, rx_alerts, pick_error
+    if not data["drug"]:
+        return data, found, rx_alerts, "Choose the generic and recommended dose (or type the medicine name)."
+    if data["route"] and data["route"] not in lk["med_route"]:
+        return data, found, rx_alerts, "Choose a valid route."
+    if data["frequency"] and data["frequency"] not in lk["med_frequency"]:
+        return data, found, rx_alerts, "Choose a valid frequency."
+    found = matches(db, pid, data.get("generic_id"), None if data.get("generic_id") else data["drug"])
+    if found and not f.get("allergy_reason", "").strip():
+        return data, found, rx_alerts, (f"Allergy alert – {data['drug']} matches: " + "; ".join(describe(a) for a in found)
+                                        + ". Give the reason to prescribe it anyway.")
+    rx_alerts = [a for a in ix.check(db, pid, data.get("generic_id"), None if data.get("generic_id") else data["drug"])
+                 if a["reason"]]
+    if rx_alerts and not f.get("interaction_reason", "").strip():
+        return data, found, rx_alerts, (f"{data['drug']}: " + " ".join(a["text"] for a in rx_alerts) +
+                                        " Give the reason to prescribe it anyway.")
+    return data, found, rx_alerts, None
+
+
+@bp.route("/patient/<int:pid>/medications", methods=("POST",))
+@requires("emr_patients", "consult")
+def add_medication(pid):
+    chart_patient(pid)
+    eid = request.form.get("eid", type=int)
+    e = chart_encounter(pid, eid)
+    f = request.form
+    data, found, rx_alerts, error = check_prescription(get_db(), pid, f)
+    if not error and e is not None and e["status"] == "Cancelled":
+        error = "This encounter is cancelled."
+    elif not error and e is not None and not editable(e):
+        error = EDIT_CLOSED
+    if error:
+        flash(error, "error")
     else:
         db = get_db()
         cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],

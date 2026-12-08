@@ -23,7 +23,8 @@
         <td><strong>{{ r.patient_name }}</strong><div class="muted small mono">{{ r.mrn }}{% if r.phone %} · {{ r.phone }}{% endif %}</div></td>
         <td>{{ r.doctor_name }}{% if r.department %}<div class="muted small">{{ r.department }}</div>{% endif %}</td>
         <td>{{ r.category or 'Any' }}</td>
-        <td class="small">{{ r.reason }}{% if r.notes %}<div class="muted">{{ r.notes }}</div>{% endif %}</td>
+        <td class="small">{{ r.reason }}{% if r.notes %}<div class="muted">{{ r.notes }}</div>{% endif %}
+          {% set c = counts.get(r.id) %}{% if c %}<div><span class="badge s-scheduled" title="Placed on the IP visit when admitted">📋 Admission orders: {{ c[0] }} service{{ 's' if c[0] != 1 }}, {{ c[1] }} medicine{{ 's' if c[1] != 1 }}</span></div>{% endif %}</td>
         <td><span class="badge prio-{{ r.priority|lower }}">{{ r.priority }}</span></td>
         <td class="nowrap">{% if tab == 'waiting' %}{{ r.expected_date|nice_date }}{% else %}{{ r.status }}{% if r.cancel_reason %}<div class="muted small">{{ r.cancel_reason }}</div>{% endif %}{% if r.admission_id and can('adt_inpatients') %}<div><a class="small" href="{{ url_for('adt.view', aid=r.admission_id) }}">Admission</a></div>{% endif %}{% endif %}</td>
         <td class="nowrap right">{% if r.status == 'Requested' %}

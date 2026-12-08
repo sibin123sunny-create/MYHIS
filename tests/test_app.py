@@ -3660,3 +3660,77 @@ def test_inpatient_round_notes_and_medicine_orders_on_the_ip_account(client, app
     assert "The final bill is prepared" in r
     with app.app_context():
         assert get_db().execute("SELECT dispense_status FROM medications WHERE id = ?", (m["id"],)).fetchone()[0] == "Pending"
+
+
+def test_admission_request_with_admission_orders(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        pid, doc = e["patient_id"], e["doctor_id"]
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+        cbc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
+    chart = f"/emr/patient/{pid}?eid={eid}"
+    t = token(client, chart)
+    r = client.post(f"/emr/ip/encounter/{eid}/request", data={"_csrf": t, "doctor_id": doc, "priority": "Routine",
+                                                             "reason": "Cellulitis leg"})
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM admission_requests").fetchone()[0]
+    page = f"/emr/ip/request/{rid}/orders"
+    assert r.headers["Location"].endswith(page)
+    html = client.get(page).get_data(as_text=True)
+    assert "Services after admission" in html and "Medicines after admission" in html and "No admission orders yet" in html
+    t = token(client, page)
+    client.post(f"/emr/ip/request/{rid}/services", data={"_csrf": t, "svc_id": [cbc], "svc_qty": ["1"],
+                                                       "svc_priority": ["Routine"], "svc_note": ["Baseline"]})
+    # the same service again is not added twice
+    client.post(f"/emr/ip/request/{rid}/services", data={"_csrf": t, "svc_id": [cbc], "svc_qty": ["1"],
+                                                       "svc_priority": ["Routine"], "svc_note": [""]})
+    rx = {"_csrf": t, "generic_id": para, "dose_id": d500, "item_id": dolo, "dose": "1 tablet", "route": "Oral",
+          "frequency": "TDS (three times daily)", "duration": "3 days"}
+    client.post(f"/emr/ip/request/{rid}/medicine", data=rx)
+    client.post(f"/emr/ip/request/{rid}/medicine", data={**rx, "generic_id": para, "duration": "5 days"})
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT * FROM admission_request_orders WHERE request_id = ? ORDER BY id", (rid,)).fetchall()
+    assert [r["kind"] for r in rows] == ["service", "medicine", "medicine"]
+    # one medicine removed again
+    client.post(f"/emr/ip/request/order/{rows[2]['id']}/remove", data={"_csrf": t})
+    html = client.get(page).get_data(as_text=True)
+    assert "Complete Blood Count" in html and "Waiting to be placed <span class=\"count muted\">(2)" in html
+    assert "admission orders: 1 service, 1 medicine" in client.get(chart).get_data(as_text=True)
+    assert "Admission orders: 1 service, 1 medicine" in client.get("/adt/requests").get_data(as_text=True)
+    # ADT admits directly (no request chosen): the waiting request is taken up with its orders
+    admit_page = client.get(f"/adt/admit?pid={pid}").get_data(as_text=True)
+    assert "Admission orders from" in admit_page and "Complete Blood Count" in admit_page
+    t = token(client, f"/adt/admit?pid={pid}")
+    r = client.post("/adt/admit", data={"_csrf": t, "pid": pid, "doctor_id": doc, "admission_type": "Emergency",
+                                        "reason": "Cellulitis", "payer_type": "Self pay", "bed_id": bed,
+                                        "deposit": "0", "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    assert "Admission orders placed: 1 service on the IP account, 1 medicine to the Inpatient Panel" in r or \
+        "Admission orders placed: 1 services on the IP account, 1 medicines to the Inpatient Panel" in r
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM admissions WHERE patient_id = ?", (pid,)).fetchone()
+        assert db.execute("SELECT status FROM admission_requests WHERE id = ?", (rid,)).fetchone()[0] == "Admitted"
+        so = db.execute("SELECT * FROM service_orders WHERE encounter_id = ?", (a["encounter_id"],)).fetchall()
+        assert len(so) == 1 and so[0]["service_id"] == cbc and so[0]["bill_id"] == a["bill_id"]
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] == 250
+        m = db.execute("SELECT * FROM medications WHERE encounter_id = ?", (a["encounter_id"],)).fetchall()
+        assert len(m) == 1 and m[0]["dispense_status"] == "Pending" and m[0]["duration"] == "3 days"
+        st_ = {r["kind"]: r["status"] for r in db.execute(
+            "SELECT kind, status FROM admission_request_orders WHERE request_id = ? AND status != 'Removed'", (rid,))}
+        assert st_ == {"service": "Placed", "medicine": "Placed"}
+    assert f"/pharmacy/ip/admission/{a['encounter_id']}" in client.get("/pharmacy/ip/").get_data(as_text=True)
+    # nothing more can be added once the patient is admitted
+    r = client.post(f"/emr/ip/request/{rid}/services", data={"_csrf": t, "svc_id": [cbc], "svc_qty": ["1"],
+                                                           "svc_priority": ["Routine"], "svc_note": [""]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Placed on admission" in client.get(page).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM admission_request_orders WHERE request_id = ? AND status = 'Pending'",
+                                (rid,)).fetchone()[0] == 0

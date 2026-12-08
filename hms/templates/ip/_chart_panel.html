@@ -22,7 +22,9 @@
     <a class="btn small" href="{{ url_for('emr.chart', pid=p.id, eid=adm_current.encounter_id) }}">Open IP chart</a></div>
   {% elif adm_request %}
   <div class="ip-bar req"><span>🛏️ <strong>Admission requested</strong> {{ adm_request.requested_at|nice_date }} · {{ adm_request.doctor_name }} · {{ adm_request.category or 'any bed' }}
-    · {{ adm_request.priority }} · waiting for ADT</span>
+    · {{ adm_request.priority }} · waiting for ADT
+    · admission orders: {{ adm_request_counts[0] }} service{{ 's' if adm_request_counts[0] != 1 }}, {{ adm_request_counts[1] }} medicine{{ 's' if adm_request_counts[1] != 1 }}</span>
+    <a class="btn small{{ ' primary' if can_write and not (adm_request_counts[0] or adm_request_counts[1]) }}" href="{{ url_for('ipemr.request_orders', rid=adm_request.id) }}">{{ 'Admission orders' if can_write else 'View admission orders' }}</a>
     {% if can_write %}<details class="inline-menu"><summary class="btn small ghost">Cancel request</summary>
       <form method="post" action="{{ url_for('ipemr.cancel_request_emr', rid=adm_request.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="eid" value="{{ e.id }}"><input name="reason" maxlength="200" placeholder="Reason" required><button class="btn small">Cancel request</button></form></details>{% endif %}

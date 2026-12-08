@@ -835,3 +835,5 @@ label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .emr-steps li.done b { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
 .emr-flow-actions { display: flex; gap: .5rem; align-items: center; }
 .entry-layout .emr-flow { margin: -.2rem 0 .9rem; }
+.adm-orders { border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 8px; padding: .6rem .8rem; margin: .6rem 0; background: var(--bg); }
+.adm-orders ul { margin: .4rem 0 0; padding-left: 1.2rem; }
