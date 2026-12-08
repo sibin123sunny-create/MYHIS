@@ -237,6 +237,15 @@ A doctor-linked login sees only their own appointments.
   stop, print prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.
+- **Allergies** (EMR chart → *Allergies*) – record what the patient is allergic to: a generic from the
+  Generic Master, a drug class (matched against the generics' class, so "Penicillin" covers every
+  penicillin, including combinations), a food or anything else, with severity (Mild → Life-threatening),
+  reaction and notes; remove as *Resolved* or *Entered in error* with a reason. Active allergies show as
+  a red banner on the EMR chart and the pharmacy screens (severe ones highlighted; the registration's
+  free-text allergy note is shown too). Prescribing a medicine whose generic (or class) matches an
+  allergy shows an alert and needs a reason; dispensing it in the Outpatient Panel or issuing it in the
+  Inpatient Panel needs the pharmacist's reason as well (the doctor's reason is shown). Every override
+  is kept (`allergy_overrides`) and listed on the chart's Allergies tab.
 - **Dashboard** – today's queue, patients in clinic (open encounters) and counts; doctors see
   their own.
 - **Security basics** – hashed passwords, CSRF tokens on every form, session timeout (8 h),
@@ -296,6 +305,7 @@ hms/
   imaging.py       Radiology and Cardiology worklists, reporting (manual / PACS), authorisation, print
   diag_master.py   Master → Diagnostics Setup: lab test parameters, rooms, workflow & PACS settings
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
+  allergies.py     Patient allergies and the allergy check on prescribing / dispensing
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results
   vitals_master.py Master → Vitals, Vital Category and Vital Templates

@@ -1,0 +1,13 @@
+{# Red allergy banner: the patient's active allergies (and the free-text note from registration). #}
+{% macro label(a) -%}
+{{ a.allergen }}{% if a.allergen_type == 'Drug class' %} (drug class){% elif a.allergen_type == 'Food' %} (food){% endif %} – {{ a.severity }}{% if a.reaction %}, {{ a.reaction }}{% endif %}
+{%- endmacro %}
+{% macro banner(allergies, legacy=None) %}
+{% set active = allergies|selectattr('status', 'equalto', 'Active')|list %}
+{% if active or legacy %}
+<div class="allergy-banner" role="alert"><strong>⚠ Allergies</strong>
+  {% for a in active %}<span class="allergy-chip{{ ' severe' if a.severity in ('Severe', 'Life-threatening') }}">{{ label(a) }}</span>{% endfor %}
+  {% if legacy %}<span class="allergy-note">Registration note: {{ legacy }}</span>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}

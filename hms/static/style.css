@@ -586,3 +586,14 @@ dl.facts dd { margin: 0; font-weight: 500; }
 .quote-grid td.sel { outline: 2px solid var(--brand); outline-offset: -2px; }
 tr.warn td { background: var(--warn-soft); }
 tr.bad td { background: var(--danger-soft); }
+/* allergy banner (EMR chart, pharmacy) */
+.allergy-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin: .5rem 0 .8rem; padding: .55rem .8rem;
+  background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); border-radius: 8px; }
+.pt-banner .allergy-banner { margin: .5rem 0 0; }
+.allergy-chip { background: #fff; border: 1px solid var(--danger); border-radius: 999px; padding: .1rem .6rem; font-size: .9rem; }
+.allergy-chip.severe { background: var(--danger); color: #fff; font-weight: 600; }
+.allergy-note { font-size: .9rem; }
+.allergy-warn { margin: .8rem 0; padding: .7rem .9rem; border: 1px solid var(--danger); border-radius: 8px; background: var(--danger-soft); color: var(--danger); }
+.allergy-warn ul { margin: .3rem 0 .5rem 1.2rem; padding: 0; }
+.allergy-warn input, .allergy-warn textarea { width: 100%; }
+.allergy-warn label > span { display: block; margin-bottom: .2rem; }

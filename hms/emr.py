@@ -30,6 +30,9 @@ from .nursing import latest_vitals, patient_vitals
 from .orders import chart_context as order_context
 from .drugs import from_master
 
+from .allergies import SEVERITIES, TYPES as ALLERGY_TYPES, class_options, describe, matches, overrides as allergy_overrides, \
+    patient_allergies, record_overrides
+
 bp = Blueprint("emr", __name__, url_prefix="/emr")
 
 TABS = {"all": "All patients", "appointment": "Appointment patients", "checkedin": "Checked-in patients",
@@ -225,7 +228,11 @@ def chart(pid):
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
-        certainty=CERTAINTY, diag_results=emr_results(db, pid), **order_context(db, pid, e))
+        certainty=CERTAINTY, diag_results=emr_results(db, pid), allergies=patient_allergies(db, pid, active=False),
+        allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
+        allergy_classes=class_options(db),
+        allergy_generics=[r[0] for r in db.execute("SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")],
+        **order_context(db, pid, e))
 
 
 def chart_redirect(pid, eid, tab):
@@ -292,15 +299,21 @@ def add_medication(pid):
         flash("Choose a valid frequency.", "error")
     elif e is not None and e["status"] == "Cancelled":
         flash("This encounter is cancelled.", "error")
+    elif (found := matches(get_db(), pid, data.get("generic_id"), None if data.get("generic_id") else data["drug"])) \
+            and not f.get("allergy_reason", "").strip():
+        flash(f"Allergy alert – {data['drug']} matches: " + "; ".join(describe(a) for a in found) +
+              ". Give the reason to prescribe it anyway.", "error")
     else:
         db = get_db()
         cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],
                 "dispense_status": "Pending" if e else None}  # a visit's prescription goes to the pharmacy
         mid =db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                          list(cols.values())).lastrowid
+        if found:
+            record_overrides(db, pid, found, "Prescribe", data["drug"], f["allergy_reason"].strip(), medication_id=mid)
         audit("create", "medication", mid)
         db.commit()
-        flash(f"{data['drug']} added to active medications.", "success")
+        flash(f"{data['drug']} added to active medications" + (" (allergy alert overridden)." if found else "."), "success")
     return chart_redirect(pid, eid, "medications")
 
 

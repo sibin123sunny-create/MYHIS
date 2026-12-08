@@ -24,6 +24,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
+from .allergies import describe, generic_of_item, matches, patient_allergies, record_overrides
 from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_bill, print_page, recalc,
                       view_page)
 from .db import audit, get_db
@@ -61,7 +62,7 @@ def suggest_qty(m):
 
 def get_visit(eid):
     e = get_db().execute(
-        """SELECT e.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, p.phone,
+        """SELECT e.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, p.phone, p.allergies,
                   d.full_name AS doctor_name
            FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
            WHERE e.id = ? AND p.deleted = 0""", (eid,)).fetchone()
@@ -182,6 +183,9 @@ def dispense(eid):
     e = get_visit(eid)
     meds = visit_meds(db, eid)
     pending = [m for m in meds if m["dispense_status"] == "Pending" and m["status"] == "Active" and not m["deleted"]]
+    allergies = patient_allergies(db, e["patient_id"])
+    alerts = {m["id"]: [describe(a) for a in matches(db, e["patient_id"], m["generic_id"], None if m["generic_id"] else m["drug"],
+                                                       allergies=allergies)] for m in pending}
     r = need_store("OP")
     if r:
         return r
@@ -212,16 +216,21 @@ def dispense(eid):
             elif not qty or not 1 <= qty <= MAX_QTY:
                 errors.append(f"Enter the quantity for {m['drug']}.")
             else:
-                lines.append((m, item, qty))
+                found = matches(db, e["patient_id"], generic_of_item(db, item["id"]), allergies=allergies)
+                why = request.form.get(f"allergy_reason_{m['id']}", "").strip()
+                if found and not why:
+                    errors.append(f"Allergy alert – {item['brand_name']} matches: " + "; ".join(describe(a) for a in found) +
+                                  ". Give the reason to dispense it anyway.")
+                lines.append((m, item, qty, found, why))
         if e["status"] == "Cancelled":
             errors.append("This encounter is cancelled.")
         if store is None:
             errors.append("No store is linked to the Outpatient Panel: set one up in Master → Stores & Taxes.")
         else:
             need = {}
-            for m, item, qty in lines:
+            for m, item, qty, *_ in lines:
                 need[item["id"]] = need.get(item["id"], 0) + qty
-            for m, item, qty in lines:
+            for m, item, qty, *_ in lines:
                 have = stock.get(item["id"], 0)
                 if need.get(item["id"], 0) > have + 1e-9:
                     errors.append(f"{item['brand_name']}: only {have:g} in {store['name']} (expired stock excluded).")
@@ -237,7 +246,9 @@ def dispense(eid):
         bid = new_bill(db, e["patient_id"], e, "Pharmacy")
         bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
         db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (store["id"], bid))
-        for m, item, qty in lines:
+        for m, item, qty, found, why in lines:
+            if found:
+                record_overrides(db, e["patient_id"], found, "Dispense", item["brand_name"], why, m["id"], bid)
             if not issue_line(db, bid, bill_no, store["id"], item, qty, f"{item['brand_name']} ({item['dose_label']})",
                               e["mrn"], m["id"]):
                 db.rollback()   # stock changed since it was checked
@@ -257,7 +268,17 @@ def dispense(eid):
                           ORDER BY id DESC""", (eid,)).fetchall()
     return render_template("pharmacy/dispense.html", e=e, pending=pending, others=others, brands=brands, qty=qty,
                            bills=bills, billable=any(brands.values()), stock=stock, store=store, prices=prices,
-                           stores=stores)
+                           stores=stores, allergies=allergies, alerts=alerts,
+                           prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]))
+
+
+def prescribe_overrides(db, med_ids):
+    """The doctor's reasons for prescribing despite an allergy, per medication."""
+    out = {}
+    for r in db.execute(f"""SELECT medication_id, reason FROM allergy_overrides WHERE context = 'Prescribe'
+                            AND medication_id IN ({','.join('?' * len(med_ids)) or 'NULL'})""", med_ids):
+        out.setdefault(r[0], r[1])
+    return out
 
 
 def get_med(mid):
@@ -362,7 +383,9 @@ def index():
     q = request.args.get("q", "").strip()
     patients = []
     if q:
-        patients = db.execute("""SELECT id, mrn, full_name, gender, date_of_birth, phone FROM patients
+        patients = db.execute("""SELECT id, mrn, full_name, gender, date_of_birth, phone, allergies,
+                                        (SELECT COUNT(*) FROM patient_allergies a WHERE a.patient_id = patients.id
+                                         AND a.status = 'Active') AS allergy_count FROM patients
                                  WHERE deleted = 0 AND (mrn LIKE ? OR full_name LIKE ? OR phone LIKE ?)
                                  ORDER BY full_name LIMIT 50""", (f"%{q}%", f"%{q}%", f"%{q}%")).fetchall()
     day = request.args.get("date", date.today().isoformat())
@@ -384,6 +407,7 @@ def issue(pid):
     if p is None:
         abort(404)
     rows = [{}]
+    show_reason = False
     if request.method == "POST":
         require("pharmacy_ip", "create")
         rows = form_lines(request.form, ["item_id", "qty"])
@@ -398,6 +422,17 @@ def issue(pid):
                 lines.append((it, qty))
         if not rows:
             errors.append("Add the items to issue.")
+        allergies = patient_allergies(db, pid)
+        why = request.form.get("allergy_reason", "").strip()
+        alerts = []
+        for it, _ in lines:
+            found = matches(db, pid, generic_of_item(db, it["id"]), allergies=allergies)
+            if found:
+                alerts.append((it, found))
+        show_reason = bool(alerts)
+        if alerts and not why:
+            errors.append("Allergy alert – " + " · ".join(f"{it['brand_name']} matches " + "; ".join(describe(a) for a in found)
+                                                          for it, found in alerts) + ". Give the reason to issue anyway.")
         if st:
             for iid, q_ in need.items():
                 have = available(db, st["id"], iid)
@@ -412,6 +447,8 @@ def issue(pid):
             bid = new_bill(db, pid, None, "Pharmacy")
             bill_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
             db.execute("UPDATE bills SET store_id = ? WHERE id = ?", (st["id"], bid))
+            for it, found in alerts:
+                record_overrides(db, pid, found, "Dispense", it["brand_name"], why, bill_id=bid)
             for it, qty in lines:
                 if not issue_line(db, bid, bill_no, st["id"], it, qty, it["brand_name"], p["mrn"]):
                     db.rollback()
@@ -427,7 +464,10 @@ def issue(pid):
         help=f"Items are issued from {st['name'] if st else '—'} first expiry first and billed at the batch selling price "
              "on a pharmacy invoice.",
         fields=[{"type": "static", "label": "Patient", "value": f"{p['full_name']} · {p['mrn']}"},
-                {"type": "static", "label": "Store", "value": st["name"] if st else "—"}],
+                {"type": "static", "label": "Store", "value": st["name"] if st else "—"}] +
+               ([{"name": "allergy_reason", "label": "Reason to issue despite the allergy alert", "type": "textarea",
+                  "value": request.form.get("allergy_reason"), "max": 300}] if show_reason else []),
+        allergies=patient_allergies(db, pid), legacy_allergy=p["allergies"],
         cols=[{"name": "item_id", "label": "Item", "type": "item"}, {"name": "uom", "label": "Unit", "type": "static", "fill": "uom"},
               {"name": "stock", "label": "In store", "type": "static", "fill": "stock", "cls": "right"},
               {"name": "sale", "label": "Price", "type": "static", "fill": "sale", "cls": "right"},

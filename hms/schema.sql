@@ -1049,3 +1049,40 @@ CREATE TABLE IF NOT EXISTS store_request_lines (
     issued_qty REAL    NOT NULL DEFAULT 0,
     remarks    TEXT
 );
+
+-- ---------------- Allergies (Clinical Decision Support) ----------------
+-- A patient's allergies: to a generic (generic_id), a drug class (drug_class, matched against the
+-- Generic Master's class), a food or anything else. Only Active ones are checked and shown.
+CREATE TABLE IF NOT EXISTS patient_allergies (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    allergen_type TEXT    NOT NULL CHECK (allergen_type IN ('Drug', 'Drug class', 'Food', 'Other')),
+    allergen      TEXT    NOT NULL,                 -- the name as recorded (generic, class, food, ...)
+    generic_id    INTEGER REFERENCES drug_generics(id),
+    drug_class    TEXT,
+    severity      TEXT    NOT NULL CHECK (severity IN ('Mild', 'Moderate', 'Severe', 'Life-threatening')),
+    reaction      TEXT,
+    notes         TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Resolved', 'Entered in error')),
+    status_reason TEXT,
+    status_by     INTEGER REFERENCES users(id),
+    status_at     TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_allergy_patient ON patient_allergies(patient_id, status);
+-- Going ahead with a medicine that matches an allergy: who, why, where (prescribing or dispensing).
+CREATE TABLE IF NOT EXISTS allergy_overrides (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    allergy_id    INTEGER NOT NULL REFERENCES patient_allergies(id),
+    context       TEXT    NOT NULL CHECK (context IN ('Prescribe', 'Dispense')),
+    medication_id INTEGER REFERENCES medications(id),
+    bill_id       INTEGER REFERENCES bills(id),
+    drug          TEXT    NOT NULL,
+    allergy       TEXT    NOT NULL,                 -- the allergy as it read then
+    reason        TEXT    NOT NULL,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_allergy_override_patient ON allergy_overrides(patient_id);

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Dispense – {{ e.patient_name }}{% endblock %}
+{% import "allergies/_banner.html" as al %}
 {% block content %}
 <div class="head">
   <div>
@@ -9,6 +10,7 @@
   </div>
   <div class="actions"><a class="btn ghost" href="{{ url_for('pharmacy.index') }}">← OP Panel</a></div>
 </div>
+{{ al.banner(allergies, e.allergies) }}
 {% if e.status == 'Cancelled' %}<div class="flash error">This encounter is cancelled.</div>{% endif %}
 
 <form method="post" class="card rx-bill">
@@ -25,7 +27,12 @@
         <td>{% if opts %}<input type="checkbox" name="med_id" value="{{ m.id }}" checked aria-label="Bill {{ m.drug }}">{% endif %}</td>
         <td><strong>{{ m.drug }}</strong>
           <div class="muted small">{{ [m.dose, m.route, m.frequency, m.duration]|select|join(' · ') }}{% if m.instructions %} · {{ m.instructions }}{% endif %}</div>
-          <div class="muted small">{{ m.prescriber or '' }} · {{ m.created_at|nice_date }}</div></td>
+          <div class="muted small">{{ m.prescriber or '' }} · {{ m.created_at|nice_date }}</div>
+          {% if alerts.get(m.id) %}
+          <div class="allergy-warn"><strong>⚠ Allergy alert:</strong> {{ alerts[m.id]|join('; ') }}
+            {% if prescribed_overrides.get(m.id) %}<div class="small">Prescribed anyway: {{ prescribed_overrides[m.id] }}</div>{% endif %}
+            {% if opts %}<input name="allergy_reason_{{ m.id }}" maxlength="300" placeholder="Reason to dispense anyway (required)" aria-label="Reason to dispense {{ m.drug }} despite the allergy">{% endif %}
+          </div>{% endif %}</td>
         <td>{% if opts %}
           <select name="item_{{ m.id }}" class="rx-item" style="min-width:11em;max-width:16em" aria-label="Brand for {{ m.drug }}">
             {% for b in opts %}<option value="{{ b.id }}" data-price="{{ prices.get(b.id, b.price) }}" {{ 'selected' if b.id == m.item_id }}>{{ b.brand_name }}{% if b.pack %} ({{ b.pack }}){% endif %} – {{ '%.2f'|format(prices.get(b.id, b.price)) }} · stock {{ '%g'|format(stock.get(b.id, 0)) }}{{ ' (inactive)' if not b.active }}</option>{% endfor %}

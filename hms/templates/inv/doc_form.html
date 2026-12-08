@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% from "inv/_inv.html" import tax_select %}
+{% import "allergies/_banner.html" as al %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ title }}</h1>{% if help %}<p class="muted">{{ help }}</p>{% endif %}</div>
   <a class="btn ghost" href="{{ back }}">← Back</a></div>
+{% if allergies is defined %}{{ al.banner(allergies, legacy_allergy) }}{% endif %}
 <form method="post" class="card form" autocomplete="off">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if store_value %}<input type="hidden" id="fixed_store" value="{{ store_value }}">{% endif %}

@@ -39,6 +39,10 @@ The module list further down is the full target roadmap; this section records wh
   - *Medications* – prescribe by generic → recommended dose → optional brand (or free text), stop,
     prescription print;
   - *Clinical reports* (authorised lab / imaging results plus uploaded reports), *Vitals*, *Visits*.
+  - *Allergies* (`allergies.py`, `patient_allergies`): drug (generic), drug class (substring of the
+    generic's class), food, other; red banner (`allergies/_banner.html`) on chart and pharmacy screens;
+    `matches()` checks prescribing (JS check before save + server) and OP/IP dispensing; going ahead
+    needs a reason, stored in `allergy_overrides`.
 - **Pharmacy**: Outpatient Panel – dispense prescribed medicines (brand, quantity) on a PHM invoice;
   Inpatient Panel (`ippharmacy` blueprint, menu `pharmacy_ip`) – issue items to a patient on a PHM invoice
   without an encounter. Each panel uses the stores with `inv_stores.pharmacy_panel` OP / IP (chosen per
@@ -71,7 +75,7 @@ The module list further down is the full target roadmap; this section records wh
 ### Not built yet (suggested order)
 1. Consignment management (phase 2 of Purchase & Inventory) and IP pharmacy orders (after IPD); barcode labels for lab
    samples; critical-value alerts; real PACS / LIS interfaces (HL7, DICOM).
-2. Allergy list with prescribing alerts (Clinical Decision Support).
+2. More decision support: drug interactions, duplicate therapy, "no known allergies" status.
 3. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
 
 ---

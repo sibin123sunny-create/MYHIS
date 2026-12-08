@@ -2,6 +2,7 @@
 {% import "nursing/_vitals.html" as vt with context %}
 {% import "nursing/_assessments.html" as asm with context %}
 {% import "notes/_list.html" as nl %}
+{% import "allergies/_banner.html" as al %}
 {% block title %}{{ p.full_name }} · EMR{% endblock %}
 {% block content %}
 <div class="pt-banner">
@@ -12,7 +13,7 @@
       <span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
       {% if p.blood_group %} · Blood group {{ p.blood_group }}{% endif %}{% if p.phone %} · {{ p.phone }}{% endif %}
     </div>
-    {% if p.allergies %}<div class="badge allergy">⚠ Allergies: {{ p.allergies }}</div>{% endif %}
+    {{ al.banner(allergies, p.allergies) }}
   </div>
   {% if e %}
   <div class="pt-banner-enc">
@@ -45,7 +46,7 @@
 {% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
 
 <div class="tabs">
-  {% for key, label in [('consultation', 'Consultation'), ('orders', 'Orders (' ~ open_orders ~ ')'), ('notes', 'Notes (' ~ notes|length ~ ')'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('reports', 'Clinical reports (' ~ (reports|length + diag_results|length) ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
+  {% for key, label in [('consultation', 'Consultation'), ('orders', 'Orders (' ~ open_orders ~ ')'), ('notes', 'Notes (' ~ notes|length ~ ')'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('allergies', 'Allergies (' ~ (allergies|selectattr('status', 'equalto', 'Active')|list|length) ~ ')'), ('reports', 'Clinical reports (' ~ (reports|length + diag_results|length) ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
   <a class="tab{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab=key) }}">{{ label }}</a>
   {% endfor %}
 </div>
@@ -240,9 +241,117 @@
       <div class="fld"><label>Start date</label><input type="date" name="start_date" value="{{ today() }}"></div>
       <div class="fld span2"><label>Instructions</label><input name="instructions" maxlength="200" placeholder="After food"></div>
     </div>
+    <div class="allergy-warn" hidden>
+      <strong>⚠ Allergy alert: this medicine matches the patient's allergies</strong>
+      <ul></ul>
+      <label><span>Reason to prescribe anyway<span class="star">*</span></span>
+        <input name="allergy_reason" maxlength="300" placeholder="e.g. Tolerated before; benefit outweighs risk"></label>
+    </div>
     <div class="form-actions"><button class="btn primary">Add medication</button></div>
   </form>
   <script src="{{ url_for('static', filename='prescribe.js') }}"></script>
+  <script>
+  (function () {
+    var form = document.querySelector('form.add-box[action$="/medications"]'), box = form.querySelector('.allergy-warn');
+    var url = {{ url_for('allergies.check', pid=p.id)|tojson }};
+    form.addEventListener('submit', function (ev) {
+      if (ev.defaultPrevented || form.dataset.checked) return;
+      ev.preventDefault();
+      var gid = form.querySelector('[name=generic_id]').value, drug = form.querySelector('[name=drug]').value;
+      fetch(url + '?' + new URLSearchParams(gid ? { generic_id: gid } : { drug: drug }), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (r) {
+          var reason = form.querySelector('[name=allergy_reason]');
+          if (r.matches.length && !reason.value.trim()) {
+            box.querySelector('ul').innerHTML = '';
+            r.matches.forEach(function (m) { var li = document.createElement('li'); li.textContent = m; box.querySelector('ul').appendChild(li); });
+            box.hidden = false; reason.required = true; reason.focus();
+            return;
+          }
+          form.dataset.checked = '1'; form.submit();
+        });
+    });
+  })();
+  </script>
+  {% endif %}
+</section>
+
+{% elif tab == 'allergies' %}
+<section class="card">
+  <h2>Allergies</h2>
+  {% if allergies %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Allergen</th><th>Type</th><th>Severity</th><th>Reaction</th><th>Recorded</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for a in allergies %}
+      <tr class="{{ 'inactive' if a.status != 'Active' }}">
+        <td><strong>{{ a.allergen }}</strong>{% if a.notes %}<div class="muted small">{{ a.notes }}</div>{% endif %}</td>
+        <td>{{ a.allergen_type }}</td>
+        <td>{% if a.severity in ('Severe', 'Life-threatening') %}<span class="badge allergy">{{ a.severity }}</span>{% else %}{{ a.severity }}{% endif %}</td>
+        <td>{{ a.reaction or '—' }}</td>
+        <td class="nowrap">{{ a.created_at|nice_date }}<div class="muted small">{{ a.by_name or '' }}</div></td>
+        <td>{{ a.status }}{% if a.status_reason %}<div class="muted small">{{ a.status_reason }}</div>{% endif %}</td>
+        <td class="nowrap">{% if can_write and a.status == 'Active' %}
+          <details class="inline-menu"><summary class="btn small">Remove</summary>
+            <form method="post" action="{{ url_for('allergies.close', aid=a.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+              <select name="status" required><option value="Resolved">Resolved</option><option value="Entered in error">Entered in error</option></select>
+              <input name="reason" maxlength="200" placeholder="Reason" required><button class="btn small">Save</button>
+            </form>
+          </details>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No allergies recorded.{% if p.allergies %} Registration note: <strong>{{ p.allergies }}</strong> – record it here so prescribing is checked.{% endif %}</p>{% endif %}
+
+  {% if can_write %}
+  <form class="add-box" method="post" action="{{ url_for('allergies.add', pid=p.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+    <h3>Record allergy</h3>
+    <div class="fgrid">
+      <div class="fld"><label>Allergic to<span class="star">*</span></label>
+        <select name="allergen_type" required>{% for t in allergy_types %}<option>{{ t }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>Allergen<span class="star">*</span></label>
+        <input name="allergen" maxlength="120" required list="allergen-list" placeholder="Generic, drug class, food, …" autocomplete="off">
+        <datalist id="allergen-list"></datalist>
+        <p class="muted small allergen-hint"></p></div>
+      <div class="fld"><label>Severity<span class="star">*</span></label>
+        <select name="severity" required><option value=""></option>{% for s_ in severities %}<option>{{ s_ }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>Reaction</label><input name="reaction" maxlength="200" placeholder="e.g. Rash, swelling, anaphylaxis"></div>
+      <div class="fld span2"><label>Notes</label><input name="notes" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">Add allergy</button></div>
+  </form>
+  <script>
+  (function () {
+    var lists = {{ {'Drug': allergy_generics, 'Drug class': allergy_classes}|tojson }};
+    var hints = {'Drug': 'Choose the generic from the Generic Master: prescribing and dispensing are checked against it.',
+                 'Drug class': 'Every generic whose class (Generic Master) contains this text is checked, e.g. Penicillin.',
+                 'Food': 'Shown on the banner; not checked against medicines.', 'Other': 'Shown on the banner; not checked against medicines.'};
+    var f = document.querySelector('form[action$="{{ url_for('allergies.add', pid=p.id) }}"]');
+    var type = f.querySelector('[name=allergen_type]'), dl = document.getElementById('allergen-list'), hint = f.querySelector('.allergen-hint');
+    function upd() {
+      dl.innerHTML = '';
+      (lists[type.value] || []).forEach(function (v) { var o = document.createElement('option'); o.value = v; dl.appendChild(o); });
+      hint.textContent = hints[type.value] || '';
+    }
+    type.addEventListener('change', upd); upd();
+  })();
+  </script>
+  {% endif %}
+
+  {% if allergy_overrides %}
+  <h3>Allergy alerts overridden</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>When</th><th>Where</th><th>Medicine</th><th>Allergy</th><th>Reason</th><th>By</th></tr></thead>
+    <tbody>{% for o in allergy_overrides %}
+      <tr><td class="nowrap">{{ o.created_at|nice_date }} {{ o.created_at[11:16]|time12 }}</td><td>{{ 'Prescribing' if o.context == 'Prescribe' else 'Pharmacy' }}</td>
+        <td>{{ o.drug }}</td><td>{{ o.allergy }}</td><td>{{ o.reason }}</td><td>{{ o.by_name or '' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
   {% endif %}
 </section>
 

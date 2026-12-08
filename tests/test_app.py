@@ -2808,3 +2808,101 @@ def test_pharmacy_panels_choose_store_and_inpatient_issue(client, app):
     make_user(client, app, "oppharm", ["pharmacy_op:view"])
     relogin(client, "oppharm")
     assert client.get("/pharmacy/ip/").status_code == 403
+
+
+def test_allergies_banner_prescribe_and_dispense_alerts(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        g = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM drug_generics")}
+        d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (g["Paracetamol"],)).fetchone()[0]
+        amoxclav = db.execute("SELECT id FROM drug_doses WHERE generic_id = ?", (g["Amoxicillin + Clavulanic Acid"],)).fetchone()[0]
+        nil = db.execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
+    chart = f"/emr/patient/{pid}?eid={eid}"
+    t = token(client, chart)
+    add = f"/emr/allergies/patient/{pid}"
+    # recording: a drug must be a generic from the master
+    assert "not in the Generic Master" in client.post(add, data={
+        "_csrf": t, "eid": eid, "allergen_type": "Drug", "allergen": "Panadolx", "severity": "Mild"},
+        follow_redirects=True).get_data(as_text=True)
+    assert "Choose the severity" in client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts"},
+                                                follow_redirects=True).get_data(as_text=True)
+    client.post(add, data={"_csrf": t, "allergen_type": "Drug", "allergen": "paracetamol", "severity": "Moderate",
+                           "reaction": "Rash"})
+    client.post(add, data={"_csrf": t, "allergen_type": "Drug class", "allergen": "Penicillin", "severity": "Life-threatening",
+                           "reaction": "Anaphylaxis"})
+    client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts", "severity": "Severe"})
+    assert "already on the allergy list" in client.post(add, data={
+        "_csrf": t, "allergen_type": "Food", "allergen": "peanuts", "severity": "Mild"}, follow_redirects=True).get_data(as_text=True)
+    html = client.get(chart).get_data(as_text=True)
+    assert "allergy-banner" in html and "Paracetamol – Moderate, Rash" in html and "Penicillin (drug class)" in html
+    assert "Peanuts (food)" in html and "Allergies (3)" in html
+    # the check used before saving: generic, class (a combination of a penicillin) and free text
+    chk = f"/emr/allergies/patient/{pid}/check"
+    assert client.get(f"{chk}?generic_id={g['Paracetamol']}").get_json()["matches"] == ["Paracetamol – Moderate, Rash"]
+    assert "Penicillin" in client.get(f"{chk}?generic_id={g['Amoxicillin + Clavulanic Acid']}").get_json()["matches"][0]
+    assert client.get(f"{chk}?generic_id={g['Ibuprofen']}").get_json()["matches"] == []
+    assert len(client.get(f"{chk}?drug=Home paracetamol syrup").get_json()["matches"]) == 1
+    # prescribing a match needs a reason
+    url = f"/emr/patient/{pid}/medications"
+    base = {"_csrf": t, "eid": eid, "dose": "1 tablet", "generic_id": g["Paracetamol"], "dose_id": d500, "item_id": dolo}
+    r = client.post(url, data=base, follow_redirects=True).get_data(as_text=True)
+    assert "Allergy alert" in r and "Give the reason to prescribe it anyway" in r
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM medications WHERE patient_id = ?", (pid,)).fetchone()[0] == 0
+    r = client.post(url, data={**base, "allergy_reason": "Mild rash only; tolerated before"}, follow_redirects=True)
+    assert "allergy alert overridden" in r.get_data(as_text=True)
+    client.post(url, data={"_csrf": t, "eid": eid, "generic_id": g["Amoxicillin + Clavulanic Acid"], "dose_id": amoxclav,
+                           "allergy_reason": "No alternative"})
+    with app.app_context():
+        db = get_db()
+        m_para = db.execute("SELECT id FROM medications WHERE patient_id = ? AND generic_id = ?", (pid, g["Paracetamol"])).fetchone()[0]
+        ov = db.execute("SELECT * FROM allergy_overrides WHERE context = 'Prescribe' ORDER BY id").fetchall()
+        assert [(o["medication_id"] is not None, o["reason"]) for o in ov] == [(True, "Mild rash only; tolerated before"),
+                                                                                (True, "No alternative")]
+        ph = st["Outpatient Pharmacy Store"]
+    client.post("/stock/entries/new", data={"_csrf": t, "store_id": ph, "item_id": [dolo], "batch_no": ["A1"],
+                                            "expiry_date": ["2031-01-31"], "qty": ["50"], "cost": ["0.5"],
+                                            "sale_price": ["0.8"], "tax_group_id": [nil]})
+    # the pharmacy sees the banner and the alert, with the doctor's reason, and must give its own
+    disp = f"/pharmacy/encounter/{eid}"
+    html = client.get(disp).get_data(as_text=True)
+    assert "allergy-banner" in html and "Prescribed anyway: Mild rash only" in html and f'name="allergy_reason_{m_para}"' in html
+    r = client.post(disp, data={"_csrf": t, "med_id": m_para, f"item_{m_para}": dolo, f"qty_{m_para}": "10"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Give the reason to dispense it anyway" in r
+    r = client.post(disp, data={"_csrf": t, "med_id": m_para, f"item_{m_para}": dolo, f"qty_{m_para}": "10",
+                                f"allergy_reason_{m_para}": "Confirmed with Dr"}, follow_redirects=True).get_data(as_text=True)
+    assert "Pharmacy invoice PHM" in r
+    with app.app_context():
+        o = get_db().execute("SELECT * FROM allergy_overrides WHERE context = 'Dispense'").fetchone()
+        assert o["reason"] == "Confirmed with Dr" and o["bill_id"] and o["medication_id"] == m_para
+    # Inpatient Panel: same check on issue
+    ip = st["Inpatient Pharmacy Store"]
+    client.post("/stock/entries/new", data={"_csrf": t, "store_id": ip, "item_id": [dolo], "batch_no": ["I1"],
+                                            "expiry_date": ["2031-01-31"], "qty": ["20"], "cost": ["0.5"],
+                                            "sale_price": ["0.8"], "tax_group_id": [nil]})
+    assert "allergy-banner" in client.get(f"/pharmacy/ip/patient/{pid}").get_data(as_text=True)
+    r = client.post(f"/pharmacy/ip/patient/{pid}", data={"_csrf": t, "item_id": [dolo], "qty": ["2"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Give the reason to issue anyway" in r and 'name="allergy_reason"' in r
+    r = client.post(f"/pharmacy/ip/patient/{pid}", data={"_csrf": t, "item_id": [dolo], "qty": ["2"],
+                                                         "allergy_reason": "Consultant approved"}, follow_redirects=True)
+    assert "Pharmacy invoice PHM" in r.get_data(as_text=True)
+    # an allergy entered in error stops matching; the override history stays on the chart
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM patient_allergies WHERE allergen = 'Paracetamol'").fetchone()[0]
+    assert "Give the reason" in client.post(f"/emr/allergies/{aid}/close", data={"_csrf": t, "status": "Entered in error"},
+                                            follow_redirects=True).get_data(as_text=True)
+    client.post(f"/emr/allergies/{aid}/close", data={"_csrf": t, "status": "Entered in error", "reason": "Wrong patient"})
+    assert client.get(f"{chk}?generic_id={g['Paracetamol']}").get_json()["matches"] == []
+    html = client.get(chart + "&tab=allergies").get_data(as_text=True)
+    assert "Allergies (2)" in html and "Entered in error" in html and "Consultant approved" in html
+    # recording needs the consult privilege
+    make_user(client, app, "viewer", ["emr_patients:view"])
+    relogin(client, "viewer")
+    assert client.post(add, data={"_csrf": token(client, chart), "allergen_type": "Food", "allergen": "Milk",
+                                  "severity": "Mild"}).status_code == 403
