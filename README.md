@@ -44,7 +44,9 @@ A doctor-linked login sees only their own appointments.
   *Unregistered*. If the mobile belongs to a registered patient the form suggests that patient.
   *Register & check in* opens registration pre-filled from the booking; saving issues the MRN,
   links the appointment and checks the patient in (or *Use this patient* links an existing
-  record). A no-show never gets an MRN.
+  record). A no-show never gets an MRN. *Patient Registration* also lists the scheduled
+  appointments of patients not registered yet (today first, with a filter): *Register* opens the
+  form pre-filled from that booking, and saving links the appointment to the new patient.
 - **Soft delete everywhere** – nothing is removed from the database. Deleting a patient, removing
   an identification document or insurance row, or removing/replacing a patient photo sets the
   row's `deleted` column to `1` (with `deleted_at`, `deleted_by`; photo files stay on disk) and

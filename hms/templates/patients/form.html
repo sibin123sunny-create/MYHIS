@@ -15,7 +15,8 @@
 <div class="card notice">
   <strong>Registering {{ appt.guest_name }}</strong> – booked without registration for {{ appt.doctor_name }},
   {{ appt.appt_date|nice_date }} {{ appt.appt_time|time12 }}{% if appt.guest_age is not none %} · age given: {{ appt.guest_age }} yrs{% endif %}.
-  Saving issues the MRN{{ ', then you create the encounter (check-in)' if checkin }}.
+  Saving issues the MRN and links the appointment to the patient{{ ', then you create the encounter (check-in)' if checkin }}.
+  {% if not checkin %}<a class="small" href="{{ url_for('patients.create') }}">Not this booking</a>{% endif %}
   {% if matches %}
   <div class="matches">
     <p class="small"><strong>Already registered?</strong> These patients have the same mobile number:</p>
@@ -31,6 +32,43 @@
   </div>
   {% endif %}
 </div>
+{% endif %}
+{% if not editing and not appt and bookings %}
+<details class="card bookings-pick" {{ 'open' if bookings[0].appt_date == today() }}>
+  <summary><strong>Booked without registration?</strong>
+    <span class="muted small">{{ bookings|length }} appointment{{ 's' if bookings|length != 1 }} for patients not registered yet
+    ({{ bookings|selectattr('appt_date', 'equalto', today())|list|length }} today). Pick one to register them from the booking.</span></summary>
+  <input type="search" id="bookingSearch" placeholder="Filter by name, mobile or doctor…" aria-label="Filter appointments">
+  <div class="table-wrap">
+  <table id="bookingList">
+    <thead><tr><th>Name</th><th>Mobile</th><th>Gender / age</th><th>Appointment</th><th></th></tr></thead>
+    <tbody>
+    {% for b in bookings %}
+      <tr data-text="{{ (b.guest_name ~ ' ' ~ b.guest_phone ~ ' ' ~ b.doctor_name)|lower }}">
+        <td><strong>{{ b.guest_name }}</strong> <span class="badge unreg">Unregistered</span></td>
+        <td class="mono">{{ b.guest_phone }}</td>
+        <td>{{ b.guest_gender or '—' }}{% if b.guest_age is not none %} / {{ b.guest_age }} yrs{% endif %}</td>
+        <td class="nowrap">{{ 'Today' if b.appt_date == today() else b.appt_date|nice_date }} {{ b.appt_time|time12 }}
+          <div class="muted small">{{ b.doctor_name }}</div></td>
+        <td class="right"><a class="btn small primary" href="{{ url_for('patients.create', appt_id=b.id) }}">Register</a></td>
+      </tr>
+    {% endfor %}
+    <tr class="no-match" hidden><td colspan="5" class="muted">No appointment matches.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</details>
+<script>
+(function () {
+  const q = document.getElementById('bookingSearch'), rows = document.querySelectorAll('#bookingList tbody tr[data-text]');
+  const none = document.querySelector('#bookingList .no-match');
+  q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase(); let shown = 0;
+    rows.forEach(r => { r.hidden = !!t && !r.dataset.text.includes(t); if (!r.hidden) shown++; });
+    none.hidden = shown > 0;
+  });
+})();
+</script>
 {% endif %}
 <form id="regForm" method="post" enctype="multipart/form-data" novalidate>
   {% if appt %}<input type="hidden" name="appt_id" value="{{ appt.id }}">{% if checkin %}<input type="hidden" name="checkin" value="1">{% endif %}{% endif %}

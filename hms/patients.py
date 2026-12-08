@@ -251,7 +251,21 @@ def create():
                 return redirect(url_for("appointments.create", patient_id=pid))
             return redirect(url_for("patients.view", pid=pid))
     return render_template("patients/form.html", appt=appt, matches=matches, checkin=checkin,
+                           bookings=[] if appt else unregistered_bookings(),
                            **form_context(p, lists, errors, editing=False))
+
+
+def unregistered_bookings():
+    """Scheduled appointments booked without registration, today first: one can be picked to register."""
+    sql = """SELECT a.id, a.appt_date, a.appt_time, a.guest_name, a.guest_phone, a.guest_gender, a.guest_age,
+                    d.full_name AS doctor_name
+             FROM appointments a JOIN doctors d ON d.id = a.doctor_id
+             WHERE a.patient_id IS NULL AND a.status = 'Scheduled' AND a.appt_date >= date('now', 'localtime')"""
+    params = []
+    if g.user["role"] == "doctor":
+        sql += " AND a.doctor_id = ?"
+        params.append(g.user["doctor_id"])
+    return get_db().execute(sql + " ORDER BY a.appt_date, a.appt_time LIMIT 300", params).fetchall()
 
 
 def booking_to_register(aid):

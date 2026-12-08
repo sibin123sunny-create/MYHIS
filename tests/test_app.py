@@ -735,6 +735,29 @@ def test_book_unregistered_then_register_at_checkin(client, app):
     assert "Unregistered" not in client.get(f"/appointments/{aid}").get_data(as_text=True)
 
 
+def test_register_patient_picked_from_unregistered_booking(client, app):
+    login(client)
+    r = book_guest(client)
+    aid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
+    # Patient Registration lists the booking; picking it pre-fills the form
+    html = client.get("/patients/new").get_data(as_text=True)
+    assert "Booked without registration?" in html and "Walk In Caller" in html
+    assert f"/patients/new?appt_id={aid}" in html
+    form = client.get(f"/patients/new?appt_id={aid}").get_data(as_text=True)
+    assert "Registering Walk In Caller" in form and 'value="9700000001"' in form and "Not this booking" in form
+    assert "Booked without registration?" not in form
+    t = token(client, "/patients/new")
+    r = client.post(f"/patients/new?appt_id={aid}",
+                    data={"_csrf": t, **BASIC, "first_name": "Walk", "last_name": "In Caller",
+                          "phone": "9700000001", "appt_id": aid})
+    assert r.headers["Location"].endswith(f"/appointments/{aid}")
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM appointments WHERE id = ?", (aid,)).fetchone()
+    assert a["patient_id"] is not None and a["status"] == "Scheduled"
+    # registered now: no longer offered
+    assert "Walk In Caller" not in client.get("/patients/new").get_data(as_text=True)
+
+
 def test_booking_warns_when_mobile_is_registered(client, app):
     login(client)
     r = book_guest(client, guest_phone="98000 00001")  # Arun Kumar's number, formatted differently

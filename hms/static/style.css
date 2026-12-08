@@ -632,3 +632,7 @@ tr.row-rejected td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .sample-steps .reason { margin-left: 10.5em; font-size: .85rem; }
 .sample-card.current { outline: 2px solid var(--brand); }
 .log-history b { display: inline-block; min-width: 6.5em; font-weight: 600; }
+/* patient registration: pick an appointment booked without registration */
+.bookings-pick summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; }
+.bookings-pick[open] summary { margin-bottom: .7rem; }
+.bookings-pick #bookingSearch { max-width: 360px; margin-bottom: .5rem; }
