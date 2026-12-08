@@ -130,6 +130,8 @@ def place(eid):
     db.commit()
     flash(f"Order {order_no} placed: {len(lines)} service{'s' if len(lines) != 1 else ''}, " +
           ("charged to the IP account." if e["encounter_type"] == "IP" else "to be billed at the front office."), "success")
+    if f.get("then") == "medications":  # "Save & next" of the EMR entry: on to the medicines
+        return redirect(url_for("emr.chart", pid=e["patient_id"], eid=e["id"], tab="medications"))
     return back(e)
 
 

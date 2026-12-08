@@ -40,6 +40,10 @@ The module list further down is the full target roadmap; this section records wh
     diagnoses (primary/secondary, provisional/final), save & close visit; a closed visit can be
     reopened with *Edit visit* until 23:59 on its closing day (`encounters.editable()`,
     `session["editing_visits"]`);
+  - EMR entry steps (`emr/_flow.html`, `static/emr_flow.js`): Consultation offers Save & next (default) or Save &
+    complete EMR (skips orders and medicines); Save & next → *Orders* (optional; Save & next
+    places the basket) → *Medications* (optional) → Save & complete EMR sets `encounters.emr_completed_at/by`
+    (`emr.complete`; also on Save & close); the visit stays open, the worklist shows "EMR completed".
   - *Orders* – services from the Service Master (Lab, Radiology, Cardiology, OP Procedures, Surgery),
     priority, requisition print; billed by the front office (Billing → New invoice), progress and
     authorised result shown per order;

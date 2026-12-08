@@ -3485,3 +3485,57 @@ def test_consultation_template_note_saved_with_the_entry(client, app):
         assert db.execute("SELECT notes FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Free text too"
     chart = client.get(chart_url).get_data(as_text=True)
     assert 'class="cn-chip"' in chart and 'data-tip="Notes (1)"' in chart
+
+
+def test_emr_entry_steps_consultation_orders_medicines_completed(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        svc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+    chart = f"/emr/patient/{pid}?eid={eid}"
+    html = client.get(chart + "&tab=consultation").get_data(as_text=True)
+    assert 'class="emr-flow"' in html and "Save &amp; next: Service orders" in html
+    t = token(client, chart)
+    # 1. consultation saved → the service orders step
+    r = client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "entry": "1", "notes": "Seen"})
+    assert r.headers["Location"].endswith("tab=orders")
+    html = client.get(chart + "&tab=orders").get_data(as_text=True)
+    assert "Save &amp; next: Medicines" in html and "EMR ✓" not in html
+    # 2. orders are optional; what is in the basket is placed, then the medicines step
+    r = client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": svc, "svc_qty": "1",
+                                                          "svc_priority": "Routine", "svc_note": "", "then": "medications"})
+    assert r.headers["Location"].endswith("tab=medications")
+    assert "Save &amp; complete EMR" in client.get(chart + "&tab=medications").get_data(as_text=True)
+    # 3. a medicine still in the form is added, then the EMR note is completed
+    r = client.post(f"/emr/patient/{pid}/medications", data={"_csrf": t, "eid": eid, "drug": "Vitamin D3 drops",
+                                                             "complete": "1"}, follow_redirects=True)
+    page = r.get_data(as_text=True)
+    assert "EMR note completed." in page and "EMR ✓" in page and "Previous visits" in page  # back on Patient view
+    with app.app_context():
+        e = get_db().execute("SELECT status, emr_completed_at, emr_completed_by FROM encounters WHERE id = ?",
+                             (eid,)).fetchone()
+    assert e["emr_completed_at"] and e["emr_completed_by"] and e["status"] == "Open"  # the visit itself stays open
+    assert "EMR completed" in client.get("/emr/?tab=checkedin").get_data(as_text=True)
+    # without a medicine: completed straight from the medicines step
+    eid2 = enc_id(check_in(client, 2))
+    with app.app_context():
+        pid2 = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid2,)).fetchone()[0]
+    r = client.post(f"/emr/encounter/{eid2}/complete", data={"_csrf": t})
+    assert r.headers["Location"].endswith("tab=overview")
+    with app.app_context():
+        assert get_db().execute("SELECT emr_completed_at FROM encounters WHERE id = ?", (eid2,)).fetchone()[0]
+    assert pid2
+    # Consultation offers both: Save & next (default, first in the form) or Save & complete EMR straight away
+    html = client.get(f"/emr/patient/{pid2}?eid={eid2}&tab=consultation").get_data(as_text=True)
+    assert html.index("Save &amp; next: Service orders") < html.index("✓ Save &amp; complete EMR")
+    eid3 = enc_id(check_in(client, 3))
+    with app.app_context():
+        pid3 = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid3,)).fetchone()[0]
+    r = client.post(f"/emr/encounter/{eid3}/notes", data={"_csrf": t, "entry": "1", "notes": "Review", "complete": "1"})
+    assert r.headers["Location"].endswith("tab=overview")
+    assert "Consultation saved and the EMR note completed." in client.get(r.headers["Location"]).get_data(as_text=True)
+    with app.app_context():
+        e3 = get_db().execute("SELECT status, emr_completed_at FROM encounters WHERE id = ?", (eid3,)).fetchone()
+    assert e3["emr_completed_at"] and e3["status"] == "Open" and pid3

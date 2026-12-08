@@ -74,7 +74,8 @@
         {% if r.encounter_at %}<div class="muted">Arrived {{ r.encounter_at[11:16]|time12 }}</div>{% endif %}
       </div>
       <div class="pt-status small">
-        {% if st == 'Open' %}
+        {% if st == 'Open' and r.emr_completed_at %}<span class="badge s-completed" title="Consultation, orders and medicines done">EMR completed</span>
+        {% elif st == 'Open' %}
           {% if r.called_at %}<span class="badge called">Called {{ r.called_at[11:16]|time12 }}{% if r.call_count > 1 %} ×{{ r.call_count }}{% endif %}</span>{% else %}<span class="badge s-checkedin">Waiting</span>{% endif %}
         {% elif st in ('Closed', 'Completed') %}<span class="badge s-completed">Seen</span>
         {% elif st == 'Scheduled' %}<span class="badge s-scheduled">Not arrived</span>

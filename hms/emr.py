@@ -94,7 +94,7 @@ def worklist(db, day, doctor_id):
                    p.id AS patient_id, COALESCE(p.full_name, a.guest_name) AS patient_name, p.mrn,
                    COALESCE(p.phone, a.guest_phone) AS phone, COALESCE(p.gender, a.guest_gender) AS gender,
                    p.date_of_birth, a.guest_age, p.blood_group, p.allergies, p.photo,
-                   e.id AS encounter_id, e.token_no, e.status AS enc_status, e.called_at, e.call_count,
+                   e.id AS encounter_id, e.token_no, e.status AS enc_status, e.called_at, e.call_count, e.emr_completed_at,
                    e.encounter_at, e.visit_type, e.encounter_type, e.payer_type, e.chief_complaint, e.doctor_note,
                    b.status AS bill_status
             FROM appointments a JOIN doctors d ON d.id = a.doctor_id
@@ -390,14 +390,45 @@ def save_notes(eid):
                    (request.form["chief_complaint"].strip()[:500] or None, eid))
     audit("notes", "encounter", eid)
     closing = request.form.get("close") and e["status"] == "Open" and e["encounter_type"] != "IP"  # IP: closed at discharge
+    completing = closing or bool(request.form.get("complete"))  # "Save & complete EMR": orders / medicines skipped
     if closing:
         close(db, e)
+    if completing:
+        complete_emr(db, e)
     db.commit()
     flash("Consultation saved" + (f" with the {tpl['name']} note" if vals else "") +
-          (" and the visit closed." if closing else "."), "success")
+          (" and the visit closed." if closing else " and the EMR note completed." if completing else "."), "success")
     if closing:
         return redirect(url_for("emr.index"))
-    return chart_redirect(e["patient_id"], eid, "consultation")
+    if completing:
+        return chart_redirect(e["patient_id"], eid, "overview")
+    return chart_redirect(e["patient_id"], eid, "orders")  # next step: service orders (optional)
+
+
+def complete_emr(db, e):
+    """The doctor has been through consultation, orders and medicines: the EMR note is complete."""
+    db.execute("UPDATE encounters SET emr_completed_at = datetime('now', 'localtime'), emr_completed_by = ? WHERE id = ?",
+               (g.user["id"], e["id"]))
+    audit("emr_complete", "encounter", e["id"])
+
+
+@bp.route("/encounter/<int:eid>/complete", methods=("POST",))
+@requires("emr_patients", "consult")
+def complete(eid):
+    """Last step of the EMR entry (after the optional medicines)."""
+    from .encounters import get_encounter
+    e = get_encounter(eid)
+    chart_patient(e["patient_id"])
+    if e["status"] == "Cancelled":
+        abort(400, "This encounter is cancelled.")
+    if not editable(e):
+        flash(EDIT_CLOSED, "error")
+        return chart_redirect(e["patient_id"], eid, "medications")
+    db = get_db()
+    complete_emr(db, e)
+    db.commit()
+    flash("EMR note completed.", "success")
+    return chart_redirect(e["patient_id"], eid, "overview")
 
 
 def entry_template(db, e, tid):
@@ -480,6 +511,11 @@ def add_medication(pid):
         overridden = [w for w, hit in (("allergy", found), ("interaction / duplicate", rx_alerts)) if hit]
         flash(f"{data['drug']} added to active medications" +
               (f" ({' and '.join(overridden)} alert overridden)." if overridden else "."), "success")
+        if f.get("complete") and e is not None:  # "Save & complete EMR" with a medicine still in the form
+            complete_emr(db, e)
+            db.commit()
+            flash("EMR note completed.", "success")
+            return chart_redirect(pid, eid, "overview")
     return chart_redirect(pid, eid, "medications")
 
 

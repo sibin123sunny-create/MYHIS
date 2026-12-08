@@ -68,6 +68,8 @@ EXTRA_COLUMNS = [
     ("vital_params", "is_mandatory", "INTEGER NOT NULL DEFAULT 0"),
     # EMR entry: free-text complaint details next to the complaints picked from the master.
     ("encounters", "complaint_text", "TEXT"),
+    ("encounters", "emr_completed_at", "TEXT"),   # consultation → orders → medicines finished by the doctor
+    ("encounters", "emr_completed_by", "INTEGER REFERENCES users(id)"),
     # Bill lines that come from an EMR service order.
     ("bill_items", "order_id", "INTEGER REFERENCES service_orders(id)"),
     # Medications prescribed from the drug masters (generic, recommended dose, brand).

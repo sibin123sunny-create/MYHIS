@@ -821,3 +821,17 @@ table.lines tfoot td { border-top: 1px solid var(--line); }
 label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .cn-fields { border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 8px; padding: .8rem .9rem; margin-bottom: .7rem; }
 .rail-btn sup { position: absolute; top: -6px; right: -6px; min-width: 18px; background: var(--brand); color: var(--brand-ink); border-radius: 9px; font-size: .65rem; line-height: 1.5; padding: 0 .3rem; text-align: center; }
+
+/* EMR entry steps: consultation → service orders → medicines → completed */
+.emr-flow { display: flex; justify-content: space-between; align-items: center; gap: .8rem; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .55rem .8rem; margin-bottom: .9rem; }
+.emr-steps { display: flex; gap: .3rem; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; align-items: center; }
+.emr-steps li { display: flex; align-items: center; gap: .35rem; font-size: .9rem; color: var(--muted); }
+.emr-steps li + li::before { content: "→"; color: var(--line); margin-right: .3rem; font-weight: 700; }
+.emr-steps a { color: inherit; display: flex; align-items: center; gap: .35rem; padding: .2rem .5rem; border-radius: 6px; }
+.emr-steps a:hover { text-decoration: none; background: var(--bg); }
+.emr-steps b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); border: 1px solid var(--line); font-size: .75rem; }
+.emr-steps li.on { color: var(--ink); font-weight: 600; }
+.emr-steps li.on b { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.emr-steps li.done b { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.emr-flow-actions { display: flex; gap: .5rem; align-items: center; }
+.entry-layout .emr-flow { margin: -.2rem 0 .9rem; }
