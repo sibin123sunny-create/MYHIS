@@ -32,6 +32,7 @@ from .drugs import from_master
 from .encounters import EDIT_CLOSED, editable
 from .critical import patient_alerts
 from . import interactions as ix
+from .ipd import chart_context as ipd_chart
 
 from .allergies import REACTIONS, SEVERITIES, TYPES as ALLERGY_TYPES, allergy_check, class_options, describe, matches, overrides as allergy_overrides, \
     patient_allergies, record_overrides
@@ -85,7 +86,7 @@ def worklist(db, day, doctor_id):
             FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
             LEFT JOIN appointments a ON a.id = e.appointment_id
             LEFT JOIN bills b ON b.encounter_id = e.id AND b.status != 'Cancelled' AND b.bill_type = 'Consultation'
-            WHERE date(e.encounter_at) = ? AND e.status != 'Cancelled' AND p.deleted = 0
+            WHERE date(e.encounter_at) = ? AND e.status != 'Cancelled' AND p.deleted = 0 AND e.encounter_type != 'IP'
             {enc_where.format('e')}
             ORDER BY e.token_no, e.encounter_at""", params).fetchall()
     appts = db.execute(
@@ -123,6 +124,9 @@ def worklist(db, day, doctor_id):
 @requires("emr_patients", "view")
 def index():
     from .encounters import doctors_list
+    if request.args.get("view") == "ip":
+        from .ipd import emr_inpatients
+        return emr_inpatients()
     db = get_db()
     day = request.args.get("date", date.today().isoformat())
     tab = request.args.get("tab") if request.args.get("tab") in TABS else "all"
@@ -234,7 +238,7 @@ def chart(pid):
         can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
         certainty=CERTAINTY, diag_results=emr_results(db, pid), allergies=patient_allergies(db, pid, active=False),
-        rx_overrides=ix.overrides(db, med_ids=[m["id"] for m in meds]),
+        rx_overrides=ix.overrides(db, med_ids=[m["id"] for m in meds]), **ipd_chart(db, p, e),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
         critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [], allergy_nka=allergy_check(db, pid),
         allergy_reactions=REACTIONS,
@@ -286,7 +290,7 @@ def save_notes(eid):
         db.execute("UPDATE encounters SET chief_complaint = ? WHERE id = ?",
                    (request.form["chief_complaint"].strip()[:500] or None, eid))
     audit("notes", "encounter", eid)
-    closing = request.form.get("close") and e["status"] == "Open"
+    closing = request.form.get("close") and e["status"] == "Open" and e["encounter_type"] != "IP"  # IP: closed at discharge
     if closing:
         close(db, e)
     db.commit()

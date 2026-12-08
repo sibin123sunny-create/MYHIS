@@ -148,16 +148,33 @@ def _drop_not_null(db, table, column, unique=False):
     info = {r["name"]: r for r in db.execute(f"PRAGMA table_info({table})")}
     if not (_has_unique(db, table, column) if unique else info[column]["notnull"]):
         return False
+    return _rebuild(db, table)
+
+
+def _rebuild_for(db, table, needle):
+    """Rebuild `table` from schema.sql when its stored definition lacks `needle` (e.g. a new CHECK value)."""
+    sql = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+    return sql is not None and needle not in sql[0] and _rebuild(db, table)
+
+
+def _rebuild(db, table):
+    info = {r["name"]: r for r in db.execute(f"PRAGMA table_info({table})")}
     with current_app.open_resource("schema.sql") as f:
         schema = f.read().decode("utf8")
     create = re.search(rf"CREATE TABLE IF NOT EXISTS {table} \(.*?\n\);", schema, re.S).group(0)
     create = create.replace(f"CREATE TABLE IF NOT EXISTS {table}", f"CREATE TABLE {table}_new")
-    cols = ", ".join(info)
     db.commit()
+    db.execute("PRAGMA foreign_keys = OFF")
+    db.execute(f"DROP TABLE IF EXISTS {table}_new")
+    db.execute(create)
+    have = {r["name"] for r in db.execute(f"PRAGMA table_info({table}_new)")}
+    for t, col, typ in EXTRA_COLUMNS:  # columns added after the table was first created
+        if t == table and col not in have:
+            db.execute(f"ALTER TABLE {table}_new ADD COLUMN {col} {typ}")
+            have.add(col)
+    cols = ", ".join(c for c in info if c in have)
     db.executescript(f"""
-        PRAGMA foreign_keys = OFF;
         BEGIN;
-        {create}
         INSERT INTO {table}_new ({cols}) SELECT {cols} FROM {table};
         DROP TABLE {table};
         ALTER TABLE {table}_new RENAME TO {table};
@@ -212,6 +229,7 @@ def migrate():
     had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
     had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
     had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
+    had_ipd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'admissions'").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -226,6 +244,7 @@ def migrate():
     rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
     rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
     rebuilt |= _drop_not_null(db, "drug_items", "dose_id")  # items that are not medicines
+    rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
     if rebuilt:
         with current_app.open_resource("schema.sql") as f:
             db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
@@ -341,6 +360,8 @@ def migrate():
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
     from .interactions import seed_interactions
     seed_interactions(db)  # starter list of common interactions on first start
+    from .ipd import seed_ipd
+    seed_ipd(db)  # bed categories, a nursing station, wards and beds on first start
     from .inventory import seed_inventory
     seed_inventory(db)  # stores, tax groups and their components on first start
     # allergies recorded before reactions were a list: their one reaction / severity becomes the first row
@@ -372,6 +393,22 @@ def migrate():
                       SELECT user_id, 'inv_setup', action FROM user_privileges WHERE menu = 'drug_items'""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'inv_stock', 'view' FROM user_privileges WHERE menu = 'pharmacy_op' AND action = 'view'""")
+    if had_users and not had_ipd:
+        # front office encounter staff run ADT; cashiers run IP billing; whoever keeps the Service Master sets up IP
+        for menu, acts in (("adt_requests", "'view', 'create', 'cancel'"), ("adt_inpatients", "'view', 'edit', 'cancel', 'print'"),
+                           ("adt_beds", "'view', 'edit'")):
+            db.execute(f"""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                           SELECT user_id, ?, action FROM user_privileges WHERE menu = 'encounters' AND action IN ({acts})""",
+                       (menu,))
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'adt_inpatients', 'discharge' FROM user_privileges WHERE menu = 'encounters' AND action = 'edit'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'ip_billing', action FROM user_privileges
+                      WHERE menu = 'billing' AND action IN ('view', 'create', 'edit', 'print')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'ip_billing', 'approve' FROM user_privileges WHERE menu = 'billing' AND action = 'cancel'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'ip_setup', action FROM user_privileges WHERE menu = 'services'""")
     if had_users and not had_interactions:
         # whoever maintains the Generic Master maintains the interaction list
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

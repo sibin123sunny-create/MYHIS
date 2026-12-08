@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Inpatients{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Inpatients</h1><p class="muted">{{ rows|length }} {{ 'admitted now' if tab == 'current' else 'discharged in the last 30 days' }}</p></div>
+  <div class="actions">{% if can('adt_requests', 'create') %}<a class="btn primary" href="{{ url_for('adt.admit') }}">+ Admit</a>{% endif %}</div>
+</div>
+<div class="tabs">
+  <a class="tab{{ ' on' if tab == 'current' }}" href="{{ url_for('adt.inpatients') }}">Admitted</a>
+  <a class="tab{{ ' on' if tab == 'discharged' }}" href="{{ url_for('adt.inpatients', tab='discharged') }}">Discharged</a>
+</div>
+<form method="get" class="toolbar">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Name, MRN or IP no.">
+  <select name="station_id" onchange="this.form.submit()"><option value="">All nursing stations</option>
+    {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select>
+  <button class="btn">Search</button>
+</form>
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Bed</th><th>Patient</th><th>IP no.</th><th>Doctor</th><th>Admitted</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for a in rows %}
+      <tr>
+        <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
+        <td><strong>{{ a.patient_name }}</strong><div class="muted small mono">{{ a.mrn }} · {{ a.gender or '' }}</div></td>
+        <td class="mono">{{ a.encounter_no }}</td>
+        <td>{{ a.doctor_name }}{% if a.department %}<div class="muted small">{{ a.department }}</div>{% endif %}</td>
+        <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }}</div></td>
+        <td>{% include "ip/_status.html" %}</td>
+        <td class="right"><a class="btn small" href="{{ url_for('adt.view', aid=a.id) }}">Open</a></td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">No inpatients.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

@@ -137,8 +137,8 @@ CREATE TABLE IF NOT EXISTS user_privileges (
 -- Encounters (visits): created when a patient arrives, from a checked-in appointment or as a walk-in.
 CREATE TABLE IF NOT EXISTS encounters (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    encounter_no    TEXT    NOT NULL UNIQUE,        -- OP2026000001 / ER2026000001
-    encounter_type  TEXT    NOT NULL DEFAULT 'OP' CHECK (encounter_type IN ('OP', 'ER')),
+    encounter_no    TEXT    NOT NULL UNIQUE,        -- OP2026000001 / ER2026000001 / IP2026000001
+    encounter_type  TEXT    NOT NULL DEFAULT 'OP' CHECK (encounter_type IN ('OP', 'ER', 'IP')),
     patient_id      INTEGER NOT NULL REFERENCES patients(id),
     appointment_id  INTEGER REFERENCES appointments(id),
     doctor_id       INTEGER NOT NULL REFERENCES doctors(id),
@@ -1162,3 +1162,102 @@ CREATE TABLE IF NOT EXISTS prescribing_overrides (
 );
 CREATE INDEX IF NOT EXISTS idx_rx_override_med ON prescribing_overrides(medication_id);
 CREATE INDEX IF NOT EXISTS idx_rx_override_patient ON prescribing_overrides(patient_id);
+
+-- ================= Inpatients (IPD) =================
+-- Bed categories (Master → IP Setup): how the bed is charged and whether a deposit is needed at admission.
+CREATE TABLE IF NOT EXISTS ip_bed_categories (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT    NOT NULL UNIQUE,         -- General ward, Private room, ICU, ...
+    charge_basis    TEXT    NOT NULL DEFAULT 'Per day' CHECK (charge_basis IN ('Per day', 'Per hour')),
+    rate            REAL    NOT NULL DEFAULT 0,      -- per day or per hour
+    min_hours       INTEGER NOT NULL DEFAULT 1,      -- per hour: hours charged at least
+    deposit_required INTEGER NOT NULL DEFAULT 0,     -- self-pay admissions need a deposit
+    deposit_amount  REAL    NOT NULL DEFAULT 0,
+    active          INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS ip_stations (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT    NOT NULL UNIQUE,                 -- nursing station
+    code    TEXT,
+    active  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS ip_wards (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL UNIQUE,
+    station_id    INTEGER NOT NULL REFERENCES ip_stations(id),
+    department_id INTEGER REFERENCES departments(id),
+    floor         TEXT,
+    active        INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS ip_beds (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    ward_id        INTEGER NOT NULL REFERENCES ip_wards(id),
+    bed_no         TEXT    NOT NULL,
+    room_no        TEXT,
+    category_id    INTEGER NOT NULL REFERENCES ip_bed_categories(id),
+    blocked_reason TEXT,                             -- not available (cleaning, maintenance); NULL = usable
+    active         INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (ward_id, bed_no)
+);
+-- The doctor asks for an admission from the EMR; ADT admits the patient.
+CREATE TABLE IF NOT EXISTS admission_requests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),  -- the OP / ER visit it was asked from
+    doctor_id     INTEGER NOT NULL REFERENCES doctors(id),  -- admitting doctor
+    department_id INTEGER REFERENCES departments(id),
+    category_id   INTEGER REFERENCES ip_bed_categories(id),
+    priority      TEXT    NOT NULL DEFAULT 'Routine' CHECK (priority IN ('Routine', 'Urgent', 'Emergency')),
+    expected_date TEXT,
+    reason        TEXT    NOT NULL,                  -- reason / provisional diagnosis
+    notes         TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested', 'Admitted', 'Cancelled')),
+    cancel_reason TEXT,
+    admission_id  INTEGER REFERENCES admissions(id),
+    requested_by  INTEGER REFERENCES users(id),
+    requested_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_adm_req_status ON admission_requests(status, requested_at);
+-- An admission is an IP encounter (EMR, orders, medicines, vitals and notes work on it) plus these details.
+CREATE TABLE IF NOT EXISTS admissions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id    INTEGER NOT NULL UNIQUE REFERENCES encounters(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    request_id      INTEGER REFERENCES admission_requests(id),
+    bill_id         INTEGER REFERENCES bills(id),    -- the running IP account
+    admission_type  TEXT    NOT NULL DEFAULT 'Planned' CHECK (admission_type IN ('Planned', 'Emergency', 'Day care')),
+    reason          TEXT,
+    status          TEXT    NOT NULL DEFAULT 'Admitted'
+                    CHECK (status IN ('Admitted', 'Discharge advised', 'Discharged', 'Cancelled')),
+    admitted_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    admitted_by     INTEGER REFERENCES users(id),
+    advised_at      TEXT,                            -- discharge advised (doctor or ADT)
+    advised_by      INTEGER REFERENCES users(id),
+    discharge_type  TEXT,                            -- Normal, LAMA, Referred, Death, Absconded
+    discharge_note  TEXT,
+    final_at        TEXT,                            -- final bill prepared (bed charges posted up to then)
+    final_by        INTEGER REFERENCES users(id),
+    cleared_at      TEXT,                            -- billing clearance
+    cleared_by      INTEGER REFERENCES users(id),
+    clearance_note  TEXT,
+    discharged_at   TEXT,
+    discharged_by   INTEGER REFERENCES users(id),
+    cancel_reason   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_admissions_status ON admissions(status);
+-- Bed occupancy: one row per bed the patient was in; the charge basis and rate are copied when allocated.
+CREATE TABLE IF NOT EXISTS bed_stays (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id  INTEGER NOT NULL REFERENCES admissions(id),
+    bed_id        INTEGER NOT NULL REFERENCES ip_beds(id),
+    category      TEXT    NOT NULL,
+    charge_basis  TEXT    NOT NULL,
+    rate          REAL    NOT NULL,
+    min_hours     INTEGER NOT NULL DEFAULT 1,
+    from_at       TEXT    NOT NULL,
+    to_at         TEXT,                              -- NULL: current bed
+    reason        TEXT,                              -- Admission / transfer reason
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_bed_stays_adm ON bed_stays(admission_id);
+CREATE INDEX IF NOT EXISTS idx_bed_stays_bed ON bed_stays(bed_id, to_at);

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Bed Board{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Bed Board</h1>
+    <p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Blocked') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>
+  <form method="get" class="toolbar"><select name="station_id" onchange="this.form.submit()"><option value="">All nursing stations</option>
+    {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select></form>
+</div>
+{% for (station, ward), beds in wards.items() %}
+<section class="card">
+  <h2>{{ ward }} <span class="muted small">{{ station }}</span></h2>
+  <div class="bed-board">
+    {% for b in beds %}{% set st = state(b) %}
+    <div class="bed-tile bed-{{ st|lower }}">
+      <div class="bed-no">{{ b.bed_no }}{% if b.room_no and b.room_no != b.bed_no %} <span class="small">rm {{ b.room_no }}</span>{% endif %}</div>
+      <div class="small">{{ b.category }}</div>
+      {% if st == 'Occupied' %}
+        <div class="bed-pt">{% if can('adt_inpatients') %}<a href="{{ url_for('adt.view', aid=b.admission_id) }}">{{ b.occ_patient }}</a>{% else %}{{ b.occ_patient }}{% endif %}</div>
+        <div class="small">{{ b.occ_ip_no }}{% if b.occ_status == 'Discharge advised' %} · <strong>discharge advised</strong>{% endif %}</div>
+      {% elif st == 'Blocked' %}
+        <div class="small">⛔ {{ b.blocked_reason }}</div>
+        {% if can('adt_beds', 'edit') %}<form method="post" action="{{ url_for('adt.block_bed', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="station_id" value="{{ station_id or '' }}"><button class="link small" name="unblock" value="1">Make available</button></form>{% endif %}
+      {% else %}
+        <div class="small">Available</div>
+        {% if can('adt_beds', 'edit') %}<details class="inline-menu"><summary class="link small">Block</summary>
+          <form method="post" action="{{ url_for('adt.block_bed', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="station_id" value="{{ station_id or '' }}">
+            <input name="reason" maxlength="100" required placeholder="Cleaning, maintenance…"><button class="btn small">Block</button></form></details>{% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% else %}<section class="card"><p class="muted">No beds. Add them in Master → IP Setup.</p></section>{% endfor %}
+{% endblock %}

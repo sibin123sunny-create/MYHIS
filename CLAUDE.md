@@ -88,12 +88,23 @@ The module list further down is the full target roadmap; this section records wh
   Generic Master, Recommended Dose, Item Master, Stores & Taxes, Service Master (categories, sub-categories,
   department mapping, worklist section), Diagnostics Setup (lab parameters, rooms, workflow & PACS),
   Deleted Records.
+- **Inpatients (IPD, phase 1)** (`ipd.py`: blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
+  /ip-billing; menus `ip_setup`, `adt_requests`, `adt_inpatients` (actions incl. `discharge`), `adt_beds`, `ip_billing`
+  (`approve` = clearance)): `ip_bed_categories` (charge_basis Per day / Per hour, min_hours, deposit), `ip_stations`,
+  `ip_wards`, `ip_beds` (blocked_reason); `admission_requests` from the EMR chart (`ip/_chart_panel.html`);
+  an admission = encounter_type 'IP' + `admissions` (status Admitted → Discharge advised → Discharged; final_at,
+  cleared_at) + `bed_stays` (rates copied). Running IP account = bill_type 'IP' (`admissions.bill_id`, prefix IPB):
+  `orders.place` posts IP orders to it (`ipd.post_orders`, blocked after the final bill), deposits are payments.
+  `ipd.bed_charges()` holds the charging rule. OP lists (EMR worklist, nursing, notes, FO encounters) exclude IP
+  encounters; `?view=ip` shows the IP lists (nursing station in `session["nursing_station"]`).
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
 
 ### Not built yet (suggested order)
-1. Consignment management (phase 2 of Purchase & Inventory) and IP pharmacy orders (after IPD); barcode labels for lab
-   samples; real PACS / LIS interfaces (HL7, DICOM); rejection statistics report.
-2. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
+1. IPD phase 2: discharge summary, IP nursing / doctor round notes and IP doctor's orders, IP pharmacy orders
+   (issues charged to the IP account), admission slip / bed census reports.
+2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples; real PACS / LIS
+   interfaces (HL7, DICOM); rejection statistics report.
+3. Price lists per payer (insurance / corporate).
 
 ---
 

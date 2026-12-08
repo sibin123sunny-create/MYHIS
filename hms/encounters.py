@@ -17,7 +17,7 @@ from .modules import can, require, requires
 
 bp = Blueprint("encounters", __name__, url_prefix="/encounters")
 
-TYPES = {"OP": "Outpatient (OP)", "ER": "Emergency (ER)"}
+TYPES = {"OP": "Outpatient (OP)", "ER": "Emergency (ER)"}  # IP encounters are made by ADT (admissions)
 STATUSES = ["Open", "Closed", "Cancelled"]
 VISIT_TYPES = ["New", "Follow-up"]
 FOLLOW_UP_DAYS = 14  # a visit to the same doctor within this many days is a follow-up
@@ -102,7 +102,7 @@ def index():
     day = request.args.get("date", date.today().isoformat())
     f = {k: request.args.get(k, "") for k in ("status", "type")}
     doctor_id = request.args.get("doctor_id", type=int)
-    where, params = ["date(e.encounter_at) = ?", "p.deleted = 0"], [day]
+    where, params = ["date(e.encounter_at) = ?", "p.deleted = 0", "e.encounter_type != 'IP'"], [day]
     if g.user["role"] == "doctor":
         doctor_id = g.user["doctor_id"] or -1
     if doctor_id:
@@ -267,6 +267,9 @@ def view(eid):
 @requires("encounters", "edit")
 def edit(eid):
     e = get_encounter(eid)
+    if e["encounter_type"] == "IP":
+        flash("This is an admission: it is managed in ADT (transfer, discharge or cancel the admission there).", "error")
+        return redirect(url_for("encounters.view", eid=eid))
     if e["status"] != "Open":
         flash("Only open encounters can be edited.", "error")
         return redirect(url_for("encounters.view", eid=eid))
@@ -333,6 +336,9 @@ def close(db, e):
 @requires("encounters", "consult")
 def close_view(eid):
     e = get_encounter(eid)
+    if e["encounter_type"] == "IP":
+        flash("This is an admission: it is managed in ADT (transfer, discharge or cancel the admission there).", "error")
+        return redirect(url_for("encounters.view", eid=eid))
     if e["status"] != "Open":
         flash("Only open encounters can be closed.", "error")
     else:
@@ -363,6 +369,9 @@ def cancel(db, e, reason, appointment_back=True):
 @requires("encounters", "cancel")
 def cancel_view(eid):
     e = get_encounter(eid)
+    if e["encounter_type"] == "IP":
+        flash("This is an admission: it is managed in ADT (transfer, discharge or cancel the admission there).", "error")
+        return redirect(url_for("encounters.view", eid=eid))
     reason = request.form.get("reason", "").strip()[:200]
     if e["status"] != "Open":
         flash("Only open encounters can be cancelled.", "error")

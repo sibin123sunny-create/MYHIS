@@ -1,0 +1,20 @@
+{% extends "print_base.html" %}
+{% block title %}{{ a.bill_no }}{% endblock %}
+{% block subtitle %}{{ 'Final bill' if a.final_at else 'Interim bill (not final)' }}{% endblock %}
+{% block sheet %}
+<h1>{{ a.patient_name }}</h1>
+<dl class="kv">
+  <dt>Account</dt><dd class="mono"><strong>{{ a.bill_no }}</strong></dd>
+  <dt>IP no.</dt><dd class="mono">{{ a.encounter_no }}</dd>
+  <dt>MRN</dt><dd class="mono">{{ a.mrn }}</dd>
+  <dt>Doctor</dt><dd>{{ a.doctor_name }}</dd>
+  <dt>Admitted</dt><dd>{{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}{% if a.discharged_at %} · discharged {{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}{% endif %}</dd>
+  <dt>Bed</dt><dd>{{ a.ward }} {{ a.bed_no }} ({{ a.category }})</dd>
+  <dt>Payer</dt><dd>{{ a.payer_type or '—' }}</dd>
+</dl>
+<section>{% include "ip/_account_lines.html" %}</section>
+{% if acct.payments %}<section><h2>Payments</h2>
+  {% for p in acct.payments %}<div class="small">{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }} · {{ p.mode }}{% if p.reference %} ({{ p.reference }}){% endif %} · {{ '%.2f'|format(p.amount) }}</div>{% endfor %}
+</section>{% endif %}
+<div class="foot">{% if a.cleared_at %}Billing cleared {{ a.cleared_at|nice_date }}. {% endif %}This is a computer-generated bill.</div>
+{% endblock %}

@@ -82,6 +82,11 @@ def place(eid):
     if not ok:
         return back(e)
     db = get_db()
+    from .ipd import can_order, post_orders
+    ok, msg = can_order(db, e)
+    if not ok:
+        flash(msg, "error")
+        return back(e)
     f = request.form
     lines, seen, errors = [], set(), []
     already = {r[0] for r in db.execute("SELECT service_id FROM service_orders WHERE encounter_id = ? "
@@ -108,6 +113,7 @@ def place(eid):
         flash("Choose at least one service.", "error")
         return back(e)
     order_no = next_order_no(db)
+    placed = []
     for s, qty, prio, note in lines:
         amount = round(s["price"] * qty, 2)
         oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_id, service_code,
@@ -118,9 +124,12 @@ def place(eid):
                           s["subcategory"], s["dept_id"], qty, s["price"], amount, prio, note,
                           g.user["id"])).lastrowid
         audit("create", "service_order", oid)
+        placed.append(oid)
+    if e["encounter_type"] == "IP":
+        post_orders(db, e, placed)  # inpatients: straight onto the IP account
     db.commit()
-    flash(f"Order {order_no} placed: {len(lines)} service{'s' if len(lines) != 1 else ''}, "
-          "to be billed at the front office.", "success")
+    flash(f"Order {order_no} placed: {len(lines)} service{'s' if len(lines) != 1 else ''}, " +
+          ("charged to the IP account." if e["encounter_type"] == "IP" else "to be billed at the front office."), "success")
     return back(e)
 
 
@@ -141,7 +150,16 @@ def cancel(oid):
         flash("Enter the reason for cancelling.", "error")
         return back(e)
     b = db.execute("SELECT * FROM bills WHERE id = ?", (o["bill_id"],)).fetchone() if o["bill_id"] else None
-    if b is not None and b["status"] != "Cancelled":
+    if b is not None and b["status"] != "Cancelled" and b["bill_type"] == "IP":
+        from .ipd import unpost_order
+        if o["work_status"]:
+            flash(f"{o['service_name']} is already in progress ({o['work_status']}): it can't be cancelled.", "error")
+            return back(e)
+        ok, msg = unpost_order(db, o)
+        if not ok:
+            flash(msg, "error")
+            return back(e)
+    elif b is not None and b["status"] != "Cancelled":
         flash(f"{o['service_name']} is billed on {b['bill_no']}: the invoice must be cancelled in Billing first.", "error")
         return back(e)
     db.execute("""UPDATE service_orders SET status = 'Cancelled', cancelled_by = ?, cancelled_at = datetime('now', 'localtime'),

@@ -17,7 +17,7 @@ ACTIONS = {
     "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete", "print": "Print",
     "cancel": "Cancel", "consult": "Consult", "restore": "Restore", "verify": "Verify",
     "confidential": "Confidential", "level1": "Auth L1", "level2": "Auth L2", "level3": "Auth L3",
-    "approve": "Approve", "acknowledge": "Acknowledge", "supervise": "Supervise",
+    "approve": "Approve", "acknowledge": "Acknowledge", "supervise": "Supervise", "discharge": "Discharge",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
@@ -28,6 +28,7 @@ ACTION_HELP = {
     "verify": "verify notes of templates that need verification (written by someone else)",
     "confidential": "see confidential headings of notes written by others",
     "acknowledge": "acknowledge critical lab results of their patients, with the action taken",
+    "discharge": "discharge inpatients (after billing clearance) and advise discharge",
     "supervise": "see overdue critical results of every doctor (lab supervisor / head of department) and record the escalation",
     "level1": "authorise results at level 1 (the levels are set in Master → Diagnostics Setup)",
     "level2": "authorise results at level 2",
@@ -58,6 +59,28 @@ MODULES = {
              "endpoints": ["lab.reports", "lab.report_print"], "actions": ["view", "print"]},
         ],
     },
+    "adt": {
+        "title": "ADT",
+        "desc": "Admission requests, admissions, bed allocation, transfers and discharges",
+        "icon": "🛏️",
+        "menu": [
+            {"key": "adt_requests", "label": "Admission Requests", "endpoint": "adt.requests",
+             "endpoints": ["adt.requests", "adt.admit", "adt.cancel_request"], "actions": ["view", "create", "cancel"]},
+            {"key": "adt_inpatients", "label": "Inpatients", "endpoint": "adt.inpatients", "blueprints": ["adt"],
+             "actions": ["view", "edit", "discharge", "cancel", "print"]},
+            {"key": "adt_beds", "label": "Bed Board", "endpoint": "adt.beds",
+             "endpoints": ["adt.beds", "adt.block_bed"], "actions": ["view", "edit"]},
+        ],
+    },
+    "ip_billing": {
+        "title": "IP Billing",
+        "desc": "Inpatient accounts: deposits, charges, final bill and billing clearance",
+        "icon": "🧾",
+        "menu": [
+            {"key": "ip_billing", "label": "Final Billing", "endpoint": "ipbilling.index", "blueprints": ["ipbilling"],
+             "actions": ["view", "create", "edit", "approve", "print"]},
+        ],
+    },
     "nursing": {
         "title": "Nursing",
         "desc": "Vital signs after check-in, scored assessments (fall risk, pain, triage, …) and nurses notes",
@@ -76,7 +99,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_critical", "label": "Critical Results", "endpoint": "critical.doctor_list",
              "endpoints": ["critical.doctor_list", "critical.acknowledge"], "actions": ["view", "acknowledge", "supervise"]},
@@ -199,6 +222,12 @@ MODULES = {
              "blueprints": ["invmaster"], "actions": ["view", "create", "edit"],
              "children": [{"label": "Stores", "endpoint": "invmaster.stores"},
                           {"label": "Tax Master", "endpoint": "invmaster.taxes"}]},
+            {"key": "ip_setup", "label": "IP Setup", "endpoint": "ipsetup.categories", "blueprints": ["ipsetup"],
+             "actions": ["view", "create", "edit"],
+             "children": [{"label": "Bed Categories", "endpoint": "ipsetup.categories"},
+                          {"label": "Nursing Stations", "endpoint": "ipsetup.stations"},
+                          {"label": "Wards", "endpoint": "ipsetup.wards"},
+                          {"label": "Beds", "endpoint": "ipsetup.beds"}]},
             {"key": "services", "label": "Service Master", "endpoint": "services.index", "blueprints": ["services"],
              "actions": ["view", "create", "edit"]},
             {"key": "diag_setup", "label": "Diagnostics Setup", "endpoint": "diagmaster.lab_tests",

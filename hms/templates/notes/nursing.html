@@ -3,6 +3,7 @@
 {% block content %}
 <div class="head"><div><h1>Nurses notes</h1>
   <p class="muted">{{ day|nice_date }} · notes from Master → Templates (Nurses Notes, Consent Form) for patients in clinic</p></div></div>
+{% set opip_endpoint, opip_view = 'notes.nursing', 'op' %}{% include "ip/_opip.html" %}
 <form class="toolbar" method="get">
   <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">
   {% if g.user.role != 'doctor' %}

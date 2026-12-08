@@ -13,6 +13,7 @@
   </div>
 </div>
 
+{% set opip_endpoint, opip_view = 'emr.index', 'op' %}{% include "ip/_opip.html" %}
 <form class="toolbar" method="get">
   <input type="hidden" name="tab" value="{{ tab }}">
   <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">

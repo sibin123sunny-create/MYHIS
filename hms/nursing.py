@@ -325,7 +325,7 @@ def read_vitals(f, params, triage):
 
 def day_encounters(db, day, doctor_id=None):
     """(doctor filter, the day's non-cancelled encounters) for nursing worklists; doctors see their own."""
-    where, params = ["date(e.encounter_at) = ?", "e.status != 'Cancelled'", "p.deleted = 0"], [day]
+    where, params = ["date(e.encounter_at) = ?", "e.status != 'Cancelled'", "p.deleted = 0", "e.encounter_type != 'IP'"], [day]
     if g.user["role"] == "doctor":
         doctor_id = g.user["doctor_id"] or -1
     if doctor_id:
@@ -344,6 +344,9 @@ def day_encounters(db, day, doctor_id=None):
 @requires("nursing_triage", "view")
 def index():
     from .encounters import doctors_list
+    if request.args.get("view") == "ip":
+        from .ipd import nursing_inpatients
+        return nursing_inpatients("nursing.index", "Vitals")
     db = get_db()
     day = request.args.get("date", date.today().isoformat())
     tab = request.args.get("tab") if request.args.get("tab") in TABS else "pending"

@@ -140,6 +140,9 @@ def kind_of_request():
 @requires("nursing_notes", "view")
 def nursing():
     from .encounters import doctors_list
+    if request.args.get("view") == "ip":
+        from .ipd import nursing_inpatients
+        return nursing_inpatients("notes.nursing", "Nurses Notes")
     from .nursing import day_encounters
     db = get_db()
     day = request.args.get("date", date.today().isoformat())

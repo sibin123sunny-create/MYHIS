@@ -3297,3 +3297,142 @@ def test_drug_interactions_and_duplicate_therapy(client, app):
     assert client.get("/master/drugs/interactions/").status_code == 200
     t = token(client, "/master/drugs/interactions/")
     assert client.post("/master/drugs/interactions/", data={"_csrf": t}).status_code == 403
+
+
+def test_inpatient_admission_transfer_billing_and_discharge(client, app):
+    from datetime import datetime, timedelta
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        pid, doc = e["patient_id"], e["doctor_id"]
+        bed = {r["bed_no"]: r["id"] for r in db.execute("SELECT id, bed_no FROM ip_beds")}
+        cat = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM ip_bed_categories")}
+        st1 = db.execute("SELECT id FROM ip_stations ORDER BY id").fetchone()[0]
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services")}
+    chart_url = f"/emr/patient/{pid}?eid={eid}"
+    assert "Request admission" in client.get(chart_url).get_data(as_text=True)
+    t = token(client, chart_url)
+    r = client.post(f"/emr/ip/encounter/{eid}/request", data={"_csrf": t, "doctor_id": doc, "category_id": cat["Private Room"],
+                    "priority": "Urgent", "reason": "Community acquired pneumonia"}, follow_redirects=True).get_data(as_text=True)
+    assert "Admission requested" in r and "Admission requested" in client.get(chart_url).get_data(as_text=True)
+    assert "already waiting" in client.post(f"/emr/ip/encounter/{eid}/request", data={"_csrf": t, "doctor_id": doc,
+                    "priority": "Routine", "reason": "x"}, follow_redirects=True).get_data(as_text=True)
+    page = client.get("/adt/requests").get_data(as_text=True)
+    assert "Community acquired pneumonia" in page and "Waiting (1)" in page
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM admission_requests").fetchone()[0]
+    # Private Room needs a 10000 deposit from self-pay patients
+    t = token(client, f"/adt/admit?request_id={rid}")
+    form = {"_csrf": t, "request_id": rid, "doctor_id": doc, "admission_type": "Planned", "reason": "Pneumonia",
+            "payer_type": "Self pay", "bed_id": bed["202"], "mode": "Cash"}
+    assert "needs a deposit of at least 10000.00" in client.post("/adt/admit", data={**form, "deposit": "500"},
+                                                                 follow_redirects=True).get_data(as_text=True)
+    r = client.post("/adt/admit", data={**form, "deposit": "10000"}, follow_redirects=True).get_data(as_text=True)
+    assert "admitted: IP" in r and "deposit 10000.00 received" in r
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM admissions").fetchone()
+        ip = db.execute("SELECT * FROM encounters WHERE id = ?", (a["encounter_id"],)).fetchone()
+        acct = db.execute("SELECT * FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()
+        assert ip["encounter_type"] == "IP" and ip["encounter_no"].startswith("IP") and acct["bill_no"].startswith("IPB")
+        assert acct["paid"] == 10000 and db.execute("SELECT status FROM admission_requests").fetchone()[0] == "Admitted"
+    aid, ipe = a["id"], a["encounter_id"]
+    assert "already admitted" in client.get(f"/adt/admit?pid={pid}", follow_redirects=True).get_data(as_text=True)
+    # lists: EMR and Nursing split OP / IP; the IP visit is not in the day's OP lists
+    assert ip["encounter_no"] not in client.get("/emr/").get_data(as_text=True)
+    emr_ip = client.get("/emr/?view=ip").get_data(as_text=True)
+    assert ip["encounter_no"] in emr_ip and "Open chart" in emr_ip
+    assert "Choose your nursing station" in client.get("/nursing/?view=ip").get_data(as_text=True)
+    nurse = client.get(f"/nursing/?view=ip&station_id={st1}").get_data(as_text=True)
+    assert "202" in nurse and "Record vitals" in nurse
+    assert "202" in client.get("/nursing/?view=ip").get_data(as_text=True)  # station kept
+    assert "Write note" in client.get("/notes/nursing?view=ip").get_data(as_text=True)
+    # services ordered for the inpatient go onto the IP account at once
+    ipchart = f"/emr/patient/{pid}?eid={ipe}"
+    page = client.get(ipchart).get_data(as_text=True)
+    assert "Inpatient" in page and "Advise discharge" in page and "Save &amp; close visit" not in page
+    t = token(client, ipchart)
+    r = client.post(f"/emr/orders/encounter/{ipe}", data={"_csrf": t, "svc_id": [svc["L001"]], "svc_qty": ["1"],
+                    "svc_priority": ["Routine"], "svc_note": [""]}, follow_redirects=True).get_data(as_text=True)
+    assert "charged to the IP account" in r
+    with app.app_context():
+        o = get_db().execute("SELECT * FROM service_orders WHERE encounter_id = ?", (ipe,)).fetchone()
+        assert o["bill_id"] == a["bill_id"]
+    with app.app_context():
+        from hms.diagnostics import billed_orders
+        assert o["id"] in [x["id"] for x in billed_orders(get_db(), "Laboratory")]  # the lab can work on it unpaid
+    # transfer to the ICU (per hour)
+    t = token(client, f"/adt/admission/{aid}")
+    r = client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": t, "bed_id": bed["ICU-1"], "reason": "Desaturation"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "transferred from Rooms 202 to ICU · ICU-1" in r
+    # bed charges: day 0 10:00 Private Room, day 1 20:00 to ICU, final at day 2 09:00
+    d0 = (datetime.now() - timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    t1, t2 = d0 + timedelta(days=1, hours=10), d0 + timedelta(days=1, hours=23)
+    with app.app_context():
+        db = get_db()
+        s = db.execute("SELECT id FROM bed_stays WHERE admission_id = ? ORDER BY id", (aid,)).fetchall()
+        db.execute("UPDATE bed_stays SET from_at = ?, to_at = ? WHERE id = ?", (str(d0), str(t1), s[0]["id"]))
+        db.execute("UPDATE bed_stays SET from_at = ? WHERE id = ?", (str(t1), s[1]["id"]))
+        db.execute("UPDATE admissions SET admitted_at = ? WHERE id = ?", (str(d0), aid))
+        db.commit()
+        from hms.ipd import bed_charges
+        adm = db.execute("SELECT * FROM admissions WHERE id = ?", (aid,)).fetchone()
+        lines = bed_charges(db, adm, str(t2))
+        assert [(x["unit"], x["qty"], x["amount"]) for x in lines] == [("day", 1, 4000.0), ("hour", 13, 6500.0)]
+        assert bed_charges(db, adm, str(d0 + timedelta(hours=2)))[0]["qty"] == 1  # same day: one day
+    # discharge: advise (EMR), final bill, clearance, then ADT discharges
+    t = token(client, ipchart)
+    assert "Discharge must be advised first" in client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t},
+                                                            follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/emr/ip/admission/{aid}/advise", data={"_csrf": t, "discharge_type": "Normal"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Discharge advised" in r
+    acct_url = f"/ip-billing/{aid}"
+    assert "Prepare final bill" in client.get(acct_url).get_data(as_text=True)
+    assert "Final Billing" in client.get("/ip-billing/").get_data(as_text=True)
+    t = token(client, acct_url)
+    assert "Billing clearance is pending" in client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t},
+                                                         follow_redirects=True).get_data(as_text=True)
+    assert "Final bill prepared" in client.post(f"{acct_url}/finalise", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "final bill is prepared" in client.post(f"/emr/orders/encounter/{ipe}", data={"_csrf": t, "svc_id": [svc["R001"]],
+                    "svc_qty": ["1"], "svc_priority": ["Routine"], "svc_note": [""]}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()
+        beds_posted = db.execute("SELECT COUNT(*) FROM bill_items WHERE bill_id = ? AND service = 'bed'", (b["id"],)).fetchone()[0]
+    assert beds_posted == 2 and b["net"] > 10000
+    due = round(b["net"] - b["paid"], 2)
+    assert "Collect it before clearance" in client.post(f"{acct_url}/clear", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "more than the balance" in client.post(f"{acct_url}/payment", data={"_csrf": t, "kind": "Payment", "amount": due + 1,
+                                                  "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"{acct_url}/payment", data={"_csrf": t, "kind": "Payment", "amount": due, "mode": "Card"})
+    assert "Billing clearance given" in client.post(f"{acct_url}/clear", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "discharged; ICU ICU-1 is free" in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM encounters WHERE id = ?", (ipe,)).fetchone()[0] == "Closed"
+        assert db.execute("SELECT COUNT(*) FROM bed_stays WHERE to_at IS NULL").fetchone()[0] == 0
+    assert "Available" in client.get("/adt/beds").get_data(as_text=True)
+    # a second admission made in error is cancelled: the bed is free, nothing charged
+    t = token(client, f"/adt/admit?pid={pid}")
+    client.post("/adt/admit", data={"_csrf": t, "pid": pid, "doctor_id": doc, "admission_type": "Emergency", "reason": "Test",
+                                    "payer_type": "Self pay", "bed_id": bed["M-01"], "mode": "Cash"})
+    with app.app_context():
+        aid2, ipe2 = get_db().execute("SELECT id, encounter_id FROM admissions ORDER BY id DESC").fetchone()
+    # the front office can't close or cancel an admission
+    assert "managed in ADT" in client.post(f"/encounters/{ipe2}/close", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/adt/admission/{aid2}/cancel", data={"_csrf": t, "reason": "Wrong patient"}, follow_redirects=True).get_data(as_text=True)
+    assert "cancelled; the bed is free" in r
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM encounters WHERE id = ?", (ipe2,)).fetchone()[0] == "Cancelled"
+    # privileges: IP Billing view only cannot clear; ADT menus need their privileges
+    make_user(client, app, "ivy", ["ip_billing:view", "adt_inpatients:view"])
+    relogin(client, "ivy")
+    assert client.get(acct_url).status_code == 200 and client.get("/adt/requests").status_code == 403
+    t = token(client, acct_url)
+    assert client.post(f"{acct_url}/clear", data={"_csrf": t}).status_code == 403
+    assert client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": t}).status_code == 403

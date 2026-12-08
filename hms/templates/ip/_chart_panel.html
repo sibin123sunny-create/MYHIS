@@ -1,0 +1,51 @@
+{# EMR chart: the inpatient bar of an IP visit, or "Request admission" on an OP / ER visit #}
+{% if admission %}{% set a = admission %}
+<div class="ip-bar">
+  <span>🛏️ <strong>Inpatient</strong> · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · admitted {{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}
+    · {% include "ip/_status.html" %}</span>
+  {% if can_write and a.status == 'Admitted' %}
+  <details class="inline-menu ip-advise"><summary class="btn small">Advise discharge</summary>
+    <form method="post" action="{{ url_for('ipemr.advise_emr', aid=a.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label><span>Discharge type<b class="star">*</b></span><select name="discharge_type" required>{% for t in discharge_types %}<option>{{ t }}</option>{% endfor %}</select></label>
+      <label>Note for ADT / billing <input name="discharge_note" maxlength="500" placeholder="e.g. Discharge after noon dose"></label>
+      <button class="btn primary small">Advise discharge</button>
+    </form></details>
+  {% elif can_write and a.status == 'Discharge advised' and not a.final_at %}
+  <form method="post" action="{{ url_for('ipemr.withdraw_emr', aid=a.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn small ghost">Withdraw discharge advice</button></form>
+  {% endif %}
+</div>
+{% elif e and e.encounter_type != 'IP' %}
+  {% if adm_current %}
+  <div class="ip-bar"><span>🛏️ Admitted now: <strong>{{ adm_current.encounter_no }}</strong> · {{ adm_current.ward }} {{ adm_current.bed_no }}</span>
+    <a class="btn small" href="{{ url_for('emr.chart', pid=p.id, eid=adm_current.encounter_id) }}">Open IP chart</a></div>
+  {% elif adm_request %}
+  <div class="ip-bar req"><span>🛏️ <strong>Admission requested</strong> {{ adm_request.requested_at|nice_date }} · {{ adm_request.doctor_name }} · {{ adm_request.category or 'any bed' }}
+    · {{ adm_request.priority }} · waiting for ADT</span>
+    {% if can_write %}<details class="inline-menu"><summary class="btn small ghost">Cancel request</summary>
+      <form method="post" action="{{ url_for('ipemr.cancel_request_emr', rid=adm_request.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="eid" value="{{ e.id }}"><input name="reason" maxlength="200" placeholder="Reason" required><button class="btn small">Cancel request</button></form></details>{% endif %}
+  </div>
+  {% elif can_write and e.status != 'Cancelled' %}
+  <details class="ip-request">
+    <summary class="btn small">🛏️ Request admission</summary>
+    <form method="post" action="{{ url_for('ipemr.request_admission', eid=e.id) }}" class="card form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fgrid">
+        <div class="fld"><label>Admitting doctor<span class="star">*</span></label><select name="doctor_id" required>
+          {% for d in ip_doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == e.doctor_id }}>{{ d.full_name }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>Department</label><select name="department_id"><option value="">Doctor's department</option>
+          {% for d in ip_departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>Bed category</label><select name="category_id"><option value="">Any</option>
+          {% for c in ip_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>Priority<span class="star">*</span></label><select name="priority">{% for pr in adm_priorities %}<option>{{ pr }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>Expected admission</label><input type="date" name="expected_date" value="{{ today() }}" min="{{ today() }}"></div>
+        <div class="fld span2"><label>Reason / provisional diagnosis<span class="star">*</span></label><input name="reason" maxlength="300" required></div>
+        <div class="fld span2"><label>Notes for ADT</label><input name="notes" maxlength="500" placeholder="e.g. Isolation needed, needs a ground-floor bed"></div>
+      </div>
+      <div class="form-actions"><button class="btn primary">Send to ADT</button></div>
+    </form>
+  </details>
+  {% endif %}
+{% endif %}

@@ -1,0 +1,8 @@
+{# admission progress: admitted → discharge advised → final bill → billing clearance → discharged #}
+{% set steps = [('Admitted', a.admitted_at), ('Discharge advised', a.advised_at), ('Final bill', a.final_at),
+                ('Billing clearance', a.cleared_at), ('Discharged', a.discharged_at)] %}
+{% if a.status != 'Cancelled' %}
+<ol class="ip-steps">
+  {% for label, at in steps %}<li class="{{ 'done' if at }}"><span>{{ label }}</span>{% if at %}<small>{{ at|nice_date }} {{ at[11:16]|time12 }}</small>{% endif %}</li>{% endfor %}
+</ol>
+{% endif %}

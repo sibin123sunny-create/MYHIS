@@ -21,10 +21,10 @@ from .modules import requires
 bp = Blueprint("billing", __name__, url_prefix="/billing")
 
 STATUSES = ["Unpaid", "Partly paid", "Paid", "Cancelled"]
-BILL_TYPES = ["Consultation", "Services", "Pharmacy"]
+BILL_TYPES = ["Consultation", "Services", "Pharmacy", "IP"]
 
 
-PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM"}
+PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM", "IP": "IPB"}
 
 
 def next_bill_no(db, year=None, bill_type="Consultation"):
@@ -313,6 +313,8 @@ def cancel_bill_view(b, back):
     mode = request.form.get("refund_mode") or None
     if b["status"] == "Cancelled":
         flash("This bill is already cancelled.", "error")
+    elif b["bill_type"] == "IP":
+        flash("This is an inpatient account: it is settled in IP Billing (or ends when ADT cancels the admission).", "error")
     elif not reason:
         flash("Give a reason for cancelling the bill.", "error")
     elif b["paid"] > 0 and mode not in lookups()["payment_mode"]:

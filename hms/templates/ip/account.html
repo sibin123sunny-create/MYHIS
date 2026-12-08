@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}IP account · {{ a.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ a.patient_name }} <span class="mono muted small">{{ a.mrn }}</span></h1>
+    <p class="muted"><span class="mono">{{ a.encounter_no }}</span> · account <span class="mono">{{ a.bill_no }}</span> · {{ a.ward }} {{ a.bed_no }} · {{ a.doctor_name }} · {{ a.payer_type or 'Self pay' }} · day {{ days }}</p>
+  </div>
+  <div class="actions">
+    {% if can('ip_billing', 'print') %}<a class="btn" href="{{ url_for('ipbilling.print_bill', aid=a.id) }}" target="_blank">Print {{ 'final bill' if a.final_at else 'interim bill' }}</a>{% endif %}
+    {% if can('adt_inpatients') %}<a class="btn ghost" href="{{ url_for('adt.view', aid=a.id) }}">ADT</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('ipbilling.index') }}">← Final Billing</a>
+  </div>
+</div>
+{% include "ip/_steps.html" %}
+<div class="grid2 ip-acct">
+  <section class="card">
+    <h2>{{ 'Final bill' if a.final_at else 'Charges so far' }}</h2>
+    {% include "ip/_account_lines.html" %}
+    {% if acct.others %}
+    <h3>Other invoices of this admission</h3>
+    <ul class="small">{% for o in acct.others %}<li><a class="mono" href="{{ url_for('billing.view', bid=o.id) }}">{{ o.bill_no }}</a> · {{ o.bill_type }} · {{ '%.2f'|format(o.net) }} · {{ o.status }}</li>{% endfor %}</ul>
+    {% if acct.others_due > 0.005 %}<p class="small warn-text">{{ '%.2f'|format(acct.others_due) }} still due on these invoices.</p>{% endif %}
+    {% endif %}
+  </section>
+  <div>
+  {% if a.status != 'Cancelled' %}
+  <section class="card">
+    <h2>Final bill and clearance</h2>
+    {% if a.status == 'Admitted' %}
+      <p class="muted small">The final bill is prepared after the doctor or ADT advises discharge. Deposits can be taken any time.</p>
+    {% elif not a.final_at %}
+      {% if can('ip_billing', 'edit') %}<form method="post" action="{{ url_for('ipbilling.finalise', aid=a.id) }}" onsubmit="return confirm('Post bed charges up to now and prepare the final bill?')">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">Prepare final bill</button>
+        <p class="muted small">Posts the bed charges up to now; no more services can be charged until it is reopened.</p></form>{% endif %}
+    {% else %}
+      <p class="small">Final bill prepared {{ a.final_at|nice_date }} {{ a.final_at[11:16]|time12 }}.</p>
+      {% if not a.cleared_at %}
+        {% if can('ip_billing', 'edit') %}
+        <details><summary class="link small">Discount</summary>
+          <form method="post" action="{{ url_for('ipbilling.discount', aid=a.id) }}" class="form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <label>Discount <input type="number" name="discount" step="0.01" min="0" value="{{ acct.bill.discount or '' }}"></label>
+            <label>Reason <input name="reason" maxlength="200"></label><button class="btn small">Apply</button>
+          </form></details>
+        {% endif %}
+        {% if can('ip_billing', 'approve') %}
+        <form method="post" action="{{ url_for('ipbilling.clear', aid=a.id) }}" class="form">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          {% if a.payer_type in ('Insurance', 'Corporate') %}<label>Note (claim / approval no., needed if a balance goes to the payer) <input name="note" maxlength="200"></label>{% endif %}
+          <button class="btn primary">✔ Give billing clearance</button>
+        </form>
+        {% endif %}
+        {% if can('ip_billing', 'edit') and a.status != 'Discharged' %}
+        <form method="post" action="{{ url_for('ipbilling.reopen', aid=a.id) }}" class="inline" onsubmit="return confirm('Reopen the final bill?')">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link small">Reopen final bill</button></form>
+        {% endif %}
+      {% else %}
+        <p class="ok-text"><strong>✔ Billing cleared</strong> {{ a.cleared_at|nice_date }} {{ a.cleared_at[11:16]|time12 }}{% if a.clearance_note %} · {{ a.clearance_note }}{% endif %}</p>
+        <p class="muted small">{{ 'Discharged.' if a.status == 'Discharged' else 'ADT can discharge the patient.' }}</p>
+        {% if can('ip_billing', 'edit') and a.status != 'Discharged' %}
+        <form method="post" action="{{ url_for('ipbilling.reopen', aid=a.id) }}" class="inline" onsubmit="return confirm('Reopen the final bill? The clearance is withdrawn.')">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link small">Reopen final bill</button></form>{% endif %}
+      {% endif %}
+    {% endif %}
+  </section>
+  {% if can('ip_billing', 'create') and not a.cleared_at %}
+  <section class="card">
+    <h2>Receive / refund</h2>
+    <form method="post" action="{{ url_for('ipbilling.payment', aid=a.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="seg">{% for k in (('Deposit',) if not a.final_at else ()) + ('Payment', 'Refund') %}<label class="check"><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if loop.first }}> {{ k }}</label>{% endfor %}</div>
+      <label>Amount <input type="number" name="amount" step="0.01" min="0.01" required value="{{ '%.2f'|format(acct.balance|abs) if a.final_at and acct.balance|abs > 0.005 else '' }}"></label>
+      <label>Mode <select name="mode">{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select></label>
+      <label>Reference <input name="reference" maxlength="60"></label>
+      <button class="btn primary">Save</button>
+    </form>
+  </section>
+  {% endif %}
+  {% endif %}
+  <section class="card">
+    <h2>Payments</h2>
+    {% if acct.payments %}<ul class="small pay-list">{% for p in acct.payments %}
+      <li>{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }} · {{ p.mode }}{% if p.reference %} · {{ p.reference }}{% endif %} · <strong>{{ '%.2f'|format(p.amount) }}</strong> <span class="muted">{{ p.received_by_name or '' }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted small">None yet.</p>{% endif %}
+  </section>
+  </div>
+</div>
+{% endblock %}

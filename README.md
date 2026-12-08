@@ -11,10 +11,12 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Drug Interactions, Stores & Taxes, Service Master, Diagnostics Setup, Deleted Records |
+| **ADT** | Admission Requests, Inpatients, Bed Board |
+| **IP Billing** | Final Billing |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Drug Interactions, IP Setup, Stores & Taxes, Service Master, Diagnostics Setup, Deleted Records |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Supplier Payments, Stock, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Nursing** | Vitals, Vital Templates, Nurses Notes |
-| **EMR** | Patient List |
+| **Nursing** | Vitals, Vital Templates, Nurses Notes (each with OP and IP patient lists) |
+| **EMR** | Patient List (OP and IP patients) |
 | **Personnel** | Doctors, Employees |
 | **User Management** | Users (HIS logins and privileges) |
 
@@ -283,6 +285,27 @@ A doctor-linked login sees only their own appointments.
   records **✔ No known allergies** (who and when are kept): the chart and pharmacy screens show
   "NKA" instead of a blank, and "Allergy status not recorded" until someone has asked; recording an
   allergy ends NKA.
+- **Inpatients (IPD)** – *Master → IP Setup*: bed categories (charged **per day** or **per hour** with a
+  minimum of hours, the rate, and whether self-pay patients pay a deposit at admission and how much), nursing
+  stations, wards (each under a nursing station) and beds (several added at once, e.g. "M-07, M-08"); a starter
+  set is filled in on first start. The doctor **requests admission** from an OP / ER chart (admitting doctor,
+  bed category, priority, expected date, reason). **ADT → Admission Requests** lists them by priority with the
+  free beds per category; *Admit* (or *Admit without request* for direct / emergency admissions) chooses the
+  attending doctor, payer and a free bed, and takes the deposit. The admission is an IP encounter
+  (IP2026000001): the EMR chart, orders, medicines, vitals and notes work on it. **ADT → Inpatients** shows the
+  admission with its progress (admitted → discharge advised → final bill → billing clearance → discharged), bed
+  history, transfer to another bed, change of doctor, discharge advice and discharge; an admission made in
+  error can be cancelled before anything is charged. **Bed Board** shows every bed by ward (available,
+  occupied, blocked for cleaning / maintenance). **EMR** and **Nursing** (Vitals, Nurses Notes) have separate
+  *OP patients* / *IP patients* lists; nurses choose their nursing station once and see its patients.
+- **IP billing** – a running IP account (IPB2026000001) opens at admission: services ordered for an inpatient are
+  charged to it at once (so the lab and imaging start without a front-office bill) and deposits are payments on
+  it. Bed charges: per-hour beds charge the started hours (at least the minimum); per-day beds charge calendar
+  days – the admission day counts, the discharge day doesn't (unless the stay is within one day), and each day
+  is charged at the bed occupied at the end of it. After discharge is advised, **IP Billing → Final Billing**
+  prepares the final bill (bed charges posted, no more charges until it is reopened), a discount with a reason,
+  payments and refunds, then **billing clearance** (insurance / corporate balances can go to the payer with a
+  note). ADT discharges only a cleared patient; the bed is freed and the IP visit closed.
 - **Drug interactions and duplicate therapy** – Master → *Drug Interactions* lists pairs with a severity
   (Minor, Moderate, Major, Contraindicated), the effect and the advice. A side is a generic (also found
   inside combinations) or a drug class (matched as part of the generic's class, e.g. "NSAID"); a starter
@@ -352,6 +375,7 @@ hms/
   diag_master.py   Master → Diagnostics Setup: lab test parameters, rooms, workflow & PACS settings
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
   allergies.py     Patient allergies and the allergy check on prescribing / dispensing
+  ipd.py           Inpatients: IP Setup, admission requests, ADT, bed charges, IP billing
   interactions.py  Master → Drug Interactions; interaction and duplicate therapy check on prescribing
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results
@@ -369,5 +393,5 @@ tests/test_app.py
 
 ## Suggested next modules
 
-Consignment stock (phase 2 of Purchase & Inventory), IP pharmacy, admissions & bed management (IPD), price lists per payer,
+IPD phase 2 (discharge summary, IP nursing / round notes, IP pharmacy orders), consignment stock, price lists per payer,
 reports, SMS/WhatsApp appointment reminders.
