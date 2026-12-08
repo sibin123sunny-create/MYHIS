@@ -301,6 +301,10 @@ def migrate():
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
     from .inventory import seed_inventory
     seed_inventory(db)  # stores, tax groups and their components on first start
+    # allergies recorded before reactions were a list: their one reaction / severity becomes the first row
+    db.execute("""INSERT INTO allergy_reactions (allergy_id, reaction, severity, created_by, created_at)
+                  SELECT a.id, COALESCE(NULLIF(trim(a.reaction), ''), 'Not specified'), a.severity, a.created_by, a.created_at
+                  FROM patient_allergies a WHERE NOT EXISTS (SELECT 1 FROM allergy_reactions r WHERE r.allergy_id = a.id)""")
     if had_users and not had_store_requests:
         # the IP Panel works like the OP Panel; stock entry like adjustments; store requests like transfers
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

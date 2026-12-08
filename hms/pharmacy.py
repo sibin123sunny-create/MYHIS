@@ -24,7 +24,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
-from .allergies import describe, generic_of_item, matches, patient_allergies, record_overrides
+from .allergies import describe, generic_of_item, matches, overrides as allergy_overrides, patient_allergies, record_overrides
 from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_bill, print_page, recalc,
                       view_page)
 from .db import audit, get_db
@@ -39,6 +39,9 @@ PANEL_MENU = {"OP": "pharmacy_op", "IP": "pharmacy_ip"}
 PANEL_EP = {"OP": "pharmacy", "IP": "ippharmacy"}
 
 MENU = "pharmacy_op"
+# the patient's active allergens, for the allergy badge in the panel lists (p = patients)
+ALLERGY_LIST_SQL = """(SELECT GROUP_CONCAT(a.allergen, ', ') FROM patient_allergies a
+                       WHERE a.patient_id = p.id AND a.status = 'Active')"""
 MAX_QTY = 9999
 PER_DAY = {"OD": 1, "BD": 2, "TDS": 3, "QID": 4, "HS": 1, "WEEKLY": 1 / 7}
 COUNTABLE = {"Tablet", "Capsule", "Sachet", "Suppository", "Patch"}
@@ -165,6 +168,7 @@ def index():
     rows = get_db().execute(
         f"""SELECT e.id, e.encounter_no, e.encounter_at, e.token_no, e.status, e.payer_type,
                    p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, d.full_name AS doctor_name,
+                   p.id AS patient_id, p.allergies, {ALLERGY_LIST_SQL} AS allergy_list,
                    SUM(m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0) AS pending,
                    SUM(m.dispense_status = 'Dispensed') AS dispensed,
                    SUM(m.dispense_status = 'Not dispensed') AS not_dispensed
@@ -360,6 +364,18 @@ def bill_routes(blueprint, panel):
         return print_page(pharmacy_bill(bid))
 
 
+def allergies(pid):
+    """The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege)."""
+    db = get_db()
+    p = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone()
+    if p is None:
+        abort(404)
+    return render_template("pharmacy/allergies.html", p=p, allergies=patient_allergies(db, pid, active=False),
+                           overrides=allergy_overrides(db, pid), back=request.args.get("back") or "")
+
+
+bp.add_url_rule("/patient/<int:pid>/allergies", "allergies", requires(MENU, "view")(allergies))
+ip.add_url_rule("/patient/<int:pid>/allergies", "allergies", requires("pharmacy_ip", "view")(allergies))
 bill_routes(bp, "OP")
 bill_routes(ip, "IP")
 
@@ -383,9 +399,8 @@ def index():
     q = request.args.get("q", "").strip()
     patients = []
     if q:
-        patients = db.execute("""SELECT id, mrn, full_name, gender, date_of_birth, phone, allergies,
-                                        (SELECT COUNT(*) FROM patient_allergies a WHERE a.patient_id = patients.id
-                                         AND a.status = 'Active') AS allergy_count FROM patients
+        patients = db.execute(f"""SELECT p.id, mrn, full_name, gender, date_of_birth, phone, allergies,
+                                         {ALLERGY_LIST_SQL} AS allergy_list FROM patients p
                                  WHERE deleted = 0 AND (mrn LIKE ? OR full_name LIKE ? OR phone LIKE ?)
                                  ORDER BY full_name LIMIT 50""", (f"%{q}%", f"%{q}%", f"%{q}%")).fetchall()
     day = request.args.get("date", date.today().isoformat())
@@ -468,6 +483,7 @@ def issue(pid):
                ([{"name": "allergy_reason", "label": "Reason to issue despite the allergy alert", "type": "textarea",
                   "value": request.form.get("allergy_reason"), "max": 300}] if show_reason else []),
         allergies=patient_allergies(db, pid), legacy_allergy=p["allergies"],
+        allergy_details=url_for("ippharmacy.allergies", pid=pid, back=request.full_path),
         cols=[{"name": "item_id", "label": "Item", "type": "item"}, {"name": "uom", "label": "Unit", "type": "static", "fill": "uom"},
               {"name": "stock", "label": "In store", "type": "static", "fill": "stock", "cls": "right"},
               {"name": "sale", "label": "Price", "type": "static", "fill": "sale", "cls": "right"},

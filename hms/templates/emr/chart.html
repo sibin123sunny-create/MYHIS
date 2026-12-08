@@ -279,17 +279,45 @@
 {% elif tab == 'allergies' %}
 <section class="card">
   <h2>Allergies</h2>
+  {% macro reaction_fields(first=True) %}
+    <div class="rx-row">
+      <input name="reaction" maxlength="120" list="reaction-list" placeholder="Reaction, e.g. Rash" autocomplete="off" {{ 'required' if first }} aria-label="Reaction">
+      <select name="severity" {{ 'required' if first }} aria-label="Severity"><option value="">Severity…</option>{% for s_ in severities %}<option>{{ s_ }}</option>{% endfor %}</select>
+    </div>
+  {% endmacro %}
+  <datalist id="reaction-list">{% for r in allergy_reactions %}<option value="{{ r }}">{% endfor %}</datalist>
   {% if allergies %}
   <div class="table-wrap">
-  <table>
-    <thead><tr><th>Allergen</th><th>Type</th><th>Severity</th><th>Reaction</th><th>Recorded</th><th>Status</th><th></th></tr></thead>
+  <table class="allergy-table">
+    <thead><tr><th>Allergen</th><th>Allergic to</th><th>Reactions and severity</th><th>Recorded</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for a in allergies %}
       <tr class="{{ 'inactive' if a.status != 'Active' }}">
         <td><strong>{{ a.allergen }}</strong>{% if a.notes %}<div class="muted small">{{ a.notes }}</div>{% endif %}</td>
-        <td>{{ a.allergen_type }}</td>
-        <td>{% if a.severity in ('Severe', 'Life-threatening') %}<span class="badge allergy">{{ a.severity }}</span>{% else %}{{ a.severity }}{% endif %}</td>
-        <td>{{ a.reaction or '—' }}</td>
+        <td>{{ 'Generic' if a.allergen_type == 'Drug' else a.allergen_type }}</td>
+        <td>
+          <ul class="reaction-list">
+          {% for r in a.reactions %}
+            <li><span>{{ r.reaction }}</span>
+              {% if r.severity in ('Severe', 'Life-threatening') %}<span class="badge allergy">{{ r.severity }}</span>{% else %}<span class="badge">{{ r.severity }}</span>{% endif %}
+              {% if can_write and a.status == 'Active' and a.reactions|length > 1 %}
+              <details class="inline-menu"><summary class="link small" title="Remove this reaction (entered in error)">×</summary>
+                <form method="post" action="{{ url_for('allergies.remove_reaction', rid=r.id) }}">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+                  <input name="reason" maxlength="200" placeholder="Reason" required><button class="btn small">Remove reaction</button>
+                </form>
+              </details>{% endif %}
+            </li>
+          {% else %}<li>{{ a.severity }}{% if a.reaction %} · {{ a.reaction }}{% endif %}</li>{% endfor %}
+          </ul>
+          {% if can_write and a.status == 'Active' %}
+          <details class="add-reaction"><summary class="link small">+ Add reaction</summary>
+            <form method="post" action="{{ url_for('allergies.add_reaction', aid=a.id) }}" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
+              {{ reaction_fields() }}<button class="btn small primary">Add</button>
+            </form>
+          </details>{% endif %}
+        </td>
         <td class="nowrap">{{ a.created_at|nice_date }}<div class="muted small">{{ a.by_name or '' }}</div></td>
         <td>{{ a.status }}{% if a.status_reason %}<div class="muted small">{{ a.status_reason }}</div>{% endif %}</td>
         <td class="nowrap">{% if can_write and a.status == 'Active' %}
@@ -308,30 +336,32 @@
   {% else %}<p class="muted">No allergies recorded.{% if p.allergies %} Registration note: <strong>{{ p.allergies }}</strong> – record it here so prescribing is checked.{% endif %}</p>{% endif %}
 
   {% if can_write %}
-  <form class="add-box" method="post" action="{{ url_for('allergies.add', pid=p.id) }}">
+  <form class="add-box" method="post" action="{{ url_for('allergies.add', pid=p.id) }}" id="allergy-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e else '' }}">
     <h3>Record allergy</h3>
     <div class="fgrid">
       <div class="fld"><label>Allergic to<span class="star">*</span></label>
-        <select name="allergen_type" required>{% for t in allergy_types %}<option>{{ t }}</option>{% endfor %}</select></div>
+        <select name="allergen_type" required>{% for t in allergy_types %}<option value="{{ t }}">{{ 'Generic' if t == 'Drug' else t }}</option>{% endfor %}</select></div>
       <div class="fld span2"><label>Allergen<span class="star">*</span></label>
         <input name="allergen" maxlength="120" required list="allergen-list" placeholder="Generic, drug class, food, …" autocomplete="off">
         <datalist id="allergen-list"></datalist>
         <p class="muted small allergen-hint"></p></div>
-      <div class="fld"><label>Severity<span class="star">*</span></label>
-        <select name="severity" required><option value=""></option>{% for s_ in severities %}<option>{{ s_ }}</option>{% endfor %}</select></div>
-      <div class="fld span2"><label>Reaction</label><input name="reaction" maxlength="200" placeholder="e.g. Rash, swelling, anaphylaxis"></div>
       <div class="fld span2"><label>Notes</label><input name="notes" maxlength="300"></div>
     </div>
-    <div class="form-actions"><button class="btn primary">Add allergy</button></div>
+    <p class="rx-head"><strong>Reactions</strong><span class="star">*</span> <span class="muted small">– one line per reaction, each with its severity</span></p>
+    <div class="reaction-rows">{{ reaction_fields() }}</div>
+    <template id="reaction-tpl">{{ reaction_fields(False) }}</template>
+    <p><button type="button" class="link small add-rx">+ Another reaction</button></p>
+    <p class="muted small">Recording an allergen that is already on the list adds these reactions to it.</p>
+    <div class="form-actions"><button class="btn primary">Save allergy</button></div>
   </form>
   <script>
   (function () {
     var lists = {{ {'Drug': allergy_generics, 'Drug class': allergy_classes}|tojson }};
-    var hints = {'Drug': 'Choose the generic from the Generic Master: prescribing and dispensing are checked against it.',
+    var hints = {'Drug': 'Choose the generic from the Generic Master: prescribing and dispensing are checked against it (and its combinations).',
                  'Drug class': 'Every generic whose class (Generic Master) contains this text is checked, e.g. Penicillin.',
                  'Food': 'Shown on the banner; not checked against medicines.', 'Other': 'Shown on the banner; not checked against medicines.'};
-    var f = document.querySelector('form[action$="{{ url_for('allergies.add', pid=p.id) }}"]');
+    var f = document.getElementById('allergy-form');
     var type = f.querySelector('[name=allergen_type]'), dl = document.getElementById('allergen-list'), hint = f.querySelector('.allergen-hint');
     function upd() {
       dl.innerHTML = '';
@@ -339,6 +369,10 @@
       hint.textContent = hints[type.value] || '';
     }
     type.addEventListener('change', upd); upd();
+    f.querySelector('.add-rx').addEventListener('click', function () {
+      var row = document.getElementById('reaction-tpl').content.firstElementChild.cloneNode(true);
+      f.querySelector('.reaction-rows').appendChild(row); row.querySelector('input').focus();
+    });
   })();
   </script>
   {% endif %}

@@ -237,14 +237,19 @@ A doctor-linked login sees only their own appointments.
   stop, print prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.
-- **Allergies** (EMR chart → *Allergies*) – record what the patient is allergic to: a generic from the
-  Generic Master, a drug class (matched against the generics' class, so "Penicillin" covers every
-  penicillin, including combinations), a food or anything else, with severity (Mild → Life-threatening),
-  reaction and notes; remove as *Resolved* or *Entered in error* with a reason. Active allergies show as
+- **Allergies** (EMR chart → *Allergies*) – record allergies generic-wise (a generic from the Generic
+  Master) or drug-class-wise (matched against the generics' class, so "Penicillin" covers every
+  penicillin, including combinations), or to a food or anything else. One allergen can have several
+  reactions, each with its own severity (Mild → Life-threatening); the allergy's severity is the worst.
+  Recording an allergen already on the list adds the new reactions to it; a reaction can be added or
+  removed (entered in error, with a reason) later; the allergy is removed as *Resolved* or *Entered in
+  error* with a reason. Active allergies show as
   a red banner on the EMR chart and the pharmacy screens (severe ones highlighted; the registration's
   free-text allergy note is shown too). Prescribing a medicine whose generic (or class) matches an
   allergy shows an alert and needs a reason; dispensing it in the Outpatient Panel or issuing it in the
-  Inpatient Panel needs the pharmacist's reason as well (the doctor's reason is shown). Every override
+  Inpatient Panel needs the pharmacist's reason as well (the doctor's reason is shown). In the Pharmacy
+  module, patients with allergies carry an *⚠ Allergy* badge in both panels' lists, and *View details*
+  opens a read-only page with every allergen, reaction and severity and the overrides. Every override
   is kept (`allergy_overrides`) and listed on the chart's Allergies tab.
 - **Dashboard** – today's queue, patients in clinic (open encounters) and counts; doctors see
   their own.

@@ -1086,3 +1086,18 @@ CREATE TABLE IF NOT EXISTS allergy_overrides (
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_allergy_override_patient ON allergy_overrides(patient_id);
+-- The reactions of an allergy: one allergen (generic / class / food) can cause several reactions,
+-- each with its own severity. patient_allergies.severity holds the worst active one.
+CREATE TABLE IF NOT EXISTS allergy_reactions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    allergy_id    INTEGER NOT NULL REFERENCES patient_allergies(id),
+    reaction      TEXT    NOT NULL,
+    severity      TEXT    NOT NULL CHECK (severity IN ('Mild', 'Moderate', 'Severe', 'Life-threatening')),
+    status        TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Entered in error')),
+    status_reason TEXT,
+    status_by     INTEGER REFERENCES users(id),
+    status_at     TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_allergy_reactions ON allergy_reactions(allergy_id, status);

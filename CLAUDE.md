@@ -39,8 +39,9 @@ The module list further down is the full target roadmap; this section records wh
   - *Medications* – prescribe by generic → recommended dose → optional brand (or free text), stop,
     prescription print;
   - *Clinical reports* (authorised lab / imaging results plus uploaded reports), *Vitals*, *Visits*.
-  - *Allergies* (`allergies.py`, `patient_allergies`): drug (generic), drug class (substring of the
-    generic's class), food, other; red banner (`allergies/_banner.html`) on chart and pharmacy screens;
+  - *Allergies* (`allergies.py`, `patient_allergies` + `allergy_reactions`: several reactions, each with
+    its severity; the allergy's severity = worst active reaction): generic, drug class (substring of the
+    generic's class), food, other; pharmacy badge + read-only `pharmacy/ippharmacy.allergies`; red banner (`allergies/_banner.html`) on chart and pharmacy screens;
     `matches()` checks prescribing (JS check before save + server) and OP/IP dispensing; going ahead
     needs a reason, stored in `allergy_overrides`.
 - **Pharmacy**: Outpatient Panel – dispense prescribed medicines (brand, quantity) on a PHM invoice;

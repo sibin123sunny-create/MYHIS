@@ -2828,21 +2828,41 @@ def test_allergies_banner_prescribe_and_dispense_alerts(client, app):
     assert "not in the Generic Master" in client.post(add, data={
         "_csrf": t, "eid": eid, "allergen_type": "Drug", "allergen": "Panadolx", "severity": "Mild"},
         follow_redirects=True).get_data(as_text=True)
-    assert "Choose the severity" in client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts"},
+    assert "Add at least one reaction" in client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    assert "choose the severity" in client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts",
+                                                           "reaction": ["Hives"], "severity": [""]},
                                                 follow_redirects=True).get_data(as_text=True)
     client.post(add, data={"_csrf": t, "allergen_type": "Drug", "allergen": "paracetamol", "severity": "Moderate",
                            "reaction": "Rash"})
-    client.post(add, data={"_csrf": t, "allergen_type": "Drug class", "allergen": "Penicillin", "severity": "Life-threatening",
-                           "reaction": "Anaphylaxis"})
-    client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts", "severity": "Severe"})
-    assert "already on the allergy list" in client.post(add, data={
-        "_csrf": t, "allergen_type": "Food", "allergen": "peanuts", "severity": "Mild"}, follow_redirects=True).get_data(as_text=True)
+    # one drug class, several reactions with their own severity
+    client.post(add, data={"_csrf": t, "allergen_type": "Drug class", "allergen": "Penicillin",
+                           "reaction": ["Anaphylaxis", "Rash", ""], "severity": ["Life-threatening", "Mild", ""]})
+    client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts", "reaction": "Hives", "severity": "Severe"})
+    # the same allergen again adds the new reactions to it
+    r = client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "peanuts", "reaction": ["Hives", "Vomiting"],
+                               "severity": ["Severe", "Moderate"]}, follow_redirects=True).get_data(as_text=True)
+    assert "1 reaction added to the allergy to Peanuts" in r
+    assert "already recorded" in client.post(add, data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts",
+                                                         "reaction": "hives", "severity": "Mild"},
+                                             follow_redirects=True).get_data(as_text=True)
     html = client.get(chart).get_data(as_text=True)
-    assert "allergy-banner" in html and "Paracetamol – Moderate, Rash" in html and "Penicillin (drug class)" in html
-    assert "Peanuts (food)" in html and "Allergies (3)" in html
+    assert "allergy-banner" in html and "Rash <em>(Moderate)</em>" in html and "Penicillin</strong> (drug class)" in html
+    assert "Anaphylaxis <em>(Life-threatening)</em>, Rash <em>(Mild)</em>" in html and "Allergies (3)" in html
+    with app.app_context():
+        db = get_db()
+        pen = db.execute("SELECT * FROM patient_allergies WHERE allergen = 'Penicillin'").fetchone()
+        assert pen["severity"] == "Life-threatening"
+        rx = {r["reaction"]: r["id"] for r in db.execute("SELECT * FROM allergy_reactions WHERE allergy_id = ?", (pen["id"],))}
+        assert set(rx) == {"Anaphylaxis", "Rash"}
+    # reactions can be added to an allergy and removed (not the last one); the severity follows
+    client.post(f"/emr/allergies/{pen['id']}/reactions", data={"_csrf": t, "reaction": "Wheeze", "severity": "Severe"})
+    client.post(f"/emr/allergies/reaction/{rx['Anaphylaxis']}/remove", data={"_csrf": t, "reason": "Was the wheeze"})
+    with app.app_context():
+        assert get_db().execute("SELECT severity FROM patient_allergies WHERE id = ?", (pen["id"],)).fetchone()[0] == "Severe"
     # the check used before saving: generic, class (a combination of a penicillin) and free text
     chk = f"/emr/allergies/patient/{pid}/check"
-    assert client.get(f"{chk}?generic_id={g['Paracetamol']}").get_json()["matches"] == ["Paracetamol – Moderate, Rash"]
+    assert client.get(f"{chk}?generic_id={g['Paracetamol']}").get_json()["matches"] == ["Paracetamol: Rash (Moderate)"]
     assert "Penicillin" in client.get(f"{chk}?generic_id={g['Amoxicillin + Clavulanic Acid']}").get_json()["matches"][0]
     assert client.get(f"{chk}?generic_id={g['Ibuprofen']}").get_json()["matches"] == []
     assert len(client.get(f"{chk}?drug=Home paracetamol syrup").get_json()["matches"]) == 1
@@ -2871,6 +2891,11 @@ def test_allergies_banner_prescribe_and_dispense_alerts(client, app):
     disp = f"/pharmacy/encounter/{eid}"
     html = client.get(disp).get_data(as_text=True)
     assert "allergy-banner" in html and "Prescribed anyway: Mild rash only" in html and f'name="allergy_reason_{m_para}"' in html
+    assert f"/pharmacy/patient/{pid}/allergies" in html
+    html = client.get(f"/pharmacy/patient/{pid}/allergies").get_data(as_text=True)
+    assert "Wheeze" in html and "Peanuts" in html and "Mild rash only" in html
+    html = client.get("/pharmacy/?show=all").get_data(as_text=True)
+    assert "⚠ Allergy" in html and "Paracetamol" in html     # badge with the allergens in the panel list
     r = client.post(disp, data={"_csrf": t, "med_id": m_para, f"item_{m_para}": dolo, f"qty_{m_para}": "10"},
                     follow_redirects=True).get_data(as_text=True)
     assert "Give the reason to dispense it anyway" in r

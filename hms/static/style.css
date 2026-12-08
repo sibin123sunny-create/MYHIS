@@ -597,3 +597,14 @@ tr.bad td { background: var(--danger-soft); }
 .allergy-warn ul { margin: .3rem 0 .5rem 1.2rem; padding: 0; }
 .allergy-warn input, .allergy-warn textarea { width: 100%; }
 .allergy-warn label > span { display: block; margin-bottom: .2rem; }
+.reaction-list { list-style: none; margin: 0; padding: 0; }
+.reaction-list li { display: flex; align-items: center; gap: .4rem; padding: .1rem 0; flex-wrap: wrap; }
+.reaction-rows .rx-row, .inline-form .rx-row { display: flex; gap: .5rem; margin-bottom: .4rem; flex-wrap: wrap; }
+.rx-row input { flex: 1; min-width: 12rem; }
+.inline-form { display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; margin-top: .3rem; }
+.allergy-chip em { font-style: normal; opacity: .85; }
+.allergy-more { margin-left: auto; font-size: .9rem; color: var(--danger); text-decoration: underline; }
+.add-reaction > summary, .reaction-list .inline-menu > summary { list-style: none; cursor: pointer; } .add-reaction > summary::-webkit-details-marker { display: none; }
+.rx-head { margin: .6rem 0 .3rem; }
+.reaction-rows .rx-row, .inline-form .rx-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .5rem; max-width: 40rem; }
+.inline-form .rx-row { min-width: 22rem; margin-bottom: 0; }

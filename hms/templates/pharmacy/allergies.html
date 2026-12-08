@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "allergies/_banner.html" as al %}
+{% block title %}Allergies – {{ p.full_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Allergies – {{ p.full_name }}</h1>
+    <p class="muted"><span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
+      · recorded by the doctors in the EMR</p></div>
+  <a class="btn ghost" href="{{ back if back.startswith('/') and not back.startswith('//') else url_for(request.blueprint ~ '.index') }}">← Back</a>
+</div>
+{{ al.banner(allergies, p.allergies) }}
+<section class="card">
+  {% if allergies %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Allergen</th><th>Allergic to</th><th>Reactions and severity</th><th>Recorded</th><th>Status</th></tr></thead>
+    <tbody>{% for a in allergies %}
+      <tr class="{{ 'inactive' if a.status != 'Active' }}">
+        <td><strong>{{ a.allergen }}</strong>{% if a.notes %}<div class="muted small">{{ a.notes }}</div>{% endif %}</td>
+        <td>{{ 'Generic' if a.allergen_type == 'Drug' else a.allergen_type }}</td>
+        <td><ul class="reaction-list">{% for r in a.reactions %}<li>{{ r.reaction }}
+          <span class="badge {{ 'allergy' if r.severity in ('Severe', 'Life-threatening') }}">{{ r.severity }}</span></li>{% else %}<li>{{ a.severity }}</li>{% endfor %}</ul></td>
+        <td class="nowrap">{{ a.created_at|nice_date }}<div class="muted small">{{ a.by_name or '' }}</div></td>
+        <td>{{ a.status }}{% if a.status_reason %}<div class="muted small">{{ a.status_reason }}</div>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No allergies recorded in the EMR.</p>{% endif %}
+  {% if overrides %}
+  <h3>Allergy alerts overridden</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>When</th><th>Where</th><th>Medicine</th><th>Allergy</th><th>Reason</th><th>By</th></tr></thead>
+    <tbody>{% for o in overrides %}
+      <tr><td class="nowrap">{{ o.created_at|nice_date }} {{ o.created_at[11:16]|time12 }}</td><td>{{ 'Prescribing' if o.context == 'Prescribe' else 'Pharmacy' }}</td>
+        <td>{{ o.drug }}</td><td>{{ o.allergy }}</td><td>{{ o.reason }}</td><td>{{ o.by_name or '' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+{% endblock %}

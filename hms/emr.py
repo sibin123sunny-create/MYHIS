@@ -30,7 +30,7 @@ from .nursing import latest_vitals, patient_vitals
 from .orders import chart_context as order_context
 from .drugs import from_master
 
-from .allergies import SEVERITIES, TYPES as ALLERGY_TYPES, class_options, describe, matches, overrides as allergy_overrides, \
+from .allergies import REACTIONS, SEVERITIES, TYPES as ALLERGY_TYPES, class_options, describe, matches, overrides as allergy_overrides, \
     patient_allergies, record_overrides
 
 bp = Blueprint("emr", __name__, url_prefix="/emr")
@@ -230,6 +230,7 @@ def chart(pid):
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
         certainty=CERTAINTY, diag_results=emr_results(db, pid), allergies=patient_allergies(db, pid, active=False),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
+        allergy_reactions=REACTIONS,
         allergy_classes=class_options(db),
         allergy_generics=[r[0] for r in db.execute("SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")],
         **order_context(db, pid, e))
