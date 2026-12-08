@@ -24,8 +24,8 @@ from .modules import can, requires
 from .assessments import latest_assessments, patient_assessments
 from .clinical_master import (CERTAINTY, DURATION_UNITS, DX_TYPES, complaint_options, encounter_complaints,
                               encounter_diagnoses, frequent_icd, save_entry, search_icd)
-from .clinical_notes import can_fill, patient_notes
-from .form_templates import TYPES as FORM_TYPES, available
+from .clinical_notes import can_fill, create_note, patient_notes, read_values
+from .form_templates import TYPES as FORM_TYPES, available, structure_for
 from .nursing import latest_vitals, patient_vitals
 from .orders import chart_context as order_context
 from .drugs import from_master
@@ -370,7 +370,19 @@ def save_notes(eid):
         flash(EDIT_CLOSED, "error")
         return chart_redirect(e["patient_id"], eid, "consultation")
     db = get_db()
+    # a template note filled in on the EMR entry: checked first, so nothing is saved when it is incomplete
+    tpl, structure, vals = None, [], {}
+    tid = request.form.get("note_template_id", type=int)
+    if tid:
+        tpl = entry_template(db, e, tid)
+        structure = structure_for(db, tpl, e["gender"], e["date_of_birth"])
+        vals, missing = read_values(structure, request.form)
+        if vals and missing:
+            flash("The note is not saved – required: " + ", ".join(missing) + ". Nothing was saved.", "error")
+            return chart_redirect(e["patient_id"], eid, "consultation")
     db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
+    if vals:
+        create_note(db, e, tpl, structure, vals)
     if request.form.get("entry"):  # the EMR entry: complaints picked from the master, ICD-10 diagnoses
         save_entry(db, e, request.form)
     elif "chief_complaint" in request.form:
@@ -381,10 +393,31 @@ def save_notes(eid):
     if closing:
         close(db, e)
     db.commit()
-    flash("Consultation saved" + (" and the visit closed." if closing else "."), "success")
+    flash("Consultation saved" + (f" with the {tpl['name']} note" if vals else "") +
+          (" and the visit closed." if closing else "."), "success")
     if closing:
         return redirect(url_for("emr.index"))
     return chart_redirect(e["patient_id"], eid, "consultation")
+
+
+def entry_template(db, e, tid):
+    """A note template the user may fill in on this visit (404 otherwise)."""
+    t = next((x for x in available(db, "emr", e) if x["id"] == tid and can_fill(x["template_type"])), None)
+    if t is None:
+        abort(404)
+    return t
+
+
+@bp.route("/encounter/<int:eid>/note-form")
+@requires("emr_patients", "consult")
+def note_form(eid):
+    """The headings of a note template, to fill in inside the EMR entry."""
+    from .encounters import get_encounter
+    db = get_db()
+    e = get_encounter(eid)
+    chart_patient(e["patient_id"])
+    t = entry_template(db, e, request.args.get("template_id", type=int))
+    return render_template("emr/_note_fields.html", t=t, structure=structure_for(db, t, e["gender"], e["date_of_birth"]))
 
 
 @bp.route("/icd10")

@@ -1,7 +1,8 @@
 // Filling in template notes: abbreviation expansion, drawing on images, rich text.
-(function () {
+// initNoteFields(root) sets up the fields inside root (also for fields loaded later, e.g. in the EMR entry).
+window.initNoteFields = function (root) {
   // Abbreviation: typing a short form and then a space (or Enter) replaces it with the full text.
-  document.querySelectorAll('textarea.nf-abbr').forEach(function (ta) {
+  root.querySelectorAll('textarea.nf-abbr').forEach(function (ta) {
     var pairs = {};
     try { JSON.parse(ta.dataset.abbr || '[]').forEach(function (p) { pairs[p[0].toLowerCase()] = p[1]; }); } catch (e) {}
     if (!Object.keys(pairs).length) return;
@@ -19,7 +20,7 @@
   });
 
   // Image: the designer's picture on a canvas the user can draw on; saved as a JPEG data URL.
-  document.querySelectorAll('.nf-draw').forEach(function (box) {
+  root.querySelectorAll('.nf-draw').forEach(function (box) {
     var canvas = box.querySelector('canvas'), input = box.querySelector('input[type=hidden]');
     var ctx = canvas.getContext('2d'), drawn = false, down = false;
     var disabled = !!box.closest('fieldset[disabled]');
@@ -59,7 +60,7 @@
   });
 
   // Rich text: a small toolbar; the HTML goes into the hidden input when the form is sent.
-  document.querySelectorAll('.nf-rt').forEach(function (rt) {
+  root.querySelectorAll('.nf-rt').forEach(function (rt) {
     var edit = rt.querySelector('.nf-rt-edit'), input = rt.querySelector('input[type=hidden]');
     if (rt.closest('fieldset[disabled]')) edit.contentEditable = 'false';
     rt.querySelectorAll('[data-cmd]').forEach(function (b) {
@@ -68,4 +69,5 @@
     var form = rt.closest('form');
     if (form) form.addEventListener('submit', function () { input.value = edit.innerHTML; });
   });
-})();
+};
+window.initNoteFields(document);

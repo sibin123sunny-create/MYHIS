@@ -1273,7 +1273,7 @@ def test_nurse_records_vitals_and_doctor_sees_them(client, app):
     assert "Previous visits <span class=\"count muted\">(1)</span>" in pv and "pv-visit t-op selected" in pv
     assert '<div class="pv-num n-abnormal"><span>Abnormal</span><b>1</b></div>' in pv  # BP flagged high
     assert "<b>72</b><span>Weight kg</span>" in pv and "<b>24.9</b><span>BMI</span>" in pv
-    assert 'data-tip="CPOE (orders)"' in pv
+    assert 'data-tip="CPOE – Orders (0)"' in pv
     assert "No visits in this range" in client.get(f"/emr/patient/1?tab=overview&vtype=IP").get_data(as_text=True)
     assert "No visits in this range" in client.get("/emr/patient/1?tab=overview&q=nomatch").get_data(as_text=True)
     old = client.get("/emr/patient/1?tab=overview&from=2020-01-01&to=2020-01-31").get_data(as_text=True)
@@ -3447,3 +3447,41 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
     t = token(client, acct_url)
     assert client.post(f"{acct_url}/clear", data={"_csrf": t}).status_code == 403
     assert client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": t}).status_code == 403
+
+
+def test_consultation_template_note_saved_with_the_entry(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        pid = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    tid = make_form_template(app, "Chest Exam", heads=[{"heading": "Examination", "layout": [
+        row({"id": "cxm001", "type": "input", "label": "Air entry", "required": True},
+            {"id": "cxm002", "type": "input", "label": "Added sounds"})]}])
+    other = make_form_template(app, "ER exam", visit_type="ER",
+                               heads=[{"heading": "X", "layout": [row({"id": "cxm003", "type": "input", "label": "X"})]}])
+    chart_url = f"/emr/patient/{pid}?eid={eid}&tab=consultation"
+    chart = client.get(chart_url).get_data(as_text=True)
+    assert 'class="cn-template"' in chart and "Chest Exam" in chart and "ER exam" not in chart
+    assert 'class="tabs"' not in chart and 'data-tip="Notes (0)"' in chart  # the rail replaces the tab row
+    form = client.get(f"/emr/encounter/{eid}/note-form?template_id={tid}").get_data(as_text=True)
+    assert "Examination" in form and 'name="v_cxm001"' in form
+    assert client.get(f"/emr/encounter/{eid}/note-form?template_id={other}").status_code == 404
+    t = token(client, chart_url)
+    base = {"_csrf": t, "entry": "1", "notes": "Free text too", "note_template_id": tid}
+    r = client.post(f"/emr/encounter/{eid}/notes", data={**base, "v_cxm002": "Crackles"}, follow_redirects=True)
+    assert "required: Air entry (Examination)" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM clinical_notes WHERE encounter_id = ?", (eid,)).fetchone()[0] == 0
+        assert db.execute("SELECT notes FROM encounters WHERE id = ?", (eid,)).fetchone()[0] is None  # nothing saved
+    r = client.post(f"/emr/encounter/{eid}/notes", data={**base, "v_cxm001": "Reduced right base",
+                                                         "v_cxm002": "Crackles"}, follow_redirects=True)
+    assert "Consultation saved with the Chest Exam note." in r.get_data(as_text=True)
+    r = client.post(f"/emr/encounter/{eid}/notes", data={**base})  # template chosen but left empty: no note
+    with app.app_context():
+        db = get_db()
+        notes = db.execute("SELECT * FROM clinical_notes WHERE encounter_id = ?", (eid,)).fetchall()
+        assert len(notes) == 1 and _json.loads(notes[0]["vals"]) == {"cxm001": "Reduced right base", "cxm002": "Crackles"}
+        assert db.execute("SELECT notes FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Free text too"
+    chart = client.get(chart_url).get_data(as_text=True)
+    assert 'class="cn-chip"' in chart and 'data-tip="Notes (1)"' in chart

@@ -80,6 +80,26 @@
   cc.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !ccPanel.hidden) { ccClose(); ccToggle.focus(); } });
   ccSummary();
 
+  // --- notes: free text, or a note template filled in here and saved with the consultation ----
+  var cnSel = form.querySelector('.cn-template'), cnFields = form.querySelector('.cn-fields'),
+      cnFree = form.querySelector('.cn-free'), cnSeq = 0;
+  if (cnSel) cnSel.addEventListener('change', function () {
+    var id = cnSel.value, my = ++cnSeq;
+    cnFields.innerHTML = '';
+    cnFields.hidden = !id;
+    cnFree.hidden = !!id && !cnFree.querySelector('textarea').value.trim();  // keep any free text in view
+    if (!id) return;
+    cnFields.innerHTML = '<p class="muted small">Loading…</p>';
+    fetch(cnSel.dataset.url + '?template_id=' + encodeURIComponent(id))
+      .then(function (r) { if (!r.ok) throw r; return r.text(); })
+      .then(function (html) {
+        if (my !== cnSeq) return;
+        cnFields.innerHTML = html;
+        if (window.initNoteFields) window.initNoteFields(cnFields);
+      })
+      .catch(function () { if (my === cnSeq) cnFields.innerHTML = '<p class="alert">Could not load the template.</p>'; });
+  });
+
   // --- ICD-10 diagnoses ---------------------------------------------------------------
   var picker = form.querySelector('.icd-picker'), q = picker.querySelector('.icd-q'), list = picker.querySelector('.icd-list');
   var dxTable = form.querySelector('.dx-rows'), dxBody = dxTable.querySelector('tbody'), dxTpl = form.querySelector('template.dx-row');

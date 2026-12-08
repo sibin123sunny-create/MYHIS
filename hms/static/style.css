@@ -813,3 +813,11 @@ table.lines tfoot td { border-top: 1px solid var(--line); }
 }
 @media (max-width: 700px) { .chart-wrap { grid-template-columns: 1fr; } .chart-rail { position: static; flex-direction: row; flex-wrap: wrap; } .rail-btn::after { display: none; } }
 @media print { .chart-wrap { display: block; } }
+
+/* EMR entry: template notes inside the consultation */
+.cn-saved { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+.cn-chip { border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; font-size: .88rem; color: var(--ink); background: var(--bg); }
+.cn-chip:hover { text-decoration: none; border-color: var(--brand); }
+label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
+.cn-fields { border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 8px; padding: .8rem .9rem; margin-bottom: .7rem; }
+.rail-btn sup { position: absolute; top: -6px; right: -6px; min-width: 18px; background: var(--brand); color: var(--brand-ink); border-radius: 9px; font-size: .65rem; line-height: 1.5; padding: 0 .3rem; text-align: center; }

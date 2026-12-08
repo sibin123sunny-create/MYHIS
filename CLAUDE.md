@@ -29,11 +29,14 @@ The module list further down is the full target roadmap; this section records wh
   encounter; New invoice for ordered services; payments, discounts, cancel/refund, print), Lab Reports print.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates.
-- **EMR**: doctor's patient list; chart with a right-hand icon rail (`emr/_chart_rail.html`) and
+- **EMR**: doctor's patient list; chart sections reached from the right-hand icon rail with counts
+  (`emr/_chart_rail.html`, no tab row) and
   - *Patient view* (`emr/_patient_view.html`, `emr.patient_view`; default tab when no open visit) – height /
     weight / BMI in the banner, report / vital / medication count cards, quick links, previous visits
     filtered by date range, type (OP/IP/ER) and search;
-  - *Consultation* – EMR entry: chief complaints from the master (with duration), notes, ICD-10
+  - *Consultation* – EMR entry: chief complaints from the master (searchable checkbox dropdown, with duration),
+    notes as free text or a note template filled in inline (`emr.note_form`, saved with the entry as a
+    `clinical_notes` row; an incomplete required field saves nothing), ICD-10
     diagnoses (primary/secondary, provisional/final), save & close visit; a closed visit can be
     reopened with *Edit visit* until 23:59 on its closing day (`encounters.editable()`,
     `session["editing_visits"]`);

@@ -1,0 +1,5 @@
+{# The headings of a note template, filled in inside the EMR entry (loaded when the template is chosen). #}
+{% import "notes/_form.html" as nf %}
+{% if t.verification_required %}<p class="muted small">This note needs verification by another user after saving.</p>{% endif %}
+{% if structure %}{% for h in structure %}{{ nf.heading(h, {}, 'fill') }}{% endfor %}
+{% else %}<p class="muted">This template has no headings for this patient.</p>{% endif %}

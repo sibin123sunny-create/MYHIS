@@ -93,6 +93,18 @@ def get_note(nid):
     return n, e
 
 
+def create_note(db, e, t, structure, vals):
+    """Save a filled-in template note on the encounter: (note id, status)."""
+    status = "Pending verification" if t["verification_required"] else "Saved"
+    nid = db.execute("""INSERT INTO clinical_notes (patient_id, encounter_id, template_id, template_name,
+                            template_type, claim_applicable, structure, vals, status, recorded_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (e["patient_id"], e["id"], t["id"], t["name"], t["template_type"], t["claim_applicable"],
+                      json.dumps(structure), json.dumps(vals), status, g.user["id"])).lastrowid
+    audit("create", "clinical_note", nid)
+    return nid, status
+
+
 def read_values(structure, f):
     """({element id: value}, missing labels) from the filled-in form."""
     vals, missing = {}, []
@@ -190,13 +202,7 @@ def fill(eid):
             elif not vals:
                 flash("The note is empty.", "error")
             else:
-                status = "Pending verification" if t["verification_required"] else "Saved"
-                nid = db.execute("""INSERT INTO clinical_notes (patient_id, encounter_id, template_id, template_name,
-                                        template_type, claim_applicable, structure, vals, status, recorded_by)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                                 (e["patient_id"], eid, t["id"], t["name"], t["template_type"], t["claim_applicable"],
-                                  json.dumps(structure), json.dumps(vals), status, g.user["id"])).lastrowid
-                audit("create", "clinical_note", nid)
+                nid, status = create_note(db, e, t, structure, vals)
                 db.commit()
                 flash(f"{t['name']} saved" + (" – waiting for verification." if status != "Saved" else "."), "success")
                 return redirect(next_url or url_for("notes.view", nid=nid))
