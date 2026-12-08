@@ -1,0 +1,18 @@
+{# Right-hand icon rail of the EMR chart: quick jumps between the chart's sections. #}
+{% set rail_eid = e.id if e else None %}
+<nav class="chart-rail no-print" aria-label="Chart sections">
+  {% for key, icon, label, cls in [
+      ('overview', '👤', 'Patient view', 'r-view'),
+      ('consultation', '🩺', 'Providers template (consultation)', 'r-consult'),
+      ('orders', '🧪', 'CPOE (orders)', 'r-cpoe'),
+      ('medications', '💊', 'Pharmacy (medications)', 'r-pharm'),
+      ('reports', '🩻', 'Radiology & lab reports', 'r-rad'),
+      ('notes', '📋', 'Notes', 'r-notes'),
+      ('allergies', '⚠️', 'Allergies', 'r-allergy'),
+      ('vitals', '❤️', 'Vitals', 'r-vitals'),
+      ('visits', '🗂️', 'Visits', 'r-visits')] %}
+  <a class="rail-btn {{ cls }}{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=rail_eid, tab=key) }}"
+     data-tip="{{ label }}" aria-label="{{ label }}">{{ icon }}</a>
+  {% endfor %}
+  <a class="rail-btn r-refresh" href="{{ request.full_path }}" data-tip="Refresh" aria-label="Refresh">🔄</a>
+</nav>

@@ -15,6 +15,11 @@
     </div>
     {{ al.banner(allergies, p.allergies, check=allergy_nka) }}
   </div>
+  <div class="pt-measures" title="Latest recorded{% if body.weight_at %} ({{ body.weight_at|nice_date }}){% endif %}">
+    <div class="pt-measure"><span class="ic">📏</span><b>{{ body.height or '—' }}</b><span>Height cm</span></div>
+    <div class="pt-measure"><span class="ic">⚖️</span><b>{{ body.weight or '—' }}</b><span>Weight kg</span></div>
+    <div class="pt-measure"><span class="ic">🧮</span><b>{{ body.bmi or '—' }}</b><span>BMI</span></div>
+  </div>
   {% if e %}
   <div class="pt-banner-enc">
     {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
@@ -64,13 +69,18 @@
 {% endif %}
 {% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
 
+<div class="chart-wrap">
+<div class="chart-body">
 <div class="tabs">
-  {% for key, label in [('consultation', 'Consultation'), ('orders', 'Orders (' ~ open_orders ~ ')'), ('notes', 'Notes (' ~ notes|length ~ ')'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('allergies', 'Allergies (' ~ (allergies|selectattr('status', 'equalto', 'Active')|list|length) ~ ')'), ('reports', 'Clinical reports (' ~ (reports|length + diag_results|length) ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
+  {% for key, label in [('overview', 'Patient view'), ('consultation', 'Consultation'), ('orders', 'Orders (' ~ open_orders ~ ')'), ('notes', 'Notes (' ~ notes|length ~ ')'), ('medications', 'Medications (' ~ active_count ~ ' active)'), ('allergies', 'Allergies (' ~ (allergies|selectattr('status', 'equalto', 'Active')|list|length) ~ ')'), ('reports', 'Clinical reports (' ~ (reports|length + diag_results|length) ~ ')'), ('vitals', 'Vitals (' ~ vitals_history|length ~ ')'), ('visits', 'Visits (' ~ visits|length ~ ')')] %}
   <a class="tab{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None, tab=key) }}">{{ label }}</a>
   {% endfor %}
 </div>
 
-{% if tab == 'consultation' %}
+{% if tab == 'overview' %}
+{% include "emr/_patient_view.html" %}
+
+{% elif tab == 'consultation' %}
 <div class="two-col entry-layout">
   <section class="card">
     <h2>EMR entry {% if e %}<span class="muted small">· {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</span>{% endif %}</h2>
@@ -573,4 +583,7 @@
   {% else %}<p class="muted">No visits yet.</p>{% endif %}
 </section>
 {% endif %}
+</div>
+{% include "emr/_chart_rail.html" %}
+</div>
 {% endblock %}

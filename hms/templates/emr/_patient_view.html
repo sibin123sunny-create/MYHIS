@@ -1,0 +1,83 @@
+{# EMR chart → Patient view: summary cards, quick links and the visits in a date range. #}
+{% set eid_ = e.id if e else None %}
+{% macro counts(title, icon, data, keys, tab_key, range_label, cls) %}
+<section class="pv-card {{ cls }}">
+  <div class="pv-card-head">
+    <span class="pv-ic">{{ icon }}</span>
+    <div><strong>{{ title }}</strong><div class="muted small">{{ range_label }}</div></div>
+  </div>
+  <div class="pv-counts">
+    <div class="pv-nums">
+      {% for k in keys %}<div class="pv-num n-{{ k|lower }}"><span>{{ k }}</span><b>{{ data[k] }}</b></div>{% endfor %}
+    </div>
+    <a class="pv-go" href="{{ url_for('emr.chart', pid=p.id, eid=eid_, tab=tab_key) }}" aria-label="Open {{ title }}">→</a>
+  </div>
+</section>
+{% endmacro %}
+{% set range_label = view.from|nice_date ~ ' – ' ~ view.to|nice_date %}
+<div class="pv-layout">
+  <aside class="pv-side">
+    {{ counts('Clinical reports', '📄', view.reports, ['Critical', 'Abnormal', 'Normal'], 'reports', range_label, 'c-reports') }}
+    {{ counts('Vital signs', '📈', view.vitals, ['Critical', 'Abnormal', 'Normal'], 'vitals', range_label, 'c-vitals') }}
+    {{ counts('Medication', '💊', view.meds, ['Stat', 'Current', 'Past'], 'medications', 'All prescriptions', 'c-meds') }}
+    <section class="pv-card">
+      <strong>Quick links</strong>
+      <div class="pv-links">
+        {% if can('patients') %}<a href="{{ url_for('patients.view', pid=p.id) }}"><span>🪪</span>Registration</a>{% endif %}
+        {% if can('appointments') %}<a href="{{ url_for('appointments.index', range='upcoming') }}"><span>📅</span>Appointment</a>{% endif %}
+        {% if can('billing') %}<a href="{{ url_for('billing.index', q=p.mrn) }}"><span>🧾</span>Billing</a>{% endif %}
+        {% if can('encounters') %}<a href="{{ url_for('encounters.index') }}"><span>🏥</span>Encounter</a>{% endif %}
+        {% if e and can('emr_patients', 'print') %}<a href="{{ url_for('emr.prescription', eid=e.id) }}" target="_blank"><span>🖨️</span>Prescription</a>{% endif %}
+        {% if admission and can('adt_inpatients') %}<a href="{{ url_for('adt.view', aid=admission.id) }}"><span>🛏️</span>Admission</a>{% endif %}
+      </div>
+    </section>
+  </aside>
+
+  <section class="card pv-main">
+    <form class="pv-filter" method="get" action="{{ url_for('emr.chart', pid=p.id) }}">
+      {% if e %}<input type="hidden" name="eid" value="{{ e.id }}">{% endif %}
+      <input type="hidden" name="tab" value="overview">
+      <label>From date<input type="date" name="from" value="{{ view.from }}"></label>
+      <label>To date<input type="date" name="to" value="{{ view.to }}"></label>
+      <label>Visit type
+        <select name="vtype">
+          <option value="">All</option>
+          {% for k, label in [('OP', 'Outpatient'), ('IP', 'Inpatient'), ('ER', 'Emergency')] %}
+          <option value="{{ k }}"{{ ' selected' if view.vtype == k }}>{{ label }}</option>{% endfor %}
+        </select></label>
+      <label class="grow">Search<input type="search" name="q" value="{{ view.q }}" placeholder="Doctor, department, diagnosis, visit no."></label>
+      <div class="pv-filter-btns">
+        <button class="btn primary" title="Search">🔍</button>
+        <a class="btn" href="{{ url_for('emr.chart', pid=p.id, eid=eid_, tab='overview') }}" title="Clear filters">✕</a>
+      </div>
+    </form>
+
+    <h2>Previous visits <span class="count muted">({{ view.visits|length }})</span></h2>
+    {% if view.visits %}
+    <div class="pv-visits">
+      {% for r in view.visits %}{% set v = r.v %}
+      <div class="pv-visit t-{{ v.encounter_type|lower }}{{ ' selected' if e and v.id == e.id }}">
+        <div class="pv-when">
+          <div class="nowrap">{{ v.encounter_at|nice_date }} <span class="muted">{{ v.encounter_at[11:16]|time12 }}</span></div>
+          <div class="mono small muted">{{ v.encounter_no }}</div>
+        </div>
+        <div class="pv-dx" title="{{ r.diag or v.chief_complaint or '' }}">{{ r.diag or v.chief_complaint or '—' }}</div>
+        <div class="pv-doc">{{ v.doctor_name }}</div>
+        <div class="pv-dept muted">{{ v.department_name or '' }}</div>
+        <div class="pv-icons">
+          <span class="pv-i{{ ' off' if not r.vitals }}" title="{{ 'Vitals recorded' if r.vitals else 'No vitals' }}">❤️</span>
+          <span class="pv-i{{ ' off' if not r.notes }}" title="Notes: {{ r.notes }}">📋{% if r.notes %}<sup>{{ r.notes }}</sup>{% endif %}</span>
+          <span class="pv-i{{ ' off' if not r.lab }}" title="Lab orders: {{ r.lab }}">🧪{% if r.lab %}<sup>{{ r.lab }}</sup>{% endif %}</span>
+          <span class="pv-i{{ ' off' if not r.rad }}" title="Radiology / cardiology orders: {{ r.rad }}">🩻{% if r.rad %}<sup>{{ r.rad }}</sup>{% endif %}</span>
+          <span class="pv-i" title="{{ 'Open' if v.status == 'Open' else 'Closed' }}">{{ '🔓' if v.status == 'Open' else '🔒' }}</span>
+          <a class="pv-i open" href="{{ url_for('emr.chart', pid=p.id, eid=v.id, tab='consultation') }}" title="Open this visit">✎</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}<p class="muted">No visits in this range.</p>{% endif %}
+    <div class="pv-legend">
+      <span><i class="dot t-op"></i>OP</span><span><i class="dot t-ip"></i>IP</span><span><i class="dot t-er"></i>ER</span>
+    </div>
+  </section>
+</div>

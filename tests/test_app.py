@@ -1268,6 +1268,17 @@ def test_nurse_records_vitals_and_doctor_sees_them(client, app):
     assert "<b>150/95</b>" in lst and 'vt high' in lst  # BP flagged high
     chart = client.get("/emr/patient/1").get_data(as_text=True)
     assert "this visit" in chart and "24.9" in chart  # BMI 72 / 1.7²
+    # Patient view: body measures in the banner, summary cards, the visit list and its filters
+    pv = client.get(f"/emr/patient/1?eid={eid}&tab=overview").get_data(as_text=True)
+    assert "Previous visits <span class=\"count muted\">(1)</span>" in pv and "pv-visit t-op selected" in pv
+    assert '<div class="pv-num n-abnormal"><span>Abnormal</span><b>1</b></div>' in pv  # BP flagged high
+    assert "<b>72</b><span>Weight kg</span>" in pv and "<b>24.9</b><span>BMI</span>" in pv
+    assert 'data-tip="CPOE (orders)"' in pv
+    assert "No visits in this range" in client.get(f"/emr/patient/1?tab=overview&vtype=IP").get_data(as_text=True)
+    assert "No visits in this range" in client.get("/emr/patient/1?tab=overview&q=nomatch").get_data(as_text=True)
+    old = client.get("/emr/patient/1?tab=overview&from=2020-01-01&to=2020-01-31").get_data(as_text=True)
+    assert "No visits in this range" in old and 'value="2020-01-01"' in old
+    assert "Previous visits" in client.get("/emr/patient/2").get_data(as_text=True)  # no open visit: Patient view
     assert "Came with son" in client.get("/emr/patient/1?tab=vitals").get_data(as_text=True)
 
 

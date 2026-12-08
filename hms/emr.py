@@ -13,7 +13,7 @@ clinical reports (results and scanned files), vital signs recorded by nursing, a
 Doctors see their own patients; other users with EMR access choose the doctor."""
 import os
 import secrets
-from datetime import date
+from datetime import date, timedelta
 
 from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request, session,
                    send_from_directory, url_for)
@@ -210,7 +210,7 @@ def chart(pid):
             [pid] + ([doc] if doc else [])).fetchone()
         eid = row["id"] if row else None
     e = chart_encounter(pid, eid)
-    tab = request.args.get("tab", "consultation")
+    tab = request.args.get("tab") or ("consultation" if e else "overview")
     # the visit's forms: while it is open, or while a closed visit is opened for editing (same day)
     visit_open = bool(e) and (e["status"] == "Open" or (editable(e) and e["id"] in session.get("editing_visits", [])))
     meds = db.execute("""SELECT m.*, en.encounter_no, u.full_name AS by_name FROM medications m
@@ -221,30 +221,117 @@ def chart(pid):
                             LEFT JOIN users u ON u.id = r.created_by
                             WHERE r.patient_id = ? AND r.deleted = 0
                             ORDER BY r.report_date DESC, r.id DESC""", (pid,)).fetchall()
-    visits = db.execute("""SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
+    visits = db.execute("""SELECT e.*, d.full_name AS doctor_name, dep.name AS department_name
+                           FROM encounters e JOIN doctors d ON d.id = e.doctor_id
+                           LEFT JOIN departments dep ON dep.id = e.department_id
                            WHERE e.patient_id = ? AND e.status != 'Cancelled'
                            ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
     lk = lookups()
     dx = encounter_diagnoses(db, [v["id"] for v in visits])
     vitals_history = patient_vitals(db, pid, limit=50)
+    notes = patient_notes(db, pid)
     current_vitals = latest_vitals(db, [e["id"]]).get(e["id"]) if e else None
+    diag_results = emr_results(db, pid)
+    orders = order_context(db, pid, e)
+    view = patient_view(db, visits, meds, reports, diag_results, vitals_history, dx, orders["orders"],
+                        notes) if tab == "overview" else {}
     return render_template(
-        "emr/chart.html", p=p, e=e, tab=tab, meds=meds, reports=reports, visits=visits, types=TYPES,
+        "emr/chart.html", p=p, e=e, tab=tab, view=view, body=body_measures(vitals_history), meds=meds, reports=reports, visits=visits, types=TYPES,
         vitals_history=vitals_history, current_vitals=current_vitals,
-        assessments=patient_assessments(db, pid), notes=patient_notes(db, pid), note_types=FORM_TYPES,
+        assessments=patient_assessments(db, pid), notes=notes, note_types=FORM_TYPES,
         note_templates=[t for t in available(db, "emr", e) if can_fill(t["template_type"])] if e else [],
         active_count=sum(1 for m in meds if m["status"] == "Active"),
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
-        certainty=CERTAINTY, diag_results=emr_results(db, pid), allergies=patient_allergies(db, pid, active=False),
+        certainty=CERTAINTY, diag_results=diag_results, allergies=patient_allergies(db, pid, active=False),
         rx_overrides=ix.overrides(db, med_ids=[m["id"] for m in meds]), **ipd_chart(db, p, e),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
         critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [], allergy_nka=allergy_check(db, pid),
         allergy_reactions=REACTIONS,
         allergy_classes=class_options(db), visit_open=visit_open, visit_editable=editable(e),
         allergy_generics=[r[0] for r in db.execute("SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")],
-        **order_context(db, pid, e))
+        **orders)
+
+
+# --- patient view (the chart's overview) ---------------------------------------------------
+
+def body_measures(sets):
+    """Latest height, weight and BMI of the patient from the recorded vitals (newest first)."""
+    out = {}
+    for s in sets:
+        for code, key in (("height_cm", "height"), ("weight_kg", "weight")):
+            if key not in out and s["values"].get(code) is not None:
+                out[key] = s["by_code"][code]["value"] if code in s["by_code"] else s["values"][code]
+                out[key + "_at"] = s["recorded_at"]
+        if "bmi" not in out and "bmi" in s["by_code"]:
+            out["bmi"] = s["by_code"]["bmi"]["value"]
+    return out
+
+
+def view_range():
+    """The patient view's date range (default: the last 30 days)."""
+    today = date.today()
+    try:
+        d_to = date.fromisoformat(request.args.get("to") or today.isoformat())
+    except ValueError:
+        d_to = today
+    try:
+        d_from = date.fromisoformat(request.args.get("from") or (d_to - timedelta(days=30)).isoformat())
+    except ValueError:
+        d_from = d_to - timedelta(days=30)
+    return (d_to, d_from) if d_from > d_to else (d_from, d_to)
+
+
+def patient_view(db, visits, meds, reports, diag_results, vitals_history, dx, orders, notes):
+    """Summary cards and the filtered visit list of the Patient view tab."""
+    d_from, d_to = view_range()
+    lo, hi = d_from.isoformat(), d_to.isoformat() + " 99"
+    inside = lambda when: bool(when) and lo <= when <= hi
+    rep = {"Critical": 0, "Abnormal": 0, "Normal": 0}
+    for r in diag_results:
+        if inside(r["authorised_at"]):
+            rep["Critical" if r["criticals"] else "Abnormal" if r["flags"] else "Normal"] += 1
+    for r in reports:
+        if inside(r["report_date"]):
+            rep["Abnormal" if r["abnormal"] else "Normal"] += 1
+    vit = {"Critical": 0, "Abnormal": 0, "Normal": 0}
+    for s in vitals_history:
+        if inside(s["recorded_at"]):
+            flags = [f for f, _n in s["abnormal"]]
+            vit["Critical" if "critical" in flags else "Abnormal" if flags else "Normal"] += 1
+    stat = lambda m: "STAT" in (m["frequency"] or "").upper()
+    med = {"Stat": sum(1 for m in meds if m["status"] == "Active" and stat(m)),
+           "Current": sum(1 for m in meds if m["status"] == "Active" and not stat(m)),
+           "Past": sum(1 for m in meds if m["status"] != "Active")}
+    vtype, q = request.args.get("vtype", ""), request.args.get("q", "").strip().lower()
+    with_vitals = {s["encounter_id"] for s in vitals_history}
+    per_visit = {}
+    for o in orders:
+        if o["status"] != "Cancelled":
+            c = per_visit.setdefault(o["encounter_id"], {"orders": 0, "lab": 0, "rad": 0, "results": 0})
+            c["orders"] += 1
+            name = (o["category_name"] or "").lower()
+            if "lab" in name:
+                c["lab"] += 1
+            elif name in ("radiology", "cardiology"):
+                c["rad"] += 1
+            c["results"] += 1 if o["result_id"] else 0
+    note_count = {}
+    for n in notes:
+        note_count[n["encounter_id"]] = note_count.get(n["encounter_id"], 0) + 1
+    rows = []
+    for v in visits:
+        if not inside(v["encounter_at"]) or (vtype and v["encounter_type"] != vtype):
+            continue
+        diag = "; ".join(d["description"] for d in dx.get(v["id"], []))
+        if q and q not in " ".join(str(x or "") for x in (v["encounter_no"], v["doctor_name"], v["department_name"],
+                                                         v["chief_complaint"], diag)).lower():
+            continue
+        rows.append({"v": v, "diag": diag, "vitals": v["id"] in with_vitals, "notes": note_count.get(v["id"], 0),
+                     **per_visit.get(v["id"], {"orders": 0, "lab": 0, "rad": 0, "results": 0})})
+    return {"from": d_from.isoformat(), "to": d_to.isoformat(), "vtype": vtype, "q": request.args.get("q", ""),
+            "reports": rep, "vitals": vit, "meds": med, "visits": rows}
 
 
 @bp.route("/encounter/<int:eid>/edit", methods=("POST",))
