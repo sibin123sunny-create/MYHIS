@@ -672,3 +672,22 @@ tr.row-rejected td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .badge.overdue { background: #7a1010; color: #fff; }
 .escalate-form { border-top: 1px dashed var(--line); padding-top: .5rem; }
 .reject-late summary { cursor: pointer; } .reject-late[open] summary { margin-bottom: .5rem; }
+/* drug interactions and duplicate therapy */
+.badge.sev-minor { background: var(--info-soft); color: var(--info); }
+.badge.sev-moderate { background: var(--warn-soft); color: var(--warn); }
+.badge.sev-major { background: var(--danger-soft); color: var(--danger); }
+.badge.sev-contraindicated { background: var(--danger); color: #fff; }
+.ix-side { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: .4rem .6rem .6rem; margin: 0 0 .6rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+.ix-side legend { font-size: .85rem; padding: 0 .3rem; }
+.ix-side select { flex: 0 0 auto; }
+.ix-side input { flex: 1; min-width: 10rem; }
+.rx-warn { margin: .8rem 0; padding: .7rem .9rem; border: 1px solid var(--warn); border-radius: 8px; background: var(--warn-soft); }
+.rx-warn ul { margin: .3rem 0 .5rem 0; padding: 0; list-style: none; }
+.rx-warn li { padding: .35rem .5rem; margin-bottom: .3rem; border-left: 4px solid var(--warn); background: var(--card); border-radius: 4px; }
+.rx-warn li.sev-minor { border-left-color: var(--info); }
+.rx-warn li.sev-major, .rx-warn li.sev-contraindicated { border-left-color: var(--danger); color: var(--danger); }
+.rx-warn input { width: 100%; }
+.rx-warn label > span { display: block; margin-bottom: .2rem; }
+.rx-override { margin-top: .25rem; padding: .2rem .45rem; border-radius: 4px; font-size: .82rem; background: var(--warn-soft); color: var(--warn); }
+.rx-override.sev-major, .rx-override.sev-contraindicated { background: var(--danger-soft); color: var(--danger); }
+.ix-pair { min-width: 11rem; }

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Drug Interactions{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Drug Interactions</h1>
+  <form method="get" class="toolbar">
+    <input type="search" name="q" value="{{ q }}" placeholder="Generic, class or effect">
+    <select name="severity" onchange="this.form.submit()">
+      <option value="">All severities</option>
+      {% for s in severities %}<option {{ 'selected' if s == sev }}>{{ s }}</option>{% endfor %}
+    </select>
+    <button class="btn">Search</button>
+  </form>
+</div>
+{% include "master/_drug_tabs.html" %}
+<p class="muted small">Checked when a doctor prescribes, against the patient's active medicines. A side is a generic
+  (also found inside combinations, e.g. Amoxicillin in Amoxicillin + Clavulanic Acid) or a drug class (matched as part of the
+  generic's class, e.g. "NSAID"). Minor interactions are shown for information; Moderate and above need a reason to go ahead.
+  The same generic or the same drug class twice is flagged as duplicate therapy without a rule here.</p>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Pair</th><th>Severity</th><th>Effect / advice</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% macro side(t, v) %}{% if t == 'Drug class' %}<span class="muted small">class</span> {{ v }}{% else %}<strong>{{ v }}</strong>{% if v.lower() not in known %} <span class="badge" title="Not in the Generic Master: the rule applies once it is added">not in master</span>{% endif %}{% endif %}{% endmacro %}
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == iid }}">
+          <td class="ix-pair">{{ side(r.a_type, r.a_value) }}<div><span class="muted">+</span> {{ side(r.b_type, r.b_value) }}</div></td>
+          <td><span class="badge sev-{{ r.severity|lower }}">{{ r.severity }}</span></td>
+          <td class="small">{{ r.effect }}{% if r.advice %}<br><span class="muted">{{ r.advice }}</span>{% endif %}</td>
+          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
+          <td class="right">{% if can('drug_interactions', 'edit') %}<a class="btn small ghost" href="{{ url_for('interactions.index', iid=r.id, q=q or None, severity=sev or None) }}">Edit</a>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">No interactions{{ ' found' if q or sev }}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('drug_interactions', 'edit' if iid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('interactions.index', iid=iid) if iid else url_for('interactions.index') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ 'Edit interaction' if iid else 'Add interaction' }}</h2>
+    {% for k, title in (('a', 'Medicine'), ('b', 'Interacts with')) %}
+    <fieldset class="ix-side">
+      <legend>{{ title }}<b class="star">*</b></legend>
+      <select name="{{ k }}_type" data-side="{{ k }}">
+        {% for t in side_types %}<option {{ 'selected' if current[k ~ '_type'] == t }}>{{ t }}</option>{% endfor %}
+      </select>
+      <input name="{{ k }}_value" value="{{ current[k ~ '_value'] or '' }}" required maxlength="120"
+             list="{{ 'ix-classes' if current[k ~ '_type'] == 'Drug class' else 'ix-generics' }}" placeholder="Generic or class">
+    </fieldset>
+    {% endfor %}
+    <datalist id="ix-generics">{% for n in generics %}<option value="{{ n }}">{% endfor %}</datalist>
+    <datalist id="ix-classes">{% for n in classes %}<option value="{{ n }}">{% endfor %}</datalist>
+    <label><span>Severity<b class="star">*</b></span>
+      <select name="severity" required>
+        <option value="">Choose…</option>
+        {% for s in severities %}<option {{ 'selected' if current.severity == s }}>{{ s }}</option>{% endfor %}
+      </select></label>
+    <label><span>Effect<b class="star">*</b></span><textarea name="effect" rows="2" maxlength="300" required>{{ current.effect or '' }}</textarea></label>
+    <label>Advice <textarea name="advice" rows="2" maxlength="300">{{ current.advice or '' }}</textarea></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active (checked when prescribing)</label>
+    <div class="form-actions">
+      {% if iid %}<a class="btn ghost" href="{{ url_for('interactions.index', q=q or None) }}">Cancel</a>{% endif %}
+      <button class="btn primary">{{ 'Save' if iid else 'Add interaction' }}</button>
+    </div>
+  </form>
+  <script>
+    document.querySelectorAll('.ix-side select').forEach(function (s) {
+      s.addEventListener('change', function () {
+        s.nextElementSibling.setAttribute('list', s.value === 'Drug class' ? 'ix-classes' : 'ix-generics');
+      });
+    });
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

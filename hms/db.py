@@ -212,6 +212,7 @@ def migrate():
     had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
     had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
     had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
+    had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
@@ -338,6 +339,8 @@ def migrate():
                       WHERE p.menu IN ('lab_authorise', 'lab_results') AND p.action = 'view'""")
     from .drugs import seed_drugs
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
+    from .interactions import seed_interactions
+    seed_interactions(db)  # starter list of common interactions on first start
     from .inventory import seed_inventory
     seed_inventory(db)  # stores, tax groups and their components on first start
     # allergies recorded before reactions were a list: their one reaction / severity becomes the first row
@@ -369,6 +372,10 @@ def migrate():
                       SELECT user_id, 'inv_setup', action FROM user_privileges WHERE menu = 'drug_items'""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'inv_stock', 'view' FROM user_privileges WHERE menu = 'pharmacy_op' AND action = 'view'""")
+    if had_users and not had_interactions:
+        # whoever maintains the Generic Master maintains the interaction list
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'drug_interactions', action FROM user_privileges WHERE menu = 'drug_generics'""")
     if had_users and not had_drugs:
         # whoever maintains Master → Templates maintains the drug masters too
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

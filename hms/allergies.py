@@ -314,5 +314,7 @@ def check(pid):
     chart_patient(pid)
     db = get_db()
     gid = request.args.get("generic_id", type=int)
-    found = matches(db, pid, gid, None if gid else request.args.get("drug", ""))
-    return {"matches": [describe(a) for a in found]}
+    drug = None if gid else request.args.get("drug", "")
+    found = matches(db, pid, gid, drug)
+    from . import interactions
+    return {"matches": [describe(a) for a in found], "alerts": interactions.check(db, pid, gid, drug)}

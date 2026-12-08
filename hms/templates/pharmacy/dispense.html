@@ -32,7 +32,8 @@
           <div class="allergy-warn"><strong>⚠ Allergy alert:</strong> {{ alerts[m.id]|join('; ') }}
             {% if prescribed_overrides.get(m.id) %}<div class="small">Prescribed anyway: {{ prescribed_overrides[m.id] }}</div>{% endif %}
             {% if opts %}<input name="allergy_reason_{{ m.id }}" maxlength="300" placeholder="Reason to dispense anyway (required)" aria-label="Reason to dispense {{ m.drug }} despite the allergy">{% endif %}
-          </div>{% endif %}</td>
+          </div>{% endif %}
+          {% for o in rx_overrides.get(m.id, []) %}<div class="rx-override sev-{{ o.severity|lower }}">⚠ {{ o.detail }}<div class="small">Prescribed anyway: {{ o.reason }}</div></div>{% endfor %}</td>
         <td>{% if opts %}
           <select name="item_{{ m.id }}" class="rx-item" style="min-width:11em;max-width:16em" aria-label="Brand for {{ m.drug }}">
             {% for b in opts %}<option value="{{ b.id }}" data-price="{{ prices.get(b.id, b.price) }}" {{ 'selected' if b.id == m.item_id }}>{{ b.brand_name }}{% if b.pack %} ({{ b.pack }}){% endif %} – {{ '%.2f'|format(prices.get(b.id, b.price)) }} · stock {{ '%g'|format(stock.get(b.id, 0)) }}{{ ' (inactive)' if not b.active }}</option>{% endfor %}

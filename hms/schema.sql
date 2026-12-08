@@ -1132,3 +1132,33 @@ CREATE TABLE IF NOT EXISTS allergy_reactions (
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_allergy_reactions ON allergy_reactions(allergy_id, status);
+-- Drug interactions (Master → Drug Interactions): each side is a generic (matched by name, also inside a
+-- combination) or a drug class (matched as part of drug_generics.drug_class). Checked when prescribing.
+CREATE TABLE IF NOT EXISTS drug_interactions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    a_type        TEXT    NOT NULL CHECK (a_type IN ('Generic', 'Drug class')),
+    a_value       TEXT    NOT NULL,
+    b_type        TEXT    NOT NULL CHECK (b_type IN ('Generic', 'Drug class')),
+    b_value       TEXT    NOT NULL,
+    severity      TEXT    NOT NULL CHECK (severity IN ('Minor', 'Moderate', 'Major', 'Contraindicated')),
+    effect        TEXT    NOT NULL,
+    advice        TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- Prescribing despite an interaction or duplicate therapy: who, why, against which medicine.
+CREATE TABLE IF NOT EXISTS prescribing_overrides (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    medication_id INTEGER REFERENCES medications(id),
+    kind          TEXT    NOT NULL CHECK (kind IN ('Interaction', 'Duplicate')),
+    severity      TEXT    NOT NULL,
+    drug          TEXT    NOT NULL,                 -- the medicine prescribed
+    with_drug     TEXT    NOT NULL,                 -- the active medicine it clashes with
+    detail        TEXT    NOT NULL,
+    reason        TEXT    NOT NULL,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_rx_override_med ON prescribing_overrides(medication_id);
+CREATE INDEX IF NOT EXISTS idx_rx_override_patient ON prescribing_overrides(patient_id);

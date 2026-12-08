@@ -27,6 +27,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .allergies import allergy_check, describe, generic_of_item, matches, overrides as allergy_overrides, patient_allergies, record_overrides
 from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_bill, print_page, recalc,
                       view_page)
+from . import interactions
 from .db import audit, get_db
 from .drugs import ITEM_SQL
 from .inventory import (PANELS, available, check_item, check_qty, form_lines, issue_fefo, panel_stores, pick_fefo, r2,
@@ -273,7 +274,8 @@ def dispense(eid):
     return render_template("pharmacy/dispense.html", e=e, pending=pending, others=others, brands=brands, qty=qty,
                            bills=bills, billable=any(brands.values()), stock=stock, store=store, prices=prices,
                            stores=stores, allergies=allergies, alerts=alerts, allergy_nka=allergy_check(db, e["patient_id"]),
-                           prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]))
+                           prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]),
+                           rx_overrides=interactions.overrides(db, med_ids=[m["id"] for m in pending]))
 
 
 def prescribe_overrides(db, med_ids):

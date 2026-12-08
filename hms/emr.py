@@ -31,6 +31,7 @@ from .orders import chart_context as order_context
 from .drugs import from_master
 from .encounters import EDIT_CLOSED, editable
 from .critical import patient_alerts
+from . import interactions as ix
 
 from .allergies import REACTIONS, SEVERITIES, TYPES as ALLERGY_TYPES, allergy_check, class_options, describe, matches, overrides as allergy_overrides, \
     patient_allergies, record_overrides
@@ -233,6 +234,7 @@ def chart(pid):
         can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
         complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
         certainty=CERTAINTY, diag_results=emr_results(db, pid), allergies=patient_allergies(db, pid, active=False),
+        rx_overrides=ix.overrides(db, med_ids=[m["id"] for m in meds]),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
         critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [], allergy_nka=allergy_check(db, pid),
         allergy_reactions=REACTIONS,
@@ -335,6 +337,10 @@ def add_medication(pid):
             and not f.get("allergy_reason", "").strip():
         flash(f"Allergy alert – {data['drug']} matches: " + "; ".join(describe(a) for a in found) +
               ". Give the reason to prescribe it anyway.", "error")
+    elif (rx_alerts := [a for a in ix.check(get_db(), pid, data.get("generic_id"),
+                                             None if data.get("generic_id") else data["drug"]) if a["reason"]])             and not f.get("interaction_reason", "").strip():
+        flash(f"{data['drug']}: " + " ".join(a["text"] for a in rx_alerts) +
+              " Give the reason to prescribe it anyway.", "error")
     else:
         db = get_db()
         cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],
@@ -343,9 +349,13 @@ def add_medication(pid):
                          list(cols.values())).lastrowid
         if found:
             record_overrides(db, pid, found, "Prescribe", data["drug"], f["allergy_reason"].strip(), medication_id=mid)
+        if rx_alerts:
+            ix.record_overrides(db, pid, rx_alerts, data["drug"], f["interaction_reason"].strip()[:300], mid)
         audit("create", "medication", mid)
         db.commit()
-        flash(f"{data['drug']} added to active medications" + (" (allergy alert overridden)." if found else "."), "success")
+        overridden = [w for w, hit in (("allergy", found), ("interaction / duplicate", rx_alerts)) if hit]
+        flash(f"{data['drug']} added to active medications" +
+              (f" ({' and '.join(overridden)} alert overridden)." if overridden else "."), "success")
     return chart_redirect(pid, eid, "medications")
 
 

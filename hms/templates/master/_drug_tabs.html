@@ -2,4 +2,5 @@
   {% if can('drug_generics') %}<a class="tab{{ ' on' if request.endpoint == 'drugs.generics' }}" href="{{ url_for('drugs.generics') }}">Generic Master</a>{% endif %}
   {% if can('drug_doses') %}<a class="tab{{ ' on' if request.endpoint == 'drugs.doses' }}" href="{{ url_for('drugs.doses') }}">Recommended Dose</a>{% endif %}
   {% if can('drug_items') %}<a class="tab{{ ' on' if request.endpoint == 'drugs.items' }}" href="{{ url_for('drugs.items') }}">Item Master</a>{% endif %}
+  {% if can('drug_interactions') %}<a class="tab{{ ' on' if request.blueprint == 'interactions' }}" href="{{ url_for('interactions.index') }}">Drug Interactions</a>{% endif %}
 </div>

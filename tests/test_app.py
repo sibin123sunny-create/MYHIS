@@ -2138,6 +2138,9 @@ def test_prescribe_from_generic_dose_and_brand(client, app):
     r = client.post(url, data={**base, "generic_id": para, "dose_id": d500, "item_id": adol}, follow_redirects=True)
     assert "Adol 500 Tablet (Paracetamol 500 MG Tablet) added" in r.get_data(as_text=True)
     r = client.post(url, data={**base, "generic_id": para, "dose_id": d650}, follow_redirects=True)
+    assert "Same medicine: Paracetamol is already in" in r.get_data(as_text=True)  # duplicate therapy needs a reason
+    r = client.post(url, data={**base, "generic_id": para, "dose_id": d650, "interaction_reason": "Dose change"},
+                    follow_redirects=True)
     assert "Paracetamol 650 MG Tablet added" in r.get_data(as_text=True)
     # a brand of another dose, a dose of another generic, nothing chosen
     assert "Choose the brand again" in client.post(url, data={**base, "generic_id": para, "dose_id": d650, "item_id": adol},
@@ -3216,3 +3219,81 @@ def test_closed_visit_can_be_edited_until_midnight(client, app):
         db = get_db()
         assert db.execute("SELECT COUNT(*) FROM service_orders WHERE encounter_id = ?", (eid,)).fetchone()[0] == 1
         assert db.execute("SELECT notes FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Seen"
+
+
+def test_drug_interactions_and_duplicate_therapy(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        gid = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM drug_generics")}
+        assert db.execute("SELECT COUNT(*) FROM drug_interactions").fetchone()[0] >= 25  # starter list
+    # master: list, add a rule for a generic not in the master yet, refuse a duplicate pair
+    page = client.get("/master/drugs/interactions/").get_data(as_text=True)
+    assert "Drug Interactions" in page and "Clarithromycin" in page and "not in master" in page
+    t = token(client, "/master/drugs/interactions/")
+    r = client.post("/master/drugs/interactions/", data={"_csrf": t, "a_type": "Generic", "a_value": "Metformin",
+                    "b_type": "Generic", "b_value": "Contrastol", "severity": "Major", "effect": "Lactic acidosis",
+                    "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Interaction Metformin + Contrastol saved" in r and "not in the Generic Master yet" in r
+    r = client.post("/master/drugs/interactions/", data={"_csrf": t, "a_type": "Generic", "a_value": "contrastol",
+                    "b_type": "Generic", "b_value": "metformin", "severity": "Minor", "effect": "x", "active": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "already in the list" in r
+    # a second NSAID for the class duplicate check
+    client.post("/master/drugs/generics", data={"_csrf": t, "name": "Diclofenac", "drug_class": "NSAID", "active": "1"})
+    client.post("/master/drugs/generics", data={"_csrf": t, "name": "Warfarin", "drug_class": "Anticoagulant", "active": "1"})
+    with app.app_context():
+        gid = {r["name"]: r["id"] for r in get_db().execute("SELECT id, name FROM drug_generics")}
+    url = f"/emr/patient/{pid}/medications"
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=medications")
+    base = {"_csrf": t, "eid": eid, "dose": "1 tablet"}
+    # home medicine typed as free text is resolved to its generic
+    assert "added" in client.post(url, data={**base, "eid": "", "drug": "Warfarin 5 mg (home)"},
+                                  follow_redirects=True).get_data(as_text=True)
+    r = client.post(url, data={**base, "drug": "Azithromycin 500 mg"}, follow_redirects=True).get_data(as_text=True)
+    assert "Moderate interaction with Warfarin 5 mg (home): Macrolides can raise the INR." in r  # class side (macrolide)
+    assert "added" in client.post(url, data={**base, "drug": "Azithromycin 500 mg", "interaction_reason": "INR on day 3"},
+                                  follow_redirects=True).get_data(as_text=True)
+    check = f"/emr/allergies/patient/{pid}/check"
+    alerts = client.get(f"{check}?generic_id={gid['Ibuprofen']}").get_json()["alerts"]
+    assert alerts[0]["severity"] == "Major" and "Warfarin 5 mg (home)" in alerts[0]["text"] and alerts[0]["reason"]
+    alerts = client.get(f"{check}?generic_id={gid['Ondansetron']}").get_json()["alerts"]
+    assert [a["severity"] for a in alerts] == ["Moderate"] and "QT" in alerts[0]["text"] and "ECG" in alerts[0]["advice"]
+    # Moderate needs a reason; with it the medicine is saved and the reason recorded
+    r = client.post(url, data={**base, "drug": "Ondansetron 4 mg"}, follow_redirects=True).get_data(as_text=True)
+    assert "Moderate interaction with Azithromycin 500 mg" in r and "Give the reason" in r
+    r = client.post(url, data={**base, "drug": "Ondansetron 4 mg", "interaction_reason": "ECG normal today"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "interaction / duplicate alert overridden" in r and "prescribed anyway: ECG normal today" in r
+    # Minor only: shown, no reason needed (Amlodipine vs a new NSAID)
+    assert "added" in client.post(url, data={**base, "drug": "Amlodipine 5 mg"}, follow_redirects=True).get_data(as_text=True)
+    client.post(url, data={**base, "drug": "Diclofenac 50 mg", "interaction_reason": "Short course"})
+    # same class: a second NSAID is duplicate therapy
+    alerts = client.get(f"{check}?generic_id={gid['Ibuprofen']}").get_json()["alerts"]
+    kinds = {(a["kind"], a["severity"]) for a in alerts}
+    assert ("Duplicate", "Duplicate") in kinds and ("Interaction", "Minor") in kinds and ("Interaction", "Major") in kinds
+    assert any("Same drug class (NSAID)" in a["text"] for a in alerts)
+    # same generic inside a combination
+    alerts = client.get(f"{check}?drug=Amoxicillin").get_json()["alerts"]
+    assert alerts == [] or all(a["kind"] != "Duplicate" for a in alerts)
+    client.post(url, data={**base, "drug": "Amoxicillin + Clavulanic Acid 625 mg", "interaction_reason": "INR check"})
+    alerts = client.get(f"{check}?generic_id={gid['Amoxicillin']}").get_json()["alerts"]
+    assert any(a["kind"] == "Duplicate" and "Amoxicillin is already in" in a["text"] for a in alerts)
+    # a stopped medicine no longer counts
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE medications SET status = 'Stopped' WHERE drug LIKE 'Warfarin%'")
+        db.commit()
+    alerts = client.get(f"{check}?generic_id={gid['Ibuprofen']}").get_json()["alerts"]
+    assert all("Warfarin" not in a["text"] for a in alerts)
+    # the pharmacist sees the reason
+    html = client.get(f"/pharmacy/encounter/{eid}").get_data(as_text=True)
+    assert "Prescribed anyway: ECG normal today" in html
+    # privileges: view only cannot add rules
+    make_user(client, app, "ivan", ["drug_interactions:view"])
+    relogin(client, "ivan")
+    assert client.get("/master/drugs/interactions/").status_code == 200
+    t = token(client, "/master/drugs/interactions/")
+    assert client.post("/master/drugs/interactions/", data={"_csrf": t}).status_code == 403

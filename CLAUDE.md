@@ -47,6 +47,11 @@ The module list further down is the full target roadmap; this section records wh
     `matches()` checks prescribing (JS check before save + server) and OP/IP dispensing; going ahead
     needs a reason, stored in `allergy_overrides`. "No known allergies": `patients.allergy_status = 'NKA'`
     (`allergies.set_nka`, cleared when an allergy is recorded).
+  - *Drug interactions / duplicate therapy* (`interactions.py`, menu `drug_interactions`, starter list `SEED`):
+    `drug_interactions` pairs (side = generic name incl. combination components, or drug-class substring),
+    `interactions.check()` against active medications (free text resolved to generics) runs inside
+    `allergies.check` (JSON `alerts`) and `emr.add_medication`; Moderate+ and duplicates need
+    `interaction_reason`, kept in `prescribing_overrides` (chart Medications tab, pharmacy dispense).
 - **Pharmacy**: Outpatient Panel – dispense prescribed medicines (brand, quantity) on a PHM invoice;
   Inpatient Panel (`ippharmacy` blueprint, menu `pharmacy_ip`) – issue items to a patient on a PHM invoice
   without an encounter. Each panel uses the stores with `inv_stores.pharmacy_panel` OP / IP (chosen per
@@ -88,8 +93,7 @@ The module list further down is the full target roadmap; this section records wh
 ### Not built yet (suggested order)
 1. Consignment management (phase 2 of Purchase & Inventory) and IP pharmacy orders (after IPD); barcode labels for lab
    samples; real PACS / LIS interfaces (HL7, DICOM); rejection statistics report.
-2. More decision support: drug interactions, duplicate therapy.
-3. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
+2. Price lists per payer (insurance / corporate), then IPD (admission, beds, discharge summary).
 
 ---
 

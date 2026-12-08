@@ -193,6 +193,8 @@ MODULES = {
              "endpoints": ["drugs.doses"], "actions": ["view", "create", "edit"]},
             {"key": "drug_items", "label": "Item Master", "endpoint": "drugs.items",
              "endpoints": ["drugs.items"], "actions": ["view", "create", "edit"]},
+            {"key": "drug_interactions", "label": "Drug Interactions", "endpoint": "interactions.index",
+             "blueprints": ["interactions"], "actions": ["view", "create", "edit"]},
             {"key": "inv_setup", "label": "Stores & Taxes", "endpoint": "invmaster.stores",
              "blueprints": ["invmaster"], "actions": ["view", "create", "edit"],
              "children": [{"label": "Stores", "endpoint": "invmaster.stores"},

@@ -11,7 +11,7 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Stores & Taxes, Service Master, Diagnostics Setup, Deleted Records |
+| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Drug Interactions, Stores & Taxes, Service Master, Diagnostics Setup, Deleted Records |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Supplier Payments, Stock, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes |
 | **EMR** | Patient List |
@@ -283,6 +283,15 @@ A doctor-linked login sees only their own appointments.
   records **✔ No known allergies** (who and when are kept): the chart and pharmacy screens show
   "NKA" instead of a blank, and "Allergy status not recorded" until someone has asked; recording an
   allergy ends NKA.
+- **Drug interactions and duplicate therapy** – Master → *Drug Interactions* lists pairs with a severity
+  (Minor, Moderate, Major, Contraindicated), the effect and the advice. A side is a generic (also found
+  inside combinations) or a drug class (matched as part of the generic's class, e.g. "NSAID"); a starter
+  list of common interactions is filled in on first start (rules naming generics not in the Generic Master
+  yet are marked and apply once the generic is added). Prescribing compares the medicine with the
+  patient's active medications, including home medicines typed as free text (generics named in the
+  text): Minor interactions are shown for information; Moderate and above, the same generic again
+  (also inside a combination) and a second medicine of the same drug class need a reason. Reasons are
+  kept (`prescribing_overrides`) and shown on the medicine in the chart and to the pharmacist.
 - **Dashboard** – today's queue, patients in clinic (open encounters) and counts; doctors see
   their own.
 - **Security basics** – hashed passwords, CSRF tokens on every form, session timeout (8 h),
@@ -343,6 +352,7 @@ hms/
   diag_master.py   Master → Diagnostics Setup: lab test parameters, rooms, workflow & PACS settings
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
   allergies.py     Patient allergies and the allergy check on prescribing / dispensing
+  interactions.py  Master → Drug Interactions; interaction and duplicate therapy check on prescribing
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results
   vitals_master.py Master → Vitals, Vital Category and Vital Templates
