@@ -1,5 +1,5 @@
 {# EMR → Orders tab: order services from the Service Master; the orders of this patient. #}
-{% if e and can_write and e.status == 'Open' %}
+{% if e and can_write and visit_open %}
 <section class="card order-panel" data-url="{{ url_for('orders.services_json') }}">
   <h2>Order services</h2>
   <div class="chips order-cats">
@@ -19,6 +19,7 @@
       <tfoot><tr><td colspan="4" class="right"><strong>Total</strong></td><td class="right"><strong class="basket-total">0.00</strong></td><td></td></tr></tfoot>
     </table>
     </div>
+    <p class="muted small">Not ordered until you click <strong>Place order</strong>.</p>
     <div class="form-actions"><button class="btn primary">Place order</button></div>
     <template class="basket-row"><tr><td class="grow"><input type="hidden" name="svc_id"><strong class="b-name"></strong>
         <div class="muted small b-meta"></div><div class="small b-instr"></div></td>
@@ -30,8 +31,8 @@
   </form>
 </section>
 <script src="{{ url_for('static', filename='orders.js') }}"></script>
-{% elif e and can_write %}
-<div class="alert">Services can only be ordered while the encounter is open.</div>
+{% elif e and can_write and e.status != 'Closed' %}
+<div class="alert">Services can only be ordered while the visit is open.</div>
 {% endif %}
 
 <section class="card">

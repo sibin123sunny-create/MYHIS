@@ -31,7 +31,9 @@ The module list further down is the full target roadmap; this section records wh
   Nurses Notes from templates.
 - **EMR**: doctor's patient list; chart with
   - *Consultation* – EMR entry: chief complaints from the master (with duration), notes, ICD-10
-    diagnoses (primary/secondary, provisional/final), save & close visit;
+    diagnoses (primary/secondary, provisional/final), save & close visit; a closed visit can be
+    reopened with *Edit visit* until 23:59 on its closing day (`encounters.editable()`,
+    `session["editing_visits"]`);
   - *Orders* – services from the Service Master (Lab, Radiology, Cardiology, OP Procedures, Surgery),
     priority, requisition print; billed by the front office (Billing → New invoice), progress and
     authorised result shown per order;

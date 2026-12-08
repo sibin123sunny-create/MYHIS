@@ -15,7 +15,7 @@ import os
 import secrets
 from datetime import date
 
-from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request,
+from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request, session,
                    send_from_directory, url_for)
 
 from .db import audit, get_db
@@ -29,6 +29,7 @@ from .form_templates import TYPES as FORM_TYPES, available
 from .nursing import latest_vitals, patient_vitals
 from .orders import chart_context as order_context
 from .drugs import from_master
+from .encounters import EDIT_CLOSED, editable
 
 from .allergies import REACTIONS, SEVERITIES, TYPES as ALLERGY_TYPES, class_options, describe, matches, overrides as allergy_overrides, \
     patient_allergies, record_overrides
@@ -204,6 +205,8 @@ def chart(pid):
         eid = row["id"] if row else None
     e = chart_encounter(pid, eid)
     tab = request.args.get("tab", "consultation")
+    # the visit's forms: while it is open, or while a closed visit is opened for editing (same day)
+    visit_open = bool(e) and (e["status"] == "Open" or (editable(e) and e["id"] in session.get("editing_visits", [])))
     meds = db.execute("""SELECT m.*, en.encounter_no, u.full_name AS by_name FROM medications m
                          LEFT JOIN encounters en ON en.id = m.encounter_id LEFT JOIN users u ON u.id = m.created_by
                          WHERE m.patient_id = ? AND m.deleted = 0
@@ -231,9 +234,30 @@ def chart(pid):
         certainty=CERTAINTY, diag_results=emr_results(db, pid), allergies=patient_allergies(db, pid, active=False),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
         allergy_reactions=REACTIONS,
-        allergy_classes=class_options(db),
+        allergy_classes=class_options(db), visit_open=visit_open, visit_editable=editable(e),
         allergy_generics=[r[0] for r in db.execute("SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")],
         **order_context(db, pid, e))
+
+
+@bp.route("/encounter/<int:eid>/edit", methods=("POST",))
+@requires("emr_patients", "consult")
+def edit_visit(eid):
+    """Open a closed visit for changes (until 23:59 of the day it was closed); 'done' ends the editing."""
+    from .encounters import get_encounter
+    e = get_encounter(eid)
+    editing = [x for x in session.get("editing_visits", []) if x != eid]
+    if request.form.get("done"):
+        session["editing_visits"] = editing
+    elif e["status"] != "Closed":
+        flash("Only a closed visit needs to be opened for editing.", "error")
+    elif not editable(e):
+        flash(EDIT_CLOSED, "error")
+    else:
+        session["editing_visits"] = editing + [eid]
+        audit("edit", "encounter", eid)
+        get_db().commit()
+        flash(f"Editing the closed visit {e['encounter_no']}: changes are allowed until 23:59 today.", "success")
+    return chart_redirect(e["patient_id"], eid, request.form.get("tab") or "consultation")
 
 
 def chart_redirect(pid, eid, tab):
@@ -247,6 +271,9 @@ def save_notes(eid):
     e = get_encounter(eid)
     if e["status"] == "Cancelled":
         abort(400, "This encounter is cancelled.")
+    if not editable(e):
+        flash(EDIT_CLOSED, "error")
+        return chart_redirect(e["patient_id"], eid, "consultation")
     db = get_db()
     db.execute("UPDATE encounters SET notes = ? WHERE id = ?", (request.form.get("notes", "").strip() or None, eid))
     if request.form.get("entry"):  # the EMR entry: complaints picked from the master, ICD-10 diagnoses
@@ -300,6 +327,8 @@ def add_medication(pid):
         flash("Choose a valid frequency.", "error")
     elif e is not None and e["status"] == "Cancelled":
         flash("This encounter is cancelled.", "error")
+    elif e is not None and not editable(e):
+        flash(EDIT_CLOSED, "error")
     elif (found := matches(get_db(), pid, data.get("generic_id"), None if data.get("generic_id") else data["drug"])) \
             and not f.get("allergy_reason", "").strip():
         flash(f"Allergy alert – {data['drug']} matches: " + "; ".join(describe(a) for a in found) +

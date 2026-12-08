@@ -85,5 +85,14 @@
     search();  // refresh the picked marks
     total();
   });
+  // services picked but not ordered are lost when the page is left: ask first
+  var placing = false;
+  form.addEventListener('submit', function () { placing = true; });
+  window.addEventListener('beforeunload', function (ev) {
+    if (placing || !body.querySelector('tr')) return;
+    ev.preventDefault();
+    ev.returnValue = 'The services in "To be ordered" are not ordered yet.';
+    return ev.returnValue;
+  });
   search();
 })();

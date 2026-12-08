@@ -237,6 +237,10 @@ A doctor-linked login sees only their own appointments.
   stop, print prescription), *Clinical reports* (lab / radiology / … results, abnormal flag, PDF or image
   upload) and *Visits*. Doctors only see their own patients. Wrong medication or report entries
   are soft-deleted and can be restored from Deleted Records.
+  A closed visit can still be changed on the day it was closed: *✎ Edit visit* on the chart reopens
+  orders, prescriptions and notes until 23:59 that day (audited; *Done editing* ends it); after
+  that the visit is read-only. Leaving the Orders tab with services in the basket that were not
+  placed asks for confirmation, since unplaced services never reach billing.
 - **Allergies** (EMR chart → *Allergies*) – record allergies generic-wise (a generic from the Generic
   Master) or drug-class-wise (matched against the generics' class, so "Penicillin" covers every
   penicillin, including combinations), or to a food or anything else. One allergen can have several

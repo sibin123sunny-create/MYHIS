@@ -53,9 +53,10 @@ def search_services(db, q="", category_id=None, limit=30):
 
 def get_open_encounter(eid):
     from .encounters import get_encounter
+    from .encounters import EDIT_CLOSED, editable
     e = get_encounter(eid)  # a doctor only gets their own patients
-    if e["status"] != "Open":
-        flash("Services can only be ordered while the encounter is open.", "error")
+    if not editable(e):
+        flash("Services can only be ordered while the visit is open. " + EDIT_CLOSED, "error")
         return e, False
     return e, True
 

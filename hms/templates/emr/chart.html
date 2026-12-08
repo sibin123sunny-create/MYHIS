@@ -43,6 +43,23 @@
 </div>
 
 {% if e and e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}{% if e.doctor_note_by_name %} <span class="muted small">— {{ e.doctor_note_by_name }}, {{ e.doctor_note_at[11:16]|time12 }}</span>{% endif %}</div>{% endif %}
+{% if e and e.status == 'Closed' and can_write %}
+<div class="visit-lock {{ 'editing' if visit_open else '' }}">
+  {% if visit_open %}
+    <span>✎ <strong>Editing the closed visit {{ e.encounter_no }}</strong> – orders, prescriptions and notes can be changed until 23:59 today.</span>
+  {% elif visit_editable %}
+    <span>🔒 This visit was closed{% if e.closed_at %} at {{ e.closed_at[11:16]|time12 }}{% endif %}. It can still be edited until 23:59 today.</span>
+  {% else %}
+    <span>🔒 This visit is closed{% if e.closed_at %} ({{ e.closed_at|nice_date }}){% endif %} and can no longer be changed.</span>
+  {% endif %}
+  {% if visit_editable %}
+  <form method="post" action="{{ url_for('emr.edit_visit', eid=e.id) }}" class="inline">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="tab" value="{{ tab }}">
+    {% if visit_open %}<button class="btn small" name="done" value="1">Done editing</button>
+    {% else %}<button class="btn small primary">✎ Edit visit</button>{% endif %}
+  </form>{% endif %}
+</div>
+{% endif %}
 {% if not e %}<div class="alert">No open encounter is selected: you can review this patient's record. Notes are written on an encounter (choose one under Visits).</div>{% endif %}
 
 <div class="tabs">
@@ -56,7 +73,7 @@
   <section class="card">
     <h2>EMR entry {% if e %}<span class="muted small">· {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</span>{% endif %}</h2>
     {% set my_dx = dx.get(e.id, []) if e else [] %}
-    {% if e and can_write and e.status != 'Cancelled' %}
+    {% if e and can_write and visit_open %}
     <form method="post" action="{{ url_for('emr.save_notes', eid=e.id) }}" class="emr-entry">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="entry" value="1">
@@ -216,8 +233,8 @@
 
   {% if can_write %}
   <form class="add-box" method="post" action="{{ url_for('emr.add_medication', pid=p.id) }}">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e and e.status != 'Cancelled' else '' }}">
-    <h3>{{ 'Prescribe' if e else 'Record home medication' }}</h3>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id if e and visit_open else '' }}">
+    <h3>{{ 'Prescribe' if e and visit_open else 'Record home medication' }}</h3>
     <div class="fgrid">
       <div class="fld span2 rx-picker" data-search="{{ url_for('drugsearch.search') }}" data-generic="{{ url_for('drugsearch.generic_doses', gid=0)[:-1] }}">
         <div class="rx-master">
@@ -453,7 +470,7 @@
 {% elif tab == 'notes' %}
 <section class="card">
   <div class="card-head"><h2>Notes</h2>
-    {% if e and e.status == 'Open' and note_templates %}
+    {% if e and visit_open and note_templates %}
     <form method="get" action="{{ url_for('notes.fill', eid=e.id) }}" class="inline">
       <input type="hidden" name="kind" value="emr"><input type="hidden" name="next" value="{{ request.full_path }}">
       <label class="inline-label">New note
@@ -463,7 +480,7 @@
         </select></label>
       <noscript><button class="btn small">Open</button></noscript>
     </form>{% endif %}</div>
-  {% if e and e.status == 'Open' and not note_templates and can_write %}<p class="muted small">No templates apply to this patient and visit (Master → Templates).</p>{% endif %}
+  {% if e and visit_open and not note_templates and can_write %}<p class="muted small">No templates apply to this patient and visit (Master → Templates).</p>{% endif %}
   {{ nl.list(notes, note_types, request.full_path) }}
 </section>
 

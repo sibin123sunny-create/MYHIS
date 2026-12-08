@@ -16,6 +16,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .encounters import EDIT_CLOSED, editable
 from .db import audit, get_db
 from .form_templates import (DATE_RE, FILLED_IN, IMAGE_RE, MAX_IMAGE, TYPES, available, elements,
                              sanitize_html, structure_for)
@@ -50,7 +51,7 @@ def can_verify(n):
 
 def can_correct(n, e):
     return n["status"] != "Verified" and n["recorded_by"] == g.user["id"] and e is not None and \
-        e["status"] == "Open" and can_fill(n["template_type"])
+        editable(e) and can_fill(n["template_type"])
 
 
 def can_delete(n):
@@ -173,8 +174,8 @@ def fill(eid):
             if copied:
                 vals = json.loads(copied["vals"])
     if request.method == "POST":
-        if e["status"] != "Open":
-            flash("Notes can only be written while the encounter is open.", "error")
+        if not editable(e):
+            flash("Notes can only be written while the visit is open. " + EDIT_CLOSED, "error")
         elif t is None:
             flash("Choose a template.", "error")
         elif not structure:

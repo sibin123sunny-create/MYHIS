@@ -608,3 +608,7 @@ tr.bad td { background: var(--danger-soft); }
 .rx-head { margin: .6rem 0 .3rem; }
 .reaction-rows .rx-row, .inline-form .rx-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .5rem; max-width: 40rem; }
 .inline-form .rx-row { min-width: 22rem; margin-bottom: 0; }
+/* closed visit: read-only, or opened for editing until 23:59 */
+.visit-lock { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .55rem .9rem;
+  margin-bottom: .8rem; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+.visit-lock.editing { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }

@@ -76,8 +76,9 @@ def create_app(test_config=None):
             return value
 
     from .inventory import STATUS_CLASS
+    from .encounters import editable as encounters_editable
     app.jinja_env.globals.update(csrf_token=csrf_token, age=age, today=lambda: date.today().isoformat(),
-                                 STATUS_CLASS=STATUS_CLASS)
+                                 STATUS_CLASS=STATUS_CLASS, visit_editable=encounters_editable)
     app.jinja_env.filters["nice_date"] = nice_date
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 

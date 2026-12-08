@@ -15,7 +15,7 @@
 <section class="card">
   <div class="card-head">
     <h2>{% if note %}Correct: {{ note.template_name }}{% else %}{{ t.name if t else ('New nurses note' if kind == 'nursing' else 'New note') }}{% endif %}</h2>
-    {% if not note and templates and e.status == 'Open' %}
+    {% if not note and templates and visit_editable(e) %}
     <form method="get" class="inline">
       <input type="hidden" name="kind" value="{{ kind }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
@@ -27,7 +27,7 @@
       <noscript><button class="btn small">Open</button></noscript>
     </form>{% endif %}
   </div>
-  {% if not note and e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; notes can't be written.</p>
+  {% if not note and not visit_editable(e) %}<p class="muted">This visit is {{ e.status|lower }}; notes can't be written{{ ' (a closed visit can be changed until 23:59 on the day it was closed)' if e.status == 'Closed' }}.</p>
   {% elif not note and not templates %}<p class="muted">No templates apply to this patient and visit. An administrator sets them up under Master → Templates.</p>
   {% elif not note and not t %}<p class="muted">Choose a template above.</p>
   {% else %}

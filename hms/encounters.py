@@ -59,6 +59,19 @@ def patient_insurance(db, patient_id):
         (patient_id,)).fetchall()
 
 
+def editable(e):
+    """Whether the doctor can still change the visit: while it is open, and after it is closed until 23:59
+    of the day it was closed (a forgotten order, prescription or note)."""
+    if e is None:
+        return False
+    if e["status"] == "Open":
+        return True
+    return e["status"] == "Closed" and (e["closed_at"] or e["encounter_at"] or "")[:10] == date.today().isoformat()
+
+
+EDIT_CLOSED = "This visit is closed: it can only be changed until 23:59 on the day it was closed."
+
+
 def get_encounter(eid):
     e = get_db().execute(
         """SELECT e.*, p.full_name AS patient_name, p.mrn, p.phone, p.date_of_birth, p.gender, p.allergies,

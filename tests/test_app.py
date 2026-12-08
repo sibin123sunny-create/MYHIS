@@ -1888,7 +1888,10 @@ def test_emr_entry_complaints_and_icd10_diagnoses(client, app):
         assert db.execute("SELECT COUNT(*) FROM encounter_diagnoses WHERE encounter_id = ?", (eid,)).fetchone()[0] == 0
         assert db.execute("SELECT status FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Closed"
     view = client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
-    assert "No diagnosis yet." in view  # a closed visit can still be corrected, as before
+    assert "No diagnosis yet." not in view and "Edit visit" in view  # closed: read-only until opened for editing
+    client.post(f"/emr/encounter/{eid}/edit", data={"_csrf": t})
+    view = client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "No diagnosis yet." in view and "Editing the closed visit" in view  # same day: can still be corrected
 
 
 def test_service_master_categories_subcategories_and_department_mapping(client, app):
@@ -2032,11 +2035,15 @@ def test_emr_service_orders_billed_at_front_office(client, app):
     client.post("/logout", data={"_csrf": token(client, "/account")})
     login(client)
     t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=orders")
-    # orders need an open encounter
+    # orders need an open visit (or one closed today, see test_closed_visit_can_be_edited_until_midnight)
     client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "close": "1"})
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET closed_at = datetime('now', 'localtime', '-1 day') WHERE id = ?", (eid,))
+        db.commit()
     r = client.post(url, data={"_csrf": t, "svc_id": svc["P001"], "svc_qty": "1", "svc_priority": "Routine",
                                "svc_note": ""}, follow_redirects=True).get_data(as_text=True)
-    assert "only be ordered while the encounter is open" in r
+    assert "only be ordered while the visit is open" in r
 
 
 def test_drug_masters_generic_dose_and_brand(client, app):
@@ -2931,3 +2938,51 @@ def test_allergies_banner_prescribe_and_dispense_alerts(client, app):
     relogin(client, "viewer")
     assert client.post(add, data={"_csrf": token(client, chart), "allergen_type": "Food", "allergen": "Milk",
                                   "severity": "Mild"}).status_code == 403
+
+
+def test_closed_visit_can_be_edited_until_midnight(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services")}
+    chart = f"/emr/patient/{pid}?eid={eid}"
+    t = token(client, chart)
+    client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "notes": "Seen", "close": "1"})
+    html = client.get(chart + "&tab=orders").get_data(as_text=True)
+    assert "Order services" not in html and "Edit visit" in html and "until 23:59 today" in html
+    # the order forgotten before closing can still be placed today, and the front office bills it
+    client.post(f"/emr/encounter/{eid}/edit", data={"_csrf": t, "tab": "orders"})
+    assert "Order services" in client.get(chart + "&tab=orders").get_data(as_text=True)
+    r = client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": svc["L001"], "svc_qty": "1",
+                                                          "svc_priority": "Routine", "svc_note": ""}, follow_redirects=True)
+    assert "placed" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Closed"
+        mrn = db.execute("SELECT mrn FROM patients WHERE id = ?", (pid,)).fetchone()[0]
+    assert "No patient with services to bill matches" not in client.get(f"/billing/new?q={mrn}").get_data(as_text=True)
+    client.post(f"/emr/encounter/{eid}/edit", data={"_csrf": t, "done": "1"})
+    assert "Order services" not in client.get(chart + "&tab=orders").get_data(as_text=True)
+    # the next day the visit is locked: orders, prescriptions and notes are refused
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET closed_at = datetime('now', 'localtime', '-1 day') WHERE id = ?", (eid,))
+        db.commit()
+    html = client.get(chart).get_data(as_text=True)
+    assert "can no longer be changed" in html and "Edit visit" not in html
+    assert "until 23:59" in client.post(f"/emr/encounter/{eid}/edit", data={"_csrf": t},
+                                        follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": svc["R001"], "svc_qty": "1",
+                                                          "svc_priority": "Routine", "svc_note": ""}, follow_redirects=True)
+    assert "only be ordered while the visit is open" in r.get_data(as_text=True)
+    assert "until 23:59" in client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "notes": "late"},
+                                        follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/emr/patient/{pid}/medications", data={"_csrf": t, "eid": eid, "drug": "Late tonic"},
+                    follow_redirects=True)
+    assert "until 23:59" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM service_orders WHERE encounter_id = ?", (eid,)).fetchone()[0] == 1
+        assert db.execute("SELECT notes FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Seen"
