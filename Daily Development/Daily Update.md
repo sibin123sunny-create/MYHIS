@@ -2904,4 +2904,885 @@ Which should I start with?
 
 ### Claude
 
-I added messages 82–105 to the log under a new 08 Dec 2026 heading, then started on critical-value alerts.
+I've added the 08 Dec log and built critical-value alerts. All 94 tests pass, including 2 new ones, and I tried the full flow in the browser on a throwaway demo.
+
+**Daily log:** messages 82–105 are added under a new 08 Dec 2026 heading in `Daily Development/Daily Update.md`, with the same format as before: your messages and my final answers.
+
+**Critical-value alerts**
+
+- **Set-up (Master → Diagnostics Setup → Lab tests):**
+  - Each parameter can have a *Critical low* and *Critical high*, or, for choice results, critical choices such as blood culture "Growth".
+  - Limits must sit outside the reference range.
+  - Typical limits are filled in for the default tests, for example potassium below 2.8 or above 6.2, haemoglobin below 7, platelets below 20, glucose below 50 or above 400, and sodium below 120 or above 160.
+- **Result entry:** the critical limits show next to the reference range. Typing a critical value shows a red "‼ Critical high/low" label as you type, and a warning asks you to check it.
+- **Authorisation:** the list shows "‼ 1 critical" on the affected results, and the result shows the critical value in red.
+- **When the result is authorised, an alert is raised:**
+  - **Laboratory → Critical Results:** the lab records whom it informed, how (phone, in person or message), whether the values were read back, and a note.
+  - **Doctor of the visit:** a red header badge ("‼ 1 critical result") and a red banner on the patient's chart showing the values and whom the lab informed. The doctor acknowledges, giving the action taken, on the banner or in **EMR → Critical Results**.
+  - **History:** each step records who and when, and the *Last 30 days* tab keeps the history. Doctors only see their own patients' alerts.
+- **Access for existing users** is granted on the next start of the server:
+  - doctors who can view or consult the EMR can view and acknowledge alerts;
+  - lab result-entry and authorisation staff can view alerts and record notifications.
+
+**Not covered yet:**
+- **Escalation:** nothing escalates if an alert stays unacknowledged for some time. I've noted this in CLAUDE.md's "Not built yet" list.
+- **Timing:** alerts start only after the result is fully authorised, not when the value is first entered.
+
+Should I commit and push the log and the critical-results work?
+
+---
+
+## 106. User  <sub>2026-12-08 06:36 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the critical-result alerts and the 08 Dec daily log as `ca90cdd` ("Add critical lab result alerts and the 08 Dec daily log") and pushed it to `main` on GitHub. That includes the new `hms/critical.py` and the `critical` templates, and nothing is left uncommitted.
+
+The dev server on port 5001 reloads with this code and updates the database on the next request. That sets up the alert tables, fills in the default critical limits, and gives the new menu access to existing users.
+
+---
+
+## 107. User  <sub>2026-12-08 06:37 UTC</sub>
+
+> what is next ?
+
+### Claude
+
+The log and critical-value alerts are done. These are the next candidates, smallest first:
+
+**Quick wins, about one session each**
+1. **"No known allergies" status:** the doctor records that allergies were checked and none were found. Pharmacy and prescribing then show "NKA" instead of a blank, which is ambiguous.
+2. **Escalation of unacknowledged critical results:** if an alert isn't acknowledged within a set time (say 30 minutes), it is marked overdue and shown to the lab supervisor or head of department. This closes the gap noted just now.
+3. **Lab rejection follow-ups:** a master list of rejection reasons, rejecting a sample after acceptance, and "recollection pending" on the doctor's Orders tab.
+
+**Decision support (roadmap item 2)**
+
+4. **Drug interactions and duplicate therapy:** an interaction table for pairs of generics (with severity and advice), checked when prescribing against the patient's active medicines. It would also flag a second medicine with the same generic or drug class. It works like the allergy check: an alert plus an override reason. A starter list of common interactions would be included.
+
+**Main path to a complete HIS**
+
+5. **Price lists per payer:** service and medicine prices per insurance company or corporate, picked from the visit's payer when billing. This is the base for insurance billing and claims.
+6. **IPD (inpatient care):** admission, wards and beds, transfers, nursing notes, doctor's orders for inpatients, discharge summary and billing clearance. This is the biggest module, taking several sessions, and it also unlocks IP pharmacy orders.
+
+**My recommendation:** do 1 and 4 together next. They finish the safety checks at prescribing, which builds on the allergy work. Then 5 and 6 as the main track.
+
+Which would you like to start?
+
+---
+
+## 108. User  <sub>2026-12-08 06:38 UTC</sub>
+
+> 1. "No known allergies" status: the doctor records that allergies were checked and none were found. Pharmacy and prescribing then show "NKA" instead of a blank, which is ambiguous.
+> 2. Escalation of unacknowledged critical results: if an alert isn't acknowledged within a set time (say 30 minutes), it is marked overdue and shown to the lab supervisor or head of department. This closes the gap noted just now.
+> 3. Lab rejection follow-ups: a master list of rejection reasons, rejecting a sample after acceptance, and "recollection pending" on the doctor's Orders tab.
+
+### Claude
+
+Docs are updated. Waiting for the full test run.
+
+---
+
+## 109. User  <sub>2026-12-08 06:46 UTC</sub>
+
+> run full test
+
+### Claude
+
+The three follow-ups are built, and all 95 tests pass (3 min 21 s). I also tried each one in the browser on a throwaway demo.
+
+**1. No known allergies (NKA)**
+- If a patient has no allergies, the Allergies tab offers **✔ No known allergies**, which records who confirmed it and when, with an **Undo**.
+- The chart, the pharmacy dispense and allergy screens, and Inpatient Panel issues show a green "✔ NKA" note. Until someone has asked the patient, they show an amber "Allergy status not recorded – ask the patient…".
+- The pharmacy patient lists show an **NKA** badge or an "Allergies ?" badge, next to the existing ⚠ Allergy badge.
+- Recording an allergy removes NKA automatically. NKA can't be recorded while an allergy is active.
+
+**2. Escalation of overdue critical results**
+- **Time limit:** set in Master → Diagnostics Setup → Workflow, Laboratory. The default is 30 minutes, and it can be 5 to 1440.
+- **Who supervises:** a new *Supervise* action exists on both Critical Results menus. Existing level 2 and 3 lab authorisers get it on the next start; others can be given it in User Management.
+- **Header:** supervisors see a dark-red "⏰ N overdue" badge.
+- **Overdue tab:** it lists every doctor's overdue alerts with how late each one is. A supervisor records whom it was escalated to, with an optional note, and the alert card keeps that.
+
+**3. Lab rejection follow-ups**
+- **Reason list:** rejection reasons are picked from a list: haemolysed, clotted, QNS, wrong tube, mislabelled, leaked, delayed transport, lipaemic, contaminated, or *Other* with a required detail. The list can be edited in Master → Settings → dropdown lists.
+- **Reject after acceptance:** Result Entry has a "Problem with the sample?" panel. It rejects an accepted sample as long as none of its results has been submitted. Draft values are cleared, every test in that sample goes back to collection, and the Sample Log shows "at result entry".
+- **Doctor's Orders tab:** it shows "⚠ Sample rejected – recollection pending" with the reason.
+
+README.md and CLAUDE.md are updated. In CLAUDE.md's "Not built yet" list I removed NKA and escalation, and added a rejection statistics report.
+
+Should I commit and push these changes?
+
+---
+
+## 110. User  <sub>2026-12-08 06:49 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the three features as `c9ae1a5` and pushed them to `main` on GitHub. Nothing is left uncommitted.
+
+When the dev server on port 5001 next restarts, it adds the new columns and the rejection-reason list. It also gives existing level 2 and 3 lab authorisers the *Supervise* action.
+
+---
+
+## 111. User  <sub>2026-12-08 06:50 UTC</sub>
+
+> Drug interactions and duplicate therapy: an interaction table for pairs of generics (with severity and advice), checked when prescribing against the patient's active medicines. It would also flag a second medicine with the same generic or drug class. It works like the allergy check: an alert plus an override reason. A starter list of common interactions would be included.
+
+### Claude
+
+Drug interactions and duplicate therapy are built. All 96 tests pass, and I walked through the prescribing flow on a throwaway demo instance.
+
+**What the doctor sees when prescribing**
+- The medicine is checked against the patient's active medicines. Home medicines typed as free text count too: "Warfarin 5 mg (home)" is recognised as Warfarin.
+- **Minor interactions** are shown for information only. Pressing Add medication again goes ahead.
+- **Moderate, Major and Contraindicated interactions** need a reason to prescribe anyway.
+- **Duplicate therapy** also needs a reason:
+  - the same generic again, including inside a combination (Amoxicillin vs Amoxicillin + Clavulanic Acid);
+  - a second medicine of the same drug class (two NSAIDs).
+- The alert shows the effect and the advice, colour-coded by severity. Allergy alerts still appear in their own box, as before.
+- The server repeats the check on save, so skipping the alert in the browser doesn't skip the reason.
+- Reasons are stored in a new `prescribing_overrides` table. They show under the medicine on the Medications tab and on the pharmacy dispense screen ("Prescribed anyway: …").
+
+In the demo, prescribing Ibuprofen to a patient on home Warfarin raised the Major bleeding alert and asked for a reason. After a reason was entered, the medicine saved and the pharmacist saw that reason.
+
+**Master → Drug Interactions** (new tab next to the drug masters)
+- Each rule is a pair. A side is either a generic or a drug class, where "NSAID" matches any generic whose class includes that word.
+- Each rule has a severity, effect, advice and an Active flag. You can search and filter by severity, and the same pair can't be entered twice.
+- Users who can edit the Generic Master get this menu with the same rights.
+
+**Starter list:** 28 common interactions are filled in on first start, for example:
+- Warfarin with NSAIDs, aspirin, macrolides, fluconazole and ciprofloxacin;
+- Clopidogrel + omeprazole;
+- simvastatin + clarithromycin;
+- sildenafil + nitrates;
+- ACE inhibitors with spironolactone or potassium;
+- methotrexate, tramadol + SSRIs, digoxin + amiodarone;
+- Azithromycin + Ondansetron (QT prolongation).
+
+Several of these name generics that aren't in your Generic Master yet (Warfarin, Clarithromycin and others). The list marks those "not in master", and each rule starts working once the generic is added.
+
+**Other changes**
+- An existing test assumed Paracetamol could be prescribed twice with no reason. It now expects the duplicate alert first.
+- A new test covers the master, the class and combination matching, the free-text home medicine, the reasons, stopped medicines no longer counting, the pharmacy view and privileges.
+- README and CLAUDE.md are updated, and this item is off the "Not built yet" list. I'll add today's daily-log entry when we commit.
+
+The main code is in [interactions.py](hms/interactions.py).
+
+Should I commit and push these changes?
+
+---
+
+## 112. User  <sub>2026-12-08 07:07 UTC</sub>
+
+> Commit the working tree changes with a sensible message.
+
+### Claude
+
+I committed all the changes as `b7d63d2` "Add drug interaction and duplicate therapy checks on prescribing", and the working tree is now clean. The commit message ends with the Co-Authored-By line, and nothing from `instance/` was included. I haven't pushed it.
+
+I said earlier I'd add today's daily-log entry with this commit, but I left it out. The log stops at message 105, and I don't have the exact wording and times of the messages since then to write them up accurately.
+
+Should I push `b7d63d2` to GitHub?
+
+---
+
+## 113. User  <sub>2026-12-08 07:10 UTC</sub>
+
+> IPD (inpatient care): admission, wards and beds, transfers, nursing notes, doctor's orders for inpatients, discharge summary and billing clearance. This is the biggest module, taking several sessions, and it also unlocks IP pharmacy orders.
+>
+> admission request from EMR (Doctor)
+> ADT module for Admission and Discharge
+> Final Billing module for IP Billing
+> in Nursing Module separate OP patients and Ip Patients lists
+> Nursing station selection for IP Patient
+> In EMR Module seperate OP patients and Ip Patients lists
+
+### Claude
+
+IPD phase 1 is built: all 97 tests pass, and I checked each screen on a throwaway demo instance. Nothing is committed yet.
+
+**How it fits together:** an admission is an inpatient visit (number IP2026000001), so the EMR chart, orders, medicines, vitals and notes work on it unchanged.
+
+**What's in**
+- **Master → IP Setup**
+  - Bed categories set the charge basis (per day, or per hour with a minimum number of hours), the rate, and whether a deposit is required and how much.
+  - Also nursing stations, wards (each under a station) and beds; several beds can be added at once.
+  - A starter set is filled in on first start: 4 categories (ICU is per hour), 2 stations, 4 wards and 18 beds.
+- **Admission request from the EMR:** "Request admission" on an OP or ER chart, with admitting doctor, bed category, priority, expected date and reason. The chart then shows the request as waiting, and the doctor can cancel it.
+- **ADT module**
+  - **Admission Requests:** sorted by priority, with free beds per category. *Admit* picks the doctor, payer and a free bed, and takes the deposit; the category's deposit rule applies to self-pay patients. *Admit without request* covers direct and emergency admissions.
+  - **Inpatients:** a progress bar (admitted → discharge advised → final bill → billing clearance → discharged), bed history, transfer, change of doctor, discharge advice and discharge. An admission made in error can be cancelled before anything is charged.
+  - **Bed Board:** beds by ward, marked available, occupied or blocked (with a reason, e.g. cleaning).
+- **IP Billing → Final Billing**
+  - A running IP account opens at admission. Services ordered for an inpatient post to it straight away, so the lab and radiology can start without a front-office bill.
+  - Once discharge is advised: prepare the final bill (bed charges posted), discount with a reason, payments or refunds, then billing clearance. ADT can only discharge a cleared patient.
+  - Insurance and corporate balances can be cleared to the payer with a note, such as a claim number.
+- **OP and IP lists:** EMR Patient List, Nursing Vitals and Nurses Notes now have *OP patients* / *IP patients* tabs. Nurses pick their nursing station once per sign-in. Inpatients no longer appear in the day's OP lists.
+
+**Bed charge rule:** this is the one billing assumption to confirm.
+- **Per-hour beds:** every started hour counts, with the category's minimum.
+- **Per-day beds:** the admission day counts and the discharge day doesn't, unless the whole stay is within one day.
+- **Transfer days:** each day is charged at the bed the patient is in at the end of that day.
+
+**Things to know**
+- The front office can't close, edit or cancel an IP visit; those go through ADT.
+- Your dev database needs one change when the server restarts: the visits table is rebuilt to accept IP visits. I ran this on a copy of it first, and every column, row and index came through.
+- The new menus go to existing users based on what they already have:
+
+  | Existing privilege | Gets |
+  |---|---|
+  | Front-office Encounter | ADT menus |
+  | Billing | IP Billing (cancel right = clearance) |
+  | Service Master | IP Setup |
+
+**Phase 2** (next sessions): discharge summary, IP nursing and doctor round notes and inpatient orders, IP pharmacy orders charged to the IP account, admission slip and bed census reports.
+
+The main code is in [ipd.py](hms/ipd.py), with the screens in [hms/templates/ip/](hms/templates/ip/).
+
+Should I commit and push these changes?
+
+---
+
+## 114. User  <sub>2026-12-08 09:44 UTC</sub>
+
+> Commit the working tree changes with a sensible message.
+
+### Claude
+
+I committed IPD phase 1 as `863121b`, "Add inpatient care phase 1: admissions, beds, ADT and IP billing", and the working tree is now clean. Nothing under `instance/` was included.
+
+The commit isn't on GitHub yet. Your local `main` is two commits ahead of it: this one and `b7d63d2` (drug interactions).
+
+Should I push both commits to GitHub?
+
+---
+
+## 115. User  <sub>2026-12-08 09:46 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+Both commits are now on GitHub, on `main`: `b7d63d2` (drug interactions) and `863121b` (IPD phase 1). Your local branch matches GitHub.
+
+---
+
+## 116. User  <sub>2026-12-08 09:49 UTC</sub>
+
+> EMR Patient View
+>
+> *(screenshot attached)*
+
+### Claude
+
+The EMR chart now has a **Patient view** tab modeled on your screenshot. All 97 tests pass, and I checked it on a throwaway demo instance.
+
+**Header:** the patient banner now shows height, weight and BMI from the latest recorded vitals.
+
+**Patient view tab**
+- **Left column, three cards:**
+
+  | Card | Counts | Period |
+  |---|---|---|
+  | Clinical reports | Critical / Abnormal / Normal | the selected dates |
+  | Vital signs | Critical / Abnormal / Normal | the selected dates |
+  | Medication | Stat / Current / Past | all prescriptions |
+
+  Each card's → button opens the matching tab.
+- **Quick links** to Registration, Appointment, Billing (filtered to this patient), Encounter, Prescription print, and Admission for an inpatient. Each link shows only if the user has the right to open it.
+- **Previous visits**, filtered by From/To date (default: the last 30 days), visit type (OP / IP / ER) and a search box (doctor, department, diagnosis, visit number).
+  - Each row shows date and visit number, diagnosis, doctor and department.
+  - Row icons show vitals, notes count, lab orders, radiology orders, open/closed, and a ✎ to open that visit.
+  - Rows are colored by type: orange for OP, blue for IP, maroon for ER. A legend sits below the list, as in your screenshot.
+
+**Right-hand icon rail on every chart tab,** with tooltips on hover. The icons are Patient view, Providers template (consultation), CPOE (orders), Pharmacy, Radiology & lab reports, Notes, Allergies, Vitals, Visits and Refresh.
+
+**Changes to how the chart behaves**
+- The chart opens on Patient view when the patient has no open visit. With an open visit it still opens on Consultation, so the doctor's workflow is unchanged.
+- I kept the existing tab row with its counts alongside the rail. Your screenshot has only the rail, so the two now overlap; I can remove the tabs if you prefer the rail alone.
+- The icons are emoji, matching the rest of the app, not the graphic icons in your screenshot.
+- I left out the screenshot's header action icons (EWS, admission and so on) and the Site filter; there's nothing behind those in the system yet.
+
+The main changes are in [_patient_view.html](hms/templates/emr/_patient_view.html), [_chart_rail.html](hms/templates/emr/_chart_rail.html) and `patient_view()` in [emr.py](hms/emr.py). I also noted the feature in CLAUDE.md.
+
+Should I commit and push these changes?
+
+---
+
+## 117. User  <sub>2026-12-08 09:57 UTC</sub>
+
+> Commit the working tree changes with a sensible message.
+
+### Claude
+
+I committed the Patient view and icon rail as `5bd6b1d`, "Add EMR Patient view tab and chart icon rail", and the working tree is clean. It isn't pushed yet; your local `main` is one commit ahead of GitHub.
+
+Should I push it?
+
+---
+
+## 118. User  <sub>2026-12-08 09:57 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+`5bd6b1d` (the Patient view and icon rail) is now on GitHub, on `main`. Your local branch matches GitHub.
+
+---
+
+## 119. User  <sub>2026-12-08 09:58 UTC</sub>
+
+> chief Complaint selection
+>
+> *(screenshot attached)*
+
+### Claude
+
+The demo server is stopped and the viewport is reset. The test suite is still running.
+
+---
+
+## 120. User  <sub>2026-12-08 10:01 UTC</sub>
+
+> restart the demo server and commit the changes
+
+### Claude
+
+The demo server is back up at http://127.0.0.1:5002 and still has the demo data. On the Consultation tab of patient 1 (Arun Kumar), the chief complaints are now a dropdown with a search box and a checkbox per complaint.
+
+I committed the change as `f99b75a`, "Pick chief complaints from a searchable checkbox dropdown". It isn't pushed.
+
+The full test run hasn't finished yet, so the commit isn't confirmed by tests. I'll report the result when it arrives.
+
+---
+
+## 121. User  <sub>2026-12-08 10:01 UTC</sub>
+
+> why the demo server is required?
+
+### Claude
+
+It isn't required. It's only a way for me to check screen changes in the browser without touching your real data.
+
+**Why I use it**
+- Your project guide says to try UI changes on a throwaway instance, not on the dev database (`instance/hms.sqlite`).
+- To test a screen I have to click through it: tick complaints, admit patients, record vitals, take payments. Doing that on port 5001 would leave fake records in your dev database.
+- The demo runs on port 5002 with a temporary database in my scratch folder. It's seeded with sample patients, visits, an admission and vitals, so each screen has something to show.
+
+**You don't need it to see the changes.** Your own dev server on port 5001 runs in debug mode, so it already serves the new templates, scripts and styles. Refresh the page; if the styling looks stale, press Ctrl+F5.
+
+The demo server isn't needed any more, since I've finished checking the dropdown. The test run is still going.
+
+Should I stop the demo server?
+
+---
+
+## 122. User  <sub>2026-12-08 10:02 UTC</sub>
+
+> Yes, stop it
+
+### Claude
+
+I've stopped the demo server, so port 5002 is free. Your dev server on port 5001 is still running.
+
+The full test run hasn't finished yet; I'll report the result when it does.
+
+---
+
+## 123. User  <sub>2026-12-08 10:02 UTC</sub>
+
+> run the full test
+
+### Claude
+
+All 97 tests pass (3 min 50 s), including the commit with the new complaint dropdown (`f99b75a`). I stopped the earlier run that was still going and started a fresh one, so this result is from the current code.
+
+`f99b75a` isn't on GitHub yet. Should I push it?
+
+---
+
+## 124. User  <sub>2026-12-08 10:31 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+`f99b75a` (the complaint dropdown) is now on GitHub, on `main`. Your local branch matches GitHub.
+
+---
+
+## 125. User  <sub>2026-12-08 10:35 UTC</sub>
+
+> remove this 
+> add the Notes in Consultation (After Chief Complaint)
+> selection template can be selected 
+> then ICD selection
+>
+> *(screenshot attached)*
+
+### Claude
+
+Both changes are in. All 98 tests pass, including a new one for the consultation note, and I checked both on the throwaway demo, which is now stopped.
+
+**Tab row removed.** You move between chart sections with the right-hand icon rail.
+- Each icon has a small count badge, such as active medications or notes on the visit.
+- Hovering an icon shows its name with the count, for example "Allergies (2)".
+
+**Consultation order** is now chief complaints, then complaint details, then **Notes**, then ICD-10 diagnosis.
+- **Picking a template:** the Notes section has a template dropdown. Choosing a template (e.g. General OPD Consultation) loads its fields into the consultation form. The doctor fills it in there, without going to the Notes tab.
+- **Saving:** the ordinary Save button stores the template note along with the complaints and diagnoses.
+- **Missing required field:** if one is left empty, nothing is saved and the doctor is told which field is missing.
+- **Empty template:** if a template is chosen but left blank, no note is created.
+- **Free text:** "Free text (history, examination, plan)" is the dropdown's default and works as before.
+- **Notes already saved:** a visit's saved notes show as chips above the dropdown; clicking one opens the note.
+- **Who can pick what:** the dropdown offers only the templates the Notes tab would offer for this patient and visit.
+
+The Notes tab itself is still reachable from the rail (📋) for the full note list, verification and corrections.
+
+The code changes are in [emr.py](hms/emr.py), [chart.html](hms/templates/emr/chart.html) and [emr_entry.js](hms/static/emr_entry.js). I also updated CLAUDE.md to match.
+
+Should I commit and push these changes?
+
+---
+
+## 126. User  <sub>2026-12-08 10:45 UTC</sub>
+
+> Commit the working tree changes with a sensible message.
+
+### Claude
+
+I committed the consultation template notes and the removal of the tab row as `9340bba`, "Fill note templates inside the consultation and drop the chart tab row". The working tree is clean, and all 98 tests passed before the commit.
+
+It isn't on GitHub yet; your local `main` is one commit ahead.
+
+Should I push it?
+
+---
+
+## 127. User  <sub>2026-12-08 10:48 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+`9340bba` is now on GitHub, on `main`. That commit fills note templates inside the consultation and removes the chart tab row. Your local branch matches GitHub.
+
+---
+
+## 128. User  <sub>2026-12-08 10:50 UTC</sub>
+
+> Upon Consultation Note Save 
+> auto switch to Service Order window (Ordering is optional) again upon clicking on save switch to Medicine ordering window (Ordering is optional) upon click on save only consider the EMR Note as Completed
+
+### Claude
+
+The consultation now runs as three steps, ending with the EMR note marked completed. All 99 tests pass (one new test covers the flow), and I checked it end to end in the browser on the throwaway demo, which is now stopped.
+
+**How it works for the doctor**
+1. **Consultation:** the button is now **Save & next: Service orders →**. It saves the consultation and opens the Orders screen.
+2. **Service orders (optional):** **Save & next: Medicines →** places anything in the basket, then opens the Medicines screen. If the basket is empty, it just moves on.
+3. **Medicines (optional):** **✓ Save & complete EMR** marks the EMR note completed and returns to the Patient view.
+   - If a medicine is still in the form, it's added first, with the usual allergy and interaction checks.
+   - If one of those checks stops it, the EMR isn't marked completed.
+
+A step bar (1 Consultation → 2 Service orders → 3 Medicines → ✓ Completed) sits at the top of each screen. Each step is clickable, and it shows the completion time once done.
+
+**Where "completed" shows**
+- An **EMR ✓** badge next to the visit number on the chart.
+- **EMR completed** in place of Waiting / Called on the doctor's patient list.
+- The time and the doctor are recorded with the visit.
+
+**Choices I made that you may want to change**
+- Completing the EMR doesn't close the visit. The front office can still bill it, and you can still change things.
+- **Save & close visit** stays on the Consultation screen as a shortcut and also marks the EMR completed. Without it, a doctor who closes the visit straight away would never get the completed mark.
+- Saving the consultation again after completion keeps the completed mark rather than resetting it.
+
+The server side is in [emr.py](hms/emr.py) and [orders.py](hms/orders.py). The step bar is in [_flow.html](hms/templates/emr/_flow.html) and [emr_flow.js](hms/static/emr_flow.js). Your database gets two new columns on the visit the next time the server starts.
+
+Should I commit and push these changes?
+
+---
+
+## 129. User  <sub>2026-12-08 11:00 UTC</sub>
+
+> in Consultation window 2 options Doctor can choose Save & complete EMR or Save & next: Service orders
+> by default selection will be Save & next: Service orders
+
+### Claude
+
+The Consultation screen now gives the doctor two options, with **Save & next: Service orders →** as the default. All 99 tests pass, and I checked it on the throwaway demo, which is now stopped.
+
+- **Save & next: Service orders →** is the highlighted button and comes first, so pressing Enter in the form picks it. It continues to the orders and medicines steps as before.
+- **✓ Save & complete EMR** saves the consultation and marks the EMR note completed straight away, skipping the orders and medicines steps. It then shows "Consultation saved and the EMR note completed." and opens the Patient view. The visit stays open.
+
+**Save & close visit** is still there as a third button. You described two options, so say if you want it removed; it's how a doctor closes an OP visit from the chart.
+
+These changes are uncommitted, together with the step flow from the previous request.
+
+Should I commit and push both?
+
+---
+
+## 130. User  <sub>2026-12-08 11:05 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the EMR steps and the consultation's two save options as one commit, `dc01403`, "Add EMR entry steps: consultation, service orders, medicines, completed". It's pushed to GitHub on `main`, and your local branch matches GitHub.
+
+When your dev server next restarts, it will add the two new EMR-completion columns to the visits table.
+
+---
+
+## 131. User  <sub>2026-12-08 11:11 UTC</sub>
+
+> commit and push
+
+### Claude
+
+There's nothing new to commit or push. The working tree is clean and `main` matches GitHub. The latest commit, `dc01403` (the EMR entry steps), is already pushed.
+
+---
+
+## 132. User  <sub>2026-12-08 11:11 UTC</sub>
+
+> what can be done next ?
+
+### Claude
+
+I'd do **IPD phase 2** next. Phase 1 left inpatients admitted and billed, but doctors and nurses have nowhere to document their care. Phase 2 also unlocks IP pharmacy orders, which you mentioned at the start.
+
+**1. IPD phase 2 (my recommendation)**
+- **Doctor's daily round notes** on the IP chart, using the same template picker as the consultation.
+- **IP doctor's orders:** services and medicines for an inpatient, charged straight to the running IP account.
+- **IP pharmacy orders:** the doctor's medicine orders reach the Inpatient Pharmacy panel and are issued against the IP account.
+- **Nursing for inpatients:** nursing notes and vitals per shift from the nursing-station list, plus a medication administration record (given / held / refused per dose).
+- **Discharge summary:** diagnoses, course in hospital, procedures, discharge medicines and follow-up, mostly pre-filled from the admission. It would be signed by the doctor before discharge and printable.
+- **Reports:** admission slip and daily bed census (occupancy by ward and category).
+
+This is two or three sessions. The doctor side (round notes, orders, discharge summary) is the natural first piece.
+
+**2. Smaller items from the list**
+- Barcode labels for lab samples.
+- A lab rejection statistics report.
+- Price lists per payer (insurance / corporate rates per service).
+
+**3. Bigger new modules from the roadmap**
+- **Emergency department:** rapid registration, triage levels and ER-to-admission. It would build on IPD.
+- **Operating theatre:** booking, pre-op checklist, surgical notes and implant tracking.
+- **Insurance management:** eligibility, pre-authorisation and claims. It pairs with the per-payer price lists.
+
+Should I start IPD phase 2 with the doctor side: round notes, IP orders and the discharge summary?
+
+---
+
+## 133. User  <sub>2026-12-08 11:13 UTC</sub>
+
+> * Doctor's daily round notes on the IP chart, using the same template picker as the consultation.
+> * IP doctor's orders: services and medicines for an inpatient, charged straight to the running IP account.
+> * IP pharmacy orders: the doctor's medicine orders reach the Inpatient Pharmacy panel and are issued against the IP account.
+>
+> same as OP
+> notes can be handled by Template
+
+### Claude
+
+All three inpatient pieces are in. All 100 tests pass, including a new one that walks through an admission. I also checked the screens on the throwaway demo, which is now stopped.
+
+**1. Daily round notes, by template**
+- On an inpatient's chart, the Consultation step becomes **Daily round**. The **Daily Round Note** template opens already selected:
+  - Subjective: overnight events;
+  - Objective: condition, systems, investigations reviewed;
+  - Assessment & plan: progress, diet, plan, discharge planning.
+- Inpatients have no free-text box; round notes are template notes only. You can switch to any other doctor template, and edit or add templates in Master → Templates, where **Inpatient (IP)** is now a visit type.
+- Each day's notes appear as chips above the template. Earlier days are under Notes in the rail.
+- The same three steps as OP apply (round note → service orders → medicines), and both save options work.
+- "Complete" means **today's round is done**. The chart shows **Round ✓ today**, and the EMR IP patient list has a **Today's round** column (✓ time or Pending), which resets each day.
+
+**2. Doctor's orders for inpatients**
+- **Services:** these already went onto the IP account from phase 1, so they're unchanged.
+- **Medicines:** prescribed as for OP, but the order now goes to the **Inpatient Panel**. Inpatient medicines no longer show in the Outpatient Panel.
+
+**3. Inpatient pharmacy**
+- The Inpatient Panel opens on **Medicine orders of admitted patients**, by bed: waiting and issued counts, the last order time, and an **Issue** button.
+- The issue screen is the same as OP (brand, quantity, stock, allergy checks, not dispensed). **Issue & charge to the IP account** posts the lines to the patient's running IP account rather than making a pharmacy invoice. They show in IP Billing straight away.
+- **Return:** before the final bill, the pharmacist can return an issued medicine with a reason. Stock goes back, the charge comes off the account, and the order is waiting again.
+- Items issued by hand to an admitted patient ("Issue without an order") also go onto the IP account. Patients who aren't admitted still get a pharmacy invoice as before.
+- Once the final bill is prepared, nothing more can be issued until IP Billing reopens it.
+
+On the next start, your dev database gets the Daily Round Note template. The main code is in [pharmacy.py](hms/pharmacy.py), [emr.py](hms/emr.py) and [form_templates.py](hms/form_templates.py).
+
+Left for IPD phase 2: the discharge summary, IP nursing (shift notes, medication administration record) and the admission slip / bed census reports.
+
+Should I commit and push these changes?
+
+---
+
+## 134. User  <sub>2026-12-08 11:22 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+I committed the inpatient daily round notes and IP medicine orders as `cf4a52e`. It's pushed to GitHub on `main`, and your local branch matches GitHub. All 100 tests passed beforehand. Nothing under `instance/` was included.
+
+---
+
+## 135. User  <sub>2026-12-08 11:29 UTC</sub>
+
+> From OP or ER Doctor can create a admission recommendation with admission orders (services and medication after admission) 
+> the recommendation will be visible in ADT window (for admission)
+> or the ADT user can admit the patient directly also
+
+### Claude
+
+Doctors on an OP or ER visit can now attach admission orders (services and medicines) to an admission request. ADT sees them and places them on the IP visit at admission. This also happens when ADT admits the patient directly. The full test suite passes (101 tests, including a new one for this flow). I also checked the screens on a throwaway demo database.
+
+**How it works:**
+
+1. **Doctor:** after "Request admission" on the chart, the doctor goes straight to a new *Admission orders* page ([request_orders.html](hms/templates/ip/request_orders.html)). Adding orders is optional.
+   - **Services:** the same picker as the Orders step (categories, search, quantity, priority, note).
+   - **Medicines:** the same prescribing form as the Medications tab, with the same allergy and interaction checks. Any override reason is kept and recorded when the order is placed.
+   - The doctor can remove an order while the request is still waiting.
+   - The request bar on the chart shows the order counts and links back to the page.
+2. **ADT:**
+   - The Admission Requests list shows a badge, e.g. "Admission orders: 1 service, 1 medicine".
+   - The admit form lists the orders that will be placed.
+3. **On admission:** services go onto the running IP account, so the lab and imaging can work on them at once. Medicines go to the Inpatient Panel as pending orders.
+   - An order that can't be placed is shown in the success message with the reason. It stays on the request page as "Not placed".
+4. **Admitting directly:** if ADT uses "Admit without request" for a patient who has a waiting request, that request and its orders are taken up automatically.
+
+**Code changes:**
+- A new `admission_request_orders` table.
+- Service placing (`orders.place_services`) and prescription checking (`emr.check_prescription`) were split out so the OP chart and admission orders use the same code.
+- The prescribing form is now a shared partial, [_rx_form.html](hms/templates/emr/_rx_form.html).
+- CLAUDE.md is updated.
+
+Nothing is committed yet.
+
+Shall I commit and push?
+
+---
+
+## 136. User  <sub>2026-12-08 11:39 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+The admission orders feature is committed as `10c91bd` ("Add admission orders to admission requests") and pushed to `main`. `instance/` was not included. Git printed its usual warnings that line endings will be converted on Windows; nothing failed.
+
+---
+
+## 137. User  <sub>2026-12-08 11:43 UTC</sub>
+
+> in Nursing Module 
+> nurse user should have a option to mark the patient arrived in Bed.
+> once marked as arrived user will get the popup of the Admission Orders (Doctor selected services or medication when Admission Recommendation).
+> nurse user should mark the order as executed
+> Lab orders will go for sample collection
+> radio orders will show in To acknowledge
+> medicine orders will show in IP Panel (Inpatient Pharmacy)
+
+### Claude
+
+Nurses can now mark an inpatient as arrived in bed, and that brings up the doctor's admission orders for them to mark as executed. All 101 tests pass, and I ran through the whole flow in the browser on a throwaway demo database. The full run started just before two small changes (the popup checkbox layout and the success message wording); the inpatient tests pass after them.
+
+**How it works now:**
+1. **ADT admits the patient.** Admission orders are no longer placed at this point. ADT sees a message like "2 admission orders wait for the ward nurse".
+2. **Nursing → Vitals → IP patients:** a newly admitted patient shows **Awaiting arrival** with a **🛏️ Mark arrived in bed** button. Clicking it opens the **Admission orders** popup, listing every service and medicine the doctor ordered, all ticked.
+3. **Mark executed** places the ticked orders:
+   - Lab tests go onto the IP account and appear in **Sample Collection**.
+   - Radiology and cardiology orders appear under **To acknowledge** (in the demo, the X-ray showed up in the radiology worklist).
+   - Medicines go to the **Inpatient Pharmacy panel** as pending orders.
+4. **Orders not ticked yet** stay open: the patient's row keeps an **Admission orders (N)** button to reopen the popup later. Orders can't be executed before the patient has arrived.
+5. **Doctor's admission orders page:** it now shows "Executed by the nurse" with the date and time.
+
+**Things you might want different:**
+- **Vitals:** **Record vitals** is hidden until the patient is marked arrived.
+- **Existing admissions:** patients already admitted before this change count as arrived (their arrival time is set to the admission time), so they don't suddenly show "Awaiting arrival". The dev database has no admissions, and the migration ran cleanly on a copy of it.
+- **Orders the nurse doesn't carry out:** there's no "Not done" option yet; such orders simply stay open in the popup.
+
+CLAUDE.md is updated. Nothing is committed yet.
+
+Shall I commit and push?
+
+---
+
+## 138. User  <sub>2026-12-08 11:55 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+The nurse arrival and admission-order changes are committed as `a5297e2` and pushed to `main`. `instance/` was not included. Git printed its usual warnings that line endings will be converted on Windows; nothing failed.
+
+---
+
+## 139. User  <sub>2026-12-08 11:59 UTC</sub>
+
+> Bed Board change to master
+> and create a bed master based on the shared Hierarchy
+> in this 
+> if ICU is a Unit/Ward, the Room will not be there only beds and a nursing station
+> but in case of dual occupancy or triple occupancy room then beds, rooms and nursing station will be there (no Unit/Ward)
+>
+> *(screenshot attached)*
+
+### Claude
+
+Master → **IP Setup** is now **Bed Master**, built on your hierarchy. All 103 tests pass, including two new ones, and I checked the screens on a throwaway demo database.
+
+**The hierarchy:** Building → Floor → Nursing Station → **Unit / Ward → Bed**, or Nursing Station → **Room → Bed**.
+- **Unit / Ward** (e.g. ICU, Male Ward): belongs to a nursing station and holds beds directly, with no rooms.
+- **Room** (single, dual, triple or multi occupancy): sits directly under a nursing station, with no ward.
+  - The occupancy is the number of beds: single 1, dual 2, triple 3, multi 4 to 12.
+  - A new room gets its beds created straight away (202, or 201-A and 201-B).
+  - No more beds can be added to a room than its occupancy allows.
+
+**Bed Master tabs:**
+- **Hierarchy:** a tree view. Each bed is coloured by status (available, occupied, blocked, inactive) and opens its edit form when clicked.
+- **Bed Categories**
+- **Buildings & Floors**
+- **Nursing Stations:** each must be on a floor.
+- **Units / Wards**
+- **Rooms**
+- **Beds:** bed numbers must be unique within a nursing station.
+
+**Other screens:**
+- **ADT Bed Board:** now grouped by nursing station (with building and floor), then by unit or room, showing each room's occupancy. Messages read "Room 202" or "ICU · ICU-1".
+- **Fresh installs:** the demo data is Main Building with three floors. NS2 (ICU unit) is on the ground floor, NS1 (Male and Female Wards) on the 1st, and NS3 (Room 201 dual, Rooms 202 and 203 single) on the 2nd.
+- **Existing databases:** the old setup is upgraded once on start. Beds that had a room number move into proper rooms under the same nursing station, and the old "Rooms" ward becomes inactive. Your dev database will get rooms 201 to 203 under Nursing Station 1. I ran this on a copy of it, and a second start changes nothing.
+
+**Choices you might want different:**
+- **ADT Bed Board** stays in ADT as the live occupancy view, where beds are also blocked and unblocked. I read "Bed Board change to master" as moving the bed *setup* into a proper master; I can move the board itself under Master instead.
+- **Floor:** a unit, ward or room takes its floor from its nursing station, so one station can't span floors. The old free-text floor field on wards is gone.
+
+CLAUDE.md is updated. Nothing is committed yet.
+
+Shall I commit and push?
+
+---
+
+## 140. User  <sub>2026-12-08 12:24 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+The Bed Master is committed as `4ad4df9` and pushed to `main`. `instance/` was not included. Git printed its usual warnings that line endings will be converted on Windows; nothing failed.
+
+Your dev database will be upgraded to the new layout the next time the dev server starts.
+
+---
+
+## 141. User  <sub>2026-12-08 12:48 UTC</sub>
+
+> what is next ?
+
+### Claude
+
+Here's what I'd suggest next. Most of it finishes off the inpatient side you've been building.
+
+**Inpatients (IPD), what's left:**
+1. **Medication administration record (MAR).** Nurses record each dose given against the IP medicine orders, with the time and who gave it, and note doses that were held or refused.
+2. **Discharge summary.** The doctor writes it from a template, pulling in the diagnoses, procedures, medicines on discharge and follow-up advice, then prints it. It could be required before ADT can discharge the patient.
+3. **IP nursing notes by shift.** Notes per morning, evening and night shift, plus a handover note for the next nurse.
+4. **Admission slip and bed census.** A printable admission slip, and a daily census per nursing station: occupancy, admissions, discharges and transfers.
+
+**Beds, following on from the Bed Master:**
+5. **Housekeeping after discharge.** The freed bed becomes "Cleaning" automatically, and housekeeping marks it ready, so ADT never puts a patient in a bed that hasn't been cleaned.
+6. **Transfer requests from nursing or the doctor.** For example ward → ICU, approved and carried out by ADT, the same way admission requests work.
+
+**Other modules (from CLAUDE.md):**
+7. Consignment stock in Purchase & Inventory, barcode labels for lab samples, and price lists per payer (insurance or corporate).
+
+I'd do **1 (MAR)** first. Medicine orders already reach the Inpatient Pharmacy and are issued, but nothing records them being given to the patient, and that's the biggest clinical gap. The discharge summary would come right after.
+
+Which one should I start on?
+
+---
+
+## 142. User  <sub>2026-12-08 12:48 UTC</sub>
+
+> admission slip and patient band from ADT
+
+### Claude
+
+Waiting for the full test suite to finish.
+
+---
+
+## 143. User  <sub>2026-12-08 12:53 UTC</sub>
+
+> daily census per nursing station: occupancy, admissions, discharges and transfers.
+> ADT Dashboard - upon selecting the ADT Module dashboard will be open
+
+### Claude
+
+Waiting for the full suite (it includes the census and dashboard).
+
+---
+
+## 144. User  <sub>2026-12-08 12:59 UTC</sub>
+
+> test full test
+
+### Claude
+
+The full suite passes: **105 tests in about 4 minutes**, run after all the latest changes.
+
+The uncommitted work covers:
+- **Admission slip** and **patient wristband**, printed from the ADT admission page:
+  - The band comes in adult or infant size, 1 to 4 copies.
+  - It shows an allergy flag and the MRN as a barcode.
+- **ADT Dashboard**, which the ADT module now opens on. It shows:
+  - beds and occupancy;
+  - waiting admission requests;
+  - discharges in progress;
+  - patients admitted but not yet in their bed;
+  - today's movements.
+- **Daily Census** for any past date, per nursing station:
+  - opening count, admitted, transferred in and out, discharged, closing count and occupancy;
+  - lists of admissions, transfers and discharges;
+  - a print view.
+- **Privileges:** existing ADT users get access to the dashboard and census automatically.
+
+Shall I commit and push?
+
+---
+
+## 145. User  <sub>2026-12-08 13:03 UTC</sub>
+
+> Yes, push
+
+### Claude
+
+The ADT dashboard, daily census, admission slip and wristband are committed as `18faee6` and pushed to `main`; the working tree is clean. `instance/` was not included. Git printed its usual warnings that line endings will be converted on Windows; nothing failed.
+
+---
+
+## 146. User  <sub>2026-12-08 13:04 UTC</sub>
+
+> we can stop for today update Daily Development
+
+### Claude
+
+I added today's messages 106–146 to this log under the 08 Dec 2026 heading, and replaced the reply to message 105, which had been logged before that turn finished.
+
+**Built and pushed today after the morning entry:**
+- critical lab result alerts; "no known allergies", sample rejection reasons, rejecting an accepted sample;
+- drug interaction and duplicate therapy checks;
+- IPD phase 1 (admission, beds, transfers, IP account, discharge clearance);
+- EMR: Patient view and icon rail, chief complaint dropdown, template notes in the consultation, the EMR steps (consultation → orders → medicines → complete);
+- IPD phase 2 (doctor side): daily round notes, IP orders and IP pharmacy on the IP account;
+- admission requests with admission orders, executed by the nurse when the patient arrives in bed;
+- Bed Master hierarchy (building → floor → nursing station → unit / ward or room → bed);
+- ADT dashboard, daily census, admission slip and patient wristband.
+
+All 105 tests pass. Next up from the list: medication administration record (MAR) and the discharge summary.
