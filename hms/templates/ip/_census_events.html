@@ -1,0 +1,15 @@
+<div class="grid3 census-events">
+  <section class="card"><h2>Admissions <span class="count muted">({{ events.admissions|length }})</span></h2>
+    {% for r in events.admissions %}<div class="ev"><span class="muted small">{{ r.from_at[11:16]|time12 }}</span> <strong>{{ r.patient_name }}</strong>
+      <span class="mono small">{{ r.encounter_no }}</span><div class="small muted">→ {{ bed_label(r) }} · {{ r.station }}</div></div>
+    {% else %}<p class="muted small">None.</p>{% endfor %}</section>
+  <section class="card"><h2>Transfers <span class="count muted">({{ events.transfers|length }})</span></h2>
+    {% for t in events.transfers %}<div class="ev"><span class="muted small">{{ t.at[11:16]|time12 }}</span> <strong>{{ t.patient_name }}</strong>
+      <span class="mono small">{{ t.encounter_no }}</span>
+      <div class="small muted">{{ bed_label(t.from) }}{% if t.from.station_id != t.to.station_id %} ({{ t.from.station }}){% endif %} → {{ bed_label(t.to) }}{% if t.from.station_id != t.to.station_id %} ({{ t.to.station }}){% else %} · within the station{% endif %}{% if t.reason %} · {{ t.reason }}{% endif %}</div></div>
+    {% else %}<p class="muted small">None.</p>{% endfor %}</section>
+  <section class="card"><h2>Discharges <span class="count muted">({{ events.discharges|length }})</span></h2>
+    {% for r in events.discharges %}<div class="ev"><span class="muted small">{{ r.to_at[11:16]|time12 }}</span> <strong>{{ r.patient_name }}</strong>
+      <span class="mono small">{{ r.encounter_no }}</span><div class="small muted">{{ bed_label(r) }} · {{ r.station }}{% if r.discharge_type %} · {{ r.discharge_type }}{% endif %}</div></div>
+    {% else %}<p class="muted small">None.</p>{% endfor %}</section>
+</div>

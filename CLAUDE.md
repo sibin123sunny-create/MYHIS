@@ -105,7 +105,14 @@ The module list further down is the full target roadmap; this section records wh
   (`floor_id`) → `ip_wards` (unit / ward, beds directly, e.g. ICU) or `ip_rooms` (station's rooms, occupancy Single / Dual /
   Triple / Multi = capacity; beds created with the room) → `ip_beds` (`ward_id` or `room_id`, blocked_reason; bed_no unique
   per station). SQL goes through `ipd.loc_join()` / `LOC_COLS` (`ward` = unit name or "Room 201"); `upgrade_bed_hierarchy`
-  moved old room-numbered beds into rooms. ADT Bed Board groups beds by station → unit / room; `admission_requests` from the EMR chart (`ip/_chart_panel.html`), with optional admission orders
+  moved old room-numbered beds into rooms. ADT Bed Board groups beds by station → unit / room;
+  ADT admission view prints the admission slip (`adt.admission_slip`, A4 with consent / signature lines) and the patient
+  wristband (`adt.patient_band`, adult 254×25 mm or infant 152×19 mm, 1–4 copies, allergy flag, MRN as a Code 128 barcode
+  from `hms/barcode.py`, no library); privilege `adt_inpatients:print`, each print audited;
+  ADT opens on its Dashboard (`adt.dashboard`, menu `adt_dashboard`: beds / occupancy, waiting requests, discharges in
+  progress, admitted-not-arrived, today's movement); Daily Census (`adt.census_view`, menu `adt_census` view / print):
+  `ipd.census(db, day)` per nursing station from `bed_stays` – opening (00:00), admitted, transfers in / out (between
+  stations; moves inside a station listed only), discharged, closing (24:00 / now), occupancy; cancelled admissions excluded; `admission_requests` from the EMR chart (`ip/_chart_panel.html`), with optional admission orders
   (`admission_request_orders`, page `ipemr.request_orders`: services + medicines, prescribing form shared as
   `emr/_rx_form.html`, checks via `orders.place_services` / `emr.check_prescription`; shown on the ADT list and admit
   form; ADT admitting directly takes up the waiting request). Nursing IP list: *Mark arrived in bed*
@@ -127,8 +134,8 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. IPD phase 2 (rest): discharge summary, IP nursing (shift notes, medication administration record),
-   admission slip / bed census reports.
-2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples; real PACS / LIS
+   housekeeping (bed cleaning after discharge), transfer requests.
+2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
 3. Price lists per payer (insurance / corporate).
 

@@ -858,3 +858,16 @@ label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .bm-bed.bed-inactive { opacity: .5; }
 .bm-indent { padding-left: 1.6rem !important; }
 .bed-group { font-size: .95rem; margin: .9rem 0 .4rem; }
+.band-menu form { width: 300px; } .band-menu select { width: auto; }
+/* ADT dashboard & census */
+.adt-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.adt-kpis .stat.warn .n { color: var(--warn); }
+.occ-bar { display: inline-block; width: 46px; height: 6px; border-radius: 3px; vertical-align: middle;
+           background: linear-gradient(90deg, var(--brand) var(--occ), var(--line) var(--occ)); }
+.occ-bar.wide { display: block; width: 100%; margin-top: .35rem; }
+.census tfoot td { border-top: 2px solid var(--line); }
+.census-events .ev, .card .ev { padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.card .ev:last-child { border-bottom: 0; }
+.right-btn { float: right; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.census td:first-child { min-width: 190px; }

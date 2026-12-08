@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Patient band · {{ a.patient_name }} · CareDesk HMS</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    /* adult band 254 × 25 mm, infant / child band 152 × 19 mm; one band per page for band printers */
+    @page { size: {{ '254mm 25mm' if size == 'adult' else '152mm 19mm' }}; margin: 0; }
+    body { background: #fff; color: #000; margin: 0; }
+    .noprint { margin: 12px; display: flex; gap: 8px; align-items: center; }
+    .band { box-sizing: border-box; width: {{ '254mm' if size == 'adult' else '152mm' }}; height: {{ '25mm' if size == 'adult' else '19mm' }};
+            display: flex; align-items: center; gap: 3mm; padding: 1.5mm 4mm 1.5mm {{ '30mm' if size == 'adult' else '18mm' }};
+            font-family: Arial, Helvetica, sans-serif; line-height: 1.15; overflow: hidden;
+            border: 1px dashed #999; margin: 0 12px 12px; page-break-after: always; break-after: page; }
+    .band .wb-who { flex: 1; min-width: 0; display: block; }
+    .band .name { font-size: {{ '13pt' if size == 'adult' else '10pt' }}; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .band .line { font-size: {{ '8pt' if size == 'adult' else '6.5pt' }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .band .mono { font-family: "Courier New", monospace; font-weight: 700; }
+    .band .flags { display: flex; flex-direction: column; gap: 1mm; align-items: stretch; }
+    .band .flag { font-size: {{ '7.5pt' if size == 'adult' else '6pt' }}; font-weight: 700; padding: .4mm 1.5mm; border: 1.5px solid #000; text-align: center; white-space: nowrap; }
+    .band .flag.allergy { background: #000; color: #fff; max-width: 60mm; overflow: hidden; text-overflow: ellipsis; }
+    .band .code { display: flex; flex-direction: column; align-items: center; }
+    .band .code .mono { font-size: {{ '7pt' if size == 'adult' else '6pt' }}; }
+    @media print { .noprint { display: none; } .band { border: 0; margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="noprint"><button class="btn primary" onclick="window.print()">Print</button><button class="btn ghost" onclick="window.close()">Close</button>
+    <span class="muted small">{{ 'Adult' if size == 'adult' else 'Infant / child' }} band · {{ copies }} cop{{ 'ies' if copies > 1 else 'y' }} · set the printer to the band size, no margins.</span></div>
+  {% for n in range(copies) %}
+  <div class="band">
+    <div class="wb-who">
+      <div class="name">{{ a.patient_name }}</div>
+      <div class="line"><span class="mono">{{ a.mrn }}</span> · {{ a.encounter_no }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}{% if a.date_of_birth %} · DOB {{ a.date_of_birth|nice_date }}{% endif %}</div>
+      <div class="line">{{ a.doctor_name }} · adm. {{ a.admitted_at|nice_date }} · bed {{ a.bed_no }} ({{ a.ward }})</div>
+    </div>
+    <div class="flags">
+      {% if allergy_names %}<div class="flag allergy" title="{{ allergy_list|join('; ') }}">⚠ ALLERGY: {{ allergy_names|join(', ') }}</div>
+      {% elif nka %}<div class="flag">NKA</div>{% endif %}
+      {% if a.blood_group %}<div class="flag">{{ a.blood_group }}</div>{% endif %}
+    </div>
+    <div class="code">{{ barcode }}<div class="mono">{{ a.mrn }}</div></div>
+  </div>
+  {% endfor %}
+  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
+</body>
+</html>

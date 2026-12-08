@@ -1131,7 +1131,6 @@ REQ_SQL = """SELECT r.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of
              LEFT JOIN encounters e ON e.id = r.encounter_id LEFT JOIN users u ON u.id = r.requested_by"""
 
 
-@adt.route("/")
 @adt.route("/requests")
 @requires("adt_requests", "view")
 def requests():
@@ -1304,6 +1303,51 @@ def view(aid):
                                                                             (a["request_id"],)).fetchone() if a["request_id"] else None)
 
 
+def _print_context(db, aid):
+    """What the admission slip and the patient band show."""
+    from .allergies import describe, patient_allergies
+    a = get_admission(aid)
+    p = db.execute("SELECT * FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
+    ins = db.execute("SELECT * FROM patient_insurance WHERE id = ?", (a["insurance_id"],)).fetchone() if a["insurance_id"] else None
+    deposit = db.execute("""SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ? AND reference LIKE 'Deposit%'""",
+                         (a["bill_id"],)).fetchone()[0] if a["bill_id"] else 0
+    first = db.execute(f"""SELECT st.*, b.bed_no, {LOC_COLS}, s.name AS station FROM bed_stays st
+                           JOIN ip_beds b ON b.id = st.bed_id {loc_join()} WHERE st.admission_id = ? ORDER BY st.id""",
+                       (aid,)).fetchone()
+    by = db.execute("SELECT full_name FROM users WHERE id = ?", (a["admitted_by"],)).fetchone()
+    al = patient_allergies(db, a["patient_id"])
+    allergies = [describe(x) for x in al]
+    return {"a": a, "p": p, "ins": ins, "deposit": deposit, "first": first, "admitted_by": by["full_name"] if by else "",
+            "allergy_list": allergies, "allergy_names": [x["allergen"] for x in al], "nka": p["allergy_status"] == "NKA",
+            "req": db.execute(f"{REQ_SQL} WHERE r.id = ?", (a["request_id"],)).fetchone() if a["request_id"] else None}
+
+
+@adt.route("/admission/<int:aid>/slip")
+@requires("adt_inpatients", "print")
+def admission_slip(aid):
+    db = get_db()
+    ctx = _print_context(db, aid)
+    audit("print_slip", "admission", aid)
+    db.commit()
+    return render_template("ip/slip_print.html", **ctx)
+
+
+@adt.route("/admission/<int:aid>/band")
+@requires("adt_inpatients", "print")
+def patient_band(aid):
+    """Patient identification wristband (adult or infant size), with the MRN as a barcode."""
+    from .barcode import code128_svg
+    db = get_db()
+    ctx = _print_context(db, aid)
+    size = "infant" if request.args.get("size") == "infant" else "adult"
+    copies = max(1, min(request.args.get("copies", 1, type=int), 4))
+    audit("print_band", "admission", aid)
+    db.commit()
+    return render_template("ip/band_print.html", size=size, copies=copies,
+                           barcode=code128_svg(ctx["p"]["mrn"], height=34 if size == "adult" else 26,
+                                               module=1.0 if size == "adult" else 0.8), **ctx)
+
+
 def _back(aid):
     return redirect(url_for("adt.view", aid=aid))
 
@@ -1465,6 +1509,135 @@ def block_bed(bid):
         db.commit()
         flash(f"Bed {b['bed_no']} blocked: {reason}.", "success")
     return redirect(url_for("adt.beds", station_id=request.form.get("station_id") or None))
+
+
+# ---------------- ADT dashboard and daily census ----------------
+
+def census(db, day):
+    """Daily census per nursing station for `day` (YYYY-MM-DD), from the bed stays of admissions that were not
+    cancelled. Returns (stations [{station, beds, opening, admissions, transfers_in, transfers_out, internal,
+    discharges, closing, occupancy}], events {kind: [rows]}, totals)."""
+    start = f"{day} 00:00:00"
+    end = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
+    rows = db.execute(f"""SELECT st.id, st.admission_id, st.from_at, st.to_at, st.reason, b.bed_no, {LOC_COLS},
+                                 s.id AS station_id, s.name AS station, a.status AS adm_status, a.discharged_at,
+                                 a.discharge_type, p.full_name AS patient_name, p.mrn, e.encounter_no,
+                                 (SELECT MIN(id) FROM bed_stays x WHERE x.admission_id = st.admission_id) AS first_id
+                          FROM bed_stays st JOIN ip_beds b ON b.id = st.bed_id {loc_join()}
+                          JOIN admissions a ON a.id = st.admission_id JOIN patients p ON p.id = a.patient_id
+                          JOIN encounters e ON e.id = a.encounter_id
+                          WHERE a.status != 'Cancelled' AND st.from_at < ? AND (st.to_at IS NULL OR st.to_at >= ?)
+                          ORDER BY st.admission_id, st.id""", (end, start)).fetchall()
+    by_adm = {}
+    for r in rows:
+        by_adm.setdefault(r["admission_id"], []).append(r)
+    blank = dict(opening=0, admissions=0, transfers_in=0, transfers_out=0, internal=0, discharges=0, closing=0)
+    per = {}
+    events = {"admissions": [], "discharges": [], "transfers": []}
+    in_day = lambda t: t is not None and start <= t < end
+    for stays_ in by_adm.values():
+        for i, r in enumerate(stays_):
+            c = per.setdefault(r["station_id"], dict(blank))
+            prev = stays_[i - 1] if i and r["id"] != r["first_id"] else None
+            nxt = stays_[i + 1] if i + 1 < len(stays_) else None
+            if r["from_at"] < start and (r["to_at"] is None or r["to_at"] >= start):
+                c["opening"] += 1
+            if r["to_at"] is None or r["to_at"] >= end:
+                c["closing"] += 1
+            if in_day(r["from_at"]):
+                if r["id"] == r["first_id"]:
+                    c["admissions"] += 1
+                    events["admissions"].append(r)
+                elif prev is not None and prev["station_id"] == r["station_id"]:
+                    c["internal"] += 1
+                elif prev is not None:
+                    c["transfers_in"] += 1
+                if prev is not None:
+                    events["transfers"].append({"at": r["from_at"], "patient_name": r["patient_name"], "mrn": r["mrn"],
+                                                "encounter_no": r["encounter_no"], "from": prev, "to": r,
+                                                "reason": r["reason"]})
+            if in_day(r["to_at"]):
+                if nxt is not None and nxt["station_id"] != r["station_id"]:
+                    c["transfers_out"] += 1
+                elif nxt is None and r["adm_status"] == "Discharged":
+                    c["discharges"] += 1
+                    events["discharges"].append(r)
+    beds_ = {}
+    for b in db.execute(f"{BED_SQL} WHERE b.active = 1 AND COALESCE(w.active, rm.active) = 1 AND s.active = 1"):
+        k = beds_.setdefault(b["station_id"], {"beds": 0, "available": 0, "blocked": 0})
+        k["beds"] += 1
+        st_ = bed_state(b)
+        if st_ == "Available":
+            k["available"] += 1
+        elif st_ == "Blocked":
+            k["blocked"] += 1
+    out = []
+    for s_ in db.execute("""SELECT s.*, f.name AS floor, bl.name AS building FROM ip_stations s
+                            LEFT JOIN ip_floors f ON f.id = s.floor_id LEFT JOIN ip_buildings bl ON bl.id = f.building_id
+                            ORDER BY bl.name, f.sort_order, s.name"""):
+        c, b = per.get(s_["id"], dict(blank)), beds_.get(s_["id"], {"beds": 0, "available": 0, "blocked": 0})
+        if not s_["active"] and not any(c.values()):
+            continue
+        out.append({"station": s_, **c, **b, "occupancy": round(100 * c["closing"] / b["beds"]) if b["beds"] else None})
+    totals = {k: sum(x[k] for x in out) for k in (*blank, "beds", "available", "blocked")}
+    totals["occupancy"] = round(100 * totals["closing"] / totals["beds"]) if totals["beds"] else None
+    for k in events:
+        events[k].sort(key=lambda r: r["at"] if k == "transfers" else (r["from_at"] if k == "admissions" else r["to_at"]))
+    return out, events, totals
+
+
+def _census_day():
+    day = request.args.get("date") or date.today().isoformat()
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        day = date.today().isoformat()
+    return min(day, date.today().isoformat())
+
+
+@adt.route("/census")
+@requires("adt_census", "view")
+def census_view():
+    db = get_db()
+    day = _census_day()
+    rows, events, totals = census(db, day)
+    station_id = request.args.get("station_id", type=int)
+    if station_id:
+        keep = lambda r: r["station_id"] == station_id
+        events = {"admissions": [r for r in events["admissions"] if keep(r)],
+                  "discharges": [r for r in events["discharges"] if keep(r)],
+                  "transfers": [t for t in events["transfers"] if keep(t["from"]) or keep(t["to"])]}
+    printing = request.args.get("print") == "1"
+    if printing:
+        require("adt_census", "print")
+        audit("print_census", "ip_census", None)
+        db.commit()
+    prev_day = (datetime.strptime(day, "%Y-%m-%d") - timedelta(days=1)).date().isoformat()
+    next_day = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).date().isoformat()
+    return render_template("ip/census_print.html" if printing else "ip/census.html", rows=rows, events=events, totals=totals,
+                           day=day, is_today=day == date.today().isoformat(), station_id=station_id,
+                           stations=stations(db, active_only=False), prev_day=prev_day,
+                           next_day=next_day if next_day <= date.today().isoformat() else None, bed_label=bed_label)
+
+
+@adt.route("/")
+@adt.route("/dashboard")
+@requires("adt_dashboard", "view")
+def dashboard():
+    """ADT landing page: beds, today's movement, and what is waiting for ADT."""
+    db = get_db()
+    today = date.today().isoformat()
+    rows, events, totals = census(db, today)
+    waiting = db.execute(f"""{REQ_SQL} WHERE r.status = 'Requested' AND p.deleted = 0
+                             ORDER BY CASE r.priority WHEN 'Emergency' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
+                             r.expected_date, r.requested_at""").fetchall()
+    current = inpatients(db)
+    advised = [a for a in current if a["status"] == "Discharge advised"]
+    return render_template("ip/dashboard.html", rows=rows, events=events, totals=totals, today=today, waiting=waiting,
+                           advised=advised, arriving=[a for a in current if not a["arrived_at"]],
+                           to_clear=[a for a in advised if a["final_at"] and not a["cleared_at"]],
+                           ready=[a for a in advised if a["cleared_at"]], days=stay_days, bed_label=bed_label,
+                           counts=order_counts(db, [r["id"] for r in waiting]))
 
 
 # ---------------- IP Billing ----------------

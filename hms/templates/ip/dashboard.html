@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}ADT Dashboard{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>ADT Dashboard</h1><p class="muted">{{ today|nice_date }} · admissions, beds and discharges</p></div>
+  <div class="actions">
+    {% if can('adt_requests', 'create') %}<a class="btn primary" href="{{ url_for('adt.admit') }}">+ Admit patient</a>{% endif %}
+    {% if can('adt_beds') %}<a class="btn" href="{{ url_for('adt.beds') }}">Bed Board</a>{% endif %}
+    {% if can('adt_census') %}<a class="btn" href="{{ url_for('adt.census_view') }}">Daily Census</a>{% endif %}
+  </div>
+</div>
+<div class="stats adt-kpis">
+  <div class="stat"><div class="n">{{ totals.closing }}<span class="muted small"> / {{ totals.beds }}</span></div><div class="l">Inpatients / beds</div></div>
+  <div class="stat"><div class="n">{{ '%d%%'|format(totals.occupancy) if totals.occupancy is not none else '—' }}</div><div class="l">Occupancy</div>
+    {% if totals.occupancy is not none %}<span class="occ-bar wide" style="--occ: {{ [totals.occupancy, 100]|min }}%"></span>{% endif %}</div>
+  <a class="stat" href="{{ url_for('adt.beds') }}"><div class="n">{{ totals.available }}</div><div class="l">Beds free{% if totals.blocked %} · {{ totals.blocked }} blocked{% endif %}</div></a>
+  <a class="stat{{ ' warn' if waiting }}" href="{{ url_for('adt.requests') }}"><div class="n">{{ waiting|length }}</div><div class="l">Waiting for admission</div></a>
+  <div class="stat"><div class="n">{{ totals.admissions }}</div><div class="l">Admitted today</div></div>
+  <div class="stat"><div class="n">{{ totals.discharges }}</div><div class="l">Discharged today</div></div>
+  <div class="stat"><div class="n">{{ events.transfers|length }}</div><div class="l">Transfers today</div></div>
+  <a class="stat{{ ' warn' if advised }}" href="{{ url_for('adt.inpatients') }}"><div class="n">{{ advised|length }}</div><div class="l">Discharge advised</div></a>
+</div>
+
+<div class="grid2">
+  <section class="card">
+    <h2>Waiting for admission <span class="count muted">({{ waiting|length }})</span></h2>
+    {% for r in waiting[:8] %}
+    <div class="ev"><span class="badge {{ 's-cancelled' if r.priority == 'Emergency' else ('ip-advised' if r.priority == 'Urgent' else 's-scheduled') }}">{{ r.priority }}</span>
+      <strong>{{ r.patient_name }}</strong> <span class="mono small">{{ r.mrn }}</span>
+      {% if can('adt_requests', 'create') %}<a class="btn small primary right-btn" href="{{ url_for('adt.admit', request_id=r.id) }}">Admit</a>{% endif %}
+      <div class="small muted">{{ r.doctor_name }} · {{ r.category or 'any bed' }} · {{ r.reason }}{% set c = counts.get(r.id) %}{% if c %} · 📋 {{ c[0] + c[1] }} admission order{{ 's' if c[0] + c[1] != 1 }}{% endif %}</div></div>
+    {% else %}<p class="muted small">No admission requests waiting.</p>{% endfor %}
+    {% if waiting|length > 8 %}<a class="small" href="{{ url_for('adt.requests') }}">All {{ waiting|length }} requests →</a>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Discharges in progress <span class="count muted">({{ advised|length }})</span></h2>
+    {% for a in advised %}
+    <div class="ev"><strong>{{ a.patient_name }}</strong> <span class="small">{{ bed_label(a) }}</span>
+      {% if a.cleared_at %}<span class="badge s-completed">Ready to discharge</span>{% elif a.final_at %}<span class="badge ip-advised">Awaiting billing clearance</span>{% else %}<span class="badge s-checkedin">Final bill pending</span>{% endif %}
+      <a class="btn small right-btn" href="{{ url_for('adt.view', aid=a.id) }}">Open</a>
+      <div class="small muted">{{ a.doctor_name }} · {{ a.discharge_type }} · advised {{ a.advised_at|nice_date }} {{ a.advised_at[11:16]|time12 }}</div></div>
+    {% else %}<p class="muted small">No discharges advised.</p>{% endfor %}
+    {% if arriving %}<h3 class="entry-h">Admitted, not yet in the bed ({{ arriving|length }})</h3>
+      {% for a in arriving %}<div class="small">🛏️ <a href="{{ url_for('adt.view', aid=a.id) }}">{{ a.patient_name }}</a> · {{ bed_label(a) }} · {{ a.station }} · admitted {{ a.admitted_at[11:16]|time12 }}</div>{% endfor %}{% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>Today by nursing station {% if can('adt_census') %}<a class="small" href="{{ url_for('adt.census_view') }}">Daily Census →</a>{% endif %}</h2>
+  {% set is_today, station_id = true, none %}{% include "ip/_census_table.html" %}
+</section>
+{% include "ip/_census_events.html" %}
+{% endblock %}

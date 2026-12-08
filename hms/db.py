@@ -239,6 +239,8 @@ def migrate():
     had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
     had_ipd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'admissions'").fetchone() is not None
     had_arrival = had_ipd and "arrived_at" in {r["name"] for r in db.execute("PRAGMA table_info(admissions)")}
+    had_adt_dashboard = had_privileges and db.execute(
+        "SELECT 1 FROM user_privileges WHERE menu IN ('adt_dashboard', 'adt_census') LIMIT 1").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -411,10 +413,17 @@ def migrate():
                       SELECT user_id, 'inv_setup', action FROM user_privileges WHERE menu = 'drug_items'""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'inv_stock', 'view' FROM user_privileges WHERE menu = 'pharmacy_op' AND action = 'view'""")
+    if had_users and had_ipd and not had_adt_dashboard:
+        # whoever works in ADT sees its dashboard and the daily census
+        for menu, acts in (("adt_dashboard", "'view'"), ("adt_census", "'view', 'print'")):
+            db.execute(f"""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                           SELECT DISTINCT p.user_id, ?, a.action FROM user_privileges p
+                           JOIN (SELECT 'view' AS action UNION SELECT 'print') a ON a.action IN ({acts})
+                           WHERE p.menu IN ('adt_requests', 'adt_inpatients', 'adt_beds') AND p.action = 'view'""", (menu,))
     if had_users and not had_ipd:
         # front office encounter staff run ADT; cashiers run IP billing; whoever keeps the Service Master sets up IP
         for menu, acts in (("adt_requests", "'view', 'create', 'cancel'"), ("adt_inpatients", "'view', 'edit', 'cancel', 'print'"),
-                           ("adt_beds", "'view', 'edit'")):
+                           ("adt_beds", "'view', 'edit'"), ("adt_dashboard", "'view'"), ("adt_census", "'view', 'print'")):
             db.execute(f"""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                            SELECT user_id, ?, action FROM user_privileges WHERE menu = 'encounters' AND action IN ({acts})""",
                        (menu,))

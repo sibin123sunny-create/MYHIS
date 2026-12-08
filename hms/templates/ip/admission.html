@@ -7,6 +7,14 @@
     <p class="muted"><span class="mono">{{ a.encounter_no }}</span> · {{ a.ward }} {{ a.bed_no }} · {{ a.doctor_name }} · admitted {{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }} (day {{ days }})</p>
   </div>
   <div class="actions">
+    {% if can('adt_inpatients', 'print') and a.status != 'Cancelled' %}
+    <a class="btn" href="{{ url_for('adt.admission_slip', aid=a.id) }}" target="_blank">🖨️ Admission slip</a>
+    <details class="inline-menu band-menu"><summary class="btn">🏷️ Patient band</summary>
+      <form method="get" action="{{ url_for('adt.patient_band', aid=a.id) }}" target="_blank">
+        <select name="size"><option value="adult">Adult band</option><option value="infant">Infant / child band</option></select>
+        <select name="copies">{% for n in range(1, 5) %}<option>{{ n }}</option>{% endfor %}</select>
+        <button class="btn small primary">Print</button></form></details>
+    {% endif %}
     {% if can('ip_billing') %}<a class="btn" href="{{ url_for('ipbilling.account', aid=a.id) }}">IP account</a>{% endif %}
     {% if can('emr_patients') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">EMR chart</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('adt.inpatients') }}">← Inpatients</a>

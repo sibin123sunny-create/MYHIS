@@ -3853,3 +3853,92 @@ def test_bed_hierarchy_upgrade_of_old_setup(app):
         b = db.execute("SELECT * FROM ip_beds WHERE bed_no = '501-B'").fetchone()
         assert b["room_id"] == rooms["501"]["id"] and b["ward_id"] is None and b["room_no"] is None
         assert db.execute("SELECT active FROM ip_wards WHERE id = ?", (wid,)).fetchone()[0] == 0
+
+
+def test_admission_slip_and_patient_band(client, app):
+    from hms.barcode import PATTERNS, code128_values, code128_svg
+    # Code 128 B: start B, data, check symbol (weighted sum mod 103), stop
+    assert code128_values("PJJ123C") == [104, 48, 42, 42, 17, 18, 19, 35, 55, 106]
+    assert str(code128_svg("MRN1")).count("<rect") == 1 + 3 * 6 + 4  # background, 3 bars per symbol (start, 4 data, check), stop has 4
+    assert all(sum(int(p[k]) for k in (0, 2, 4)) % 2 == 0 for p in PATTERNS[:106])
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    t = token(client, f"/emr/patient/{pid}")
+    client.post(f"/emr/allergies/patient/{pid}", data={"_csrf": t, "allergen_type": "Food", "allergen": "Peanuts",
+                                                       "reaction": "Hives", "severity": "Severe"})
+    view = client.get(f"/adt/admission/{a['id']}").get_data(as_text=True)
+    assert "Admission slip" in view and "Patient band" in view
+    slip = client.get(f"/adt/admission/{a['id']}/slip").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        p = db.execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+        enc = db.execute("SELECT encounter_no FROM encounters WHERE id = ?", (ipe,)).fetchone()[0]
+    for text in (p["full_name"], p["mrn"], enc, "M-01", "Male Ward", "Nursing Station 1", "1st floor", "Cellulitis",
+                 "ALLERGIES: Peanuts (food): Hives (Severe)", "Deposit received", "Admitting officer"):
+        assert text in slip, text
+    band = client.get(f"/adt/admission/{a['id']}/band?size=infant&copies=2").get_data(as_text=True)
+    assert band.count('<div class="band">') == 2 and "152mm 19mm" in band
+    assert f'aria-label="Barcode {p["mrn"]}"' in band and "ALLERGY: Peanuts" in band and "M-01" in band
+    assert "254mm 25mm" in client.get(f"/adt/admission/{a['id']}/band").get_data(as_text=True)
+    with app.app_context():
+        acts = [r[0] for r in get_db().execute("SELECT action FROM audit_log WHERE entity = 'admission' AND entity_id = ?",
+                                               (a["id"],))]
+    assert "print_slip" in acts and acts.count("print_band") == 2
+    # printing needs the print privilege
+    make_user(client, app, "adtclerk", ["adt_inpatients:view"])
+    relogin(client, "adtclerk")
+    assert "Admission slip" not in client.get(f"/adt/admission/{a['id']}").get_data(as_text=True)
+    assert client.get(f"/adt/admission/{a['id']}/slip").status_code in (302, 403)
+
+
+def test_adt_dashboard_and_daily_census(client, app):
+    from datetime import date, timedelta
+    login(client)
+    today = date.today().isoformat()
+    yday = (date.today() - timedelta(days=1)).isoformat()
+    # B: admitted yesterday to M-01 (station NS1), discharged today 00:30
+    pid_b, ipe_b, b = admit_for_test(client, app, appt=2)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bed_stays SET from_at = ?, to_at = ? WHERE admission_id = ?",
+                   (f"{yday} 10:00:00", f"{today} 00:30:00", b["id"]))
+        db.execute("UPDATE admissions SET admitted_at = ?, status = 'Discharged', discharged_at = ?, discharge_type = 'Normal' "
+                   "WHERE id = ?", (f"{yday} 10:00:00", f"{today} 00:30:00", b["id"]))
+        db.commit()
+        icu = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'ICU-1'").fetchone()[0]
+        ns = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM ip_stations")}
+    # A: admitted today to M-01, then moved to ICU-1 (station NS2)
+    pid_a, ipe_a, a = admit_for_test(client, app, appt=1)
+    t = token(client, f"/adt/admission/{a['id']}")
+    client.post(f"/adt/admission/{a['id']}/transfer", data={"_csrf": t, "bed_id": icu, "reason": "Desaturation"})
+    with app.app_context():
+        from hms.ipd import census
+        rows, events, totals = census(get_db(), today)
+        by = {r["station"]["code"]: r for r in rows}
+        assert (by["NS1"]["opening"], by["NS1"]["admissions"], by["NS1"]["transfers_out"], by["NS1"]["discharges"],
+                by["NS1"]["closing"]) == (1, 1, 1, 1, 0)
+        assert (by["NS2"]["transfers_in"], by["NS2"]["closing"], by["NS2"]["beds"]) == (1, 1, 4)
+        assert by["NS2"]["occupancy"] == 25 and totals["closing"] == 1 and totals["beds"] == 18
+        assert len(events["admissions"]) == 1 and len(events["discharges"]) == 1 and len(events["transfers"]) == 1
+        rows, events, totals = census(get_db(), yday)
+        by = {r["station"]["code"]: r for r in rows}
+        assert (by["NS1"]["opening"], by["NS1"]["admissions"], by["NS1"]["closing"]) == (0, 1, 1)
+    # the ADT module opens on its dashboard
+    home = client.get("/").get_data(as_text=True)
+    assert 'href="/adt/dashboard"' in home  # the module tile opens the first menu: the dashboard
+    dash = client.get("/adt/").get_data(as_text=True)
+    for text in ("ADT Dashboard", "Inpatients / beds", "Waiting for admission", "Discharged today", "Today by nursing station",
+                 "Nursing Station 2 – ICU", "Desaturation"):
+        assert text in dash, text
+    page = client.get(f"/adt/census?date={yday}").get_data(as_text=True)
+    assert "Daily Census" in page and "Closing" in page and "Admissions <span class=\"count muted\">(1)" in page
+    page = client.get(f"/adt/census?station_id={ns['NS2']}").get_data(as_text=True)
+    assert "within the station" not in page and "ICU-1" in page
+    assert "Daily census" in client.get(f"/adt/census?date={today}&print=1").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_census'").fetchone()[0] == 1
+    # menus: the dashboard and the census need their own privileges
+    make_user(client, app, "adtdesk", ["adt_requests:view", "adt_dashboard:view"])
+    relogin(client, "adtdesk")
+    assert "ADT Dashboard" in client.get("/adt/").get_data(as_text=True)
+    assert client.get("/adt/census").status_code == 403
