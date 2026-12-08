@@ -633,6 +633,13 @@ CREATE TABLE IF NOT EXISTS lab_samples (
     reject_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_lab_samples_status ON lab_samples(status, collected_at);
+-- Every test that was in a sample, kept after a rejection (service_orders.sample_id then moves on to the new sample).
+CREATE TABLE IF NOT EXISTS lab_sample_tests (
+    sample_id INTEGER NOT NULL REFERENCES lab_samples(id),
+    order_id  INTEGER NOT NULL REFERENCES service_orders(id),
+    PRIMARY KEY (sample_id, order_id)
+);
+CREATE INDEX IF NOT EXISTS idx_lab_sample_tests_order ON lab_sample_tests(order_id);
 -- The result of a service order (lab values and/or a report), authorised level by level.
 CREATE TABLE IF NOT EXISTS diag_results (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

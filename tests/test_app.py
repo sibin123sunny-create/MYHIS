@@ -2377,6 +2377,39 @@ def test_lab_sample_to_authorised_result(client, app):
     assert client.get("/lab/reports").status_code == 403
 
 
+def test_lab_sample_log_with_rejection_and_recollection(client, app):
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001", "L003"])
+    cbc, fbs = orders["L001"], orders["L003"]
+    bill_orders(client, pid, [cbc, fbs])
+    t = token(client, "/lab/collection")
+    client.post("/lab/collection", data={"_csrf": t, "order_id": [cbc["id"], fbs["id"]]})
+    with app.app_context():
+        s_cbc, s_fbs = [r["id"] for r in get_db().execute("SELECT id FROM lab_samples ORDER BY id")]
+    html = client.get("/lab/samples").get_data(as_text=True)
+    assert "SMP" in html and "Fasting Blood Sugar" in html and "Collected" in html
+    client.post("/lab/dispatch", data={"_csrf": t, "sample_id": [s_cbc, s_fbs]})
+    client.post("/lab/acceptance", data={"_csrf": t, "sample_id": s_cbc})
+    client.post(f"/lab/sample/{s_fbs}/reject", data={"_csrf": t, "reason": "Clotted"})
+    html = client.get("/lab/samples?status=Awaiting+recollection").get_data(as_text=True)
+    assert "Clotted" in html and "Complete Blood Count" not in html
+    html = client.get(f"/lab/samples/{s_fbs}").get_data(as_text=True)
+    assert "Rejected" in html and "Reason: Clotted" in html and "Awaiting recollection" in html
+    assert "Fasting Blood Sugar" in html and "Waiting for a new sample" in html  # tests kept after the rejection
+    # collect again: the new sample is linked to the rejected one
+    client.post("/lab/collection", data={"_csrf": t, "order_id": [fbs["id"]]})
+    with app.app_context():
+        new = get_db().execute("SELECT * FROM lab_samples ORDER BY id DESC").fetchone()
+    assert new["recollect_of"] == s_fbs
+    html = client.get(f"/lab/samples/{s_fbs}").get_data(as_text=True)
+    assert "Recollected" in html and new["sample_no"] in html and "In a later sample" in html
+    html = client.get(f"/lab/samples/{new['id']}").get_data(as_text=True)
+    assert "Recollection" in html and "2 samples were collected" in html
+    assert "Recollected" in client.get("/lab/samples?status=Recollected").get_data(as_text=True)
+    accepted = client.get(f"/lab/samples/{s_cbc}").get_data(as_text=True)
+    assert "Accepted" in accepted and "Complete Blood Count" in accepted
+
+
 def test_radiology_worklist_report_and_pacs(client, app):
     import io
     login(client)

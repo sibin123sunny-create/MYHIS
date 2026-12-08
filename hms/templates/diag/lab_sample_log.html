@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "diag/_sample_steps.html" import when, status_badge %}
+{% block title %}Sample Log{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Sample Log</h1>
+    <p class="muted">Every lab sample with its collection, dispatch, acceptance or rejection, and recollection. Open a sample for its full history.</p>
+  </div>
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Sample no., MRN, name or visit">
+  <select name="status" aria-label="Status">
+    <option value="">All statuses</option>
+    {% for st in statuses %}<option {{ 'selected' if st == status }}>{{ st }}</option>{% endfor %}
+  </select>
+  <span class="small muted">Collected</span>
+  <input type="date" name="from" value="{{ dfrom }}" aria-label="Collected from">
+  <span class="small muted">to</span>
+  <input type="date" name="to" value="{{ dto }}" aria-label="Collected to">
+  <button class="btn">Show</button>
+  {% if q or status or dfrom != today() or dto != today() %}<a class="btn ghost" href="{{ url_for('lab.sample_log') }}">Today</a>{% endif %}
+</form>
+<div class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table class="sample-log">
+    <thead><tr><th>Sample</th><th>Patient</th><th>Tests</th><th>Status</th><th>History</th></tr></thead>
+    <tbody>
+    {% for s in rows %}
+      <tr{{ ' class="row-rejected"'|safe if s.status == 'Rejected' and not s.recollected_id }}>
+        <td><a class="mono" href="{{ url_for('lab.sample_view', sid=s.id) }}"><strong>{{ s.sample_no }}</strong></a><div class="muted small">{{ s.sample_type }}</div></td>
+        <td>{{ s.patient_name }}<div class="muted small mono">{{ s.mrn }}</div>{% if s.encounter_no %}<div class="muted small mono">{{ s.encounter_no }}</div>{% endif %}</td>
+        <td class="small">{% for t in tests.get(s.id, []) %}<div>{{ t.service_name }}</div>{% else %}<span class="muted">—</span>{% endfor %}</td>
+        <td>{{ status_badge(s) }}</td>
+        <td class="small log-history">
+          {% if s.recollect_of %}<div>↺ Recollection of <a class="mono" href="{{ url_for('lab.sample_view', sid=s.recollect_of) }}">{{ s.recollect_of_no }}</a></div>{% endif %}
+          <div><b>Collected</b> {{ when(s.collected_at, s.collected_by_name) }}</div>
+          {% if s.dispatched_at %}<div><b>Dispatched</b> {{ when(s.dispatched_at, s.dispatched_by_name) }}</div>{% endif %}
+          {% if s.status == 'Rejected' %}<div class="danger-text"><b>Rejected</b> {{ when(s.rejected_at, s.rejected_by_name) }} — {{ s.reject_reason }}</div>
+          {% elif s.accepted_at %}<div><b>Accepted</b> {{ when(s.accepted_at, s.accepted_by_name) }}</div>{% endif %}
+          {% if s.recollected_id %}<div><b>Recollected</b> as <a class="mono" href="{{ url_for('lab.sample_view', sid=s.recollected_id) }}">{{ s.recollected_no }}</a> · {{ s.recollected_at|nice_date }} {{ s.recollected_at[11:16]|time12 }}</div>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if rows|length == 500 %}<p class="muted small">Showing the latest 500 samples: narrow the dates or search.</p>{% endif %}
+  {% else %}<p class="muted">No samples match.</p>{% endif %}
+</div>
+{% endblock %}

@@ -91,6 +91,7 @@ EXTRA_COLUMNS = [
     ("service_orders", "work_status", "TEXT"),
     ("service_orders", "work_note", "TEXT"),
     ("service_orders", "sample_id", "INTEGER REFERENCES lab_samples(id)"),
+    ("lab_samples", "recollect_of", "INTEGER REFERENCES lab_samples(id)"),  # the rejected sample it replaces
     ("service_orders", "accession_no", "TEXT"),
     ("service_orders", "resource_id", "INTEGER REFERENCES diag_resources(id)"),
     ("service_orders", "acknowledged_by", "INTEGER REFERENCES users(id)"),
@@ -196,6 +197,7 @@ def migrate():
     had_diag = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'diag_results'").fetchone() is not None
     had_inventory = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'inv_stores'").fetchone() is not None
     had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
+    had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     with current_app.open_resource("schema.sql") as f:
@@ -305,6 +307,17 @@ def migrate():
     db.execute("""INSERT INTO allergy_reactions (allergy_id, reaction, severity, created_by, created_at)
                   SELECT a.id, COALESCE(NULLIF(trim(a.reaction), ''), 'Not specified'), a.severity, a.created_by, a.created_at
                   FROM patient_allergies a WHERE NOT EXISTS (SELECT 1 FROM allergy_reactions r WHERE r.allergy_id = a.id)""")
+    # tests of samples collected before lab_sample_tests existed (a rejected sample's tests only while awaiting recollection)
+    db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
+                  SELECT sample_id, id FROM service_orders WHERE sample_id IS NOT NULL""")
+    db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
+                  SELECT s.id, o.id FROM service_orders o JOIN lab_samples s
+                  ON o.work_note LIKE 'Sample ' || s.sample_no || ' rejected:%' WHERE s.status = 'Rejected'""")
+    if had_users and not had_sample_log:
+        # whoever works in the sample screens sees the sample log
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'lab_samplelog', 'view' FROM user_privileges
+                      WHERE menu IN ('lab_collection', 'lab_dispatch', 'lab_acceptance') AND action = 'view'""")
     if had_users and not had_store_requests:
         # the IP Panel works like the OP Panel; stock entry like adjustments; store requests like transfers
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

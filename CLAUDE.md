@@ -64,7 +64,9 @@ The module list further down is the full target roadmap; this section records wh
   Generic list/form/view templates in `templates/inv/` (`doc_form.html` + `static/inv_lines.js`).
 - **Service Management** (`diagnostics.py` engine, `lab.py`, `imaging.py`): billed services only.
   Lab: collection (samples per type) → dispatch → acceptance/rejection → result entry (parameters,
-  flags) → authorisation. Radiology/Cardiology: acknowledge (accession) → arrived → start (room) →
+  flags) → authorisation; rejected tests are recollected (highlighted in Sample Collection) and the
+  Sample Log (`lab.sample_log`, menu `lab_samplelog`) shows each sample's history and recollection chain
+  (`lab_sample_tests`, `lab_samples.recollect_of`). Radiology/Cardiology: acknowledge (accession) → arrived → start (room) →
   completed → report (manual or PACS link + files) → authorisation → print. 1–3 authorisation levels
   per section (`diag_settings`, privileges `level1..3`); results are `diag_results` (+ values, auth trail,
   files); `service_orders.work_status` tracks progress and blocks bill/encounter cancellation.

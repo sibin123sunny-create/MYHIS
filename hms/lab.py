@@ -77,12 +77,18 @@ def collection():
                 groups.setdefault((o["encounter_id"], o["sample_type"] or "Unspecified"), []).append(o)
             for (eid, stype), tests in groups.items():
                 no = next_no(db, "lab_samples", "sample_no", "SMP")
-                sid = db.execute("""INSERT INTO lab_samples (sample_no, patient_id, encounter_id, sample_type, collected_by)
-                                    VALUES (?, ?, ?, ?, ?)""", (no, tests[0]["patient_id"], eid, stype,
-                                                                 g.user["id"])).lastrowid
+                redo = [o["id"] for o in tests if o["work_note"]]
+                prev = db.execute(f"""SELECT MAX(t.sample_id) FROM lab_sample_tests t JOIN lab_samples s ON s.id = t.sample_id
+                                      WHERE s.status = 'Rejected' AND t.order_id IN ({','.join('?' * len(redo))})""",
+                                  redo).fetchone()[0] if redo else None
+                sid = db.execute("""INSERT INTO lab_samples (sample_no, patient_id, encounter_id, sample_type, collected_by,
+                                                             recollect_of)
+                                    VALUES (?, ?, ?, ?, ?, ?)""", (no, tests[0]["patient_id"], eid, stype,
+                                                                    g.user["id"], prev)).lastrowid
                 for o in tests:
                     db.execute("""UPDATE service_orders SET work_status = 'Collected', sample_id = ?, work_note = NULL
                                   WHERE id = ?""", (sid, o["id"]))
+                    db.execute("INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id) VALUES (?, ?)", (sid, o["id"]))
                 audit("collect", "lab_sample", sid)
                 made.append((sid, no))
             db.commit()
@@ -178,6 +184,84 @@ def reject(sid):
         db.commit()
         flash(f"Sample {s['sample_no']} rejected: its tests are back in Sample Collection.", "success")
     return redirect(url_for("lab.acceptance"))
+
+
+# ---------------- sample log ----------------
+
+SAMPLE_SQL = """SELECT s.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, e.encounter_no,
+                       cu.full_name AS collected_by_name, du.full_name AS dispatched_by_name,
+                       au.full_name AS accepted_by_name, ru.full_name AS rejected_by_name,
+                       prev.sample_no AS recollect_of_no,
+                       (SELECT n.id FROM lab_samples n WHERE n.recollect_of = s.id ORDER BY n.id LIMIT 1) AS recollected_id,
+                       (SELECT n.sample_no FROM lab_samples n WHERE n.recollect_of = s.id ORDER BY n.id LIMIT 1) AS recollected_no,
+                       (SELECT n.collected_at FROM lab_samples n WHERE n.recollect_of = s.id ORDER BY n.id LIMIT 1) AS recollected_at
+                FROM lab_samples s JOIN patients p ON p.id = s.patient_id
+                LEFT JOIN encounters e ON e.id = s.encounter_id
+                LEFT JOIN users cu ON cu.id = s.collected_by LEFT JOIN users du ON du.id = s.dispatched_by
+                LEFT JOIN users au ON au.id = s.accepted_by LEFT JOIN users ru ON ru.id = s.rejected_by
+                LEFT JOIN lab_samples prev ON prev.id = s.recollect_of"""
+LOG_STATUSES = ["Collected", "Dispatched", "Accepted", "Rejected", "Recollected", "Awaiting recollection"]
+
+
+def sample_tests(db, ids):
+    """{sample_id: [tests]} with each test's present progress, from the sample history."""
+    out = {}
+    if ids:
+        for t in db.execute(f"""SELECT t.sample_id, o.id, o.order_no, o.service_name, o.service_code, o.priority, o.status,
+                                       o.work_status, o.sample_id AS current_sample_id, r.status AS result_status
+                                FROM lab_sample_tests t JOIN service_orders o ON o.id = t.order_id
+                                LEFT JOIN diag_results r ON r.order_id = o.id
+                                WHERE t.sample_id IN ({','.join('?' * len(ids))}) ORDER BY o.id""", list(ids)):
+            out.setdefault(t["sample_id"], []).append(t)
+    return out
+
+
+@bp.route("/samples")
+@requires("lab_samplelog", "view")
+def sample_log():
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    status = request.args.get("status", "")
+    today = date.today().isoformat()
+    dfrom = request.args.get("from", today) if not q else request.args.get("from", "")
+    dto = request.args.get("to", today) if not q else request.args.get("to", "")
+    where, params = ["p.deleted = 0"], []
+    if q:
+        where.append("(s.sample_no LIKE ? OR p.mrn LIKE ? OR p.full_name LIKE ? OR e.encounter_no LIKE ?)")
+        params += [f"%{q}%"] * 4
+    if dfrom:
+        where.append("date(s.collected_at) >= ?"); params.append(dfrom)
+    if dto:
+        where.append("date(s.collected_at) <= ?"); params.append(dto)
+    if status == "Recollected":
+        where.append("s.recollect_of IS NOT NULL")
+    elif status == "Awaiting recollection":
+        where.append("s.status = 'Rejected' AND NOT EXISTS (SELECT 1 FROM lab_samples n WHERE n.recollect_of = s.id)")
+    elif status in LOG_STATUSES:
+        where.append("s.status = ?"); params.append(status)
+    rows = db.execute(f"{SAMPLE_SQL} WHERE {' AND '.join(where)} ORDER BY s.collected_at DESC, s.id DESC LIMIT 500",
+                      params).fetchall()
+    return render_template("diag/lab_sample_log.html", rows=rows, tests=sample_tests(db, [r["id"] for r in rows]),
+                           q=q, status=status, dfrom=dfrom, dto=dto, statuses=LOG_STATUSES)
+
+
+@bp.route("/samples/<int:sid>")
+@requires("lab_samplelog", "view")
+def sample_view(sid):
+    db = get_db()
+    s = db.execute(f"{SAMPLE_SQL} WHERE s.id = ?", (sid,)).fetchone()
+    if s is None:
+        abort(404)
+    # the whole chain: the first sample and every recollection after it
+    first = s
+    while first["recollect_of"]:
+        first = db.execute(f"{SAMPLE_SQL} WHERE s.id = ?", (first["recollect_of"],)).fetchone()
+    chain, cur = [], first
+    while cur is not None and len(chain) < 50:
+        chain.append(cur)
+        cur = db.execute(f"{SAMPLE_SQL} WHERE s.id = ?", (cur["recollected_id"],)).fetchone() if cur["recollected_id"] else None
+    return render_template("diag/lab_sample_view.html", s=s, chain=chain,
+                           tests=sample_tests(db, [c["id"] for c in chain]))
 
 
 # ---------------- result entry ----------------

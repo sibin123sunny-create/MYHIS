@@ -146,6 +146,12 @@ A doctor-linked login sees only their own appointments.
   to collection) → Result Entry from the test's parameters (units, reference ranges, High / Low
   flags, previous value; tests without parameters take a text report) → Result Authorisation.
   Authorised results print at **Front Office → Lab Reports**.
+  Tests whose sample was rejected are listed first in Sample Collection, highlighted in red with a
+  *Recollect* badge. **Sample Log** lists every sample (search, status, collection dates) with who
+  collected, dispatched, accepted or rejected it and when, the rejection reason and the
+  recollection; a sample's page shows the whole chain (rejected sample → recollected sample) with
+  each test's progress (`lab_sample_tests` keeps the tests of every sample, `lab_samples.recollect_of`
+  links a recollection to the rejected sample).
   *Radiology / Cardiology*: worklist tabs – acknowledge (accession number `ACC<year><seq>`, optional
   room), patient arrived, start in a room / machine, completed – then the report: typed in, or
   from the PACS (viewer link with the accession number, PACS report PDF and key images attached) →

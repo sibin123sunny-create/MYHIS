@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "diag/_sample_steps.html" import steps, status_badge, test_progress %}
+{% block title %}Sample {{ s.sample_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Sample <span class="mono">{{ s.sample_no }}</span></h1>
+    <p class="muted">{{ s.patient_name }} · <span class="mono">{{ s.mrn }}</span> · {{ age(s.date_of_birth) or '—' }} yrs{% if s.gender %} / {{ s.gender }}{% endif %}
+      {% if s.encounter_no %} · visit <span class="mono">{{ s.encounter_no }}</span>{% endif %}</p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('lab.sample_log', q=s.mrn) }}">← Sample Log</a>
+</div>
+{% if chain|length > 1 %}<p class="muted">{{ chain|length }} samples were collected for these tests: the history of each is below, oldest first.</p>{% endif %}
+{% for c in chain %}
+<div class="card sample-card{{ ' current' if c.id == s.id }}{{ ' collect-rejected' if c.status == 'Rejected' }}">
+  <div class="card-head">
+    <div><strong class="mono">{{ c.sample_no }}</strong> <span class="muted small">{{ c.sample_type }}</span></div>
+    <div>{{ status_badge(c) }}</div>
+  </div>
+  {{ steps(c) }}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Test</th><th>Order</th><th>Priority</th><th>Progress now</th></tr></thead>
+    <tbody>
+    {% for t in tests.get(c.id, []) %}
+      <tr><td>{{ t.service_name }} <span class="mono muted small">{{ t.service_code }}</span></td>
+        <td class="mono small">{{ t.order_no }}</td><td>{{ t.priority }}</td><td class="small">{{ test_progress(t, c.id) }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">The tests of this sample were not recorded (collected before the sample log existed).</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}
