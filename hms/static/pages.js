@@ -138,9 +138,9 @@
       }
       list.forEach(function (t) {
         var o = document.createElement('option');
-        o.value = t.id; o.textContent = t.name + ' — ' + Number(t.fee).toFixed(2);
+        o.value = t.id; o.textContent = t.name + ' — ' + Number(t.fee).toFixed(2) + (t.couple ? ' (couple visit)' : '');
         et.appendChild(o);
-        if (pick === null && (follow ? t.follow_up : (!t.follow_up && t.base === 'OP'))) pick = t.id;
+        if (pick === null && (follow ? t.follow_up : (!t.follow_up && !t.couple && t.base === 'OP'))) pick = t.id;
       });
       if (pick === null && list.length) pick = list[0].id;
       if (pick !== null) et.value = pick;

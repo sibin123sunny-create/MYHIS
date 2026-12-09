@@ -54,6 +54,7 @@
           {% if r.allergies %}<span class="badge allergy" title="Allergies: {{ r.allergies }}">⚠ Allergy</span>{% endif %}
           {% if r.encounter_type == 'ER' %}<span class="badge s-cancelled">ER</span>{% endif %}
           {% if r.visit_type == 'Follow-up' %}<span class="badge s-scheduled">Follow-up</span>{% endif %}
+          {% if r.couple_id %}<span class="badge s-checkedin" title="Couple visit: the partner has an encounter with the same token">👫 {{ r.encounter_type_name or 'Couple' }}</span>{% endif %}
         </div>
         <div class="muted small">
           {{ r.mrn or 'no MRN yet' }}

@@ -5956,3 +5956,122 @@ def test_encounter_types_on_upgrade(app):
     assert fees == {"Normal": 450, "Emergency": 450, "Follow Up": 450}
     assert names == {"OP1": "Normal", "OP2": "Follow Up", "ER1": "Emergency"}
     assert got == {("encounter_types", "view"), ("encounter_types", "edit")}
+
+
+def ivf_setup(app):
+    """A female and a male patient, and the IVF couple-visit type's id."""
+    with app.app_context():
+        db = get_db()
+        pats = db.execute("SELECT id, full_name FROM patients ORDER BY id").fetchall()
+        f, m = pats[0], pats[1]
+        db.execute("UPDATE patients SET gender = 'Female' WHERE id = ?", (f["id"],))
+        db.execute("UPDATE patients SET gender = 'Male' WHERE id = ?", (m["id"],))
+        db.commit()
+        ivf = db.execute("SELECT id FROM encounter_types WHERE couple_visit = 1").fetchone()[0]
+    return f, m, ivf
+
+
+def test_ivf_couple_link_and_couple_visit(client, app):
+    login(client)
+    f, m, ivf = ivf_setup(app)
+    assert "Both partners" in client.get("/master/encounter-types/").get_data(as_text=True)
+    # link: start from the female partner, search the male partner
+    page = client.get(f"/ivf/couples/new?patient_id={f['id']}&q={m['full_name'][:4]}").get_data(as_text=True)
+    assert "Find the male partner" in page and m["full_name"] in page and "Choose" in page
+    t = token(client, f"/ivf/couples/new?female_id={f['id']}&male_id={m['id']}")
+    r = client.post("/ivf/couples/new", data={"_csrf": t, "female_id": m["id"], "male_id": f["id"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "the female partner must be Female" in r and "the male partner must be Male" in r
+    r = client.post("/ivf/couples/new", data={"_csrf": t, "female_id": f["id"], "male_id": m["id"],
+                                             "married_since": "2018-02-14", "notes": "Trying 4 years"})
+    assert r.status_code == 302
+    cid = int(r.headers["Location"].rsplit("/", 1)[1])
+    year = date.today().year
+    page = client.get(f"/ivf/couples/{cid}").get_data(as_text=True)
+    assert f"CPL{year}000001" in page and f["full_name"] in page and m["full_name"] in page
+    assert "already linked in couple" in client.post(
+        "/ivf/couples/new", data={"_csrf": t, "female_id": f["id"], "male_id": m["id"]},
+        follow_redirects=True).get_data(as_text=True)
+    assert f"CPL{year}000001" in client.get(f"/patients/{m['id']}").get_data(as_text=True)
+    assert f"CPL{year}000001" in client.get("/ivf/couples").get_data(as_text=True)
+    # doctor 1 sees Normal (300) and IVF (2000); a couple visit asked for the male partner opens both
+    assert "Doctor saved" in doctor_fees_post(client, 1, {1: 300, ivf: 2000})
+    form = client.get(f"/encounters/new?patient_id={m['id']}&doctor_id=1").get_data(as_text=True)
+    assert "IVF — 2000.00 (couple visit)" in form and "Couple CPL" in form
+    r = walk_in(client, m["id"], encounter_type_id=str(ivf))
+    assert r.status_code == 302
+    eid_m = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
+    with app.app_context():
+        db = get_db()
+        em = db.execute("SELECT * FROM encounters WHERE id = ?", (eid_m,)).fetchone()
+        ef = db.execute("SELECT * FROM encounters WHERE id = ?", (em["partner_encounter_id"],)).fetchone()
+        bills = {r["encounter_id"]: r for r in db.execute(
+            "SELECT b.*, i.description FROM bills b JOIN bill_items i ON i.bill_id = b.id WHERE b.encounter_id IN (?, ?)",
+            (em["id"], ef["id"]))}
+    assert ef["patient_id"] == f["id"] and ef["partner_encounter_id"] == em["id"]
+    assert em["couple_id"] == ef["couple_id"] == cid and em["token_no"] == ef["token_no"]
+    assert em["encounter_type_name"] == ef["encounter_type_name"] == "IVF" and ef["doctor_id"] == em["doctor_id"] == 1
+    assert list(bills) == [ef["id"]] and bills[ef["id"]]["net"] == 2000
+    assert bills[ef["id"]]["description"] == "Consultation (IVF) – Dr. Asha Menon"
+    page = client.get(f"/encounters/{eid_m}").get_data(as_text=True)
+    assert "Couple visit" in page and ef["encounter_no"] in page and "billed on the female partner" in page
+    chart = client.get(f"/emr/patient/{f['id']}?eid={ef['id']}").get_data(as_text=True)
+    assert "Couple visit" in chart and em["encounter_no"] in chart
+    assert ef["encounter_no"] in client.get(f"/ivf/couples/{cid}").get_data(as_text=True)
+    # an unlinked patient can't have a couple visit
+    with app.app_context():
+        other = get_db().execute("SELECT id FROM patients WHERE id NOT IN (?, ?) ORDER BY id", (f["id"], m["id"])).fetchone()[0]
+    r = walk_in(client, other, encounter_type_id=str(ivf))
+    assert r.status_code == 200 and "not linked to a partner" in r.get_data(as_text=True)
+    # edit: a couple visit stays a couple visit; a new doctor moves both partners
+    t = token(client, f"/encounters/{ef['id']}/edit")
+    base = {"_csrf": t, "payer_type": "Self pay"}
+    r = client.post(f"/encounters/{ef['id']}/edit", data={**base, "doctor_id": "1", "encounter_type_id": "1"},
+                    follow_redirects=True)
+    assert "is a couple visit" in r.get_data(as_text=True)
+    assert "Doctor saved" in doctor_fees_post(client, 2, {1: 800, ivf: 2500}, name="Dr. Rahul Varma")
+    assert client.post(f"/encounters/{ef['id']}/edit",
+                       data={**base, "doctor_id": "2", "encounter_type_id": str(ivf)}).status_code == 302
+    with app.app_context():
+        db = get_db()
+        em2 = db.execute("SELECT * FROM encounters WHERE id = ?", (em["id"],)).fetchone()
+        ef2 = db.execute("SELECT * FROM encounters WHERE id = ?", (ef["id"],)).fetchone()
+        fee = db.execute("SELECT net FROM bills WHERE encounter_id = ?", (ef["id"],)).fetchone()[0]
+    assert em2["doctor_id"] == ef2["doctor_id"] == 2 and em2["token_no"] == ef2["token_no"] and fee == 2500
+    # unlinking waits for the open visit; cancelling one partner's encounter cancels both
+    t = token(client, f"/ivf/couples/{cid}")
+    r = client.post(f"/ivf/couples/{cid}/unlink", data={"_csrf": t, "reason": "Separated"}, follow_redirects=True)
+    assert "open couple visit" in r.get_data(as_text=True)
+    t = token(client, f"/encounters/{em['id']}")
+    r = client.post(f"/encounters/{em['id']}/cancel", data={"_csrf": t, "reason": "Wrong day"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "cancelled too" in r
+    with app.app_context():
+        db = get_db()
+        assert {r[0] for r in db.execute("SELECT status FROM encounters WHERE couple_id = ?", (cid,))} == {"Cancelled"}
+        assert db.execute("SELECT status FROM bills WHERE encounter_id = ?", (ef["id"],)).fetchone()[0] == "Cancelled"
+    r = client.post(f"/ivf/couples/{cid}/unlink", data={"_csrf": t, "reason": "Separated"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "unlinked" in r and "Separated" in r
+    assert "Link partner (IVF couple)" in client.get(f"/patients/{f['id']}").get_data(as_text=True)
+    # either partner can be linked again
+    r = client.post("/ivf/couples/new", data={"_csrf": t, "female_id": f["id"], "male_id": m["id"]})
+    assert r.status_code == 302
+
+
+def test_ivf_couples_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('fo', 'F O', 'receptionist', 'Normal User')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'fo'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'patients', ?)",
+                       [(uid, "view"), (uid, "create"), (uid, "delete")])
+        db.execute("DROP TABLE ivf_couples")
+        db.execute("DELETE FROM encounter_types WHERE couple_visit = 1")
+        db.commit()
+        migrate()
+        acts = {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'ivf_couples'",
+                                          (uid,))}
+        t = db.execute("SELECT * FROM encounter_types WHERE couple_visit = 1").fetchall()
+    assert acts == {"view", "create"} and len(t) == 1 and t[0]["name"] == "IVF" and t[0]["base_type"] == "OP"

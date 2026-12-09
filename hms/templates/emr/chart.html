@@ -13,6 +13,10 @@
       <span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
       {% if p.blood_group %} · Blood group {{ p.blood_group }}{% endif %}{% if p.phone %} · {{ p.phone }}{% endif %}
     </div>
+    {% set cp = couple_partner(e) if e else None %}
+    {% if cp and cp.enc %}<div class="small couple-line">👫 Couple visit{% if cp.couple_no %} <span class="mono">{{ cp.couple_no }}</span>{% endif %} · partner
+      <a href="{{ url_for('emr.chart', pid=cp.enc.patient_id, eid=cp.enc.id) }}">{{ cp.enc.full_name }}</a> <span class="mono">{{ cp.enc.mrn }}</span> ({{ cp.enc.encounter_no }})</div>
+    {% elif not e or e.encounter_type != 'IP' %}{% set cpl = couple_for_patient(p.id) %}{% if cpl %}<div class="small couple-line muted">👫 Couple <span class="mono">{{ cpl.couple_no }}</span> with {{ cpl.male_name if cpl.female_id == p.id else cpl.female_name }}</div>{% endif %}{% endif %}
     {{ al.banner(allergies, p.allergies, check=allergy_nka) }}
   </div>
   <div class="pt-measures" title="Latest recorded{% if body.weight_at %} ({{ body.weight_at|nice_date }}){% endif %}">

@@ -55,6 +55,8 @@ MODULES = {
             {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",
              "blueprints": ["encounters"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
+            {"key": "ivf_couples", "label": "IVF Couples", "endpoint": "ivf.index", "blueprints": ["ivf"],
+             "actions": ["view", "create", "edit"]},
             {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing"],
              "actions": ["view", "create", "edit", "cancel", "print"]},
             {"key": "lab_reports", "label": "Lab Reports", "endpoint": "lab.reports",

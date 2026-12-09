@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "ivf/_partner.html" import partner with context %}
+{% block title %}{{ c.couple_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>👫 <span class="mono">{{ c.couple_no }}</span>
+      <span class="badge {{ 's-completed' if c.status == 'Active' else 's-cancelled' }}">{{ c.status }}</span></h1>
+    <p class="muted">{{ c.female_name }} &amp; {{ c.male_name }} · linked {{ c.created_at|nice_date }}{% if c.created_by_name %} by {{ c.created_by_name }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ivf.index') }}">Back to couples</a>
+    {% if c.status == 'Active' and can('encounters', 'create') %}<a class="btn primary" href="{{ url_for('encounters.create', patient_id=c.female_id) }}">New couple visit</a>{% endif %}
+  </div>
+</div>
+{% if c.status == 'Unlinked' %}<div class="flash error">Unlinked {{ c.unlinked_at|nice_date }}{% if c.unlinked_by_name %} by {{ c.unlinked_by_name }}{% endif %}: {{ c.unlink_reason }}</div>{% endif %}
+<div class="two-col">
+  <section class="card"><h2>Female partner</h2>{{ partner(female, 'Patient') }}</section>
+  <section class="card"><h2>Male partner</h2>{{ partner(male, 'Patient') }}</section>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Couple visits</h2>
+    {% if visits %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Encounter</th><th>Date</th><th>Partner</th><th>Type · Doctor</th><th>Fee</th><th>Status</th></tr></thead>
+      <tbody>{% for v in visits %}
+        <tr><td><a class="mono" href="{{ url_for('encounters.view', eid=v.id) }}">{{ v.encounter_no }}</a></td>
+            <td class="nowrap">{{ v.encounter_at|nice_date }}</td>
+            <td>{{ v.patient_name }} <span class="muted small">{{ v.gender }}</span></td>
+            <td>{{ v.encounter_type_name or v.visit_type }} · {{ v.doctor_name }}</td>
+            <td>{{ '%.2f'|format(v.fee) if v.fee is not none else '—' }}</td>
+            <td><span class="badge enc-{{ v.status|lower }}">{{ v.status }}</span></td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">No couple visits yet. Open one from <em>New couple visit</em> with an encounter type marked
+      Couple visit (Master → Encounter Types; each doctor's fee in Personnel → Doctors).</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Couple details</h2>
+    {% if can('ivf_couples', 'edit') and c.status == 'Active' %}
+    <form class="form" method="post" action="{{ url_for('ivf.view', cid=c.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>Married since <input type="date" name="married_since" value="{{ c.married_since or '' }}" max="{{ today() }}"></label>
+      <label>Notes <textarea name="notes" rows="3" maxlength="500">{{ c.notes or '' }}</textarea></label>
+      <div class="form-actions"><button class="btn">Save details</button></div>
+    </form>
+    <details class="cancel-box">
+      <summary class="small">Unlink couple (separated, or linked in error)</summary>
+      <form method="post" action="{{ url_for('ivf.unlink', cid=c.id) }}" data-confirm="Unlink this couple? Its visits are kept.">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="reason" required maxlength="200" placeholder="Reason">
+        <button class="btn danger small">Unlink couple</button>
+      </form>
+    </details>
+    {% else %}
+    <dl class="kv"><dt>Married since</dt><dd>{{ c.married_since|nice_date or '—' }}</dd>
+      <dt>Notes</dt><dd class="pre">{{ c.notes or '—' }}</dd></dl>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

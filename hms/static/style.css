@@ -994,3 +994,8 @@ tr.scanned td { background: var(--ok-soft); }
 .fee-table { max-width: 560px; }
 .fee-table .fee-input { width: 110px; text-align: right; }
 .fee-table label.inline { display: inline; margin: 0; font-weight: normal; }
+
+/* IVF couples */
+.couple-box { background: #f5f0ff; border: 1px solid #d9c9f5; border-radius: 8px; padding: .5rem .8rem; margin: .5rem 0; }
+.couple-line { margin: .15rem 0; }
+.couple-hint { display: block; color: #5b3d99; margin-top: .2rem; }

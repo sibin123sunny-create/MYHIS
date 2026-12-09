@@ -41,6 +41,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 15 | Verbal orders by nurses, verified by the doctor | 1, 5 |
 | 16 | Patient indent (consumable billing, station sub-stores) | 1, 0 |
 | 17 | Encounter types with fees per doctor | 0 |
+| 18 | IVF couples and couple visits | 17 |
 
 ---
 
@@ -441,6 +442,31 @@ fee depends on the type.
 - **Tests:** master add / duplicate / OP-ER lock; doctor needs a type; only the doctor's types offered and accepted;
   fee and description on the bill; edit follows the fee and keeps OP / ER; ER numbering; inactive type hidden; upgrade.
 - **Done when:** a visit's type and fee come from the doctor's mapping.
+
+---
+
+## Phase 18 — IVF couples and couple visits — done
+
+**Goal:** husband and wife are registered separately, linked as a couple, and an IVF visit is recorded against both.
+Modelled on fertility systems: each partner keeps their own MRN and record (her hormone tests, his semen analysis),
+a couple record links them, and the clinic sees one visit for the couple.
+
+- **Tasks:** Front Office → IVF Couples (list, link with partner search by name / phone / MRN, female + male only,
+  one active couple per patient, marriage date and notes, unlink with a reason, relink later); patient page shows
+  the couple or *Link partner*; encounter types get a *Couple visit* flag (starter type "IVF", OP only, locked once
+  used); opening a couple-visit encounter for either partner opens one for each (same doctor, type, token; the
+  partner uses their own insurance or self pay); the consultation fee is billed once, on the female partner;
+  editing the doctor / type moves both, a couple visit stays a couple visit; cancelling one cancels both (checks
+  started services and paid bills on both); couple box on the encounter view and print, partner link on the EMR
+  chart, 👫 badge on the EMR worklist and encounter list; couple page lists its visits.
+- **Files:** `hms/ivf.py` (blueprint `ivf` /ivf, menu `ivf_couples` view / create / edit), `hms/encounters.py`
+  (`create_encounter(bill=)`, edit, cancel), `hms/encounter_types.py`, templates `ivf/`, `static/pages.js`.
+- **DB:** `ivf_couples`, `encounter_types.couple_visit`, `encounters.couple_id` / `partner_encounter_id`; upgrade
+  adds the IVF type (or marks an existing "IVF") and grants `ivf_couples` view / create / edit to `patients` holders.
+- **Tests:** gender and duplicate checks, link / search, couple visit opens both with one bill, unlinked patient
+  refused, edit lock and doctor change on both, unlink waits for open visit, cancel both, relink, upgrade.
+- **Done when:** one IVF visit gives each partner their own encounter under the couple.
+- **Next (not built):** IVF treatment cycle (stimulation, OPU, embryology, transfer) on the couple.
 
 ---
 

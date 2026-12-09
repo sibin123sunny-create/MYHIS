@@ -49,6 +49,9 @@ ALL_MODULES = "front_office,master,personnel"
 EXTRA_COLUMNS = [
     ("encounters", "encounter_type_id", "INTEGER REFERENCES encounter_types(id)"),  # Normal / Emergency / Dental ...
     ("encounters", "encounter_type_name", "TEXT"),  # the type's name when the visit was opened
+    ("encounter_types", "couple_visit", "INTEGER NOT NULL DEFAULT 0"),  # IVF: one encounter per partner
+    ("encounters", "couple_id", "INTEGER REFERENCES ivf_couples(id)"),  # couple visit
+    ("encounters", "partner_encounter_id", "INTEGER REFERENCES encounters(id)"),  # the other partner's encounter
     ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy
     ("ip_beds", "room_id", "INTEGER REFERENCES ip_rooms(id)"),
     ("admissions", "arrived_at", "TEXT"),    # the ward nurse received the patient in the bed
@@ -163,7 +166,7 @@ EXTRA_COLUMNS = [
 # Indexes on child rows read by their parent (DATABASE.md 7.1). Created in migrate() after EXTRA_COLUMNS,
 # so they also work on databases where the column was added later. (table, columns); name = ix_<table>_<cols>.
 EXTRA_INDEXES = [
-    ("encounters", "encounter_type_id"),
+    ("encounters", "encounter_type_id"), ("encounters", "couple_id"),
     # purchasing documents
     ("pr_lines", "pr_id"), ("rfq_lines", "rfq_id"), ("po_lines", "po_id"), ("grn_lines", "grn_id"),
     ("purchase_return_lines", "return_id"), ("store_request_lines", "request_id"), ("tax_components", "group_id"),
@@ -347,6 +350,7 @@ def migrate():
     had_verbal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'verbal_orders'").fetchone() is not None
     had_indents = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'patient_indents'").fetchone() is not None
     had_enc_types = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounter_types'").fetchone() is not None
+    had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
@@ -634,6 +638,13 @@ def migrate():
         if had_users:  # whoever keeps clinics keeps encounter types
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT user_id, 'encounter_types', action FROM user_privileges WHERE menu = 'clinics'""")
+    if not had_ivf:
+        from .ivf import seed_type as seed_couple_type
+        seed_couple_type(db)  # the IVF couple-visit type
+        if had_users:  # whoever registers patients links couples
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'ivf_couples', action FROM user_privileges
+                          WHERE menu = 'patients' AND action IN ('view', 'create', 'edit')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

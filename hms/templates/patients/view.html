@@ -34,6 +34,11 @@
 </div>
 
 {% if p.allergies %}<div class="alert">⚠ Allergies: {{ p.allergies }}</div>{% endif %}
+{% set cpl = couple_for_patient(p.id) %}
+{% if cpl %}<div class="couple-box">👫 IVF couple {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=cpl.id) }}">{{ cpl.couple_no }}</a>{% else %}<span class="mono">{{ cpl.couple_no }}</span>{% endif %}
+  with {% set other = cpl.male_id if cpl.female_id == p.id else cpl.female_id %}<a href="{{ url_for('patients.view', pid=other) }}">{{ cpl.male_name if cpl.female_id == p.id else cpl.female_name }}</a>
+  <span class="mono muted small">{{ cpl.male_mrn if cpl.female_id == p.id else cpl.female_mrn }}</span></div>
+{% elif p.gender in ('Female', 'Male') and can('ivf_couples', 'create') %}<p class="small"><a href="{{ url_for('ivf.create', patient_id=p.id) }}">👫 Link partner (IVF couple)</a></p>{% endif %}
 
 <div class="two-col">
   <div>

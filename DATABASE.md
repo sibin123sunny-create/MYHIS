@@ -52,6 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
+| IVF couples | ivf_couples | `ivf.py` | Front Office |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -529,7 +530,9 @@ Master → Encounter Types (Normal, Emergency, Follow Up, Dental, Ophthalmology,
 | sort_order | INTEGER | no | 0 |  |
 | active | INTEGER | no | 1 |  |
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
+| couple_visit | INTEGER | no | 0 |  |
 
+- `couple_visit` (starter type "IVF"): opens an encounter for both partners of the patient's couple.
 - Checks: `CHECK (base_type IN ('OP', 'ER'))`
 
 #### `doctor_fees`
@@ -545,6 +548,30 @@ offers only these; the consultation bill line takes the fee.
 | fee | REAL | no | 0 |  |
 
 - Unique: (doctor_id, encounter_type_id)
+
+#### `ivf_couples`
+
+Front Office → IVF Couples: two registered patients linked as a couple (couple number CPL2026000001). The female
+partner is the treatment patient. Unlinking keeps the row (status Unlinked) and its visits.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| couple_no | TEXT | no |  | unique |
+| female_id | INTEGER | no |  | → patients |
+| male_id | INTEGER | no |  | → patients |
+| married_since | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| status | TEXT | no | 'Active' |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| unlinked_at | TEXT | yes |  |  |
+| unlinked_by | INTEGER | yes |  | → users |
+| unlink_reason | TEXT | yes |  |  |
+
+- Checks: `CHECK (status IN ('Active', 'Unlinked'))`
+- Indexes: ux_ivf_couples_female (female_id) WHERE status = 'Active', unique; ux_ivf_couples_male (male_id) WHERE
+  status = 'Active', unique (one active couple per patient)
 
 #### `field_settings`
 
@@ -805,11 +832,15 @@ A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
 | emr_completed_by | INTEGER | yes |  | → users |
 | encounter_type_id | INTEGER | yes |  | → encounter_types |
 | encounter_type_name | TEXT | yes |  |  |
+| couple_id | INTEGER | yes |  | → ivf_couples |
+| partner_encounter_id | INTEGER | yes |  | → encounters |
 
+- A couple visit is two encounters (one per partner) with the same `couple_id`, doctor, type and token, pointing at
+  each other through `partner_encounter_id`; only the female partner's has a consultation bill.
 - `encounter_type` is the type's OP / ER (IP for admissions); `encounter_type_name` is copied when the visit is
   opened; `visit_type` is Follow-up for a follow-up type, else New.
 - Checks: `CHECK (encounter_type IN ('OP', 'ER', 'IP'))`; `CHECK (visit_type IN ('New', 'Follow-up'))`; `CHECK (status IN ('Open', 'Closed', 'Cancelled'))`
-- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id); uq_enc_appointment (appointment_id); encounter_type_id
+- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id); uq_enc_appointment (appointment_id); encounter_type_id; couple_id
 
 #### `encounter_complaints`
 

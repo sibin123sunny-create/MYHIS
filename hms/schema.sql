@@ -62,6 +62,24 @@ CREATE TABLE IF NOT EXISTS encounter_types (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- IVF couples: two registered patients linked (Front Office → IVF Couples); one active couple per patient
+CREATE TABLE IF NOT EXISTS ivf_couples (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    couple_no      TEXT    NOT NULL UNIQUE,                -- CPL2026000001
+    female_id      INTEGER NOT NULL REFERENCES patients(id),  -- the treatment patient
+    male_id        INTEGER NOT NULL REFERENCES patients(id),
+    married_since  TEXT,
+    notes          TEXT,
+    status         TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Unlinked')),
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id),
+    unlinked_at    TEXT,
+    unlinked_by    INTEGER REFERENCES users(id),
+    unlink_reason  TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_couples_female ON ivf_couples(female_id) WHERE status = 'Active';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_couples_male ON ivf_couples(male_id) WHERE status = 'Active';
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

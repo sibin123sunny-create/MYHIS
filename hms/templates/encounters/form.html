@@ -35,11 +35,15 @@
     {% set my_types = doctor_types.get(doc_id, []) %}
     <label><span>Encounter type<b class="star">*</b></span>
       <select name="encounter_type_id" id="encTypeSel" required>
-        {% for t in my_types %}<option value="{{ t.id }}" {{ 'selected' if form.encounter_type_id|string == t.id|string }}>{{ t.name }} — {{ '%.2f'|format(t.fee) }}</option>
+        {% for t in my_types %}<option value="{{ t.id }}" {{ 'selected' if form.encounter_type_id|string == t.id|string }}>{{ t.name }} — {{ '%.2f'|format(t.fee) }}{{ ' (couple visit)' if t.couple }}</option>
         {% else %}<option value="">{{ 'No encounter types set for this doctor' if doc_id else 'Choose the doctor first' }}</option>{% endfor %}
       </select>
       <span class="small muted">The doctor's encounter types and fees (Personnel → Doctors). Follow-up is offered first when
         the patient saw the same doctor in the last {{ follow_up_days }} days.{% if editing %} An {{ e.encounter_type }} visit stays {{ e.encounter_type }}.{% endif %}</span>
+      {% set cpl = couple_for_patient(patient.id) if patient else None %}
+      {% if cpl %}<span class="small couple-hint">👫 Couple {{ cpl.couple_no }}: a couple visit (e.g. IVF) opens an encounter for
+        {{ cpl.male_name if cpl.female_id == patient.id else cpl.female_name }} too; the fee is billed on {{ cpl.female_name }}.</span>
+      {% elif not editing %}<span class="small muted">A couple visit (e.g. IVF) needs the patient linked to a partner (Front Office → IVF Couples).</span>{% endif %}
     </label>
     <label><span>Payer<b class="star">*</b></span>
       <select name="payer_type" id="payerSel" required>

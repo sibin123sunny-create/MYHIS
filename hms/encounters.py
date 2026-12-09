@@ -167,6 +167,7 @@ def read_form(f, db, patient_id, fixed_doctor=None):
         else:
             data.update(encounter_type=t["base"], encounter_type_id=t["id"], encounter_type_name=t["name"],
                         visit_type="Follow-up" if t["follow_up"] else "New")
+            data["_couple"] = bool(t.get("couple"))
     if not data["payer_type"]:
         errors.append("Choose the payer.")
     elif data["payer_type"] not in lk["payer_type"]:
@@ -231,6 +232,12 @@ def create():
         form.update(payer_type="Insurance", insurance_id=ins[0]["id"])
     if request.method == "POST":
         data, errors = read_form(request.form, db, pid, fixed_doctor=appt["doctor_id"] if appt else None)
+        couple = data.pop("_couple", False)
+        if couple and not errors:
+            from .ivf import couple_visit_error
+            msg = couple_visit_error(db, pid)
+            if msg:
+                errors.append(msg)
         open_one = db.execute("""SELECT encounter_no FROM encounters WHERE patient_id = ? AND doctor_id = ?
                                  AND status = 'Open' AND date(encounter_at) = date('now', 'localtime')""",
                               (pid, data["doctor_id"])).fetchone()
@@ -243,26 +250,43 @@ def create():
             form = {**form, **request.form.to_dict()}
             form["_open"] = bool(open_one)
         else:
-            eid = create_encounter(db, pid, data, appt)
+            partner = None
+            if couple:
+                from .ivf import open_couple_visit
+                eid, partner = open_couple_visit(db, pid, data, appt, create_encounter)
+            else:
+                eid = create_encounter(db, pid, data, appt)
             db.commit()
-            e = db.execute("""SELECT e.encounter_no, e.token_no, b.bill_no, b.net FROM encounters e
-                              LEFT JOIN bills b ON b.encounter_id = e.id AND b.bill_type = 'Consultation'
-                              WHERE e.id = ?""", (eid,)).fetchone()
-            flash(f"Encounter {e['encounter_no']} created" + (", patient checked in" if appt else "") +
-                  f". Token {e['token_no']}; bill {e['bill_no']} for {e['net']:.2f}.", "success")
+            q = """SELECT e.encounter_no, e.token_no, p.full_name, b.bill_no, b.net FROM encounters e
+                   JOIN patients p ON p.id = e.patient_id
+                   LEFT JOIN bills b ON b.encounter_id = e.id AND b.bill_type = 'Consultation' WHERE e.id = ?"""
+            e = db.execute(q, (eid,)).fetchone()
+            msg = f"Encounter {e['encounter_no']} created" + (", patient checked in" if appt else "") + \
+                f". Token {e['token_no']}"
+            if partner:
+                pe = db.execute(q, (partner,)).fetchone()
+                msg += f"; couple visit: {pe['encounter_no']} opened for {pe['full_name']}"
+                b = e if e["bill_no"] else pe
+                msg += f"; bill {b['bill_no']} for {b['net']:.2f} on {b['full_name']}."
+            else:
+                msg += f"; bill {e['bill_no']} for {e['net']:.2f}."
+            flash(msg, "success")
             return redirect(url_for("encounters.view", eid=eid, created=1))
     return form_page(form, patient, appt)
 
 
-def create_encounter(db, pid, data, appt=None):
+def create_encounter(db, pid, data, appt=None, bill=True):
+    """Insert the encounter (token = data's, else the doctor's next) and its consultation bill (unless bill=False:
+    the male partner of a couple visit, billed on the female partner's encounter)."""
     cols = {**data, "patient_id": pid, "appointment_id": appt["id"] if appt else None,
             "encounter_no": next_encounter_no(db, data["encounter_type"]), "created_by": g.user["id"],
-            "token_no": next_token(db, data["doctor_id"])}
+            "token_no": data.get("token_no") or next_token(db, data["doctor_id"])}
     eid = db.execute(f"INSERT INTO encounters ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                      list(cols.values())).lastrowid
     audit("create", "encounter", eid)
-    from .billing import create_for_encounter
-    create_for_encounter(db, eid)
+    if bill:
+        from .billing import create_for_encounter
+        create_for_encounter(db, eid)
     if appt:
         db.execute("UPDATE appointments SET status = 'Checked-in' WHERE id = ?", (appt["id"],))
         audit("status:Checked-in", "appointment", appt["id"])
@@ -298,6 +322,11 @@ def edit(eid):
             errors.append(f"{e['encounter_no']} is an {TYPES[e['encounter_type']]} visit: choose a type that runs as "
                           f"{e['encounter_type']}, or cancel it and open a new encounter.")
         data.pop("encounter_type", None)
+        if not errors and data.pop("_couple", False) != bool(e["couple_id"]):
+            errors.append(f"{e['encounter_no']} is " + ("a couple visit: choose another couple-visit type, or cancel "
+                          "it (both partners) and open a new encounter." if e["couple_id"] else
+                          "not a couple visit: cancel it and open a new couple-visit encounter."))
+        data.pop("_couple", None)
         if errors:
             for msg in errors:
                 flash(msg, "error")
@@ -313,6 +342,13 @@ def edit(eid):
             audit("update", "encounter", eid)
             from .billing import encounter_changed
             encounter_changed(db, eid)
+            if e["partner_encounter_id"]:  # a couple visit: same doctor, type and token for both
+                shared = {k: data[k] for k in ("doctor_id", "department_id", "clinic_id", "encounter_type_id",
+                                               "encounter_type_name", "visit_type", "token_no") if k in data}
+                db.execute(f"""UPDATE encounters SET {', '.join(k + ' = ?' for k in shared)}
+                               WHERE id = ? AND status = 'Open'""", [*shared.values(), e["partner_encounter_id"]])
+                audit("update", "encounter", e["partner_encounter_id"])
+                encounter_changed(db, e["partner_encounter_id"])
             db.commit()
             flash("Encounter saved.", "success")
             return redirect(url_for("encounters.view", eid=eid))
@@ -390,20 +426,28 @@ def cancel_view(eid):
         flash("This is an admission: it is managed in ADT (transfer, discharge or cancel the admission there).", "error")
         return redirect(url_for("encounters.view", eid=eid))
     reason = request.form.get("reason", "").strip()[:200]
+    db = get_db()
+    # a couple visit is cancelled for both partners
+    partner = db.execute("SELECT * FROM encounters WHERE id = ? AND status = 'Open'",
+                         (e["partner_encounter_id"],)).fetchone() if e["partner_encounter_id"] else None
+    ids = [eid] + ([partner["id"]] if partner else [])
+    started = [s for i in ids for s in started_services(db, "o.encounter_id = ?", i)]
+    paid = next((b for b in (paid_bill(db, i) for i in ids) if b), None)
     if e["status"] != "Open":
         flash("Only open encounters can be cancelled.", "error")
     elif not reason:
         flash("Give a reason for cancelling the encounter.", "error")
-    elif started_services(get_db(), "o.encounter_id = ?", eid):
-        flash(started_message(started_services(get_db(), "o.encounter_id = ?", eid)), "error")
-    elif paid_bill(get_db(), eid):
-        b = paid_bill(get_db(), eid)
-        flash(f"{b['paid']:.2f} was collected on bill {b['bill_no']}. Cancel the bill (refund) first.", "error")
+    elif started:
+        flash(started_message(started), "error")
+    elif paid:
+        flash(f"{paid['paid']:.2f} was collected on bill {paid['bill_no']}. Cancel the bill (refund) first.", "error")
     else:
-        db = get_db()
         cancel(db, e, reason)
+        if partner:
+            cancel(db, partner, f"Couple visit {e['encounter_no']} cancelled: {reason}")
         db.commit()
         flash(f"Encounter {e['encounter_no']} cancelled." +
+              (f" The partner's encounter {partner['encounter_no']} was cancelled too." if partner else "") +
               (" The appointment is back to Scheduled." if e["appointment_id"] else ""), "success")
     return redirect(url_for("encounters.view", eid=eid))
 

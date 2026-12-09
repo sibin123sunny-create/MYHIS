@@ -379,6 +379,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/appointments/new` | `appointments.create` | appointments | Create |
 | GET | `/appointments/patient-search` | `appointments.patient_search` | appointments | Patient search |
 | GET | `/appointments/slots` | `appointments.slots` | appointments | Slots |
+| GET | `/ivf/couples` | `ivf.index` | ivf_couples | IVF couples list (search couple no. / name / MRN; Active / Unlinked / All). |
+| GET,POST | `/ivf/couples/new` | `ivf.create` | ivf_couples | Link a couple (create): `?patient_id=` / `female_id` / `male_id`, partner search `q`; POST female_id, male_id, married_since, notes. Female + Male, one active couple each. |
+| GET,POST | `/ivf/couples/<int:cid>` | `ivf.view` | ivf_couples | Couple: both partners, couple visits; POST saves marriage date and notes (edit). |
+| POST | `/ivf/couples/<int:cid>/unlink` | `ivf.unlink` | ivf_couples | Unlink with a reason (edit); refused while a couple visit is open. |
 | GET | `/billing/` | `billing.index` | billing | Index |
 | GET | `/billing/<int:bid>` | `billing.view` | billing | View |
 | POST | `/billing/<int:bid>/cancel` | `billing.cancel_view` | billing | Cancel view |

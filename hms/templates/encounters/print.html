@@ -11,6 +11,7 @@
   <dt>Date &amp; time</dt><dd>{{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</dd>
   <dt>Doctor</dt><dd>{{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}</dd>
   <dt>Visit</dt><dd>{% if e.encounter_type_name %}{{ e.encounter_type_name }} · {% endif %}{{ e.visit_type }}</dd>
+  {% set cp = couple_partner(e) %}{% if cp and cp.enc %}<dt>Couple visit</dt><dd>{{ cp.couple_no }} · partner {{ cp.enc.full_name }} ({{ cp.enc.encounter_no }})</dd>{% endif %}
   <dt>Payer</dt><dd>{{ e.payer_type or '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
   {% if bill %}<dt>Bill</dt><dd class="mono">{{ bill.bill_no }} · {{ '%.2f'|format(bill.net) }} ({{ bill.status }})</dd>{% endif %}
   {% if e.allergies %}<dt>Allergies</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}

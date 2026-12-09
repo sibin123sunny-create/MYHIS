@@ -20,6 +20,12 @@
 </div>
 {% if e.allergies %}<div class="alert">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
 {% if e.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ e.cancel_reason }}</div>{% endif %}
+{% set cp = couple_partner(e) %}
+{% if cp %}<div class="couple-box">👫 <strong>Couple visit</strong>{% if cp.couple_no %} · couple {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=cp.couple_id) }}">{{ cp.couple_no }}</a>{% else %}<span class="mono">{{ cp.couple_no }}</span>{% endif %}{% endif %}
+  {% if cp.enc %} · partner: {{ cp.enc.full_name }} <span class="mono muted small">{{ cp.enc.mrn }}</span> –
+    <a class="mono" href="{{ url_for('encounters.view', eid=cp.enc.id) }}">{{ cp.enc.encounter_no }}</a> <span class="badge enc-{{ cp.enc.status|lower }}">{{ cp.enc.status }}</span>{% endif %}
+  {% if not bill %}<span class="muted small"> · the consultation is billed on the female partner's encounter</span>{% endif %}
+</div>{% endif %}
 {% if request.args.created and bill %}
 <div class="created-box">
   <div><div class="muted small">Token</div><div class="token big">{{ e.token_no }}</div></div>

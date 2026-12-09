@@ -43,10 +43,16 @@ The module list further down is the full target roadmap; this section records wh
   encounter; New invoice for ordered services; payments, discounts, cancel/refund, print), Lab Reports print.
   Encounter types (`encounter_types.py`, Master → Encounter Types, menu `encounter_types`): Normal, Emergency,
   Follow Up, Dental, … each runs as OP or ER (`base_type`: number prefix and emergency behaviour; `follow_up` sets
-  `visit_type` Follow-up). Each doctor ticks the types they see with a fee (`doctor_fees`, doctor form; replaces the
+  `visit_type` Follow-up; `couple_visit` = IVF, see below). Each doctor ticks the types they see with a fee (`doctor_fees`, doctor form; replaces the
   single fee, `doctors.consultation_fee` = first type's fee); the encounter form offers only the doctor's types
   (`encounter_types.offered` / `pick`), `encounters.encounter_type_id` / `encounter_type_name`, and
   `billing.consultation_line` bills that fee. Editing a visit keeps OP / ER.
+  IVF couples (`ivf.py`, blueprint `ivf` /ivf, menu `ivf_couples` view / create / edit): each partner registered
+  separately; `ivf_couples` links a Female and a Male patient (CPL number, one active couple per patient, unlink with
+  reason keeps history). A couple-visit encounter type (starter "IVF") opened for either partner creates one
+  encounter per partner (`ivf.open_couple_visit`: same doctor / type / token, `couple_id`, `partner_encounter_id`);
+  only the female partner's gets the consultation bill (`create_encounter(bill=False)` for the male); edit of doctor /
+  type and cancel apply to both. Jinja globals `couple_for_patient`, `couple_partner`.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to

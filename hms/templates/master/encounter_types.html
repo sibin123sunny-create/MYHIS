@@ -8,20 +8,21 @@
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Encounter type</th><th>Runs as</th><th>Follow-up</th><th>Doctors</th><th>Order</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Encounter type</th><th>Runs as</th><th>Follow-up</th><th>Couple visit</th><th>Doctors</th><th>Order</th><th>Status</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == tid }}">
           <td>{{ r.name }}</td>
           <td>{{ base_types[r.base_type] }}</td>
           <td>{{ 'Yes' if r.follow_up else '' }}</td>
+          <td>{{ 'Both partners' if r.couple_visit else '' }}</td>
           <td>{{ r.doctor_count }}</td>
           <td>{{ r.sort_order }}</td>
           <td>{{ 'Active' if r.active else 'Inactive' }}</td>
           <td class="right">{% if can('encounter_types', 'edit') %}<a class="btn small ghost" href="{{ url_for('enctypes.index', tid=r.id) }}">Edit</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="muted">No encounter types yet.</td></tr>
+        <tr><td colspan="8" class="muted">No encounter types yet.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -39,6 +40,7 @@
       <span class="small muted">Decides the visit number (OP… / ER…) and the emergency vitals and triage.</span>
     </label>
     <label class="check"><input type="checkbox" name="follow_up" value="1" {{ 'checked' if current.follow_up }}> Follow-up visit (offered first when the patient saw the doctor in the last 14 days)</label>
+    <label class="check"><input type="checkbox" name="couple_visit" value="1" {{ 'checked' if current.couple_visit }}> Couple visit (IVF): opens an encounter for both partners of a linked couple; the fee is billed once, on the female partner</label>
     <label>Display order <input type="number" name="sort_order" value="{{ current.sort_order or 0 }}" step="1"></label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
     <div class="form-actions">

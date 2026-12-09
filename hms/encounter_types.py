@@ -60,12 +60,13 @@ def offered(db, doctor_id=None):
     """Active types mapped to active doctors: {doctor_id: [{id, name, base, follow_up, fee}]}."""
     out = {}
     for r in db.execute(
-            f"""SELECT f.doctor_id, t.id, t.name, t.base_type, t.follow_up, f.fee FROM doctor_fees f
+            f"""SELECT f.doctor_id, t.id, t.name, t.base_type, t.follow_up, t.couple_visit, f.fee FROM doctor_fees f
                 JOIN encounter_types t ON t.id = f.encounter_type_id
                 WHERE t.active = 1 {'AND f.doctor_id = ?' if doctor_id else ''}
                 ORDER BY t.sort_order, t.name""", [doctor_id] if doctor_id else []):
         out.setdefault(r["doctor_id"], []).append(
-            {"id": r["id"], "name": r["name"], "base": r["base_type"], "follow_up": r["follow_up"], "fee": r["fee"]})
+            {"id": r["id"], "name": r["name"], "base": r["base_type"], "follow_up": r["follow_up"],
+             "couple": r["couple_visit"], "fee": r["fee"]})
     return out
 
 
@@ -76,7 +77,7 @@ def pick(db, doctor_id, type_id=None, base=None, follow_up=False):
     if type_id:
         return next((t for t in types if t["id"] == type_id), None)
     if base:
-        same = [t for t in types if t["base"] == base]
+        same = [t for t in types if t["base"] == base and not t["couple"]]
         return next((t for t in same if bool(t["follow_up"]) == bool(follow_up)), same[0] if same else None)
     return None
 
@@ -89,7 +90,8 @@ def suggest(types, follow_up):
         t = next((t for t in types if t["follow_up"]), None)
         if t:
             return t["id"]
-    return next((t["id"] for t in types if not t["follow_up"] and t["base"] == "OP"), types[0]["id"])
+    return next((t["id"] for t in types if not t["follow_up"] and not t["couple"] and t["base"] == "OP"),
+                types[0]["id"])
 
 
 def read_fees(form, db):
@@ -135,6 +137,7 @@ def index(tid=None):
         f = request.form
         data = {"name": f.get("name", "").strip()[:60], "base_type": f.get("base_type", ""),
                 "follow_up": 1 if f.get("follow_up") else 0, "active": 1 if f.get("active") else 0,
+                "couple_visit": 1 if f.get("couple_visit") else 0,
                 "sort_order": f.get("sort_order", 0, type=int) or 0}
         errors = []
         if not data["name"]:
@@ -147,6 +150,12 @@ def index(tid=None):
         elif tid and data["base_type"] != current["base_type"] and db.execute(
                 "SELECT 1 FROM encounters WHERE encounter_type_id = ? LIMIT 1", (tid,)).fetchone():
             errors.append("Visits of this type exist: it cannot change between OP and ER (add a new type instead).")
+        if data["couple_visit"] and data["base_type"] == "ER":
+            errors.append("A couple visit runs as an outpatient (OP) visit.")
+        if tid and data["couple_visit"] != (current["couple_visit"] or 0) and db.execute(
+                "SELECT 1 FROM encounters WHERE encounter_type_id = ? LIMIT 1", (tid,)).fetchone():
+            errors.append("Visits of this type exist: it cannot become or stop being a couple visit (add a new type "
+                          "instead).")
         if errors:
             for e in errors:
                 flash(e, "error")
