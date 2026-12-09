@@ -44,6 +44,7 @@
             {% if ao %}<button type="button" class="btn small warn" data-open-dialog="adm-orders-{{ a.id }}">📋 Admission orders ({{ ao|length }})</button>{% endif %}
             {% if can('nursing_triage', 'create') %}<a class="btn small{{ '' if ao else ' primary' }}" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('nursing.index', view='ip')) }}">Record vitals</a>{% endif %}
             {% if can('nursing_mar') %}<a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">💊 MAR</a>{% endif %}
+            {% if can('nursing_io') %}<a class="btn small" href="{{ url_for('io.patient', aid=a.id) }}">💧 I/O</a>{% endif %}
           {% endif %}
           {% if can('nursing_triage', 'create') and not transfer_reqs.get(a.id) and not a.final_at %}{{ trq.form(url_for('nursing.transfer_request', aid=a.id)) }}{% endif %}</td>
         {% else %}

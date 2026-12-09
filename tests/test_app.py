@@ -5562,3 +5562,102 @@ def test_consignment_granted_on_upgrade(app):
         migrate()
         got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'inv_consignment'", (uid,))}
     assert got == {("inv_consignment", "view"), ("inv_consignment", "create")}
+
+
+# --- Phase 14: intake / output chart ------------------------------------------------------------------------
+
+def test_io_fluid_day_and_shift_totals(app):
+    from datetime import datetime as dt
+    from hms import intake_output as io
+    with app.app_context():
+        db = get_db()
+        assert io.day_start(db) == 7 * 60   # first nursing shift: Morning (07:00-14:00)
+        assert io.fluid_day(db, dt(2026, 3, 2, 6, 59)) == date(2026, 3, 1)
+        assert io.fluid_day(db, dt(2026, 3, 2, 7, 0)) == date(2026, 3, 2)
+        assert io.bounds(db, date(2026, 3, 1)) == (dt(2026, 3, 1, 7), dt(2026, 3, 2, 7))
+        rows = [{"direction": d, "volume_ml": v, "measured_at": at, "category": c} for d, v, at, c in (
+            ("Intake", 500, "2026-03-01 08:00:00", "Oral"), ("Intake", 1000, "2026-03-01 15:00:00", "IV fluids"),
+            ("Output", 600, "2026-03-01 22:00:00", "Urine"), ("Output", 400, "2026-03-02 06:00:00", "Urine"))]
+        assert io.totals(rows) == {"intake": 1500, "output": 1000, "balance": 500, "count": 4}
+        got = {n: t["balance"] for n, t, _ in io.by_shift(db, rows)}
+        assert got == {"Morning": 500, "Evening": 1000, "Night": -1000}
+        assert io.by_category(rows)["Output"] == {"Urine": 1000}
+
+
+def test_io_nurse_charts_intake_and_output(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    aid = a["id"]
+    y, today = date.today() - timedelta(days=1), date.today()
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE admissions SET arrived_at = ? WHERE id = ?", (f"{today - timedelta(days=2)} 10:00:00", aid))
+        db.commit()
+    t = token(client, f"/nursing/io/{aid}")
+    url = f"/nursing/io/{aid}/record"
+    def rec(day, hm, direction, category, ml, **kw):
+        return client.post(url, data={"_csrf": t, "measured_day": str(day), "measured_time": hm, "direction": direction,
+                                      "category": category, "volume_ml": str(ml), **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "recorded" in rec(y, "08:00", "Intake", "Oral", 500)
+    assert "recorded" in rec(y, "15:00", "Intake", "IV fluids", 1000, detail="NS 0.9%")
+    assert "recorded" in rec(y, "22:00", "Output", "Urine", 600)
+    assert "recorded" in rec(today, "06:00", "Output", "Urine", 400)       # night shift: still yesterday's fluid day
+    # rules
+    assert "in the future" in rec(today + timedelta(days=1), "08:00", "Intake", "Oral", 100)
+    assert "before the patient arrived" in rec(today - timedelta(days=3), "08:00", "Intake", "Oral", 100)
+    assert "Other: describe it in Detail" in rec(y, "09:00", "Output", "Other", 50)
+    assert "Enter the volume in mL" in rec(y, "09:00", "Output", "Urine", 20000)
+    assert "Choose the kind of output" in rec(y, "09:00", "Output", "Oral", 100)
+    page = client.get(f"/nursing/io/{aid}?date={y}").get_data(as_text=True)
+    assert "1500 mL" in page and "1000 mL" in page and "+500 mL" in page and "NS 0.9%" in page
+    assert "-1000" in page    # night shift: output only
+    # the station list shows this fluid day (today 07:00 onwards: nothing yet) and the balance since admission
+    with app.app_context():
+        from hms import intake_output as io
+        db = get_db()
+        b = io.balances(db, [aid], y)[aid]
+        assert (b["intake"], b["output"], b["balance"], b["cumulative"]) == (1500, 1000, 500, 500)
+        st = db.execute("""SELECT sn.id FROM ip_beds bd JOIN ip_wards w ON w.id = bd.ward_id
+                           JOIN ip_stations sn ON sn.id = w.station_id WHERE bd.bed_no = 'M-01'""").fetchone()
+    html = client.get(f"/nursing/io/?station_id={st[0]}").get_data(as_text=True)
+    assert a["id"] and "Open chart" in html and "+500" in html
+    # entered in error: removed, restorable
+    with app.app_context():
+        xid = get_db().execute("SELECT id FROM io_entries WHERE category = 'Oral'").fetchone()[0]
+    assert "Entry removed" in client.post(f"/nursing/io/entry/{xid}/delete", data={"_csrf": t},
+                                          follow_redirects=True).get_data(as_text=True)
+    assert "+0 mL" not in client.get(f"/nursing/io/{aid}?date={y}").get_data(as_text=True)
+    with app.app_context():
+        from hms import intake_output as io
+        assert io.balances(get_db(), [aid], y)[aid]["balance"] == 0
+    assert "Intake / output entry" in client.get("/master/deleted/").get_data(as_text=True)
+    # print is audited
+    assert "Intake / Output Chart" in client.get(f"/nursing/io/{aid}/print?date={y}").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_io'").fetchone()[0] == 1
+    # nothing before arrival or after discharge
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE admissions SET arrived_at = NULL WHERE id = ?", (aid,))
+        db.commit()
+    assert "Mark the patient arrived" in rec(today, "08:00", "Intake", "Oral", 100)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE admissions SET status = 'Discharged' WHERE id = ?", (aid,))
+        db.commit()
+    assert "not admitted" in rec(today, "08:00", "Intake", "Oral", 100)
+
+
+def test_io_menu_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('nu', 'Nurse U', 'receptionist', 'Nurse')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'nu'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'nursing_mar', ?)",
+                       [(uid, "view"), (uid, "create"), (uid, "print")])
+        db.execute("DROP TABLE io_entries")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'nursing_io'", (uid,))}
+    assert got == {("nursing_io", "view"), ("nursing_io", "create"), ("nursing_io", "print")}

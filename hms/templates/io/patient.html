@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "nursing/_ward_patient.html" as wp with context %}
+{% block title %}Intake / Output · {{ a.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Intake / Output</h1>
+  <p class="muted"><a href="{{ url_for('io.station') }}">← All patients</a> · fluid day {{ frm.strftime('%d %b %H:%M') }} – {{ to.strftime('%d %b %H:%M') }}{% if day == today %} (today){% endif %}</p></div>
+  <div class="actions">{% if can('nursing_io', 'print') %}<a class="btn" target="_blank" href="{{ url_for('io.print_day', aid=a.id, date=day.isoformat()) }}">🖨️ Print day</a>{% endif %}</div>
+</div>
+<section class="card wp-card"><div class="wp-top">{{ wp.head(a) }}
+  <form class="toolbar mar-days" method="get">
+    <a class="btn small" href="{{ url_for('io.patient', aid=a.id, date=prev.isoformat()) }}">‹</a>
+    <input type="date" name="date" value="{{ day.isoformat() }}" data-autosubmit aria-label="Fluid day">
+    <a class="btn small" href="{{ url_for('io.patient', aid=a.id, date=next.isoformat()) }}">›</a>
+    {% if day != today %}<a class="btn small" href="{{ url_for('io.patient', aid=a.id) }}">Today</a>{% endif %}
+  </form></div>
+</section>
+
+<section class="card">
+  <div class="io-totals">
+    <div><span>Intake</span><strong>{{ '%g'|format(tot.intake) }} mL</strong></div>
+    <div><span>Output</span><strong>{{ '%g'|format(tot.output) }} mL</strong></div>
+    <div class="{{ 'io-pos' if tot.balance > 0 else 'io-neg' if tot.balance < 0 }}"><span>Balance</span><strong>{{ '%+g'|format(tot.balance) if tot.balance else '0' }} mL</strong></div>
+    <div class="{{ 'io-pos' if cum > 0 else 'io-neg' if cum < 0 }}"><span>Since admission</span><strong>{{ '%+g'|format(cum) if cum else '0' }} mL</strong></div>
+  </div>
+  <div class="table-wrap"><table class="compact">
+    <thead><tr><th>Shift</th><th class="right">Intake</th><th class="right">Output</th><th class="right">Balance</th><th class="right">Entries</th></tr></thead>
+    <tbody>{% for name, t, _rs in shifts %}<tr><td>{{ name }}</td><td class="right">{{ '%g'|format(t.intake) }}</td><td class="right">{{ '%g'|format(t.output) }}</td>
+      <td class="right">{{ '%+g'|format(t.balance) if t.balance else '0' }}</td><td class="right">{{ t.count }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if rows %}<p class="small muted">{% for d in ('Intake', 'Output') %}{% if cats[d] %}<strong>{{ d }}:</strong> {% for c, v in cats[d].items() %}{{ c }} {{ '%g'|format(v) }}{{ ', ' if not loop.last }}{% endfor %}{{ ' · ' if d == 'Intake' and cats['Output'] }}{% endif %}{% endfor %}</p>{% endif %}
+</section>
+
+{% if can('nursing_io', 'create') and a.status in ('Admitted', 'Discharge advised') %}
+<section class="card">
+  {% if not a.arrived_at %}<p class="muted">The patient has not arrived in bed yet: intake and output are charted after arrival.</p>
+  {% else %}
+  <h2 class="card-title">Record</h2>
+  <form method="post" action="{{ url_for('io.record', aid=a.id) }}" class="io-form" data-nodirty>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="chart_day" value="{{ day.isoformat() }}">
+    <fieldset class="io-dir"><legend class="sr-only">Intake or output</legend>
+      {% for d in ('Intake', 'Output') %}<label class="check"><input type="radio" name="direction" value="{{ d }}" {{ 'checked' if loop.first }} required> {{ d }}</label>{% endfor %}</fieldset>
+    {% for d in ('Intake', 'Output') %}
+    <label data-show-for="[name=direction]" data-show-values="{{ d }}"><span>Kind</span>
+      <select name="category" {{ 'disabled' if not loop.first }}>{% for c in lists[d] %}<option>{{ c }}</option>{% endfor %}</select></label>
+    {% endfor %}
+    <label><span>Detail</span><input name="detail" maxlength="80" placeholder="e.g. NS 0.9%, left drain"></label>
+    <label><span>Volume (mL)<b class="star">*</b></span><input name="volume_ml" type="number" min="0" max="10000" step="any" required class="right" style="width:7rem"></label>
+    <label><span>Measured<b class="star">*</b></span><span class="io-when"><input name="measured_day" type="date" value="{{ now_day }}" required><input name="measured_time" type="time" value="{{ now_hm }}" required></span></label>
+    <label class="io-note"><span>Note</span><input name="note" maxlength="300"></label>
+    <div class="form-actions"><button class="btn primary">Save</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">Entries</h2>
+  <div class="table-wrap"><table class="compact">
+    <thead><tr><th>Time</th><th></th><th>Kind</th><th>Detail</th><th class="right">mL</th><th>Note</th><th>By</th><th></th></tr></thead>
+    <tbody>{% for x in rows %}
+      <tr><td class="nowrap">{{ x.measured_at[5:10] }} {{ x.measured_at[11:16] }}</td>
+        <td><span class="badge {{ 'io-in' if x.direction == 'Intake' else 'io-out' }}">{{ 'In' if x.direction == 'Intake' else 'Out' }}</span></td>
+        <td>{{ x.category }}</td><td class="small">{{ x.detail or '' }}</td><td class="right">{{ '%g'|format(x.volume_ml) }}</td>
+        <td class="small">{{ x.note or '' }}</td><td class="small">{{ x.by_name or '' }}</td>
+        <td>{% if can('nursing_io', 'delete') %}<form method="post" action="{{ url_for('io.delete', xid=x.id) }}" data-confirm="Remove this entry (entered in error)?">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost" title="Entered in error">✕</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">Nothing recorded this fluid day.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -968,3 +968,18 @@ tr.scanned td { background: var(--ok-soft); }
 .consign-vendor:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
 .consign-vendor .head-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .4rem; }
 .consign-vendor h3 { margin: 0; font-size: 1rem; }
+
+/* Intake / output chart (Nursing) */
+.io-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; margin-bottom: .8rem; }
+.io-totals > div { border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .7rem; }
+.io-totals span { display: block; font-size: .8rem; color: var(--muted); }
+.io-totals strong { font-size: 1.15rem; }
+.io-pos strong, td.io-pos { color: var(--info); }
+.io-neg strong, td.io-neg { color: var(--warn); }
+.io-form { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; }
+.io-form label { display: flex; flex-direction: column; gap: .2rem; }
+.io-form .io-note { flex: 1 1 14rem; }
+.io-dir { border: 0; padding: 0; margin: 0; display: flex; gap: .8rem; }
+.io-when { display: flex; gap: .3rem; }
+.badge.io-in { background: var(--info-soft); color: var(--info); }
+.badge.io-out { background: var(--warn-soft); color: var(--warn); }

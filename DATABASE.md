@@ -62,7 +62,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
-| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations | `nursing_shift.py`, `mar.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR); Master (Dose Times) |
+| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, io_entries | `nursing_shift.py`, `mar.py`, `intake_output.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output); Master (Dose Times) |
 
 ---
 
@@ -2604,6 +2604,29 @@ A recorded dose of an inpatient's medication (MAR); soft-deleted when entered in
 
 - Indexes: idx_med_administrations_adm (admission_id, scheduled_at); idx_med_administrations_med (medication_id);
   uq_med_administrations_dose (medication_id, scheduled_at) WHERE deleted = 0
+
+#### `io_entries`
+
+Intake / output chart of an admission: one measured intake or output in mL at the time it was measured. Totals per
+shift and fluid day (from the first nursing shift's start, 07:00 by default) are computed. Soft-deleted (`recycle`).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | → admissions |
+| measured_at | TEXT | no |  |  |
+| direction | TEXT | no |  | 'Intake' / 'Output' |
+| category | TEXT | no |  | from the `io_intake` / `io_output` lists |
+| detail | TEXT | yes |  |  |
+| volume_ml | REAL | no |  | ≥ 0 |
+| note | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_io_entries_adm (admission_id, measured_at)
 
 #### `discharge_summaries`
 

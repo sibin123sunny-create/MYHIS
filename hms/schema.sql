@@ -1457,6 +1457,25 @@ CREATE INDEX IF NOT EXISTS idx_med_administrations_med ON med_administrations(me
 CREATE UNIQUE INDEX IF NOT EXISTS uq_med_administrations_dose ON med_administrations(medication_id, scheduled_at)
     WHERE deleted = 0;
 
+-- Intake / output chart of an admission: each measured intake (oral, IV, feeds…) or output (urine, drain…) in mL
+-- at the time it was measured; totals per shift and fluid day (from the first nursing shift's start) are computed.
+CREATE TABLE IF NOT EXISTS io_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    measured_at TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('Intake', 'Output')),
+    category TEXT NOT NULL,           -- from the io_intake / io_output dropdown lists
+    detail TEXT,                      -- e.g. "NS 0.9%", "left ICD"
+    volume_ml REAL NOT NULL CHECK (volume_ml >= 0),
+    note TEXT,
+    recorded_by INTEGER REFERENCES users(id),
+    recorded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    deleted_at TEXT,
+    deleted_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_io_entries_adm ON io_entries(admission_id, measured_at);
+
 -- Discharge summary of an admission: sections pre-filled from the chart (copied, so later chart changes don't
 -- alter it), completed and verified by a doctor; a verified summary is needed to discharge.
 CREATE TABLE IF NOT EXISTS discharge_summaries (

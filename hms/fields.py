@@ -220,6 +220,10 @@ LOOKUP_CATEGORIES = {
     "patient_status": ("Patient status", ["Valid", "Inactive", "Deceased"]),
     # IP nursing shifts: "Name (HH:MM-HH:MM)"; the times pick the current shift for shift notes and handovers
     "nursing_shift": ("Nursing shifts", ["Morning (07:00-14:00)", "Evening (14:00-21:00)", "Night (21:00-07:00)"]),
+    # Intake / output chart categories
+    "io_intake": ("Fluid intake", ["Oral", "IV fluids", "IV medicines / infusions", "Blood products", "Enteral feed (NG / PEG)",
+                                    "Other"]),
+    "io_output": ("Fluid output", ["Urine", "Drain", "Nasogastric aspirate", "Vomit", "Stool (liquid)", "Blood loss", "Other"]),
     "marital_status": ("Marital status", ["Single", "Married", "Divorced", "Widowed", "Separated"]),
     "living_arrangement": ("Living arrangement", ["Alone", "With family", "With spouse/partner",
                                                   "Care home", "Homeless", "Other"]),

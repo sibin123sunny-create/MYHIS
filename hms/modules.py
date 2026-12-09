@@ -114,6 +114,8 @@ MODULES = {
                            "wardnursing.receive"], "actions": ["view", "create"]},
             {"key": "nursing_mar", "label": "Medication Chart (MAR)", "endpoint": "mar.station", "blueprints": ["mar"],
              "actions": ["view", "create", "delete", "print"]},
+            {"key": "nursing_io", "label": "Intake / Output", "endpoint": "io.station", "blueprints": ["io"],
+             "actions": ["view", "create", "delete", "print"]},
             {"key": "nursing_assign", "label": "Patient Assignment", "endpoint": "wardnursing.assign",
              "endpoints": ["wardnursing.assign", "wardnursing.assign_save"], "actions": ["view", "edit"]},
             {"key": "nursing_handover", "label": "Shift Handover", "endpoint": "wardnursing.handover",

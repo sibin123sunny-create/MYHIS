@@ -57,6 +57,10 @@ The module list further down is the full target roadmap; this section records wh
   soft-deleted via `recycle`) records Given / Held / Refused (reason) / Missed; PRN recorded when given; due from 2 h
   before, overdue 1 h after. *Given* re-checks `allergies.matches` (reason kept in `allergy_note`); not issued by the
   IP pharmacy = warning only. Station view (doses due / overdue), patient day chart, print (audited).
+  *Intake / Output* (`intake_output.py`, blueprint `io` /nursing/io, menu `nursing_io` view / create / delete / print):
+  `io_entries` (Intake / Output, kind from the `io_intake` / `io_output` lists, mL, time measured; after arrival,
+  soft-deleted via `recycle`); totals computed per shift and fluid day (starts at the first timed nursing shift,
+  07:00) plus the balance since admission; station list, patient day chart, print (audited).
   *Discharge summary* (`ipd/summary.py`, on `ipemr`: `ipemr.summary` / `summary_save` / `summary_print`, privileges
   `emr_patients` view / consult / verify / print): advising discharge opens a draft (`ensure_draft`) in
   `discharge_summaries` (one per admission) with sections copied as text from the chart (`from_chart`: diagnoses,

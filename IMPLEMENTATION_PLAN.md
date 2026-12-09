@@ -37,6 +37,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 11 | UI consistency and strict CSP | Best after 2–6 (fewer moving templates) |
 | 12 | Integration foundation (API keys, interface log, outbox, worker) | 0; only when an integration is confirmed |
 | 13 | LIS / PACS interfaces | 12 |
+| 14 | Intake / output chart | 1, 4 |
 
 ---
 
@@ -368,6 +369,22 @@ corporate), falling back to the master price.
 - **Tasks:** HL7 v2 (ORM out / ORU in) mapping to `service_orders` / `diag_results`; results arrive as
   drafts for authorisation (never auto-authorised); PACS accession and study link exchange.
 - **Done when:** a test analyser message round-trips into a draft result that the lab authorises.
+
+---
+
+## Phase 14 — Intake / output chart — done
+
+**Goal:** nurses keep the fluid balance of inpatients (roadmap: Nursing → Intake Output Chart).
+
+- **Tasks:** record each measured intake (oral, IV fluids, feeds…) or output (urine, drains…) in mL at the time
+  measured; totals per nursing shift and fluid day (from the first shift's start, 07:00) and the balance since
+  admission; station list with today's balance; print; entries made in error soft-deleted.
+- **Files:** `hms/intake_output.py` (blueprint `io` /nursing/io, menu `nursing_io` view / create / delete / print),
+  `templates/io/*`, `hms/fields.py` (lists `io_intake`, `io_output`), links from My Patients and the Nursing IP list.
+- **DB:** `io_entries`; upgrade grants `nursing_io` to `nursing_mar` holders.
+- **Tests:** fluid day and shift totals (night after midnight belongs to the day it began); record rules (after
+  arrival, not in the future, kind from the list, volume 0–10 000 mL, admitted only); delete; print audited; grant.
+- **Done when:** a nurse charts a patient's fluids and sees shift, day and cumulative balances.
 
 ---
 

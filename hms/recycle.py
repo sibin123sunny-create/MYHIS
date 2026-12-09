@@ -51,6 +51,12 @@ DELETABLE = {
         "detail": "t.status",
         "patient": "(SELECT a.patient_id FROM admissions a WHERE a.id = t.admission_id)",
     },
+    "io_entry": {
+        "table": "io_entries", "label": "Intake / output entry",
+        "title": "t.direction || ' ' || t.category || ' ' || t.volume_ml || ' mL'",
+        "detail": "t.measured_at",
+        "patient": "(SELECT a.patient_id FROM admissions a WHERE a.id = t.admission_id)",
+    },
     "vitals": {
         "table": "vitals", "label": "Vital signs",
         "title": "'Vitals ' || t.recorded_at",

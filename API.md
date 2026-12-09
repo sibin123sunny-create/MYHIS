@@ -602,6 +602,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/nursing/my-patients` | `wardnursing.my_patients` | nursing_my | My Patients: the nurse's assigned patients (landing page at sign-in), shift notes, handover. |
 | POST | `/nursing/my-patients/handover` | `wardnursing.hand_over` | nursing_my | Hand the ticked patients to another staff nurse; each needs this shift's note (create). |
 | POST | `/nursing/my-patients/notes` | `wardnursing.save_notes` | nursing_my | Save this shift's note (condition, to watch next) for the nurse's patients (create). |
+| GET | `/nursing/io/` | `io.station` | nursing_io | Intake / output per inpatient of the station: this fluid day's intake, output and balance, balance since admission, last entry. |
+| GET | `/nursing/io/<int:aid>` | `io.patient` | nursing_io | A patient's intake / output chart for a fluid day (`?date=`): totals, per shift, by kind, entries. |
+| POST | `/nursing/io/<int:aid>/record` | `io.record` | nursing_io | Record an intake or output (kind from the list, detail, mL, time measured; after arrival, not in the future) (create). |
+| GET | `/nursing/io/<int:aid>/print` | `io.print_day` | nursing_io | Printable intake / output chart for the fluid day (print, audited). |
+| POST | `/nursing/io/entry/<int:xid>/delete` | `io.delete` | nursing_io | Remove an entry made in error (soft delete; delete). |
 | GET | `/nursing/mar/` | `mar.station` | nursing_mar | MAR station view: each inpatient's doses due now and overdue (last 12 h), the nurse's patients first. |
 | GET | `/nursing/mar/<int:aid>` | `mar.patient` | nursing_mar | A patient's medication chart for a day (`?date=`): scheduled doses with their outcome or due / overdue, PRN doses. |
 | POST | `/nursing/mar/<int:aid>/record` | `mar.record` | nursing_mar | Record a dose: Given (time, dose, route; allergy re-check, reason to override) / Held / Refused (reason) / Missed; PRN when given (create). |
