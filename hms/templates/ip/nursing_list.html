@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
+{% import "ip/_transfer_request.html" as trq with context %}
 {% block title %}{{ title }} · IP patients{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ title }}</h1>
@@ -29,6 +30,7 @@
         <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}
           {% if a.status == 'Discharge advised' %}<span class="badge ip-advised">Discharge advised</span>{% endif %}
           {% if not a.arrived_at %}<span class="badge s-checkedin">Awaiting arrival</span>{% endif %}
+          {% set t = transfer_reqs.get(a.id) %}{% if t %}<div>{{ trq.status(t, url_for('nursing.cancel_transfer', tid=t.id), can('nursing_triage', 'create')) }}</div>{% endif %}
           <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}</div></td>
         <td>{{ a.doctor_name }}</td>
         <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }}</div></td>
@@ -41,7 +43,8 @@
           {% else %}
             {% if ao %}<button type="button" class="btn small warn" data-open-dialog="adm-orders-{{ a.id }}">📋 Admission orders ({{ ao|length }})</button>{% endif %}
             {% if can('nursing_triage', 'create') %}<a class="btn small{{ '' if ao else ' primary' }}" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('nursing.index', view='ip')) }}">Record vitals</a>{% endif %}
-          {% endif %}</td>
+          {% endif %}
+          {% if can('nursing_triage', 'create') and not transfer_reqs.get(a.id) and not a.final_at %}{{ trq.form(url_for('nursing.transfer_request', aid=a.id)) }}{% endif %}</td>
         {% else %}
         <td>{{ notes.get(a.encounter_id, 0) }}</td>
         <td class="right nowrap">{% if can('nursing_notes', 'create') %}<a class="btn small primary" href="{{ url_for('notes.fill', eid=a.encounter_id, kind='nursing') }}">Write note</a>

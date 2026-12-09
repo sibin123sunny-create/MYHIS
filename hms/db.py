@@ -50,6 +50,7 @@ EXTRA_COLUMNS = [
     ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy
     ("ip_beds", "room_id", "INTEGER REFERENCES ip_rooms(id)"),
     ("admissions", "arrived_at", "TEXT"),    # the ward nurse received the patient in the bed
+    ("bed_stays", "transfer_type", "TEXT"),  # Permanent / Hold / Return / Held / Temporary (NULL: admission)
     ("admissions", "arrived_by", "INTEGER REFERENCES users(id)"),
     ("admission_request_orders", "executed_at", "TEXT"),  # the nurse executed the admission order
     ("admission_request_orders", "executed_by", "INTEGER REFERENCES users(id)"),
@@ -321,6 +322,7 @@ def migrate():
     had_adt_dashboard = had_privileges and db.execute(
         "SELECT 1 FROM user_privileges WHERE menu IN ('adt_dashboard', 'adt_census') LIMIT 1").fetchone() is not None
     had_housekeeping = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bed_cleaning'").fetchone() is not None
+    had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -535,6 +537,11 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'housekeeping', action FROM user_privileges
                       WHERE menu = 'adt_beds' AND action IN ('view', 'edit')""")
+    if had_users and not had_transfer_requests:
+        # whoever manages inpatients in ADT sees (view) and rejects (edit) the ward's transfer requests
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'adt_transfers', action FROM user_privileges
+                      WHERE menu = 'adt_inpatients' AND action IN ('view', 'edit')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

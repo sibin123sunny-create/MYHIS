@@ -473,6 +473,7 @@ def index():
             FROM admissions a JOIN encounters e ON e.id = a.encounter_id JOIN patients p ON p.id = a.patient_id
             JOIN doctors d ON d.id = e.doctor_id
             LEFT JOIN bed_stays st ON st.admission_id = a.id AND st.to_at IS NULL
+                                     AND COALESCE(st.transfer_type, '') NOT IN ('Held', 'Temporary')
             LEFT JOIN ip_beds bd ON bd.id = st.bed_id LEFT JOIN ip_wards w ON w.id = bd.ward_id
             LEFT JOIN ip_rooms rm ON rm.id = bd.room_id
             LEFT JOIN medications m ON m.encounter_id = e.id AND m.dispense_status IS NOT NULL

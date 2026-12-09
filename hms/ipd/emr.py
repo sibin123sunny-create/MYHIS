@@ -354,6 +354,7 @@ def nursing_inpatients(endpoint, title):
     """Nursing → IP patients of the chosen nursing station (kept for the session)."""
     from ..nursing import latest_vitals
     from ..clinical_notes import encounter_note_counts
+    from .transfers import open_requests, ward_context
     db = get_db()
     if request.args.get("station_id"):
         sid = request.args.get("station_id", type=int)
@@ -370,4 +371,5 @@ def nursing_inpatients(endpoint, title):
                            vit=latest_vitals(db, [r["encounter_id"] for r in rows]),
                            adm_orders=admission_orders_pending(db, [r["id"] for r in rows]),
                            open_orders=request.args.get("orders", type=int),
+                           transfer_reqs=open_requests(db, [r["id"] for r in rows]), **ward_context(db),
                            notes=encounter_note_counts(db, [r["encounter_id"] for r in rows]))

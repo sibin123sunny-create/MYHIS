@@ -424,6 +424,20 @@ def execute_orders(aid):
     return redirect(execute_admission_orders(aid, request.form.getlist("order_id", type=int)))
 
 
+@bp.route("/admission/<int:aid>/transfer-request", methods=("POST",))
+@requires("nursing_triage", "create")
+def transfer_request(aid):
+    from .ipd.transfers import create_from_nursing
+    return create_from_nursing(aid)
+
+
+@bp.route("/transfer-request/<int:tid>/cancel", methods=("POST",))
+@requires("nursing_triage", "create")
+def cancel_transfer(tid):
+    from .ipd.transfers import cancel_from_nursing
+    return cancel_from_nursing(tid)
+
+
 @bp.route("/vitals/<int:vid>/delete", methods=("POST",))
 @requires("nursing_triage", "delete")
 def delete(vid):

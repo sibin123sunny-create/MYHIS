@@ -4600,3 +4600,201 @@ def test_housekeeping_menu_granted_to_bed_board_users_on_upgrade(app):
         migrate()
         assert [tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu LIKE '%housekeeping'",
                                              (uid,))] == [("housekeeping", "view")]
+
+
+def test_transfer_requests_from_the_ward_are_done_or_rejected_by_adt(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)  # M-01, arrived
+    aid = a["id"]
+    with app.app_context():
+        db = get_db()
+        beds = {r["bed_no"]: r["id"] for r in db.execute("SELECT id, bed_no FROM ip_beds")}
+        icu = db.execute("SELECT id FROM ip_bed_categories WHERE name = 'ICU'").fetchone()[0]
+        station = db.execute("""SELECT s.id FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id
+                                JOIN ip_stations s ON s.id = w.station_id WHERE b.bed_no = 'M-01'""").fetchone()[0]
+    chart = f"/emr/patient/{pid}?eid={ipe}"
+
+    def tr_rows():
+        with app.app_context():
+            return get_db().execute("SELECT * FROM transfer_requests WHERE admission_id = ? ORDER BY id", (aid,)).fetchall()
+    # the doctor asks from the IP chart
+    t = token(client, chart)
+    url = f"/emr/ip/admission/{aid}/transfer-request"
+    assert "Enter the reason" in client.post(url, data={"_csrf": t, "priority": "Urgent"}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(url, data={"_csrf": t, "to_category_id": icu, "priority": "Urgent", "reason": "Needs ICU monitoring"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Transfer requested for" in r and "Transfer requested: ICU · waiting for ADT" in r
+    assert "already waiting for ADT" in client.post(url, data={"_csrf": t, "reason": "Again"}, follow_redirects=True).get_data(as_text=True)
+    # ADT sees it on the dashboard and the list; Transfer opens the admission's form pre-filled, ICU beds first
+    assert "Transfer requests" in client.get("/adt/dashboard").get_data(as_text=True)
+    lst = client.get("/adt/transfers").get_data(as_text=True)
+    assert "Waiting (1)" in lst and "Needs ICU monitoring" in lst
+    page = client.get(f"/adt/admission/{aid}?tr={tr_rows()[0]['id']}").get_data(as_text=True)
+    assert "Requested by" in page and "★ ICU ICU-1" in page and 'value="Needs ICU monitoring"' in page
+    t = token(client, f"/adt/admission/{aid}")
+    r = client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": t, "bed_id": beds["ICU-1"], "reason": "Needs ICU monitoring"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "The transfer request from the ward is done" in r and "Requested by System Administrator" in r
+    with app.app_context():
+        db = get_db()
+        done = db.execute("SELECT * FROM transfer_requests WHERE admission_id = ?", (aid,)).fetchone()
+        stay = db.execute("SELECT id FROM bed_stays WHERE admission_id = ? AND to_at IS NULL", (aid,)).fetchone()[0]
+        assert done["status"] == "Done" and done["bed_stay_id"] == stay and done["decided_by"] is not None
+        assert done["from_bed_id"] == beds["M-01"]
+        assert db.execute("SELECT reason FROM bed_cleaning WHERE bed_id = ?", (beds["M-01"],)).fetchone()[0] == "Transfer"
+    # a nurse asks from the Nursing IP list, then cancels; she can't open ADT
+    make_user(client, app, "nina", ["nursing_triage:view", "nursing_triage:create"])
+    relogin(client, "nina")
+    t = token(client, "/nursing/?view=ip")
+    client.post(f"/nursing/admission/{aid}/transfer-request", data={"_csrf": t, "to_station_id": station, "reason": "Step down to ward"})
+    nid = tr_rows()[-1]["id"]
+    r = client.post(f"/nursing/transfer-request/{nid}/cancel", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "Transfer request cancelled" in r and tr_rows()[-1]["status"] == "Cancelled"
+    assert client.get("/adt/transfers").status_code == 403
+    client.post(f"/nursing/admission/{aid}/transfer-request", data={"_csrf": t, "reason": "Patient request"})
+    # ADT rejects with a reason; the chart shows it
+    relogin(client, "admin", "admin-pass-123")
+    make_user(client, app, "vic", ["adt_transfers:view"])
+    relogin(client, "vic")
+    rid = tr_rows()[-1]["id"]
+    t = token(client, "/adt/transfers")
+    assert client.post(f"/adt/transfers/{rid}/reject", data={"_csrf": t, "note": "No bed"}).status_code == 403  # view only
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/adt/transfers")
+    assert "Enter why" in client.post(f"/adt/transfers/{rid}/reject", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/adt/transfers/{rid}/reject", data={"_csrf": t, "note": "No ward bed free today"})
+    assert tr_rows()[-1]["status"] == "Rejected"
+    assert "Transfer rejected: No ward bed free today" in client.get(chart).get_data(as_text=True)
+    assert "No ward bed free today" in client.get("/adt/transfers?tab=done").get_data(as_text=True)
+    # a request still open when the admission is cancelled is cancelled with it
+    t = token(client, chart)
+    client.post(url, data={"_csrf": t, "reason": "Isolation room"})
+    t = token(client, f"/adt/admission/{aid}")
+    client.post(f"/adt/admission/{aid}/cancel", data={"_csrf": t, "reason": "Admitted in error"})
+    last = tr_rows()[-1]
+    assert (last["status"], last["decision_note"]) == ("Cancelled", "Admission cancelled")
+
+
+def test_transfer_requests_shown_on_the_nursing_list(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    with app.app_context():
+        station = get_db().execute("""SELECT s.id FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id
+                                      JOIN ip_stations s ON s.id = w.station_id WHERE b.bed_no = 'M-01'""").fetchone()[0]
+    page = client.get(f"/nursing/?view=ip&station_id={station}").get_data(as_text=True)
+    assert "Request transfer" in page
+    t = token(client, "/nursing/?view=ip")
+    client.post(f"/nursing/admission/{a['id']}/transfer-request", data={"_csrf": t, "priority": "Emergency", "reason": "Deteriorating"})
+    page = client.get("/nursing/?view=ip").get_data(as_text=True)
+    assert "Transfer requested" in page and "Cancel request" in page and "Request transfer" not in page
+
+
+def test_transfer_requests_menu_granted_to_adt_inpatient_users_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('ai', 'ADT', 'receptionist', 'Normal User')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'ai'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'adt_inpatients', ?)",
+                       [(uid, "view"), (uid, "edit"), (uid, "discharge")])
+        db.execute("DROP TABLE transfer_requests")
+        db.commit()
+        migrate()
+        assert {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'adt_transfers'",
+                                         (uid,))} == {"view", "edit"}
+
+
+
+def test_transfer_types_permanent_hold_and_temporary(client, app):
+    from hms.ipd import BED_SQL, bed_charges, bed_state, census, get_admission
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)  # M-01, General Ward per day
+    aid = a["id"]
+    with app.app_context():
+        beds = {r["bed_no"]: r["id"] for r in get_db().execute("SELECT id, bed_no FROM ip_beds")}
+
+    def bed(no):
+        with app.app_context():
+            b = get_db().execute(f"{BED_SQL} WHERE b.id = ?", (beds[no],)).fetchone()
+            return bed_state(b), b["occ_type"]
+
+    def adm():
+        with app.app_context():
+            return get_admission(aid)
+
+    def charges():
+        with app.app_context():
+            return bed_charges(get_db(), get_admission(aid))
+    page = f"/adt/admission/{aid}"
+    t = token(client, page)
+    move = lambda no, kind, **kw: client.post(f"{page}/transfer", data={"_csrf": t, "bed_id": beds[no], "transfer_type": kind,
+                                                                         "reason": "Test", **kw}, follow_redirects=True).get_data(as_text=True)
+    # Hold: to the ICU, M-01 kept for the patient and charged too
+    r = move("ICU-1", "Hold")
+    assert "M-01 is held (charged)" in r and "Return to held bed M-01" in r and "Release held bed" in r
+    assert adm()["bed_no"] == "ICU-1" and bed("M-01") == ("Occupied", "Held") and bed("ICU-1") == ("Occupied", "Hold")
+    lines = charges()
+    assert any("(held)" in x["description"] and "M-01" in x["description"] for x in lines)
+    assert any("ICU-1" in x["description"] for x in lines)
+    with app.app_context():
+        totals = census(get_db(), date.today().isoformat())[2]
+        assert totals["closing"] == 1  # one patient, though two beds
+    assert "already held" in move("ICU-2", "Hold") and "already held" in move("M-03", "Temporary")
+    board = client.get("/adt/beds").get_data(as_text=True)
+    assert "🔒 Held" in board
+    # back to the held bed: the ICU bed goes to cleaning, the patient is in M-01 again
+    r = client.post(f"{page}/return", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "back in Male Ward · M-01" in r and "ICU-1 goes to housekeeping" in r
+    assert adm()["bed_no"] == "M-01" and bed("M-01") == ("Occupied", "Return") and bed("ICU-1")[0] == "Cleaning"
+    # Hold again, then release: M-01 stops being charged and is cleaned
+    move("ICU-2", "Hold")
+    r = client.post(f"{page}/release-hold", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "M-01 released" in r and bed("M-01")[0] == "Cleaning" and adm()["bed_no"] == "ICU-2"
+    assert "No bed is held" in client.post(f"{page}/release-hold", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    # Temporary: to a procedure bed, the patient keeps (and pays for) ICU-2 and shows in both beds
+    r = move("M-03", "Temporary")
+    assert "temporarily in Male Ward · M-03" in r and "Return to ICU-2" in r
+    assert adm()["bed_no"] == "ICU-2" and bed("M-03") == ("Occupied", "Temporary") and bed("ICU-2")[0] == "Occupied"
+    assert not any("M-03" in x["description"] for x in charges())
+    assert "temporary transfer to M-03" in move("ICU-3", "Permanent")
+    r = client.post(f"{page}/return", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "back in ICU · ICU-2" in r and bed("M-03")[0] == "Cleaning"
+    assert "no temporary or held bed" in client.post(f"{page}/return", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    # Permanent: moves bed and charges, as before
+    r = move("ICU-4", "Permanent")
+    assert "ICU-2 goes to housekeeping" in r and adm()["bed_no"] == "ICU-4" and bed("ICU-2")[0] == "Cleaning"
+    with app.app_context():
+        kinds = [r[0] for r in get_db().execute("SELECT transfer_type FROM bed_stays WHERE admission_id = ? ORDER BY id", (aid,))]
+    assert kinds == [None, "Held", "Hold", "Return", "Held", "Hold", "Temporary", "Permanent"]
+    # a held bed is cleaned too when the admission is cancelled
+    with app.app_context():
+        get_db().execute("UPDATE bed_cleaning SET status = 'Done'")
+        get_db().commit()
+    move("M-02", "Hold")
+    client.post(f"{page}/cancel", data={"_csrf": t, "reason": "Admitted in error"})
+    assert bed("M-02")[0] == "Cleaning" and bed("ICU-4")[0] == "Cleaning"
+
+
+def test_held_bed_is_charged_beside_the_new_bed(client, app):
+    from hms.ipd import bed_charges, get_admission
+    from datetime import datetime
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    with app.app_context():
+        beds = {r["bed_no"]: r["id"] for r in get_db().execute("SELECT id, bed_no FROM ip_beds")}
+    t = token(client, f"/adt/admission/{a['id']}")
+    client.post(f"/adt/admission/{a['id']}/transfer", data={"_csrf": t, "bed_id": beds["M-03"], "transfer_type": "Hold",
+                                                            "reason": "Isolation"})
+    d0 = (datetime.now() - timedelta(days=3)).replace(hour=10, minute=0, second=0, microsecond=0)
+    d1 = d0 + timedelta(days=1)
+    with app.app_context():
+        db = get_db()
+        s = db.execute("SELECT id FROM bed_stays WHERE admission_id = ? ORDER BY id", (a["id"],)).fetchall()
+        db.execute("UPDATE bed_stays SET from_at = ?, to_at = ? WHERE id = ?", (str(d0), str(d1), s[0]["id"]))
+        db.execute("UPDATE bed_stays SET from_at = ? WHERE id IN (?, ?)", (str(d1), s[1]["id"], s[2]["id"]))
+        db.commit()
+        lines = {x["description"].split(" (")[0] if "(held)" not in x["description"] else "held": x
+                 for x in bed_charges(db, get_admission(a["id"]))}
+    # own beds: day 0 in M-01, days 1 and 2 in M-03 (one bed a day); held M-01: days 1 and 2 as well
+    assert lines["held"]["qty"] == 2 and lines["held"]["amount"] == 3000
+    assert sum(x["qty"] for k, x in lines.items() if k != "held") == 3

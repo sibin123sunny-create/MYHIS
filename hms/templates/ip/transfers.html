@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Transfer Requests{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Transfer Requests</h1><p class="muted">Asked by the ward (doctor or nurse); <em>Transfer</em> opens the admission's transfer form, doing the transfer closes the request.</p></div>
+</div>
+<div class="tabs">
+  <a class="tab{{ ' on' if tab == 'open' }}" href="{{ url_for('adt.transfers') }}">Waiting ({{ waiting }})</a>
+  <a class="tab{{ ' on' if tab == 'done' }}" href="{{ url_for('adt.transfers', tab='done') }}">Done / rejected (7 days)</a>
+</div>
+{% if tab == 'open' %}
+<p class="small">Free beds: {% for c in cats %}<span class="badge">{{ c.name }}: {{ free.get(c.id, 0) }}</span> {% endfor %}</p>
+{% endif %}
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Requested</th><th>Patient</th><th>Now in</th><th>Wants</th><th>Reason</th><th>{{ 'Priority' if tab == 'open' else 'Outcome' }}</th><th></th></tr></thead>
+    <tbody>{% for t in rows %}
+      <tr>
+        <td class="nowrap">{{ t.requested_at|nice_date }} {{ t.requested_at[11:16]|time12 }}<div class="muted small">{{ t.by_name or '' }}</div></td>
+        <td><strong>{{ t.patient_name }}</strong><div class="muted small mono">{{ t.mrn }} · {{ t.encounter_no }}</div>
+          <div class="muted small">{{ t.doctor_name or '' }}</div></td>
+        <td><strong>{{ t.bed_no }}</strong><div class="muted small">{{ t.ward }}{% if t.station %} · {{ t.station }}{% endif %}</div></td>
+        <td>{% if t.transfer_type != 'Permanent' %}<span class="badge tr-{{ t.transfer_type|lower }}">{{ t.transfer_type }}</span> {% endif %}{{ t.to_category or 'Any category' }}{% if t.to_station %}<div class="muted small">{{ t.to_station }}</div>{% endif %}</td>
+        <td class="small">{{ t.reason }}</td>
+        {% if tab == 'open' %}
+        <td><span class="badge prio-{{ t.priority|lower }}">{{ t.priority }}</span></td>
+        <td class="right nowrap">
+          {% if can('adt_inpatients', 'edit') %}<a class="btn small primary" href="{{ url_for('adt.view', aid=t.admission_id, tr=t.id) }}#transfer">Transfer</a>{% endif %}
+          {% if can('adt_transfers', 'edit') %}<details class="inline-menu"><summary class="btn small ghost">Reject</summary>
+            <form method="post" action="{{ url_for('adt.reject_transfer', tid=t.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input name="note" maxlength="300" placeholder="Why (the ward sees it)" required><button class="btn small">Reject</button></form></details>{% endif %}</td>
+        {% else %}
+        <td>{{ t.status }}<div class="muted small">{{ t.decided_at|nice_date }} {{ t.decided_at[11:16]|time12 }}{% if t.decided_by_name %} · {{ t.decided_by_name }}{% endif %}</div>
+          {% if t.decision_note %}<div class="muted small">{{ t.decision_note }}</div>{% endif %}</td>
+        <td class="right">{% if can('adt_inpatients') %}<a class="small" href="{{ url_for('adt.view', aid=t.admission_id) }}">Admission</a>{% endif %}</td>
+        {% endif %}
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ 'No transfer requests waiting.' if tab == 'open' else 'None in the past 7 days.' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

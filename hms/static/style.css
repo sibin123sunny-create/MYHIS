@@ -735,6 +735,17 @@ tr.row-rejected td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 .ip-bar.req { border-color: var(--warn); background: var(--warn-soft); }
 .ip-bar .badge { vertical-align: middle; }
 .ip-bar details form { min-width: 18rem; }
+.inline-menu.ip-tr form { flex-direction: column; align-items: stretch; width: 20rem; text-align: left; }
+.inline-menu.ip-tr label { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.badge.tr-rejected { background: var(--danger-soft); color: var(--danger); }
+.tr-types { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .7rem; margin: 0 0 .6rem; display: grid; gap: .25rem; }
+.tr-types legend { font-size: .85rem; padding: 0 .3rem; }
+.form .tr-types label { display: flex; flex-direction: row; gap: .4rem; align-items: baseline; flex-wrap: wrap; margin: 0; }
+.form .tr-types input[type=radio] { width: auto; margin: 0; }
+.badge.tr-hold { background: var(--info-soft); color: var(--info); }
+.badge.tr-temporary { background: var(--warn-soft); color: var(--warn); }
+.ip-extra { margin-top: 0; }
+.tr-req { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; font-size: .9rem; }
 .ip-request { margin-bottom: 1rem; }
 .ip-request > form { margin-top: .5rem; }
 .bed-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }

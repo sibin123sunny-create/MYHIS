@@ -20,6 +20,8 @@
       {% if st == 'Occupied' %}
         <div class="bed-pt">{% if can('adt_inpatients') %}<a href="{{ url_for('adt.view', aid=b.admission_id) }}">{{ b.occ_patient }}</a>{% else %}{{ b.occ_patient }}{% endif %}</div>
         <div class="small">{{ b.occ_ip_no }}{% if b.occ_status == 'Discharge advised' %} · <strong>discharge advised</strong>{% endif %}</div>
+        {% if b.occ_type == 'Held' %}<div><span class="badge tr-hold" title="Kept for the patient during a Hold transfer: charged">🔒 Held</span></div>
+        {% elif b.occ_type == 'Temporary' %}<div><span class="badge tr-temporary" title="OT / procedure: the patient keeps their own bed">🏥 Temporary</span></div>{% endif %}
       {% elif st == 'Cleaning' %}
         <div class="small">🧹 Cleaning · {{ b.cleaning_status|lower }}</div>
         <div class="muted small">{{ b.cleaning_reason }} · {{ b.cleaning_requested_at[11:16]|time12 }}</div>

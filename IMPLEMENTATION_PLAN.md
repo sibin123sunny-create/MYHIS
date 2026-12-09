@@ -128,7 +128,12 @@ volume and risk.
 
 ---
 
-## Phase 3 — Transfer requests
+## Phase 3 — Transfer requests — done
+
+*Built with three transfer types asked for during the work: Permanent (old bed to housekeeping), Hold (old bed
+kept and charged beside the new one; return or release) and Temporary (OT / procedure bed, not charged; return).
+The ward-side create privilege is the existing EMR consult / Nursing Vitals create; ADT gets the menu
+`adt_transfers` (view, edit = reject) instead of a new `adt_inpatients` action.*
 
 **Goal:** the ward (doctor or nurse) asks for a transfer; ADT approves by doing the transfer, keeping the
 existing `adt.transfer` engine.

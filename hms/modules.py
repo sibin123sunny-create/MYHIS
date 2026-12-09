@@ -72,6 +72,8 @@ MODULES = {
              "endpoints": ["adt.requests", "adt.admit", "adt.cancel_request"], "actions": ["view", "create", "cancel"]},
             {"key": "adt_inpatients", "label": "Inpatients", "endpoint": "adt.inpatients", "blueprints": ["adt"],
              "actions": ["view", "edit", "discharge", "cancel", "print"]},
+            {"key": "adt_transfers", "label": "Transfer Requests", "endpoint": "adt.transfers",
+             "endpoints": ["adt.transfers", "adt.reject_transfer"], "actions": ["view", "edit"]},
             {"key": "adt_beds", "label": "Bed Board", "endpoint": "adt.beds",
              "endpoints": ["adt.beds", "adt.block_bed"], "actions": ["view", "edit"]},
             {"key": "adt_census", "label": "Daily Census", "endpoint": "adt.census_view",

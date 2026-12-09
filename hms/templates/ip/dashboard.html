@@ -18,6 +18,7 @@
   <div class="stat"><div class="n">{{ totals.admissions }}</div><div class="l">Admitted today</div></div>
   <div class="stat"><div class="n">{{ totals.discharges }}</div><div class="l">Discharged today</div></div>
   <div class="stat"><div class="n">{{ events.transfers|length }}</div><div class="l">Transfers today</div></div>
+  {% if can('adt_transfers') %}<a class="stat{{ ' warn' if transfers_waiting }}" href="{{ url_for('adt.transfers') }}"><div class="n">{{ transfers_waiting }}</div><div class="l">Transfer requests</div></a>{% endif %}
   <a class="stat{{ ' warn' if advised }}" href="{{ url_for('adt.inpatients') }}"><div class="n">{{ advised|length }}</div><div class="l">Discharge advised</div></a>
 </div>
 

@@ -50,16 +50,40 @@
 </div>
 
 {% if a.status in ('Admitted', 'Discharge advised') %}
+{% for x in extras %}
+<div class="ip-bar req ip-extra">
+  <span>{% if x.transfer_type == 'Held' %}🔒 <strong>{{ x.ward }} {{ x.bed_no }}</strong> is held for the patient since
+    {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }} · charged beside {{ a.bed_no }} ({{ '%.2f'|format(x.rate) }} {{ x.charge_basis|lower }})
+    {% else %}🏥 Temporarily in <strong>{{ x.ward }} {{ x.bed_no }}</strong> since {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }}
+    · {{ a.bed_no }} stays theirs and is charged; {{ x.bed_no }} is not{% endif %}</span>
+  {% if can('adt_inpatients', 'edit') %}<span>
+    <form method="post" action="{{ url_for('adt.return_bed', aid=a.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="btn small primary">{{ 'Return to held bed ' ~ x.bed_no if x.transfer_type == 'Held' else 'Return to ' ~ a.bed_no }}</button></form>
+    {% if x.transfer_type == 'Held' %}<form method="post" action="{{ url_for('adt.release_hold', aid=a.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="btn small ghost" title="The patient won't go back: stop charging it">Release held bed</button></form>{% endif %}</span>{% endif %}
+</div>
+{% endfor %}
 <section class="card">
   <h2>Actions</h2>
   <div class="ip-actions">
     {% if can('adt_inpatients', 'edit') and not a.final_at %}
-    <details class="ip-act"><summary class="btn">⇄ Transfer bed</summary>
+    <details class="ip-act" id="transfer"{{ ' open' if tr and open_transfer == tr.id }}><summary class="btn{{ ' warn' if tr }}">⇄ Transfer bed{% if tr %} (requested){% endif %}</summary>
       <form method="post" action="{{ url_for('adt.transfer', aid=a.id) }}" class="form">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        {% if tr %}<div class="tr-req"><span class="badge prio-{{ tr.priority|lower }}">{{ tr.priority }}</span> <strong>{{ tr.transfer_type }}</strong>
+          Requested by <strong>{{ tr.by_name or '—' }}</strong> {{ tr.requested_at|nice_date }} {{ tr.requested_at[11:16]|time12 }}:
+          {{ tr.reason }}{% if tr.to_category or tr.to_station %} · wants <strong>{{ [tr.to_category, tr.to_station]|select|join(' · ') }}</strong>{% endif %}
+          <div class="muted small">Matching beds are listed first (★). Transferring closes the request.</div></div>{% endif %}
+        {% set tt = tr.transfer_type if tr else 'Permanent' %}
+        <fieldset class="tr-types"><legend>Transfer type<b class="star">*</b></legend>
+          {% for t in transfer_types %}<label><input type="radio" name="transfer_type" value="{{ t }}" {{ 'checked' if t == tt }}> <strong>{{ t }}</strong>
+            <span class="muted small">{{ {'Permanent': 'moves bed and charges; the old bed goes to cleaning',
+              'Hold': 'old bed kept for the patient, both beds charged',
+              'Temporary': 'OT / procedure: shown in both beds, only the own bed charged'}[t] }}</span></label>{% endfor %}
+        </fieldset>
         <label><span>New bed<b class="star">*</b></span><select name="bed_id" required><option value="">Choose…</option>
-          {% for b in beds %}<option value="{{ b.id }}">{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }})</option>{% endfor %}</select></label>
-        <label><span>Reason<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="e.g. Shifted to ICU, patient request"></label>
+          {% for b in beds %}<option value="{{ b.id }}">{{ '★ ' if b.id in matching }}{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }})</option>{% endfor %}</select></label>
+        <label><span>Reason<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="e.g. Shifted to ICU, patient request" value="{{ tr.reason[:200] if tr else '' }}"></label>
         <button class="btn primary">Transfer</button>
       </form></details>
     <details class="ip-act"><summary class="btn">Change doctor</summary>
@@ -108,7 +132,7 @@
         <td>{{ s.category }} <span class="muted small">{{ '%.2f'|format(s.rate) }} {{ s.charge_basis|lower }}</span></td>
         <td class="nowrap">{{ s.from_at|nice_date }} {{ s.from_at[11:16]|time12 }}</td>
         <td class="nowrap">{% if s.to_at %}{{ s.to_at|nice_date }} {{ s.to_at[11:16]|time12 }}{% else %}<span class="badge ip-admitted">current</span>{% endif %}</td>
-        <td>{{ s.reason or '' }}</td><td>{{ s.by_name or '' }}</td></tr>
+        <td>{{ s.reason or '' }}{% if s.asked_by %}<div class="muted small">Requested by {{ s.asked_by }} · {{ s.asked_at|nice_date }} {{ s.asked_at[11:16]|time12 }}</div>{% endif %}</td><td>{{ s.by_name or '' }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
 </section>

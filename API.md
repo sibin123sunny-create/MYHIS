@@ -299,8 +299,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/adt/admission/<int:aid>/cancel` | `adt.cancel_admission` | adt_inpatients | Cancel admission |
 | POST | `/adt/admission/<int:aid>/discharge` | `adt.discharge` | adt_inpatients | Discharge |
 | POST | `/adt/admission/<int:aid>/doctor` | `adt.change_doctor` | adt_inpatients | Change doctor |
+| POST | `/adt/admission/<int:aid>/release-hold` | `adt.release_hold` | adt_inpatients | Release the held bed of a Hold transfer: no longer charged, goes to housekeeping. |
+| POST | `/adt/admission/<int:aid>/return` | `adt.return_bed` | adt_inpatients | End a Temporary transfer (back to the own bed) or a Hold (back to the held bed); the bed left goes to housekeeping. |
 | GET | `/adt/admission/<int:aid>/slip` | `adt.admission_slip` | adt_inpatients | Admission slip |
-| POST | `/adt/admission/<int:aid>/transfer` | `adt.transfer` | adt_inpatients | Transfer |
+| POST | `/adt/admission/<int:aid>/transfer` | `adt.transfer` | adt_inpatients | Transfer: `transfer_type` Permanent (old bed to cleaning) / Hold (old bed held, both charged) / Temporary (OT / procedure bed, not charged); closes the open transfer request. |
 | POST | `/adt/admission/<int:aid>/withdraw` | `adt.withdraw` | adt_inpatients | Withdraw |
 | GET,POST | `/adt/admit` | `adt.admit` | adt_requests | Admit |
 | GET | `/adt/beds` | `adt.beds` | adt_beds | Beds |
@@ -310,6 +312,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/adt/inpatients` | `adt.inpatients` | adt_inpatients | Inpatients |
 | GET | `/adt/requests` | `adt.requests` | adt_requests | Requests |
 | POST | `/adt/requests/<int:rid>/cancel` | `adt.cancel_request` | adt_requests | Cancel request |
+| GET | `/adt/transfers` | `adt.transfers` | adt_transfers | Transfer requests from the ward: waiting (priority order; Transfer opens the admission's form pre-filled) and done / rejected in 7 days. |
+| POST | `/adt/transfers/<int:tid>/reject` | `adt.reject_transfer` | adt_transfers | Reject a transfer request with a note the ward sees (edit). |
 
 #### EMR
 
@@ -334,6 +338,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/emr/encounter/<int:eid>/prescription` | `emr.prescription` | emr_patients | Prescription |
 | GET | `/emr/icd10` | `emr.icd_search` | emr_patients | ICD-10 codes for the diagnosis picker: matches for q, or the user's most used codes. |
 | POST | `/emr/ip/admission/<int:aid>/advise` | `ipemr.advise_emr` | emr_patients | Advise emr |
+| POST | `/emr/ip/admission/<int:aid>/transfer-request` | `ipemr.transfer_request_emr` | emr_patients | Doctor asks ADT for a transfer (type, category / station, priority, reason); one open per admission (consult). |
 | POST | `/emr/ip/admission/<int:aid>/withdraw` | `ipemr.withdraw_emr` | emr_patients | Withdraw emr |
 | POST | `/emr/ip/encounter/<int:eid>/request` | `ipemr.request_admission` | emr_patients | Request admission |
 | POST | `/emr/ip/request/<int:rid>/cancel` | `ipemr.cancel_request_emr` | emr_patients | Cancel request emr |
@@ -341,6 +346,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/emr/ip/request/<int:rid>/orders` | `ipemr.request_orders` | emr_patients | Request orders |
 | POST | `/emr/ip/request/<int:rid>/services` | `ipemr.request_services` | emr_patients | Request services |
 | POST | `/emr/ip/request/order/<int:oid>/remove` | `ipemr.remove_request_order` | emr_patients | Remove request order |
+| POST | `/emr/ip/transfer-request/<int:tid>/cancel` | `ipemr.cancel_transfer_emr` | emr_patients | Cancel the open transfer request (consult). |
 | POST | `/emr/medication/<int:mid>/delete` | `emr.delete_medication` | emr_patients | Delete medication |
 | POST | `/emr/medication/<int:mid>/stop` | `emr.stop_medication` | emr_patients | Stop medication |
 | POST | `/emr/orders/<int:oid>/cancel` | `orders.cancel` | emr_patients | Cancel |
@@ -571,11 +577,13 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/nursing/` | `nursing.index` | nursing_triage | Index |
 | POST | `/nursing/admission/<int:aid>/arrived` | `nursing.arrived` | nursing_triage | Arrived |
 | POST | `/nursing/admission/<int:aid>/orders` | `nursing.execute_orders` | nursing_triage | Execute orders |
+| POST | `/nursing/admission/<int:aid>/transfer-request` | `nursing.transfer_request` | nursing_triage | Nurse asks ADT for a transfer from the Nursing IP list (create). |
 | GET,POST | `/nursing/encounter/<int:eid>` | `nursing.record` | nursing_triage | Record |
 | GET | `/nursing/templates/` | `assessments.index` | nursing_assessments | Index |
 | POST | `/nursing/templates/assessment/<int:aid>/delete` | `assessments.delete` | nursing_assessments | Delete |
 | GET,POST | `/nursing/templates/encounter/<int:eid>` | `assessments.record` | nursing_assessments | Record |
 | POST | `/nursing/vitals/<int:vid>/delete` | `nursing.delete` | nursing_triage | Delete |
+| POST | `/nursing/transfer-request/<int:tid>/cancel` | `nursing.cancel_transfer` | nursing_triage | Cancel the open transfer request (create). |
 
 #### Personnel
 

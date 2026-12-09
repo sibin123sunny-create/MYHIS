@@ -124,6 +124,14 @@ The module list further down is the full target roadmap; this section records wh
   admission after arrival call `ipd.open_cleaning` → `bed_cleaning` job (Pending → In progress → Done, one open per
   bed); `bed_state` is *Cleaning* until Done, so the bed isn't offered for admission / transfer; bed board tile,
   census and dashboard count it.
+  Transfers (`adt.transfer`, `transfer_type` on `bed_stays`): Permanent (old bed → housekeeping), Hold (old bed kept
+  as a *Held* stay, charged beside the new one; `adt.return_bed` back to it / `adt.release_hold`), Temporary (OT /
+  procedure bed as an uncharged *Temporary* stay, the patient keeps their bed; `adt.return_bed`). The current bed is
+  the latest stay that isn't Held / Temporary (`ipd.MAIN_STAY`, `extra_stays`); census counts only those.
+  Transfer requests (`ipd/transfers.py`, `transfer_requests`, menu `adt_transfers` view / edit = reject): asked from
+  the IP chart (`ipemr.transfer_request_emr`, consult) or Nursing IP list (`nursing.transfer_request`, Vitals create)
+  with type, category / station, priority; one open per admission; ADT *Transfer* opens the admission's form
+  pre-filled (matching beds first), doing it closes the request (`bed_stay_id`); dashboard card.
   ADT opens on its Dashboard (`adt.dashboard`, menu `adt_dashboard`: beds / occupancy, waiting requests, discharges in
   progress, admitted-not-arrived, today's movement); Daily Census (`adt.census_view`, menu `adt_census` view / print):
   `ipd.census(db, day)` per nursing station from `bed_stays` – opening (00:00), admitted, transfers in / out (between
@@ -158,8 +166,7 @@ The module list further down is the full target roadmap; this section records wh
   `'unsafe-inline'` in the CSP.
 
 ### Not built yet (suggested order)
-1. IPD phase 2 (rest): discharge summary, IP nursing (shift notes, medication administration record),
-   transfer requests.
+1. IPD phase 2 (rest): discharge summary, IP nursing (shift notes, medication administration record).
 2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
 3. Price lists per payer (insurance / corporate).

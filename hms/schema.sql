@@ -1335,7 +1335,10 @@ CREATE TABLE IF NOT EXISTS bed_stays (
     from_at       TEXT    NOT NULL,
     to_at         TEXT,                              -- NULL: current bed
     reason        TEXT,                              -- Admission / transfer reason
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    -- how the stay began: NULL admission, Permanent / Hold (the new bed) / Return (back to a held bed) transfer;
+    -- Held = the bed kept for the patient during a Hold (charged too), Temporary = OT / procedure bed (not charged)
+    transfer_type TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_bed_stays_adm ON bed_stays(admission_id);
 CREATE INDEX IF NOT EXISTS idx_bed_stays_bed ON bed_stays(bed_id, to_at);
@@ -1357,3 +1360,25 @@ CREATE TABLE IF NOT EXISTS bed_cleaning (
 );
 CREATE INDEX IF NOT EXISTS idx_bed_cleaning_status ON bed_cleaning(status, bed_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_bed_cleaning_open ON bed_cleaning(bed_id) WHERE status != 'Done';
+
+-- Transfer requests: the ward (doctor or nurse) asks, ADT does the transfer (closes it) or rejects it
+CREATE TABLE IF NOT EXISTS transfer_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    from_bed_id INTEGER NOT NULL REFERENCES ip_beds(id),
+    to_category_id INTEGER REFERENCES ip_bed_categories(id),
+    to_station_id INTEGER REFERENCES ip_stations(id),
+    reason TEXT NOT NULL,
+    transfer_type TEXT NOT NULL DEFAULT 'Permanent' CHECK (transfer_type IN ('Permanent', 'Hold', 'Temporary')),
+    priority TEXT NOT NULL DEFAULT 'Routine' CHECK (priority IN ('Routine', 'Urgent', 'Emergency')),
+    status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested', 'Done', 'Rejected', 'Cancelled')),
+    requested_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    requested_by INTEGER REFERENCES users(id),
+    decided_at TEXT,
+    decided_by INTEGER REFERENCES users(id),
+    decision_note TEXT,
+    bed_stay_id INTEGER REFERENCES bed_stays(id)
+);
+CREATE INDEX IF NOT EXISTS idx_transfer_requests_status ON transfer_requests(status, requested_at);
+CREATE INDEX IF NOT EXISTS idx_transfer_requests_adm ON transfer_requests(admission_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_transfer_requests_open ON transfer_requests(admission_id) WHERE status = 'Requested';

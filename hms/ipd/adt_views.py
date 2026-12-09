@@ -9,9 +9,11 @@ from ..modules import require, requires
 
 from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS, REQ_SQL, _flash_errors, adt,
                available_beds, bed_label, bed_state, categories, census, current_admission, departments, doctors,
-               get_admission, inpatients, loc_join, money, now, open_account, open_cleaning, order_counts,
+               get_admission, inpatients, loc_join, money, now, open_account, open_cleaning, order_counts, TRANSFER_TYPES,
+               extra_stays, new_stay,
                pending_request, request_orders_of, stations, stay_days, stays)
 from .emr import _advise, _cancel_request, _withdraw
+from .transfers import close_open as close_transfer_request, waiting_count  # noqa: E402
 
 
 # ---------------- ADT ----------------
@@ -183,8 +185,13 @@ def inpatients_view():
 def view(aid):
     db = get_db()
     a = get_admission(aid)
+    from .transfers import matching_first, open_request
+    tr = open_request(db, aid)
+    beds, matching = matching_first(available_beds(db) if a["status"] in CURRENT else [], tr)
     return render_template("ip/admission.html", a=a, stays=stays(db, aid), acct=open_account(db, a), days=stay_days(a),
-                           beds=available_beds(db) if a["status"] in CURRENT else [], doctors=doctors(db),
+                           beds=beds, matching=matching, tr=tr, open_transfer=request.args.get("tr", type=int),
+                           extras=extra_stays(db, aid), transfer_types=TRANSFER_TYPES,
+                           doctors=doctors(db),
                            discharge_types=DISCHARGE_TYPES, req=db.execute(f"{REQ_SQL} WHERE r.id = ?",
                                                                             (a["request_id"],)).fetchone() if a["request_id"] else None)
 
@@ -245,26 +252,91 @@ def transfer(aid):
     a = get_admission(aid)
     bed = db.execute(f"{BED_SQL} WHERE b.id = ?", (request.form.get("bed_id", type=int),)).fetchone()
     reason = request.form.get("reason", "").strip()[:200]
+    ttype = request.form.get("transfer_type") or "Permanent"
+    extras = extra_stays(db, aid)
+    temp = next((x for x in extras if x["transfer_type"] == "Temporary"), None)
+    held = next((x for x in extras if x["transfer_type"] == "Held"), None)
     if a["status"] not in CURRENT:
         flash("The patient is not admitted.", "error")
     elif a["final_at"]:
         flash("The final bill is prepared: IP Billing must reopen it before a transfer.", "error")
+    elif ttype not in TRANSFER_TYPES:
+        flash("Choose the transfer type.", "error")
+    elif temp:
+        flash(f"The patient is on a temporary transfer to {temp['bed_no']}: return them first.", "error")
+    elif held and ttype != "Permanent":
+        flash(f"{held['bed_no']} is already held: return to it or release it first.", "error")
     elif bed is None or bed_state(bed) != "Available":
         flash("Choose an available bed.", "error")
     elif not reason:
         flash("Enter the reason for the transfer.", "error")
     else:
         at = now()
-        db.execute("UPDATE bed_stays SET to_at = ? WHERE admission_id = ? AND to_at IS NULL", (at, aid))
-        open_cleaning(db, a["bed_id"], aid, "Transfer")
-        db.execute("""INSERT INTO bed_stays (admission_id, bed_id, category, charge_basis, rate, min_hours, from_at, reason,
-                          created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                   (aid, bed["id"], bed["category"], bed["charge_basis"], bed["rate"], bed["min_hours"], at,
-                    "Transfer: " + reason, g.user["id"]))
+        if ttype == "Temporary":  # the patient keeps (and is charged for) their own bed
+            sid = new_stay(db, aid, bed, at, "Temporary: " + reason, "Temporary")
+            msg = (f"{a['patient_name']} temporarily in {bed_label(bed)}; {bed_label(a)} stays theirs (and is charged) "
+                   "until they return.")
+        else:
+            cur = db.execute("SELECT * FROM bed_stays WHERE id = ?", (a["stay_id"],)).fetchone()
+            db.execute("UPDATE bed_stays SET to_at = ? WHERE id = ?", (at, cur["id"]))
+            if ttype == "Hold":  # the old bed is kept for the patient and charged beside the new one
+                new_stay(db, aid, cur, at, "Held during transfer to " + bed["bed_no"], "Held")
+                msg = f"{a['patient_name']} transferred from {bed_label(a)} to {bed_label(bed)}; {a['bed_no']} is held (charged)."
+            else:
+                open_cleaning(db, a["bed_id"], aid, "Transfer")
+                msg = (f"{a['patient_name']} transferred from {bed_label(a)} to {bed_label(bed)}; {a['bed_no']} goes to "
+                       "housekeeping for cleaning.")
+            sid = new_stay(db, aid, bed, at, "Transfer: " + reason, ttype)
+        asked = close_transfer_request(db, aid, "Done", stay_id=sid)
         audit("transfer", "admission", aid)
         db.commit()
-        flash(f"{a['patient_name']} transferred from {bed_label(a)} to {bed_label(bed)}; {a['bed_no']} goes to "
-              "housekeeping for cleaning.", "success")
+        flash(msg + (" The transfer request from the ward is done." if asked else ""), "success")
+    return _back(aid)
+
+
+@adt.route("/admission/<int:aid>/return", methods=("POST",))
+@requires("adt_inpatients", "edit")
+def return_bed(aid):
+    """End a Temporary transfer (back to the own bed), or a Hold (back to the held bed)."""
+    db = get_db()
+    a = get_admission(aid)
+    extras = extra_stays(db, aid)
+    temp = next((x for x in extras if x["transfer_type"] == "Temporary"), None)
+    held = next((x for x in extras if x["transfer_type"] == "Held"), None)
+    at = now()
+    if a["status"] not in CURRENT or not (temp or held):
+        flash("There is no temporary or held bed to return to.", "error")
+        return _back(aid)
+    if temp:
+        db.execute("UPDATE bed_stays SET to_at = ? WHERE id = ?", (at, temp["id"]))
+        open_cleaning(db, temp["bed_id"], aid, "Transfer")
+        msg = f"{a['patient_name']} back in {bed_label(a)}; {temp['bed_no']} goes to housekeeping for cleaning."
+    else:
+        db.execute("UPDATE bed_stays SET to_at = ? WHERE id IN (?, ?)", (at, a["stay_id"], held["id"]))
+        open_cleaning(db, a["bed_id"], aid, "Transfer")
+        new_stay(db, aid, held, at, "Returned to the held bed", "Return")
+        msg = f"{a['patient_name']} back in {bed_label(held)}; {a['bed_no']} goes to housekeeping for cleaning."
+    audit("return_bed", "admission", aid)
+    db.commit()
+    flash(msg, "success")
+    return _back(aid)
+
+
+@adt.route("/admission/<int:aid>/release-hold", methods=("POST",))
+@requires("adt_inpatients", "edit")
+def release_hold(aid):
+    """The patient won't go back: the held bed stops being charged and goes to housekeeping."""
+    db = get_db()
+    a = get_admission(aid)
+    held = next((x for x in extra_stays(db, aid) if x["transfer_type"] == "Held"), None)
+    if held is None:
+        flash("No bed is held for this patient.", "error")
+    else:
+        db.execute("UPDATE bed_stays SET to_at = ? WHERE id = ?", (now(), held["id"]))
+        open_cleaning(db, held["bed_id"], aid, "Transfer")
+        audit("release_hold", "admission", aid)
+        db.commit()
+        flash(f"{held['bed_no']} released (no longer charged); it goes to housekeeping for cleaning.", "success")
     return _back(aid)
 
 
@@ -309,8 +381,11 @@ def discharge(aid):
         flash("Billing clearance is pending: IP Billing must prepare the final bill and clear the account.", "error")
     else:
         at = now()
+        for x in extra_stays(db, aid):  # a held or temporary bed is left too
+            open_cleaning(db, x["bed_id"], aid, "Discharge")
         db.execute("UPDATE bed_stays SET to_at = ? WHERE admission_id = ? AND to_at IS NULL", (at, aid))
         open_cleaning(db, a["bed_id"], aid, "Discharge")
+        close_transfer_request(db, aid, "Cancelled", "Patient discharged")
         db.execute("UPDATE admissions SET status = 'Discharged', discharged_at = ?, discharged_by = ? WHERE id = ?",
                    (at, g.user["id"], aid))
         db.execute("UPDATE encounters SET status = 'Closed', closed_at = ? WHERE id = ?", (at, a["encounter_id"]))
@@ -340,9 +415,12 @@ def cancel_admission(aid):
         flash(f"Refund the deposit ({acct['paid']:.2f}) in IP Billing first.", "error")
     else:
         at = now()
+        for x in extra_stays(db, aid):
+            open_cleaning(db, x["bed_id"], aid, "Cancelled admission")
         db.execute("UPDATE bed_stays SET to_at = ? WHERE admission_id = ? AND to_at IS NULL", (at, aid))
         if a["arrived_at"]:  # the patient was in the bed: it is cleaned first; never arrived: free at once
             open_cleaning(db, a["bed_id"], aid, "Cancelled admission")
+        close_transfer_request(db, aid, "Cancelled", "Admission cancelled")
         db.execute("UPDATE admissions SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, aid))
         db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["encounter_id"]))
         db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["bill_id"]))
@@ -454,4 +532,4 @@ def dashboard():
                            advised=advised, arriving=[a for a in current if not a["arrived_at"]],
                            to_clear=[a for a in advised if a["final_at"] and not a["cleared_at"]],
                            ready=[a for a in advised if a["cleared_at"]], days=stay_days, bed_label=bed_label,
-                           counts=order_counts(db, [r["id"] for r in waiting]))
+                           counts=order_counts(db, [r["id"] for r in waiting]), transfers_waiting=waiting_count(db))

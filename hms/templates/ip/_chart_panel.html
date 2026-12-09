@@ -1,8 +1,13 @@
 {# EMR chart: the inpatient bar of an IP visit, or "Request admission" on an OP / ER visit #}
+{% import "ip/_transfer_request.html" as trq with context %}
 {% if admission %}{% set a = admission %}
 <div class="ip-bar">
   <span>🛏️ <strong>Inpatient</strong> · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · admitted {{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}
     · {% include "ip/_status.html" %}</span>
+  {% set t = transfer_req %}
+  {% if t %}<span>{{ trq.status(t, url_for('ipemr.cancel_transfer_emr', tid=t.id), can_write) }}</span>{% endif %}
+  {% if can_write and a.status in ('Admitted', 'Discharge advised') and not a.final_at and not (t and t.status == 'Requested') %}
+  {{ trq.form(url_for('ipemr.transfer_request_emr', aid=a.id)) }}{% endif %}
   {% if can_write and a.status == 'Admitted' %}
   <details class="inline-menu ip-advise"><summary class="btn small">Advise discharge</summary>
     <form method="post" action="{{ url_for('ipemr.advise_emr', aid=a.id) }}" class="form">

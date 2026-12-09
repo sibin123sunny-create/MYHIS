@@ -1,0 +1,26 @@
+{# Ward side of a transfer request (IP chart bar, Nursing IP list): the request form, or the open / rejected request #}
+{% macro form(action) %}
+<details class="inline-menu ip-tr"><summary class="btn small">⇄ Request transfer</summary>
+  <form method="post" action="{{ action }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label><span>Bed category</span><select name="to_category_id"><option value="">Any</option>
+      {% for c in tr_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+    <label><span>Nursing station</span><select name="to_station_id"><option value="">Any</option>
+      {% for s in tr_stations %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
+    <label><span>Type</span><select name="transfer_type" title="Hold: the current bed is kept (both charged). Temporary: OT / procedure, the patient comes back.">
+      <option>Permanent</option><option value="Hold">Hold (keep the current bed, both charged)</option><option value="Temporary">Temporary (OT / procedure)</option></select></label>
+    <label><span>Priority</span><select name="priority">{% for p in tr_priorities %}<option>{{ p }}</option>{% endfor %}</select></label>
+    <label><span>Reason<b class="star">*</b></span><input name="reason" maxlength="300" required placeholder="e.g. Needs ICU monitoring, isolation, patient request"></label>
+    <button class="btn primary small">Send to ADT</button>
+  </form></details>
+{% endmacro %}
+
+{% macro status(t, cancel_action, can_cancel) %}
+{% if t.status == 'Requested' %}
+<span class="badge prio-{{ t.priority|lower }}" title="Asked by {{ t.by_name or '—' }} {{ t.requested_at[:16] }}: {{ t.reason }}">⇄ {{ '' if t.transfer_type == 'Permanent' else t.transfer_type ~ ' ' }}Transfer requested{% if t.to_category or t.to_station %}: {{ [t.to_category, t.to_station]|select|join(' · ') }}{% endif %} · waiting for ADT</span>
+{% if can_cancel %}<form method="post" action="{{ cancel_action }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <button class="btn small ghost" title="Cancel the transfer request">Cancel request</button></form>{% endif %}
+{% else %}
+<span class="badge tr-rejected" title="Rejected by {{ t.decided_by_name or 'ADT' }} {{ t.decided_at[:16] }}">⇄ Transfer rejected: {{ t.decision_note }}</span>
+{% endif %}
+{% endmacro %}

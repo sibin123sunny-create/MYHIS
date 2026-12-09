@@ -19,7 +19,7 @@ of that day (so a transfer day is charged at the new bed; a day ending in a per-
 import math
 from datetime import datetime, timedelta
 
-from flask import Blueprint, abort, flash
+from flask import Blueprint, abort, flash, g
 
 from ..db import finite_float, get_db
 
@@ -30,6 +30,11 @@ ipbill = Blueprint("ipbilling", __name__, url_prefix="/ip-billing")
 
 BASES = ["Per day", "Per hour"]
 PRIORITIES = ["Routine", "Urgent", "Emergency"]
+# Permanent: moves bed and charges. Hold: moves, the old bed is kept (Held stay) and both are charged.
+# Temporary: OT / procedure bed, the patient keeps (and is charged for) their own bed.
+TRANSFER_TYPES = ["Permanent", "Hold", "Temporary"]
+EXTRA = ("Held", "Temporary")  # stays beside the patient's current bed
+MAIN_STAY = "COALESCE(transfer_type, '') NOT IN ('Held', 'Temporary')"
 ADM_TYPES = ["Planned", "Emergency", "Day care"]
 DISCHARGE_TYPES = ["Normal", "LAMA (left against medical advice)", "Referred to another hospital", "Death", "Absconded"]
 CURRENT = ("Admitted", "Discharge advised")
@@ -144,7 +149,7 @@ BED_SQL = f"""SELECT b.*, {LOC_COLS}, s.id AS station_id, COALESCE(w.active, rm.
                     s.active AS station_active, s.name AS station, c.name AS category,
                     c.charge_basis, c.rate, c.min_hours, c.deposit_required, c.deposit_amount,
                     st.admission_id, a.status AS occ_status, p.full_name AS occ_patient, p.mrn AS occ_mrn,
-                    p.gender AS occ_gender, en.encounter_no AS occ_ip_no, st.from_at AS occ_from,
+                    p.gender AS occ_gender, en.encounter_no AS occ_ip_no, st.from_at AS occ_from, st.transfer_type AS occ_type,
                     cl.id AS cleaning_id, cl.status AS cleaning_status, cl.reason AS cleaning_reason,
                     cl.requested_at AS cleaning_requested_at, cl.started_at AS cleaning_started_at
              FROM ip_beds b {loc_join()}
@@ -189,11 +194,11 @@ def bed_label(r):
 ADM_SQL = f"""SELECT a.*, e.encounter_no, e.emr_completed_at, e.doctor_id, e.department_id, e.payer_type, e.insurance_id, e.status AS enc_status,
                     p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, p.phone, p.allergies, p.blood_group,
                     d.full_name AS doctor_name, dep.name AS department,
-                    st.bed_id, st.category, st.charge_basis, st.rate, bd.bed_no, {LOC_COLS},
+                    st.id AS stay_id, st.bed_id, st.category, st.charge_basis, st.rate, bd.bed_no, {LOC_COLS},
                     sn.id AS station_id, sn.name AS station, b.bill_no, b.net AS bill_net, b.paid AS bill_paid
              FROM admissions a JOIN encounters e ON e.id = a.encounter_id JOIN patients p ON p.id = a.patient_id
              JOIN doctors d ON d.id = e.doctor_id LEFT JOIN departments dep ON dep.id = e.department_id
-             LEFT JOIN bed_stays st ON st.id = (SELECT MAX(id) FROM bed_stays WHERE admission_id = a.id)
+             LEFT JOIN bed_stays st ON st.id = (SELECT MAX(id) FROM bed_stays WHERE admission_id = a.id AND {MAIN_STAY})
              LEFT JOIN ip_beds bd ON bd.id = st.bed_id {loc_join("bd", "sn")} LEFT JOIN bills b ON b.id = a.bill_id"""
 
 
@@ -224,16 +229,39 @@ def stay_days(a):
 
 
 def stays(db, aid):
-    return db.execute(f"""SELECT st.*, b.bed_no, {LOC_COLS}, u.full_name AS by_name FROM bed_stays st
+    """Bed stays of an admission; a transfer done for a ward request shows who asked (`asked_by`)."""
+    return db.execute(f"""SELECT st.*, b.bed_no, {LOC_COLS}, u.full_name AS by_name, ru.full_name AS asked_by,
+                                 tr.requested_at AS asked_at FROM bed_stays st
                          JOIN ip_beds b ON b.id = st.bed_id {loc_join()}
-                         LEFT JOIN users u ON u.id = st.created_by WHERE st.admission_id = ? ORDER BY st.id""", (aid,)).fetchall()
+                         LEFT JOIN users u ON u.id = st.created_by
+                         LEFT JOIN transfer_requests tr ON tr.bed_stay_id = st.id LEFT JOIN users ru ON ru.id = tr.requested_by
+                         WHERE st.admission_id = ? ORDER BY st.id""", (aid,)).fetchall()
+
+
+def extra_stays(db, aid):
+    """Open stays beside the patient's current bed: the Held bed of a Hold transfer, the Temporary (OT / procedure) bed."""
+    return db.execute(f"""SELECT st.*, b.bed_no, {LOC_COLS}, s.name AS station FROM bed_stays st
+                          JOIN ip_beds b ON b.id = st.bed_id {loc_join()}
+                          WHERE st.admission_id = ? AND st.to_at IS NULL AND st.transfer_type IN ('Held', 'Temporary')
+                          ORDER BY st.id""", (aid,)).fetchall()
+
+
+def new_stay(db, aid, bed, at, reason, transfer_type=None):
+    """Open a bed stay with the bed category's charge basis and rate copied (`bed`: a BED_SQL or bed_stays row)."""
+    return db.execute("""INSERT INTO bed_stays (admission_id, bed_id, category, charge_basis, rate, min_hours, from_at, reason,
+                             created_by, transfer_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                      (aid, bed["bed_id"] if "bed_id" in bed.keys() else bed["id"], bed["category"], bed["charge_basis"],
+                       bed["rate"], bed["min_hours"], at, reason, g.user["id"], transfer_type)).lastrowid
 
 
 def bed_charges(db, a, until=None):
     """Bed charge lines up to `until` (default now): [{description, qty, unit, rate, amount}]."""
     end = parse(until) if until else datetime.now()
     rows = stays(db, a["id"])
-    segs = [(r, parse(r["from_at"]), min(parse(r["to_at"]), end) if r["to_at"] else end) for r in rows]
+    # the patient's own beds: one bed a day (the bed at the end of the day); a Held bed is charged on its own;
+    # a Temporary (OT / procedure) bed is not charged
+    segs = [(r, parse(r["from_at"]), min(parse(r["to_at"]), end) if r["to_at"] else end)
+            for r in rows if r["transfer_type"] not in EXTRA]
     qty = {r["id"]: 0 for r in rows}
     for r, s, t in segs:
         if r["charge_basis"] == "Per hour":
@@ -254,13 +282,22 @@ def bed_charges(db, a, until=None):
             if seg["charge_basis"] == "Per day":
                 qty[seg["id"]] += 1
             d += timedelta(days=1)
+    for r in rows:
+        if r["transfer_type"] != "Held":
+            continue
+        s, t = parse(r["from_at"]), min(parse(r["to_at"]), end) if r["to_at"] else end
+        if r["charge_basis"] == "Per hour":
+            qty[r["id"]] = max(math.ceil(max((t - s).total_seconds(), 0) / 3600), r["min_hours"] or 1)
+        else:  # same rule as the patient's own bed: days begun, the last day only when it is the first
+            qty[r["id"]] = max((t.date() - s.date()).days, 1)
     out = []
     for r in rows:
         n = qty[r["id"]]
         if n:
             unit = "hour" if r["charge_basis"] == "Per hour" else "day"
             out.append({"stay_id": r["id"], "qty": n, "unit": unit, "rate": r["rate"], "amount": round(n * r["rate"], 2),
-                        "description": f"Bed charges – {r['category']}, {r['ward']} {r['bed_no']} "
+                        "description": f"Bed charges{' (held)' if r['transfer_type'] == 'Held' else ''} – "
+                                       f"{r['category']}, {r['ward']} {r['bed_no']} "
                                        f"({n} {unit}{'s' if n != 1 else ''} × {r['rate']:.2f})"})
     return out
 
@@ -351,8 +388,10 @@ def pending_request(db, pid):
 
 def chart_context(db, p, e):
     """For the EMR chart: the admission of an IP visit, or the admission request panel of an OP / ER visit."""
+    from .transfers import last_request, ward_context
     req = pending_request(db, p["id"])
-    return {"admission": admission_of(db, e["id"]) if e and e["encounter_type"] == "IP" else None,
+    adm = admission_of(db, e["id"]) if e and e["encounter_type"] == "IP" else None
+    return {"admission": adm, "transfer_req": last_request(db, adm["id"]) if adm else None, **ward_context(db),
             "adm_request": req, "adm_current": current_admission(db, p["id"]),
             "adm_request_counts": order_counts(db, [req["id"]]).get(req["id"], (0, 0)) if req else (0, 0),
             "ip_doctors": doctors(db), "ip_departments": departments(db), "ip_categories": categories(db),
@@ -375,6 +414,7 @@ def census(db, day):
                           JOIN admissions a ON a.id = st.admission_id JOIN patients p ON p.id = a.patient_id
                           JOIN encounters e ON e.id = a.encounter_id
                           WHERE a.status != 'Cancelled' AND st.from_at < ? AND (st.to_at IS NULL OR st.to_at >= ?)
+                                AND COALESCE(st.transfer_type, '') NOT IN ('Held', 'Temporary')
                           ORDER BY st.admission_id, st.id""", (end, start)).fetchall()
     by_adm = {}
     for r in rows:
@@ -470,4 +510,4 @@ REQ_SQL = """SELECT r.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of
 # above and keeps every name other modules use reachable as hms.ipd.<name>.
 from .emr import (apply_request_orders, emr_inpatients, execute_admission_orders,  # noqa: E402,F401
                   mark_arrived, nursing_inpatients)
-from . import adt_views, billing, housekeeping, setup  # noqa: E402,F401
+from . import adt_views, billing, housekeeping, setup, transfers  # noqa: E402,F401

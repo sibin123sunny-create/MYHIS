@@ -61,7 +61,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
-| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
+| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 
 ---
 
@@ -2412,7 +2412,10 @@ Bed occupancy periods with copied charge basis and rate.
 | to_at | TEXT | yes |  |  |
 | reason | TEXT | yes |  |  |
 | created_by | INTEGER | yes |  | → users |
+| transfer_type | TEXT | yes |  | NULL admission; Permanent / Hold / Return (transfer to this bed); Held (bed kept during a Hold, charged); Temporary (OT / procedure bed, not charged) |
 
+- The patient's current stay is the latest one that is not Held / Temporary (`ipd.MAIN_STAY`); open Held / Temporary
+  stays are listed by `ipd.extra_stays`. Bed charges: one own bed a day, a Held bed charged on its own, Temporary free.
 - Indexes: idx_bed_stays_adm (admission_id); idx_bed_stays_bed (bed_id, to_at)
 
 #### `bed_cleaning`
@@ -2435,3 +2438,29 @@ until its job is Done. At most one open job per bed.
 | note | TEXT | yes |  |  |
 
 - Indexes: idx_bed_cleaning_status (status, bed_id); uq_bed_cleaning_open (bed_id) WHERE status != 'Done'
+
+#### `transfer_requests`
+
+The ward (doctor from the IP chart, nurse from the Nursing IP list) asks ADT for a transfer; ADT does it (Done, with
+the new bed stay) or rejects it with a note. Discharge / cancelled admission cancel an open request.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | → admissions |
+| from_bed_id | INTEGER | no |  | → ip_beds |
+| to_category_id | INTEGER | yes |  | → ip_bed_categories |
+| to_station_id | INTEGER | yes |  | → ip_stations |
+| reason | TEXT | no |  |  |
+| transfer_type | TEXT | no | 'Permanent' | CHECK Permanent / Hold / Temporary |
+| priority | TEXT | no | 'Routine' | CHECK Routine / Urgent / Emergency |
+| status | TEXT | no | 'Requested' | CHECK Requested / Done / Rejected / Cancelled |
+| requested_at | TEXT | no | datetime('now', 'localtime') |  |
+| requested_by | INTEGER | yes |  | → users |
+| decided_at | TEXT | yes |  |  |
+| decided_by | INTEGER | yes |  | → users |
+| decision_note | TEXT | yes |  |  |
+| bed_stay_id | INTEGER | yes |  | → bed_stays (the stay the transfer opened) |
+
+- Indexes: idx_transfer_requests_status (status, requested_at); idx_transfer_requests_adm (admission_id);
+  uq_transfer_requests_open (admission_id) WHERE status = 'Requested'
