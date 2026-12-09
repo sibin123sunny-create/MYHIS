@@ -24,6 +24,9 @@ The module list further down is the full target roadmap; this section records wh
 - Records entered in error are soft-deleted (`hms/recycle.py`); masters use an Active flag instead of delete.
   Clinical records copy names/codes/prices at the time they are saved.
 - Every POST form carries the CSRF token (`_csrf`); write actions call `audit()`.
+- Errors (`hms/errors.py`): engines refuse with `raise RuleError("why, and what to do", back=url)` (rolled back +
+  flashed); views answering scripts are `@json_endpoint` (errors as `{"ok": false, "error"}`), called from JS via
+  `hmsJSON()` / `hmsShowError()` in `static/api.js`.
 - Don't commit `instance/`. Commit and push only when asked; commit messages end with the
   Co-Authored-By line. Never put the admin password in chat or files.
 - Daily chat logs go in `Daily Development/Daily Update.md` (one heading per day, numbered messages).

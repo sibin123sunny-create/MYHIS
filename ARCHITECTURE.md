@@ -321,8 +321,11 @@ Secrets never go in git, logs, chat or the database dump shared for support.
 
 - **User-facing errors** follow `DESIGN.md` §10: validation errors re-render the form with values kept;
   business-rule refusals flash a sentence explaining why and what to do; 400 / 403 / 404 / 500 use `error.html`.
-- **Engines raise** a domain error (with a user-readable message) for rule violations; views catch it, roll back
-  and flash. Unexpected exceptions roll back the transaction and show the generic 500 page.
+- **Engines raise** `errors.RuleError("why, and what to do", back=url)` for rule violations; the app-wide handler
+  rolls back, flashes the message and redirects to `back` (else the form's back / next field, else the referring
+  page); for `@json_endpoint` views it answers 409 JSON. Views may still catch it to re-render a form. Older
+  engines that return None / False on refusal adopt it as they are touched (first: purchase-return approval).
+  Unexpected exceptions roll back the transaction and show the generic 500 page (500 JSON for script helpers).
 - **No partial writes:** because the view commits once, an exception anywhere leaves the database unchanged.
 - **Logging:** warnings and errors with stack traces go to `instance/logs/hms.log` (2 MB × 5 files, `LOG_DIR`
   to change; off in tests unless `LOG_DIR` is set), each line tagged with method, path and user id. Later: slow

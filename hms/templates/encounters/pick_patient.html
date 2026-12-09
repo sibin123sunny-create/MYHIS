@@ -23,8 +23,9 @@
     timer = setTimeout(async () => {
       const q = search.value.trim(); results.innerHTML = '';
       if (q.length < 2) return;
-      const r = await fetch(`{{ url_for('encounters.patient_search') }}?q=${encodeURIComponent(q)}`);
-      const list = await r.json();
+      let list;
+      try { list = await hmsJSON(`{{ url_for('encounters.patient_search') }}?q=${encodeURIComponent(q)}`); }
+      catch (err) { hmsShowError(results, err, 'li'); return; }
       if (!list.length) { results.innerHTML = '<li class="muted">No match</li>'; return; }
       for (const p of list) {
         const li = document.createElement('li');

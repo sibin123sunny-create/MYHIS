@@ -98,8 +98,11 @@ the consultation step).
 Rules for these endpoints:
 - Return only the fields the picker shows; results are capped (10–20 rows) and require a minimum query length
   where the data is personal (patient search).
-- Errors: 403 / 404 as for pages. Target convention for new JSON endpoints: `{"ok": false, "error": "<message
-  for the user>"}` with the matching 4xx status, so scripts don't have to parse HTML error pages.
+- Errors: every helper is marked `@json_endpoint` (`hms/errors.py`) and answers errors as
+  `{"ok": false, "error": "<message for the user>"}` with the status (401 signed out, 403, 404, 409, 500), never
+  an HTML page or a sign-in redirect. Scripts call them through `hmsJSON(url)` (`static/api.js`), which rejects
+  with that message, and show it in the picker with `hmsShowError(el, err)`. The note-form fragment
+  (`emr.note_form`) follows the same rule.
 - The server repeats every check on save (allergy, interaction, stock, price); the JSON answer only warns early.
 
 ---
@@ -124,12 +127,12 @@ Rules for these endpoints:
 
 ## 7. Validation and error conventions
 
-| Situation | Pages / forms (built) | JSON (convention for new endpoints) |
+| Situation | Pages / forms | JSON (`@json_endpoint` views) |
 |---|---|---|
 | Field invalid or missing | 200, form re-rendered with values kept, one flash per problem ("Enter a quantity greater than 0") | 400 `{"ok": false, "error", "fields": {"qty": "…"}}` |
-| Business rule refuses the action | Redirect back with an error flash that says why and what to do | 409 `{"ok": false, "error"}` |
+| Business rule refuses the action | `raise RuleError("why, and what to do")` → rolled back, error flash, redirect back (or explain inline) | 409 `{"ok": false, "error"}` |
 | Bad or missing CSRF token | 400 page "Reload the page and try again" | 400 |
-| Not signed in | 302 → `/login?next=…` | 302 (scripts treat as signed out) |
+| Not signed in | 302 → `/login?next=…` | 401 `{"ok": false, "error": "You have been signed out. …"}` |
 | Not allowed | 403 page | 403 |
 | Not found / deleted | 404 page | 404 |
 | Upload too large | 413 page | 413 |

@@ -169,31 +169,7 @@ def create_app(test_config=None):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded
 
-    @app.errorhandler(403)
-    def forbidden(e):
-        from flask import render_template
-        return render_template("error.html", code=403, message="You don't have permission to do that."), 403
-
-    @app.errorhandler(404)
-    def not_found(e):
-        from flask import render_template
-        return render_template("error.html", code=404, message="That page or record doesn't exist."), 404
-
-    @app.errorhandler(413)
-    def too_large(e):
-        from flask import render_template
-        return render_template("error.html", code=413, message="That file is too large to upload."), 413
-
-    @app.errorhandler(500)
-    def server_error(e):
-        # the exception itself is already in the log (Flask logs unhandled errors before calling this)
-        from flask import render_template
-        return render_template("error.html", code=500, message="Something went wrong on the server. "
-                               "Nothing was saved. Try again, and tell IT if it keeps happening."), 500
-
-    @app.errorhandler(400)
-    def bad_request(e):
-        from flask import render_template
-        return render_template("error.html", code=400, message=e.description), 400
+    from . import errors
+    errors.register(app)  # error pages, and JSON errors for @json_endpoint views
 
     return app

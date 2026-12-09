@@ -42,8 +42,8 @@
 
   function chooseGeneric(r) {
     list.hidden = true;
-    fetch(box.dataset.generic + r.id, { headers: { 'Accept': 'application/json' } })
-      .then(function (res) { return res.json(); })
+    hmsJSON(box.dataset.generic + r.id)
+      .catch(function (err) { hmsShowError(list, err); throw err; })
       .then(function (g) {
         gid.value = g.id; did.value = ''; doses = g.doses;
         q.parentNode.hidden = true; picked.hidden = false;
@@ -61,7 +61,7 @@
         var pre = r.dose_id && g.doses.filter(function (d) { return d.id === r.dose_id; })[0];
         if (pre) chooseDose(pre, r.item_id);
         else if (g.doses.length === 1) chooseDose(g.doses[0]);
-      });
+      }, function () {});
   }
 
   function render(results) {
@@ -82,10 +82,9 @@
   function search() {
     var my = ++seq;
     if (!q.value.trim()) { list.hidden = true; return; }
-    fetch(box.dataset.search + '?q=' + encodeURIComponent(q.value), { headers: { 'Accept': 'application/json' } })
-      .then(function (r) { return r.json(); })
+    hmsJSON(box.dataset.search + '?q=' + encodeURIComponent(q.value))
       .then(function (d) { if (my === seq) render(d.results); })
-      .catch(function () {});
+      .catch(function (err) { if (my === seq) hmsShowError(list, err); });
   }
   q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 200); });
   q.addEventListener('blur', function () { setTimeout(function () { list.hidden = true; }, 150); });

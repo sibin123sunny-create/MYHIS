@@ -57,10 +57,9 @@
   function search() {
     var my = ++seq;
     var url = panel.dataset.url + '?q=' + encodeURIComponent(q.value) + (cat ? '&category_id=' + cat : '');
-    fetch(url, { headers: { 'Accept': 'application/json' } })
-      .then(function (r) { return r.json(); })
+    hmsJSON(url)
       .then(function (d) { if (my === seq) render(d.results); })
-      .catch(function () {});
+      .catch(function (err) { if (my === seq) hmsShowError(results, err); });
   }
 
   panel.querySelectorAll('.order-cats .chip').forEach(function (chip) {

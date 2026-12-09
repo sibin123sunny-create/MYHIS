@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request, session,
                    send_from_directory, url_for)
 
+from .errors import json_endpoint
 from .auth import safe_path
 from .db import audit, get_db
 from .diagnostics import emr_results
@@ -443,6 +444,7 @@ def entry_template(db, e, tid):
 
 @bp.route("/encounter/<int:eid>/note-form")
 @requires("emr_patients", "consult")
+@json_endpoint  # an HTML fragment for the entry script; errors come back as JSON like the other helpers
 def note_form(eid):
     """The headings of a note template, to fill in inside the EMR entry."""
     from .encounters import get_encounter
@@ -455,6 +457,7 @@ def note_form(eid):
 
 @bp.route("/icd10")
 @requires("emr_patients", "view")
+@json_endpoint
 def icd_search():
     """ICD-10 codes for the diagnosis picker: matches for q, or the user's most used codes."""
     db = get_db()

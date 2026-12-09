@@ -11,6 +11,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from .errors import json_endpoint
 from .auth import login_required
 from .db import audit, get_db
 from .inventory import (check_item, check_qty, doc_no, form_lines, item_search, last_rate, line_calc, num, r2,
@@ -75,6 +76,7 @@ def tab_counts(db, table, tabs):
 
 @api.route("/items")
 @login_required
+@json_endpoint
 def items():
     if not any(can(m["key"], "view") for m in MODULES["inventory"]["menu"]) and not can("pharmacy_op", "view") and not can("pharmacy_ip", "view"):
         abort(403)

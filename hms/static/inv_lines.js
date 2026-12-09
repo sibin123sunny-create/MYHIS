@@ -34,14 +34,16 @@
     var search = debounce(function (input) {
       var q = input.value.trim();
       if (q.length < 2 || /#\d+$/.test(q)) return;
-      fetch(api + '?q=' + encodeURIComponent(q) + params(), { credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
+      input.setCustomValidity('');
+      hmsJSON(api + '?q=' + encodeURIComponent(q) + params())
         .then(function (data) {
           list.innerHTML = '';
           (data.results || []).forEach(function (it) {
             var o = document.createElement('option'), l = label(it);
             o.value = l; found[l] = it; list.appendChild(o);
           });
+        }, function (err) {  // a datalist can't show text: report it on the field itself
+          input.setCustomValidity(err.message); input.reportValidity();
         });
     }, 200);
 

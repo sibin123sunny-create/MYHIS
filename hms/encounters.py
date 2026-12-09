@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .errors import json_endpoint
 from .db import audit, get_db
 from .diagnostics import started_message, started_services
 from .modules import can, require, requires
@@ -125,6 +126,7 @@ def index():
 
 @bp.route("/patient-search")
 @requires("encounters", "create")
+@json_endpoint
 def patient_search():
     from .appointments import patient_search as search
     return search()

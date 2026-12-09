@@ -14,6 +14,7 @@ import re
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from .errors import json_endpoint
 from .auth import login_required
 from .db import audit, get_db
 from .inventory import ITEM_TYPES, UOMS, num, tax_groups
@@ -336,6 +337,7 @@ def items(iid=None):
 
 @emr_bp.route("/search")
 @requires("emr_patients", "view")
+@json_endpoint
 def search():
     """Generics for the prescribing picker, by generic name or by a brand name (which preselects it)."""
     q = request.args.get("q", "").strip()
@@ -356,6 +358,7 @@ def search():
 
 @emr_bp.route("/generic/<int:gid>")
 @requires("emr_patients", "view")
+@json_endpoint
 def generic_doses(gid):
     """The generic's active recommended doses, each with its active brands."""
     db = get_db()

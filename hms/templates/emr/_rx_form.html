@@ -69,8 +69,7 @@
       ev.preventDefault();
       var gid = form.querySelector('[name=generic_id]').value, drug = form.querySelector('[name=drug]').value;
       var key = gid ? 'g' + gid : 'd' + drug;
-      fetch(url + '?' + new URLSearchParams(gid ? { generic_id: gid } : { drug: drug }), { credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
+      hmsJSON(url + '?' + new URLSearchParams(gid ? { generic_id: gid } : { drug: drug }))
         .then(function (r) {
           var reason = form.querySelector('[name=allergy_reason]'), alerts = r.alerts || [];
           var needs = alerts.some(function (a) { return a.reason; }), stop = false;
@@ -85,6 +84,9 @@
           form.dataset.warned = key;
           if (stop) { (reason.required && !reason.value.trim() ? reason : needs ? rxReason : rxBox).focus(); rxBox.scrollIntoView({ block: 'nearest' }); return; }
           form.dataset.checked = '1'; form.submit();
+        }, function (err) {
+          // the check could not run: say so and let the user retry; the server checks again on save anyway
+          hmsShowError(rxBox.querySelector('ul'), err, 'li'); rxBox.hidden = false; rxBox.scrollIntoView({ block: 'nearest' });
         });
     });
   })();

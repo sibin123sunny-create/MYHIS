@@ -55,7 +55,8 @@ def login_required(view):
     @functools.wraps(view)
     def wrapped(**kwargs):
         if g.user is None:
-            return redirect(url_for("auth.login", next=request.path))
+            from .errors import signed_out_response
+            return signed_out_response()
         return view(**kwargs)
     return wrapped
 

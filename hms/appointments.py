@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
+from .errors import json_endpoint
 from .auth import login_required, safe_path
 from .db import audit, get_db
 from .modules import can, require, requires, status_action
@@ -120,12 +121,14 @@ def index():
 
 @bp.route("/slots")
 @login_required
+@json_endpoint
 def slots():
     return jsonify(free_slots(request.args.get("doctor_id", type=int), request.args.get("date")))
 
 
 @bp.route("/patient-search")
 @login_required
+@json_endpoint
 def patient_search():
     q = request.args.get("q", "").strip()
     if len(q) < 2:

@@ -524,6 +524,7 @@ label.cc-opt input { width: 17px; height: 17px; margin: 0; accent-color: var(--b
 .icd-opt .mono { display: inline-block; min-width: 4.2rem; font-weight: 600; }
 .icd-opt.picked { opacity: .5; }
 .icd-head { padding: .35rem .7rem; font-size: .78rem; color: var(--muted); }
+.api-error { padding: .4rem .7rem; font-size: .82rem; color: var(--danger); background: var(--danger-soft); border-radius: 6px; list-style: none; }
 .dx-line { margin: .2rem 0; }
 .dx-line .mono { font-weight: 600; margin-right: .3rem; }
 .two-col.entry-layout { grid-template-columns: minmax(0, 1.8fr) minmax(220px, 1fr); }

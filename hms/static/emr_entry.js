@@ -90,14 +90,19 @@
     if (cnFree) cnFree.hidden = !!id && !cnFree.querySelector('textarea').value.trim();  // keep any free text in view
     if (!id) return;
     cnFields.innerHTML = '<p class="muted small">Loading…</p>';
-    fetch(cnSel.dataset.url + '?template_id=' + encodeURIComponent(id))
-      .then(function (r) { if (!r.ok) throw r; return r.text(); })
+    fetch(cnSel.dataset.url + '?template_id=' + encodeURIComponent(id), { credentials: 'same-origin' })
+      .then(function (r) {
+        if (r.ok) return r.text();
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          throw new Error(d.error || 'Could not load the template.');
+        });
+      })
       .then(function (html) {
         if (my !== cnSeq) return;
         cnFields.innerHTML = html;
         if (window.initNoteFields) window.initNoteFields(cnFields);
       })
-      .catch(function () { if (my === cnSeq) cnFields.innerHTML = '<p class="alert">Could not load the template.</p>'; });
+      .catch(function (err) { if (my === cnSeq) hmsShowError(cnFields, err, 'p'); });
   });
 
   if (cnSel && cnSel.hasAttribute('data-autoload') && cnSel.value) cnSel.dispatchEvent(new Event('change'));  // IP: the round note
@@ -157,10 +162,9 @@
   }
   function search() {
     var my = ++seq;
-    fetch(picker.dataset.url + '?q=' + encodeURIComponent(q.value), { headers: { 'Accept': 'application/json' } })
-      .then(function (r) { return r.json(); })
+    hmsJSON(picker.dataset.url + '?q=' + encodeURIComponent(q.value))
       .then(function (data) { if (my === seq && document.activeElement === q) render(data); })
-      .catch(function () {});
+      .catch(function (err) { if (my === seq) hmsShowError(list, err); });
   }
   q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 200); });
   q.addEventListener('focus', search);

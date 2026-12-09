@@ -9,6 +9,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from .errors import RuleError
 from .db import audit, get_db
 from .inventory import (check_item, check_qty, doc_no, form_lines, line_calc, num, r2, stock_in, stock_out, tax_options,
                         tax_summary, uid, with_labels)
@@ -521,10 +522,9 @@ def approve(rid):
         return redirect(url_for("preturn.view", rid=rid))
     for ln in return_lines(db, rid):
         if not stock_out(db, ln["batch_id"], ln["qty"], "Purchase return", x["return_no"], rid):
-            db.rollback()
-            flash(f"{ln['brand_name']} batch {ln['batch_no'] or '—'} no longer holds {q3(ln['qty'])}: cancel this return "
-                  "and make a new one.", "error")
-            return redirect(url_for("preturn.view", rid=rid))
+            # lines already taken out are rolled back by the RuleError handler
+            raise RuleError(f"{ln['brand_name']} batch {ln['batch_no'] or '—'} no longer holds {q3(ln['qty'])}: "
+                            "cancel this return and make a new one.", back=url_for("preturn.view", rid=rid))
     db.execute("""UPDATE purchase_returns SET status = 'Approved', approved_by = ?, approved_at = datetime('now', 'localtime')
                   WHERE id = ?""", (uid(), rid))
     audit("approve", "purchase_return", rid)

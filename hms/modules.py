@@ -11,7 +11,9 @@ or the `@requires(menu, action)` decorator.
 """
 import functools
 
-from flask import abort, g, redirect, request, url_for
+from flask import abort, g, request
+
+from .errors import signed_out_response
 
 ACTIONS = {
     "view": "View", "create": "Create", "edit": "Edit", "delete": "Delete", "print": "Print",
@@ -306,7 +308,7 @@ def requires(menu, action):
         @functools.wraps(view)
         def wrapped(**kwargs):
             if g.user is None:
-                return redirect(url_for("auth.login", next=request.path))
+                return signed_out_response()
             require(menu, action)
             return view(**kwargs)
         return wrapped
@@ -360,7 +362,7 @@ def enforce_menu_access():
     if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
         return None  # unknown URLs fall through to the 404 page
     if g.get("user") is None:
-        return redirect(url_for("auth.login", next=request.path))
+        return signed_out_response()
     menu = current_menu()
     if menu and not can(menu, "view"):
         abort(403)

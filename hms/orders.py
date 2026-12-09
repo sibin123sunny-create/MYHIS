@@ -12,6 +12,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .errors import json_endpoint
 from .db import audit, get_db
 from .modules import requires
 from .services import SERVICE_SQL, categories_list
@@ -67,6 +68,7 @@ def back(e):
 
 @bp.route("/services")
 @requires("emr_patients", "view")
+@json_endpoint
 def services_json():
     """Active services for the order picker."""
     rows = search_services(get_db(), request.args.get("q", ""), request.args.get("category_id", type=int))

@@ -4049,7 +4049,8 @@ def test_server_error_page_and_log_file(tmp_path):
 
 
 def test_every_route_needs_sign_in(app):
-    """Default deny: apart from the login page and static files, no URL answers without signing in."""
+    """Default deny: apart from the login page and static files, no URL answers without signing in
+    (pages redirect to the sign-in page, script helpers answer 401 JSON)."""
     app.config.update(WTF_CSRF_DISABLED=True, PROPAGATE_EXCEPTIONS=False)
     c = app.test_client()
     reachable = []
@@ -4059,7 +4060,11 @@ def test_every_route_needs_sign_in(app):
         url = re.sub(r"<(?:\w+:)?\w+>", "1", rule.rule)
         for method in sorted(rule.methods - {"HEAD", "OPTIONS"}):
             r = c.open(url, method=method)
-            if r.status_code != 302 or "/login" not in r.headers.get("Location", ""):
+            if getattr(app.view_functions[rule.endpoint], "json_endpoint", False):  # script helpers: 401 JSON
+                ok = r.status_code == 401 and r.is_json and r.json["ok"] is False
+            else:
+                ok = r.status_code == 302 and "/login" in r.headers.get("Location", "")
+            if not ok:
                 reachable.append(f"{method} {url} -> {r.status_code}")
     assert reachable == []
 
@@ -4346,3 +4351,80 @@ def test_child_row_indexes_exist_after_migrate_and_are_used(app):
         for sql, name in plans.items():
             plan = " ".join(r[-1] for r in db.execute("EXPLAIN QUERY PLAN " + sql))
             assert name in plan, (sql, plan)
+
+
+JSON_HELPERS = [  # (url, privilege it needs) for every @json_endpoint view
+    ("/appointments/slots?doctor_id=1&date=2030-01-07", "appointments:view"),
+    ("/appointments/patient-search?q=ab", "appointments:view"),
+    ("/encounters/patient-search?q=ab", "encounters:create"),
+    ("/emr/drugs/search?q=par", "emr_patients:view"),
+    ("/emr/drugs/generic/1", "emr_patients:view"),
+    ("/emr/allergies/patient/1/check?drug=x", "emr_patients:view"),
+    ("/emr/icd10?q=a", "emr_patients:view"),
+    ("/emr/orders/services?q=a", "emr_patients:view"),
+    ("/inventory/api/items?q=pa", "inv_items:view"),
+]
+
+
+def test_json_helpers_answer_errors_with_json(client, app):
+    marked = sorted(e for e, f in app.view_functions.items() if getattr(f, "json_endpoint", False))
+    assert len(marked) == len(JSON_HELPERS) + 1  # + emr.note_form (an HTML fragment for a script)
+    for url, _ in JSON_HELPERS:  # signed out: 401 JSON, not a redirect to the sign-in page
+        r = client.get(url)
+        assert r.status_code == 401 and r.is_json and r.json["ok"] is False and "Sign in" in r.json["error"], url
+    login(client)
+    make_user(client, app, "nobody", privs=("patients:view",))  # none of the helpers accept this one
+    relogin(client, "nobody")
+    for url, _ in JSON_HELPERS:  # signed in without the privilege: 403 JSON
+        r = client.get(url)
+        assert r.status_code == 403 and r.is_json and r.json == {"ok": False, "error": "You don't have permission to do that."}, url
+    relogin(client, "admin", "admin-pass-123")
+    for url, _ in JSON_HELPERS:  # allowed: the data as before
+        r = client.get(url)
+        assert r.status_code == 200 and r.is_json, url
+    r = client.get("/emr/drugs/generic/999999")
+    assert r.status_code == 404 and r.json["error"] == "That page or record doesn't exist."
+    r = client.get("/emr/allergies/patient/999999/check?drug=x")
+    assert r.status_code == 404 and r.is_json
+    # pages keep their HTML error pages and the sign-in redirect
+    assert client.get("/patients/999999").status_code == 404 and not client.get("/patients/999999").is_json
+    assert app.test_client().get("/patients/").status_code == 302
+
+
+def test_rule_error_rolls_back_and_explains(tmp_path):
+    from flask import Blueprint
+    from hms.errors import RuleError, json_endpoint
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "r.sqlite"), "SECRET_KEY": "test",
+                      "UPLOAD_DIR": str(tmp_path / "up")})
+    bp = Blueprint("ruletest", __name__)
+
+    @bp.route("/_rule", methods=("POST",))
+    def refuse():
+        get_db().execute("INSERT INTO departments (name) VALUES ('Half-saved')")  # written, then refused
+        raise RuleError("Not enough stock: cancel this return and make a new one.", back="/patients/")
+
+    @bp.route("/_rule.json")
+    @json_endpoint
+    def refuse_json():
+        get_db().execute("INSERT INTO departments (name) VALUES ('Half-saved')")
+        raise RuleError("Not enough stock.")
+
+    @bp.route("/_boom.json")
+    @json_endpoint
+    def boom_json():
+        raise RuntimeError("bug")
+    app.register_blueprint(bp)
+    with app.app_context():
+        init_db(admin_password="admin-pass-123")
+    c = app.test_client()
+    login(c)
+    r = c.post("/_rule", data={"_csrf": token(c, "/account")})
+    assert r.status_code == 302 and r.headers["Location"] == "/patients/"
+    assert "Not enough stock: cancel this return" in c.get("/patients/").get_data(as_text=True)  # flashed
+    r = c.get("/_rule.json")
+    assert r.status_code == 409 and r.json == {"ok": False, "error": "Not enough stock."}
+    with app.app_context():  # nothing of either request was saved
+        assert get_db().execute("SELECT COUNT(*) FROM departments WHERE name = 'Half-saved'").fetchone()[0] == 0
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    r = c.get("/_boom.json")
+    assert r.status_code == 500 and r.json == {"ok": False, "error": "Server error"}

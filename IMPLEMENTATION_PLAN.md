@@ -70,7 +70,7 @@ volume and risk.
   written to `instance/`.
 - **Done when:** no code path stores the admin password in a file (`CLAUDE.md` rule).
 
-### 0.4 Error conventions for engines and JSON
+### 0.4 Error conventions for engines and JSON — done
 - **Tasks:** a domain error type for rule refusals (`ARCHITECTURE.md` §12) that views turn into a flash +
   rollback; JSON endpoints return `{"ok": false, "error": …}` with 4xx instead of HTML error pages
   (`API.md` §7). Apply first to the 8 JSON helpers; engines adopt the error type as they are touched.

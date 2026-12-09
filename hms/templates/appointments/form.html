@@ -101,8 +101,9 @@
   async function loadSlots() {
     if (!doctor.value || !day.value) return;
     slotsBox.innerHTML = '<span class="muted small">Loading…</span>';
-    const r = await fetch(`{{ url_for('appointments.slots') }}?doctor_id=${doctor.value}&date=${day.value}`);
-    let list = await r.json();
+    let list;
+    try { list = await hmsJSON(`{{ url_for('appointments.slots') }}?doctor_id=${doctor.value}&date=${day.value}`); }
+    catch (err) { hmsShowError(slotsBox, err, 'span'); return; }
     if (keepTime && doctor.value === keepDoctor && day.value === keepDate && !list.includes(keepTime)) {
       list.push(keepTime); list.sort();
     }
@@ -160,8 +161,10 @@
     ptimer = setTimeout(async () => {
       const digits = guestPhone.value.replace(/\D/g, '');
       if (digits.length < 6) { $('phoneMatches').hidden = true; return; }
-      const r = await fetch(`{{ url_for('appointments.patient_search') }}?q=${encodeURIComponent(guestPhone.value.trim())}`);
-      const list = (await r.json()).filter(p => (p.phone || '').replace(/\D/g, '') === digits);
+      let found;
+      try { found = await hmsJSON(`{{ url_for('appointments.patient_search') }}?q=${encodeURIComponent(guestPhone.value.trim())}`); }
+      catch (err) { hmsShowError(matchList, err, 'li'); $('phoneMatches').hidden = false; return; }
+      const list = found.filter(p => (p.phone || '').replace(/\D/g, '') === digits);
       matchList.innerHTML = '';
       for (const p of list) {
         const li = document.createElement('li'), label = `${p.name} · ${p.mrn}${p.phone ? ' · ' + p.phone : ''}`;
@@ -183,8 +186,9 @@
       const q = search.value.trim();
       results.innerHTML = '';
       if (q.length < 2) return;
-      const r = await fetch(`{{ url_for('appointments.patient_search') }}?q=${encodeURIComponent(q)}`);
-      const list = await r.json();
+      let list;
+      try { list = await hmsJSON(`{{ url_for('appointments.patient_search') }}?q=${encodeURIComponent(q)}`); }
+      catch (err) { hmsShowError(results, err, 'li'); return; }
       if (!list.length) { results.innerHTML = '<li class="muted">No match</li>'; return; }
       for (const p of list) {
         const li = document.createElement('li');

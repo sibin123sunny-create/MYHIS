@@ -13,6 +13,7 @@ matching medicine needs a reason; each one is kept in allergy_overrides.
 """
 from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
+from .errors import json_endpoint
 from .db import audit, get_db
 from .modules import requires
 
@@ -308,6 +309,7 @@ def close(aid):
 
 @bp.route("/patient/<int:pid>/check")
 @requires("emr_patients", "view")
+@json_endpoint
 def check(pid):
     """Allergies a medicine being prescribed matches (for the warning before saving)."""
     from .emr import chart_patient
