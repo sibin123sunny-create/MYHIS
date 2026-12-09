@@ -62,7 +62,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
-| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers | `nursing_shift.py` | Nursing (My Patients, Patient Assignment, Shift Handover) |
+| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations | `nursing_shift.py`, `mar.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR); Master (Dose Times) |
 
 ---
 
@@ -2522,3 +2522,39 @@ A nurse handing patients to the next nurse; the patients' new assignments point 
 | received_at | TEXT | yes |  | the incoming nurse acknowledged it |
 
 - Indexes: idx_nursing_handovers_to (to_nurse_id, received_at)
+
+#### `med_frequency_times`
+
+When each medication frequency is given on the ward (Master → Dose Times). Doses are computed from these, not stored.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| frequency | TEXT | no |  | UNIQUE; a value of the `med_frequency` list |
+| kind | TEXT | no | 'Scheduled' | CHECK Scheduled / PRN / STAT |
+| times | TEXT | yes |  | 'HH:MM|HH:MM' (Scheduled) |
+| every_days | INTEGER | no | 1 | 7 = weekly, counted from the start day |
+| active | INTEGER | no | 1 |  |
+
+#### `med_administrations`
+
+A recorded dose of an inpatient's medication (MAR); soft-deleted when entered in error.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| medication_id | INTEGER | no |  | → medications |
+| admission_id | INTEGER | no |  | → admissions |
+| scheduled_at | TEXT | no |  | the dose time (PRN: when given) |
+| status | TEXT | no |  | CHECK Given / Held / Refused / Missed |
+| given_at | TEXT | yes |  |  |
+| dose | TEXT | yes |  | given doses only |
+| route | TEXT | yes |  | given doses only |
+| reason | TEXT | yes |  | held / refused / missed |
+| allergy_note | TEXT | yes |  | given despite a matching allergy: which, and why |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| deleted, deleted_at, deleted_by | | | | soft delete (`recycle`) |
+
+- Indexes: idx_med_administrations_adm (admission_id, scheduled_at); idx_med_administrations_med (medication_id);
+  uq_med_administrations_dose (medication_id, scheduled_at) WHERE deleted = 0

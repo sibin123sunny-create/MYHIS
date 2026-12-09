@@ -900,3 +900,25 @@ label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .right-btn { float: right; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
 .census td:first-child { min-width: 190px; }
+
+/* MAR */
+.flash.warning { background: var(--warn-soft); color: var(--warn); }
+.mar-days { margin: 0; gap: .3rem; }
+.mar-med { padding-top: .8rem; padding-bottom: .8rem; }
+.mar-med.mar-stopped { opacity: .7; }
+.mar-doses { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.mar-dose { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; min-width: 9rem; }
+.mar-dose.mar-overdue { border-color: var(--danger); background: var(--danger-soft); }
+.mar-dose.mar-due { border-color: var(--warn); background: var(--warn-soft); }
+.mar-time { font-weight: 700; display: flex; gap: .4rem; align-items: center; }
+.mar-st { font-size: .75rem; font-weight: 600; border-radius: 999px; padding: .05rem .45rem; background: var(--bg); }
+.mar-st.mar-given { background: var(--ok-soft); color: var(--ok); }
+.mar-st.mar-held, .mar-st.mar-refused, .mar-st.mar-due, .badge.mar-due { background: var(--warn-soft); color: var(--warn); }
+.mar-st.mar-missed, .mar-st.mar-overdue, .badge.mar-overdue { background: var(--danger-soft); color: var(--danger); }
+.mar-allergy { color: var(--danger); font-weight: 600; }
+.mar-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin-top: .4rem; }
+.mar-form label { display: flex; flex-direction: column; font-size: .8rem; gap: .15rem; }
+.mar-form label.grow { flex: 1 1 14rem; }
+.mar-prn { margin-top: .5rem; }
+details > summary.btn { list-style: none; display: inline-block; cursor: pointer; }
+details > summary.btn::-webkit-details-summary { display: none; }

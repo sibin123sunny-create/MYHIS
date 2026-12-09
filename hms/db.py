@@ -324,6 +324,7 @@ def migrate():
     had_housekeeping = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bed_cleaning'").fetchone() is not None
     had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
+    had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -403,6 +404,8 @@ def migrate():
     seed_form_templates(db)  # example doctor and nursing templates on first start
     from .form_templates import seed_round_note
     seed_round_note(db)  # inpatients: the doctor's daily round note
+    from .mar import seed_times
+    seed_times(db)  # MAR: dose times per frequency
     if had_users and not had_notes:
         # whoever records vitals writes nurses notes; doctors (EMR consult) verify and see confidential headings
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
@@ -553,6 +556,17 @@ def migrate():
                       SELECT user_id, 'nursing_handover', a.action FROM user_privileges
                       JOIN (SELECT 'view' AS action UNION SELECT 'print') a WHERE menu = 'nursing_triage' AND
                       user_privileges.action = 'view'""")
+    if had_users and not had_mar:
+        # nurses who record vitals chart doses (view / create / print; delete with vitals delete);
+        # whoever maintains the drug masters maintains the dose times
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_mar', a.action FROM user_privileges
+                      JOIN (SELECT 'view' AS v, 'view' AS action UNION SELECT 'view', 'print'
+                            UNION SELECT 'create', 'create' UNION SELECT 'delete', 'delete') a
+                      WHERE menu = 'nursing_triage' AND user_privileges.action = a.v""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'mar_times', action FROM user_privileges
+                      WHERE menu = 'drug_generics' AND action IN ('view', 'edit')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

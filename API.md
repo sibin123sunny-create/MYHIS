@@ -592,6 +592,13 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/nursing/my-patients` | `wardnursing.my_patients` | nursing_my | My Patients: the nurse's assigned patients (landing page at sign-in), shift notes, handover. |
 | POST | `/nursing/my-patients/handover` | `wardnursing.hand_over` | nursing_my | Hand the ticked patients to another staff nurse; each needs this shift's note (create). |
 | POST | `/nursing/my-patients/notes` | `wardnursing.save_notes` | nursing_my | Save this shift's note (condition, to watch next) for the nurse's patients (create). |
+| GET | `/nursing/mar/` | `mar.station` | nursing_mar | MAR station view: each inpatient's doses due now and overdue (last 12 h), the nurse's patients first. |
+| GET | `/nursing/mar/<int:aid>` | `mar.patient` | nursing_mar | A patient's medication chart for a day (`?date=`): scheduled doses with their outcome or due / overdue, PRN doses. |
+| POST | `/nursing/mar/<int:aid>/record` | `mar.record` | nursing_mar | Record a dose: Given (time, dose, route; allergy re-check, reason to override) / Held / Refused (reason) / Missed; PRN when given (create). |
+| GET | `/nursing/mar/<int:aid>/print` | `mar.print_day` | nursing_mar | Printable MAR for the day (print, audited). |
+| POST | `/nursing/mar/entry/<int:xid>/delete` | `mar.delete` | nursing_mar | Remove a dose entry entered in error (soft delete; delete). |
+| GET | `/master/dose-times/` | `martimes.index` | mar_times | Dose Times: administration times per medication frequency (Scheduled / PRN / STAT, every N days). |
+| POST | `/master/dose-times/` | `martimes.save` | mar_times | Save the dose times (edit). |
 
 #### Personnel
 

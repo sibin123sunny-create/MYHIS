@@ -45,6 +45,13 @@ The module list further down is the full target roadmap; this section records wh
   (`nursing_handovers`; each patient needs this shift's note; the incoming nurse acknowledges); *Shift Handover*
   (menu `nursing_handover` view / print) per station. Shifts: dropdown list `nursing_shift` "Morning (07:00-14:00)"
   (`current_shift`: a night after midnight belongs to the day it began). The Nursing IP list shows each nurse.
+  *Medication Chart (MAR)* (`mar.py`, blueprint `mar` /nursing/mar, menu `nursing_mar` view / create / delete / print):
+  doses are computed, not stored – each IP medication (on the admission's encounter) gives times from its frequency
+  (Master → *Dose Times*, `med_frequency_times`, menu `mar_times`: Scheduled times / PRN / STAT, every N days) from
+  prescribing (30 min grace) until duration / stop / discharge; `med_administrations` (one per medication and time,
+  soft-deleted via `recycle`) records Given / Held / Refused (reason) / Missed; PRN recorded when given; due from 2 h
+  before, overdue 1 h after. *Given* re-checks `allergies.matches` (reason kept in `allergy_note`); not issued by the
+  IP pharmacy = warning only. Station view (doses due / overdue), patient day chart, print (audited).
 - **EMR**: doctor's patient list; chart sections reached from the right-hand icon rail with counts
   (`emr/_chart_rail.html`, no tab row) and
   - *Patient view* (`emr/_patient_view.html`, `emr.patient_view`; default tab when no open visit) – height /
@@ -173,7 +180,7 @@ The module list further down is the full target roadmap; this section records wh
   `'unsafe-inline'` in the CSP.
 
 ### Not built yet (suggested order)
-1. IPD phase 2 (rest): discharge summary, medication administration record (MAR).
+1. IPD phase 2 (rest): discharge summary.
 2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
 3. Price lists per payer (insurance / corporate).

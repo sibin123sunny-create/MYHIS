@@ -4916,3 +4916,140 @@ def test_ward_nursing_menus_granted_on_upgrade(app):
                                                AND menu IN ('nursing_my', 'nursing_handover', 'nursing_assign')""", (uid,))}
         assert got == {("nursing_my", "view"), ("nursing_my", "create"), ("nursing_handover", "view"),
                        ("nursing_handover", "print")}
+
+
+def test_mar_schedule_from_frequency_duration_and_stop():
+    from datetime import datetime as dt
+    from hms import mar
+    adm = {"discharged_at": None}
+    tds = {"kind": "Scheduled", "times": "08:00|14:00|20:00", "every_days": 1}
+    med = {"created_at": "2026-03-01 10:00:00", "duration": "2 days", "status": "Active", "stopped_at": None}
+    got = mar.slots(med, tds, adm, dt(2026, 3, 1), dt(2026, 3, 5))
+    # from prescribing (10:00, 30 min grace) for 2 days: 1 Mar 14:00, 20:00 and all of 2 Mar
+    assert [d.strftime("%d %H") for d in got] == ["01 14", "01 20", "02 08", "02 14", "02 20"]
+    assert mar.duration_days("1 week") == 7 and mar.duration_days("until review") is None
+    stopped = dict(med, duration=None, status="Stopped", stopped_at="2026-03-02 12:00:00")
+    assert [d.strftime("%d %H") for d in mar.slots(stopped, tds, adm, dt(2026, 3, 1), dt(2026, 3, 5))] == ["01 14", "01 20", "02 08"]
+    assert mar.slots(med, {"kind": "STAT", "times": None, "every_days": 1}, adm, dt(2026, 3, 1), dt(2026, 3, 2)) == [dt(2026, 3, 1, 10)]
+    assert mar.slots(med, {"kind": "PRN", "times": None, "every_days": 1}, adm, dt(2026, 3, 1), dt(2026, 3, 5)) == []
+    weekly = {"kind": "Scheduled", "times": "08:00", "every_days": 7}
+    assert len(mar.slots(dict(med, created_at="2026-03-01 07:00:00", duration=None), weekly, adm,
+                         dt(2026, 3, 1), dt(2026, 3, 20))) == 3   # 1, 8 and 15 Mar
+    discharged = {"discharged_at": "2026-03-01 15:00:00"}
+    assert len(mar.slots(dict(med, duration=None), tds, discharged, dt(2026, 3, 1), dt(2026, 3, 5))) == 1
+    specs = {"TDS (three times daily)": tds}
+    assert mar.spec_for(specs, "TDS") is tds and mar.spec_for(specs, "Q2H") is None
+
+
+def test_mar_nurse_records_doses_with_checks(client, app):
+    from datetime import datetime as dt
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    y = date.today() - timedelta(days=1)
+    start = f"{date.today() - timedelta(days=2)} 07:00:00"
+    with app.app_context():
+        db = get_db()
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        def med(drug, freq, **kw):
+            cols = {"patient_id": pid, "encounter_id": ipe, "drug": drug, "dose": "1 tab", "route": "Oral",
+                    "frequency": freq, "created_at": start, **kw}
+            return db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                              list(cols.values())).lastrowid
+        tds = med("Paracetamol 500 MG", "TDS (three times daily)", generic_id=para, duration="5 days")
+        bd = med("Amoxicillin 500 MG", "BD (twice daily)", status="Stopped", stopped_at=f"{y} 12:00:00")
+        prn = med("Ondansetron 4 MG", "SOS (as needed)", dispense_status="Dispensed")
+        db.commit()
+    page = client.get(f"/nursing/mar/{a['id']}?date={y}").get_data(as_text=True)
+    assert "Paracetamol 500 MG" in page and "Overdue" in page and "Give a dose" in page and "Stopped" in page
+    t = token(client, f"/nursing/mar/{a['id']}")
+    url = f"/nursing/mar/{a['id']}/record"
+    rec = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    r = rec(medication_id=tds, scheduled_at=f"{y} 08:00:00", status="Given", given_time="08:10")
+    assert "Paracetamol 500 MG 08:00: given." in r and "has not issued" in r
+    assert "already recorded" in rec(medication_id=tds, scheduled_at=f"{y} 08:00:00", status="Given")
+    assert "Enter why the dose was held" in rec(medication_id=tds, scheduled_at=f"{y} 14:00:00", status="Held")
+    assert "14:00: held." in rec(medication_id=tds, scheduled_at=f"{y} 14:00:00", status="Held", reason="NPO for scan")
+    assert "has no dose at" in rec(medication_id=tds, scheduled_at=f"{y} 09:00:00", status="Given")
+    # stopped at 12:00: the morning dose counts, the evening one is gone
+    assert "08:00: missed." in rec(medication_id=bd, scheduled_at=f"{y} 08:00:00", status="Missed")
+    assert "has no dose at" in rec(medication_id=bd, scheduled_at=f"{y} 20:00:00", status="Given")
+    # as needed: recorded when given
+    assert "recorded when it is given" in rec(medication_id=prn, day=str(y), status="Held")
+    r = rec(medication_id=prn, day=str(y), status="Given", given_time="10:30", dose="4 mg", route="IV")
+    assert "10:30: given." in r and "has not issued" not in r
+    # allergy re-check before Given
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO patient_allergies (patient_id, allergen_type, allergen, generic_id, severity)
+                      VALUES (?, 'Drug', 'Paracetamol', ?, 'Moderate')""", (pid, para))
+        db.commit()
+    assert "matches the patient" in rec(medication_id=tds, scheduled_at=f"{y} 20:00:00", status="Given", given_time="20:00")
+    assert "20:00: given." in rec(medication_id=tds, scheduled_at=f"{y} 20:00:00", status="Given", given_time="20:00",
+                                  allergy_reason="Doctor confirmed: intolerance only")
+    with app.app_context():
+        db = get_db()
+        x = db.execute("SELECT * FROM med_administrations WHERE medication_id = ? AND scheduled_at = ?",
+                       (tds, f"{y} 20:00:00")).fetchone()
+        given = db.execute("SELECT * FROM med_administrations WHERE medication_id = ? AND scheduled_at = ?",
+                           (tds, f"{y} 08:00:00")).fetchone()
+        p = db.execute("SELECT * FROM med_administrations WHERE medication_id = ?", (prn,)).fetchone()
+    assert "Doctor confirmed" in x["allergy_note"] and given["given_at"] == f"{y} 08:10:00" and given["dose"] == "1 tab"
+    assert p["scheduled_at"] == f"{y} 10:30:00" and p["route"] == "IV"
+    # entered in error: removed (soft) and the dose can be recorded again
+    client.post(f"/nursing/mar/entry/{given['id']}/delete", data={"_csrf": t})
+    assert "08:00: given." in rec(medication_id=tds, scheduled_at=f"{y} 08:00:00", status="Given", given_time="08:00",
+                                  allergy_reason="Doctor confirmed")
+    # a dose far ahead isn't due yet
+    later = dt.combine(date.today() + timedelta(days=1), dt.min.time()).replace(hour=20)
+    assert "not due yet" in rec(medication_id=tds, scheduled_at=later.strftime("%Y-%m-%d %H:%M:%S"), status="Given")
+    # station: doses due / overdue; print audited
+    with app.app_context():
+        station = get_db().execute("SELECT station_id FROM ip_wards w JOIN ip_beds b ON b.ward_id = w.id WHERE b.bed_no = 'M-01'").fetchone()[0]
+    st = client.get(f"/nursing/mar/?station_id={station}").get_data(as_text=True)
+    assert "M-01" in st and "Open MAR" in st
+    pr = client.get(f"/nursing/mar/{a['id']}/print?date={y}").get_data(as_text=True)
+    assert "Medication Administration Record" in pr and "NPO for scan" in pr and "Ondansetron" in pr
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM audit_log WHERE action = 'print_mar' AND entity_id = ?", (a["id"],)).fetchone()
+    # without the MAR privilege
+    make_user(client, app, "frontdesk2")
+    relogin(client, "frontdesk2")
+    assert client.get(f"/nursing/mar/{a['id']}").status_code == 403
+
+
+def test_mar_dose_times_master(client, app):
+    login(client)
+    page = client.get("/master/dose-times/").get_data(as_text=True)
+    assert "TDS (three times daily)" in page and "08:00, 14:00, 20:00" in page
+    with app.app_context():
+        freqs = [r["frequency"] for r in get_db().execute("SELECT frequency FROM med_frequency_times ORDER BY id")]
+    t = token(client, "/master/dose-times/")
+    data = {"_csrf": t, "frequency": freqs}
+    for i, f in enumerate(freqs):
+        data[f"kind_{i}"] = "PRN" if f.startswith("SOS") else "STAT" if f.startswith("Stat") else "Scheduled"
+        data[f"times_{i}"] = "08:00"
+        data[f"every_{i}"] = "1"
+    i = freqs.index("TDS (three times daily)")
+    data[f"times_{i}"] = "9am"
+    assert "write times as HH:MM" in client.post("/master/dose-times/", data=data, follow_redirects=True).get_data(as_text=True)
+    data[f"times_{i}"] = "21:00, 9:00 15:00"
+    assert "Dose times saved" in client.post("/master/dose-times/", data=data, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT times FROM med_frequency_times WHERE frequency = 'TDS (three times daily)'"
+                                ).fetchone()[0] == "09:00|15:00|21:00"
+
+
+def test_mar_menus_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('nm', 'Nurse M', 'receptionist', 'Nurse')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'nm'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, ?, ?)",
+                       [(uid, "nursing_triage", "view"), (uid, "nursing_triage", "create"), (uid, "drug_generics", "view")])
+        db.execute("DROP TABLE med_administrations")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("""SELECT menu, action FROM user_privileges WHERE user_id = ?
+                                               AND menu IN ('nursing_mar', 'mar_times')""", (uid,))}
+        assert got == {("nursing_mar", "view"), ("nursing_mar", "print"), ("nursing_mar", "create"), ("mar_times", "view")}

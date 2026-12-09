@@ -181,7 +181,12 @@ dropdown list with times. Menus `nursing_my`, `nursing_assign`, `nursing_handove
 
 ---
 
-## Phase 5 — Medication administration record (MAR)
+## Phase 5 — Medication administration record (MAR) — done
+
+*Built as planned, with: frequency kinds Scheduled / PRN / STAT and "every N days" (weekly) in `med_frequency_times`
+(Master → Dose Times, menu `mar_times`); a dose is due from 2 h before its time and overdue 1 h after; doses start
+at prescribing (30 min grace) and end at the duration, stop or discharge; dose / route stored for given doses only;
+an allergy match needs a reason (kept on the dose, `allergy_note`); "not issued by the IP pharmacy" is a warning.*
 
 **Goal:** nurses record each dose of active IP medications as given, held, refused or missed, against a
 schedule derived from the prescription.

@@ -1424,3 +1424,34 @@ CREATE TABLE IF NOT EXISTS nursing_shift_notes (
 CREATE INDEX IF NOT EXISTS idx_nursing_shift_notes_adm ON nursing_shift_notes(admission_id, shift_date);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_nursing_shift_notes ON nursing_shift_notes(admission_id, shift_date, shift, written_by)
     WHERE deleted = 0;
+
+-- Medication administration record (MAR): dose times per frequency, and each dose's outcome
+CREATE TABLE IF NOT EXISTS med_frequency_times (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    frequency TEXT NOT NULL UNIQUE,   -- a value of the med_frequency list
+    kind TEXT NOT NULL DEFAULT 'Scheduled' CHECK (kind IN ('Scheduled', 'PRN', 'STAT')),
+    times TEXT,                       -- 'HH:MM|HH:MM' (Scheduled)
+    every_days INTEGER NOT NULL DEFAULT 1,  -- 7 = weekly, from the start day
+    active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS med_administrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    medication_id INTEGER NOT NULL REFERENCES medications(id),
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    scheduled_at TEXT NOT NULL,       -- the dose time (PRN: when given)
+    status TEXT NOT NULL CHECK (status IN ('Given', 'Held', 'Refused', 'Missed')),
+    given_at TEXT,
+    dose TEXT,
+    route TEXT,
+    reason TEXT,                      -- held / refused / missed, or a note
+    allergy_note TEXT,                -- given despite a matching allergy: which, and why
+    recorded_by INTEGER REFERENCES users(id),
+    recorded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    deleted_at TEXT,
+    deleted_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_med_administrations_adm ON med_administrations(admission_id, scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_med_administrations_med ON med_administrations(medication_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_med_administrations_dose ON med_administrations(medication_id, scheduled_at)
+    WHERE deleted = 0;

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "mar/_dose.html" as md with context %}
+{% block title %}Medication Chart (MAR){% endblock %}
+{% block content %}
+<div class="head"><div><h1>Medication Chart (MAR)</h1>
+  <p class="muted">{% if station %}{{ station.name }} · doses due now and overdue (last 12 hours) · {{ now.strftime('%H:%M') }}{% else %}Choose the nursing station{% endif %}</p></div>
+  {% if station %}<div class="actions"><span class="badge mar-overdue">{{ overdue }} overdue</span> <span class="badge mar-due">{{ due }} due</span></div>{% endif %}
+</div>
+<form class="toolbar" method="get">
+  <label class="small">Nursing station
+  <select name="station_id" onchange="this.form.submit()"><option value="">Choose…</option>
+    {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
+</form>
+{% if station %}
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>Bed</th><th>Patient</th><th>Nurse</th><th>Doses due / overdue</th><th></th></tr></thead>
+  <tbody>{% for x in rows %}{% set a = x.a %}
+  <tr>
+    <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
+    <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}
+      <div class="muted small">{{ a.mrn }} · {{ a.doctor_name }}</div></td>
+    <td class="small">{% if x.nurse %}{% if x.nurse.nurse_id == g.user.id %}<span class="badge my-pt">My patient</span>{% else %}{{ x.nurse.nurse_name }}{% endif %}{% else %}—{% endif %}</td>
+    <td class="small">{% for r, d in x.doses %}<div>{{ md.badge(d.state) }} {{ d.at.strftime('%d %b %H:%M') if d.at.date() != now.date() else d.at.strftime('%H:%M') }} · <strong>{{ r.med.drug }}</strong> {{ r.med.dose or '' }} {{ r.med.route or '' }}</div>
+      {% else %}<span class="muted">Nothing due</span>{% endfor %}</td>
+    <td><a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">Open MAR</a></td>
+  </tr>
+  {% else %}<tr><td colspan="5" class="muted">No inpatients in this station.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endif %}
+{% endblock %}

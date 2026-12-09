@@ -45,6 +45,12 @@ DELETABLE = {
         "detail": "COALESCE(t.frequency, '') || CASE WHEN t.status = 'Stopped' THEN ' · stopped' ELSE '' END",
         "patient": "t.patient_id",
     },
+    "med_administration": {
+        "table": "med_administrations", "label": "Medication dose (MAR)",
+        "title": "(SELECT m.drug FROM medications m WHERE m.id = t.medication_id) || ' ' || t.scheduled_at",
+        "detail": "t.status",
+        "patient": "(SELECT a.patient_id FROM admissions a WHERE a.id = t.admission_id)",
+    },
     "vitals": {
         "table": "vitals", "label": "Vital signs",
         "title": "'Vitals ' || t.recorded_at",

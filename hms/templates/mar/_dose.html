@@ -1,0 +1,36 @@
+{# MAR: one dose cell (scheduled time or PRN record) and the form to record it #}
+{% macro badge(s) -%}
+<span class="mar-st mar-{{ s|lower }}">{{ s }}</span>
+{%- endmacro %}
+
+{% macro recorded(x) %}
+<div class="mar-rec small">{{ badge(x.status) }}
+  {% if x.given_at %}at {{ x.given_at[11:16]|time12 }}{% endif %}{% if x.dose %} · {{ x.dose }}{% endif %}{% if x.route %} · {{ x.route }}{% endif %}
+  · {{ x.by_name }}{% if x.reason %}<div class="muted">{{ x.reason }}</div>{% endif %}
+  {% if x.allergy_note %}<div class="mar-allergy">⚠ {{ x.allergy_note }}</div>{% endif %}
+  {% if can('nursing_mar', 'delete') %}
+  <form method="post" action="{{ url_for('mar.delete', xid=x.id) }}" class="inline"
+        onsubmit="return confirm('Remove this dose entry (entered in error)?')">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger small">Remove</button></form>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro form(a, m, day, routes, allergy, at=None) %}
+<form method="post" action="{{ url_for('mar.record', aid=a.id) }}" class="mar-form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="medication_id" value="{{ m.id }}">
+  <input type="hidden" name="day" value="{{ day.isoformat() }}">
+  {% if at %}<input type="hidden" name="scheduled_at" value="{{ at.strftime('%Y-%m-%d %H:%M:%S') }}">
+  <label>Outcome <select name="status">{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select></label>
+  {% else %}<input type="hidden" name="status" value="Given">{% endif %}
+  <label>Time given <input name="given_time" type="time" value="{{ now_hm }}" {{ 'required' if not at }}></label>
+  <label>Dose <input name="dose" value="{{ m.dose or '' }}" maxlength="60" size="10"></label>
+  <label>Route <select name="route">{% for r in routes %}<option {{ 'selected' if r == m.route }}>{{ r }}</option>{% endfor %}
+    {% if m.route and m.route not in routes %}<option selected>{{ m.route }}</option>{% endif %}</select></label>
+  {% if at %}<label class="grow">Reason (held / refused / missed) <input name="reason" maxlength="300"></label>{% endif %}
+  {% if allergy %}<label class="grow mar-allergy">⚠ Allergy: {{ allergy|join('; ') }} – reason to give anyway
+    <input name="allergy_reason" maxlength="300"></label>{% endif %}
+  <button class="btn primary small">Save</button>
+</form>
+{% endmacro %}

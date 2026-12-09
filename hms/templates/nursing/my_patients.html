@@ -26,6 +26,7 @@
       {{ wp.head(a) }}
       <div class="wp-acts">
         {% if can('nursing_triage', 'create') and a.arrived_at %}<a class="btn small" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('wardnursing.my_patients')) }}">Record vitals</a>{% endif %}
+        {% if can('nursing_mar') %}<a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">💊 MAR</a>{% endif %}
         {% if can('nursing_my', 'create') %}<label class="small wp-hand"><input type="checkbox" name="admission_id" value="{{ a.id }}" form="handover-form" checked> Hand over</label>{% endif %}
       </div>
     </div>

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% import "nursing/_vitals.html" as vt with context %}
+{% import "nursing/_ward_patient.html" as wp with context %}
+{% import "allergies/_banner.html" as al %}
+{% import "mar/_dose.html" as md with context %}
+{% block title %}MAR · {{ a.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Medication Chart (MAR)</h1>
+  <p class="muted"><a href="{{ url_for('mar.station') }}">← Doses due</a> · {{ day.isoformat()|nice_date }}{% if day == today %} (today){% endif %}</p></div>
+  <div class="actions">{% if can('nursing_mar', 'print') %}<a class="btn" target="_blank" href="{{ url_for('mar.print_day', aid=a.id, date=day.isoformat()) }}">🖨️ Print day</a>{% endif %}</div>
+</div>
+<section class="card wp-card"><div class="wp-top">{{ wp.head(a) }}
+  <form class="toolbar mar-days" method="get">
+    <a class="btn small" href="{{ url_for('mar.patient', aid=a.id, date=prev.isoformat()) }}">‹</a>
+    <input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()">
+    <a class="btn small" href="{{ url_for('mar.patient', aid=a.id, date=next.isoformat()) }}">›</a>
+    {% if day != today %}<a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">Today</a>{% endif %}
+  </form></div>
+  {{ al.banner(allergies, a.allergies, check=allergy_nka) }}
+</section>
+
+{% for r in rows %}{% set m = r.med %}{% set allergy = allergy_meds.get(m.id) %}
+<section class="card mar-med {{ 'mar-stopped' if not r.active }}">
+  <div class="mar-drug">
+    <div><strong>{{ m.drug }}</strong> {{ m.dose or '' }} · {{ m.route or '—' }} · {{ m.frequency or 'no frequency' }}
+      <span class="badge">{{ r.kind }}</span>
+      {% if m.status == 'Stopped' %}<span class="badge s-cancelled">Stopped {{ m.stopped_at|nice_date }} {{ m.stopped_at[11:16]|time12 }}</span>
+      {% elif not r.active %}<span class="badge s-cancelled">Course ended</span>{% endif %}
+      {% if allergy %}<span class="badge allergy" title="{{ allergy|join('; ') }}">⚠ Allergy match</span>{% endif %}
+      {% if m.dispense_status != 'Dispensed' %}<span class="badge s-checkedin" title="Not issued by the IP pharmacy yet">Not issued</span>{% endif %}
+      <div class="muted small">{{ m.by_name or '' }} · from {{ m.created_at|nice_date }} {{ m.created_at[11:16]|time12 }}{% if m.duration %} · {{ m.duration }}{% endif %}{% if r.ends %} · until {{ r.ends.strftime('%d %b %Y %H:%M') }}{% endif %}{% if m.instructions %} · {{ m.instructions }}{% endif %}</div></div>
+  </div>
+  <div class="mar-doses">
+    {% for d in r.doses %}
+    <div class="mar-dose mar-{{ d.state|lower }}">
+      <div class="mar-time">{{ d.at.strftime('%H:%M') }} {% if not d.rec %}{{ md.badge(d.state) }}{% endif %}</div>
+      {% if d.rec %}{{ md.recorded(d.rec) }}
+      {% elif d.state in ('Due', 'Overdue') and can('nursing_mar', 'create') and a.status in ('Admitted', 'Discharge advised') %}
+      <details><summary class="btn small">Record</summary>{{ md.form(a, m, day, routes, allergy, d.at) }}</details>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% for x in r.prn %}<div class="mar-dose mar-given"><div class="mar-time">{{ x.scheduled_at[11:16] }}</div>{{ md.recorded(x) }}</div>{% endfor %}
+    {% if not r.doses and not r.prn %}<p class="muted small">{% if r.kind == 'PRN' %}No doses given this day.{% else %}No doses this day.{% endif %}</p>{% endif %}
+  </div>
+  {% if r.kind == 'PRN' and r.active and m.status == 'Active' and can('nursing_mar', 'create') and a.status in ('Admitted', 'Discharge advised') %}
+  <details class="mar-prn"><summary class="btn small">+ Give a dose (as needed)</summary>{{ md.form(a, m, day, routes, allergy) }}</details>
+  {% endif %}
+</section>
+{% else %}
+<section class="card"><p class="muted">No medicines prescribed on this admission.</p></section>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "print_base.html" %}
+{% block title %}MAR {{ a.patient_name }} {{ day.isoformat() }}{% endblock %}
+{% block subtitle %}Medication administration record · {{ day.isoformat()|nice_date }}{% endblock %}
+{% block sheet %}
+<h1>Medication Administration Record – {{ day.isoformat()|nice_date }}</h1>
+<p class="small"><strong>{{ a.patient_name }}</strong> · {{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}
+  · bed {{ a.bed_no }}, {{ a.ward }} · {{ a.doctor_name }} · admitted {{ a.admitted_at|nice_date }} (day {{ days(a) }})</p>
+<p class="small"><strong>Allergies:</strong> {{ allergies|join('; ') if allergies else (a.allergies or 'none recorded') }}</p>
+<table>
+  <thead><tr><th>Medicine</th><th>Time</th><th>Outcome</th><th>Given at</th><th>Dose / route</th><th>By</th><th>Reason / note</th></tr></thead>
+  <tbody>{% for r in rows %}{% set m = r.med %}{% set items = r.doses + r.prn %}
+    {% for it in items or [None] %}
+    {% set x = it.rec if it and it.rec is defined else (it if it and it.status is defined else None) %}
+    <tr>
+      {% if loop.first %}<td rowspan="{{ items|length or 1 }}"><strong>{{ m.drug }}</strong> {{ m.dose or '' }}<div class="small">{{ m.route or '' }} · {{ m.frequency or '' }}{% if m.status == 'Stopped' %} · stopped {{ m.stopped_at|nice_date }}{% endif %}</div></td>{% endif %}
+      {% if it is none %}<td colspan="6" class="small">{{ 'No doses given' if r.kind == 'PRN' else 'No doses this day' }}</td>
+      {% else %}
+      <td>{{ it.at.strftime('%H:%M') if it.at is defined else it.scheduled_at[11:16] ~ ' (PRN)' }}</td>
+      <td>{{ x.status if x else (it.state if it.state is defined else '') }}</td>
+      <td>{{ x.given_at[11:16] if x and x.given_at else '' }}</td>
+      <td class="small">{{ x.dose or '' if x else '' }}{% if x and x.route %} / {{ x.route }}{% endif %}</td>
+      <td class="small">{{ x.by_name if x else '' }}</td>
+      <td class="small">{{ x.reason or '' if x else '' }}{% if x and x.allergy_note %} {{ x.allergy_note }}{% endif %}</td>
+      {% endif %}
+    </tr>{% endfor %}
+  {% else %}<tr><td colspan="7">No medicines prescribed on this admission.</td></tr>{% endfor %}</tbody>
+</table>
+<p class="small">Printed {{ printed_at|nice_date }} {{ printed_at[11:16]|time12 }}</p>
+<div class="foot">Nurse: ____________________ &nbsp;&nbsp; Checked by: ____________________</div>
+{% endblock %}
