@@ -204,8 +204,11 @@ def stations_view(sid=None):
         require("ip_setup", "edit" if sid else "create")
         f = request.form
         d = {"name": " ".join(f.get("name", "").split())[:80], "code": f.get("code", "").strip().upper()[:12] or None,
-             "floor_id": f.get("floor_id", type=int), "active": 1 if f.get("active") else 0}
+             "floor_id": f.get("floor_id", type=int), "active": 1 if f.get("active") else 0,
+             "store_id": f.get("store_id", type=int)}
         errors = []
+        if d["store_id"] and not any(s_["id"] == d["store_id"] for s_ in _sub_stores(db)):
+            errors.append("Choose an active sub-store for the station's consumables (Master → Stores & Taxes).")
         if not d["name"]:
             errors.append("Name is required.")
         elif db.execute("SELECT 1 FROM ip_stations WHERE name = ? COLLATE NOCASE AND id != ?", (d["name"], sid or 0)).fetchone():
@@ -223,16 +226,24 @@ def stations_view(sid=None):
             db.commit()
             flash(f"Nursing station {d['name']} saved.", "success")
             return redirect(url_for("ipsetup.stations"))
-    rows = db.execute("""SELECT s.*, f.name AS floor, bl.name AS building,
+    rows = db.execute("""SELECT s.*, f.name AS floor, bl.name AS building, st.name AS store,
                                 (SELECT COUNT(*) FROM ip_wards w WHERE w.station_id = s.id AND w.active = 1) AS wards,
                                 (SELECT COUNT(*) FROM ip_rooms r WHERE r.station_id = s.id AND r.active = 1) AS rooms,
                                 (SELECT COUNT(*) FROM ip_beds b LEFT JOIN ip_wards w ON w.id = b.ward_id
                                  LEFT JOIN ip_rooms r ON r.id = b.room_id
                                  WHERE COALESCE(w.station_id, r.station_id) = s.id AND b.active = 1) AS beds
                          FROM ip_stations s LEFT JOIN ip_floors f ON f.id = s.floor_id
+                         LEFT JOIN inv_stores st ON st.id = s.store_id
                          LEFT JOIN ip_buildings bl ON bl.id = f.building_id
                          ORDER BY s.active DESC, bl.name, f.sort_order, s.name""").fetchall()
-    return _setup_page("stations", rows=rows, rid=sid, current=current or {"active": 1}, floors=floors(db))
+    return _setup_page("stations", rows=rows, rid=sid, current=current or {"active": 1}, floors=floors(db),
+                       sub_stores=_sub_stores(db))
+
+
+def _sub_stores(db):
+    """Active sub-stores a nursing station can keep its consumables in (patient indents)."""
+    return db.execute("""SELECT s.id, s.name, m.name AS main FROM inv_stores s JOIN inv_stores m ON m.id = s.main_store_id
+                         WHERE s.store_type = 'Sub' AND s.active = 1 ORDER BY s.name""").fetchall()
 
 
 @ipsetup.route("/wards", methods=("GET", "POST"))

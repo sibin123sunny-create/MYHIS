@@ -5403,8 +5403,8 @@ def test_price_lists_granted_on_upgrade(app):
 
 INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)(?![^>]*type=\"application/json\")[^>]*>", re.I)
 INLINE_HANDLER = re.compile(r"<[a-z][^>]*\son[a-z]+\s*=", re.I)
-# also handlers written inside a Jinja string, e.g. {{ 'onchange=…' if x }}
-JINJA_HANDLER = re.compile(r"""\{\{[^}]*['"]\s*on[a-z]+\s*=""", re.I)
+# also handlers written inside a Jinja string, e.g. {{ 'onchange=…' if x }}, or right after a tag: {% if x %}onsubmit=…
+JINJA_HANDLER = re.compile(r"""\{\{[^}]*['"]\s*on[a-z]+\s*=|(?:%\}|\}\})\s*on[a-z]+\s*=""", re.I)
 
 
 def test_csp_allows_scripts_from_self_only(client):
@@ -5756,3 +5756,94 @@ def test_verbal_menus_granted_on_upgrade(app):
                                                WHERE menu IN ('nursing_verbal', 'emr_verbal')""")}
     assert got == {(nu, "nursing_verbal", "view"), (nu, "nursing_verbal", "create"),
                    (du, "emr_verbal", "view"), (du, "emr_verbal", "verify")}
+
+
+# --- Phase 16: patient indent (consumables from the station's sub-store, replaced from the main store) -----------
+
+def test_patient_indent_issue_charge_and_replacement_request(client, app):
+    login(client)
+    st, tx, dolo = inv_ids(app)
+    pid, ipe, a = admit_for_test(client, app)
+    aid = a["id"]
+    t = token(client, "/master/drugs/items")
+    client.post("/master/drugs/items", data={"_csrf": t, "item_type": "Consumable", "brand_name": "Surgical gloves 7.0",
+                                             "code": "GLV7", "uom": "Pair", "price": "15", "tax_group_id": tx["GST 12%"], "active": "1"})
+    client.post("/master/inventory/stores", data={"_csrf": t, "name": "Ward 1 Store", "store_type": "Sub",
+                                                  "main_store_id": st["General Main Store"], "active": "1"})
+    with app.app_context():
+        db = get_db()
+        glv = db.execute("SELECT id FROM drug_items WHERE code = 'GLV7'").fetchone()[0]
+        sub = db.execute("SELECT id FROM inv_stores WHERE name = 'Ward 1 Store'").fetchone()[0]
+        nil = db.execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
+        stn = db.execute("""SELECT sn.* FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id
+                            JOIN ip_stations sn ON sn.id = w.station_id WHERE b.bed_no = 'M-01'""").fetchone()  # bed of admit_for_test
+    # no sub-store on the station yet
+    assert "has no sub-store" in client.get(f"/nursing/indent/new?aid={aid}", follow_redirects=True).get_data(as_text=True)
+    # Bed Master: only a sub-store can be the station's store
+    form = {"_csrf": t, "name": stn["name"], "code": stn["code"] or "", "floor_id": stn["floor_id"], "active": "1"}
+    assert "Choose an active sub-store" in client.post(f"/master/ip/stations/{stn['id']}", data={**form, "store_id": st["General Main Store"]},
+                                                       follow_redirects=True).get_data(as_text=True)
+    assert "saved" in client.post(f"/master/ip/stations/{stn['id']}", data={**form, "store_id": sub},
+                                  follow_redirects=True).get_data(as_text=True)
+    # first stock: into the main store, then issued to the station's store
+    client.post("/stock/entries/new", data={"_csrf": t, "store_id": st["General Main Store"], "item_id": [glv], "batch_no": ["G1"],
+                                            "expiry_date": ["2031-01-31"], "qty": ["50"], "cost": ["10"], "sale_price": ["15"],
+                                            "tax_group_id": [nil]})
+    client.post("/stock/transfers/new", data={"_csrf": t, "from_store_id": st["General Main Store"], "to_store_id": sub,
+                                              "item_id": [glv], "qty": ["20"]})
+    html = client.get(f"/nursing/indent/?station_id={stn['id']}").get_data(as_text=True)
+    assert "Ward 1 Store" in html and "New indent" in html
+    assert "In the station store" in client.get(f"/nursing/indent/new?aid={aid}").get_data(as_text=True)
+    url = f"/nursing/indent/new?aid={aid}"
+    post = lambda items, qtys: client.post(url, data={"_csrf": t, "aid": aid, "item_id": items, "qty": qtys, "action": "save"},
+                                           follow_redirects=True).get_data(as_text=True)
+    assert "only 20 usable in Ward 1 Store" in post([glv], ["25"])
+    assert "is a medicine" in post([dolo], ["2"])
+    r = post([glv], ["4"])
+    assert "issued from Ward 1 Store and charged to the IP account" in r and "replacement request SR" in r
+    with app.app_context():
+        db = get_db()
+        x = db.execute("SELECT * FROM patient_indents").fetchone()
+        ln = db.execute("SELECT * FROM patient_indent_lines WHERE indent_id = ?", (x["id"],)).fetchone()
+        bi = db.execute("SELECT * FROM bill_items WHERE id = ?", (ln["bill_item_id"],)).fetchone()
+        assert bi["bill_id"] == a["bill_id"] and bi["qty"] == 4 and bi["amount"] == 60 and x["store_id"] == sub
+        assert db.execute("SELECT SUM(qty) FROM stock_batches WHERE store_id = ? AND item_id = ?", (sub, glv)).fetchone()[0] == 16
+        req = db.execute("SELECT * FROM store_requests WHERE id = ?", (x["request_id"],)).fetchone()
+        assert (req["from_store_id"], req["to_store_id"], req["status"]) == (sub, st["General Main Store"], "Pending")
+        rl = db.execute("SELECT * FROM store_request_lines WHERE request_id = ?", (req["id"],)).fetchall()
+        assert [(l["item_id"], l["qty"]) for l in rl] == [(glv, 4)]
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] >= 60
+    # the main store replaces what was used
+    r = client.post(f"/stock/requests/{req['id']}/issue", data={"_csrf": t, f"issue_{rl[0]['id']}": "4"},
+                    follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT SUM(qty) FROM stock_batches WHERE store_id = ? AND item_id = ?", (sub, glv)).fetchone()[0] == 20
+        assert db.execute("SELECT status FROM store_requests WHERE id = ?", (req["id"],)).fetchone()[0] == "Issued"
+    html = client.get(f"/nursing/indent/{x['id']}").get_data(as_text=True)
+    assert x["indent_no"] in html and req["req_no"] in html and "60.00" in html
+    assert "Patient Indent" in client.get(f"/nursing/indent/{x['id']}/print").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'patient_indent' AND action = 'print'").fetchone()[0] == 1
+    # not before arrival
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE admissions SET arrived_at = NULL WHERE id = ?", (aid,))
+        db.commit()
+    assert "Mark the patient arrived" in client.get(url, follow_redirects=True).get_data(as_text=True)
+
+
+def test_patient_indent_menu_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('iu', 'I U', 'receptionist', 'Nurse')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'iu'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'nursing_mar', ?)",
+                       [(uid, "view"), (uid, "create"), (uid, "print"), (uid, "delete")])
+        db.execute("DROP TABLE patient_indent_lines")
+        db.execute("DROP TABLE patient_indents")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'nursing_indent'", (uid,))}
+    assert got == {("nursing_indent", "view"), ("nursing_indent", "create"), ("nursing_indent", "print")}

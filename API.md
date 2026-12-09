@@ -90,7 +90,7 @@ Read-only, called by the application's own scripts, same session and privileges 
 | `GET /emr/allergies/patient/<pid>/check` | Prescribing, before save | `emr_patients:view` + chart access | `generic_id` or `drug` (free text) | `{matches: ["Penicillin (drug class): Rash (Moderate)"], alerts: [{kind: "Interaction" / "Duplicate", severity, with, text, advice, reason}]}` |
 | `GET /emr/icd10` | Diagnosis picker | `emr_patients:view` | `q` (empty = user's most used) | `{frequent: bool, results: [{id, code, description}]}` |
 | `GET /emr/orders/services` | Order picker | `emr_patients:view` | `q`, `category_id` | `{results: [{id, code, name, category, subcategory, department, price, instructions}]}` |
-| `GET /inventory/api/items` | Purchase / stock / pharmacy line editors | Any inventory menu or a pharmacy panel | `q`, `store_id`, `vendor_id` | `{results: [{id, code, name, …, stock, rate, discount_pct, sale}]}` |
+| `GET /inventory/api/items` | Purchase / stock / pharmacy / patient indent line editors | Any inventory menu, a pharmacy panel or Patient Indent | `q`, `store_id`, `vendor_id` | `{results: [{id, code, name, …, stock, rate, discount_pct, sale}]}` |
 
 Also HTML fragments for in-page loading: `GET /emr/encounter/<eid>/note-form` (a template's form, inline in
 the consultation step).
@@ -604,6 +604,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/nursing/my-patients` | `wardnursing.my_patients` | nursing_my | My Patients: the nurse's assigned patients (landing page at sign-in), shift notes, handover. |
 | POST | `/nursing/my-patients/handover` | `wardnursing.hand_over` | nursing_my | Hand the ticked patients to another staff nurse; each needs this shift's note (create). |
 | POST | `/nursing/my-patients/notes` | `wardnursing.save_notes` | nursing_my | Save this shift's note (condition, to watch next) for the nurse's patients (create). |
+| GET | `/nursing/indent/` | `indent.index` | nursing_indent | Patient indents of the station: its inpatients (New indent), the station's sub-store and recent indents with their replacement requests. |
+| GET,POST | `/nursing/indent/new` | `indent.new` | nursing_indent | Indent consumables for an admitted patient (`?aid=`): issued from the station's sub-store first expiry first, charged to the IP account, and a store request to the main store raised for the same items (create). |
+| GET | `/nursing/indent/<int:iid>` | `indent.view` | nursing_indent | An indent: items, charges, IP account and replacement request. |
+| GET | `/nursing/indent/<int:iid>/print` | `indent.print_slip` | nursing_indent | Printable indent slip (print, audited). |
 | GET | `/nursing/io/` | `io.station` | nursing_io | Intake / output per inpatient of the station: this fluid day's intake, output and balance, balance since admission, last entry. |
 | GET | `/nursing/io/<int:aid>` | `io.patient` | nursing_io | A patient's intake / output chart for a fluid day (`?date=`): totals, per shift, by kind, entries. |
 | POST | `/nursing/io/<int:aid>/record` | `io.record` | nursing_io | Record an intake or output (kind from the list, detail, mL, time measured; after arrival, not in the future) (create). |

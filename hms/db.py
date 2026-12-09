@@ -123,6 +123,8 @@ EXTRA_COLUMNS = [
     ("stock_moves", "invoice_id", "INTEGER REFERENCES supplier_invoices(id)"),
     ("purchase_returns", "consignment", "INTEGER NOT NULL DEFAULT 0"),
     ("supplier_invoices", "consignment", "INTEGER NOT NULL DEFAULT 0"),
+    # the sub-store a nursing station keeps its consumables in (patient indents)
+    ("ip_stations", "store_id", "INTEGER REFERENCES inv_stores(id)"),
     ("service_orders", "price_list_id", "INTEGER REFERENCES price_lists(id)"),  # Laboratory: sample label size (lab.LABEL_SIZES)
     ("critical_alerts", "escalated_by", "INTEGER REFERENCES users(id)"),
     ("critical_alerts", "escalated_at", "TEXT"),
@@ -340,6 +342,7 @@ def migrate():
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
     had_verbal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'verbal_orders'").fetchone() is not None
+    had_indents = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'patient_indents'").fetchone() is not None
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
@@ -614,6 +617,11 @@ def migrate():
                       SELECT user_id, 'emr_verbal', a.action FROM user_privileges
                       JOIN (SELECT 'view' AS action UNION SELECT 'verify') a
                       WHERE menu = 'emr_patients' AND user_privileges.action = 'consult'""")
+    if had_users and not had_indents:
+        # nurses who chart medicines raise patient indents
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_indent', action FROM user_privileges
+                      WHERE menu = 'nursing_mar' AND action IN ('view', 'create', 'print')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

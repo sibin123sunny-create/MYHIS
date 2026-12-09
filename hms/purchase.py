@@ -78,7 +78,7 @@ def tab_counts(db, table, tabs):
 @login_required
 @json_endpoint
 def items():
-    if not any(can(m["key"], "view") for m in MODULES["inventory"]["menu"]) and not can("pharmacy_op", "view") and not can("pharmacy_ip", "view"):
+    if not any(can(m["key"], "view") for m in MODULES["inventory"]["menu"]) and not can("pharmacy_op", "view") and not can("pharmacy_ip", "view")             and not can("nursing_indent", "view"):
         abort(403)
     db = get_db()
     store_id = request.args.get("store_id", type=int)

@@ -97,15 +97,16 @@
         {% endfor %}
       {% else %}<tr><td colspan="5" class="muted">No buildings.</td></tr>{% endfor %}</tbody>
       {% elif kind == 'stations' %}
-      <thead><tr><th>Nursing station</th><th>Building · floor</th><th class="right">Units</th><th class="right">Rooms</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Nursing station</th><th>Building · floor</th><th>Sub-store</th><th class="right">Units</th><th class="right">Rooms</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
       <tbody>{% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}">
           <td><strong>{{ r.name }}</strong>{% if r.code %} <span class="mono small muted">{{ r.code }}</span>{% endif %}</td>
           <td>{% if r.floor %}{{ r.building }} · {{ r.floor }}{% else %}<span class="badge s-cancelled">Floor not set</span>{% endif %}</td>
+          <td class="small">{{ r.store or '—' }}</td>
           <td class="right">{{ r.wards }}</td><td class="right">{{ r.rooms }}</td>
           <td class="right">{{ r.beds }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
           <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, sid=r.id) }}">Edit</a>{% endif %}</td>
-        </tr>{% else %}<tr><td colspan="7" class="muted">No nursing stations.</td></tr>{% endfor %}</tbody>
+        </tr>{% else %}<tr><td colspan="8" class="muted">No nursing stations.</td></tr>{% endfor %}</tbody>
       {% elif kind == 'wards' %}
       <thead><tr><th>Unit / ward</th><th>Nursing station</th><th>Department</th><th class="right">Beds</th><th>Status</th><th></th></tr></thead>
       <tbody>{% for r in rows %}
@@ -179,6 +180,8 @@
     <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
     <label><span>Building · floor<b class="star">*</b></span><select name="floor_id" required><option value="">Choose…</option>
       {% for f in floors %}<option value="{{ f.id }}" {{ 'selected' if f.id == current.floor_id }}>{{ f.building }} · {{ f.name }}</option>{% endfor %}</select></label>
+    <label><span>Sub-store (consumables)</span><select name="store_id"><option value="">None</option>
+      {% for s in sub_stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == current.store_id }}>{{ s.name }} (from {{ s.main }})</option>{% endfor %}</select></label>
     {% elif kind == 'wards' %}
     <h2>{{ 'Edit unit / ward' if editing else 'Add unit / ward' }}</h2>
     <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80" placeholder="e.g. ICU, Male Ward"></label>

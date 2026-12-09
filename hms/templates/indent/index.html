@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money %}
+{% block title %}Patient Indent{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Patient Indent</h1>
+  <p class="muted">{% if station %}{{ station.name }} · consumables used on a patient: issued from the station's store, charged to the IP account and asked back from the main store{% else %}Choose the nursing station{% endif %}</p></div></div>
+<form class="toolbar" method="get">
+  <label class="small">Nursing station
+  <select name="station_id" data-autosubmit><option value="">Choose…</option>
+    {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
+  {% if station %}<span class="small">{% if store %}Store: <strong>{{ store.name }}</strong> (replaced from {{ store.main_name }}){% else %}<span class="badge s-cancelled">No sub-store</span> set one in Master → Bed Master{% endif %}</span>{% endif %}
+</form>
+{% if station %}
+<section class="card"><h2 class="card-title">Patients</h2><div class="table-wrap"><table>
+  <thead><tr><th>Bed</th><th>Patient</th><th>Doctor</th><th></th></tr></thead>
+  <tbody>{% for a in rows %}
+  <tr><td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
+    <td><strong>{{ a.patient_name }}</strong><div class="muted small">{{ a.mrn }}</div></td><td class="small">{{ a.doctor_name }}</td>
+    <td class="right">{% if store and can('nursing_indent', 'create') and a.arrived_at and not a.final_at %}<a class="btn small" href="{{ url_for('indent.new', aid=a.id) }}">New indent</a>
+      {% elif not a.arrived_at %}<span class="muted small">Awaiting arrival</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No inpatients in this station.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+<section class="card"><h2 class="card-title">Recent indents</h2><div class="table-wrap"><table class="compact">
+  <thead><tr><th>Indent</th><th>When</th><th>Patient</th><th class="right">Items</th><th class="right">Charged</th><th>Replacement request</th></tr></thead>
+  <tbody>{% for x in recent %}
+  <tr><td><a class="mono" href="{{ url_for('indent.view', iid=x.id) }}">{{ x.indent_no }}</a></td><td class="small nowrap">{{ x.created_at[:16] }}</td>
+    <td>{{ x.patient_name }} <span class="muted small">{{ x.mrn }}</span></td><td class="right">{{ x.n }}</td><td class="right">{{ money(x.amount) }}</td>
+    <td class="small">{{ x.req_no or '' }}{% if x.req_status %} · {{ x.req_status }}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No indents yet.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endif %}
+{% endblock %}

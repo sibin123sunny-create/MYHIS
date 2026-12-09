@@ -42,7 +42,7 @@
   <h2 class="card-title">Actions</h2>
   <div class="doc-actions">
   {% for a in posts %}
-    <form method="post" action="{{ a.url }}" class="toolbar" {% if a.confirm %}onsubmit="return confirm('{{ a.confirm }}')"{% endif %}>
+    <form method="post" action="{{ a.url }}" class="toolbar" {% if a.confirm %}data-confirm="{{ a.confirm }}"{% endif %}>
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       {% if a.name %}<input type="hidden" name="action" value="{{ a.name }}">{% endif %}
       {% if a.reason %}<input name="note" placeholder="{{ a.reason }}" maxlength="300" {{ 'required' if a.reason_required }} style="min-width:18rem">{% endif %}

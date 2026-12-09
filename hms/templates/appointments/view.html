@@ -15,7 +15,7 @@
     {% for s in next_statuses %}
       {% if can_set_status(s) %}
       <form method="post" action="{{ url_for('appointments.set_status', aid=a.id) }}" class="inline"
-            {% if s == 'Cancelled' %}onsubmit="return confirm('Cancel this appointment?')"{% endif %}>
+            {% if s == 'Cancelled' %}data-confirm="Cancel this appointment?"{% endif %}>
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="status" value="{{ s }}">
         <button class="btn {{ 'danger' if s in ('Cancelled', 'No-show') else 'primary' if s in ('Checked-in', 'Completed') }}">

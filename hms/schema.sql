@@ -1499,6 +1499,31 @@ CREATE TABLE IF NOT EXISTS verbal_orders (
 CREATE INDEX IF NOT EXISTS idx_verbal_orders_doctor ON verbal_orders(doctor_id, status);
 CREATE INDEX IF NOT EXISTS idx_verbal_orders_adm ON verbal_orders(admission_id);
 
+-- Patient indent: consumables issued to an inpatient from the nursing station's sub-store and charged to the IP
+-- account; each indent raises a store request to the main store for the same items (replacement).
+CREATE TABLE IF NOT EXISTS patient_indents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    indent_no TEXT NOT NULL UNIQUE,
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    station_id INTEGER NOT NULL REFERENCES ip_stations(id),
+    store_id INTEGER NOT NULL REFERENCES inv_stores(id),
+    bill_id INTEGER REFERENCES bills(id),
+    request_id INTEGER REFERENCES store_requests(id),    -- the replacement request
+    remarks TEXT,
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_patient_indents_adm ON patient_indents(admission_id);
+CREATE TABLE IF NOT EXISTS patient_indent_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    indent_id INTEGER NOT NULL REFERENCES patient_indents(id),
+    item_id INTEGER NOT NULL REFERENCES drug_items(id),
+    qty REAL NOT NULL,
+    bill_item_id INTEGER REFERENCES bill_items(id)
+);
+CREATE INDEX IF NOT EXISTS idx_patient_indent_lines_indent ON patient_indent_lines(indent_id);
+
 -- Discharge summary of an admission: sections pre-filled from the chart (copied, so later chart changes don't
 -- alter it), completed and verified by a doctor; a verified summary is needed to discharge.
 CREATE TABLE IF NOT EXISTS discharge_summaries (

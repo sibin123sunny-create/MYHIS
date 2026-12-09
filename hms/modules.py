@@ -118,6 +118,8 @@ MODULES = {
              "actions": ["view", "create", "delete", "print"]},
             {"key": "nursing_verbal", "label": "Verbal Orders", "endpoint": "verbal.station", "blueprints": ["verbal"],
              "actions": ["view", "create"]},
+            {"key": "nursing_indent", "label": "Patient Indent", "endpoint": "indent.index", "blueprints": ["indent"],
+             "actions": ["view", "create", "print"]},
             {"key": "nursing_assign", "label": "Patient Assignment", "endpoint": "wardnursing.assign",
              "endpoints": ["wardnursing.assign", "wardnursing.assign_save"], "actions": ["view", "edit"]},
             {"key": "nursing_handover", "label": "Shift Handover", "endpoint": "wardnursing.handover",

@@ -39,6 +39,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 13 | LIS / PACS interfaces | 12 |
 | 14 | Intake / output chart | 1, 4 |
 | 15 | Verbal orders by nurses, verified by the doctor | 1, 5 |
+| 16 | Patient indent (consumable billing, station sub-stores) | 1, 0 |
 
 ---
 
@@ -403,6 +404,22 @@ corporate), falling back to the master price.
 - **Tests:** doctor and read-back required; service order on the IP account, medicine pending for the IP pharmacy;
   only the named doctor verifies; overdue rule; not before arrival; grants.
 - **Done when:** a verbal order is in effect at once and the doctor who gave it verifies it.
+
+## Phase 16 — Patient indent — done
+
+**Goal:** consumables used on inpatients are billed from the ward's own stock, and that stock is replaced.
+
+- **Tasks:** each nursing station keeps a sub-store (Bed Master → nursing station; first filled from its main store by
+  a transfer or store request); an indent issues items from it first expiry first onto the patient's IP account
+  (`pharmacy.issue_line`; medicines excluded – they go through the IP pharmacy) and raises a Pending store request to
+  the main store for the same items and quantities; indent view, slip print (audited); links from the Nursing IP list.
+- **Files:** `hms/indents.py` (blueprint `indent` /nursing/indent, menu `nursing_indent` view / create / print),
+  `templates/indent/*`, `hms/ipd/setup.py` (station sub-store), the item picker API allows `nursing_indent`.
+- **DB:** `ip_stations.store_id`, `patient_indents`, `patient_indent_lines`; upgrade grants `nursing_indent` to
+  `nursing_mar` holders.
+- **Tests:** station needs a sub-store; stock check; medicines refused; IP account line, stock out, replacement
+  request lines; the main store's issue refills the sub-store; print audited; not before arrival; grant.
+- **Done when:** an indent charges the patient and the main store gets the matching replacement request.
 
 ---
 

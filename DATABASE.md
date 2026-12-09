@@ -62,7 +62,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
-| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, io_entries, verbal_orders | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders); EMR (Verbal Orders); Master (Dose Times) |
+| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
 
 ---
 
@@ -2296,6 +2296,7 @@ Nursing stations on a floor.
 | code | TEXT | yes |  |  |
 | floor_id | INTEGER | yes |  | → ip_floors |
 | active | INTEGER | no | 1 |  |
+| store_id | INTEGER | yes |  | → inv_stores (sub-store for patient indents) |
 
 #### `ip_wards`
 
@@ -2654,6 +2655,39 @@ verification.
 | verify_note | TEXT | yes |  |  |
 
 - Indexes: idx_verbal_orders_doctor (doctor_id, status); idx_verbal_orders_adm (admission_id)
+
+#### `patient_indents`
+
+Consumables used on an inpatient: issued from the nursing station's sub-store (`ip_stations.store_id`) onto the IP
+account, with a store request to the main store for the same items (replacement).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| indent_no | TEXT | no |  | unique (IND…) |
+| admission_id | INTEGER | no |  | → admissions |
+| patient_id | INTEGER | no |  | → patients |
+| station_id | INTEGER | no |  | → ip_stations |
+| store_id | INTEGER | no |  | → inv_stores (the station's sub-store) |
+| bill_id | INTEGER | yes |  | → bills (the IP account) |
+| request_id | INTEGER | yes |  | → store_requests (replacement) |
+| remarks | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Indexes: idx_patient_indents_adm (admission_id)
+
+#### `patient_indent_lines`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| indent_id | INTEGER | no |  | → patient_indents |
+| item_id | INTEGER | no |  | → drug_items |
+| qty | REAL | no |  |  |
+| bill_item_id | INTEGER | yes |  | → bill_items (the charge; batches in dispense_batches) |
+
+- Indexes: idx_patient_indent_lines_indent (indent_id)
 
 #### `discharge_summaries`
 
