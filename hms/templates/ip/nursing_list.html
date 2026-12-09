@@ -32,7 +32,7 @@
           {% if not a.arrived_at %}<span class="badge s-checkedin">Awaiting arrival</span>{% endif %}
           {% set t = transfer_reqs.get(a.id) %}{% if t %}<div>{{ trq.status(t, url_for('nursing.cancel_transfer', tid=t.id), can('nursing_triage', 'create')) }}</div>{% endif %}
           <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}</div></td>
-        <td>{{ a.doctor_name }}</td>
+        <td>{{ a.doctor_name }}{% set c = assigned.get(a.id) %}{% if c %}<div class="small">{% if c.nurse_id == g.user.id %}<span class="badge my-pt">👩‍⚕️ My patient</span>{% else %}<span class="muted">👩‍⚕️ {{ c.nurse_name }}</span>{% endif %}</div>{% endif %}</td>
         <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }}</div></td>
         {% if endpoint == 'nursing.index' %}
         <td>{% if v %}{{ vt.triage(v.triage_level) }} {{ vt.line(v) }}<div class="muted small">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div>{% else %}<span class="muted">None yet</span>{% endif %}</td>

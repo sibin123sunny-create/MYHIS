@@ -102,6 +102,15 @@ def clear_failures(db, username):
     db.execute("DELETE FROM login_attempts WHERE lower(username) = lower(?) AND ok = 0", (username,))
 
 
+def landing_page(user):
+    """Where a sign-in goes without `next`: a nurse with assigned patients starts on My Patients."""
+    from .modules import can
+    from .nursing_shift import has_patients
+    if can("nursing_my") and has_patients(get_db(), user["id"]):
+        return url_for("wardnursing.my_patients")
+    return url_for("dashboard.index")
+
+
 @bp.route("/login", methods=("GET", "POST"))
 def login():
     if g.user is not None and request.method == "GET":
@@ -134,7 +143,7 @@ def login():
             g.user = user
             audit("login", "user", user["id"])
             get_db().commit()
-            return redirect(safe_path(request.args.get("next"), url_for("dashboard.index")))
+            return redirect(safe_path(request.args.get("next"), landing_page(user)))
     return render_template("login.html")
 
 

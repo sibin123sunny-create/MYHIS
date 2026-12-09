@@ -109,6 +109,13 @@ MODULES = {
              "blueprints": ["assessments"], "actions": ["view", "create", "delete"]},
             {"key": "nursing_notes", "label": "Nurses Notes", "endpoint": "notes.nursing",
              "endpoints": ["notes.nursing"], "actions": ["view", "create", "delete", "verify", "confidential"]},
+            {"key": "nursing_my", "label": "My Patients", "endpoint": "wardnursing.my_patients",
+             "endpoints": ["wardnursing.my_patients", "wardnursing.save_notes", "wardnursing.hand_over",
+                           "wardnursing.receive"], "actions": ["view", "create"]},
+            {"key": "nursing_assign", "label": "Patient Assignment", "endpoint": "wardnursing.assign",
+             "endpoints": ["wardnursing.assign", "wardnursing.assign_save"], "actions": ["view", "edit"]},
+            {"key": "nursing_handover", "label": "Shift Handover", "endpoint": "wardnursing.handover",
+             "endpoints": ["wardnursing.handover", "wardnursing.handover_print"], "actions": ["view", "print"]},
         ],
     },
     "emr": {

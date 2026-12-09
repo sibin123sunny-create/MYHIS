@@ -37,7 +37,14 @@ The module list further down is the full target roadmap; this section records wh
   insurance, documents), appointments, encounters (check-in, tokens, visit types), billing (bill per
   encounter; New invoice for ordered services; payments, discounts, cancel/refund, print), Lab Reports print.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
-  Nurses Notes from templates.
+  Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
+  *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
+  staff nurses (users of type Nurse; `nurse_assignments`, one current per admission, ended by ADT discharge / cancel);
+  *My Patients* (menu `nursing_my`) is a nurse's landing page at sign-in when she has patients (`auth.landing_page`):
+  a shift note per patient (`nursing_shift_notes`, one per nurse / patient / shift) and *Hand over* to another nurse
+  (`nursing_handovers`; each patient needs this shift's note; the incoming nurse acknowledges); *Shift Handover*
+  (menu `nursing_handover` view / print) per station. Shifts: dropdown list `nursing_shift` "Morning (07:00-14:00)"
+  (`current_shift`: a night after midnight belongs to the day it began). The Nursing IP list shows each nurse.
 - **EMR**: doctor's patient list; chart sections reached from the right-hand icon rail with counts
   (`emr/_chart_rail.html`, no tab row) and
   - *Patient view* (`emr/_patient_view.html`, `emr.patient_view`; default tab when no open visit) – height /
@@ -166,7 +173,7 @@ The module list further down is the full target roadmap; this section records wh
   `'unsafe-inline'` in the CSP.
 
 ### Not built yet (suggested order)
-1. IPD phase 2 (rest): discharge summary, IP nursing (shift notes, medication administration record).
+1. IPD phase 2 (rest): discharge summary, medication administration record (MAR).
 2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
 3. Price lists per payer (insurance / corporate).

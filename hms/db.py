@@ -323,6 +323,7 @@ def migrate():
         "SELECT 1 FROM user_privileges WHERE menu IN ('adt_dashboard', 'adt_census') LIMIT 1").fetchone() is not None
     had_housekeeping = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bed_cleaning'").fetchone() is not None
     had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
+    had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -542,6 +543,16 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'adt_transfers', action FROM user_privileges
                       WHERE menu = 'adt_inpatients' AND action IN ('view', 'edit')""")
+    if had_users and not had_shift_notes:
+        # nurses who record vitals get My Patients (view / create) and the station handover (view / print);
+        # Patient Assignment (charge nurse) is granted by hand
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_my', action FROM user_privileges
+                      WHERE menu = 'nursing_triage' AND action IN ('view', 'create')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_handover', a.action FROM user_privileges
+                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a WHERE menu = 'nursing_triage' AND
+                      user_privileges.action = 'view'""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

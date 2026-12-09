@@ -584,6 +584,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/nursing/templates/encounter/<int:eid>` | `assessments.record` | nursing_assessments | Record |
 | POST | `/nursing/vitals/<int:vid>/delete` | `nursing.delete` | nursing_triage | Delete |
 | POST | `/nursing/transfer-request/<int:tid>/cancel` | `nursing.cancel_transfer` | nursing_triage | Cancel the open transfer request (create). |
+| GET | `/nursing/assign` | `wardnursing.assign` | nursing_assign | Patient Assignment: the station's admitted patients with their staff nurse; tick and assign / unassign. |
+| POST | `/nursing/assign` | `wardnursing.assign_save` | nursing_assign | Assign the ticked patients to a staff nurse (active user of type Nurse) or unassign them (edit). |
+| GET | `/nursing/handover` | `wardnursing.handover` | nursing_handover | Shift Handover for a station: each patient's nurse, latest vitals and last shift note. |
+| POST | `/nursing/handover/<int:hid>/receive` | `wardnursing.receive` | nursing_my | The incoming nurse acknowledges a handover addressed to her. |
+| GET | `/nursing/handover/print` | `wardnursing.handover_print` | nursing_handover | Printable station handover (print, audited). |
+| GET | `/nursing/my-patients` | `wardnursing.my_patients` | nursing_my | My Patients: the nurse's assigned patients (landing page at sign-in), shift notes, handover. |
+| POST | `/nursing/my-patients/handover` | `wardnursing.hand_over` | nursing_my | Hand the ticked patients to another staff nurse; each needs this shift's note (create). |
+| POST | `/nursing/my-patients/notes` | `wardnursing.save_notes` | nursing_my | Save this shift's note (condition, to watch next) for the nurse's patients (create). |
 
 #### Personnel
 

@@ -1,0 +1,25 @@
+{# One admitted patient for the ward nursing pages: who, where, alerts, latest vitals, last shift note #}
+{% macro head(a) %}
+<div class="wp-head">
+  <span class="wp-bed">{{ a.bed_no }}</span>
+  <div><strong>{{ a.patient_name }}</strong>
+    {% if a.allergies %}<span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}
+    {% if a.status == 'Discharge advised' %}<span class="badge ip-advised">Discharge advised</span>{% endif %}
+    {% if not a.arrived_at %}<span class="badge s-checkedin">Awaiting arrival</span>{% endif %}
+    <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}
+      · {{ a.ward }} · {{ a.doctor_name }} · day {{ days(a) }}</div></div>
+</div>
+{% endmacro %}
+
+{% macro vitals(v) %}
+<div class="small">{% if v %}🩺 {{ vt.line(v) }} <span class="muted">· {{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}</span>
+  {% else %}<span class="muted">No vitals yet</span>{% endif %}</div>
+{% endmacro %}
+
+{% macro last(n) %}
+{% if n %}<div class="wp-note small">
+  <div class="muted">Last shift note · {{ n.shift }} {{ n.shift_date|nice_date }} · {{ n.by_name }}</div>
+  <div>{{ n.condition }}</div>
+  {% if n.pending %}<div><strong>Next:</strong> {{ n.pending }}</div>{% endif %}
+</div>{% else %}<div class="small muted">No shift note yet.</div>{% endif %}
+{% endmacro %}

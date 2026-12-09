@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "nursing/_vitals.html" as vt with context %}
+{% import "nursing/_ward_patient.html" as wp with context %}
+{% block title %}Shift Handover{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Shift Handover</h1>
+  <p class="muted">{% if station %}{{ station.name }} · {{ rows|length }} inpatient{{ 's' if rows|length != 1 }} · {{ shift }} shift, {{ shift_day|nice_date }}{% else %}Choose the nursing station{% endif %}</p></div>
+  <div class="actions">{% if station and can('nursing_handover', 'print') %}<a class="btn" href="{{ url_for('wardnursing.handover_print', station_id=station.id) }}" target="_blank">🖨️ Print</a>{% endif %}</div>
+</div>
+<form class="toolbar" method="get">
+  <label class="small">Nursing station
+  <select name="station_id" onchange="this.form.submit()"><option value="">Choose…</option>
+    {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
+</form>
+{% if station %}
+{% for a in rows %}{% set c = assigned.get(a.id) %}
+<section class="card wp-card">
+  <div class="wp-top">{{ wp.head(a) }}
+    <div class="small">{% if c %}👩‍⚕️ {{ c.nurse_name }}{% else %}<span class="badge s-checkedin">Not assigned</span>{% endif %}</div></div>
+  {{ wp.vitals(vit.get(a.encounter_id)) }}
+  {{ wp.last(last_note.get(a.id)) }}
+</section>
+{% else %}<section class="card"><p class="muted">No inpatients in this station.</p></section>{% endfor %}
+{% endif %}
+{% endblock %}

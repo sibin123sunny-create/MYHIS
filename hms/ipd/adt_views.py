@@ -14,6 +14,7 @@ from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS
                pending_request, request_orders_of, stations, stay_days, stays)
 from .emr import _advise, _cancel_request, _withdraw
 from .transfers import close_open as close_transfer_request, waiting_count  # noqa: E402
+from ..nursing_shift import end_assignments as end_nurse_assignments  # noqa: E402
 
 
 # ---------------- ADT ----------------
@@ -386,6 +387,7 @@ def discharge(aid):
         db.execute("UPDATE bed_stays SET to_at = ? WHERE admission_id = ? AND to_at IS NULL", (at, aid))
         open_cleaning(db, a["bed_id"], aid, "Discharge")
         close_transfer_request(db, aid, "Cancelled", "Patient discharged")
+        end_nurse_assignments(db, aid, "Discharged")
         db.execute("UPDATE admissions SET status = 'Discharged', discharged_at = ?, discharged_by = ? WHERE id = ?",
                    (at, g.user["id"], aid))
         db.execute("UPDATE encounters SET status = 'Closed', closed_at = ? WHERE id = ?", (at, a["encounter_id"]))
@@ -421,6 +423,7 @@ def cancel_admission(aid):
         if a["arrived_at"]:  # the patient was in the bed: it is cleaned first; never arrived: free at once
             open_cleaning(db, a["bed_id"], aid, "Cancelled admission")
         close_transfer_request(db, aid, "Cancelled", "Admission cancelled")
+        end_nurse_assignments(db, aid, "Cancelled")
         db.execute("UPDATE admissions SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, aid))
         db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["encounter_id"]))
         db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["bill_id"]))

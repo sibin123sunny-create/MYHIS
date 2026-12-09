@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Patient Assignment{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Patient Assignment</h1>
+  <p class="muted">Assign the station's admitted patients to staff nurses: they see them first in My Patients.</p></div></div>
+<form class="toolbar" method="get">
+  <label class="small">Nursing station
+  <select name="station_id" onchange="this.form.submit()"><option value="">Choose…</option>
+    {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
+</form>
+{% if nurses %}<p class="small">Patients per nurse: {% for n in nurses %}<span class="badge">{{ n.full_name }}: {{ load.get(n.id, 0) }}</span> {% endfor %}</p>
+{% else %}<p class="small muted">No staff nurses: add employees of type Nurse with a login (Personnel → Employees, User Management).</p>{% endif %}
+{% if station %}
+<form method="post" action="{{ url_for('wardnursing.assign_save') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <section class="card">
+    <div class="table-wrap"><table>
+      <thead><tr><th><input type="checkbox" data-all aria-label="Tick all"></th><th>Bed</th><th>Patient</th><th>Doctor</th><th>Admitted</th><th>Staff nurse</th></tr></thead>
+      <tbody>{% for a in rows %}{% set c = assigned.get(a.id) %}
+        <tr>
+          <td><input type="checkbox" name="admission_id" value="{{ a.id }}" {{ 'checked' if not c }}></td>
+          <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
+          <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}
+            <div class="muted small">{{ a.mrn }}</div></td>
+          <td>{{ a.doctor_name }}</td>
+          <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }}</div></td>
+          <td>{% if c %}<strong>{{ c.nurse_name }}</strong><div class="muted small">since {{ c.assigned_at|nice_date }} {{ c.assigned_at[11:16]|time12 }}</div>
+            {% else %}<span class="badge s-checkedin">Not assigned</span>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="muted">No inpatients in this station.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% if can('nursing_assign', 'edit') and rows %}
+  <div class="form-actions toolbar">
+    <select name="nurse_id"><option value="">Staff nurse…</option>
+      {% for n in nurses %}<option value="{{ n.id }}">{{ n.full_name }}{% if n.designation %} · {{ n.designation }}{% endif %}</option>{% endfor %}</select>
+    <button class="btn primary">Assign ticked patients</button>
+    <button class="btn ghost" name="unassign" value="1">Unassign ticked</button>
+  </div>
+  {% endif %}
+</form>
+<script>
+document.querySelectorAll('[data-all]').forEach(function (b) {
+  b.addEventListener('change', function () {
+    b.closest('form').querySelectorAll('input[name=admission_id]').forEach(function (c) { c.checked = b.checked; });
+  });
+});
+</script>
+{% endif %}
+{% endblock %}

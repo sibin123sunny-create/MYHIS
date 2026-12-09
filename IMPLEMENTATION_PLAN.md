@@ -155,7 +155,13 @@ existing `adt.transfer` engine.
 
 ---
 
-## Phase 4 — IP nursing shift notes and handover
+## Phase 4 — IP nursing shift notes and handover — done
+
+*Built to the requested design: a charge nurse assigns patients to staff nurses (Patient Assignment), a nurse's
+assigned patients are her landing page (My Patients) with a shift note per patient and a handover to another nurse
+(acknowledged); a station handover page prints. Shift notes are their own table (`nursing_shift_notes`: condition,
+to watch next) rather than a form template, so one page can note every patient; shifts are the `nursing_shift`
+dropdown list with times. Menus `nursing_my`, `nursing_assign`, `nursing_handover`.*
 
 **Goal:** nurses document per shift with templates and hand over to the next shift.
 

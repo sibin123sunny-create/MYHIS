@@ -365,6 +365,9 @@ def nursing_inpatients(endpoint, title):
     sid = session.get("nursing_station")
     station = db.execute("SELECT * FROM ip_stations WHERE id = ? AND active = 1", (sid,)).fetchone() if sid else None
     rows = inpatients(db, "AND sn.id = ?", [station["id"]]) if station else []
+    from ..nursing_shift import assignments
+    assigned = assignments(db, [r["id"] for r in rows])
+    rows = sorted(rows, key=lambda r: assigned.get(r["id"]) is None or assigned[r["id"]]["nurse_id"] != g.user["id"])
     counts = {s["id"]: n for s, n in ((s, len(inpatients(db, "AND sn.id = ?", [s["id"]]))) for s in stations(db))}
     return render_template("ip/nursing_list.html", rows=rows, station=station, stations=stations(db), counts=counts,
                            endpoint=endpoint, title=title, days=stay_days,
@@ -372,4 +375,5 @@ def nursing_inpatients(endpoint, title):
                            adm_orders=admission_orders_pending(db, [r["id"] for r in rows]),
                            open_orders=request.args.get("orders", type=int),
                            transfer_reqs=open_requests(db, [r["id"] for r in rows]), **ward_context(db),
+                           assigned=assigned,
                            notes=encounter_note_counts(db, [r["encounter_id"] for r in rows]))

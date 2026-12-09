@@ -4798,3 +4798,121 @@ def test_held_bed_is_charged_beside_the_new_bed(client, app):
     # own beds: day 0 in M-01, days 1 and 2 in M-03 (one bed a day); held M-01: days 1 and 2 as well
     assert lines["held"]["qty"] == 2 and lines["held"]["amount"] == 3000
     assert sum(x["qty"] for k, x in lines.items() if k != "held") == 3
+
+
+def test_nursing_shift_follows_the_shift_times(app):
+    from datetime import datetime
+    from hms.nursing_shift import current_shift
+    with app.app_context():
+        db = get_db()
+        at = lambda h, m=0: datetime(2026, 12, 9, h, m)
+        assert current_shift(db, at(8)) == ("Morning", "2026-12-09")
+        assert current_shift(db, at(14)) == ("Evening", "2026-12-09")
+        assert current_shift(db, at(23, 30)) == ("Night", "2026-12-09")
+        assert current_shift(db, at(3)) == ("Night", "2026-12-08")  # after midnight: the night that began yesterday
+
+
+def test_staff_nurses_get_assigned_patients_write_shift_notes_and_hand_over(client, app):
+    login(client)
+    pid, ipe, a1 = admit_for_test(client, app)  # M-01
+    eid = enc_id(check_in(client, 2))
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        m02 = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-02'").fetchone()[0]
+        station = db.execute("""SELECT s.id FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id
+                                JOIN ip_stations s ON s.id = w.station_id WHERE b.bed_no = 'M-01'""").fetchone()[0]
+    t = token(client, f"/adt/admit?pid={e['patient_id']}")
+    client.post("/adt/admit", data={"_csrf": t, "pid": e["patient_id"], "doctor_id": e["doctor_id"], "admission_type": "Emergency",
+                                    "reason": "Fever", "payer_type": "Self pay", "bed_id": m02, "deposit": "0", "mode": "Cash"})
+    with app.app_context():
+        a2 = get_db().execute("SELECT * FROM admissions WHERE patient_id = ?", (e["patient_id"],)).fetchone()
+    nurse_privs = ["nursing_my:view", "nursing_my:create", "nursing_triage:view", "nursing_triage:create",
+                   "nursing_handover:view"]
+    make_user(client, app, "nora", nurse_privs, user_type="Nurse")
+    make_user(client, app, "nell", nurse_privs, user_type="Nurse")
+    with app.app_context():
+        ids = {r["username"]: r["id"] for r in get_db().execute("SELECT id, username FROM users")}
+    # the charge nurse (here the admin) assigns the station's patients to Nora
+    page = client.get(f"/nursing/assign?station_id={station}").get_data(as_text=True)
+    assert "Not assigned" in page and "Nora" in page
+    t = token(client, "/nursing/assign")
+    assert "Choose the staff nurse" in client.post("/nursing/assign", data={"_csrf": t, "admission_id": [a1["id"], a2["id"]]},
+                                                   follow_redirects=True).get_data(as_text=True)
+    r = client.post("/nursing/assign", data={"_csrf": t, "admission_id": [a1["id"], a2["id"]], "nurse_id": ids["nora"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "2 patients assigned to Nora" in r
+    # Nora signs in: My Patients first; she can't assign
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    r = login(client, "nora", "secret-pass-1")
+    assert r.headers["Location"].endswith("/nursing/my-patients")
+    page = client.get("/nursing/my-patients").get_data(as_text=True)
+    assert "2 patients assigned to you" in page and "M-01" in page and "M-02" in page
+    assert "My patient" in client.get(f"/nursing/?view=ip&station_id={station}").get_data(as_text=True)
+    t = token(client, "/nursing/my-patients")
+    assert client.post("/nursing/assign", data={"_csrf": t, "admission_id": a1["id"], "nurse_id": ids["nell"]}).status_code == 403
+    # handing over needs this shift's note
+    r = client.post("/nursing/my-patients/handover", data={"_csrf": t, "admission_id": [a1["id"], a2["id"]],
+                                                           "to_nurse_id": ids["nell"]}, follow_redirects=True).get_data(as_text=True)
+    assert "Write this shift" in r and "bed M-01, M-02" in r
+    r = client.post("/nursing/my-patients/notes", data={"_csrf": t, f"condition_{a1['id']}": "Afebrile, comfortable",
+                                                        f"pending_{a1['id']}": "Repeat CBC at 6 AM"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "shift notes saved for 1 patient" in r and "Afebrile, comfortable" in r
+    client.post("/nursing/my-patients/notes", data={"_csrf": t, f"condition_{a1['id']}": "Afebrile, comfortable, ate well"})
+    with app.app_context():
+        notes = get_db().execute("SELECT * FROM nursing_shift_notes WHERE admission_id = ?", (a1["id"],)).fetchall()
+        assert len(notes) == 1 and notes[0]["condition"] == "Afebrile, comfortable, ate well" and notes[0]["updated_at"]
+    r = client.post("/nursing/my-patients/handover", data={"_csrf": t, "admission_id": [a1["id"]], "to_nurse_id": ids["nell"],
+                                                           "note": "Quiet shift"}, follow_redirects=True).get_data(as_text=True)
+    assert "1 patient handed over to Nell" in r and "1 patient assigned to you" in r
+    assert "Choose the staff nurse" in client.post("/nursing/my-patients/handover", data={"_csrf": t, "admission_id": [a2["id"]],
+                                                   "to_nurse_id": ids["nora"]}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        cur = db.execute("SELECT * FROM nurse_assignments WHERE admission_id = ? AND ended_at IS NULL", (a1["id"],)).fetchone()
+        assert cur["nurse_id"] == ids["nell"] and cur["handover_id"]
+        assert db.execute("SELECT end_reason FROM nurse_assignments WHERE admission_id = ? AND ended_at IS NOT NULL",
+                          (a1["id"],)).fetchone()[0] == "Handover"
+    # Nell signs in to the handover and acknowledges it
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    assert login(client, "nell", "secret-pass-1").headers["Location"].endswith("/nursing/my-patients")
+    page = client.get("/nursing/my-patients").get_data(as_text=True)
+    assert "Handover from Nora" in page and "Quiet shift" in page and "Repeat CBC at 6 AM" in page
+    with app.app_context():
+        hid = get_db().execute("SELECT id FROM nursing_handovers").fetchone()[0]
+    t = token(client, "/nursing/my-patients")
+    assert "Handover acknowledged" in client.post(f"/nursing/handover/{hid}/receive", data={"_csrf": t},
+                                                  follow_redirects=True).get_data(as_text=True)
+    assert "Acknowledge handover" not in client.get("/nursing/my-patients").get_data(as_text=True)
+    # the station handover shows each patient's nurse and last note; printing is audited
+    page = client.get(f"/nursing/handover?station_id={station}").get_data(as_text=True)
+    assert "Nell" in page and "Nora" in page and "ate well" in page
+    assert client.get("/nursing/handover/print").status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    assert "Outgoing nurse" in client.get(f"/nursing/handover/print?station_id={station}").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_handover'").fetchone()[0] == 1
+    # the admission ends: so does the assignment
+    t = token(client, f"/adt/admission/{a2['id']}")
+    client.post(f"/adt/admission/{a2['id']}/cancel", data={"_csrf": t, "reason": "Admitted in error"})
+    with app.app_context():
+        assert get_db().execute("SELECT end_reason FROM nurse_assignments WHERE admission_id = ?",
+                                (a2["id"],)).fetchone()[0] == "Cancelled"
+
+
+def test_ward_nursing_menus_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('nv', 'Nurse V', 'receptionist', 'Nurse')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'nv'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'nursing_triage', ?)",
+                       [(uid, "view"), (uid, "create")])
+        db.execute("DROP TABLE nursing_shift_notes")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("""SELECT menu, action FROM user_privileges WHERE user_id = ?
+                                               AND menu IN ('nursing_my', 'nursing_handover', 'nursing_assign')""", (uid,))}
+        assert got == {("nursing_my", "view"), ("nursing_my", "create"), ("nursing_handover", "view"),
+                       ("nursing_handover", "print")}

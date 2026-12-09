@@ -1382,3 +1382,45 @@ CREATE TABLE IF NOT EXISTS transfer_requests (
 CREATE INDEX IF NOT EXISTS idx_transfer_requests_status ON transfer_requests(status, requested_at);
 CREATE INDEX IF NOT EXISTS idx_transfer_requests_adm ON transfer_requests(admission_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_transfer_requests_open ON transfer_requests(admission_id) WHERE status = 'Requested';
+
+-- IP nursing: patients assigned to staff nurses, shift notes and handovers between nurses
+CREATE TABLE IF NOT EXISTS nursing_handovers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_nurse_id INTEGER NOT NULL REFERENCES users(id),
+    to_nurse_id INTEGER NOT NULL REFERENCES users(id),
+    shift TEXT NOT NULL,
+    shift_date TEXT NOT NULL,
+    note TEXT,
+    handed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_at TEXT              -- the incoming nurse acknowledged it
+);
+CREATE INDEX IF NOT EXISTS idx_nursing_handovers_to ON nursing_handovers(to_nurse_id, received_at);
+CREATE TABLE IF NOT EXISTS nurse_assignments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    nurse_id INTEGER NOT NULL REFERENCES users(id),
+    assigned_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    assigned_by INTEGER REFERENCES users(id),
+    handover_id INTEGER REFERENCES nursing_handovers(id),   -- set when it came by a handover
+    ended_at TEXT,
+    ended_by INTEGER REFERENCES users(id),
+    end_reason TEXT CHECK (end_reason IN ('Reassigned', 'Unassigned', 'Handover', 'Discharged', 'Cancelled'))
+);
+CREATE INDEX IF NOT EXISTS idx_nurse_assignments_nurse ON nurse_assignments(nurse_id, ended_at);
+CREATE INDEX IF NOT EXISTS idx_nurse_assignments_adm ON nurse_assignments(admission_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nurse_assignments_open ON nurse_assignments(admission_id) WHERE ended_at IS NULL;
+CREATE TABLE IF NOT EXISTS nursing_shift_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    shift TEXT NOT NULL,           -- Morning / Evening / Night (lookups nursing_shift)
+    shift_date TEXT NOT NULL,      -- a night shift after midnight belongs to the day it began
+    condition TEXT NOT NULL,       -- condition and events this shift
+    pending TEXT,                  -- to watch / do next shift
+    written_by INTEGER NOT NULL REFERENCES users(id),
+    written_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_nursing_shift_notes_adm ON nursing_shift_notes(admission_id, shift_date);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nursing_shift_notes ON nursing_shift_notes(admission_id, shift_date, shift, written_by)
+    WHERE deleted = 0;

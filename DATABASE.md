@@ -62,6 +62,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
+| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers | `nursing_shift.py` | Nursing (My Patients, Patient Assignment, Shift Handover) |
 
 ---
 
@@ -2464,3 +2465,60 @@ the new bed stay) or rejects it with a note. Discharge / cancelled admission can
 
 - Indexes: idx_transfer_requests_status (status, requested_at); idx_transfer_requests_adm (admission_id);
   uq_transfer_requests_open (admission_id) WHERE status = 'Requested'
+
+#### `nurse_assignments`
+
+Admitted patients assigned to staff nurses (users of type Nurse): one current assignment per admission; ended when
+reassigned, unassigned, handed over, discharged or cancelled.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | → admissions |
+| nurse_id | INTEGER | no |  | → users |
+| assigned_at | TEXT | no | datetime('now', 'localtime') |  |
+| assigned_by | INTEGER | yes |  | → users |
+| handover_id | INTEGER | yes |  | → nursing_handovers (came by a handover) |
+| ended_at | TEXT | yes |  |  |
+| ended_by | INTEGER | yes |  | → users |
+| end_reason | TEXT | yes |  | CHECK Reassigned / Unassigned / Handover / Discharged / Cancelled |
+
+- Indexes: idx_nurse_assignments_nurse (nurse_id, ended_at); idx_nurse_assignments_adm (admission_id);
+  uq_nurse_assignments_open (admission_id) WHERE ended_at IS NULL
+
+#### `nursing_shift_notes`
+
+A nurse's note on a patient for one shift (one per nurse, patient and shift; saving again updates it).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | → admissions |
+| shift | TEXT | no |  | name from the `nursing_shift` list |
+| shift_date | TEXT | no |  | the day the shift began |
+| condition | TEXT | no |  | condition and events this shift |
+| pending | TEXT | yes |  | to watch / do next shift |
+| written_by | INTEGER | no |  | → users |
+| written_at | TEXT | no | datetime('now', 'localtime') |  |
+| updated_at | TEXT | yes |  |  |
+| deleted | INTEGER | no | 0 |  |
+
+- Indexes: idx_nursing_shift_notes_adm (admission_id, shift_date);
+  uq_nursing_shift_notes (admission_id, shift_date, shift, written_by) WHERE deleted = 0
+
+#### `nursing_handovers`
+
+A nurse handing patients to the next nurse; the patients' new assignments point here (`nurse_assignments.handover_id`).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| from_nurse_id | INTEGER | no |  | → users |
+| to_nurse_id | INTEGER | no |  | → users |
+| shift | TEXT | no |  |  |
+| shift_date | TEXT | no |  |  |
+| note | TEXT | yes |  |  |
+| handed_at | TEXT | no | datetime('now', 'localtime') |  |
+| received_at | TEXT | yes |  | the incoming nurse acknowledged it |
+
+- Indexes: idx_nursing_handovers_to (to_nurse_id, received_at)

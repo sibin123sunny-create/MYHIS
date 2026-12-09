@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "nursing/_vitals.html" as vt with context %}
+{% import "nursing/_ward_patient.html" as wp with context %}
+{% block title %}My Patients{% endblock %}
+{% block content %}
+<div class="head"><div><h1>My Patients</h1>
+  <p class="muted">{{ rows|length }} patient{{ 's' if rows|length != 1 }} assigned to you · <strong>{{ shift }}</strong> shift, {{ shift_day|nice_date }}</p></div></div>
+
+{% for h in incoming %}
+<div class="ip-bar req">
+  <span>🤝 <strong>Handover from {{ h.from_name }}</strong> · {{ h.shift }} shift · {{ h.handed_at|nice_date }} {{ h.handed_at[11:16]|time12 }}
+    · {{ h.patients }} patient{{ 's' if h.patients != 1 }}{% if h.note %} · “{{ h.note }}”{% endif %}. Read each patient's last note below.</span>
+  <form method="post" action="{{ url_for('wardnursing.receive', hid=h.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn small primary">Acknowledge handover</button></form>
+</div>
+{% endfor %}
+
+{% if not rows %}
+<section class="card"><p class="muted">No patients are assigned to you. The charge nurse assigns them in Nursing → Patient Assignment.</p></section>
+{% else %}
+<form method="post" action="{{ url_for('wardnursing.save_notes') }}" id="notes-form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% for a in rows %}{% set m = mine.get(a.id) %}
+  <section class="card wp-card">
+    <div class="wp-top">
+      {{ wp.head(a) }}
+      <div class="wp-acts">
+        {% if can('nursing_triage', 'create') and a.arrived_at %}<a class="btn small" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('wardnursing.my_patients')) }}">Record vitals</a>{% endif %}
+        {% if can('nursing_my', 'create') %}<label class="small wp-hand"><input type="checkbox" name="admission_id" value="{{ a.id }}" form="handover-form" checked> Hand over</label>{% endif %}
+      </div>
+    </div>
+    {{ wp.vitals(vit.get(a.encounter_id)) }}
+    {% set n = last_note.get(a.id) %}{% if n and (not m or n.id != m.id) %}{{ wp.last(n) }}{% endif %}
+    {% if can('nursing_my', 'create') %}
+    <div class="fgrid wp-fields">
+      <div class="fld span2"><label>{{ shift }} shift: condition and events{% if m %} <span class="badge my-pt">written {{ (m.updated_at or m.written_at)[11:16]|time12 }}</span>{% endif %}</label>
+        <textarea name="condition_{{ a.id }}" rows="2" maxlength="2000" placeholder="General condition, vitals trend, intake / output, events, procedures done">{{ m.condition if m else '' }}</textarea></div>
+      <div class="fld span2"><label>To watch / do next shift</label>
+        <textarea name="pending_{{ a.id }}" rows="1" maxlength="1000" placeholder="e.g. Repeat CBC at 6 AM, NPO after midnight, drain output">{{ m.pending if m and m.pending else '' }}</textarea></div>
+    </div>
+    {% elif m %}{{ wp.last(m) }}{% endif %}
+  </section>
+  {% endfor %}
+  {% if can('nursing_my', 'create') %}<div class="form-actions"><button class="btn primary">Save shift notes</button></div>{% endif %}
+</form>
+
+{% if can('nursing_my', 'create') %}
+<section class="card">
+  <h2>🤝 Hand over to the next nurse</h2>
+  <p class="muted small">The ticked patients move to the nurse you choose; each needs this shift's note first (save the notes above).</p>
+  <form method="post" action="{{ url_for('wardnursing.hand_over') }}" id="handover-form" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="to_nurse_id" required><option value="">Staff nurse…</option>
+      {% for n in nurses %}<option value="{{ n.id }}">{{ n.full_name }}{% if n.designation %} · {{ n.designation }}{% endif %}</option>{% endfor %}</select>
+    <input name="note" maxlength="500" placeholder="Note for the whole handover (optional)">
+    <button class="btn primary">Hand over</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

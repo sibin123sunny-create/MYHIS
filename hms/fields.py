@@ -218,6 +218,8 @@ LOOKUP_CATEGORIES = {
     "religion": ("Religion", ["Islam", "Hinduism", "Christianity", "Buddhism", "Sikhism", "Jainism",
                               "Judaism", "Other", "Prefer not to say"]),
     "patient_status": ("Patient status", ["Valid", "Inactive", "Deceased"]),
+    # IP nursing shifts: "Name (HH:MM-HH:MM)"; the times pick the current shift for shift notes and handovers
+    "nursing_shift": ("Nursing shifts", ["Morning (07:00-14:00)", "Evening (14:00-21:00)", "Night (21:00-07:00)"]),
     "marital_status": ("Marital status", ["Single", "Married", "Divorced", "Widowed", "Separated"]),
     "living_arrangement": ("Living arrangement", ["Alone", "With family", "With spouse/partner",
                                                   "Care home", "Homeless", "Other"]),
