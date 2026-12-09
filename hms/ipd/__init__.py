@@ -315,7 +315,10 @@ def open_account(db, a):
     total = round(service_total + bed_total - b["discount"], 2)
     others = db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND id != ? AND status != 'Cancelled'
                            ORDER BY id""", (a["encounter_id"], a["bill_id"])).fetchall()
+    from ..price_lists import for_bill
+    pl = for_bill(db, b["id"])
     return {"bill": b, "services": services, "bed_posted": bed_posted, "estimate": estimate, "payments": pays,
+            "price_list": pl["name"] if pl else None,
             "service_total": round(service_total, 2), "bed_total": round(bed_total, 2), "total": total,
             "paid": round(b["paid"], 2), "balance": round(total - b["paid"], 2), "others": others,
             "others_due": round(sum(o["net"] - o["paid"] for o in others), 2)}

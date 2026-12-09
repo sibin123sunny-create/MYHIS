@@ -14,6 +14,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .errors import json_endpoint
 from .db import audit, get_db
+from . import price_lists
 from .modules import requires
 from .services import SERVICE_SQL, categories_list
 
@@ -70,11 +71,15 @@ def back(e):
 @requires("emr_patients", "view")
 @json_endpoint
 def services_json():
-    """Active services for the order picker."""
-    rows = search_services(get_db(), request.args.get("q", ""), request.args.get("category_id", type=int))
+    """Active services for the order picker, priced for the visit's payer when `eid` is given."""
+    db = get_db()
+    rows = search_services(db, request.args.get("q", ""), request.args.get("category_id", type=int))
+    eid = request.args.get("eid", type=int)
+    e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone() if eid else None
+    special = price_lists.service_prices(db, price_lists.for_encounter(db, e), [r["id"] for r in rows])
     return {"results": [{"id": r["id"], "code": r["code"], "name": r["name"], "category": r["category"],
-                         "subcategory": r["subcategory"], "department": r["department"], "price": r["price"],
-                         "instructions": r["instructions"]} for r in rows]}
+                         "subcategory": r["subcategory"], "department": r["department"],
+                         "price": special.get(r["id"], r["price"]), "instructions": r["instructions"]} for r in rows]}
 
 
 def service_lines(db, rows, already=()):
@@ -108,15 +113,17 @@ def place_services(db, e, rows):
         return None, [], errors
     order_no = next_order_no(db)
     placed = []
+    pl = price_lists.for_encounter(db, e)
     for s, qty, prio, note in lines:
-        amount = round(s["price"] * qty, 2)
+        rate, list_id = price_lists.service_price(db, pl, s)
+        amount = round(rate * qty, 2)
         oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_id, service_code,
                                 service_name, category_name, subcategory_name, department_id, qty, rate, amount,
-                                priority, note, ordered_by)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                priority, note, ordered_by, price_list_id)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                          (order_no, e["id"], e["patient_id"], s["id"], s["code"], s["name"], s["category"],
-                          s["subcategory"], s["dept_id"], qty, s["price"], amount, prio, note,
-                          g.user["id"])).lastrowid
+                          s["subcategory"], s["dept_id"], qty, rate, amount, prio, note,
+                          g.user["id"], list_id)).lastrowid
         audit("create", "service_order", oid)
         placed.append(oid)
     return order_no, placed, []

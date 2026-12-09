@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Price Lists{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Price Lists</h1>
+  {% if can('price_lists', 'create') %}<a class="btn primary" href="{{ url_for('pricelists.new') }}">+ New price list</a>{% endif %}
+</div>
+<p class="muted small">Prices agreed with a payer. A visit is charged from the list in force for its payer on the day: the
+  insurance company's own list first, else the list for all payers of that type; a service or item without a price in the
+  list (or a visit with no list) is charged the master price. Orders and bills keep the price they were made with.</p>
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Payer</th><th>Valid</th><th class="right">Services</th><th class="right">Items</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{{ 'inactive' if not r.active }}">
+        <td><a href="{{ url_for('pricelists.view', lid=r.id) }}"><strong>{{ r.name }}</strong></a></td>
+        <td>{{ r.payer_type }}{% if r.payer_type == 'Insurance' %}<div class="muted small">{{ r.insurance_company or 'All companies' }}</div>{% endif %}</td>
+        <td class="small">{{ r.valid_from|nice_date if r.valid_from else 'Open' }} – {{ r.valid_to|nice_date if r.valid_to else 'open' }}</td>
+        <td class="right">{{ r.services }}</td>
+        <td class="right">{{ r.items }}</td>
+        <td>{% if not r.active %}Inactive{% elif in_force(r) %}<span class="badge ok">In force</span>{% else %}<span class="badge">Not in force today</span>{% endif %}</td>
+        <td class="right">{% if can('price_lists', 'edit') %}<a class="btn small ghost" href="{{ url_for('pricelists.edit', lid=r.id) }}">Edit</a>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">No price lists yet: every payer is charged the master prices.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

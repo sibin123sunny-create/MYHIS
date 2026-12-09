@@ -1481,3 +1481,30 @@ CREATE TABLE IF NOT EXISTS discharge_summaries (
     verified_at TEXT,
     reopen_reason TEXT
 );
+
+-- Price lists per payer: service and item prices agreed with an insurance company (or for all of a payer type);
+-- a charge uses the encounter's list in force that day, else the master price (price_lists.resolve).
+CREATE TABLE IF NOT EXISTS price_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    payer_type TEXT NOT NULL,             -- a value of the payer_type list (Insurance, Corporate, ...)
+    insurance_company TEXT,               -- Insurance: one company (insurance_company list); NULL = every company
+    valid_from TEXT,
+    valid_to TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    notes TEXT,
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS price_list_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    list_id INTEGER NOT NULL REFERENCES price_lists(id),
+    service_id INTEGER REFERENCES services(id),
+    item_id INTEGER REFERENCES drug_items(id),
+    price REAL NOT NULL CHECK (price >= 0),
+    CHECK ((service_id IS NULL) != (item_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_price_list_items_list ON price_list_items(list_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_price_list_service ON price_list_items(list_id, service_id) WHERE service_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_price_list_item ON price_list_items(list_id, item_id) WHERE item_id IS NOT NULL;

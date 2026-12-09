@@ -944,3 +944,9 @@ tr.scanned td { background: var(--ok-soft); }
 .rj-bar-h { width: 5.5rem; }
 .rj-track { width: 5rem; }
 .rj-bar span { display: block; height: .55rem; border-radius: 4px; background: var(--danger); min-width: 1px; }
+
+/* price lists */
+.pl-filter { margin: .6rem 0; flex-wrap: wrap; }
+.pl-price { width: 7rem; text-align: right; }
+.pl-price.changed { border-color: var(--brand); background: var(--ok-soft); }
+.badge.ok { background: var(--ok-soft); color: var(--ok); }

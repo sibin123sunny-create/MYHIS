@@ -281,7 +281,12 @@ visit (OP / IP / ER), stage; breakdowns by each plus day (month over 62 days); C
 
 ---
 
-## Phase 9 — Price lists per payer
+## Phase 9 — Price lists per payer — done
+
+*Built in `hms/price_lists.py` with `templates/master/price_list*.html`. The resolver works per encounter and day
+(the company's list first, then a general list for the payer type); orders keep `price_list_id`, bills record the list
+in force when made. Not covered by lists: consultation fees (Doctor master) and bed charges (bed categories); CSV
+import not built.*
 
 **Goal:** services and items are charged at the price agreed with the encounter's payer (insurance /
 corporate), falling back to the master price.

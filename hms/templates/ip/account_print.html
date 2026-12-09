@@ -11,6 +11,7 @@
   <dt>Admitted</dt><dd>{{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}{% if a.discharged_at %} · discharged {{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}{% endif %}</dd>
   <dt>Bed</dt><dd>{{ a.ward }} {{ a.bed_no }} ({{ a.category }})</dd>
   <dt>Payer</dt><dd>{{ a.payer_type or '—' }}</dd>
+  <dt>Price list</dt><dd>{{ acct.price_list or 'Standard prices' }}</dd>
 </dl>
 <section>{% include "ip/_account_lines.html" %}</section>
 {% if acct.payments %}<section><h2>Payments</h2>

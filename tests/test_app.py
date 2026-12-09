@@ -5252,3 +5252,148 @@ def test_rejection_statistics_granted_on_upgrade(app):
         migrate()
         got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'lab_rejections'", (uid,))}
     assert got == {("lab_rejections", "view"), ("lab_rejections", "print")}
+
+
+# ---------------- price lists per payer (plan phase 9) ----------------
+def new_price_list(client, **data):
+    t = token(client, "/master/price-lists/new")
+    return client.post("/master/price-lists/new", data={"_csrf": t, "active": "1", **data})
+
+
+def set_prices(client, lid, tab, prices):
+    t = token(client, f"/master/price-lists/{lid}")
+    return client.post(f"/master/price-lists/{lid}/prices",
+                       data={"_csrf": t, "tab": tab, **{f"price_{k}": v for k, v in prices.items()}})
+
+
+def order_services(client, pid, eid, sids):
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=orders")
+    return client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": sids, "svc_qty": ["1"] * len(sids),
+                                                             "svc_priority": ["Routine"] * len(sids), "svc_note": [""] * len(sids)})
+
+
+def test_price_lists_price_orders_bills_and_pharmacy(client, app):
+    import json
+    from datetime import date, timedelta
+    from flask import g
+    from hms import price_lists
+    from hms.billing import new_bill
+    from hms.drugs import ITEM_SQL
+    from hms.inventory import stock_in
+    from hms.pharmacy import issue_line, price_now
+    login(client)
+    today = date.today()
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO lookups (category, value) VALUES ('insurance_company', 'Star Health')")
+        db.commit()
+        svc = {r["code"]: r for r in db.execute("SELECT id, code, price FROM services")}
+    # the master: a list for one insurance company, service and item prices
+    r = new_price_list(client, name="Star Health 2026", payer_type="Insurance", insurance_company="Star Health",
+                       valid_from=str(today - timedelta(days=30)))
+    lid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    set_prices(client, lid, "services", {svc["L001"]["id"]: "111", svc["L003"]["id"]: ""})
+    set_prices(client, lid, "items", {dolo: "4.5"})
+    page = client.get(f"/master/price-lists/{lid}?only=1").get_data(as_text=True)
+    assert "Complete Blood Count" in page and "111.00" in page and "Fasting Blood Sugar" not in page
+    assert "In force" in client.get("/master/price-lists/").get_data(as_text=True)
+    bad = set_prices(client, lid, "services", {svc["L003"]["id"]: "abc"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM price_list_items WHERE list_id = ?", (lid,)).fetchone()[0] == 2
+    # a second list in force for the same company and dates is refused; a copy (inactive) gets the prices ± %
+    r = new_price_list(client, name="Star Health dup", payer_type="Insurance", insurance_company="Star Health")
+    assert "already in force" in r.get_data(as_text=True)
+    r = new_price_list(client, name="Star Health 2027", payer_type="Insurance", insurance_company="Star Health",
+                       copy_from=lid, adjust="10", active="")
+    copy = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    with app.app_context():
+        assert price_lists.list_price(get_db(), copy, service_id=svc["L001"]["id"]) == 122.1
+    # an insured visit: ordered services take the list price where it has one
+    t = token(client, "/patients/1/edit")
+    ins = [{"ins_company": "Star Health", "ins_policy_number": "POL-9", "ins_valid_to": "2099-12-31"}]
+    client.post("/patients/1/edit", data={"_csrf": t, **BASIC, "first_name": "Arun", "phone": "9800000001",
+                                          "insurance_json": json.dumps(ins)})
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM patient_insurance WHERE patient_id = 1").fetchone()["id"]
+    eid = enc_id(walk_in(client, 1, payer_type="Insurance", insurance_id=iid))
+    picked = client.get(f"/emr/orders/services?q=Complete&eid={eid}").get_json()["results"]
+    assert picked[0]["price"] == 111
+    assert client.get("/emr/orders/services?q=Complete").get_json()["results"][0]["price"] == svc["L001"]["price"]
+    order_services(client, 1, eid, [svc["L001"]["id"], svc["L003"]["id"]])
+    with app.app_context():
+        orders = {o["service_code"]: o for o in get_db().execute("SELECT * FROM service_orders WHERE encounter_id = ?", (eid,))}
+    assert (orders["L001"]["rate"], orders["L001"]["price_list_id"]) == (111, lid)
+    assert (orders["L003"]["rate"], orders["L003"]["price_list_id"]) == (svc["L003"]["price"], None)
+    bill_orders(client, 1, [orders["L001"], orders["L003"]])
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Services'", (eid,)).fetchone()
+        assert b["price_list_id"] == lid and b["gross"] == 111 + svc["L003"]["price"]
+        consult = db.execute("SELECT price_list_id FROM bills WHERE encounter_id = ? AND bill_type = 'Consultation'", (eid,)).fetchone()
+        assert consult[0] == lid
+    assert "Star Health 2026" in client.get(f"/billing/{b['id']}").get_data(as_text=True)
+    assert "Star Health 2026" in client.get(f"/billing/{b['id']}/print").get_data(as_text=True)
+    # pharmacy: the list's item price, else the batch selling price
+    with app.test_request_context():
+        db = get_db()
+        g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
+        store = db.execute("SELECT id FROM inv_stores WHERE pharmacy_panel = 'OP'").fetchone()[0]
+        stock_in(db, store, dolo, 50, "Opening", batch_no="B1", expiry="2099-01-01", cost=1, sale_price=3)
+        item = db.execute(f"{ITEM_SQL} WHERE i.id = ?", (dolo,)).fetchone()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        insured, plain = new_bill(db, 1, e, "Pharmacy"), new_bill(db, 1, None, "Pharmacy")
+        assert issue_line(db, insured, "X1", store, item, 10, "Dolo", "MRN") and issue_line(db, plain, "X2", store, item, 10, "Dolo", "MRN")
+        rates = [db.execute("SELECT rate, amount FROM bill_items WHERE bill_id = ?", (b_,)).fetchone()[:] for b_ in (insured, plain)]
+        assert rates == [(4.5, 45), (3, 30)]
+        assert price_now(db, store, item, lid) == 4.5 and price_now(db, store, item) == 3
+        db.rollback()
+    # changing the list leaves orders and bills alone; once it has expired, the master price applies again
+    set_prices(client, lid, "services", {svc["L001"]["id"]: "200"})
+    t = token(client, f"/master/price-lists/{lid}/edit")
+    client.post(f"/master/price-lists/{lid}/edit", data={"_csrf": t, "name": "Star Health 2026", "payer_type": "Insurance",
+                "insurance_company": "Star Health", "valid_from": str(today - timedelta(days=30)),
+                "valid_to": str(today - timedelta(days=1)), "active": "1"})
+    order_services(client, 1, eid, [svc["R001"]["id"]])
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT rate FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0] == 111
+        assert db.execute("SELECT gross FROM bills WHERE id = ?", (b["id"],)).fetchone()[0] == b["gross"]
+        r001 = db.execute("SELECT rate, price_list_id FROM service_orders WHERE encounter_id = ? AND service_code = 'R001'", (eid,)).fetchone()
+        assert tuple(r001) == (svc["R001"]["price"], None)
+        assert price_lists.resolve(db, "Insurance", iid) is None
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'price_list' AND action = 'prices'").fetchone()[0] >= 3
+    # privileges: no menu, no access
+    make_user(client, app, "fdnine")
+    relogin(client, "fdnine")
+    assert client.get("/master/price-lists/").status_code == 403
+
+
+def test_price_list_for_payer_type_prices_ip_orders(client, app):
+    login(client)
+    with app.app_context():
+        l001 = get_db().execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+    r = new_price_list(client, name="Self pay package", payer_type="Self pay")
+    lid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    set_prices(client, lid, "services", {l001: "77"})
+    pid, ipe, a = admit_for_test(client, app)
+    order_services(client, pid, ipe, [l001])
+    with app.app_context():
+        line = get_db().execute("SELECT rate, amount FROM bill_items WHERE bill_id = ? AND service = 'order'", (a["bill_id"],)).fetchone()
+    assert tuple(line) == (77, 77)
+    assert "Self pay package" in client.get(f"/ip-billing/{a['id']}").get_data(as_text=True)
+
+
+def test_price_lists_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('sm', 'Svc M', 'receptionist', 'Normal User')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'sm'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'services', ?)", [(uid, "view"), (uid, "edit")])
+        db.execute("DROP TABLE price_list_items")
+        db.execute("DROP TABLE price_lists")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'price_lists'", (uid,))}
+    assert got == {("price_lists", "view"), ("price_lists", "edit")}

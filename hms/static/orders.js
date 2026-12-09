@@ -56,7 +56,7 @@
 
   function search() {
     var my = ++seq;
-    var url = panel.dataset.url + '?q=' + encodeURIComponent(q.value) + (cat ? '&category_id=' + cat : '');
+    var url = panel.dataset.url + '?q=' + encodeURIComponent(q.value) + (cat ? '&category_id=' + cat : '') + (panel.dataset.eid ? '&eid=' + panel.dataset.eid : '');
     hmsJSON(url)
       .then(function (d) { if (my === seq) render(d.results); })
       .catch(function (err) { if (my === seq) hmsShowError(results, err); });

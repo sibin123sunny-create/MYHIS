@@ -263,6 +263,8 @@ MODULES = {
                           {"label": "Beds", "endpoint": "ipsetup.beds"}]},
             {"key": "services", "label": "Service Master", "endpoint": "services.index", "blueprints": ["services"],
              "actions": ["view", "create", "edit"]},
+            {"key": "price_lists", "label": "Price Lists", "endpoint": "pricelists.index", "blueprints": ["pricelists"],
+             "actions": ["view", "create", "edit"]},
             {"key": "diag_setup", "label": "Diagnostics Setup", "endpoint": "diagmaster.lab_tests",
              "blueprints": ["diagmaster"], "actions": ["view", "create", "edit"],
              "children": [{"label": "Lab tests", "endpoint": "diagmaster.lab_tests"},

@@ -4,7 +4,7 @@
 <div class="head">
   <div>
     <h1>{{ a.patient_name }} <span class="mono muted small">{{ a.mrn }}</span></h1>
-    <p class="muted"><span class="mono">{{ a.encounter_no }}</span> · account <span class="mono">{{ a.bill_no }}</span> · {{ a.ward }} {{ a.bed_no }} · {{ a.doctor_name }} · {{ a.payer_type or 'Self pay' }} · day {{ days }}</p>
+    <p class="muted"><span class="mono">{{ a.encounter_no }}</span> · account <span class="mono">{{ a.bill_no }}</span> · {{ a.ward }} {{ a.bed_no }} · {{ a.doctor_name }} · {{ a.payer_type or 'Self pay' }}{% if acct.price_list %} · price list {{ acct.price_list }}{% endif %} · day {{ days }}</p>
   </div>
   <div class="actions">
     {% if can('ip_billing', 'print') %}<a class="btn" href="{{ url_for('ipbilling.print_bill', aid=a.id) }}" target="_blank">Print {{ 'final bill' if a.final_at else 'interim bill' }}</a>{% endif %}

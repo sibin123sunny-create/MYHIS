@@ -21,6 +21,7 @@
       <dt>Patient</dt><dd>{{ b.patient_name }} <span class="mono muted">{{ b.mrn }}</span></dd>
       <dt>Doctor</dt><dd>{{ b.doctor_name or '—' }}{% if b.token_no %} · token {{ b.token_no }}{% endif %}</dd>
       <dt>Payer</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
+  <dt>Price list</dt><dd>{{ b.price_list or 'Standard prices' }}</dd>
       <dt>Created by</dt><dd>{{ b.created_by_name or '—' }}</dd>
     </dl>
     {% include "billing/_lines.html" %}

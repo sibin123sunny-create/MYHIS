@@ -10,6 +10,7 @@
   {% if b.encounter_no %}<dt>Encounter</dt><dd class="mono">{{ b.encounter_no }}{% if b.token_no %} · token {{ b.token_no }}{% endif %}</dd>{% endif %}
   {% if b.doctor_name %}<dt>Doctor</dt><dd>{{ b.doctor_name }}</dd>{% endif %}
   <dt>Payer</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
+  <dt>Price list</dt><dd>{{ b.price_list or 'Standard prices' }}</dd>
 </dl>
 <section>{% include "billing/_lines.html" %}</section>
 {% if pays %}

@@ -28,7 +28,7 @@ from .auth import safe_path
 from .allergies import allergy_check, describe, generic_of_item, matches, overrides as allergy_overrides, patient_allergies, record_overrides
 from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_bill, print_page, recalc,
                       view_page)
-from . import interactions
+from . import interactions, price_lists
 from .db import audit, get_db
 from .drugs import ITEM_SQL
 from .inventory import (PANELS, available, check_item, check_qty, form_lines, issue_fefo, panel_stores, pick_fefo, r2,
@@ -132,18 +132,25 @@ def need_store(panel):
     return None
 
 
-def price_now(db, store_id, item):
-    """The price the next unit will be billed at: the selling price of the first batch to issue."""
+def price_now(db, store_id, item, list_id=None):
+    """The price the next unit will be billed at: the payer's price list, else the selling price of the first
+    batch to issue."""
+    special = price_lists.item_price(db, list_id, item["id"])
+    if special is not None:
+        return special
     bs = usable_batches(db, store_id, item["id"]) if store_id else []
     return sale_rate(bs[0], item["price"]) if bs else item["price"]
 
 
 def issue_line(db, bid, bill_no, store_id, item, qty, description, mrn, medication_id=None):
-    """A pharmacy bill line issued from stock first expiry first, priced per batch. False when short."""
+    """A pharmacy bill line issued from stock first expiry first, priced at the bill's price list (payer), else per
+    batch. False when short."""
     picks = pick_fefo(db, store_id, item["id"], qty)
     if picks is None:
         return False
-    amount = r2(sum(take * sale_rate(b, item["price"]) for b, take in picks))
+    pl = price_lists.for_bill(db, bid)
+    special = price_lists.item_price(db, pl["id"] if pl else None, item["id"])
+    amount = r2(qty * special) if special is not None else r2(sum(take * sale_rate(b, item["price"]) for b, take in picks))
     line_id = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, medication_id, item_id)
                             VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?)""",
                          (bid, description, qty, round(amount / qty, 2), amount, medication_id, item["id"])).lastrowid
@@ -216,6 +223,7 @@ def dispense_page(e, panel):
     store, stores = current_store(panel)
     adm, acct_error = ip_account(db, e) if panel == "IP" else (None, None)
     brands, stock, prices = {}, {}, {}
+    pl = price_lists.for_encounter(db, e)
     for m in pending:
         if m["dose_id"]:
             brands[m["id"]] = db.execute(f"{ITEM_SQL} WHERE i.dose_id = ? AND (i.active = 1 OR i.id = ?) "
@@ -223,7 +231,7 @@ def dispense_page(e, panel):
             for b in brands[m["id"]]:
                 if b["id"] not in stock:
                     stock[b["id"]] = available(db, store["id"], b["id"]) if store else 0
-                    prices[b["id"]] = price_now(db, store["id"] if store else None, b)
+                    prices[b["id"]] = price_now(db, store["id"] if store else None, b, pl["id"] if pl else None)
     if request.method == "POST":
         require(menu, "create")
         chosen = {int(x) for x in request.form.getlist("med_id") if x.isdigit()}

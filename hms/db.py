@@ -114,7 +114,10 @@ EXTRA_COLUMNS = [
     ("patients", "allergy_checked_at", "TEXT"),
     ("lab_parameters", "crit_low", "REAL"),        # below: critical (LL)
     ("diag_settings", "crit_escalate_min", "INTEGER NOT NULL DEFAULT 30"),  # critical result overdue after (minutes)
-    ("diag_settings", "label_size", "TEXT NOT NULL DEFAULT '50x25'"),  # Laboratory: sample label size (lab.LABEL_SIZES)
+    ("diag_settings", "label_size", "TEXT NOT NULL DEFAULT '50x25'"),
+    # the payer's price list a bill / service order was priced from (price_lists.resolve)
+    ("bills", "price_list_id", "INTEGER REFERENCES price_lists(id)"),
+    ("service_orders", "price_list_id", "INTEGER REFERENCES price_lists(id)"),  # Laboratory: sample label size (lab.LABEL_SIZES)
     ("critical_alerts", "escalated_by", "INTEGER REFERENCES users(id)"),
     ("critical_alerts", "escalated_at", "TEXT"),
     ("critical_alerts", "escalated_to", "TEXT"),
@@ -328,6 +331,7 @@ def migrate():
     had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
+    had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
@@ -494,6 +498,11 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'lab_samplelog', 'view' FROM user_privileges
                       WHERE menu IN ('lab_collection', 'lab_dispatch', 'lab_acceptance') AND action = 'view'""")
+    if had_users and not had_price_lists:
+        # whoever maintains the Service Master maintains the payer price lists
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'price_lists', action FROM user_privileges
+                      WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
     if had_users and not had_rejection_stats:
         # whoever sees the sample log sees the rejection statistics
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

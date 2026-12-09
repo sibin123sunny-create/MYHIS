@@ -548,6 +548,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/ip/stations/<int:sid>` | `ipsetup.stations` | ip_setup | Stations |
 | GET,POST | `/master/ip/wards` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms. |
 | GET,POST | `/master/ip/wards/<int:wid>` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms. |
+| GET | `/master/price-lists/` | `pricelists.index` | price_lists | Price lists |
+| GET,POST | `/master/price-lists/new` | `pricelists.new` | price_lists | New list (copy from another, ± %) |
+| GET | `/master/price-lists/<int:lid>` | `pricelists.view` | price_lists | Service / item prices of a list |
+| GET,POST | `/master/price-lists/<int:lid>/edit` | `pricelists.edit` | price_lists | Edit list details |
+| POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) |
 | GET,POST | `/master/services/` | `services.index` | services | Index |
 | GET,POST | `/master/services/<int:sid>` | `services.index` | services | Index |
 | GET,POST | `/master/services/categories` | `services.categories` | services | Categories |

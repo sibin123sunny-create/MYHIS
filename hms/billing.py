@@ -16,6 +16,7 @@ from .db import finite_float
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from . import price_lists
 from .diagnostics import started_message, started_services
 from .modules import requires
 
@@ -61,11 +62,12 @@ def recalc(db, bid):
 def create_for_encounter(db, eid):
     """The encounter's bill, with the consultation fee. Returns the bill id."""
     e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+    pl = price_lists.for_encounter(db, e)
     bid = db.execute(
-        """INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, insurance_id, created_by)
-           VALUES (?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, insurance_id, created_by, price_list_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (next_bill_no(db), e["patient_id"], eid, e["payer_type"], e["insurance_id"],
-         g.user["id"] if g.get("user") else None)).lastrowid
+         g.user["id"] if g.get("user") else None, pl["id"] if pl else None)).lastrowid
     desc, fee = consultation_line(db, e)
     db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
                   VALUES (?, 'consultation', ?, 1, ?, ?)""", (bid, desc, fee, fee))
@@ -86,8 +88,9 @@ def encounter_changed(db, eid):
     if b is None or b["status"] == "Cancelled":
         return
     e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
-    db.execute("UPDATE bills SET payer_type = ?, insurance_id = ? WHERE id = ?",
-               (e["payer_type"], e["insurance_id"], b["id"]))
+    pl = price_lists.for_encounter(db, e, b["bill_at"])
+    db.execute("UPDATE bills SET payer_type = ?, insurance_id = ?, price_list_id = ? WHERE id = ?",
+               (e["payer_type"], e["insurance_id"], pl["id"] if pl else None, b["id"]))
     if not db.execute("SELECT 1 FROM payments WHERE bill_id = ?", (b["id"],)).fetchone():
         desc, fee = consultation_line(db, e)
         db.execute("""UPDATE bill_items SET description = ?, rate = ?, amount = qty * ?
@@ -125,20 +128,22 @@ def cancel_orders(db, where, value, reason):
 
 
 def new_bill(db, patient_id, e, bill_type):
-    """An empty bill of the given type for the patient (and encounter, if any). Returns its id."""
+    """An empty bill of the given type for the patient (and encounter, if any), recording the payer's price list in
+    force today (`price_lists.resolve`). Returns its id."""
+    pl = price_lists.for_encounter(db, e)
     return db.execute(
-        """INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, insurance_id, created_by, bill_type)
-           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, insurance_id, created_by, bill_type, price_list_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (next_bill_no(db, bill_type=bill_type), patient_id, e["id"] if e else None, e["payer_type"] if e else None,
-         e["insurance_id"] if e else None, g.user["id"], bill_type)).lastrowid
+         e["insurance_id"] if e else None, g.user["id"], bill_type, pl["id"] if pl else None)).lastrowid
 
 
 def get_bill(bid):
     b = get_db().execute(
         """SELECT b.*, p.full_name AS patient_name, p.mrn, p.phone, p.date_of_birth, p.gender,
                   e.encounter_no, e.token_no, e.doctor_id, d.full_name AS doctor_name, u.full_name AS created_by_name,
-                  i.ins_company, i.ins_policy_number
-           FROM bills b JOIN patients p ON p.id = b.patient_id
+                  i.ins_company, i.ins_policy_number, pl.name AS price_list
+           FROM bills b JOIN patients p ON p.id = b.patient_id LEFT JOIN price_lists pl ON pl.id = b.price_list_id
            LEFT JOIN encounters e ON e.id = b.encounter_id LEFT JOIN doctors d ON d.id = e.doctor_id
            LEFT JOIN users u ON u.id = b.created_by LEFT JOIN patient_insurance i ON i.id = b.insurance_id
            WHERE b.id = ? AND p.deleted = 0""", (bid,)).fetchone()

@@ -834,6 +834,7 @@ Invoices: per encounter (OP), pharmacy (PHM) or the running IP account (IPB). Gr
 | created_by | INTEGER | yes |  | → users |
 | bill_type | TEXT | no | 'Consultation' |  |
 | store_id | INTEGER | yes |  | → inv_stores |
+| price_list_id | INTEGER | yes |  | → price_lists |
 
 - Checks: `CHECK (status IN ('Unpaid', 'Partly paid', 'Paid', 'Cancelled'))`
 - Indexes: idx_bill_day (bill_at); idx_bill_encounter (encounter_id); idx_bill_patient (patient_id)
@@ -872,6 +873,42 @@ Money received on a bill (deposits included); refunds are negative.
 | received_by | INTEGER | yes |  | → users |
 
 - Indexes: idx_pay_bill (bill_id)
+
+#### `price_lists`
+
+Prices agreed with a payer: a payer type (`payer_type` list) and, for insurance, optionally one company
+(`insurance_company` list); valid between two dates (open ends allowed). One active list in force per payer type /
+company at a time. `price_lists.resolve` picks the company's list, else the payer type's general list.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| payer_type | TEXT | no |  |  |
+| insurance_company | TEXT | yes |  |  |
+| valid_from | TEXT | yes |  |  |
+| valid_to | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| notes | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| updated_at | TEXT | yes |  |  |
+
+#### `price_list_items`
+
+A list's price for one service or one stock item (exactly one of the two). Absent = the master price applies.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| list_id | INTEGER | no |  | → price_lists |
+| service_id | INTEGER | yes |  | → services |
+| item_id | INTEGER | yes |  | → drug_items |
+| price | REAL | no |  |  |
+
+- Checks: `CHECK (price >= 0)`, `CHECK ((service_id IS NULL) != (item_id IS NULL))`
+- Indexes: idx_price_list_items_list (list_id); uq_price_list_service (list_id, service_id) unique, partial;
+  uq_price_list_item (list_id, item_id) unique, partial
 
 ### Clinical record (EMR and nursing)
 
@@ -1407,6 +1444,7 @@ Services ordered for an encounter (name, price copied); requisition number, prio
 | started_at | TEXT | yes |  |  |
 | completed_by | INTEGER | yes |  | → users |
 | completed_at | TEXT | yes |  |  |
+| price_list_id | INTEGER | yes |  | → price_lists |
 
 - Indexes: idx_orders_encounter (encounter_id); idx_orders_no (order_no); idx_orders_patient (patient_id, ordered_at); ix_service_orders_bill_id (bill_id); ix_service_orders_sample_id (sample_id)
 

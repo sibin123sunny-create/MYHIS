@@ -182,6 +182,16 @@ The module list further down is the full target roadmap; this section records wh
   Panel (`ippharmacy.dispense`, same screen as OP via `pharmacy.dispense_page`) and are issued onto the running IP
   account (bill lines with `medication_id`, no PHM invoice); `ippharmacy.return_line` returns a line before the final
   bill; items issued by hand to an admitted patient also go onto the IP account. The OP panel skips IP visits.
+- **Price lists per payer** (`price_lists.py`, blueprint `pricelists` /master/price-lists, menu `price_lists` view /
+  create / edit, granted on upgrade to Service Master users): `price_lists` (payer type from the `payer_type` list, optional
+  insurance company, validity, active; one active list in force per payer type / company) + `price_list_items` (a service
+  or an item price). `price_lists.resolve(db, payer_type, insurance_id, day)` (company's list first, else the payer
+  type's general list, else none = master prices; `for_encounter` / `for_bill`) is the single price rule:
+  `orders.place_services` prices orders (rate + `service_orders.price_list_id`; billing, IP posting and admission orders
+  copy the order's rate), the order picker shows the visit's price (`?eid=`), `pharmacy.issue_line` / `price_now` use
+  the list's item price, else the batch selling price; `bills.price_list_id` = list in force when the bill was made,
+  shown on bill view / print and the IP account. Consultation fees and bed charges are not in lists. Copy a list
+  with ± % adjustment; prices on existing orders and bills never change.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
 - **Hardening**: SQLite WAL + 10 s busy timeout; security headers (CSP, nosniff, frame DENY, no-store on HTML;
   HSTS and Secure cookie with env `HMS_HTTPS=1`); sign-in lockout (`login_attempts`, `auth.locked_minutes`,
@@ -197,7 +207,6 @@ The module list further down is the full target roadmap; this section records wh
 ### Not built yet (suggested order)
 1. Consignment management (phase 2 of Purchase & Inventory); real PACS / LIS
    interfaces (HL7, DICOM).
-2. Price lists per payer (insurance / corporate).
 
 ---
 
