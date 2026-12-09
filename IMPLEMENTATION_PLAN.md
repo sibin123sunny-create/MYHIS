@@ -306,7 +306,7 @@ corporate), falling back to the master price.
   posting and pharmacy use the same rule.
 - **Done when:** every charge path uses the single price resolver.
 
-## Phase 10 — Consignment stock
+## Phase 10 — Consignment stock — done
 
 **Goal:** vendor-owned stock held in the hospital is tracked separately and invoiced only when used.
 
@@ -318,6 +318,11 @@ corporate), falling back to the master price.
   `stock_moves`; link `supplier_invoices` ↔ consumed moves (`stock_moves.invoice_id`).
 - **Tests:** consignment batch excluded from owned-stock value; consumption → invoice quantities; return.
 - **Done when:** consumed consignment stock can be invoiced exactly once.
+- **Built:** `hms/consignment.py` (blueprint `consign` /payables/consignment, menu `inv_consignment` view / create,
+  granted on upgrade to `inv_invoices` view / create holders). Use = Dispense, Dispense return and Adjustment moves
+  on consignment batches (transfers and vendor returns are not use); the invoice stamps `stock_moves.invoice_id`,
+  reject / cancel clears it. Also `supplier_invoices.consignment`, `purchase_returns.consignment`; consignment and
+  owned stock never share a batch.
 
 ---
 

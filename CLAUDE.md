@@ -1,6 +1,6 @@
 # CareDesk HMS – project guide
 
-## Current state (updated 08 Dec 2026)
+## Current state (updated 09 Dec 2026)
 
 Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
 The module list further down is the full target roadmap; this section records what exists.
@@ -111,7 +111,12 @@ The module list further down is the full target roadmap; this section records wh
   manual Stock Entry (`stockentry`, all fields required, batch keeps `sale_price` + `tax_group_id`);
   Store Requests sub → main (`storereq`, issue = transfer with `request_id`); transfers only Main → Sub.
   Adjustments, expiry, vendor
-  contracts / price agreements / evaluation. Item Master covers all item types (`drug_items.item_type`,
+  contracts / price agreements / evaluation. Consignment (`consignment.py`, blueprint `consign` /payables/consignment,
+  menu `inv_consignment` view / create): a GRN with Ownership = Consignment gives vendor-owned batches
+  (`stock_batches.consignment`, never merged with owned stock, kept by transfers, left out of the stock value);
+  use = Dispense / Dispense return / Adjustment moves of those batches, per vendor and period; booking the supplier
+  invoice (`supplier_invoices.consignment`) stamps `stock_moves.invoice_id` so each use is invoiced once (reject /
+  cancel clears it via `payables.release`); unused stock goes back on a consignment purchase return (no set-off). Item Master covers all item types (`drug_items.item_type`,
   dose only for medicines). Taxes: `tax_groups` + `tax_components`; lines snapshot `tax_detail` JSON.
   Generic list/form/view templates in `templates/inv/` (`doc_form.html` + `static/inv_lines.js`).
 - **Service Management** (`diagnostics.py` engine, `lab.py`, `imaging.py`): billed services only.
@@ -209,8 +214,7 @@ The module list further down is the full target roadmap; this section records wh
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
 
 ### Not built yet (suggested order)
-1. Consignment management (phase 2 of Purchase & Inventory); real PACS / LIS
-   interfaces (HL7, DICOM).
+1. Real PACS / LIS interfaces (HL7, DICOM).
 
 ---
 

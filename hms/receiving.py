@@ -1,9 +1,12 @@
 """Purchase & Inventory → Goods receipt (GRN) and purchase returns.
 
 GRN      Draft → Pending → Approved (stock posted into the store, PO received quantities updated)
+         A consignment GRN puts vendor-owned stock into the store: it is not invoiced itself; what is used is
+         invoiced later from Consignment (consignment.py), and unused stock goes back on a consignment return.
                          ↘ Rejected (edited and submitted again) · Draft / Pending / Rejected → Cancelled
 Return   Pending → Approved (stock taken out of the batches) or Cancelled; an approved return is
-         set off against the vendor's next supplier invoice (debit note).
+         set off against the vendor's next supplier invoice (debit note). A consignment return sends unused
+         vendor-owned stock back: nothing to set off, it was never invoiced.
 """
 from datetime import date
 
@@ -77,13 +80,15 @@ def index():
                           JOIN vendors v ON v.id = x.vendor_id JOIN inv_stores s ON s.id = x.store_id
                           LEFT JOIN purchase_orders p ON p.id = x.po_id
                           {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY x.id DESC LIMIT 300""", params).fetchall()
-    rows = [{**dict(r), "_url": url_for("grn.view", gid=r["id"]), "net_s": fmt(r["net"])} for r in rows]
+    rows = [{**dict(r), "_url": url_for("grn.view", gid=r["id"]), "net_s": fmt(r["net"]),
+             "type": "Consignment" if r["consignment"] else ""} for r in rows]
     awaiting = db.execute("""SELECT x.id, x.po_no, v.name AS vendor, x.expected_date FROM purchase_orders x
                              JOIN vendors v ON v.id = x.vendor_id WHERE x.status IN ('Approved', 'Partly received')
                              ORDER BY x.expected_date IS NULL, x.expected_date, x.id""").fetchall()
     new = []
     if can("inv_grn", "create"):
         new.append(("Direct receipt (no PO)", url_for("grn.new")))
+        new.append(("Consignment receipt", url_for("grn.new", consignment=1)))
     for p in awaiting[:6] if can("inv_grn", "create") and tab in ("Pending", "Draft") else []:
         new.append((f"Receive {p['po_no']} · {p['vendor']}", url_for("grn.new", po_id=p["id"])))
     return render_template("inv/list.html", title="Goods Receipt (GRN)", tabs=GRN_TABS, tab=tab, q=q, rows=rows,
@@ -91,7 +96,7 @@ def index():
                            help=f"Record what arrived, with batch and expiry. Approving a GRN puts the stock into the store. "
                                 f"{len(awaiting)} approved order{'s' if len(awaiting) != 1 else ''} awaiting delivery.",
                            new=new,
-                           cols=[("GRN no.", "grn_no", ""), ("Vendor", "vendor", ""), ("PO", "po_no", "mono"),
+                           cols=[("GRN no.", "grn_no", ""), ("Type", "type", ""), ("Vendor", "vendor", ""), ("PO", "po_no", "mono"),
                                  ("Store", "store", ""), ("Supplier doc.", "supplier_doc_no", ""),
                                  ("Received", "received_date", ""), ("Net amount", "net_s", "right"), ("Status", "status", "")])
 
@@ -119,7 +124,7 @@ def new(gid=None):
                 for r in grn_lines(db, gid)]
     else:
         head = {"vendor_id": p["vendor_id"] if p else None, "store_id": p["store_id"] if p else None,
-                "received_date": date.today().isoformat()}
+                "received_date": date.today().isoformat(), "consignment": 1 if request.args.get("consignment") == "1" else 0}
         rows = [{"item_id": ln["item_id"], "item_label": ln["brand_name"] + (f" [{ln['code']}]" if ln["code"] else ""),
                  "uom": ln["uom"], "qty": q3(ln["pending"]), "free_qty": "", "rejected_qty": "", "rate": q3(ln["rate"]),
                  "discount_pct": q3(ln["discount_pct"]), "tax_group_id": ln["tax_group_id"], "po_line_id": ln["id"],
@@ -135,7 +140,8 @@ def new(gid=None):
                 "supplier_doc_no": f.get("supplier_doc_no", "").strip()[:40] or None,
                 "supplier_doc_date": f.get("supplier_doc_date") or None,
                 "received_date": f.get("received_date") or date.today().isoformat(),
-                "remarks": f.get("remarks", "").strip()[:500] or None}
+                "remarks": f.get("remarks", "").strip()[:500] or None,
+                "consignment": 1 if f.get("consignment") == "1" else 0}
         rows = form_lines(f, GRN_FIELDS)
         errors, lines = [], []
         if not head["vendor_id"] or not db.execute("SELECT 1 FROM vendors WHERE id = ? AND active = 1",
@@ -195,14 +201,16 @@ def new(gid=None):
             status = "Pending" if f.get("action") == "submit" else "Draft"
             if gid:
                 db.execute("""UPDATE grns SET vendor_id = ?, store_id = ?, supplier_doc_no = ?, supplier_doc_date = ?,
-                              received_date = ?, remarks = ?, status = ?, approved_by = NULL, approved_at = NULL WHERE id = ?""",
+                              received_date = ?, remarks = ?, consignment = ?, status = ?, approved_by = NULL,
+                              approved_at = NULL WHERE id = ?""",
                            (*head.values(), status, gid))
                 db.execute("DELETE FROM grn_lines WHERE grn_id = ?", (gid,))
                 audit("update", "grn", gid)
             else:
                 no = doc_no(db, "grns", "grn_no", "GRN")
                 gid = db.execute("""INSERT INTO grns (grn_no, po_id, vendor_id, store_id, supplier_doc_no, supplier_doc_date,
-                                    received_date, remarks, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                    received_date, remarks, consignment, status, created_by)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                                  (no, po_id, *head.values(), status, uid())).lastrowid
                 audit("create", "grn", gid)
             for ln in lines:
@@ -241,6 +249,9 @@ def new(gid=None):
     fields += [{"name": "supplier_doc_no", "label": "Supplier invoice / challan no.", "value": head.get("supplier_doc_no"), "max": 40},
                {"name": "supplier_doc_date", "label": "Supplier doc. date", "type": "date", "value": head.get("supplier_doc_date")},
                {"name": "received_date", "label": "Received on", "type": "date", "required": True, "value": head.get("received_date")},
+               {"name": "consignment", "label": "Ownership", "type": "select", "no_blank": True, "value": head.get("consignment") or 0,
+                "options": [(0, "Purchased (hospital stock, invoiced from the GRN)"),
+                            (1, "Consignment (vendor-owned; invoiced only when used)")]},
                {"name": "remarks", "label": "Remarks", "type": "textarea", "value": head.get("remarks"), "max": 500}]
     return render_template(
         "inv/doc_form.html", title=(f"Edit {x['grn_no']}" if x else "Goods receipt") + (f" against {p['po_no']}" if p else " (direct)"),
@@ -275,7 +286,10 @@ def view(gid):
         a.append({"label": "Cancel GRN", "post": True, "url": url_for("grn.cancel", gid=gid), "cls": "danger",
                   "confirm": f"Cancel {x['grn_no']}?"})
     return render_template(
-        "inv/doc_view.html", title="Goods receipt", number=x["grn_no"], status=st, back=url_for("grn.index"),
+        "inv/doc_view.html", title="Consignment receipt" if x["consignment"] else "Goods receipt", number=x["grn_no"],
+        status=st, back=url_for("grn.index"),
+        subtitle="Vendor-owned stock: not invoiced from this GRN; what is used is invoiced from Consignment."
+                 if x["consignment"] else None,
         facts=[("Vendor", f"{x['vendor']} ({x['vendor_code']})"), ("Store", x["store"]), ("Purchase order", x["po_no"]),
                ("Supplier doc.", " · ".join(v for v in (x["supplier_doc_no"], x["supplier_doc_date"]) if v)),
                ("Received on", x["received_date"]), ("Remarks", x["remarks"]), ("Supplier invoice", x["invoice_no"])],
@@ -308,7 +322,7 @@ def post_grn(db, x):
         cost = round(ln["amount"] / units, 4) if units else 0
         bid = stock_in(db, x["store_id"], ln["item_id"], units, "GRN", x["grn_no"], x["id"], ln["batch_no"],
                        ln["expiry_date"], cost, ln["mrp"], x["vendor_id"], sale_price=ln["mrp"],
-                       tax_group_id=ln["tax_group_id"])
+                       tax_group_id=ln["tax_group_id"], consignment=x["consignment"])
         db.execute("UPDATE grn_lines SET batch_id = ? WHERE id = ?", (bid, ln["id"]))
         if ln["po_line_id"]:
             db.execute("UPDATE po_lines SET received_qty = received_qty + ? WHERE id = ?", (ln["qty"], ln["po_line_id"]))
@@ -342,7 +356,8 @@ def decide_view(gid):
                    ("Approved" if approve else "Rejected", uid(), note, ("Rejected: " if not approve else "") + note, gid))
         audit("approve" if approve else "reject", "grn", gid)
         db.commit()
-        flash(f"{x['grn_no']} " + (f"approved: stock added to {x['store']}." if approve else "rejected."), "success")
+        flash(f"{x['grn_no']} " + (f"approved: {'consignment ' if x['consignment'] else ''}stock added to {x['store']}."
+                                   if approve else "rejected."), "success")
     return redirect(url_for("grn.view", gid=gid))
 
 
@@ -417,13 +432,13 @@ def index():
                           LEFT JOIN supplier_invoices si ON si.id = x.invoice_id
                           {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY x.id DESC LIMIT 300""", params).fetchall()
     rows = [{**dict(r), "_url": url_for("preturn.view", rid=r["id"]), "net_s": fmt(r["net"]),
-             "created": r["created_at"][:16]} for r in rows]
+             "created": r["created_at"][:16], "type": "Consignment" if r["consignment"] else ""} for r in rows]
     return render_template("inv/list.html", title="Purchase Returns", tabs=RET_TABS, tab=tab, q=q, rows=rows,
                            counts=tab_counts(db, "purchase_returns", RET_TABS), search_hint="Return no. or vendor",
                            help="Goods sent back to the vendor (damaged, near expiry, wrong item). Approval takes the stock out; "
                                 "the amount is set off against the vendor's next supplier invoice.",
                            new=[("New purchase return", url_for("preturn.new"))] if can("inv_returns", "create") else [],
-                           cols=[("Return no.", "return_no", ""), ("Vendor", "vendor", ""), ("Store", "store", ""),
+                           cols=[("Return no.", "return_no", ""), ("Type", "type", ""), ("Vendor", "vendor", ""), ("Store", "store", ""),
                                  ("Reason", "reason", ""), ("Amount", "net_s", "right"), ("Adjusted in", "invoice_no", "mono"),
                                  ("Created", "created", "nowrap"), ("Status", "status", "")])
 
@@ -449,6 +464,8 @@ def new():
                 errors.append(f"{b['brand_name']} batch {b['batch_no'] or '—'}: only {q3(b['qty'])} in stock.")
             elif qv > 0:
                 picks.append((b, qv))
+        if len({b["consignment"] for b, _ in picks}) > 1:
+            errors.append("Return consignment stock (vendor-owned) and purchased stock on separate returns.")
         if not reason:
             errors.append("Give the reason for the return.")
         if not picks and not errors:
@@ -458,10 +475,10 @@ def new():
                 flash(m, "error")
         else:
             no = doc_no(db, "purchase_returns", "return_no", "PRN")
-            rid = db.execute("""INSERT INTO purchase_returns (return_no, vendor_id, store_id, grn_id, reason, status, created_by)
-                                VALUES (?, ?, ?, ?, ?, 'Pending', ?)""",
+            rid = db.execute("""INSERT INTO purchase_returns (return_no, vendor_id, store_id, grn_id, reason, consignment, status,
+                                created_by) VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?)""",
                              (no, vendor_id, store_id, picks[0][0]["grn_id"] if len({b["grn_id"] for b, _ in picks}) == 1 else None,
-                              reason, uid())).lastrowid
+                              reason, picks[0][0]["consignment"], uid())).lastrowid
             for b, qv in picks:
                 if b["grn_rate"] is not None:
                     c = line_calc(db, qv, b["grn_rate"], b["discount_pct"], b["tax_group_id"])
@@ -502,7 +519,10 @@ def view(rid):
         a.append({"label": "Cancel return", "post": True, "url": url_for("preturn.cancel", rid=rid), "cls": "danger",
                   "confirm": f"Cancel {x['return_no']}?"})
     return render_template(
-        "inv/doc_view.html", title="Purchase return", number=x["return_no"], status=x["status"], back=url_for("preturn.index"),
+        "inv/doc_view.html", title="Consignment return" if x["consignment"] else "Purchase return", number=x["return_no"],
+        status=x["status"], back=url_for("preturn.index"),
+        subtitle="Unused vendor-owned stock sent back: not set off on an invoice (it was never billed)."
+                 if x["consignment"] else None,
         facts=[("Vendor", f"{x['vendor']} ({x['vendor_code']})"), ("Store", x["store"]), ("GRN", x["grn_no"]),
                ("Reason", x["reason"]), ("Adjusted in supplier invoice", x["invoice_no"])],
         cols=[("Item", "item", ""), ("Batch", "batch_no", "mono"), ("Expiry", "expiry_date", ""), ("Qty", "qty_s", "right"),
@@ -529,8 +549,8 @@ def approve(rid):
                   WHERE id = ?""", (uid(), rid))
     audit("approve", "purchase_return", rid)
     db.commit()
-    flash(f"{x['return_no']} approved: stock taken out of {x['store']}. It will be set off on the next supplier invoice.",
-          "success")
+    flash(f"{x['return_no']} approved: stock taken out of {x['store']}."
+          + ("" if x["consignment"] else " It will be set off on the next supplier invoice."), "success")
     return redirect(url_for("preturn.view", rid=rid))
 
 

@@ -15,7 +15,7 @@
     <tbody>{% for b in batches %}
       <tr class="{{ 'bad' if b.expiry_date and b.expiry_date < today }}"><td>{{ b.store }}</td><td class="mono">{{ b.batch_no or '' }}</td><td>{{ b.expiry_date or '' }}</td>
         <td class="right">{{ qty(b.qty) }}</td><td class="right">{{ money(b.cost_rate) }}</td><td class="right">{{ money(b.mrp) if b.mrp is not none }}</td>
-        <td>{{ b.vendor or '' }}</td><td class="small">{{ b.created_at[:10] }}</td></tr>
+        <td>{{ b.vendor or '' }}{% if b.consignment %} <span class="badge prio-urgent">consignment</span>{% endif %}</td><td class="small">{{ b.created_at[:10] }}</td></tr>
     {% else %}<tr><td colspan="8" class="muted">No stock.</td></tr>{% endfor %}</tbody>
   </table>
   </div>

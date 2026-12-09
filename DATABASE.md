@@ -177,6 +177,7 @@ erDiagram
     grns ||--o{ purchase_returns : "returned from"
     vendors ||--o{ supplier_invoices : bills
     supplier_invoices |o--o{ grns : matches
+    supplier_invoices |o--o{ stock_moves : "bills consignment use"
     supplier_invoices ||--o{ supplier_payments : "paid by"
     inv_stores |o--o{ inv_stores : "main store of"
     store_requests ||--o{ store_request_lines : has
@@ -199,6 +200,7 @@ erDiagram
 | Pharmacy | `bills` (PHM) + `bill_items` (`medication_id`) + `dispense_batches` + `stock_moves`, `stock_batches.qty` decreased first-expiry-first |
 | Admission | `admission_requests` (+ orders) → IP `encounters` + `admissions` + `bed_stays` + IP `bills` (+ deposit `payments`) → nurse sets `arrived_at`, executes orders → transfers close / open `bed_stays` → discharge advised → final bill → clearance → discharged |
 | Purchase to pay | `purchase_requests` → `rfqs` → `purchase_orders` → `grns` → approval writes `stock_batches` + `stock_moves` → `supplier_invoices` → `supplier_payments` |
+| Consignment | `grns.consignment` → `stock_batches.consignment` (vendor-owned, left out of the stock value); use = `stock_moves` Dispense / Dispense return / Adjustment of those batches; the supplier invoice (`supplier_invoices.consignment`) stamps `stock_moves.invoice_id` (each use once, cleared on reject / cancel); unused stock back on `purchase_returns.consignment` (no set-off) |
 | Every write | `audit_log` row; deletions are soft |
 
 ---
@@ -1989,6 +1991,7 @@ Goods receipt notes.
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | approved_by | INTEGER | yes |  | → users |
 | approved_at | TEXT | yes |  |  |
+| consignment | INTEGER | no | 0 |  |
 
 - Indexes: ix_grns_po_id (po_id)
 
@@ -2037,6 +2040,7 @@ On-hand quantity per store, item and batch, with expiry and prices.
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | sale_price | REAL | yes |  |  |
 | tax_group_id | INTEGER | yes |  | → tax_groups |
+| consignment | INTEGER | no | 0 |  |
 
 - Indexes: idx_stock_batches (store_id, item_id, expiry_date)
 
@@ -2057,8 +2061,9 @@ Stock ledger: every quantity change with its reason and reference.
 | ref_id | INTEGER | yes |  |  |
 | note | TEXT | yes |  |  |
 | user_id | INTEGER | yes |  | → users |
+| invoice_id | INTEGER | yes |  | → supplier_invoices |
 
-- Indexes: idx_stock_moves (item_id, store_id, at); ix_stock_moves_batch_id (batch_id)
+- Indexes: idx_stock_moves (item_id, store_id, at); ix_stock_moves_batch_id (batch_id); ix_stock_moves_invoice_id (invoice_id)
 
 #### `purchase_returns`
 
@@ -2080,6 +2085,7 @@ Returns to supplier (debit notes).
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | approved_by | INTEGER | yes |  | → users |
 | approved_at | TEXT | yes |  |  |
+| consignment | INTEGER | no | 0 |  |
 
 #### `purchase_return_lines`
 
@@ -2124,6 +2130,7 @@ Supplier invoices matched to GRNs.
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | approved_by | INTEGER | yes |  | → users |
 | approved_at | TEXT | yes |  |  |
+| consignment | INTEGER | no | 0 |  |
 
 #### `supplier_payments`
 

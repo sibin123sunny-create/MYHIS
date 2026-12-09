@@ -19,7 +19,7 @@
 <section class="card">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Item</th><th>Type</th><th class="right">On hand</th><th class="right">Of which expired</th><th class="right">Reorder level</th><th>Next expiry</th><th class="right">Value (cost)</th></tr></thead>
+    <thead><tr><th>Item</th><th>Type</th><th class="right">On hand</th><th class="right">Of which expired</th><th class="right">Reorder level</th><th>Next expiry</th><th class="right" title="Vendor-owned stock included in On hand">Consignment</th><th class="right">Value (own stock)</th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr class="{{ r.cls }}">
@@ -29,11 +29,12 @@
         <td class="right">{{ qty(r.expired_qty) if r.expired_qty }}</td>
         <td class="right">{{ qty(r.reorder_level) if r.reorder_level }}</td>
         <td class="{{ 'danger-text' if r.expired }}">{{ r.next_expiry or '' }}{% if r.expiring and not r.expired %} <span class="badge prio-urgent">soon</span>{% endif %}</td>
+        <td class="right">{{ qty(r.consign_qty) if r.consign_qty }}</td>
         <td class="right">{{ money(r.value) }}</td>
       </tr>
-    {% else %}<tr><td colspan="7" class="muted">No stock found.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="8" class="muted">No stock found.</td></tr>{% endfor %}
     </tbody>
-    {% if rows %}<tfoot><tr><th colspan="6" class="right">Total value</th><th class="right">{{ money(total) }}</th></tr></tfoot>{% endif %}
+    {% if rows %}<tfoot><tr><th colspan="7" class="right">Total value (consignment stock excluded)</th><th class="right">{{ money(total) }}</th></tr></tfoot>{% endif %}
   </table>
   </div>
 </section>

@@ -20,7 +20,7 @@
     <tbody>
     {% for b in batches %}
       <tr class="{{ 'bad' if b.expiry_date and b.expiry_date < today() }}"><td>{{ b.brand_name }}{% if b.code %} <span class="mono muted small">{{ b.code }}</span>{% endif %}</td>
-        <td class="mono">{{ b.batch_no or '' }}</td><td>{{ b.expiry_date or '' }}</td><td class="mono small">{{ b.grn_no or '' }}</td>
+        <td class="mono">{{ b.batch_no or '' }}</td><td>{{ b.expiry_date or '' }}</td><td class="mono small">{{ b.grn_no or '' }}{% if b.consignment %} <span class="badge prio-urgent">consignment</span>{% endif %}</td>
         <td class="right">{{ qty(b.qty) }} {{ b.uom or '' }}</td>
         <td class="right">{{ money(b.grn_rate * (1 - (b.discount_pct or 0) / 100)) if b.grn_rate is not none else money(b.cost_rate) }}</td>
         <td><input name="qty_{{ b.id }}" type="number" step="any" min="0" max="{{ b.qty }}" value="{{ form.get('qty_' ~ b.id, '') }}" style="width:6rem"></td></tr>

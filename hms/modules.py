@@ -192,6 +192,8 @@ MODULES = {
              "blueprints": ["preturn"], "actions": ["view", "create", "approve", "cancel"]},
             {"key": "inv_invoices", "label": "Supplier Invoices", "group": "Accounts payable", "endpoint": "sinvoice.index",
              "blueprints": ["sinvoice"], "actions": ["view", "create", "approve", "cancel"]},
+            {"key": "inv_consignment", "label": "Consignment", "group": "Accounts payable", "endpoint": "consign.index",
+             "blueprints": ["consign"], "actions": ["view", "create"]},
             {"key": "inv_payments", "label": "Supplier Payments", "group": "Accounts payable", "endpoint": "spay.index",
              "blueprints": ["spay"], "actions": ["view", "create", "print"]},
             {"key": "inv_stock", "label": "Stock", "group": "Stock", "endpoint": "stock.index",

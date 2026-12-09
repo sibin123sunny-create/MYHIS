@@ -3,6 +3,7 @@
 
    data-autosubmit            on a field: submit its form when it changes; a value names a field of the
                               form to clear first (data-autosubmit="subcategory_id").
+   data-refresh               on a field: submit the form through its value="refresh" button when it changes.
    data-confirm="question"    on a form: ask before it is submitted; on a button or link: ask before the click.
    data-nosubmit              on a form: never submitted (preview forms).
    data-print / data-close    on a button: print / close the window.
@@ -30,6 +31,13 @@
     var clear = f.getAttribute('data-autosubmit');
     if (clear && f.form.elements[clear]) f.form.elements[clear].value = '';
     f.form.submit();  // as before: no validation, no submit event (filters)
+  });
+  // data-refresh: redraw the form with the server (its "refresh" button), keeping what was typed
+  doc.addEventListener('change', function (ev) {
+    var f = ev.target;
+    if (!f.form || !f.hasAttribute('data-refresh')) return;
+    var btn = f.form.querySelector('[value=refresh]');
+    if (f.form.requestSubmit) f.form.requestSubmit(btn || undefined); else f.form.submit();
   });
 
   /* ---- confirmations, print, close, remove ---- */

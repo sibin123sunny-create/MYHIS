@@ -117,6 +117,12 @@ EXTRA_COLUMNS = [
     ("diag_settings", "label_size", "TEXT NOT NULL DEFAULT '50x25'"),
     # the payer's price list a bill / service order was priced from (price_lists.resolve)
     ("bills", "price_list_id", "INTEGER REFERENCES price_lists(id)"),
+    # consignment stock: vendor-owned until used; consumption invoiced once (stock_moves.invoice_id)
+    ("grns", "consignment", "INTEGER NOT NULL DEFAULT 0"),
+    ("stock_batches", "consignment", "INTEGER NOT NULL DEFAULT 0"),
+    ("stock_moves", "invoice_id", "INTEGER REFERENCES supplier_invoices(id)"),
+    ("purchase_returns", "consignment", "INTEGER NOT NULL DEFAULT 0"),
+    ("supplier_invoices", "consignment", "INTEGER NOT NULL DEFAULT 0"),
     ("service_orders", "price_list_id", "INTEGER REFERENCES price_lists(id)"),  # Laboratory: sample label size (lab.LABEL_SIZES)
     ("critical_alerts", "escalated_by", "INTEGER REFERENCES users(id)"),
     ("critical_alerts", "escalated_at", "TEXT"),
@@ -165,7 +171,7 @@ EXTRA_INDEXES = [
     ("patient_photos", "patient_id"), ("clinical_reports", "encounter_id"), ("critical_alerts", "order_id"),
     ("diag_result_files", "result_id"), ("admission_requests", "patient_id"),
     # record history, audit reports, batch traceability
-    ("audit_log", "entity, entity_id"), ("audit_log", "at"), ("stock_moves", "batch_id"),
+    ("audit_log", "entity, entity_id"), ("audit_log", "at"), ("stock_moves", "batch_id"), ("stock_moves", "invoice_id"),
     # lab reports by collection date (Sample Log, Rejection Statistics)
     ("lab_samples", "collected_at"),
 ]
@@ -321,6 +327,7 @@ def migrate():
     had_diag = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'diag_results'").fetchone() is not None
     had_inventory = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'inv_stores'").fetchone() is not None
     had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
+    had_consignment = "consignment" in {r["name"] for r in db.execute("PRAGMA table_info(grns)")}
     had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
     had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
     had_ipd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'admissions'").fetchone() is not None
@@ -498,6 +505,11 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'lab_samplelog', 'view' FROM user_privileges
                       WHERE menu IN ('lab_collection', 'lab_dispatch', 'lab_acceptance') AND action = 'view'""")
+    if had_users and not had_consignment:
+        # whoever books supplier invoices sees consignment use and invoices it
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'inv_consignment', action FROM user_privileges
+                      WHERE menu = 'inv_invoices' AND action IN ('view', 'create')""")
     if had_users and not had_price_lists:
         # whoever maintains the Service Master maintains the payer price lists
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

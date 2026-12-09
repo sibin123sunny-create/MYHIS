@@ -11,7 +11,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from .db import audit, get_db
 from .inventory import PAYMENT_MODES, doc_no, num, r2, uid
 from .modules import can, require
-from .purchase import USERS_SQL, fmt, tab_counts, trail, vendor_opts
+from .purchase import USERS_SQL, fmt, q3, tab_counts, trail, vendor_opts
 
 sinvoice = Blueprint("sinvoice", __name__, url_prefix="/payables/invoices")
 spay = Blueprint("spay", __name__, url_prefix="/payables/payments")
@@ -33,18 +33,19 @@ def get_invoice(db, iid):
 def open_grns(db, vendor_id):
     return db.execute("""SELECT n.*, s.name AS store, p.po_no FROM grns n JOIN inv_stores s ON s.id = n.store_id
                          LEFT JOIN purchase_orders p ON p.id = n.po_id
-                         WHERE n.vendor_id = ? AND n.status = 'Approved' AND n.invoice_id IS NULL
+                         WHERE n.vendor_id = ? AND n.status = 'Approved' AND n.invoice_id IS NULL AND n.consignment = 0
                          ORDER BY n.received_date, n.id""", (vendor_id,)).fetchall()
 
 
 def open_returns(db, vendor_id):
     return db.execute("""SELECT * FROM purchase_returns WHERE vendor_id = ? AND status = 'Approved' AND invoice_id IS NULL
-                         ORDER BY id""", (vendor_id,)).fetchall()
+                         AND consignment = 0 ORDER BY id""", (vendor_id,)).fetchall()
 
 
 def release(db, iid):
     db.execute("UPDATE grns SET invoice_id = NULL WHERE invoice_id = ?", (iid,))
     db.execute("UPDATE purchase_returns SET invoice_id = NULL WHERE invoice_id = ?", (iid,))
+    db.execute("UPDATE stock_moves SET invoice_id = NULL WHERE invoice_id = ?", (iid,))  # consignment use
 
 
 @sinvoice.route("/")
@@ -66,6 +67,7 @@ def index():
     rows = [{**dict(r), "_url": url_for("sinvoice.view", iid=r["id"]), "payable_s": fmt(r["payable"]),
              "balance_s": fmt(r["payable"] - r["paid"]),
              "variance_s": fmt(r["invoice_amount"] - r["grn_total"]) if abs(r["invoice_amount"] - r["grn_total"]) >= 0.005 else "",
+             "type": "Consignment" if r["consignment"] else "",
              "_cls": "warn" if r["status"] in ("Approved", "Partly paid") and r["due_date"] and r["due_date"] < today else ""}
             for r in rows]
     return render_template("inv/list.html", title="Supplier Invoices", tabs=INV_TABS, tab=tab, q=q, rows=rows,
@@ -73,7 +75,8 @@ def index():
                            help="Book the vendor's invoice against the goods received (GRNs); approved purchase returns are set off. "
                                 "Approved invoices are paid in Supplier Payments; overdue ones are highlighted.",
                            new=[("New supplier invoice", url_for("sinvoice.new"))] if can("inv_invoices", "create") else [],
-                           cols=[("Doc no.", "doc_no", ""), ("Vendor", "vendor", ""), ("Invoice no.", "supplier_invoice_no", ""),
+                           cols=[("Doc no.", "doc_no", ""), ("Type", "type", ""), ("Vendor", "vendor", ""),
+                                 ("Invoice no.", "supplier_invoice_no", ""),
                                  ("Invoice date", "invoice_date", ""), ("Due", "due_date", ""),
                                  ("Variance", "variance_s", "right"), ("Payable", "payable_s", "right"),
                                  ("Balance", "balance_s", "right"), ("Status", "status", "")])
@@ -151,6 +154,11 @@ def view(iid):
     lines = [{"doc": g_["grn_no"], "kind": "Goods receipt", "date": g_["received_date"],
               "ref": " · ".join(v for v in (g_["po_no"], g_["supplier_doc_no"], g_["store"]) if v), "amt": fmt(g_["net"])}
              for g_ in grns]
+    if x["consignment"]:
+        from .consignment import invoice_lines
+        lines += [{"doc": ln["code"] or "", "kind": "Consignment used", "date": ln["period"],
+                   "ref": f"{ln['brand_name']} · batch {ln['batch_no'] or '—'} · {q3(ln['qty'])} × {fmt(ln['cost_rate'])}",
+                   "amt": fmt(ln["value"])} for ln in invoice_lines(db, iid)]
     lines += [{"doc": r["return_no"], "kind": "Purchase return (debit note)", "date": (r["approved_at"] or "")[:10],
                "ref": r["reason"], "amt": fmt(-r["net"])} for r in rets]
     lines += [{"doc": p["pay_no"], "kind": f"Payment · {p['mode']}", "date": p["paid_on"],
@@ -170,10 +178,14 @@ def view(iid):
     variance = r2(x["invoice_amount"] - x["grn_total"])
     return render_template(
         "inv/doc_view.html", title="Supplier invoice", number=x["doc_no"], status=st, back=url_for("sinvoice.index"),
+        subtitle="Consignment stock used: rejecting or cancelling frees the use to be invoiced again."
+                 if x["consignment"] else None,
         facts=[("Vendor", f"{x['vendor']} ({x['vendor_code']})"), ("Supplier invoice no.", x["supplier_invoice_no"]),
-               ("Invoice date", x["invoice_date"]), ("Due date", x["due_date"]), ("Goods received (GRNs)", fmt(x["grn_total"])),
+               ("Invoice date", x["invoice_date"]), ("Due date", x["due_date"]),
+               ("Consignment stock used" if x["consignment"] else "Goods received (GRNs)", fmt(x["grn_total"])),
                ("Invoice amount", fmt(x["invoice_amount"])),
-               ("Variance", (("+" if variance > 0 else "") + fmt(variance)) if abs(variance) >= 0.005 else "None — matches the GRNs"),
+               ("Variance", (("+" if variance > 0 else "") + fmt(variance)) if abs(variance) >= 0.005
+                else "None — matches " + ("the stock used" if x["consignment"] else "the GRNs")),
                ("Returns set off", fmt(x["returns_total"]) if x["returns_total"] else ""), ("Remarks", x["remarks"]),
                ("Rejected / cancelled because" if st in ("Rejected", "Cancelled") else "Approval note", x["decision_note"]),
                ("Vendor bank details", x["bank_details"])],
@@ -202,7 +214,8 @@ def decide_view(iid):
             release(db, iid)
         audit("approve" if approve else "reject", "supplier_invoice", iid)
         db.commit()
-        flash(f"{x['doc_no']} " + ("approved for payment." if approve else "rejected; its GRNs can be invoiced again."), "success")
+        flash(f"{x['doc_no']} " + ("approved for payment." if approve else "rejected; " + ("the stock use" if x["consignment"] else "its GRNs")
+                                                       + " can be invoiced again."), "success")
     return redirect(url_for("sinvoice.view", iid=iid))
 
 

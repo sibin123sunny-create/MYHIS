@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "inv/_inv.html" import money, qty %}
+{% block title %}Consignment invoice · {{ vendor.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Supplier invoice for consignment stock used</h1>
+  <p class="muted">{{ vendor.name }} · stock used {{ date_from|nice_date }} – {{ date_to|nice_date }}, not invoiced yet. Booking the invoice marks this use as invoiced, so it is never billed twice.</p></div>
+  <a class="btn ghost" href="{{ back }}">← Back</a></div>
+<section class="card">
+  <div class="table-wrap">
+  <table class="compact">
+    <thead><tr><th>Item</th><th>Batch</th><th>Used</th><th class="right">Quantity</th><th class="right">Unit cost</th><th class="right">Value</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td>{{ r.brand_name }}</td><td class="mono">{{ r.batch_no or '—' }}</td><td class="small nowrap">{{ r.first }}{% if r.last != r.first %} – {{ r.last }}{% endif %}</td>
+        <td class="right">{{ qty(r.qty) }} {{ r.uom or '' }}</td><td class="right">{{ money(r.cost_rate) }}</td><td class="right">{{ money(r.value) }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Nothing used in this period is waiting for an invoice.</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th colspan="5" class="right">Stock used</th><th class="right">{{ money(used) }}</th></tr></tfoot>
+  </table>
+  </div>
+</section>
+{% if used > 0 %}
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="vendor_id" value="{{ vendor.id }}"><input type="hidden" name="date_from" value="{{ date_from }}"><input type="hidden" name="date_to" value="{{ date_to }}">
+  <h2>Invoice</h2>
+  <div class="grid-fields">
+    <label><span>Supplier invoice no.<b class="star">*</b></span><input name="supplier_invoice_no" value="{{ form.get('supplier_invoice_no', '') }}" required maxlength="40"></label>
+    <label><span>Invoice date<b class="star">*</b></span><input name="invoice_date" type="date" value="{{ form.get('invoice_date', today()) }}" required></label>
+    <label>Due date <input name="due_date" type="date" value="{{ form.get('due_date', '') }}"></label>
+    <label><span>Invoice amount<b class="star">*</b></span><input name="invoice_amount" type="number" step="0.01" min="0" value="{{ form.get('invoice_amount', '%.2f'|format(used)) }}" required></label>
+    <label class="span2">Remarks <textarea name="remarks" rows="2" maxlength="500">{{ form.get('remarks', '') }}</textarea></label>
+  </div>
+  <p class="muted small">Due date left empty = invoice date + {{ vendor.payment_terms_days or 0 }} days (the vendor's payment terms). A difference of more than {{ money(tolerance) }} from the stock used needs an explanation in Remarks. The invoice is approved and paid in Supplier Invoices / Payments as usual.</p>
+  <div class="form-actions"><button class="btn primary">Book invoice for approval</button></div>
+</form>
+{% endif %}
+{% endblock %}

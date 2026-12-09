@@ -5403,6 +5403,8 @@ def test_price_lists_granted_on_upgrade(app):
 
 INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)(?![^>]*type=\"application/json\")[^>]*>", re.I)
 INLINE_HANDLER = re.compile(r"<[a-z][^>]*\son[a-z]+\s*=", re.I)
+# also handlers written inside a Jinja string, e.g. {{ 'onchange=…' if x }}
+JINJA_HANDLER = re.compile(r"""\{\{[^}]*['"]\s*on[a-z]+\s*=""", re.I)
 
 
 def test_csp_allows_scripts_from_self_only(client):
@@ -5420,7 +5422,7 @@ def test_templates_and_scripts_have_no_inline_code():
     problems = []
     for path in glob.glob(os.path.join(root, "templates", "**", "*.html"), recursive=True):
         text = open(path, encoding="utf8").read()
-        for rx in (INLINE_SCRIPT, INLINE_HANDLER, re.compile(r"javascript:", re.I)):
+        for rx in (INLINE_SCRIPT, INLINE_HANDLER, JINJA_HANDLER, re.compile(r"javascript:", re.I)):
             for m in rx.finditer(text):
                 problems.append(f"{os.path.relpath(path, root)}: {m.group(0)[:60]}")
     for path in glob.glob(os.path.join(root, "static", "*.js")) + glob.glob(os.path.join(root, "**", "*.py"), recursive=True):
@@ -5447,3 +5449,116 @@ def test_every_page_renders_without_inline_scripts(app, client):
             assert "common.js" in html or "<script" not in html, rule.rule
             checked += 1
     assert checked > 50
+
+
+# --- Phase 10: consignment stock (vendor-owned, invoiced only when used) -------------------------------------
+
+def test_consignment_receipt_use_invoice_once_and_return(client, app):
+    login(client)
+    st, tx, dolo = inv_ids(app)
+    main, ip = st["Pharmacy Main Store"], st["Inpatient Pharmacy Store"]
+    t = token(client, "/vendors/new")
+    client.post("/vendors/new", data={"_csrf": t, "code": "CV", "name": "Consign Pharma", "payment_terms_days": "15", "active": "1"})
+    with app.app_context():
+        db = get_db()
+        vid = db.execute("SELECT id FROM vendors WHERE code = 'CV'").fetchone()[0]
+        p = db.execute("SELECT * FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()
+        nil = db.execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
+    # a consignment GRN: 100 at 2.00, its batch flagged; not offered for a supplier invoice
+    assert "Consignment (vendor-owned" in client.get("/purchase/grn/new?consignment=1").get_data(as_text=True)
+    r = client.post("/purchase/grn/new", data={
+        "_csrf": t, "vendor_id": vid, "store_id": main, "supplier_doc_no": "DC-1", "received_date": date.today().isoformat(),
+        "consignment": "1", "item_id": [dolo], "po_line_id": [""], "batch_no": ["CB1"], "expiry_date": ["2032-12-31"],
+        "qty": ["100"], "free_qty": [""], "rejected_qty": [""], "rate": ["2"], "discount_pct": [""], "tax_group_id": [nil],
+        "mrp": ["5"], "action": "submit"}, follow_redirects=True).get_data(as_text=True)
+    assert "submitted for approval" in r
+    gid = last_id(app, "grns")
+    assert "consignment stock added" in client.post(f"/purchase/grn/{gid}/decide", data={"_csrf": t, "action": "approve"},
+                                                     follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM stock_batches WHERE batch_no = 'CB1'").fetchone()
+        assert b["consignment"] == 1 and b["qty"] == 100 and b["vendor_id"] == vid
+    html = client.get(f"/payables/invoices/new?vendor_id={vid}").get_data(as_text=True)
+    assert "DC-1" not in html and "No approved goods receipts" in html
+    # owned stock value leaves it out; the stock page shows it as consignment
+    with app.app_context():
+        from hms.inventory import stock_levels
+        row = [x for x in stock_levels(get_db(), main) if x["id"] == dolo][0]
+        assert row["consign_qty"] == 100 and row["value"] == 0
+    # transfer 30 to the IP store keeps the flag; issue 12 to a patient, then the invoice returns 2 of them
+    client.post("/stock/transfers/new", data={"_csrf": t, "from_store_id": main, "to_store_id": ip, "item_id": [dolo], "qty": ["30"]})
+    with app.app_context():
+        assert get_db().execute("SELECT consignment FROM stock_batches WHERE store_id = ? AND batch_no = 'CB1'", (ip,)).fetchone()[0] == 1
+    client.post("/pharmacy/ip/store", data={"_csrf": t, "store_id": ip})
+    r = client.post(f"/pharmacy/ip/patient/{p['id']}", data={"_csrf": t, "item_id": [dolo], "qty": ["12"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Pharmacy invoice PHM" in r
+    # use so far: 12 × 2.00 (transfers are not use)
+    html = client.get(f"/payables/consignment/?vendor_id={vid}").get_data(as_text=True)
+    assert "Consign Pharma" in html and "24.00" in html and "Book supplier invoice" in html
+    inv = {"_csrf": t, "vendor_id": vid, "supplier_invoice_no": "CINV-1", "invoice_date": date.today().isoformat(),
+           "invoice_amount": "30"}
+    assert "explain the difference" in client.post("/payables/consignment/invoice", data=inv,
+                                                   follow_redirects=True).get_data(as_text=True)
+    r = client.post("/payables/consignment/invoice", data={**inv, "invoice_amount": "24"}, follow_redirects=True).get_data(as_text=True)
+    assert "booked for the consignment stock used" in r and "Consignment used" in r
+    iid = last_id(app, "supplier_invoices")
+    with app.app_context():
+        db = get_db()
+        x = db.execute("SELECT * FROM supplier_invoices WHERE id = ?", (iid,)).fetchone()
+        assert x["consignment"] == 1 and x["grn_total"] == 24 and x["payable"] == 24
+        assert db.execute("SELECT COUNT(*) FROM stock_moves WHERE invoice_id = ?", (iid,)).fetchone()[0] == 1
+    # invoiced exactly once: nothing left to invoice
+    assert "is waiting for an invoice" in client.post("/payables/consignment/invoice", data={**inv, "supplier_invoice_no": "CINV-2"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    assert "CINV-1" not in client.get(f"/payables/consignment/?vendor_id={vid}").get_data(as_text=True)
+    assert x["doc_no"] in client.get(f"/payables/consignment/?vendor_id={vid}&state=invoiced").get_data(as_text=True)
+    # rejecting the invoice frees the use again
+    client.post(f"/payables/invoices/{iid}/decide", data={"_csrf": t, "action": "reject", "note": "Wrong rate"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM stock_moves WHERE invoice_id = ?", (iid,)).fetchone()[0] == 0
+    assert "Book supplier invoice" in client.get(f"/payables/consignment/?vendor_id={vid}").get_data(as_text=True)
+    # unused stock goes back on a consignment return: no debit note to set off
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM stock_batches WHERE store_id = ? AND batch_no = 'CB1'", (main,)).fetchone()[0]
+    r = client.post("/purchase/returns/new", data={"_csrf": t, "vendor_id": vid, "store_id": main, f"qty_{bid}": "70",
+                                                   "reason": "Unused consignment", "action": "save"}, follow_redirects=True).get_data(as_text=True)
+    assert "Consignment return" in r
+    retid = last_id(app, "purchase_returns")
+    r = client.post(f"/purchase/returns/{retid}/approve", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "taken out of Pharmacy Main Store" in r
+    assert "set off on the next supplier invoice" not in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT consignment FROM purchase_returns WHERE id = ?", (retid,)).fetchone()[0] == 1
+        assert db.execute("SELECT qty FROM stock_batches WHERE id = ?", (bid,)).fetchone()[0] == 0
+    # a return is not use; still only the 12 issued are waiting
+    html = client.get(f"/payables/consignment/?vendor_id={vid}").get_data(as_text=True)
+    assert "24.00" in html and "Unused consignment" not in client.get(f"/payables/invoices/new?vendor_id={vid}").get_data(as_text=True)
+
+
+def test_consignment_stock_never_merges_with_owned_stock(app):
+    from hms.inventory import stock_in
+    with app.app_context():
+        db = get_db()
+        st, _, dolo = inv_ids(app)
+        a = stock_in(db, st["Pharmacy Main Store"], dolo, 5, "Stock entry", batch_no="M1", expiry="2031-01-01", cost=1)
+        b = stock_in(db, st["Pharmacy Main Store"], dolo, 5, "GRN", batch_no="M1", expiry="2031-01-01", cost=1, consignment=1)
+        assert a != b
+        assert db.execute("SELECT consignment FROM stock_batches WHERE id = ?", (b,)).fetchone()[0] == 1
+
+
+def test_consignment_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('ap', 'Acc P', 'receptionist', 'Normal User')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'ap'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'inv_invoices', ?)",
+                       [(uid, "view"), (uid, "create"), (uid, "approve")])
+        db.execute("ALTER TABLE grns DROP COLUMN consignment")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'inv_consignment'", (uid,))}
+    assert got == {("inv_consignment", "view"), ("inv_consignment", "create")}

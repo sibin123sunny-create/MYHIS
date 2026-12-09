@@ -16,7 +16,7 @@
       <label>{{ f.label }} <input value="{{ f.value or '' }}" readonly></label>
     {% elif f.type == 'select' %}
       <label><span>{{ f.label }}{% if f.required %}<b class="star">*</b>{% endif %}</span>
-        <select name="{{ f.name }}" id="{{ f.name }}" {{ 'required' if f.required }} {{ 'onchange=this.form.requestSubmit(this.form.querySelector("[value=refresh]"))' if f.refresh }}>
+        <select name="{{ f.name }}" id="{{ f.name }}" {{ 'required' if f.required }} {{ 'data-refresh' if f.refresh }}>
           {% if not f.no_blank %}<option value=""></option>{% endif %}
           {% for v, l in f.options %}<option value="{{ v }}" {{ 'selected' if v|string == f.value|string }}>{{ l }}</option>{% endfor %}
         </select></label>

@@ -200,21 +200,25 @@ def log_move(db, store_id, item_id, batch_id, qty, kind, ref_no=None, ref_id=Non
 
 
 def stock_in(db, store_id, item_id, qty, kind, ref_no=None, ref_id=None, batch_no=None, expiry=None, cost=0,
-             mrp=None, vendor_id=None, note=None, sale_price=None, tax_group_id=None):
-    """Put stock into a store: into the same batch (number, expiry and cost) if the store has it, else a new one."""
+             mrp=None, vendor_id=None, note=None, sale_price=None, tax_group_id=None, consignment=0):
+    """Put stock into a store: into the same batch (number, expiry, cost and ownership) if the store has it, else a
+    new one. Consignment stock (vendor-owned) never shares a batch with the hospital's own stock."""
+    consignment = 1 if consignment else 0
     b = db.execute("""SELECT id FROM stock_batches WHERE store_id = ? AND item_id = ? AND COALESCE(batch_no, '') = ?
-                      AND COALESCE(expiry_date, '') = ? AND abs(cost_rate - ?) < 0.0001 ORDER BY id LIMIT 1""",
-                   (store_id, item_id, batch_no or "", expiry or "", cost or 0)).fetchone()
+                      AND COALESCE(expiry_date, '') = ? AND abs(cost_rate - ?) < 0.0001 AND consignment = ?
+                      AND (? = 0 OR vendor_id IS ?) ORDER BY id LIMIT 1""",
+                   (store_id, item_id, batch_no or "", expiry or "", cost or 0, consignment, consignment,
+                    vendor_id)).fetchone()
     if b:
         bid = b["id"]
         db.execute("""UPDATE stock_batches SET qty = qty + ?, mrp = COALESCE(?, mrp), sale_price = COALESCE(?, sale_price),
                       tax_group_id = COALESCE(?, tax_group_id) WHERE id = ?""", (qty, mrp, sale_price, tax_group_id, bid))
     else:
         bid = db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate, mrp, vendor_id,
-                                                       sale_price, tax_group_id)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                                       sale_price, tax_group_id, consignment)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                          (store_id, item_id, batch_no or None, expiry or None, qty, cost or 0, mrp, vendor_id,
-                          sale_price, tax_group_id)).lastrowid
+                          sale_price, tax_group_id, consignment)).lastrowid
     log_move(db, store_id, item_id, bid, qty, kind, ref_no, ref_id, note)
     return bid
 
@@ -279,7 +283,8 @@ def transfer(db, from_store, to_store, item_id, qty, ref_no, ref_id):
     for bid, qv in taken:
         b = db.execute("SELECT * FROM stock_batches WHERE id = ?", (bid,)).fetchone()
         stock_in(db, to_store, item_id, qv, "Transfer in", ref_no, ref_id, b["batch_no"], b["expiry_date"], b["cost_rate"],
-                 b["mrp"], b["vendor_id"], sale_price=b["sale_price"], tax_group_id=b["tax_group_id"])
+                 b["mrp"], b["vendor_id"], sale_price=b["sale_price"], tax_group_id=b["tax_group_id"],
+                 consignment=b["consignment"])
     return taken
 
 
@@ -290,7 +295,9 @@ def stock_levels(db, store_id=None, item_type=None, q=None, only_low=False):
         sw = " AND b.store_id = ?"
     sub = f"""SELECT b.item_id, SUM(b.qty) AS qty,
                      SUM(CASE WHEN b.expiry_date < date('now', 'localtime') THEN b.qty ELSE 0 END) AS expired_qty,
-                     SUM(b.qty * b.cost_rate) AS value, MIN(CASE WHEN b.qty > 0 THEN b.expiry_date END) AS next_expiry
+                     SUM(CASE WHEN b.consignment = 0 THEN b.qty * b.cost_rate ELSE 0 END) AS value,
+                     SUM(CASE WHEN b.consignment = 1 THEN b.qty ELSE 0 END) AS consign_qty,
+                     MIN(CASE WHEN b.qty > 0 THEN b.expiry_date END) AS next_expiry
               FROM stock_batches b WHERE 1 = 1 {sw} GROUP BY b.item_id"""
     if store_id:
         params.append(store_id)
@@ -306,7 +313,7 @@ def stock_levels(db, store_id=None, item_type=None, q=None, only_low=False):
     where = "(" + where[0] + ")" + "".join(" AND " + x for x in w2)
     return db.execute(f"""SELECT i.id, i.code, i.brand_name, i.item_type, i.uom, i.reorder_level, i.active,
                                  COALESCE(s.qty, 0) AS qty, COALESCE(s.expired_qty, 0) AS expired_qty,
-                                 COALESCE(s.value, 0) AS value, s.next_expiry
+                                 COALESCE(s.value, 0) AS value, COALESCE(s.consign_qty, 0) AS consign_qty, s.next_expiry
                           FROM drug_items i LEFT JOIN ({sub}) s ON s.item_id = i.id
                           WHERE {where} ORDER BY i.brand_name""", params).fetchall()
 

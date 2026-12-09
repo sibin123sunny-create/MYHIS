@@ -409,6 +409,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
 |---|---|---|---|---|
+| GET | `/payables/consignment/` | `consign.index` | inv_consignment | Consignment stock used per vendor and period, stock held |
+| GET,POST | `/payables/consignment/invoice` | `consign.invoice` | inv_consignment:create | Book the supplier invoice for the use (each use once) |
 | GET | `/payables/invoices/` | `sinvoice.index` | inv_invoices | Index |
 | GET | `/payables/invoices/<int:iid>` | `sinvoice.view` | inv_invoices | View |
 | POST | `/payables/invoices/<int:iid>/cancel` | `sinvoice.cancel` | inv_invoices | Cancel |
