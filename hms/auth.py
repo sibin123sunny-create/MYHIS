@@ -1,6 +1,7 @@
 import functools
+import math
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import audit, get_db
@@ -42,6 +43,47 @@ def roles_required(*roles):
     return decorator
 
 
+def _cfg(key, default):
+    return current_app.config.get(key, default)
+
+
+def locked_minutes(db, username, ip):
+    """Minutes left of a sign-in lockout, or 0. A username is locked after LOGIN_MAX_FAILURES failures
+    (since its last successful sign-in) within LOGIN_LOCK_MINUTES; an address after LOGIN_MAX_IP_FAILURES.
+    The lock ends LOGIN_LOCK_MINUTES after the last failure. Unknown usernames are treated the same,
+    so the message doesn't reveal which accounts exist."""
+    window = int(_cfg("LOGIN_LOCK_MINUTES", 15))
+    since = f"-{window} minutes"
+    checks = (
+        ("""SELECT COUNT(*) n, MAX(at) last FROM login_attempts
+            WHERE lower(username) = lower(?) AND ok = 0 AND at > datetime('now', ?)
+              AND at > COALESCE((SELECT MAX(at) FROM login_attempts
+                                 WHERE lower(username) = lower(?) AND ok = 1), '')""",
+         (username, since, username), int(_cfg("LOGIN_MAX_FAILURES", 5))),
+        ("""SELECT COUNT(*) n, MAX(at) last FROM login_attempts
+            WHERE ip = ? AND ok = 0 AND at > datetime('now', ?)""",
+         (ip, since), int(_cfg("LOGIN_MAX_IP_FAILURES", 20))),
+    )
+    wait = 0
+    for sql, args, limit in checks:
+        row = db.execute(sql, args).fetchone()
+        if row["n"] >= limit:
+            left = db.execute("SELECT (julianday(?, ?) - julianday('now')) * 1440",
+                              (row["last"], f"+{window} minutes")).fetchone()[0]
+            wait = max(wait, max(1, math.ceil(left)))
+    return wait
+
+
+def record_attempt(db, username, ip, ok):
+    db.execute("INSERT INTO login_attempts (username, ip, ok) VALUES (?, ?, ?)", (username[:150], ip, 1 if ok else 0))
+    db.execute("DELETE FROM login_attempts WHERE at < datetime('now', '-30 days')")
+
+
+def clear_failures(db, username):
+    """Unlock a username (an administrator set a new password)."""
+    db.execute("DELETE FROM login_attempts WHERE lower(username) = lower(?) AND ok = 0", (username,))
+
+
 @bp.route("/login", methods=("GET", "POST"))
 def login():
     if g.user is not None and request.method == "GET":
@@ -49,12 +91,21 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
-        user = get_db().execute(
+        db = get_db()
+        ip = request.remote_addr or ""
+        wait = locked_minutes(db, username, ip)
+        user = db.execute(
             "SELECT * FROM users WHERE username = ? AND active = 1 AND can_login = 1", (username,)
         ).fetchone()
-        if user is None or not user["password_hash"] or not check_password_hash(user["password_hash"], password):
+        if wait:
+            flash(f"Too many failed sign-in attempts. Try again in {wait} minute{'s' if wait != 1 else ''}.", "error")
+        elif user is None or not user["password_hash"] or not check_password_hash(user["password_hash"], password):
+            record_attempt(db, username, ip, False)
+            audit("login_failed", "user", user["id"] if user else None)
+            db.commit()
             flash("Incorrect username or password.", "error")
         else:
+            record_attempt(db, username, ip, True)
             csrf = session.get("_csrf")
             session.clear()
             session.permanent = True

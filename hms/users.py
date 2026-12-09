@@ -5,6 +5,7 @@ import re
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
 
+from .auth import clear_failures
 from .db import audit, get_db
 from .modules import ALL_PRIVILEGES, MODULES, MENUS, USER_TYPES, requires, user_privileges
 
@@ -159,6 +160,7 @@ def edit(uid):
             sets = {"username": username, "can_login": can_login, "role": role}
             if password:
                 sets["password_hash"] = generate_password_hash(password)
+                clear_failures(db, row["username"])  # a new password also lifts a sign-in lockout
             db.execute(f"UPDATE users SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?",
                        list(sets.values()) + [uid])
             save_privileges(db, uid, set() if admin else privs, old)

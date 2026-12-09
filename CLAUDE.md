@@ -131,6 +131,11 @@ The module list further down is the full target roadmap; this section records wh
   account (bill lines with `medication_id`, no PHM invoice); `ippharmacy.return_line` returns a line before the final
   bill; items issued by hand to an admitted patient also go onto the IP account. The OP panel skips IP visits.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
+- **Hardening**: SQLite WAL + 10 s busy timeout; security headers (CSP, nosniff, frame DENY, no-store on HTML;
+  HSTS and Secure cookie with env `HMS_HTTPS=1`); sign-in lockout (`login_attempts`, `auth.locked_minutes`,
+  5 per username / 20 per address in 15 min, cleared by an admin password reset, failures audited
+  `login_failed`); errors logged to `instance/logs/hms.log`; 413 / 500 pages. Inline scripts still need
+  `'unsafe-inline'` in the CSP.
 
 ### Not built yet (suggested order)
 1. IPD phase 2 (rest): discharge summary, IP nursing (shift notes, medication administration record),

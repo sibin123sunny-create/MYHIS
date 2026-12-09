@@ -1,0 +1,399 @@
+# CareDesk HMS — Architecture
+
+How CareDesk HMS is built and how it should grow. Product scope and module behaviour come from `CLAUDE.md`.
+Visual and UX rules come from `DESIGN.md`. This document covers everything underneath them.
+
+The guiding rule: **one deployable application, one database, server-rendered pages.** That is enough for a
+single hospital on a LAN. Add a component only when a measured need appears, and only the step listed in §14.
+
+---
+
+## 1. Context and constraints
+
+| Constraint | Consequence for the architecture |
+|---|---|
+| Deployed in one hospital, on a LAN server or one PC, often without reliable internet | Runs fully offline; no cloud services are required for any core workflow |
+| Small IT team, maybe none on site | One process, one database file, one folder to back up; no containers or orchestration required |
+| Clinical and financial data | Integrity first: transactions, foreign keys, soft delete, audit trail, snapshots of prices and names |
+| Dozens of concurrent users (front office, nurses, doctors, lab, pharmacy, stores) | A single web process with a few threads is enough; writes are short |
+| Many modules on a long roadmap (`CLAUDE.md`) | A modular monolith: one blueprint per area, clear module boundaries, shared engines |
+| Regulated data (HIPAA / GDPR / Saudi PDPL style rules) | Least-privilege access per menu and action, audit of reads that matter (prints) and of every write |
+
+---
+
+## 2. Tech stack
+
+### MVP (current)
+
+| Layer | Choice | Why |
+|---|---|---|
+| Language | Python 3.12+ | Readable, well known, good standard library (sqlite3, csv, secrets, datetime) |
+| Web framework | Flask 3 | Small, explicit, blueprints map directly to hospital areas; no ORM or plugin lock-in |
+| Templates | Jinja2 (server-rendered HTML) | Fast pages on old PCs, works without a build step, simple to print |
+| Front-end behaviour | Plain JavaScript files per feature in `hms/static/` | Only where the page needs it (pickers, prescribing checks, line editors); no framework, no bundler |
+| Styling | One stylesheet (`style.css`) with the tokens of `DESIGN.md` | One place for the design system |
+| Database | SQLite (WAL mode, foreign keys on) | Zero administration, one file, transactional, fast for this load |
+| Password hashing, sessions | Werkzeug security + Flask signed session cookie | Already part of Flask; no extra dependency |
+| Barcodes | In-house Code 128 SVG (`hms/barcode.py`) | Tiny, no library, prints sharply |
+| Tests | pytest + Flask test client | One dependency, tests run against a temporary database |
+| Production server | Waitress (Windows) or Gunicorn (Linux) behind a reverse proxy for TLS | Pure-Python, stable, no compilation |
+
+**Runtime dependencies are Flask and its own dependencies only.** Any new dependency needs a written reason:
+what it replaces, its licence and how it is maintained. Prefer the standard library.
+
+### Explicitly not used (and why)
+
+- **SPA framework / bundler** — adds a build pipeline and a second application to maintain; server-rendered pages
+  meet `DESIGN.md`.
+- **ORM** — the schema is simple SQL; hand-written parameterised queries are easier to read and tune.
+- **Microservices, message brokers, caches** — one hospital does not produce the load that would justify them.
+- **Cloud-only services** — the system must work when the internet is down.
+
+---
+
+## 3. Application architecture
+
+### 3.1 Shape: a modular monolith
+
+```
+Browser ──HTTP(S)──▶ Reverse proxy (TLS) ──▶ Flask app (one process, several threads)
+                                                ├── Blueprints (one per area)     ← routes, forms, permissions
+                                                ├── Engines (shared domain logic)  ← rules, state changes
+                                                ├── db.py (connection, migrate, audit)
+                                                └── SQLite file + uploads folder (instance/)
+```
+
+### 3.2 Layers inside the app
+
+| Layer | Lives in | Responsibility | Must not |
+|---|---|---|---|
+| **Route (view)** | Blueprint functions in each module | Parse the request, check privileges, call an engine, choose template / redirect, flash | Hold business rules that another module also needs |
+| **Engine** | Plain functions in engine modules: `inventory.py`, `diagnostics.py`, `orders.py`, `billing.py`, `ipd.py`, `allergies.py`, `interactions.py`, `critical.py`, `recycle.py` | Domain rules and state transitions (post stock, place orders, authorise result, charge beds, check allergies) | Read `request` or render templates; commit on behalf of the caller unless documented |
+| **Data access** | SQL in engines and views via `get_db()` | Parameterised SQL, joins, aggregates | Build SQL from user input by string formatting |
+| **Templates** | `hms/templates/<area>/` | Display only; macros in `_macros.html`, partials prefixed `_` | Run queries or decide permissions beyond `can()` |
+| **Static JS** | `hms/static/<feature>.js` | Progressive enhancement: search-as-you-type, inline checks, line editors | Be the only place a rule is enforced |
+
+### 3.3 Module boundaries
+
+- One **blueprint per area**, registered in `create_app`. A module owns its tables (e.g. lab owns `lab_samples`).
+- Cross-module work goes through the owning module's **engine functions**, not by writing another module's
+  tables directly. Example: IPD posts orders through `orders.place` / `ipd.post_orders`; pharmacy issues stock
+  through the inventory engine.
+- **Menus and privileges** for every module are declared once in `hms/modules.py` (`MODULES`). A new module
+  adds its entry there; nothing else hard-codes menus.
+
+### 3.4 Request lifecycle
+
+1. `before_request`: load the signed-in user (`auth.load_user`), check the CSRF token on every POST.
+2. View: `@requires(menu, action)` (or `require()` inside the view for conditional actions).
+3. Engine call(s) inside one database transaction.
+4. `audit()` for every write.
+5. `commit()` once, at the end of the view; any exception rolls back (connection closed without commit).
+6. Redirect after POST (PRG) with a flash message; GET renders a template.
+
+---
+
+## 4. Data flow
+
+### 4.1 Core clinical-financial flow
+
+```
+Registration ─▶ Encounter (OP / ER / IP) ─▶ EMR (complaints, diagnoses, notes)
+                                    │
+                                    ├─▶ Orders (services) ─▶ Bill line (OP invoice / IP running account)
+                                    │        └─▶ Diagnostics: collect ─▶ accept ─▶ result ─▶ authorise ─▶ Critical alert
+                                    └─▶ Medications ─▶ Allergy + interaction checks ─▶ Pharmacy dispense
+                                                                         └─▶ Inventory: batch FEFO issue ─▶ stock_moves
+```
+
+### 4.2 Supply flow
+
+```
+PR ─▶ approval ─▶ RFQ ─▶ PO ─▶ approval ─▶ GRN ─▶ approval ─▶ stock_batches + stock_moves ─▶ supplier invoice ─▶ payment
+```
+
+### 4.3 Rules every flow follows
+
+- **State machines are explicit.** Each document has a `status` column with allowed transitions enforced in its
+  engine (e.g. an order with work in progress blocks bill cancellation).
+- **Snapshots at save time.** Clinical and financial rows copy names, codes, prices and tax detail when saved;
+  later master changes never rewrite history.
+- **Ledgers, not overwrites.** Stock changes are rows in `stock_moves`; payments are rows; bed occupancy is
+  `bed_stays`. Totals are derived or kept in step inside the same transaction.
+- **Soft delete** through `recycle.py` for records entered in error; masters use an Active flag.
+- **Derived views** (census, dashboards, worklists) are computed by query on demand; no copies to keep in sync.
+
+---
+
+## 5. Folder structure
+
+```
+/                         repository root
+├── CLAUDE.md             product scope, conventions, what is built
+├── DESIGN.md             visual and UX system
+├── ARCHITECTURE.md       this document
+├── README.md             install and run instructions for operators
+├── requirements.txt      pinned runtime + test dependencies
+├── hms/                  the application package
+│   ├── __init__.py       create_app: config, CSRF, Jinja helpers, blueprint registration, error pages
+│   ├── db.py             connection, schema migration, audit(), CLI commands (init-db, seed-demo)
+│   ├── schema.sql        CREATE TABLE IF NOT EXISTS for every table
+│   ├── modules.py        MODULES registry: menus, actions, endpoints; requires / require / can
+│   ├── auth.py           login, logout, account, session user
+│   ├── <area>.py         one module per area (patients, encounters, emr, lab, pharmacy, ipd, purchase, …)
+│   ├── <engine>.py       shared domain engines (inventory, diagnostics, orders, billing, recycle, …)
+│   ├── static/           style.css + one JS file per interactive feature
+│   └── templates/
+│       ├── base.html, print_base.html, _macros.html, error.html
+│       └── <area>/       templates per area; partials start with "_"
+├── tests/                pytest suite (test_app.py; split per area when it grows)
+├── Daily Development/    daily development log
+└── instance/             NOT in git: hms.sqlite, secret_key, uploads/, backups/
+```
+
+Rules:
+- A module file over ~1,500 lines (e.g. `ipd.py`) is split into a package (`hms/ipd/__init__.py`, `adt.py`,
+  `setup.py`, `census.py`) keeping the same blueprint names, so URLs and privileges don't change.
+- Everything that varies per installation lives in `instance/` or environment variables, never in the package.
+
+---
+
+## 6. Database
+
+### 6.1 Engine and settings
+
+- SQLite, one file `instance/hms.sqlite`.
+- On each connection: `PRAGMA foreign_keys = ON` and a 10-second busy timeout (`sqlite3.connect(timeout=10)`),
+  so concurrent writers wait instead of failing. `migrate()` sets `journal_mode = WAL` (stored in the file;
+  readers never block the writer). WAL keeps `hms.sqlite-wal` / `-shm` beside the database: back up with the
+  SQLite backup API, never by copying the file while the app runs.
+- One connection per request (`g.db`), closed at teardown.
+
+### 6.2 Schema and migrations
+
+- `schema.sql` holds `CREATE TABLE IF NOT EXISTS` for every table and is applied on every start.
+- New columns go in `EXTRA_COLUMNS` in `db.py` (added with `ALTER TABLE` when missing).
+- Structural changes SQLite can't alter (dropping NOT NULL, changing constraints) use the table-rebuild helper.
+- Data upgrades and new-menu privilege grants run once, guarded by a `had_<thing>` check that looks at the data
+  or schema before the change.
+- Indexes on columns added via `EXTRA_COLUMNS` are created in `migrate()`, never in `schema.sql`.
+- Migrations are idempotent: running `migrate()` twice changes nothing. Every migration is tested against a copy
+  of an older database before release.
+
+### 6.3 Query rules
+
+- Always parameterised (`?`). Table or column names in dynamic SQL come only from code constants (allow-lists).
+- Money is stored as integer minor units or as values rounded to 2 decimals at every write; never compare
+  floating-point totals without rounding.
+- Dates are ISO-8601 text (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS`) in local hospital time; one timezone per
+  installation (configured), so date comparisons in SQL are string comparisons.
+- Lists paginate with `LIMIT` and sort on indexed columns; worklists filter by status and date first.
+- Multi-step changes (invoice + lines + stock moves) happen in one transaction; the view commits once.
+
+### 6.4 Files
+
+Uploads (photos, documents, report files) are saved under `instance/uploads/` with generated names; the database
+stores the generated name, original name, type and size. Files are served only through a view that checks the
+user's privilege on the owning record, never as public static files.
+
+---
+
+## 7. Authentication and authorisation
+
+### 7.1 Authentication (MVP)
+
+- Username + password; hashes with Werkzeug's PBKDF2 / scrypt default.
+- Signed, HTTP-only, SameSite=Lax session cookie; `Secure` when `HMS_HTTPS=1` (set it whenever the app is
+  served over HTTPS); 8-hour lifetime; session
+  cleared and re-created on login (prevents fixation).
+- Only active users with `can_login = 1` can sign in; deactivating a user ends their session on the next
+  request.
+- Generic error on failure ("Incorrect username or password"). Lockout (`auth.locked_minutes`, table
+  `login_attempts`): 5 failures for a username since its last successful sign-in, or 20 from one address, within
+  15 minutes lock sign-in until 15 minutes after the last failure (`LOGIN_MAX_FAILURES`, `LOGIN_MAX_IP_FAILURES`,
+  `LOGIN_LOCK_MINUTES`). Unknown usernames lock the same way, so the message reveals nothing. Failed sign-ins are
+  audited (`login_failed`); an administrator saving a new password lifts the lock; attempts are kept 30 days.
+- Password rules: minimum length 10, checked against the user's name; users change their own password under
+  Account. The first administrator password is entered by the installer at `init-db`; it never appears in files
+  or logs.
+
+### 7.2 Authorisation
+
+- **Per menu, per action** privileges (view, create, edit, delete, print, plus area-specific actions such as
+  approve, authorise level 1–3, discharge, supervise) stored per user, declared in `MODULES`.
+- Every route is protected with `@requires(menu, action)` or `require()`; templates use `can()` only to hide
+  buttons — hiding is never the protection.
+- **Record-level rules** sit in engines: a doctor login sees only their own appointments; a closed visit is
+  editable until 23:59 on its closing day; IP orders are blocked after the final bill.
+- Administrators hold everything; only administrators manage administrators; user managers can grant only what
+  they hold themselves.
+
+### 7.3 Future
+
+- Multi-factor authentication (TOTP) for administrators and remote access.
+- Single sign-on (LDAP / Active Directory) where the hospital has it, mapped to the same privilege model.
+- Role templates (copy-from already exists) as named roles to simplify large user bases.
+
+---
+
+## 8. API architecture
+
+### MVP
+
+- **HTML first.** Pages are server-rendered forms with POST-redirect-GET.
+- **Small JSON endpoints** only for in-page features: patient / item / service search, free appointment slots,
+  allergy and interaction checks before save. They:
+  - live in the owning blueprint, under the same privilege checks as the page that uses them;
+  - accept GET for reads and POST (with `X-CSRF-Token`) for anything that changes data;
+  - return `{"ok": false, "error": "..."}` with a 4xx status on failure;
+  - never return more fields than the page needs (no full patient records for a search dropdown).
+
+### Future: integration API
+
+Needed only when other systems connect (LIS analysers, PACS, insurance, national platforms, mobile apps):
+- A separate blueprint under `/api/v1/`, JSON, versioned in the URL.
+- Machine authentication with per-client API keys (hashed in the database, scoped to specific endpoints,
+  rotatable) — not user sessions or cookies.
+- Healthcare standards at the edge: HL7 v2 messages for LIS / ADT feeds, FHIR R4 resources for national
+  platforms and portals, DICOM links for PACS. Internal tables stay as they are; mapping code translates.
+- Idempotency keys on create calls; every call audited with the client id.
+
+---
+
+## 9. External services
+
+| Service | Phase | Approach |
+|---|---|---|
+| Printers (A4, wristband, labels) | MVP | Browser printing of print templates; physical sizes set in CSS; no print server |
+| Email / SMS / WhatsApp reminders | Future | One `notify` module with a provider adapter; outgoing messages queued in a table and sent by a background job, so a provider outage never blocks a user action |
+| PACS / DICOM viewer | Future | Store study links / accession numbers; open the vendor's viewer |
+| LIS analysers | Future | HL7 v2 over MLLP via a small interface listener writing to the same result tables |
+| Payment gateway | Future | Hosted payment page; only gateway reference ids stored, never card data |
+| Insurance / NPHIES / national platforms | Future | FHIR client in a dedicated module, with request / response logs |
+
+Rule: every external call has a timeout, retries with backoff only for idempotent calls, and a visible status
+(sent / failed / pending) in the UI. The hospital keeps working when any external service is down.
+
+---
+
+## 10. AI architecture
+
+**Not required for the MVP.** Clinical decision support (allergy, interaction, duplicate therapy, critical
+values) is rule-based and must stay deterministic and explainable.
+
+If AI features are added later (e.g. drafting a discharge summary from the chart, suggesting ICD-10 codes from
+notes):
+- An optional module, switched off by default, behind its own privilege.
+- AI output is always a **draft** the clinician reviews and signs; it is never saved as final automatically and
+  never changes orders, doses or results.
+- Send the minimum data needed, de-identified where possible, only to a provider covered by a data-processing
+  agreement and allowed by local law; or use a model hosted on-premises.
+- Log the prompt template version, the user who accepted the draft and what they changed; audit every use.
+- The rest of the system must work identically with the module disabled.
+
+---
+
+## 11. Configuration and environments
+
+| Setting | Source | Default |
+|---|---|---|
+| `HMS_SECRET_KEY` | Environment | Generated once into `instance/secret_key` |
+| Database path | App config / environment | `instance/hms.sqlite` |
+| Upload folder and size limits | App config | `instance/uploads/`, 5 MB (32 MB for ICD-10 import) |
+| Session lifetime | App config | 8 hours |
+| Hospital name, address, logo, timezone, MRN format | Database (Settings) | Set in Master → Settings |
+| Feature switches (e.g. authorisation levels per section) | Database settings tables | Per module defaults |
+
+Environments:
+- **Development:** `flask --app hms run --debug`, local `instance/`.
+- **Test:** pytest creates a temporary database per test, `init_db` + seed data, CSRF disabled in tests only.
+- **Training / staging:** a copy of the application with its own `instance/` and demo data; never shares a
+  database with production.
+- **Production:** debug off, HTTPS, Waitress / Gunicorn, secret key from the environment.
+
+Secrets never go in git, logs, chat or the database dump shared for support.
+
+---
+
+## 12. Error handling and logging
+
+- **User-facing errors** follow `DESIGN.md` §10: validation errors re-render the form with values kept;
+  business-rule refusals flash a sentence explaining why and what to do; 400 / 403 / 404 / 500 use `error.html`.
+- **Engines raise** a domain error (with a user-readable message) for rule violations; views catch it, roll back
+  and flash. Unexpected exceptions roll back the transaction and show the generic 500 page.
+- **No partial writes:** because the view commits once, an exception anywhere leaves the database unchanged.
+- **Logging:** warnings and errors with stack traces go to `instance/logs/hms.log` (2 MB × 5 files, `LOG_DIR`
+  to change; off in tests unless `LOG_DIR` is set), each line tagged with method, path and user id. Later: slow
+  requests and external call failures. No patient data or passwords in log messages; use record ids.
+- **Audit trail** (`audit()`, table `audit_log`) is separate from technical logs: who, what action, which entity,
+  when — for every write, login and print. It is append-only for the application and kept per the hospital's
+  retention policy.
+
+---
+
+## 13. Security boundaries
+
+| Boundary | Control |
+|---|---|
+| Network | Served on the hospital LAN; remote access only through VPN or a reverse proxy with TLS; database file never exposed |
+| Transport | HTTPS in production (TLS at the reverse proxy), HSTS, Secure cookies |
+| Session | Signed cookie, HTTP-only, SameSite=Lax, 8-hour expiry, cleared on logout and login |
+| Requests | CSRF token on every POST (form field `_csrf` or `X-CSRF-Token` header); POST for every change; open-redirect check on `next` |
+| Authorisation | Server-side `requires` / `require` on every route and JSON endpoint; record-level rules in engines |
+| Input | Parameterised SQL; Jinja auto-escaping (no `|safe` on user content); upload type and size checks; generated file names |
+| Output | Security headers on every response: `Content-Security-Policy` (everything from this server only; scripts and styles still allow `'unsafe-inline'` until inline `<script>` blocks and `on*` handlers move to static files), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cache-Control: no-store` on HTML pages, HSTS when `HMS_HTTPS=1` |
+| Data at rest | Server disk encryption (BitLocker / LUKS); encrypted, access-controlled backups |
+| Accountability | Audit log of writes, logins and prints; soft delete with who / when; snapshots of clinical and financial values |
+| Privacy | Minimum necessary data per screen and per endpoint; no patient data in URLs beyond ids; no personal data in logs |
+
+---
+
+## 14. Testing and deployment
+
+### 14.1 Testing
+
+- **Integration tests through the Flask test client** are the main safety net: each feature has a test that walks
+  its real workflow (e.g. admission → arrival → orders executed → lab collection list) on a temporary database.
+- **Unit tests** for pure engines with tricky rules: bed charges, census, tax calculation, FEFO issue, barcode
+  encoding, interaction matching.
+- **Migration tests:** build an old-shape database, run `migrate()`, check data and privileges.
+- **Permission tests:** a user without the privilege gets 403 on the route and does not see the button.
+- **UI check** before merging visible changes: a throwaway instance with demo data, checked in the browser in
+  light / dark, at 860px and in print preview.
+- The full suite runs before every push and must pass.
+
+### 14.2 Deployment (MVP)
+
+- One server (Windows or Linux) on the hospital LAN: Python virtual environment, Waitress / Gunicorn as a service,
+  reverse proxy (IIS, Caddy or nginx) for TLS.
+- **Release:** stop service → back up `instance/` → update code (git tag) → install pinned requirements → start
+  service (migrations run automatically) → smoke-test login and one workflow.
+- **Rollback:** restore the previous code tag and the `instance/` backup taken just before the release.
+- **Backups:** SQLite online backup (`.backup` API) at least nightly plus before each release, copied off the
+  server, encrypted; restore tested monthly. Uploads folder backed up with it.
+
+### 14.3 Scaling path (only when measured)
+
+| Signal | Step |
+|---|---|
+| Write contention ("database is locked") at peak despite WAL and short transactions | Move to PostgreSQL: same SQL, a thin connection layer, migrations ported; keep the monolith |
+| One server's CPU saturated | Several app processes behind the proxy (sessions are cookie-based, so no sticky sessions needed) |
+| Slow reports blocking clinical screens | Run heavy reports from a read replica / nightly reporting copy |
+| Background work needed (reminders, interface messages) | A single worker process reading a jobs table (`SELECT … FOR UPDATE SKIP LOCKED` on PostgreSQL) — no message broker |
+| Multiple hospitals | One installation per hospital first; a multi-tenant design only with a clear business case |
+
+Not on the path: microservices, Kubernetes, event buses. Each would cost more in operation than it would save.
+
+---
+
+## 15. MVP vs future summary
+
+| Area | MVP (now) | Future (when needed) |
+|---|---|---|
+| App | Flask modular monolith, server-rendered | Same; split large modules into packages |
+| Database | SQLite WAL, one file | PostgreSQL |
+| Auth | Password + session, per-menu / action privileges | MFA, LDAP / SSO, named roles, login lockout reporting |
+| API | Internal JSON for page features | Versioned `/api/v1/`, HL7 v2, FHIR, API keys |
+| Integrations | Browser printing only | SMS / email, PACS, LIS, payment gateway, insurance |
+| AI | None (rule-based decision support) | Optional draft-only assistants with audit |
+| Ops | One server, nightly backups, manual release | Multiple processes, reporting copy, job worker |

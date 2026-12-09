@@ -1,5 +1,7 @@
+import logging
 import os
 import secrets
+from logging.handlers import RotatingFileHandler
 from datetime import date, datetime
 
 from flask import Flask, abort, request, session
@@ -17,6 +19,37 @@ def _secret_key(instance_path):
         return f.read().strip()
 
 
+def _setup_logging(app):
+    """Warnings and errors (with tracebacks) go to a rotating file, instance/logs/hms.log by default.
+    Off while testing unless LOG_DIR is given. Log record ids, never patient details or passwords."""
+    if app.testing and not app.config.get("LOG_DIR"):
+        return
+    folder = app.config.get("LOG_DIR") or os.path.join(app.instance_path, "logs")
+    os.makedirs(folder, exist_ok=True)
+    handler = RotatingFileHandler(os.path.join(folder, "hms.log"), maxBytes=2 * 1024 * 1024,
+                                  backupCount=5, encoding="utf-8", delay=True)
+    handler.setLevel(logging.WARNING)
+
+    class Context(logging.Filter):
+        def filter(self, record):
+            from flask import g, has_request_context
+            record.where = "-"
+            if has_request_context():
+                user = g.get("user")
+                record.where = f"{request.method} {request.path} user={user['id'] if user else '-'}"
+            return True
+
+    handler.addFilter(Context())
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [%(where)s] %(message)s"))
+    for old in [h for h in app.logger.handlers if getattr(h, "hms_file", False)]:
+        app.logger.removeHandler(old)  # the "hms" logger is shared by every app created in this process
+        old.close()
+    handler.hms_file = True
+    app.logger.addHandler(handler)
+    if app.logger.level == logging.NOTSET or app.logger.level > logging.WARNING:
+        app.logger.setLevel(logging.WARNING)
+
+
 def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True)
     os.makedirs(app.instance_path, exist_ok=True)
@@ -25,6 +58,11 @@ def create_app(test_config=None):
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         PERMANENT_SESSION_LIFETIME=8 * 3600,
+        # behind HTTPS (reverse proxy) set HMS_HTTPS=1: cookies only over TLS, plus HSTS
+        SESSION_COOKIE_SECURE=os.environ.get("HMS_HTTPS") == "1",
+        LOGIN_MAX_FAILURES=5,  # per username, since its last successful sign-in
+        LOGIN_MAX_IP_FAILURES=20,  # per address
+        LOGIN_LOCK_MINUTES=15,
     )
     if test_config:
         app.config.update(test_config)
@@ -40,6 +78,28 @@ def create_app(test_config=None):
     if os.path.exists(app.config["DATABASE"]):
         with app.app_context():  # add any new registry fields to an existing database
             db.migrate()
+
+    _setup_logging(app)
+
+    # --- security headers on every response ---------------------------------------------
+    # Templates still use inline <script> blocks and on* handlers, so scripts allow 'unsafe-inline';
+    # everything else is limited to this server.
+    csp = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+           "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; "
+           "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+
+    @app.after_request
+    def security_headers(resp):
+        h = resp.headers
+        h.setdefault("Content-Security-Policy", csp)
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "same-origin")
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            h.setdefault("Strict-Transport-Security", "max-age=31536000")
+        if resp.mimetype == "text/html":
+            h.setdefault("Cache-Control", "no-store")  # patient pages stay out of the browser cache
+        return resp
 
     # --- CSRF protection for every form POST -------------------------------------------
     def csrf_token():
@@ -107,6 +167,18 @@ def create_app(test_config=None):
     def not_found(e):
         from flask import render_template
         return render_template("error.html", code=404, message="That page or record doesn't exist."), 404
+
+    @app.errorhandler(413)
+    def too_large(e):
+        from flask import render_template
+        return render_template("error.html", code=413, message="That file is too large to upload."), 413
+
+    @app.errorhandler(500)
+    def server_error(e):
+        # the exception itself is already in the log (Flask logs unhandled errors before calling this)
+        from flask import render_template
+        return render_template("error.html", code=500, message="Something went wrong on the server. "
+                               "Nothing was saved. Try again, and tell IT if it keeps happening."), 500
 
     @app.errorhandler(400)
     def bad_request(e):

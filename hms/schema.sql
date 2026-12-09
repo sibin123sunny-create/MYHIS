@@ -118,6 +118,17 @@ CREATE TABLE IF NOT EXISTS audit_log (
     at         TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- sign-in attempts, for the lockout after repeated failures (kept 30 days)
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT NOT NULL,
+    ip         TEXT,
+    ok         INTEGER NOT NULL DEFAULT 0,
+    at         TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_user ON login_attempts(username, at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts(ip, at);
+
 -- Photos removed or replaced on a patient record (kept for restore; deleted = 1).
 CREATE TABLE IF NOT EXISTS patient_photos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

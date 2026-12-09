@@ -3942,3 +3942,105 @@ def test_adt_dashboard_and_daily_census(client, app):
     relogin(client, "adtdesk")
     assert "ADT Dashboard" in client.get("/adt/").get_data(as_text=True)
     assert client.get("/adt/census").status_code == 403
+
+
+def test_database_uses_wal_and_busy_timeout(app):
+    with app.app_context():
+        assert get_db().execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert get_db().execute("PRAGMA busy_timeout").fetchone()[0] == 10000
+
+
+def test_security_headers(client):
+    r = client.get("/login")
+    h = r.headers
+    assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
+    assert "object-src 'none'" in h["Content-Security-Policy"]
+    assert h["X-Content-Type-Options"] == "nosniff"
+    assert h["X-Frame-Options"] == "DENY"
+    assert h["Referrer-Policy"] == "same-origin"
+    assert h["Cache-Control"] == "no-store"
+    assert "Strict-Transport-Security" not in h  # plain HTTP in development
+    assert "no-store" not in client.get("/static/style.css").headers.get("Cache-Control", "")
+
+
+def test_https_mode_secure_cookie_and_hsts(tmp_path):
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "s.sqlite"), "SECRET_KEY": "test",
+                      "UPLOAD_DIR": str(tmp_path / "up"), "SESSION_COOKIE_SECURE": True})
+    with app.app_context():
+        init_db(admin_password="admin-pass-123")
+    c = app.test_client()
+    r = c.get("/login", base_url="https://localhost")
+    assert r.headers["Strict-Transport-Security"].startswith("max-age=")
+    t = re.search(r'name="_csrf" value="([^"]+)"', r.get_data(as_text=True)).group(1)
+    r = c.post("/login", data={"_csrf": t, "username": "admin", "password": "admin-pass-123"},
+               base_url="https://localhost")
+    cookie = r.headers["Set-Cookie"]
+    assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
+
+
+def test_login_lockout_after_repeated_failures(app, client):
+    for _ in range(5):
+        assert "Incorrect username or password" in login(client, pw="wrong").get_data(as_text=True)
+    r = login(client)  # right password, but locked
+    assert "Too many failed sign-in attempts. Try again in 15 minutes." in r.get_data(as_text=True)
+    assert client.get("/patients/").status_code == 302  # still signed out
+    # an unknown username locks the same way, so the message reveals nothing
+    for _ in range(5):
+        login(client, user="nobody", pw="x")
+    assert "Too many failed" in login(client, user="nobody", pw="x").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'login_failed'").fetchone()[0] == 10
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'login_failed' AND entity_id = 1"
+                          ).fetchone()[0] == 5  # failures for a real account point at it
+        # the lock ends 15 minutes after the last failure
+        db.execute("UPDATE login_attempts SET at = datetime('now', '-16 minutes')")
+        db.commit()
+    r = login(client)
+    assert r.status_code == 302
+    assert client.get("/patients/").status_code == 200
+
+
+def test_login_success_resets_failure_count(client):
+    for _ in range(4):
+        login(client, pw="wrong")
+    assert login(client).status_code == 302
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    for _ in range(4):
+        login(client, pw="wrong")
+    assert login(client).status_code == 302  # 4 + 4 failures, but a success in between
+
+
+def test_login_lockout_per_address_and_admin_unlock(app, client):
+    app.config["LOGIN_MAX_IP_FAILURES"] = 3
+    for name in ("a", "b", "c"):
+        login(client, user=name, pw="x")
+    assert "Too many failed" in login(client).get_data(as_text=True)
+    app.config["LOGIN_MAX_IP_FAILURES"] = 20
+    for _ in range(5):
+        login(client, pw="wrong")
+    assert "Too many failed" in login(client).get_data(as_text=True)
+    from hms.auth import clear_failures
+    with app.app_context():
+        clear_failures(get_db(), "ADMIN")  # what saving a new password does; usernames match case-insensitively
+        get_db().commit()
+    assert login(client).status_code == 302
+
+
+def test_server_error_page_and_log_file(tmp_path):
+    app = create_app({"TESTING": True, "PROPAGATE_EXCEPTIONS": False, "DATABASE": str(tmp_path / "l.sqlite"),
+                      "SECRET_KEY": "test", "UPLOAD_DIR": str(tmp_path / "up"), "LOG_DIR": str(tmp_path / "logs")})
+    with app.app_context():
+        init_db(admin_password="admin-pass-123")
+
+    def boom():
+        raise RuntimeError("test failure 42")
+    app.add_url_rule("/boom", "boom", boom)
+    r = app.test_client().get("/boom")
+    assert r.status_code == 500
+    assert "Nothing was saved" in r.get_data(as_text=True)
+    assert "RuntimeError" not in r.get_data(as_text=True)  # no technical details for the user
+    for h in app.logger.handlers:
+        h.flush()
+    log = (tmp_path / "logs" / "hms.log").read_text(encoding="utf-8")
+    assert "GET /boom user=-" in log and "RuntimeError: test failure 42" in log

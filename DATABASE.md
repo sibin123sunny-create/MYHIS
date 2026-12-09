@@ -1,0 +1,2383 @@
+# CareDesk HMS — Database
+
+The complete data model of CareDesk HMS. Product scope comes from `CLAUDE.md`; layering, security and
+operations come from `ARCHITECTURE.md`. The data dictionary in §13 is generated from a freshly initialised
+database (`init_db`), so it matches `hms/schema.sql`, `EXTRA_COLUMNS` in `hms/db.py` and the registration
+fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
+
+---
+
+## 1. Technology
+
+| Item | Choice |
+|---|---|
+| Engine | SQLite 3, one file `instance/hms.sqlite` |
+| Journal | WAL (`PRAGMA journal_mode = WAL`, set by `migrate()`, stored in the file) |
+| Integrity | `PRAGMA foreign_keys = ON` on every connection |
+| Concurrency | 10-second busy timeout; one connection per request; one commit per request |
+| Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
+| Size today | 100 tables, 13 domains |
+| Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
+
+---
+
+## 2. Modelling conventions
+
+These rules apply to every table. A new table that breaks one needs a reason written here.
+
+| Topic | Rule |
+|---|---|
+| Names | Plural snake_case tables (`service_orders`), singular columns; foreign keys `<entity>_id`; flags as adjectives (`active`, `deleted`) |
+| Keys | `id INTEGER PRIMARY KEY AUTOINCREMENT` on every table (never reused, so audit references stay valid) |
+| Business numbers | Human document numbers are separate unique TEXT columns: `mrn`, `encounter_no`, `bill_no`, `order_no`, `sample_no`, `pr_no`, `po_no`, `grn_no`, … generated from a prefix + year + sequence |
+| Dates and times | ISO-8601 TEXT: `YYYY-MM-DD` and `YYYY-MM-DD HH:MM:SS`. Workflow times are local hospital time (`datetime('now','localtime')` or the app's `now()`), so date filters are string comparisons |
+| Money | REAL rounded to 2 decimals at every write; totals recomputed from lines inside the same transaction. (PostgreSQL target: `numeric(12,2)`) |
+| Quantities | REAL (fractional units allowed for liquids / weights) |
+| Booleans | INTEGER 0 / 1 with `DEFAULT 0` or `1` |
+| Status | TEXT with a `CHECK (status IN (...))` list where the set is closed; transitions enforced in the owning engine |
+| Who / when | Each lifecycle step has its own pair: `created_by/created_at`, `approved_by/approved_at`, `arrived_by/arrived_at`, … (FK to `users`) |
+| Snapshots | Clinical and financial rows copy names, codes, prices, tax detail (`tax_detail` JSON) and template structure when saved; masters can change without rewriting history |
+| Soft delete | Records entered in error: `deleted`, `deleted_at`, `deleted_by` (via `recycle.py`); restorable. Masters: `active` flag, never deleted |
+| Ledgers | Changes of quantity or money are rows (`stock_moves`, `payments`, `bed_stays`), never overwrites; balances such as `stock_batches.qty` and `bills.paid` are kept in step in the same transaction |
+| JSON | Only for document-like content that is read and written whole: template layouts, note values, tax detail. Never for data that is filtered or joined |
+
+---
+
+## 3. Domains and ownership
+
+Each table belongs to one module, which is the only code that writes it directly; other modules call the
+owner's engine functions (`ARCHITECTURE.md` §3.3).
+
+| Domain | Tables | Owner (code) | Menus that read / write |
+|---|---|---|---|
+| Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
+| Organisation and settings | departments, clinics, doctors, field_settings, lookups | `master.py`, `doctors.py`, `settings.py` | Master, Personnel |
+| Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
+| Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
+| Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
+| Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
+| Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes, drug_interactions | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
+| Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
+| Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
+| Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
+| Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
+| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays | `ipd.py` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
+
+---
+
+## 4. Entity–relationship diagrams
+
+Attributes are in §13; the diagrams show keys and cardinality only. `||--o{` = one to zero-or-many.
+
+### 4.1 Patient, visit, orders and billing
+
+```mermaid
+erDiagram
+    patients ||--o{ patient_documents : "identified by"
+    patients ||--o{ patient_insurance : "covered by"
+    patients ||--o{ appointments : books
+    doctors  ||--o{ appointments : "is booked for"
+    appointments |o--o| encounters : "checks in as"
+    patients ||--o{ encounters : has
+    doctors  ||--o{ encounters : sees
+    patient_insurance |o--o{ encounters : "pays for"
+    encounters ||--o{ encounter_complaints : records
+    encounters ||--o{ encounter_diagnoses : records
+    icd10_codes |o--o{ encounter_diagnoses : "coded as"
+    encounters ||--o{ service_orders : orders
+    services   ||--o{ service_orders : "ordered as"
+    encounters ||--o{ medications : prescribes
+    drug_generics |o--o{ medications : "generic of"
+    drug_items |o--o{ medications : "brand of"
+    encounters ||--o{ bills : "billed on"
+    patients   ||--o{ bills : owes
+    bills ||--o{ bill_items : contains
+    bills ||--o{ payments : "settled by"
+    service_orders |o--o{ bill_items : "charged as"
+    medications |o--o{ bill_items : "dispensed as"
+    drug_items |o--o{ bill_items : "sold as"
+```
+
+### 4.2 Clinical record and decision support
+
+```mermaid
+erDiagram
+    encounters ||--o{ vitals : "measured in"
+    vitals ||--o{ vital_values : holds
+    vital_params ||--o{ vital_values : "value of"
+    vital_categories ||--o{ vital_category_params : lists
+    encounters ||--o{ assessments : scores
+    vital_templates |o--o{ assessments : "copied from"
+    assessments ||--o{ assessment_answers : holds
+    encounters ||--o{ clinical_notes : documents
+    form_templates |o--o{ clinical_notes : "copied from"
+    form_templates ||--o{ form_headings : has
+    patients ||--o{ patient_allergies : has
+    patient_allergies ||--o{ allergy_reactions : causes
+    patient_allergies ||--o{ allergy_overrides : "overridden by"
+    medications ||--o{ prescribing_overrides : "justified by"
+    drug_generics ||--o{ drug_doses : "dosed as"
+    drug_doses ||--o{ drug_items : "sold as"
+```
+
+### 4.3 Diagnostics
+
+```mermaid
+erDiagram
+    service_orders }o--o| lab_samples : "collected in"
+    lab_samples ||--o{ lab_sample_tests : carried
+    lab_samples |o--o{ lab_samples : "recollected as"
+    service_orders ||--o| diag_results : "resulted by"
+    diag_results ||--o{ diag_result_values : holds
+    lab_parameters ||--o{ diag_result_values : "value of"
+    diag_results ||--o{ diag_result_auth : "authorised by"
+    diag_results ||--o{ diag_result_files : attaches
+    diag_results ||--o| critical_alerts : raises
+    diag_resources |o--o{ service_orders : "performed in"
+```
+
+### 4.4 Inpatients
+
+```mermaid
+erDiagram
+    ip_buildings ||--o{ ip_floors : has
+    ip_floors ||--o{ ip_stations : has
+    ip_stations ||--o{ ip_wards : "has units"
+    ip_stations ||--o{ ip_rooms : "has rooms"
+    ip_wards |o--o{ ip_beds : contains
+    ip_rooms |o--o{ ip_beds : contains
+    ip_bed_categories ||--o{ ip_beds : prices
+    encounters ||--o{ admission_requests : "requests from"
+    admission_requests ||--o{ admission_request_orders : "orders with"
+    admission_requests |o--o| admissions : "fulfilled by"
+    encounters ||--|| admissions : "IP encounter of"
+    admissions ||--|| bills : "running account"
+    admissions ||--o{ bed_stays : occupies
+    ip_beds ||--o{ bed_stays : "occupied by"
+```
+
+### 4.5 Purchasing and stock
+
+```mermaid
+erDiagram
+    purchase_requests ||--o{ pr_lines : has
+    purchase_requests |o--o{ rfqs : "quoted by"
+    rfqs ||--o{ rfq_lines : has
+    rfqs ||--o{ rfq_vendors : invites
+    rfq_lines ||--o{ rfq_quotes : receives
+    vendors ||--o{ purchase_orders : supplies
+    purchase_orders ||--o{ po_lines : has
+    purchase_orders ||--o{ grns : "received by"
+    grns ||--o{ grn_lines : has
+    grn_lines |o--|| stock_batches : creates
+    inv_stores ||--o{ stock_batches : holds
+    drug_items ||--o{ stock_batches : "stocked as"
+    stock_batches ||--o{ stock_moves : "moved by"
+    grns ||--o{ purchase_returns : "returned from"
+    vendors ||--o{ supplier_invoices : bills
+    supplier_invoices |o--o{ grns : matches
+    supplier_invoices ||--o{ supplier_payments : "paid by"
+    inv_stores |o--o{ inv_stores : "main store of"
+    store_requests ||--o{ store_request_lines : has
+    store_requests |o--o{ stock_transfers : "issued by"
+    bill_items ||--o{ dispense_batches : "taken from"
+    stock_batches ||--o{ dispense_batches : supplies
+```
+
+---
+
+## 5. How the model supports the user journeys
+
+| Journey | Rows written (in one transaction per step) |
+|---|---|
+| Book → register → check in | `appointments` (may hold only name + mobile) → `patients` (+ documents, insurance) → `encounters` (token) + `bills` (consultation) + `bill_items` |
+| Doctor consultation | `encounter_complaints`, `clinical_notes`, `encounter_diagnoses`, `service_orders`, `medications` (+ overrides), `encounters.emr_completed_*` |
+| Front-office billing | `bills` + `bill_items` from unbilled `service_orders`; `payments`; cancel sets status + reason and is blocked while `service_orders.work_status` shows work |
+| Lab | `lab_samples` + `service_orders.sample_id` → accept / reject (`lab_sample_tests` keeps history) → `diag_results` + values → `diag_result_auth` per level → `critical_alerts` when flagged |
+| Radiology / cardiology | `service_orders` work fields (accession, room, times) → `diag_results` (report, files) → authorisation |
+| Pharmacy | `bills` (PHM) + `bill_items` (`medication_id`) + `dispense_batches` + `stock_moves`, `stock_batches.qty` decreased first-expiry-first |
+| Admission | `admission_requests` (+ orders) → IP `encounters` + `admissions` + `bed_stays` + IP `bills` (+ deposit `payments`) → nurse sets `arrived_at`, executes orders → transfers close / open `bed_stays` → discharge advised → final bill → clearance → discharged |
+| Purchase to pay | `purchase_requests` → `rfqs` → `purchase_orders` → `grns` → approval writes `stock_batches` + `stock_moves` → `supplier_invoices` → `supplier_payments` |
+| Every write | `audit_log` row; deletions are soft |
+
+---
+
+## 6. Constraints and validation
+
+### 6.1 In the database
+
+| Kind | Where |
+|---|---|
+| Primary keys | Every table |
+| Foreign keys | Every `_id` reference (§13 Key column); enforced with `foreign_keys = ON`. No cascading deletes: rows are never hard-deleted |
+| NOT NULL | Identity columns, document numbers, statuses, required clinical fields, amounts |
+| UNIQUE | Business numbers (`mrn`, `bill_no`, …); natural keys of masters (`services.code`, `icd10_codes.code`, `drug_items.code`, `lookups(category, value)`); one-to-one links (`encounters.appointment_id`, `admissions.encounter_id`, `diag_results.order_id`, `critical_alerts.result_id`); no double booking (`appointments(doctor_id, appt_date, appt_time)`) |
+| CHECK | Closed value sets (statuses, encounter type, roles, charge basis, occupancy, severities) — listed per table in §13 |
+| DEFAULTs | Status starting values, flags, creation time |
+
+### 6.2 In the engines (SQLite cannot express them, or they need context)
+
+- State transitions (e.g. a GRN posts stock only from *Pending* to *Approved*; a bill with started work cannot be cancelled).
+- Exactly one location per bed: `ward_id` xor `room_id`; room bed count ≤ occupancy capacity; `bed_no` unique per station.
+- One open `bed_stays` row per admission and per bed (`to_at IS NULL`).
+- Stock never negative; issues pick batches first-expiry-first.
+- Amount consistency: `bills.net = gross − discount`, `bills.paid = SUM(payments.amount)`.
+- Allergy / interaction overrides require a reason row before the medication or dispense is saved.
+- Date ranges: `valid_to ≥ valid_from`, expiry after manufacture, admission times in order.
+
+Rule of thumb: put a rule in the database when it is a property of one row or one column set and can never
+have exceptions; otherwise put it in the owning engine and cover it with a test.
+
+---
+
+## 7. Indexes
+
+### 7.1 Current
+
+Every primary key and UNIQUE constraint is indexed automatically. Explicit indexes (listed per table in §13)
+follow the real queries:
+
+| Query path | Index |
+|---|---|
+| Patient search by name / phone; hide deleted | `patients(full_name)`, `patients(phone)`, `patients(deleted)` |
+| Doctor's day list and free slots | `appointments(doctor_id, appt_date)`, `encounters(doctor_id, encounter_at)` |
+| Everything about one patient (chart, banner, previous visits) | `(patient_id, <time or status>)` on encounters, medications, vitals, assessments, clinical_notes, clinical_reports, service_orders, encounter_diagnoses, patient_allergies, critical_alerts |
+| Everything about one encounter | `encounter_id` on vitals, assessments, clinical_notes, complaints, diagnoses, service_orders, bills |
+| Worklists by status | `lab_samples(status, collected_at)`, `diag_results(section, status)`, `critical_alerts(status, created_at)`, `admission_requests(status, requested_at)`, `admissions(status)` |
+| Stock issue first-expiry-first; stock ledger | `stock_batches(store_id, item_id, expiry_date)`, `stock_moves(item_id, store_id, at)` |
+| Bed board and census | `bed_stays(bed_id, to_at)`, `bed_stays(admission_id)` |
+| Sign-in lockout | `login_attempts(username, at)`, `login_attempts(ip, at)` |
+
+### 7.2 To add (child rows read by parent on every document view)
+
+These foreign keys are read on every view of their parent but have no index yet. Add them in `migrate()`
+(`CREATE INDEX IF NOT EXISTS`) — cheap now, and they keep document pages fast as volumes grow:
+
+| Index | Used by |
+|---|---|
+| `pr_lines(pr_id)`, `rfq_lines(rfq_id)`, `po_lines(po_id)`, `grn_lines(grn_id)`, `purchase_return_lines(return_id)`, `store_request_lines(request_id)`, `tax_components(group_id)` | Opening any purchasing document |
+| `service_orders(bill_id)`, `service_orders(sample_id)`, `bill_items(order_id)`, `bill_items(medication_id)`, `dispense_batches(bill_item_id)` | Billing, lab collection list, invoice cancel / returns |
+| `lab_samples(encounter_id)`, `medications(encounter_id)`, `admissions(patient_id)` | Chart and ADT views |
+| `audit_log(entity, entity_id)`, `audit_log(at)` | Record history, audit reports |
+| `stock_moves(batch_id)` | Batch traceability |
+
+Not indexed on purpose: the many `*_by` user columns (only displayed, never filtered) and small master tables.
+
+---
+
+## 8. Authorisation and row-level rules
+
+SQLite has no users or row-level security; the application is the only database client and enforces access
+(`ARCHITECTURE.md` §7). The data model supports it as follows.
+
+### 8.1 Privilege model
+
+- `user_privileges(user_id, menu, action)` — one row per granted action; menus and actions are declared in
+  `hms/modules.py`. `users.role = 'admin'` holds every privilege.
+- Every route checks `requires(menu, action)`; the privilege, not the table, is the unit of access.
+
+### 8.2 Row-level rules (enforced in queries / engines)
+
+| Rule | Implementation |
+|---|---|
+| Soft-deleted rows are invisible except in Deleted Records | `WHERE deleted = 0` on every read of a deletable table |
+| A doctor login sees only their own appointments and critical alerts | Filter on `doctor_id = users.doctor_id` unless the user has the broader privilege (e.g. `emr_critical:supervise`) |
+| Confidential note headings | Headings marked confidential in notes written by others are shown only with the `confidential` action |
+| Closed visits are read-only | Editable until 23:59 of the closing day (`encounters.closed_at`), then only with *Edit visit* |
+| IP account is closed after the final bill | No new `bill_items` on a bill once `admissions.final_at` is set |
+| Stores per session | Pharmacy and store screens show only the chosen store's batches |
+| Nursing station scope | IP nursing lists filter by the selected station |
+
+### 8.3 Future (PostgreSQL)
+
+When moving to PostgreSQL, keep the application as the only client but add defence in depth: the app connects
+as a role without DDL rights; `audit_log` is insert-only for that role; a read-only role serves reporting. Row-
+level security policies are only worth adding if another client (portal, mobile API) gets direct database access.
+
+---
+
+## 9. Sensitive data
+
+### 9.1 Classification
+
+| Class | Tables / columns | Handling |
+|---|---|---|
+| Patient identity (PII) | `patients` names (EN / AR), date of birth, contacts, addresses, next of kin; `patient_documents.doc_value` (national ID, Iqama, passport); `patient_insurance` policy / membership numbers; photos | Shown only to users with the menu privilege; never in URLs (ids only), logs or exports without purpose |
+| Health data (PHI) | Encounters, complaints, diagnoses, notes, vitals, assessments, medications, allergies, orders, results, reports, admissions | As above; prints audited; confidential headings restricted |
+| Financial | Bills, payments, supplier invoices and payments | Billing / payables privileges only |
+| Credentials | `users.password_hash` (salted hash, never the password); `instance/secret_key` | Never displayed or exported; admin password never written in files |
+| Security records | `audit_log`, `login_attempts` (username, IP address) | Admin only; retained per policy; `login_attempts` pruned after 30 days |
+
+### 9.2 Rules
+
+- **Minimum necessary:** search results and JSON endpoints return only the columns the screen needs.
+- **No hard delete of clinical data:** corrections are new rows or soft deletes with who / when; legal retention
+  is a hospital policy applied by archiving, not by the application deleting rows.
+- **Encryption at rest:** the database file, WAL files, uploads and backups live on an encrypted volume
+  (BitLocker / LUKS); backups are encrypted before leaving the server.
+- **Exports and support copies:** a copy of the database for support or testing must be de-identified (names,
+  contacts, document numbers replaced) unless covered by an agreement.
+- **Free-text fields** (notes, reasons) may contain PHI and are handled as PHI.
+
+---
+
+## 10. Migration and seed strategy
+
+### 10.1 Migrations
+
+`db.migrate()` runs on every start and is idempotent:
+
+1. `PRAGMA journal_mode = WAL`.
+2. Apply `schema.sql` (`CREATE TABLE / INDEX IF NOT EXISTS`) — creates new tables, never alters existing ones.
+3. Add missing columns from `EXTRA_COLUMNS` (`ALTER TABLE … ADD COLUMN`) and registration fields from `fields.py`.
+4. Rebuild a table when SQLite cannot alter it (dropping NOT NULL, changing a CHECK) with `_drop_not_null` /
+   `_rebuild`: create `<table>_new`, copy, drop, rename — inside a transaction with foreign keys off.
+5. One-time data upgrades guarded by `had_<thing>` checks taken **before** step 2 (e.g. back-filling
+   `arrived_at`, moving beds into rooms, granting a new menu to existing users).
+6. Indexes on columns added in step 3 are created here, not in `schema.sql` (the script runs before the ALTER).
+
+Rules: never rename or drop a column in place (add the new one, copy, stop using the old one — expand /
+contract); every migration has a test that upgrades an old-shape database; take a backup before a release
+that changes the schema.
+
+### 10.2 Seeds
+
+| Seed | When | Content |
+|---|---|---|
+| Reference data | Fresh install, only into empty tables | Departments, lookups, vital parameters / categories, Morse Fall Scale, form templates (incl. Daily Round Note), chief complaints, ICD-10 subset, service catalogue and lab parameters, diagnostic rooms / settings, generics / doses / items, stores, tax groups, drug interactions, bed categories and a sample bed hierarchy |
+| Administrator | `flask --app hms init-db` | One `admin` login; the password is entered by the installer or taken from `HMS_ADMIN_PASSWORD`, never stored in files |
+| Demo data | `flask --app hms seed-demo`, development / training only | Doctors, patients, appointments |
+| Tests | Each test | Fresh temporary database with `init_db` + `seed_demo` |
+
+Seed functions only fill empty tables, so a hospital's edited masters are never overwritten by an upgrade.
+
+---
+
+## 11. Backup and recovery
+
+| Item | Practice |
+|---|---|
+| Method | SQLite online backup API (`sqlite3 hms.sqlite ".backup …"` or Python `Connection.backup`) — consistent while the app runs. Never copy the `.sqlite` file alone while running (WAL holds recent commits) |
+| What | `hms.sqlite`, `instance/uploads/`, `instance/secret_key` (sessions), configuration |
+| When | Nightly, before every release, and before any manual data fix |
+| Retention | e.g. 14 daily, 8 weekly, 12 monthly — set by hospital policy |
+| Where | Off the server (second machine or offline media), encrypted |
+| Verification | `PRAGMA integrity_check` on the backup; monthly test restore into a separate instance and open a patient chart |
+| Recovery objectives (MVP) | RPO ≤ 24 h (nightly), RTO ≤ 2 h (restore file + start service). Shorter RPO later with more frequent backups or PostgreSQL WAL archiving |
+| Point-in-time | Not available on SQLite; the audit log and soft deletes cover most "undo" needs |
+
+---
+
+## 12. Known gaps and planned clean-up
+
+Recorded so they are fixed deliberately, not copied into new tables:
+
+| Gap | Plan |
+|---|---|
+| A few creation defaults use UTC (`datetime('now')`: `users.created_at`, `patients.created_at`, `appointments.created_at`, `audit_log.at`, `login_attempts.at`, `patient_photos.created_at`) while workflow times are local | New tables use local time; when convenient, switch these defaults to `'localtime'` and document the cut-over date for old rows |
+| Money stored as REAL | Always round at write; becomes `numeric(12,2)` on PostgreSQL |
+| `users` holds both employees and logins; `role` keeps legacy values (`receptionist`, `doctor`) next to privileges | Keep; privileges decide access. Split into `employees` + `logins` only if HR features need it |
+| Legacy columns kept for old data: `patients.allergies` (free text, superseded by `patient_allergies`), `ip_beds.room_no` (superseded by `ip_rooms`) | Read-only; drop with an expand / contract migration once no screen uses them |
+| Indexes in §7.2 missing | Add in `migrate()` |
+| Future modules (discharge summary, MAR, housekeeping, transfer requests, payer price lists) | Design their tables here first, following §2 |
+
+---
+
+## 13. Data dictionary
+
+Generated from a fresh database. *Null* = whether the column accepts NULL; *Key* shows PK, foreign key target
+(→ table) and single-column uniqueness. Multi-column unique keys, CHECK constraints and explicit indexes follow
+each table.
+
+
+### Identity, access and audit
+
+#### `users`
+
+Employees; those with `can_login = 1` are logins (username, password hash, role).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| username | TEXT | yes |  | unique |
+| full_name | TEXT | no |  |  |
+| password_hash | TEXT | yes |  |  |
+| role | TEXT | no |  |  |
+| doctor_id | INTEGER | yes |  | → doctors |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now') |  |
+| user_type | TEXT | yes |  |  |
+| modules | TEXT | yes |  |  |
+| employee_no | TEXT | yes |  |  |
+| designation | TEXT | yes |  |  |
+| phone | TEXT | yes |  |  |
+| email | TEXT | yes |  |  |
+| can_login | INTEGER | no | 1 |  |
+
+- Checks: `CHECK (role IN ('admin', 'receptionist', 'doctor'))`
+
+#### `user_privileges`
+
+One row per user, menu and action granted (view, create, edit, approve, …).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| user_id | INTEGER | no |  | PK |
+| menu | TEXT | no |  | PK |
+| action | TEXT | no |  | PK |
+
+- Unique: (user_id, menu, action)
+
+#### `audit_log`
+
+Append-only trail: who did which action to which entity, when.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| user_id | INTEGER | yes |  | → users |
+| action | TEXT | no |  |  |
+| entity | TEXT | no |  |  |
+| entity_id | INTEGER | yes |  |  |
+| at | TEXT | no | datetime('now') |  |
+
+#### `login_attempts`
+
+Sign-in attempts for the lockout rule; pruned after 30 days.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| username | TEXT | no |  |  |
+| ip | TEXT | yes |  |  |
+| ok | INTEGER | no | 0 |  |
+| at | TEXT | no | datetime('now') |  |
+
+- Indexes: idx_login_attempts_ip (ip, at); idx_login_attempts_user (username, at)
+
+### Organisation and settings
+
+#### `departments`
+
+Hospital departments.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `clinics`
+
+OPD clinics / specialties under a department.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| department_id | INTEGER | no |  | → departments |
+| description | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `doctors`
+
+Doctor scheduling profile (clinic, fee, OPD hours, slot length); linked to a login via `users.doctor_id`.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| full_name | TEXT | no |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| specialization | TEXT | yes |  |  |
+| phone | TEXT | yes |  |  |
+| email | TEXT | yes |  |  |
+| slot_minutes | INTEGER | no | 15 |  |
+| work_start | TEXT | no | '09:00' |  |
+| work_end | TEXT | no | '17:00' |  |
+| consultation_fee | REAL | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| clinic_id | INTEGER | yes |  | → clinics |
+
+#### `field_settings`
+
+Registration-field configuration (shown, required, label) overriding the defaults in `fields.py`.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| field_key | TEXT | no |  | PK |
+| visible | INTEGER | no |  |  |
+| mandatory | INTEGER | no |  |  |
+| label | TEXT | yes |  |  |
+| default_value | TEXT | yes |  |  |
+
+#### `lookups`
+
+Editable dropdown values by category (title, religion, document type, sample reject reason, …).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| category | TEXT | no |  |  |
+| value | TEXT | no |  |  |
+| sort | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+- Unique: (category, value)
+
+### Patients
+
+#### `patients`
+
+Patient master: MRN, names (EN / AR), demographics, contacts, next of kin, allergy status. Demographic columns come from `fields.py`.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| mrn | TEXT | no |  | unique |
+| full_name | TEXT | no |  |  |
+| full_name_ar | TEXT | yes |  |  |
+| photo | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now') |  |
+| created_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| allergy_status | TEXT | yes |  |  |
+| allergy_checked_by | INTEGER | yes |  | → users |
+| allergy_checked_at | TEXT | yes |  |  |
+| title | TEXT | yes |  |  |
+| first_name | TEXT | yes |  |  |
+| middle_name | TEXT | yes |  |  |
+| last_name | TEXT | yes |  |  |
+| family_name | TEXT | yes |  |  |
+| first_name_ar | TEXT | yes |  |  |
+| middle_name_ar | TEXT | yes |  |  |
+| last_name_ar | TEXT | yes |  |  |
+| family_name_ar | TEXT | yes |  |  |
+| date_of_birth | TEXT | yes |  |  |
+| gender | TEXT | yes |  |  |
+| nationality | TEXT | yes |  |  |
+| religion | TEXT | yes |  |  |
+| mmn | TEXT | yes |  |  |
+| patient_status | TEXT | yes |  |  |
+| marital_status | TEXT | yes |  |  |
+| living_arrangement | TEXT | yes |  |  |
+| preferred_language | TEXT | yes |  |  |
+| preferred_communication | TEXT | yes |  |  |
+| disability | TEXT | yes |  |  |
+| race | TEXT | yes |  |  |
+| occupation | TEXT | yes |  |  |
+| job_title | TEXT | yes |  |  |
+| organization | TEXT | yes |  |  |
+| education_level | TEXT | yes |  |  |
+| vip | INTEGER | no | 0 |  |
+| priority | INTEGER | no | 0 |  |
+| home_address1 | TEXT | yes |  |  |
+| home_address2 | TEXT | yes |  |  |
+| home_place | TEXT | yes |  |  |
+| home_city | TEXT | yes |  |  |
+| home_state | TEXT | yes |  |  |
+| home_country | TEXT | yes |  |  |
+| home_zip | TEXT | yes |  |  |
+| phone | TEXT | yes |  |  |
+| home_phone | TEXT | yes |  |  |
+| home_fax | TEXT | yes |  |  |
+| email | TEXT | yes |  |  |
+| business_address1 | TEXT | yes |  |  |
+| business_address2 | TEXT | yes |  |  |
+| business_place | TEXT | yes |  |  |
+| business_city | TEXT | yes |  |  |
+| business_state | TEXT | yes |  |  |
+| business_country | TEXT | yes |  |  |
+| business_zip | TEXT | yes |  |  |
+| business_mobile | TEXT | yes |  |  |
+| business_phone | TEXT | yes |  |  |
+| business_fax | TEXT | yes |  |  |
+| business_email | TEXT | yes |  |  |
+| kin_first_name | TEXT | yes |  |  |
+| kin_middle_name | TEXT | yes |  |  |
+| kin_last_name | TEXT | yes |  |  |
+| kin_family_name | TEXT | yes |  |  |
+| kin_gender | TEXT | yes |  |  |
+| kin_relation | TEXT | yes |  |  |
+| kin_home_address1 | TEXT | yes |  |  |
+| kin_home_address2 | TEXT | yes |  |  |
+| kin_home_place | TEXT | yes |  |  |
+| kin_home_city | TEXT | yes |  |  |
+| kin_home_state | TEXT | yes |  |  |
+| kin_home_country | TEXT | yes |  |  |
+| kin_home_zip | TEXT | yes |  |  |
+| kin_home_mobile | TEXT | yes |  |  |
+| kin_home_phone | TEXT | yes |  |  |
+| kin_home_fax | TEXT | yes |  |  |
+| kin_home_email | TEXT | yes |  |  |
+| kin_business_address1 | TEXT | yes |  |  |
+| kin_business_address2 | TEXT | yes |  |  |
+| kin_business_place | TEXT | yes |  |  |
+| kin_business_city | TEXT | yes |  |  |
+| kin_business_state | TEXT | yes |  |  |
+| kin_business_country | TEXT | yes |  |  |
+| kin_business_zip | TEXT | yes |  |  |
+| kin_business_mobile | TEXT | yes |  |  |
+| kin_business_phone | TEXT | yes |  |  |
+| kin_business_fax | TEXT | yes |  |  |
+| kin_business_email | TEXT | yes |  |  |
+| blood_group | TEXT | yes |  |  |
+| allergies | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_patients_deleted (deleted); idx_patients_name (full_name); idx_patients_phone (phone)
+
+#### `patient_documents`
+
+Identification documents (national ID, Iqama, passport) per patient.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| sort | INTEGER | no | 0 |  |
+| doc_type | TEXT | yes |  |  |
+| doc_value | TEXT | yes |  |  |
+| doc_issue_date | TEXT | yes |  |  |
+| doc_valid_from | TEXT | yes |  |  |
+| doc_valid_to | TEXT | yes |  |  |
+| doc_issued_place | TEXT | yes |  |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_patient_documents_deleted (deleted); idx_patient_documents_patient (patient_id)
+
+#### `patient_insurance`
+
+Insurance cover rows per patient (company, plan, policy, validity).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| sort | INTEGER | no | 0 |  |
+| ins_tpa | TEXT | yes |  |  |
+| ins_company | TEXT | yes |  |  |
+| ins_plan | TEXT | yes |  |  |
+| ins_code | TEXT | yes |  |  |
+| ins_policy_number | TEXT | yes |  |  |
+| ins_order | TEXT | yes |  |  |
+| ins_membership_no | TEXT | yes |  |  |
+| ins_employee_no | TEXT | yes |  |  |
+| ins_dep_mem_no | TEXT | yes |  |  |
+| ins_valid_from | TEXT | yes |  |  |
+| ins_valid_to | TEXT | yes |  |  |
+| ins_relation | TEXT | yes |  |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_patient_insurance_deleted (deleted); idx_patient_insurance_patient (patient_id)
+
+#### `patient_photos`
+
+Removed or replaced patient photos, kept for restore.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| photo | TEXT | no |  |  |
+| created_at | TEXT | no | datetime('now') |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_patient_photos_deleted (deleted)
+
+### Appointments and encounters
+
+#### `appointments`
+
+Booked slots per doctor; may precede registration (unregistered name / mobile).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | yes |  | → patients |
+| doctor_id | INTEGER | no |  | → doctors |
+| appt_date | TEXT | no |  |  |
+| appt_time | TEXT | no |  |  |
+| status | TEXT | no | 'Scheduled' |  |
+| reason | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now') |  |
+| created_by | INTEGER | yes |  | → users |
+| guest_name | TEXT | yes |  |  |
+| guest_phone | TEXT | yes |  |  |
+| guest_gender | TEXT | yes |  |  |
+| guest_age | INTEGER | yes |  |  |
+
+- Unique: (doctor_id, appt_date, appt_time)
+- Checks: `CHECK (status IN ('Scheduled', 'Checked-in', 'Completed', 'Cancelled', 'No-show'))`
+- Indexes: idx_appt_patient (patient_id); idx_appt_doctor_day (doctor_id, appt_date)
+
+#### `encounters`
+
+A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| encounter_no | TEXT | no |  | unique |
+| encounter_type | TEXT | no | 'OP' |  |
+| patient_id | INTEGER | no |  | → patients |
+| appointment_id | INTEGER | yes |  | → appointments · unique |
+| doctor_id | INTEGER | no |  | → doctors |
+| department_id | INTEGER | yes |  | → departments |
+| clinic_id | INTEGER | yes |  | → clinics |
+| visit_type | TEXT | no | 'New' |  |
+| payer_type | TEXT | yes |  |  |
+| insurance_id | INTEGER | yes |  | → patient_insurance |
+| referral_source | TEXT | yes |  |  |
+| referred_by | TEXT | yes |  |  |
+| chief_complaint | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| status | TEXT | no | 'Open' |  |
+| cancel_reason | TEXT | yes |  |  |
+| encounter_at | TEXT | no | datetime('now', 'localtime') |  |
+| closed_at | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| token_no | INTEGER | yes |  |  |
+| called_at | TEXT | yes |  |  |
+| call_count | INTEGER | no | 0 |  |
+| doctor_note | TEXT | yes |  |  |
+| doctor_note_by | INTEGER | yes |  | → users |
+| doctor_note_at | TEXT | yes |  |  |
+| complaint_text | TEXT | yes |  |  |
+| emr_completed_at | TEXT | yes |  |  |
+| emr_completed_by | INTEGER | yes |  | → users |
+
+- Checks: `CHECK (encounter_type IN ('OP', 'ER', 'IP'))`; `CHECK (visit_type IN ('New', 'Follow-up'))`; `CHECK (status IN ('Open', 'Closed', 'Cancelled'))`
+- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id)
+
+#### `encounter_complaints`
+
+Chief complaints chosen for an encounter (name copied).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| encounter_id | INTEGER | no |  | → encounters |
+| complaint_id | INTEGER | yes |  | → chief_complaints |
+| name | TEXT | no |  |  |
+| duration | INTEGER | yes |  |  |
+| duration_unit | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+
+- Indexes: idx_enc_complaints (encounter_id)
+
+#### `encounter_diagnoses`
+
+ICD-10 diagnoses of an encounter (code and text copied; primary / secondary, provisional / final).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| encounter_id | INTEGER | no |  | → encounters |
+| patient_id | INTEGER | no |  | → patients |
+| icd_id | INTEGER | yes |  | → icd10_codes |
+| code | TEXT | no |  |  |
+| description | TEXT | no |  |  |
+| dx_type | TEXT | no | 'Secondary' |  |
+| certainty | TEXT | no | 'Provisional' |  |
+| remark | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Indexes: idx_diagnoses_patient (patient_id); idx_enc_diagnoses (encounter_id)
+
+### Billing
+
+#### `bills`
+
+Invoices: per encounter (OP), pharmacy (PHM) or the running IP account (IPB). Gross, discount, net, paid, status.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| bill_no | TEXT | no |  | unique |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| payer_type | TEXT | yes |  |  |
+| insurance_id | INTEGER | yes |  | → patient_insurance |
+| gross | REAL | no | 0 |  |
+| discount | REAL | no | 0 |  |
+| net | REAL | no | 0 |  |
+| paid | REAL | no | 0 |  |
+| status | TEXT | no | 'Unpaid' |  |
+| cancel_reason | TEXT | yes |  |  |
+| bill_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| bill_type | TEXT | no | 'Consultation' |  |
+| store_id | INTEGER | yes |  | → inv_stores |
+
+- Checks: `CHECK (status IN ('Unpaid', 'Partly paid', 'Paid', 'Cancelled'))`
+- Indexes: idx_bill_day (bill_at); idx_bill_encounter (encounter_id); idx_bill_patient (patient_id)
+
+#### `bill_items`
+
+Invoice lines; service, medication or stock item with copied name, quantity and price.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| bill_id | INTEGER | no |  | → bills |
+| service | TEXT | no |  |  |
+| description | TEXT | no |  |  |
+| qty | REAL | no | 1 |  |
+| rate | REAL | no | 0 |  |
+| amount | REAL | no | 0 |  |
+| order_id | INTEGER | yes |  | → service_orders |
+| medication_id | INTEGER | yes |  | → medications |
+| item_id | INTEGER | yes |  | → drug_items |
+
+- Indexes: idx_bill_items (bill_id)
+
+#### `payments`
+
+Money received on a bill (deposits included); refunds are negative.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| bill_id | INTEGER | no |  | → bills |
+| amount | REAL | no |  |  |
+| mode | TEXT | no |  |  |
+| reference | TEXT | yes |  |  |
+| paid_at | TEXT | no | datetime('now', 'localtime') |  |
+| received_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_pay_bill (bill_id)
+
+### Clinical record (EMR and nursing)
+
+#### `medications`
+
+Prescriptions: generic → dose → optional brand or free text; active until stopped.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| drug | TEXT | no |  |  |
+| dose | TEXT | yes |  |  |
+| route | TEXT | yes |  |  |
+| frequency | TEXT | yes |  |  |
+| duration | TEXT | yes |  |  |
+| instructions | TEXT | yes |  |  |
+| start_date | TEXT | no | date('now', 'localtime') |  |
+| status | TEXT | no | 'Active' |  |
+| stop_reason | TEXT | yes |  |  |
+| stopped_at | TEXT | yes |  |  |
+| stopped_by | INTEGER | yes |  | → users |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| generic_id | INTEGER | yes |  | → drug_generics |
+| dose_id | INTEGER | yes |  | → drug_doses |
+| item_id | INTEGER | yes |  | → drug_items |
+| dispense_status | TEXT | yes |  |  |
+| dispense_note | TEXT | yes |  |  |
+| bill_id | INTEGER | yes |  | → bills |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Checks: `CHECK (status IN ('Active', 'Stopped'))`
+- Indexes: idx_medications_deleted (deleted); idx_med_patient (patient_id, status)
+
+#### `clinical_reports`
+
+Uploaded / typed clinical reports.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| report_type | TEXT | no |  |  |
+| title | TEXT | no |  |  |
+| report_date | TEXT | no |  |  |
+| result | TEXT | yes |  |  |
+| abnormal | INTEGER | no | 0 |  |
+| file | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_clinical_reports_deleted (deleted); idx_report_patient (patient_id, report_date)
+
+#### `vitals`
+
+A set of vital signs recorded for an encounter.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| bp_systolic | INTEGER | yes |  |  |
+| bp_diastolic | INTEGER | yes |  |  |
+| pulse | INTEGER | yes |  |  |
+| temperature | REAL | yes |  |  |
+| resp_rate | INTEGER | yes |  |  |
+| spo2 | INTEGER | yes |  |  |
+| weight_kg | REAL | yes |  |  |
+| height_cm | REAL | yes |  |  |
+| blood_sugar | INTEGER | yes |  |  |
+| pain_score | INTEGER | yes |  |  |
+| fall_risk | TEXT | yes |  |  |
+| triage_level | INTEGER | yes |  |  |
+| notes | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| category_id | INTEGER | yes |  | → vital_categories |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_vitals_deleted (deleted); idx_vitals_patient (patient_id, recorded_at); idx_vitals_encounter (encounter_id)
+
+#### `vital_values`
+
+One value per vital parameter in a set.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| vitals_id | INTEGER | no |  | PK |
+| param_id | INTEGER | no |  | PK |
+| value_num | REAL | yes |  |  |
+| value_text | TEXT | yes |  |  |
+
+- Unique: (vitals_id, param_id)
+
+#### `assessments`
+
+A scored template (e.g. Morse Fall Scale) filled in for an encounter; questions copied.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| template_id | INTEGER | yes |  | → vital_templates |
+| template_name | TEXT | no |  |  |
+| total_score | REAL | no |  |  |
+| result | TEXT | yes |  |  |
+| flag | TEXT | no | '' |  |
+| notes | TEXT | yes |  |  |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| recorded_by | INTEGER | yes |  | → users |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_assessments_deleted (deleted); idx_assessments_patient (patient_id, recorded_at); idx_assessments_encounter (encounter_id)
+
+#### `assessment_answers`
+
+The answers of an assessment.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| assessment_id | INTEGER | no |  | PK |
+| sort_order | INTEGER | no |  | PK |
+| question | TEXT | no |  |  |
+| answer | TEXT | no |  |  |
+| score | REAL | no |  |  |
+
+- Unique: (assessment_id, sort_order)
+
+#### `clinical_notes`
+
+Template notes (doctor, nurse, round notes) with copied structure and JSON values; verification.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| template_id | INTEGER | yes |  | → form_templates |
+| template_name | TEXT | no |  |  |
+| template_type | TEXT | no |  |  |
+| claim_applicable | INTEGER | no | 0 |  |
+| structure | TEXT | no |  |  |
+| vals | TEXT | no | '{}' |  |
+| status | TEXT | no | 'Saved' |  |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| recorded_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| verified_at | TEXT | yes |  |  |
+| verified_by | INTEGER | yes |  | → users |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_clinical_notes_deleted (deleted); idx_clinical_notes_encounter (encounter_id); idx_clinical_notes_patient (patient_id, recorded_at)
+
+#### `patient_allergies`
+
+Allergies to a generic, drug class, food or other; severity = worst active reaction; NKA lives on `patients`.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| allergen_type | TEXT | no |  |  |
+| allergen | TEXT | no |  |  |
+| generic_id | INTEGER | yes |  | → drug_generics |
+| drug_class | TEXT | yes |  |  |
+| severity | TEXT | no |  |  |
+| reaction | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| status | TEXT | no | 'Active' |  |
+| status_reason | TEXT | yes |  |  |
+| status_by | INTEGER | yes |  | → users |
+| status_at | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (allergen_type IN ('Drug', 'Drug class', 'Food', 'Other'))`; `CHECK (severity IN ('Mild', 'Moderate', 'Severe', 'Life-threatening'))`; `CHECK (status IN ('Active', 'Resolved', 'Entered in error'))`
+- Indexes: idx_allergy_patient (patient_id, status)
+
+#### `allergy_reactions`
+
+Reactions of an allergy, each with its severity.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| allergy_id | INTEGER | no |  | → patient_allergies |
+| reaction | TEXT | no |  |  |
+| severity | TEXT | no |  |  |
+| status | TEXT | no | 'Active' |  |
+| status_reason | TEXT | yes |  |  |
+| status_by | INTEGER | yes |  | → users |
+| status_at | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (severity IN ('Mild', 'Moderate', 'Severe', 'Life-threatening'))`; `CHECK (status IN ('Active', 'Entered in error'))`
+- Indexes: idx_allergy_reactions (allergy_id, status)
+
+#### `allergy_overrides`
+
+Reason given for prescribing or dispensing despite an allergy match.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| allergy_id | INTEGER | no |  | → patient_allergies |
+| context | TEXT | no |  |  |
+| medication_id | INTEGER | yes |  | → medications |
+| bill_id | INTEGER | yes |  | → bills |
+| drug | TEXT | no |  |  |
+| allergy | TEXT | no |  |  |
+| reason | TEXT | no |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (context IN ('Prescribe', 'Dispense'))`
+- Indexes: idx_allergy_override_patient (patient_id)
+
+#### `prescribing_overrides`
+
+Reason given for prescribing despite an interaction or duplicate therapy.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| medication_id | INTEGER | yes |  | → medications |
+| kind | TEXT | no |  |  |
+| severity | TEXT | no |  |  |
+| drug | TEXT | no |  |  |
+| with_drug | TEXT | no |  |  |
+| detail | TEXT | no |  |  |
+| reason | TEXT | no |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (kind IN ('Interaction', 'Duplicate'))`
+- Indexes: idx_rx_override_patient (patient_id); idx_rx_override_med (medication_id)
+
+### Clinical masters
+
+#### `vital_params`
+
+Vital signs that can be recorded (code, unit, normal range).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| code | TEXT | no |  | unique |
+| name | TEXT | no |  |  |
+| short_name | TEXT | yes |  |  |
+| unit | TEXT | yes |  |  |
+| input_type | TEXT | no | 'number' |  |
+| decimals | INTEGER | no | 0 |  |
+| min_value | REAL | yes |  |  |
+| max_value | REAL | yes |  |  |
+| normal_low | REAL | yes |  |  |
+| normal_high | REAL | yes |  |  |
+| critical_low | REAL | yes |  |  |
+| critical_high | REAL | yes |  |  |
+| options | TEXT | yes |  |  |
+| abnormal_options | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| builtin | INTEGER | no | 0 |  |
+| is_mandatory | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `vital_categories`
+
+Sets of vitals per setting (General OP, Emergency triage).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| triage | INTEGER | no | 0 |  |
+| encounter_type | TEXT | yes |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| is_default | INTEGER | no | 0 |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `vital_category_params`
+
+Which vitals a category contains, in order.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| category_id | INTEGER | no |  | PK |
+| param_id | INTEGER | no |  | PK |
+
+- Unique: (category_id, param_id)
+
+#### `vital_templates`
+
+Scored questionnaires.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| description | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `vital_template_questions`
+
+Questions of a scored template.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| template_id | INTEGER | no |  | → vital_templates |
+| question | TEXT | no |  |  |
+| sort_order | INTEGER | no | 0 |  |
+
+#### `vital_template_answers`
+
+Answers and their scores.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| question_id | INTEGER | no |  | → vital_template_questions |
+| answer | TEXT | no |  |  |
+| score | REAL | no | 0 |  |
+| sort_order | INTEGER | no | 0 |  |
+
+#### `vital_template_bands`
+
+Score bands and their interpretation.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| template_id | INTEGER | no |  | → vital_templates |
+| min_score | REAL | yes |  |  |
+| max_score | REAL | yes |  |  |
+| result | TEXT | no |  |  |
+| flag | TEXT | no | '' |  |
+
+#### `form_templates`
+
+Form-builder templates for EMR and nursing notes.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| template_type | TEXT | no |  |  |
+| visit_type | TEXT | no | 'ALL' |  |
+| verification_required | INTEGER | no | 0 |  |
+| claim_applicable | INTEGER | no | 0 |  |
+| copy_note | INTEGER | no | 0 |  |
+| genders | TEXT | yes |  |  |
+| age_from | INTEGER | yes |  |  |
+| age_from_unit | TEXT | yes |  |  |
+| age_to | INTEGER | yes |  |  |
+| age_to_unit | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| updated_at | TEXT | yes |  |  |
+
+#### `form_headings`
+
+Headings of a template; layout as JSON.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| template_id | INTEGER | no |  | → form_templates |
+| heading | TEXT | no |  |  |
+| confidential | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| genders | TEXT | yes |  |  |
+| age_from | INTEGER | yes |  |  |
+| age_from_unit | TEXT | yes |  |  |
+| age_to | INTEGER | yes |  |  |
+| age_to_unit | TEXT | yes |  |  |
+| layout | TEXT | no | '[]' |  |
+| sort_order | INTEGER | no | 0 |  |
+
+- Indexes: idx_form_headings_template (template_id, sort_order)
+
+#### `chief_complaints`
+
+Chief complaint master.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `icd10_codes`
+
+ICD-10 codes (seeded subset, CSV import).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| code | TEXT | no |  | unique |
+| description | TEXT | no |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `drug_interactions`
+
+Interaction pairs (generic or drug-class sides) with severity and advice.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| a_type | TEXT | no |  |  |
+| a_value | TEXT | no |  |  |
+| b_type | TEXT | no |  |  |
+| b_value | TEXT | no |  |  |
+| severity | TEXT | no |  |  |
+| effect | TEXT | no |  |  |
+| advice | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (a_type IN ('Generic', 'Drug class'))`; `CHECK (b_type IN ('Generic', 'Drug class'))`; `CHECK (severity IN ('Minor', 'Moderate', 'Major', 'Contraindicated'))`
+
+### Services and orders
+
+#### `service_categories`
+
+Lab, Radiology, Cardiology, OP Procedures, Surgery; worklist section and department.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| section | TEXT | yes |  |  |
+
+#### `service_subcategories`
+
+Sub-categories of a category.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| category_id | INTEGER | no |  | → service_categories |
+| name | TEXT | no |  |  |
+| code | TEXT | yes |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+- Unique: (category_id, name)
+
+#### `services`
+
+Orderable services with code and price.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| code | TEXT | no |  | unique |
+| name | TEXT | no |  |  |
+| category_id | INTEGER | no |  | → service_categories |
+| subcategory_id | INTEGER | yes |  | → service_subcategories |
+| department_id | INTEGER | yes |  | → departments |
+| price | REAL | no | 0 |  |
+| instructions | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| sample_type | TEXT | yes |  |  |
+
+- Indexes: idx_services_category (category_id, subcategory_id)
+
+#### `service_orders`
+
+Services ordered for an encounter (name, price copied); requisition number, priority, billing and work status.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| order_no | TEXT | no |  |  |
+| encounter_id | INTEGER | no |  | → encounters |
+| patient_id | INTEGER | no |  | → patients |
+| service_id | INTEGER | yes |  | → services |
+| service_code | TEXT | no |  |  |
+| service_name | TEXT | no |  |  |
+| category_name | TEXT | no |  |  |
+| subcategory_name | TEXT | yes |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| qty | INTEGER | no | 1 |  |
+| rate | REAL | no | 0 |  |
+| amount | REAL | no | 0 |  |
+| priority | TEXT | no | 'Routine' |  |
+| note | TEXT | yes |  |  |
+| status | TEXT | no | 'Ordered' |  |
+| bill_id | INTEGER | yes |  | → bills |
+| ordered_by | INTEGER | yes |  | → users |
+| ordered_at | TEXT | no | datetime('now', 'localtime') |  |
+| cancelled_by | INTEGER | yes |  | → users |
+| cancelled_at | TEXT | yes |  |  |
+| cancel_reason | TEXT | yes |  |  |
+| work_status | TEXT | yes |  |  |
+| work_note | TEXT | yes |  |  |
+| sample_id | INTEGER | yes |  | → lab_samples |
+| accession_no | TEXT | yes |  |  |
+| resource_id | INTEGER | yes |  | → diag_resources |
+| acknowledged_by | INTEGER | yes |  | → users |
+| acknowledged_at | TEXT | yes |  |  |
+| arrived_at | TEXT | yes |  |  |
+| started_by | INTEGER | yes |  | → users |
+| started_at | TEXT | yes |  |  |
+| completed_by | INTEGER | yes |  | → users |
+| completed_at | TEXT | yes |  |  |
+
+- Indexes: idx_orders_no (order_no); idx_orders_patient (patient_id, ordered_at); idx_orders_encounter (encounter_id)
+
+### Diagnostics (lab, radiology, cardiology)
+
+#### `lab_parameters`
+
+Result parameters of a lab service: unit, reference and critical ranges, options.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| service_id | INTEGER | no |  | → services |
+| name | TEXT | no |  |  |
+| unit | TEXT | yes |  |  |
+| value_type | TEXT | no | 'Numeric' |  |
+| options | TEXT | yes |  |  |
+| ref_low | REAL | yes |  |  |
+| ref_high | REAL | yes |  |  |
+| ref_text | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| crit_low | REAL | yes |  |  |
+| crit_high | REAL | yes |  |  |
+| crit_options | TEXT | yes |  |  |
+
+- Indexes: idx_lab_params_service (service_id, sort_order)
+
+#### `diag_resources`
+
+Rooms / machines performing imaging and cardiology services.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| section | TEXT | no |  |  |
+| name | TEXT | no |  |  |
+| modality | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+- Unique: (section, name)
+
+#### `diag_settings`
+
+Per section: authorisation levels (1–3), PACS link, critical escalation minutes.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| section | TEXT | no |  | PK |
+| auth_levels | INTEGER | no | 1 |  |
+| level1_name | TEXT | yes |  |  |
+| level2_name | TEXT | yes |  |  |
+| level3_name | TEXT | yes |  |  |
+| distinct_users | INTEGER | no | 1 |  |
+| pacs_url | TEXT | yes |  |  |
+| crit_escalate_min | INTEGER | no | 30 |  |
+
+#### `lab_samples`
+
+Samples per type per collection: collect → dispatch → accept / reject; recollection chain.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| sample_no | TEXT | no |  | unique |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| sample_type | TEXT | yes |  |  |
+| status | TEXT | no | 'Collected' |  |
+| collected_by | INTEGER | yes |  | → users |
+| collected_at | TEXT | no | datetime('now', 'localtime') |  |
+| dispatched_by | INTEGER | yes |  | → users |
+| dispatched_at | TEXT | yes |  |  |
+| accepted_by | INTEGER | yes |  | → users |
+| accepted_at | TEXT | yes |  |  |
+| rejected_by | INTEGER | yes |  | → users |
+| rejected_at | TEXT | yes |  |  |
+| reject_reason | TEXT | yes |  |  |
+| recollect_of | INTEGER | yes |  | → lab_samples |
+| reject_code | TEXT | yes |  |  |
+| rejected_stage | TEXT | yes |  |  |
+
+- Indexes: idx_lab_samples_status (status, collected_at)
+
+#### `lab_sample_tests`
+
+Every test a sample carried (kept after rejection).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| sample_id | INTEGER | no |  | PK |
+| order_id | INTEGER | no |  | PK |
+
+- Unique: (sample_id, order_id)
+- Indexes: idx_lab_sample_tests_order (order_id)
+
+#### `diag_results`
+
+Result of an order: values and / or report, status through authorisation.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| order_id | INTEGER | no |  | → service_orders · unique |
+| section | TEXT | no |  |  |
+| source | TEXT | no | 'Manual' |  |
+| findings | TEXT | yes |  |  |
+| impression | TEXT | yes |  |  |
+| comment | TEXT | yes |  |  |
+| status | TEXT | no | 'Draft' |  |
+| levels_required | INTEGER | no | 1 |  |
+| level_done | INTEGER | no | 0 |  |
+| returned_reason | TEXT | yes |  |  |
+| entered_by | INTEGER | yes |  | → users |
+| entered_at | TEXT | no | datetime('now', 'localtime') |  |
+| submitted_at | TEXT | yes |  |  |
+| authorised_at | TEXT | yes |  |  |
+
+- Indexes: idx_diag_results_status (section, status)
+
+#### `diag_result_values`
+
+Parameter values with flags (H, L, HH, LL, C).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| result_id | INTEGER | no |  | → diag_results |
+| parameter_id | INTEGER | yes |  | → lab_parameters |
+| name | TEXT | no |  |  |
+| unit | TEXT | yes |  |  |
+| value | TEXT | yes |  |  |
+| ref_range | TEXT | yes |  |  |
+| flag | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+
+- Indexes: idx_diag_values_result (result_id)
+
+#### `diag_result_auth`
+
+Authorisation trail per level.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| result_id | INTEGER | no |  | → diag_results |
+| level | INTEGER | no |  |  |
+| action | TEXT | no |  |  |
+| remark | TEXT | yes |  |  |
+| user_id | INTEGER | no |  | → users |
+| at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Indexes: idx_diag_auth_result (result_id)
+
+#### `diag_result_files`
+
+Files attached to a result.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| result_id | INTEGER | no |  | → diag_results |
+| file | TEXT | no |  |  |
+| original_name | TEXT | yes |  |  |
+| kind | TEXT | no | 'image' |  |
+| uploaded_by | INTEGER | yes |  | → users |
+| uploaded_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `critical_alerts`
+
+Critical result workflow: Open → Notified → Acknowledged; escalation.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| result_id | INTEGER | no |  | → diag_results · unique |
+| order_id | INTEGER | no |  | → service_orders |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| doctor_id | INTEGER | yes |  | → doctors |
+| summary | TEXT | no |  |  |
+| status | TEXT | no | 'Open' |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| notified_by | INTEGER | yes |  | → users |
+| notified_at | TEXT | yes |  |  |
+| notified_to | TEXT | yes |  |  |
+| notify_method | TEXT | yes |  |  |
+| read_back | INTEGER | no | 0 |  |
+| notify_note | TEXT | yes |  |  |
+| acknowledged_by | INTEGER | yes |  | → users |
+| acknowledged_at | TEXT | yes |  |  |
+| ack_note | TEXT | yes |  |  |
+| escalated_by | INTEGER | yes |  | → users |
+| escalated_at | TEXT | yes |  |  |
+| escalated_to | TEXT | yes |  |  |
+| escalate_note | TEXT | yes |  |  |
+
+- Indexes: idx_critical_patient (patient_id, status); idx_critical_status (status, created_at)
+
+### Drugs and items
+
+#### `drug_generics`
+
+Generic names with drug class.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| drug_class | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `drug_doses`
+
+Recommended doses (strength, form, route, frequency) of a generic.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| generic_id | INTEGER | no |  | → drug_generics |
+| strength | TEXT | no |  |  |
+| dosage_form | TEXT | no |  |  |
+| route | TEXT | yes |  |  |
+| default_dose | TEXT | yes |  |  |
+| default_frequency | TEXT | yes |  |  |
+| default_duration | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+- Unique: (generic_id, strength, dosage_form)
+- Indexes: idx_drug_doses_generic (generic_id, sort_order)
+
+#### `drug_items`
+
+Item Master: medicines (brands of a dose) and every other stocked item; tax group, prices.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| dose_id | INTEGER | yes |  | → drug_doses |
+| code | TEXT | yes |  | unique |
+| brand_name | TEXT | no |  |  |
+| manufacturer | TEXT | yes |  |  |
+| pack | TEXT | yes |  |  |
+| price | REAL | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| item_type | TEXT | no | 'Medicine' |  |
+| uom | TEXT | yes |  |  |
+| tax_group_id | INTEGER | yes |  | → tax_groups |
+| hsn_code | TEXT | yes |  |  |
+| reorder_level | REAL | no | 0 |  |
+| track_expiry | INTEGER | no | 1 |  |
+
+- Indexes: idx_drug_items_dose (dose_id)
+
+### Inventory and purchasing
+
+#### `inv_stores`
+
+Stores: Main or Sub (`main_store_id`), pharmacy panel OP / IP.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| store_type | TEXT | no | 'Sub' |  |
+| is_pharmacy | INTEGER | no | 0 |  |
+| department_id | INTEGER | yes |  | → departments |
+| active | INTEGER | no | 1 |  |
+| main_store_id | INTEGER | yes |  | → inv_stores |
+| pharmacy_panel | TEXT | yes |  |  |
+
+#### `tax_groups`
+
+Tax groups (e.g. VAT 15%).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `tax_components`
+
+Components of a tax group.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| group_id | INTEGER | no |  | → tax_groups |
+| name | TEXT | no |  |  |
+| rate | REAL | no | 0 |  |
+| sort_order | INTEGER | no | 0 |  |
+
+#### `vendors`
+
+Supplier master.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| code | TEXT | no |  | unique |
+| name | TEXT | no |  |  |
+| contact_person | TEXT | yes |  |  |
+| phone | TEXT | yes |  |  |
+| email | TEXT | yes |  |  |
+| address | TEXT | yes |  |  |
+| tax_no | TEXT | yes |  |  |
+| payment_terms_days | INTEGER | no | 30 |  |
+| bank_details | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `vendor_contracts`
+
+Contracts with vendors and validity.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| vendor_id | INTEGER | no |  | → vendors |
+| contract_no | TEXT | yes |  |  |
+| title | TEXT | no |  |  |
+| start_date | TEXT | no |  |  |
+| end_date | TEXT | no |  |  |
+| terms | TEXT | yes |  |  |
+| file | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `vendor_prices`
+
+Agreed item prices per vendor.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| vendor_id | INTEGER | no |  | → vendors |
+| item_id | INTEGER | no |  | → drug_items |
+| rate | REAL | no |  |  |
+| discount_pct | REAL | no | 0 |  |
+| valid_from | TEXT | no |  |  |
+| valid_to | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+- Indexes: idx_vendor_prices (item_id, vendor_id)
+
+#### `vendor_evaluations`
+
+Periodic vendor scores.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| vendor_id | INTEGER | no |  | → vendors |
+| period_from | TEXT | no |  |  |
+| period_to | TEXT | no |  |  |
+| quality | INTEGER | no |  |  |
+| delivery | INTEGER | no |  |  |
+| price | INTEGER | no |  |  |
+| service | INTEGER | no |  |  |
+| remarks | TEXT | yes |  |  |
+| evaluated_by | INTEGER | yes |  | → users |
+| evaluated_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `purchase_requests`
+
+Purchase requests (PR).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| pr_no | TEXT | no |  | unique |
+| store_id | INTEGER | no |  | → inv_stores |
+| required_by | TEXT | yes |  |  |
+| priority | TEXT | no | 'Normal' |  |
+| remarks | TEXT | yes |  |  |
+| status | TEXT | no | 'Draft' |  |
+| decision_note | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| approved_by | INTEGER | yes |  | → users |
+| approved_at | TEXT | yes |  |  |
+
+#### `pr_lines`
+
+PR lines.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| pr_id | INTEGER | no |  | → purchase_requests |
+| item_id | INTEGER | no |  | → drug_items |
+| qty | REAL | no |  |  |
+| remarks | TEXT | yes |  |  |
+
+#### `rfqs`
+
+Requests for quotation.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| rfq_no | TEXT | no |  | unique |
+| pr_id | INTEGER | yes |  | → purchase_requests |
+| store_id | INTEGER | no |  | → inv_stores |
+| due_date | TEXT | yes |  |  |
+| remarks | TEXT | yes |  |  |
+| status | TEXT | no | 'Open' |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `rfq_lines`
+
+RFQ lines.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| rfq_id | INTEGER | no |  | → rfqs |
+| item_id | INTEGER | no |  | → drug_items |
+| qty | REAL | no |  |  |
+| pr_line_id | INTEGER | yes |  | → pr_lines |
+
+#### `rfq_vendors`
+
+Vendors invited to an RFQ.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| rfq_id | INTEGER | no |  | → rfqs |
+| vendor_id | INTEGER | no |  | → vendors |
+| quote_ref | TEXT | yes |  |  |
+| quoted_at | TEXT | yes |  |  |
+| delivery_days | INTEGER | yes |  |  |
+| remarks | TEXT | yes |  |  |
+
+- Unique: (rfq_id, vendor_id)
+
+#### `rfq_quotes`
+
+Quoted price per RFQ line and vendor; selection.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| rfq_line_id | INTEGER | no |  | → rfq_lines |
+| vendor_id | INTEGER | no |  | → vendors |
+| rate | REAL | no |  |  |
+| discount_pct | REAL | no | 0 |  |
+| tax_group_id | INTEGER | yes |  | → tax_groups |
+| selected | INTEGER | no | 0 |  |
+
+- Unique: (rfq_line_id, vendor_id)
+
+#### `purchase_orders`
+
+Purchase orders (PO).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| po_no | TEXT | no |  | unique |
+| vendor_id | INTEGER | no |  | → vendors |
+| store_id | INTEGER | no |  | → inv_stores |
+| pr_id | INTEGER | yes |  | → purchase_requests |
+| rfq_id | INTEGER | yes |  | → rfqs |
+| order_date | TEXT | no | date('now', 'localtime') |  |
+| expected_date | TEXT | yes |  |  |
+| terms | TEXT | yes |  |  |
+| remarks | TEXT | yes |  |  |
+| status | TEXT | no | 'Draft' |  |
+| gross | REAL | no | 0 |  |
+| discount | REAL | no | 0 |  |
+| tax | REAL | no | 0 |  |
+| net | REAL | no | 0 |  |
+| decision_note | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| approved_by | INTEGER | yes |  | → users |
+| approved_at | TEXT | yes |  |  |
+
+#### `po_lines`
+
+PO lines with ordered and received quantities.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| po_id | INTEGER | no |  | → purchase_orders |
+| item_id | INTEGER | no |  | → drug_items |
+| qty | REAL | no |  |  |
+| rate | REAL | no | 0 |  |
+| discount_pct | REAL | no | 0 |  |
+| tax_group_id | INTEGER | yes |  | → tax_groups |
+| tax_rate | REAL | no | 0 |  |
+| tax_amount | REAL | no | 0 |  |
+| tax_detail | TEXT | yes |  |  |
+| amount | REAL | no | 0 |  |
+| received_qty | REAL | no | 0 |  |
+| pr_line_id | INTEGER | yes |  | → pr_lines |
+
+#### `grns`
+
+Goods receipt notes.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| grn_no | TEXT | no |  | unique |
+| po_id | INTEGER | yes |  | → purchase_orders |
+| vendor_id | INTEGER | no |  | → vendors |
+| store_id | INTEGER | no |  | → inv_stores |
+| supplier_doc_no | TEXT | yes |  |  |
+| supplier_doc_date | TEXT | yes |  |  |
+| received_date | TEXT | no | date('now', 'localtime') |  |
+| remarks | TEXT | yes |  |  |
+| status | TEXT | no | 'Draft' |  |
+| gross | REAL | no | 0 |  |
+| discount | REAL | no | 0 |  |
+| tax | REAL | no | 0 |  |
+| net | REAL | no | 0 |  |
+| invoice_id | INTEGER | yes |  | → supplier_invoices |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| approved_by | INTEGER | yes |  | → users |
+| approved_at | TEXT | yes |  |  |
+
+#### `grn_lines`
+
+GRN lines: batch, expiry, free and rejected quantities.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| grn_id | INTEGER | no |  | → grns |
+| po_line_id | INTEGER | yes |  | → po_lines |
+| item_id | INTEGER | no |  | → drug_items |
+| batch_no | TEXT | yes |  |  |
+| expiry_date | TEXT | yes |  |  |
+| qty | REAL | no |  |  |
+| free_qty | REAL | no | 0 |  |
+| rejected_qty | REAL | no | 0 |  |
+| rate | REAL | no | 0 |  |
+| discount_pct | REAL | no | 0 |  |
+| tax_group_id | INTEGER | yes |  | → tax_groups |
+| tax_rate | REAL | no | 0 |  |
+| tax_amount | REAL | no | 0 |  |
+| tax_detail | TEXT | yes |  |  |
+| amount | REAL | no | 0 |  |
+| mrp | REAL | yes |  |  |
+| batch_id | INTEGER | yes |  | → stock_batches |
+
+#### `stock_batches`
+
+On-hand quantity per store, item and batch, with expiry and prices.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| store_id | INTEGER | no |  | → inv_stores |
+| item_id | INTEGER | no |  | → drug_items |
+| batch_no | TEXT | yes |  |  |
+| expiry_date | TEXT | yes |  |  |
+| qty | REAL | no | 0 |  |
+| cost_rate | REAL | no | 0 |  |
+| mrp | REAL | yes |  |  |
+| vendor_id | INTEGER | yes |  | → vendors |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| sale_price | REAL | yes |  |  |
+| tax_group_id | INTEGER | yes |  | → tax_groups |
+
+- Indexes: idx_stock_batches (store_id, item_id, expiry_date)
+
+#### `stock_moves`
+
+Stock ledger: every quantity change with its reason and reference.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| at | TEXT | no | datetime('now', 'localtime') |  |
+| store_id | INTEGER | no |  | → inv_stores |
+| item_id | INTEGER | no |  | → drug_items |
+| batch_id | INTEGER | yes |  | → stock_batches |
+| qty | REAL | no |  |  |
+| kind | TEXT | no |  |  |
+| ref_no | TEXT | yes |  |  |
+| ref_id | INTEGER | yes |  |  |
+| note | TEXT | yes |  |  |
+| user_id | INTEGER | yes |  | → users |
+
+- Indexes: idx_stock_moves (item_id, store_id, at)
+
+#### `purchase_returns`
+
+Returns to supplier (debit notes).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| return_no | TEXT | no |  | unique |
+| vendor_id | INTEGER | no |  | → vendors |
+| store_id | INTEGER | no |  | → inv_stores |
+| grn_id | INTEGER | yes |  | → grns |
+| reason | TEXT | no |  |  |
+| status | TEXT | no | 'Draft' |  |
+| tax | REAL | no | 0 |  |
+| net | REAL | no | 0 |  |
+| invoice_id | INTEGER | yes |  | → supplier_invoices |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| approved_by | INTEGER | yes |  | → users |
+| approved_at | TEXT | yes |  |  |
+
+#### `purchase_return_lines`
+
+Return lines.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| return_id | INTEGER | no |  | → purchase_returns |
+| batch_id | INTEGER | no |  | → stock_batches |
+| item_id | INTEGER | no |  | → drug_items |
+| qty | REAL | no |  |  |
+| rate | REAL | no | 0 |  |
+| tax_rate | REAL | no | 0 |  |
+| tax_amount | REAL | no | 0 |  |
+| tax_detail | TEXT | yes |  |  |
+| amount | REAL | no | 0 |  |
+
+#### `supplier_invoices`
+
+Supplier invoices matched to GRNs.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| doc_no | TEXT | no |  | unique |
+| vendor_id | INTEGER | no |  | → vendors |
+| supplier_invoice_no | TEXT | no |  |  |
+| invoice_date | TEXT | no |  |  |
+| due_date | TEXT | yes |  |  |
+| grn_total | REAL | no | 0 |  |
+| invoice_amount | REAL | no | 0 |  |
+| returns_total | REAL | no | 0 |  |
+| payable | REAL | no | 0 |  |
+| paid | REAL | no | 0 |  |
+| status | TEXT | no | 'Pending' |  |
+| remarks | TEXT | yes |  |  |
+| decision_note | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| approved_by | INTEGER | yes |  | → users |
+| approved_at | TEXT | yes |  |  |
+
+#### `supplier_payments`
+
+Payments to suppliers.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| pay_no | TEXT | no |  | unique |
+| invoice_id | INTEGER | no |  | → supplier_invoices |
+| vendor_id | INTEGER | no |  | → vendors |
+| amount | REAL | no |  |  |
+| mode | TEXT | no |  |  |
+| reference | TEXT | yes |  |  |
+| paid_on | TEXT | no | date('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `stock_transfers`
+
+Transfers Main → Sub (optionally fulfilling a store request).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| transfer_no | TEXT | no |  | unique |
+| from_store_id | INTEGER | no |  | → inv_stores |
+| to_store_id | INTEGER | no |  | → inv_stores |
+| remarks | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| request_id | INTEGER | yes |  | → store_requests |
+
+#### `stock_adjustments`
+
+Stock adjustments and expiry write-offs.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| adj_no | TEXT | no |  | unique |
+| store_id | INTEGER | no |  | → inv_stores |
+| reason | TEXT | no |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `stock_entries`
+
+Manual stock entry (opening stock, local purchase).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| entry_no | TEXT | no |  | unique |
+| store_id | INTEGER | no |  | → inv_stores |
+| vendor_id | INTEGER | yes |  | → vendors |
+| reference | TEXT | yes |  |  |
+| remarks | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `store_requests`
+
+Sub-store requests to its main store.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| req_no | TEXT | no |  | unique |
+| from_store_id | INTEGER | no |  | → inv_stores |
+| to_store_id | INTEGER | no |  | → inv_stores |
+| priority | TEXT | no | 'Normal' |  |
+| remarks | TEXT | yes |  |  |
+| status | TEXT | no | 'Pending' |  |
+| decision_note | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| closed_by | INTEGER | yes |  | → users |
+| closed_at | TEXT | yes |  |  |
+
+#### `store_request_lines`
+
+Requested and issued quantities.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → store_requests |
+| item_id | INTEGER | no |  | → drug_items |
+| qty | REAL | no |  |  |
+| issued_qty | REAL | no | 0 |  |
+| remarks | TEXT | yes |  |  |
+
+#### `dispense_batches`
+
+Batches a dispensed bill line was taken from (for returns).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| bill_item_id | INTEGER | no |  | → bill_items |
+| batch_id | INTEGER | no |  | → stock_batches |
+| qty | REAL | no |  |  |
+
+### Inpatients (IPD)
+
+#### `ip_bed_categories`
+
+Bed categories: charge basis (per day / per hour), rate, minimum hours, deposit.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| charge_basis | TEXT | no | 'Per day' |  |
+| rate | REAL | no | 0 |  |
+| min_hours | INTEGER | no | 1 |  |
+| deposit_required | INTEGER | no | 0 |  |
+| deposit_amount | REAL | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+- Checks: `CHECK (charge_basis IN ('Per day', 'Per hour'))`
+
+#### `ip_buildings`
+
+Buildings.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `ip_floors`
+
+Floors of a building.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| building_id | INTEGER | no |  | → ip_buildings |
+| name | TEXT | no |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+- Unique: (building_id, name)
+
+#### `ip_stations`
+
+Nursing stations on a floor.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| code | TEXT | yes |  |  |
+| floor_id | INTEGER | yes |  | → ip_floors |
+| active | INTEGER | no | 1 |  |
+
+#### `ip_wards`
+
+Units / wards of a station (beds directly, e.g. ICU).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| station_id | INTEGER | no |  | → ip_stations |
+| department_id | INTEGER | yes |  | → departments |
+| floor | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `ip_rooms`
+
+Rooms of a station (Single / Dual / Triple / Multi).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| station_id | INTEGER | no |  | → ip_stations |
+| room_no | TEXT | no |  |  |
+| occupancy | TEXT | no | 'Single' |  |
+| capacity | INTEGER | no | 1 |  |
+| department_id | INTEGER | yes |  | → departments |
+| active | INTEGER | no | 1 |  |
+
+- Unique: (station_id, room_no)
+- Checks: `CHECK (occupancy IN ('Single', 'Dual', 'Triple', 'Multi'))`
+
+#### `ip_beds`
+
+Beds: in a ward or a room, category, blocked reason.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| ward_id | INTEGER | yes |  | → ip_wards |
+| room_id | INTEGER | yes |  | → ip_rooms |
+| bed_no | TEXT | no |  |  |
+| room_no | TEXT | yes |  |  |
+| category_id | INTEGER | no |  | → ip_bed_categories |
+| blocked_reason | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+- Unique: (ward_id, bed_no)
+
+#### `admission_requests`
+
+Doctor's request for admission from the EMR.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| doctor_id | INTEGER | no |  | → doctors |
+| department_id | INTEGER | yes |  | → departments |
+| category_id | INTEGER | yes |  | → ip_bed_categories |
+| priority | TEXT | no | 'Routine' |  |
+| expected_date | TEXT | yes |  |  |
+| reason | TEXT | no |  |  |
+| notes | TEXT | yes |  |  |
+| status | TEXT | no | 'Requested' |  |
+| cancel_reason | TEXT | yes |  |  |
+| admission_id | INTEGER | yes |  | → admissions |
+| requested_by | INTEGER | yes |  | → users |
+| requested_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (priority IN ('Routine', 'Urgent', 'Emergency'))`; `CHECK (status IN ('Requested', 'Admitted', 'Cancelled'))`
+- Indexes: idx_adm_req_status (status, requested_at)
+
+#### `admission_request_orders`
+
+Services / medicines ordered with the request; executed by the ward nurse.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → admission_requests |
+| kind | TEXT | no |  |  |
+| service_id | INTEGER | yes |  | → services |
+| service_code | TEXT | yes |  |  |
+| service_name | TEXT | yes |  |  |
+| category_name | TEXT | yes |  |  |
+| qty | INTEGER | no | 1 |  |
+| priority | TEXT | yes |  |  |
+| note | TEXT | yes |  |  |
+| generic_id | INTEGER | yes |  | → drug_generics |
+| dose_id | INTEGER | yes |  | → drug_doses |
+| item_id | INTEGER | yes |  | → drug_items |
+| drug | TEXT | yes |  |  |
+| dose | TEXT | yes |  |  |
+| route | TEXT | yes |  |  |
+| frequency | TEXT | yes |  |  |
+| duration | TEXT | yes |  |  |
+| instructions | TEXT | yes |  |  |
+| allergy_reason | TEXT | yes |  |  |
+| interaction_reason | TEXT | yes |  |  |
+| status | TEXT | no | 'Pending' |  |
+| order_id | INTEGER | yes |  | → service_orders |
+| medication_id | INTEGER | yes |  | → medications |
+| status_note | TEXT | yes |  |  |
+| executed_at | TEXT | yes |  |  |
+| executed_by | INTEGER | yes |  | → users |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (kind IN ('service', 'medicine'))`; `CHECK (status IN ('Pending', 'Placed', 'Removed', 'Not placed'))`
+- Indexes: idx_adm_req_orders (request_id, status)
+
+#### `admissions`
+
+Admission details of an IP encounter: status, arrival, discharge, final bill, clearance.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| encounter_id | INTEGER | no |  | → encounters · unique |
+| patient_id | INTEGER | no |  | → patients |
+| request_id | INTEGER | yes |  | → admission_requests |
+| bill_id | INTEGER | yes |  | → bills |
+| admission_type | TEXT | no | 'Planned' |  |
+| reason | TEXT | yes |  |  |
+| status | TEXT | no | 'Admitted' |  |
+| admitted_at | TEXT | no | datetime('now', 'localtime') |  |
+| admitted_by | INTEGER | yes |  | → users |
+| arrived_at | TEXT | yes |  |  |
+| arrived_by | INTEGER | yes |  | → users |
+| advised_at | TEXT | yes |  |  |
+| advised_by | INTEGER | yes |  | → users |
+| discharge_type | TEXT | yes |  |  |
+| discharge_note | TEXT | yes |  |  |
+| final_at | TEXT | yes |  |  |
+| final_by | INTEGER | yes |  | → users |
+| cleared_at | TEXT | yes |  |  |
+| cleared_by | INTEGER | yes |  | → users |
+| clearance_note | TEXT | yes |  |  |
+| discharged_at | TEXT | yes |  |  |
+| discharged_by | INTEGER | yes |  | → users |
+| cancel_reason | TEXT | yes |  |  |
+
+- Checks: `CHECK (admission_type IN ('Planned', 'Emergency', 'Day care'))`; `CHECK (status IN ('Admitted', 'Discharge advised', 'Discharged', 'Cancelled'))`
+- Indexes: idx_admissions_status (status)
+
+#### `bed_stays`
+
+Bed occupancy periods with copied charge basis and rate.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | → admissions |
+| bed_id | INTEGER | no |  | → ip_beds |
+| category | TEXT | no |  |  |
+| charge_basis | TEXT | no |  |  |
+| rate | REAL | no |  |  |
+| min_hours | INTEGER | no | 1 |  |
+| from_at | TEXT | no |  |  |
+| to_at | TEXT | yes |  |  |
+| reason | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_bed_stays_bed (bed_id, to_at); idx_bed_stays_adm (admission_id)

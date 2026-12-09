@@ -11,7 +11,8 @@ from werkzeug.security import generate_password_hash
 
 def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(current_app.config["DATABASE"])
+        # wait up to 10 s for another writer instead of failing with "database is locked"
+        g.db = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
@@ -221,6 +222,7 @@ def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
     db = get_db()
+    db.execute("PRAGMA journal_mode = WAL")  # stored in the file: readers no longer block the writer
     had_privileges = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'user_privileges'").fetchone() is not None
     had_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
