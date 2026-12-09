@@ -320,6 +320,7 @@ def migrate():
     had_arrival = had_ipd and "arrived_at" in {r["name"] for r in db.execute("PRAGMA table_info(admissions)")}
     had_adt_dashboard = had_privileges and db.execute(
         "SELECT 1 FROM user_privileges WHERE menu IN ('adt_dashboard', 'adt_census') LIMIT 1").fetchone() is not None
+    had_housekeeping = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bed_cleaning'").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -529,6 +530,11 @@ def migrate():
                       SELECT p.user_id, m.menu, p.action FROM user_privileges p
                       JOIN (SELECT 'drug_generics' AS menu UNION SELECT 'drug_doses' UNION SELECT 'drug_items') m
                       WHERE p.menu = 'form_templates'""")
+    if had_users and not had_housekeeping:
+        # whoever runs the bed board gets the housekeeping list with the same actions (after the ADT grants above)
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'adt_housekeeping', action FROM user_privileges
+                      WHERE menu = 'adt_beds' AND action IN ('view', 'edit')""")
     db.commit()
 
 

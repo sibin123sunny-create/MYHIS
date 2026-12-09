@@ -9,8 +9,8 @@ from ..modules import require, requires
 
 from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS, REQ_SQL, _flash_errors, adt,
                available_beds, bed_label, bed_state, categories, census, current_admission, departments, doctors,
-               get_admission, inpatients, loc_join, money, now, open_account, order_counts, pending_request,
-               request_orders_of, stations, stay_days, stays)
+               get_admission, inpatients, loc_join, money, now, open_account, open_cleaning, order_counts,
+               pending_request, request_orders_of, stations, stay_days, stays)
 from .emr import _advise, _cancel_request, _withdraw
 
 
@@ -256,13 +256,15 @@ def transfer(aid):
     else:
         at = now()
         db.execute("UPDATE bed_stays SET to_at = ? WHERE admission_id = ? AND to_at IS NULL", (at, aid))
+        open_cleaning(db, a["bed_id"], aid, "Transfer")
         db.execute("""INSERT INTO bed_stays (admission_id, bed_id, category, charge_basis, rate, min_hours, from_at, reason,
                           created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                    (aid, bed["id"], bed["category"], bed["charge_basis"], bed["rate"], bed["min_hours"], at,
                     "Transfer: " + reason, g.user["id"]))
         audit("transfer", "admission", aid)
         db.commit()
-        flash(f"{a['patient_name']} transferred from {bed_label(a)} to {bed_label(bed)}.", "success")
+        flash(f"{a['patient_name']} transferred from {bed_label(a)} to {bed_label(bed)}; {a['bed_no']} goes to "
+              "housekeeping for cleaning.", "success")
     return _back(aid)
 
 
@@ -308,12 +310,13 @@ def discharge(aid):
     else:
         at = now()
         db.execute("UPDATE bed_stays SET to_at = ? WHERE admission_id = ? AND to_at IS NULL", (at, aid))
+        open_cleaning(db, a["bed_id"], aid, "Discharge")
         db.execute("UPDATE admissions SET status = 'Discharged', discharged_at = ?, discharged_by = ? WHERE id = ?",
                    (at, g.user["id"], aid))
         db.execute("UPDATE encounters SET status = 'Closed', closed_at = ? WHERE id = ?", (at, a["encounter_id"]))
         audit("discharge", "admission", aid)
         db.commit()
-        flash(f"{a['patient_name']} discharged; {bed_label(a)} is free.", "success")
+        flash(f"{a['patient_name']} discharged; {bed_label(a)} goes to housekeeping for cleaning.", "success")
     return _back(aid)
 
 
@@ -338,6 +341,8 @@ def cancel_admission(aid):
     else:
         at = now()
         db.execute("UPDATE bed_stays SET to_at = ? WHERE admission_id = ? AND to_at IS NULL", (at, aid))
+        if a["arrived_at"]:  # the patient was in the bed: it is cleaned first; never arrived: free at once
+            open_cleaning(db, a["bed_id"], aid, "Cancelled admission")
         db.execute("UPDATE admissions SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, aid))
         db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["encounter_id"]))
         db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["bill_id"]))
@@ -346,7 +351,8 @@ def cancel_admission(aid):
             db.execute("UPDATE admission_requests SET status = 'Requested', admission_id = NULL WHERE id = ?", (a["request_id"],))
         audit("cancel", "admission", aid)
         db.commit()
-        flash(f"Admission {a['encounter_no']} cancelled; the bed is free" +
+        flash(f"Admission {a['encounter_no']} cancelled; the bed " +
+              ("goes to housekeeping for cleaning" if a["arrived_at"] else "is free") +
               (" and the request is back in the waiting list." if a["request_id"] else "."), "success")
     return _back(aid)
 

@@ -13,7 +13,7 @@
   <div class="stat"><div class="n">{{ totals.closing }}<span class="muted small"> / {{ totals.beds }}</span></div><div class="l">Inpatients / beds</div></div>
   <div class="stat"><div class="n">{{ '%d%%'|format(totals.occupancy) if totals.occupancy is not none else '—' }}</div><div class="l">Occupancy</div>
     {% if totals.occupancy is not none %}<span class="occ-bar wide" style="--occ: {{ [totals.occupancy, 100]|min }}%"></span>{% endif %}</div>
-  <a class="stat" href="{{ url_for('adt.beds') }}"><div class="n">{{ totals.available }}</div><div class="l">Beds free{% if totals.blocked %} · {{ totals.blocked }} blocked{% endif %}</div></a>
+  <a class="stat" href="{{ url_for('adt.beds') }}"><div class="n">{{ totals.available }}</div><div class="l">Beds free{% if totals.cleaning %} · {{ totals.cleaning }} cleaning{% endif %}{% if totals.blocked %} · {{ totals.blocked }} blocked{% endif %}</div></a>
   <a class="stat{{ ' warn' if waiting }}" href="{{ url_for('adt.requests') }}"><div class="n">{{ waiting|length }}</div><div class="l">Waiting for admission</div></a>
   <div class="stat"><div class="n">{{ totals.admissions }}</div><div class="l">Admitted today</div></div>
   <div class="stat"><div class="n">{{ totals.discharges }}</div><div class="l">Discharged today</div></div>

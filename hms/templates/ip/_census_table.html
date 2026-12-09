@@ -2,7 +2,7 @@
   <thead><tr><th>Nursing station</th><th class="right">Beds</th><th class="right" title="Patients in the station at 00:00">Opening</th>
     <th class="right">Admitted</th><th class="right">Transfer in</th><th class="right">Transfer out</th><th class="right">Discharged</th>
     <th class="right" title="{{ 'Patients in the station now' if is_today else 'Patients in the station at 24:00' }}">{{ 'Now' if is_today else 'Closing' }}</th>
-    <th class="right">Occupancy</th>{% if is_today %}<th class="right">Free</th><th class="right">Blocked</th>{% endif %}</tr></thead>
+    <th class="right">Occupancy</th>{% if is_today %}<th class="right">Free</th><th class="right" title="Left by a patient, waiting for housekeeping">Cleaning</th><th class="right">Blocked</th>{% endif %}</tr></thead>
   <tbody>{% for r in rows %}
     <tr class="{{ 'inactive' if not r.station.active }}{{ ' selected' if station_id == r.station.id }}">
       <td><strong>{{ r.station.name }}</strong>{% if r.station.floor %}<div class="muted small">{{ r.station.building }} · {{ r.station.floor }}</div>{% endif %}</td>
@@ -11,11 +11,11 @@
       <td class="right">{{ r.transfers_out or '' }}</td><td class="right">{{ r.discharges or '' }}</td>
       <td class="right"><strong>{{ r.closing }}</strong></td>
       <td class="right nowrap">{% if r.occupancy is not none %}<span class="occ-bar" style="--occ: {{ [r.occupancy, 100]|min }}%"></span> {{ r.occupancy }}%{% else %}—{% endif %}</td>
-      {% if is_today %}<td class="right">{{ r.available }}</td><td class="right">{{ r.blocked or '' }}</td>{% endif %}
-    </tr>{% else %}<tr><td colspan="11" class="muted">No nursing stations.</td></tr>{% endfor %}</tbody>
+      {% if is_today %}<td class="right">{{ r.available }}</td><td class="right">{{ r.cleaning or '' }}</td><td class="right">{{ r.blocked or '' }}</td>{% endif %}
+    </tr>{% else %}<tr><td colspan="12" class="muted">No nursing stations.</td></tr>{% endfor %}</tbody>
   <tfoot><tr><td><strong>Total</strong></td><td class="right">{{ totals.beds }}</td><td class="right">{{ totals.opening }}</td>
     <td class="right">{{ totals.admissions }}</td><td class="right">{{ totals.transfers_in }}</td><td class="right">{{ totals.transfers_out }}</td>
     <td class="right">{{ totals.discharges }}</td><td class="right"><strong>{{ totals.closing }}</strong></td>
     <td class="right">{{ '%d%%'|format(totals.occupancy) if totals.occupancy is not none else '—' }}</td>
-    {% if is_today %}<td class="right">{{ totals.available }}</td><td class="right">{{ totals.blocked }}</td>{% endif %}</tr></tfoot>
+    {% if is_today %}<td class="right">{{ totals.available }}</td><td class="right">{{ totals.cleaning }}</td><td class="right">{{ totals.blocked }}</td>{% endif %}</tr></tfoot>
 </table></div>

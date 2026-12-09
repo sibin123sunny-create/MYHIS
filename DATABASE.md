@@ -61,7 +61,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
-| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
+| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 
 ---
 
@@ -2414,3 +2414,24 @@ Bed occupancy periods with copied charge basis and rate.
 | created_by | INTEGER | yes |  | → users |
 
 - Indexes: idx_bed_stays_adm (admission_id); idx_bed_stays_bed (bed_id, to_at)
+
+#### `bed_cleaning`
+
+Housekeeping jobs: a bed left by a patient (discharge, transfer, cancelled admission after arrival) is *Cleaning*
+until its job is Done. At most one open job per bed.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| bed_id | INTEGER | no |  | → ip_beds |
+| admission_id | INTEGER | yes |  | → admissions |
+| reason | TEXT | no |  | CHECK Discharge / Transfer / Cancelled admission |
+| status | TEXT | no | 'Pending' | CHECK Pending / In progress / Done |
+| requested_at | TEXT | no | datetime('now', 'localtime') |  |
+| started_at | TEXT | yes |  |  |
+| started_by | INTEGER | yes |  | → users |
+| done_at | TEXT | yes |  |  |
+| done_by | INTEGER | yes |  | → users |
+| note | TEXT | yes |  |  |
+
+- Indexes: idx_bed_cleaning_status (status, bed_id); uq_bed_cleaning_open (bed_id) WHERE status != 'Done'

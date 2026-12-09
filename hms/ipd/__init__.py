@@ -144,20 +144,36 @@ BED_SQL = f"""SELECT b.*, {LOC_COLS}, s.id AS station_id, COALESCE(w.active, rm.
                     s.active AS station_active, s.name AS station, c.name AS category,
                     c.charge_basis, c.rate, c.min_hours, c.deposit_required, c.deposit_amount,
                     st.admission_id, a.status AS occ_status, p.full_name AS occ_patient, p.mrn AS occ_mrn,
-                    p.gender AS occ_gender, en.encounter_no AS occ_ip_no, st.from_at AS occ_from
+                    p.gender AS occ_gender, en.encounter_no AS occ_ip_no, st.from_at AS occ_from,
+                    cl.id AS cleaning_id, cl.status AS cleaning_status, cl.reason AS cleaning_reason,
+                    cl.requested_at AS cleaning_requested_at, cl.started_at AS cleaning_started_at
              FROM ip_beds b {loc_join()}
              JOIN ip_bed_categories c ON c.id = b.category_id
              LEFT JOIN bed_stays st ON st.bed_id = b.id AND st.to_at IS NULL
              LEFT JOIN admissions a ON a.id = st.admission_id LEFT JOIN patients p ON p.id = a.patient_id
-             LEFT JOIN encounters en ON en.id = a.encounter_id"""
+             LEFT JOIN encounters en ON en.id = a.encounter_id
+             LEFT JOIN bed_cleaning cl ON cl.bed_id = b.id AND cl.status != 'Done'"""
+
+BED_STATES = ["Available", "Occupied", "Cleaning", "Blocked", "Inactive"]
 
 
 def bed_state(b):
+    """Occupied, Inactive, Cleaning (left by a patient, housekeeping not done), Blocked or Available."""
     if b["admission_id"]:
         return "Occupied"
     if not b["active"] or not b["ward_active"] or not b["station_active"]:
         return "Inactive"
+    if b["cleaning_id"]:
+        return "Cleaning"
     return "Blocked" if b["blocked_reason"] else "Available"
+
+
+def open_cleaning(db, bed_id, admission_id, reason):
+    """A patient left the bed: housekeeping must clean it before it is offered again. One open job per bed
+    (a second request for the same bed keeps the first). Part of the caller's transaction."""
+    db.execute("""INSERT INTO bed_cleaning (bed_id, admission_id, reason) SELECT ?, ?, ?
+                  WHERE NOT EXISTS (SELECT 1 FROM bed_cleaning WHERE bed_id = ? AND status != 'Done')""",
+               (bed_id, admission_id, reason, bed_id))
 
 
 def available_beds(db):
@@ -396,22 +412,24 @@ def census(db, day):
                     events["discharges"].append(r)
     beds_ = {}
     for b in db.execute(f"{BED_SQL} WHERE b.active = 1 AND COALESCE(w.active, rm.active) = 1 AND s.active = 1"):
-        k = beds_.setdefault(b["station_id"], {"beds": 0, "available": 0, "blocked": 0})
+        k = beds_.setdefault(b["station_id"], {"beds": 0, "available": 0, "blocked": 0, "cleaning": 0})
         k["beds"] += 1
         st_ = bed_state(b)
         if st_ == "Available":
             k["available"] += 1
         elif st_ == "Blocked":
             k["blocked"] += 1
+        elif st_ == "Cleaning":
+            k["cleaning"] += 1
     out = []
     for s_ in db.execute("""SELECT s.*, f.name AS floor, bl.name AS building FROM ip_stations s
                             LEFT JOIN ip_floors f ON f.id = s.floor_id LEFT JOIN ip_buildings bl ON bl.id = f.building_id
                             ORDER BY bl.name, f.sort_order, s.name"""):
-        c, b = per.get(s_["id"], dict(blank)), beds_.get(s_["id"], {"beds": 0, "available": 0, "blocked": 0})
+        c, b = per.get(s_["id"], dict(blank)), beds_.get(s_["id"], {"beds": 0, "available": 0, "blocked": 0, "cleaning": 0})
         if not s_["active"] and not any(c.values()):
             continue
         out.append({"station": s_, **c, **b, "occupancy": round(100 * c["closing"] / b["beds"]) if b["beds"] else None})
-    totals = {k: sum(x[k] for x in out) for k in (*blank, "beds", "available", "blocked")}
+    totals = {k: sum(x[k] for x in out) for k in (*blank, "beds", "available", "blocked", "cleaning")}
     totals["occupancy"] = round(100 * totals["closing"] / totals["beds"]) if totals["beds"] else None
     for k in events:
         events[k].sort(key=lambda r: r["at"] if k == "transfers" else (r["from_at"] if k == "admissions" else r["to_at"]))
@@ -452,4 +470,4 @@ REQ_SQL = """SELECT r.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of
 # above and keeps every name other modules use reachable as hms.ipd.<name>.
 from .emr import (apply_request_orders, emr_inpatients, execute_admission_orders,  # noqa: E402,F401
                   mark_arrived, nursing_inpatients)
-from . import adt_views, billing, setup  # noqa: E402,F401
+from . import adt_views, billing, housekeeping, setup  # noqa: E402,F401

@@ -105,7 +105,7 @@ volume and risk.
 
 ---
 
-## Phase 2 — Housekeeping (bed cleaning)
+## Phase 2 — Housekeeping (bed cleaning) — done
 
 **Goal:** a discharged or transferred-from bed is not offered for admission until housekeeping marks it clean.
 

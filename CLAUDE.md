@@ -119,6 +119,10 @@ The module list further down is the full target roadmap; this section records wh
   ADT admission view prints the admission slip (`adt.admission_slip`, A4 with consent / signature lines) and the patient
   wristband (`adt.patient_band`, adult 254×25 mm or infant 152×19 mm, 1–4 copies, allergy flag, MRN as a Code 128 barcode
   from `hms/barcode.py`, no library); privilege `adt_inpatients:print`, each print audited;
+  Housekeeping (`ipd/housekeeping.py`, menu `adt_housekeeping` view / edit): discharge, transfer and a cancelled
+  admission after arrival call `ipd.open_cleaning` → `bed_cleaning` job (Pending → In progress → Done, one open per
+  bed); `bed_state` is *Cleaning* until Done, so the bed isn't offered for admission / transfer; bed board tile,
+  census and dashboard count it.
   ADT opens on its Dashboard (`adt.dashboard`, menu `adt_dashboard`: beds / occupancy, waiting requests, discharges in
   progress, admitted-not-arrived, today's movement); Daily Census (`adt.census_view`, menu `adt_census` view / print):
   `ipd.census(db, day)` per nursing station from `bed_stays` – opening (00:00), admitted, transfers in / out (between
@@ -154,7 +158,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. IPD phase 2 (rest): discharge summary, IP nursing (shift notes, medication administration record),
-   housekeeping (bed cleaning after discharge), transfer requests.
+   transfer requests.
 2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
 3. Price lists per payer (insurance / corporate).

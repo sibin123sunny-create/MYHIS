@@ -307,6 +307,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/adt/beds/<int:bid>/block` | `adt.block_bed` | adt_beds | Block bed |
 | GET | `/adt/census` | `adt.census_view` | adt_census | Census view |
 | GET | `/adt/dashboard` | `adt.dashboard` | adt_dashboard | ADT landing page: beds, today's movement, and what is waiting for ADT. |
+| GET | `/adt/housekeeping` | `adt.housekeeping` | adt_housekeeping | Beds waiting for cleaning by station (Pending / In progress, waiting time) and beds cleaned today. |
+| POST | `/adt/housekeeping/<int:jid>/done` | `adt.cleaning_done` | adt_housekeeping | Mark the bed clean (optional note): the bed is available again unless blocked. |
+| POST | `/adt/housekeeping/<int:jid>/start` | `adt.cleaning_start` | adt_housekeeping | Start cleaning a bed (Pending → In progress). |
 | GET | `/adt/inpatients` | `adt.inpatients` | adt_inpatients | Inpatients |
 | GET | `/adt/requests` | `adt.requests` | adt_requests | Requests |
 | POST | `/adt/requests/<int:rid>/cancel` | `adt.cancel_request` | adt_requests | Cancel request |

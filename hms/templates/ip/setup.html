@@ -3,7 +3,7 @@
                  'stations': 'Nursing Stations', 'wards': 'Units / Wards', 'rooms': 'Rooms', 'beds': 'Beds'} %}
 {% block title %}Bed Master · {{ titles[kind] }}{% endblock %}
 {% macro bed_chips(beds) %}<div class="bm-beds">{% for b in beds %}{% set st = state(b) %}
-  <a class="bm-bed bed-{{ st|lower }}" href="{{ url_for('ipsetup.beds', bid=b.id) }}" title="{{ b.category }} · {{ st }}{% if st == 'Occupied' %}: {{ b.occ_patient }}{% elif st == 'Blocked' %}: {{ b.blocked_reason }}{% endif %}">{{ b.bed_no }}</a>
+  <a class="bm-bed bed-{{ st|lower }}" href="{{ url_for('ipsetup.beds', bid=b.id) }}" title="{{ b.category }} · {{ st }}{% if st == 'Occupied' %}: {{ b.occ_patient }}{% elif st == 'Blocked' %}: {{ b.blocked_reason }}{% elif st == 'Cleaning' %}: {{ b.cleaning_reason|lower }}, {{ b.cleaning_status|lower }}{% endif %}">{{ b.bed_no }}</a>
   {% else %}<span class="muted small">No beds</span>{% endfor %}</div>{% endmacro %}
 {% macro station_node(n) %}{% set s = n.station %}
   <li class="bm-station{{ ' inactive' if not s.active }}"><div class="bm-row">🩺 <strong>{{ s.name }}</strong>{% if s.code %} <span class="mono small muted">{{ s.code }}</span>{% endif %}
@@ -29,7 +29,7 @@
 {% set ep = 'ipsetup.' ~ kind %}
 {% set editing = rid is not none %}
 {% if kind == 'hierarchy' %}
-<p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Blocked', 'Inactive') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+<p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Cleaning', 'Blocked', 'Inactive') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p>
 <section class="card bm-tree">
   {% for bld, fls in tree %}
   <div class="bm-building{{ ' inactive' if not bld.active }}">
@@ -45,7 +45,7 @@
   {% if loose %}<div class="bm-building"><div class="bm-row">⚠ <strong>Nursing stations without a floor</strong> <span class="muted small">edit them to set the floor</span></div>
     <ul>{% for n in loose %}{{ station_node(n) }}{% endfor %}</ul></div>{% endif %}
 </section>
-<p class="muted small">Bed colours: <span class="bm-bed bed-available">Available</span> <span class="bm-bed bed-occupied">Occupied</span>
+<p class="muted small">Bed colours: <span class="bm-bed bed-available">Available</span> <span class="bm-bed bed-occupied">Occupied</span> <span class="bm-bed bed-cleaning">Cleaning</span>
   <span class="bm-bed bed-blocked">Blocked</span> <span class="bm-bed bed-inactive">Inactive</span> – click a bed to edit it.</p>
 {% else %}
 {% if kind == 'categories' %}

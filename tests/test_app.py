@@ -3425,9 +3425,11 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
     client.post(f"{acct_url}/payment", data={"_csrf": t, "kind": "Payment", "amount": due, "mode": "Card"})
     assert "Billing clearance given" in client.post(f"{acct_url}/clear", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
     r = client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
-    assert "discharged; ICU · ICU-1 is free" in r
+    assert "discharged; ICU · ICU-1 goes to housekeeping for cleaning" in r
     with app.app_context():
         db = get_db()
+        assert [tuple(x) for x in db.execute("""SELECT b.bed_no, c.reason FROM bed_cleaning c JOIN ip_beds b ON b.id = c.bed_id
+                                               WHERE c.admission_id = ? ORDER BY c.id""", (aid,))] ==             [("202", "Transfer"), ("ICU-1", "Discharge")]
         assert db.execute("SELECT status FROM encounters WHERE id = ?", (ipe,)).fetchone()[0] == "Closed"
         assert db.execute("SELECT COUNT(*) FROM bed_stays WHERE to_at IS NULL").fetchone()[0] == 0
     assert "Available" in client.get("/adt/beds").get_data(as_text=True)
@@ -4501,3 +4503,91 @@ def test_route_catalogue_in_api_md_matches_the_app(app):
               for method in r.methods - {"HEAD", "OPTIONS"}}
     assert actual - documented == set(), "routes missing from API.md"
     assert documented - actual == set(), "API.md lists routes the app doesn't have"
+
+
+
+def test_housekeeping_cleans_a_bed_before_it_is_used_again(client, app):
+    from hms.ipd import available_beds, census
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)  # in M-01, arrived
+    with app.app_context():
+        beds = {r["bed_no"]: r["id"] for r in get_db().execute("SELECT id, bed_no FROM ip_beds")}
+
+    def state(no):
+        with app.app_context():
+            from hms.ipd import BED_SQL, bed_state
+            return bed_state(get_db().execute(f"{BED_SQL} WHERE b.id = ?", (beds[no],)).fetchone())
+
+    def free(no):
+        with app.app_context():
+            return no in [b["bed_no"] for b in available_beds(get_db())]
+    t = token(client, f"/adt/admission/{a['id']}")
+    r = client.post(f"/adt/admission/{a['id']}/transfer", data={"_csrf": t, "bed_id": beds["M-02"], "reason": "Nearer the station"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "M-01 goes to housekeeping for cleaning" in r
+    assert state("M-01") == "Cleaning" and not free("M-01")
+    # not offered for transfer or admission
+    r = client.post(f"/adt/admission/{a['id']}/transfer", data={"_csrf": t, "bed_id": beds["M-01"], "reason": "Back"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Choose an available bed" in r
+    board = client.get("/adt/beds").get_data(as_text=True)
+    assert "bed-cleaning" in board and "Cleaning · pending" in board
+    with app.app_context():
+        totals = census(get_db(), date.today().isoformat())[2]
+        assert totals["cleaning"] == 1
+        jid = get_db().execute("SELECT id FROM bed_cleaning WHERE bed_id = ?", (beds["M-01"],)).fetchone()[0]
+    assert "1 waiting" in client.get("/adt/housekeeping").get_data(as_text=True)
+    # housekeeping: start, then done
+    make_user(client, app, "hana", ["adt_housekeeping:view"])
+    relogin(client, "hana")
+    t = token(client, "/adt/housekeeping")
+    assert "M-01" in client.get("/adt/housekeeping").get_data(as_text=True)
+    assert client.post(f"/adt/housekeeping/{jid}/start", data={"_csrf": t}).status_code == 403  # view only
+    assert client.get("/adt/beds").status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/adt/housekeeping")
+    client.post(f"/adt/housekeeping/{jid}/start", data={"_csrf": t})
+    assert state("M-01") == "Cleaning"
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bed_cleaning WHERE id = ?", (jid,)).fetchone()[0] == "In progress"
+    r = client.post(f"/adt/housekeeping/{jid}/done", data={"_csrf": t, "note": "Linen changed"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "M-01 is clean and available again" in r and "Cleaned today" in r and "Linen changed" in r
+    assert state("M-01") == "Available" and free("M-01")
+    assert "already clean" in client.post(f"/adt/housekeeping/{jid}/done", data={"_csrf": t},
+                                          follow_redirects=True).get_data(as_text=True)
+    # a cancelled admission after arrival: its bed is cleaned too
+    t = token(client, f"/adt/admission/{a['id']}")
+    r = client.post(f"/adt/admission/{a['id']}/cancel", data={"_csrf": t, "reason": "Admitted in error"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "the bed goes to housekeeping for cleaning" in r
+    assert state("M-02") == "Cleaning"
+    with app.app_context():
+        db = get_db()
+        job = db.execute("SELECT * FROM bed_cleaning WHERE bed_id = ? AND status = 'Pending'", (beds["M-02"],)).fetchone()
+        assert job["reason"] == "Cancelled admission"
+        # one open job per bed
+        from hms.ipd import open_cleaning
+        open_cleaning(db, beds["M-02"], a["id"], "Discharge")
+        assert db.execute("SELECT COUNT(*) FROM bed_cleaning WHERE bed_id = ? AND status != 'Done'",
+                          (beds["M-02"],)).fetchone()[0] == 1
+    # a blocked bed stays blocked after cleaning
+    t = token(client, "/adt/beds")
+    client.post(f"/adt/beds/{beds['M-02']}/block", data={"_csrf": t, "reason": "Broken rail"})
+    r = client.post(f"/adt/housekeeping/{job['id']}/done", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "still blocked: Broken rail" in r and state("M-02") == "Blocked"
+
+
+def test_housekeeping_menu_granted_to_bed_board_users_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('bb', 'Bed Board', 'receptionist', 'Normal User')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'bb'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'adt_beds', ?)",
+                       [(uid, "view"), (uid, "edit")])
+        db.execute("DROP TABLE bed_cleaning")
+        db.commit()
+        migrate()
+        assert {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'adt_housekeeping'",
+                                         (uid,))} == {"view", "edit"}

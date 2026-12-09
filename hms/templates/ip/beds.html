@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head">
   <div><h1>Bed Board</h1>
-    <p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Blocked') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>
+    <p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Cleaning', 'Blocked') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>
   <form method="get" class="toolbar"><select name="station_id" onchange="this.form.submit()"><option value="">All nursing stations</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select></form>
 </div>
@@ -20,6 +20,10 @@
       {% if st == 'Occupied' %}
         <div class="bed-pt">{% if can('adt_inpatients') %}<a href="{{ url_for('adt.view', aid=b.admission_id) }}">{{ b.occ_patient }}</a>{% else %}{{ b.occ_patient }}{% endif %}</div>
         <div class="small">{{ b.occ_ip_no }}{% if b.occ_status == 'Discharge advised' %} · <strong>discharge advised</strong>{% endif %}</div>
+      {% elif st == 'Cleaning' %}
+        <div class="small">🧹 Cleaning · {{ b.cleaning_status|lower }}</div>
+        <div class="muted small">{{ b.cleaning_reason }} · {{ b.cleaning_requested_at[11:16]|time12 }}</div>
+        {% if can('adt_housekeeping') %}<a class="small" href="{{ url_for('adt.housekeeping', station_id=b.station_id) }}">Housekeeping</a>{% endif %}
       {% elif st == 'Blocked' %}
         <div class="small">⛔ {{ b.blocked_reason }}</div>
         {% if can('adt_beds', 'edit') %}<form method="post" action="{{ url_for('adt.block_bed', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -29,7 +33,7 @@
         {% if can('adt_beds', 'edit') %}<details class="inline-menu"><summary class="link small">Block</summary>
           <form method="post" action="{{ url_for('adt.block_bed', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
             <input type="hidden" name="station_id" value="{{ station_id or '' }}">
-            <input name="reason" maxlength="100" required placeholder="Cleaning, maintenance…"><button class="btn small">Block</button></form></details>{% endif %}
+            <input name="reason" maxlength="100" required placeholder="Maintenance, repair…"><button class="btn small">Block</button></form></details>{% endif %}
       {% endif %}
     </div>
     {% endfor %}

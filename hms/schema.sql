@@ -1339,3 +1339,21 @@ CREATE TABLE IF NOT EXISTS bed_stays (
 );
 CREATE INDEX IF NOT EXISTS idx_bed_stays_adm ON bed_stays(admission_id);
 CREATE INDEX IF NOT EXISTS idx_bed_stays_bed ON bed_stays(bed_id, to_at);
+
+-- Housekeeping: a bed left by a patient (discharge, transfer, cancelled admission after arrival) is cleaned before
+-- it can be allocated again. One open job per bed; the bed is "Cleaning" until the job is Done.
+CREATE TABLE IF NOT EXISTS bed_cleaning (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    bed_id        INTEGER NOT NULL REFERENCES ip_beds(id),
+    admission_id  INTEGER REFERENCES admissions(id),     -- the stay that ended
+    reason        TEXT    NOT NULL CHECK (reason IN ('Discharge', 'Transfer', 'Cancelled admission')),
+    status        TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'In progress', 'Done')),
+    requested_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    started_at    TEXT,
+    started_by    INTEGER REFERENCES users(id),
+    done_at       TEXT,
+    done_by       INTEGER REFERENCES users(id),
+    note          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bed_cleaning_status ON bed_cleaning(status, bed_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_bed_cleaning_open ON bed_cleaning(bed_id) WHERE status != 'Done';

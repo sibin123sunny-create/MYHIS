@@ -76,6 +76,8 @@ MODULES = {
              "endpoints": ["adt.beds", "adt.block_bed"], "actions": ["view", "edit"]},
             {"key": "adt_census", "label": "Daily Census", "endpoint": "adt.census_view",
              "endpoints": ["adt.census_view"], "actions": ["view", "print"]},
+            {"key": "adt_housekeeping", "label": "Housekeeping", "endpoint": "adt.housekeeping",
+             "endpoints": ["adt.housekeeping", "adt.cleaning_start", "adt.cleaning_done"], "actions": ["view", "edit"]},
         ],
     },
     "ip_billing": {
