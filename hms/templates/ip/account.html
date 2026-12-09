@@ -30,7 +30,7 @@
     {% if a.status == 'Admitted' %}
       <p class="muted small">The final bill is prepared after the doctor or ADT advises discharge. Deposits can be taken any time.</p>
     {% elif not a.final_at %}
-      {% if can('ip_billing', 'edit') %}<form method="post" action="{{ url_for('ipbilling.finalise', aid=a.id) }}" onsubmit="return confirm('Post bed charges up to now and prepare the final bill?')">
+      {% if can('ip_billing', 'edit') %}<form method="post" action="{{ url_for('ipbilling.finalise', aid=a.id) }}" data-confirm="Post bed charges up to now and prepare the final bill?">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">Prepare final bill</button>
         <p class="muted small">Posts the bed charges up to now; no more services can be charged until it is reopened.</p></form>{% endif %}
     {% else %}
@@ -52,14 +52,14 @@
         </form>
         {% endif %}
         {% if can('ip_billing', 'edit') and a.status != 'Discharged' %}
-        <form method="post" action="{{ url_for('ipbilling.reopen', aid=a.id) }}" class="inline" onsubmit="return confirm('Reopen the final bill?')">
+        <form method="post" action="{{ url_for('ipbilling.reopen', aid=a.id) }}" class="inline" data-confirm="Reopen the final bill?">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link small">Reopen final bill</button></form>
         {% endif %}
       {% else %}
         <p class="ok-text"><strong>✔ Billing cleared</strong> {{ a.cleared_at|nice_date }} {{ a.cleared_at[11:16]|time12 }}{% if a.clearance_note %} · {{ a.clearance_note }}{% endif %}</p>
         <p class="muted small">{{ 'Discharged.' if a.status == 'Discharged' else 'ADT can discharge the patient.' }}</p>
         {% if can('ip_billing', 'edit') and a.status != 'Discharged' %}
-        <form method="post" action="{{ url_for('ipbilling.reopen', aid=a.id) }}" class="inline" onsubmit="return confirm('Reopen the final bill? The clearance is withdrawn.')">
+        <form method="post" action="{{ url_for('ipbilling.reopen', aid=a.id) }}" class="inline" data-confirm="Reopen the final bill? The clearance is withdrawn.">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link small">Reopen final bill</button></form>{% endif %}
       {% endif %}
     {% endif %}

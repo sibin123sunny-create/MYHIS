@@ -8,10 +8,10 @@
 </div>
 <form class="toolbar" method="get">
   <a class="btn ghost" href="{{ url_for('adt.census_view', date=prev_day, station_id=station_id) }}" title="Previous day">←</a>
-  <input type="date" name="date" value="{{ day }}" max="{{ today() }}" onchange="this.form.submit()">
+  <input type="date" name="date" value="{{ day }}" max="{{ today() }}" data-autosubmit>
   {% if next_day %}<a class="btn ghost" href="{{ url_for('adt.census_view', date=next_day, station_id=station_id) }}" title="Next day">→</a>{% endif %}
   {% if not is_today %}<a class="btn ghost" href="{{ url_for('adt.census_view', station_id=station_id) }}">Today</a>{% endif %}
-  <select name="station_id" onchange="this.form.submit()"><option value="">All nursing stations (movements)</option>
+  <select name="station_id" data-autosubmit><option value="">All nursing stations (movements)</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select>
 </form>
 <section class="card">{% include "ip/_census_table.html" %}

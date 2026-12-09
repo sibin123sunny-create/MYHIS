@@ -4,7 +4,7 @@
 <div class="head">
   <div><h1>Bed Board</h1>
     <p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Cleaning', 'Blocked') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>
-  <form method="get" class="toolbar"><select name="station_id" onchange="this.form.submit()"><option value="">All nursing stations</option>
+  <form method="get" class="toolbar"><select name="station_id" data-autosubmit><option value="">All nursing stations</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select></form>
 </div>
 {% for (building, floor, station), groups in wards.items() %}

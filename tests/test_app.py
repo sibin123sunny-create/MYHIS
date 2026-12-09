@@ -5159,7 +5159,7 @@ def test_lab_sample_labels_with_barcode_reprint_and_scan(client, app):
     bar = str(code128_svg(s["sample_no"], height=28, module=1.0))
     assert bar in page and page.count('<div class="sample-label">') == 2
     assert "50mm 25mm" in page and "L001" in page and "setTimeout" not in page
-    assert "setTimeout(() => window.print()" in client.get(f"/lab/labels?ids={s['id']}").get_data(as_text=True)
+    assert "<body data-autoprint>" in client.get(f"/lab/labels?ids={s['id']}").get_data(as_text=True)
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_label' AND entity_id = ?",
                                 (s["id"],)).fetchone()[0] == 2
@@ -5397,3 +5397,53 @@ def test_price_lists_granted_on_upgrade(app):
         migrate()
         got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'price_lists'", (uid,))}
     assert got == {("price_lists", "view"), ("price_lists", "edit")}
+
+
+# --- Phase 11: strict Content-Security-Policy (scripts only from static/*.js) -------------------------------
+
+INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)(?![^>]*type=\"application/json\")[^>]*>", re.I)
+INLINE_HANDLER = re.compile(r"<[a-z][^>]*\son[a-z]+\s*=", re.I)
+
+
+def test_csp_allows_scripts_from_self_only(client):
+    csp = client.get("/login").headers["Content-Security-Policy"]
+    script_src = re.search(r"script-src ([^;]+)", csp).group(1).split()
+    assert script_src == ["'self'"]
+
+
+def test_templates_and_scripts_have_no_inline_code():
+    """Every template keeps code in static/*.js: no inline <script> bodies, no on…= handlers, no javascript: links,
+    and no script builds markup with handlers (the CSP would block them)."""
+    import glob
+    import os
+    root = os.path.join(os.path.dirname(__file__), "..", "hms")
+    problems = []
+    for path in glob.glob(os.path.join(root, "templates", "**", "*.html"), recursive=True):
+        text = open(path, encoding="utf8").read()
+        for rx in (INLINE_SCRIPT, INLINE_HANDLER, re.compile(r"javascript:", re.I)):
+            for m in rx.finditer(text):
+                problems.append(f"{os.path.relpath(path, root)}: {m.group(0)[:60]}")
+    for path in glob.glob(os.path.join(root, "static", "*.js")) + glob.glob(os.path.join(root, "**", "*.py"), recursive=True):
+        text = open(path, encoding="utf8").read()
+        for m in re.finditer(r"""<[a-z][^>'"`]*\son(click|change|input|submit|load|error)=""", text):
+            problems.append(f"{os.path.relpath(path, root)}: {m.group(0)[:60]}")
+    assert not problems, "\n".join(problems)
+
+
+def test_every_page_renders_without_inline_scripts(app, client):
+    """Smoke test: every GET page without URL parameters renders for the admin, with no inline script code."""
+    login(client)
+    skip = {"auth.logout"}
+    checked = 0
+    for rule in app.url_map.iter_rules():
+        if "GET" not in rule.methods or rule.arguments or rule.endpoint in skip or rule.endpoint == "static":
+            continue
+        r = client.get(rule.rule)
+        assert r.status_code < 500, (rule.rule, r.status_code)  # some pages need a query (404 / redirect)
+        if r.status_code == 200 and r.mimetype == "text/html":
+            html = r.get_data(as_text=True)
+            assert not INLINE_SCRIPT.search(html), rule.rule
+            assert not INLINE_HANDLER.search(html), rule.rule
+            assert "common.js" in html or "<script" not in html, rule.rule
+            checked += 1
+    assert checked > 50

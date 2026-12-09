@@ -40,7 +40,8 @@ Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep i
 
 ## 4. Known gaps
 
-- No browser (end-to-end JavaScript) tests: the inline scripts (allergy pop-ups, order basket, line editors) are
-  checked by hand on a throwaway instance.
+- No browser (end-to-end JavaScript) tests: the page scripts (`static/*.js`: allergy pop-ups, order basket, line editors) are
+  checked by hand on a throwaway instance. Tests do check that no template or script carries inline code (the
+  CSP would block it) and that every page without URL parameters renders.
 - No load test; SQLite with one writer is expected to serve a single hospital site.
 - Print layouts (wristband, admission slip, prescriptions) are checked for content, not appearance.

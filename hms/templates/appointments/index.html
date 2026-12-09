@@ -9,18 +9,18 @@
   {% endif %}
 </div>
 <form class="toolbar" method="get">
-  <select name="range" onchange="this.form.submit()">
+  <select name="range" data-autosubmit>
     <option value="day" {{ 'selected' if not upcoming }}>Single day</option>
     <option value="upcoming" {{ 'selected' if upcoming }}>All upcoming</option>
   </select>
-  {% if not upcoming %}<input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">{% endif %}
+  {% if not upcoming %}<input type="date" name="date" value="{{ day }}" data-autosubmit>{% endif %}
   {% if g.user.role != 'doctor' %}
-  <select name="doctor_id" onchange="this.form.submit()">
+  <select name="doctor_id" data-autosubmit>
     <option value="">All doctors</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
   </select>
   {% endif %}
-  <select name="status" onchange="this.form.submit()">
+  <select name="status" data-autosubmit>
     <option value="">Any status</option>
     {% for s in statuses %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
   </select>

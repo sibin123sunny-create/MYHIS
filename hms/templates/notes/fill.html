@@ -20,7 +20,7 @@
       <input type="hidden" name="kind" value="{{ kind }}">
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       <label class="inline-label">Template
-        <select name="template_id" onchange="this.form.submit()">
+        <select name="template_id" data-autosubmit>
           <option value="">Choose…</option>
           {% for x in templates %}<option value="{{ x.id }}" {{ 'selected' if t and x.id == t.id }}>{{ x.name }} ({{ types.get(x.template_type) }})</option>{% endfor %}
         </select></label>

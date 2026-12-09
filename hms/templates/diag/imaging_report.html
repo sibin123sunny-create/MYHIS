@@ -47,14 +47,5 @@
   {% include "diag/_result_body.html" %}
 </section>
 {% endif %}
-<script>
-(function () {
-  var help = document.querySelector('.pacs-help');
-  if (!help) return;
-  function sync() { help.hidden = !document.querySelector('[name=source][value=PACS]').checked; }
-  document.querySelectorAll('[name=source]').forEach(function (r) { r.addEventListener('change', sync); });
-  sync();
-})();
-</script>
 {% if r and r.status != 'Draft' %}<section class="card"><h2>Authorisation</h2>{% include "diag/_trail.html" %}</section>{% endif %}
 {% endblock %}

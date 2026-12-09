@@ -5,11 +5,11 @@
   <h1>Item Master</h1>
   <form method="get" class="toolbar">
     <input type="search" name="q" value="{{ q }}" placeholder="Name, code, generic, manufacturer">
-    <select name="type" onchange="this.form.submit()">
+    <select name="type" data-autosubmit>
       <option value="">All item types</option>
       {% for t in item_types %}<option {{ 'selected' if t == type_filter }}>{{ t }}</option>{% endfor %}
     </select>
-    <select name="dose_id" onchange="this.form.submit()">
+    <select name="dose_id" data-autosubmit>
       <option value="">All recommended doses</option>
       {% for d in doses %}<option value="{{ d.id }}" {{ 'selected' if d.id == dose_filter }}>{{ d.label }}</option>{% endfor %}
     </select>
@@ -84,14 +84,4 @@
   </form>
   {% endif %}
 </div>
-{% endblock %}
-{% block scripts %}
-<script>
-(function () {
-  var t = document.getElementById('item-type'), d = document.getElementById('dose-field');
-  if (!t || !d) return;
-  function sync() { var med = t.value === 'Medicine'; d.hidden = !med; d.querySelector('select').required = med; }
-  t.addEventListener('change', sync); sync();
-})();
-</script>
 {% endblock %}

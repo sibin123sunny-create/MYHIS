@@ -25,6 +25,11 @@ The module list further down is the full target roadmap; this section records wh
   Clinical records copy names/codes/prices at the time they are saved. Times are stored in local time:
   `datetime('now', 'localtime')`, never plain `datetime('now')`.
 - Every POST form carries the CSRF token (`_csrf`); write actions call `audit()`.
+- No inline JavaScript (CSP `script-src 'self'`, test `test_templates_and_scripts_have_no_inline_code`): code lives in
+  `static/*.js`. Shared behaviours by `data-` attribute in `static/common.js` (`data-autosubmit`, `data-confirm`,
+  `data-print` / `data-close`, `data-check-all`, `data-show-for`, dialogs, `data-autoprint` on print pages); small page
+  scripts in `static/pages.js` (each part starts when its page's element exists); server values via `data-` attributes
+  or `<script type="application/json" id=…>{{ x|tojson }}</script>`.
 - Errors (`hms/errors.py`): engines refuse with `raise RuleError("why, and what to do", back=url)` (rolled back +
   flashed); views answering scripts are `@json_endpoint` (errors as `{"ok": false, "error"}`), called from JS via
   `hmsJSON()` / `hmsShowError()` in `static/api.js`.
@@ -201,8 +206,7 @@ The module list further down is the full target roadmap; this section records wh
   every redirect target from a form or URL goes through `auth.safe_path` (also a Jinja global); POST requests
   open `BEGIN IMMEDIATE` in `get_db()` (read-then-write is safe); form numbers via `db.finite_float`;
   `HMS_PROXY_COUNT` behind a reverse proxy; `init-db` asks for the admin password (never written to a file).
-  Test strategy: `TESTING.md`. Inline scripts still need
-  `'unsafe-inline'` in the CSP.
+  Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
 
 ### Not built yet (suggested order)
 1. Consignment management (phase 2 of Purchase & Inventory); real PACS / LIS

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>Sample labels · CareDesk HMS</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
   <style>
     /* one label per page for label printers: {{ size_name }} */
     @page { size: {{ w }}mm {{ h }}mm; margin: 0; }
@@ -21,8 +22,8 @@
     @media print { .noprint { display: none; } .sample-label { border: 0; margin: 0; } }
   </style>
 </head>
-<body>
-  <div class="noprint"><button class="btn primary" onclick="window.print()">Print</button><button class="btn ghost" onclick="window.close()">Close</button>
+<body{% if autoprint %} data-autoprint{% endif %}>
+  <div class="noprint"><button class="btn primary" type="button" data-print>Print</button><button class="btn ghost" type="button" data-close>Close</button>
     <span class="muted small">{{ rows|length }} sample{{ 's' if rows|length != 1 }} · {{ copies }} cop{{ 'ies' if copies > 1 else 'y' }} each · {{ size_name }} labels: set the printer to the label size, no margins.</span></div>
   {% for s in rows %}{% for n in range(copies) %}
   <div class="sample-label">
@@ -33,6 +34,5 @@
     <div class="line mono">{{ tests.get(s.id, [])|join(', ') }}</div>
   </div>
   {% endfor %}{% endfor %}
-  {% if autoprint %}<script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>{% endif %}
 </body>
 </html>

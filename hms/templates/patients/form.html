@@ -58,17 +58,6 @@
   </table>
   </div>
 </details>
-<script>
-(function () {
-  const q = document.getElementById('bookingSearch'), rows = document.querySelectorAll('#bookingList tbody tr[data-text]');
-  const none = document.querySelector('#bookingList .no-match');
-  q.addEventListener('input', () => {
-    const t = q.value.trim().toLowerCase(); let shown = 0;
-    rows.forEach(r => { r.hidden = !!t && !r.dataset.text.includes(t); if (!r.hidden) shown++; });
-    none.hidden = shown > 0;
-  });
-})();
-</script>
 {% endif %}
 <form id="regForm" method="post" enctype="multipart/form-data" novalidate>
   {% if appt %}<input type="hidden" name="appt_id" value="{{ appt.id }}">{% if checkin %}<input type="hidden" name="checkin" value="1">{% endif %}{% endif %}

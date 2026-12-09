@@ -5,7 +5,7 @@
 <div class="head"><div><h1>{{ t.name }} <span class="badge">Preview</span></h1>
   <p class="muted">{{ types.get(t.template_type, t.template_type) }}{% set lim = limits_text(t) %}{% if lim %} · {{ lim }}{% endif %} · headings with gender or age limits are shown here for every patient.</p></div>
   <a class="btn ghost" href="{{ url_for('formtemplates.edit', tid=t.id) }}">← Template</a></div>
-<form class="card nf-form" onsubmit="return false">
+<form class="card nf-form" data-nosubmit>
   {% for h in heads %}{{ nf.heading(h, {}, 'fill') }}{% else %}<p class="muted">This template has no valid headings yet.</p>{% endfor %}
   <p class="muted small">Preview only – nothing is saved here.</p>
 </form>

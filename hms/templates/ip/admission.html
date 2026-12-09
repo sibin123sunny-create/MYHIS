@@ -108,7 +108,7 @@
       {% else %}
         {% if not a.final_at %}<form method="post" action="{{ url_for('adt.withdraw', aid=a.id) }}" class="inline">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost">Withdraw discharge advice</button></form>{% endif %}
-        <form method="post" action="{{ url_for('adt.discharge', aid=a.id) }}" class="inline" onsubmit="return confirm('Discharge the patient and free the bed?')">
+        <form method="post" action="{{ url_for('adt.discharge', aid=a.id) }}" class="inline" data-confirm="Discharge the patient and free the bed?">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
           <button class="btn primary" {{ 'disabled title="Billing clearance or verified discharge summary pending"'|safe if not a.cleared_at or not (dsummary and dsummary.status == 'Verified') }}>✔ Discharge</button></form>
         {% if not a.cleared_at %}<span class="muted small">Waiting for billing clearance.</span>{% endif %}

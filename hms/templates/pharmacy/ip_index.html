@@ -58,7 +58,7 @@
 {% endif %}
 <div class="card">
   <form class="toolbar" method="get"><h2 style="margin:0">Invoices from {{ store.name }}</h2>
-    <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()"></form>
+    <input type="date" name="date" value="{{ day }}" data-autosubmit></form>
   {% if bills %}
   <div class="table-wrap"><table>
     <thead><tr><th>Invoice</th><th>Time</th><th>Patient</th><th class="right">Net</th><th>Status</th><th></th></tr></thead>

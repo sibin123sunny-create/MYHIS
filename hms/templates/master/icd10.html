@@ -5,7 +5,7 @@
   <h1>ICD-10 Codes</h1>
   <form method="get" class="toolbar">
     <input type="search" name="q" value="{{ q }}" placeholder="Code or description" autofocus>
-    <select name="status" onchange="this.form.submit()">
+    <select name="status" data-autosubmit>
       <option value="">All</option>
       <option value="1" {{ 'selected' if status == '1' }}>Active</option>
       <option value="0" {{ 'selected' if status == '0' }}>Inactive</option>

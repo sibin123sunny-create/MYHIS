@@ -80,24 +80,5 @@
   <div class="form-actions"><button class="btn primary">Save &amp; generate invoice</button></div>
   {% else %}<p class="muted">This patient has no services to bill.</p>{% endif %}
 </form>
-<script>
-(function () {
-  var form = document.querySelector('.invoice-pick'), all = form.querySelector('.pick-all');
-  if (!all) return;
-  var boxes = form.querySelectorAll('input[name=order_id]'), out = form.querySelector('.pick-total');
-  function total() {
-    var t = 0, n = 0;
-    boxes.forEach(function (b) { if (b.checked) { t += parseFloat(b.dataset.amount); n++; } });
-    out.textContent = t.toFixed(2);
-    all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
-  }
-  all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); total(); });
-  boxes.forEach(function (b) { b.addEventListener('change', total); });
-  form.addEventListener('submit', function (ev) {
-    if (![].some.call(boxes, function (b) { return b.checked; })) { ev.preventDefault(); alert('Tick the services to bill.'); }
-  });
-  total();
-})();
-</script>
 {% endif %}
 {% endblock %}

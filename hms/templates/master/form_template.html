@@ -40,7 +40,7 @@
         <button class="icon-btn" formaction="{{ url_for('formtemplates.move_heading', tid=tid, hid=h.id) }}" name="dir" value="down" title="Move down" {{ 'disabled' if loop.last }} formnovalidate>▼</button>
         {% endif %}
         <a class="icon-btn" href="{{ url_for('formtemplates.heading', tid=tid, hid=h.id) }}" title="Design this heading">↗</a>
-        {% if can_save %}<button class="icon-btn danger" formaction="{{ url_for('formtemplates.delete_heading', tid=tid, hid=h.id) }}" title="Remove heading" formnovalidate onclick="return confirm('Remove the heading “{{ h.heading|e }}” and its design? Notes already written keep their copy.')">✕</button>{% endif %}
+        {% if can_save %}<button class="icon-btn danger" formaction="{{ url_for('formtemplates.delete_heading', tid=tid, hid=h.id) }}" title="Remove heading" formnovalidate data-confirm="Remove the heading “{{ h.heading|e }}” and its design? Notes already written keep their copy.">✕</button>{% endif %}
       </span>
     </li>
     {% endfor %}
@@ -61,7 +61,7 @@
 <section class="card tc-preview">
   <div class="card-head"><h2>Preview</h2><span class="muted small">as the {{ 'doctor' if t.template_type in ('doctor', 'discharge', 'procedure') else 'nurse' }} will see it</span></div>
   {% if heads %}
-  <form onsubmit="return false"><fieldset class="plain" disabled>
+  <form data-nosubmit><fieldset class="plain" disabled>
   {% for h in heads if h.active %}{{ nf.heading(h, {}, 'fill') }}{% endfor %}
   </fieldset></form>
   {% else %}<p class="muted">Add a main heading on the left, then design it with headers, rows and form elements.</p>{% endif %}
@@ -69,12 +69,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script>
-document.querySelectorAll('[data-toggles]').forEach(function (sw) {
-  var box = document.getElementById(sw.dataset.toggles);
-  function sync() { box.classList.toggle('off', !sw.checked); box.querySelectorAll('input, select').forEach(function (i) { i.disabled = !sw.checked; }); }
-  sw.addEventListener('change', sync); sync();
-});
-</script>
 <script src="{{ url_for('static', filename='notes.js') }}"></script>
 {% endblock %}

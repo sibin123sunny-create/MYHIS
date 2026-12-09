@@ -4,7 +4,7 @@
 <div class="head">
   <h1>Clinics (Specialty)</h1>
   <form method="get" class="toolbar">
-    <select name="department_id" onchange="this.form.submit()">
+    <select name="department_id" data-autosubmit>
       <option value="">All departments</option>
       {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == dept_filter }}>{{ d.name }}</option>{% endfor %}
     </select>

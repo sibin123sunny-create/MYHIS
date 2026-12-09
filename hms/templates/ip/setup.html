@@ -63,7 +63,7 @@
   single 1, dual 2, triple 3, multi 4–12. A new room gets its beds at once (202, or 201-A, 201-B…).</p>
 {% elif kind == 'beds' %}
 <form method="get" class="toolbar">
-  <select name="loc" onchange="this.form.submit()"><option value="">All units / wards and rooms</option>
+  <select name="loc" data-autosubmit><option value="">All units / wards and rooms</option>
     {% for v, label in locs %}<option value="{{ v }}" {{ 'selected' if v == loc_filter }}>{{ label }}</option>{% endfor %}
   </select>
 </form>
@@ -173,13 +173,6 @@
     <label class="ip-minh"><span>Minimum hours charged</span><input type="number" name="min_hours" min="1" max="72" value="{{ current.min_hours or 1 }}"></label>
     <label class="check"><input type="checkbox" name="deposit_required" value="1" {{ 'checked' if current.deposit_required }}> Deposit required at admission (self-pay)</label>
     <label><span>Deposit amount</span><input type="number" name="deposit_amount" step="0.01" min="0" value="{{ current.deposit_amount or '' }}"></label>
-    <script>
-      (function () {
-        var s = document.querySelector('.ip-basis'), m = document.querySelector('.ip-minh'), u = document.querySelector('.ip-rate-unit');
-        function upd() { var h = s.value === 'Per hour'; m.hidden = !h; u.textContent = h ? 'per hour' : 'per day'; }
-        s.addEventListener('change', upd); upd();
-      })();
-    </script>
     {% elif kind == 'stations' %}
     <h2>{{ 'Edit nursing station' if editing else 'Add nursing station' }}</h2>
     <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80"></label>
@@ -206,13 +199,6 @@
     {% else %}<p class="muted small">Add or change the room's beds in Beds (up to its occupancy).</p>{% endif %}
     <label>Department <select name="department_id"><option value="">Any</option>
       {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
-    <script>
-      (function () {
-        var s = document.querySelector('.bm-occ'), c = document.querySelector('.bm-cap');
-        function upd() { c.hidden = s.value !== 'Multi'; }
-        s.addEventListener('change', upd); upd();
-      })();
-    </script>
     {% else %}
     <h2>{{ 'Edit bed' if editing else 'Add beds' }}</h2>
     <label><span>Unit / ward or room<b class="star">*</b></span><select name="loc" required><option value="">Choose…</option>

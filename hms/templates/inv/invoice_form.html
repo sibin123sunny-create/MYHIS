@@ -6,11 +6,11 @@
   <p class="muted">Choose the vendor, tick the goods receipts the invoice bills and any approved returns to set off, then enter the invoice as the vendor issued it.</p></div>
   <a class="btn ghost" href="{{ url_for('sinvoice.index') }}">← Back</a></div>
 <form method="get" class="card toolbar">
-  <label class="inline-label">Vendor <select name="vendor_id" required onchange="this.form.submit()"><option value=""></option>{% for v, l in vendors %}<option value="{{ v }}" {{ 'selected' if vendor and v == vendor.id }}>{{ l }}</option>{% endfor %}</select></label>
+  <label class="inline-label">Vendor <select name="vendor_id" required data-autosubmit><option value=""></option>{% for v, l in vendors %}<option value="{{ v }}" {{ 'selected' if vendor and v == vendor.id }}>{{ l }}</option>{% endfor %}</select></label>
   <noscript><button class="btn">Show</button></noscript>
 </form>
 {% if vendor %}
-<form method="post" class="card form" id="inv-form">
+<form method="post" class="card form" id="inv-form" data-tolerance="{{ tolerance }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="vendor_id" value="{{ vendor.id }}">
   <h2>Goods received, not yet invoiced</h2>
   {% set gsel = form.getlist('grn_ids') %}
@@ -54,19 +54,4 @@
   {% endif %}
 </form>
 {% endif %}
-{% endblock %}
-{% block scripts %}
-<script>
-(function () {
-  var f = document.getElementById('inv-form'); if (!f) return;
-  function sum(cls) { var t = 0; f.querySelectorAll('.' + cls + ':checked').forEach(function (c) { t += parseFloat(c.dataset.amt) || 0; }); return t; }
-  function put(id, v) { var el = document.getElementById(id); if (el) el.textContent = v.toFixed(2); }
-  function calc() {
-    var g = sum('sum-g'), r = sum('sum-r'), a = document.getElementById('inv-amt'), i = a ? parseFloat(a.value) || 0 : 0;
-    put('t-g', g); put('t-i', i); put('t-v', i - g); put('t-r', r); put('t-p', i - r);
-    var v = document.getElementById('t-v'); if (v) v.style.color = Math.abs(i - g) > {{ tolerance }} && i ? 'var(--danger)' : '';
-  }
-  f.addEventListener('input', calc); f.addEventListener('change', calc); calc();
-})();
-</script>
 {% endblock %}

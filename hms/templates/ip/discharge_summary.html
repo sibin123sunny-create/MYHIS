@@ -34,7 +34,7 @@
   {% if k == 'follow_up' %}<label class="ds-date"><span>Follow-up date</span><input type="date" name="follow_up_date" value="{{ s.follow_up_date or '' }}"></label>{% endif %}
   {% endfor %}
   <div class="form-actions">
-    <button class="btn ghost" name="action" value="refresh" formnovalidate onclick="return confirm('Copy diagnoses, reason, procedures, investigations, condition and medicines again from the chart? Your edits in those sections are replaced.')">⟲ Refresh from chart</button>
+    <button class="btn ghost" name="action" value="refresh" formnovalidate data-confirm="Copy diagnoses, reason, procedures, investigations, condition and medicines again from the chart? Your edits in those sections are replaced.">⟲ Refresh from chart</button>
     <button class="btn" name="action" value="save">Save draft</button>
     {% if can('emr_patients', 'verify') %}<button class="btn primary" name="action" value="verify">Save &amp; verify</button>{% endif %}
   </div>

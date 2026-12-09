@@ -4,7 +4,7 @@
 <div class="head">
   <h1>Recommended Dose</h1>
   <form method="get" class="toolbar">
-    <select name="generic_id" onchange="this.form.submit()">
+    <select name="generic_id" data-autosubmit>
       <option value="">All generics</option>
       {% for g in generics %}<option value="{{ g.id }}" {{ 'selected' if g.id == gen_filter }}>{{ g.name }}</option>{% endfor %}
     </select>

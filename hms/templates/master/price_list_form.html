@@ -38,11 +38,4 @@
   <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> Active</label>
   <div class="form-actions"><button class="btn primary">{{ 'Create price list' if new else 'Save' }}</button></div>
 </form>
-<script>
-  (function () {
-    var p = document.getElementById('pl-payer'), c = document.getElementById('pl-company');
-    function sync() { c.hidden = p.value !== 'Insurance'; }
-    p.addEventListener('change', sync); sync();
-  })();
-</script>
 {% endblock %}

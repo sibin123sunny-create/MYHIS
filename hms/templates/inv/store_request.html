@@ -40,7 +40,7 @@
     </form>
   {% endif %}
   {% if x.status == 'Pending' and can('inv_requests', 'cancel') %}
-    <form method="post" action="{{ url_for('storereq.close', rid=x.id) }}" onsubmit="return confirm('Cancel {{ x.req_no }}?')">
+    <form method="post" action="{{ url_for('storereq.close', rid=x.id) }}" data-confirm="Cancel {{ x.req_no }}?">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="cancel">
       <button class="btn danger small">Cancel request</button>
     </form>

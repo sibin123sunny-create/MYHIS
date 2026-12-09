@@ -321,7 +321,7 @@ corporate), falling back to the master price.
 
 ---
 
-## Phase 11 — UI consistency and strict CSP
+## Phase 11 — UI consistency and strict CSP — done
 
 **Goal:** apply `DESIGN.md` fully and remove `'unsafe-inline'` from the Content-Security-Policy.
 
@@ -334,6 +334,10 @@ corporate), falling back to the master price.
 - **Tests:** a test that no template contains inline handlers / script bodies once complete; page smoke tests;
   browser check per area with the console clear of CSP errors.
 - **Done when:** CSP `script-src 'self'` and no console violations on any page.
+- **Done (09 Dec 2026):** all inline scripts and handlers moved to `static/common.js` (shared `data-` behaviours),
+  `static/pages.js` (page parts) and `static/form_designer.js`; server values as `data-` attributes or JSON blocks;
+  busy buttons, unsaved-changes prompt, sticky banner, `/` search, flash fade and reduced motion added; status colours
+  folded into tokens. CSP `script-src 'self'`. Radii / font-size clean-up left in the `DESIGN.md` backlog.
 
 ---
 

@@ -5,15 +5,15 @@
   <h1>Service Master</h1>
   <form method="get" class="toolbar">
     <input type="search" name="q" value="{{ q }}" placeholder="Code or name">
-    <select name="category_id" onchange="this.form.subcategory_id.value=''; this.form.submit()">
+    <select name="category_id" data-autosubmit="subcategory_id">
       <option value="">All categories</option>
       {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if c.id == cat }}>{{ c.name }}</option>{% endfor %}
     </select>
-    <select name="subcategory_id" onchange="this.form.submit()">
+    <select name="subcategory_id" data-autosubmit>
       <option value="">All sub-categories</option>
       {% for s in subcategories if not cat or s.category_id == cat %}<option value="{{ s.id }}" {{ 'selected' if s.id == sub }}>{{ s.name if cat else s.category ~ ' › ' ~ s.name }}</option>{% endfor %}
     </select>
-    <select name="status" onchange="this.form.submit()">
+    <select name="status" data-autosubmit>
       <option value="">All</option>
       <option value="1" {{ 'selected' if status == '1' }}>Active</option>
       <option value="0" {{ 'selected' if status == '0' }}>Inactive</option>
@@ -79,16 +79,6 @@
       <button class="btn primary">{{ 'Save' if sid else 'Add service' }}</button>
     </div>
   </form>
-  <script>
-  (function () {  // sub-categories of the chosen category only
-    var cat = document.getElementById('svc-cat'), sub = document.getElementById('svc-sub');
-    function sync() {
-      [].forEach.call(sub.options, function (o) { if (o.dataset.cat) o.hidden = o.dataset.cat !== cat.value; });
-      if (sub.selectedOptions[0] && sub.selectedOptions[0].hidden) sub.value = '';
-    }
-    cat.addEventListener('change', sync); sync();
-  })();
-  </script>
   {% endif %}
 </div>
 {% endblock %}

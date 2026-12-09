@@ -61,16 +61,6 @@
       <button class="btn primary">{{ 'Save' if pid else 'Add parameter' }}</button>
     </div>
   </form>
-  <script>
-  (function () {
-    var sel = document.querySelector('.vt-select');
-    function sync() {
-      document.querySelector('.vt-numeric').hidden = sel.value !== 'Numeric';
-      document.querySelectorAll('.vt-option').forEach(function (e) { e.hidden = sel.value !== 'Option'; });
-    }
-    sel.addEventListener('change', sync); sync();
-  })();
-  </script>
   {% endif %}
 </div>
 {% endblock %}

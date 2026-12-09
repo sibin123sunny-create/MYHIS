@@ -9,11 +9,11 @@
   </div></div>
 {% include "inv/_stock_nav.html" %}
 <form method="get" class="toolbar">
-  <select name="store_id" onchange="this.form.submit()"><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select>
-  <select name="type" onchange="this.form.submit()"><option value="">All item types</option>{% for t in item_types %}<option {{ 'selected' if t == item_type }}>{{ t }}</option>{% endfor %}</select>
+  <select name="store_id" data-autosubmit><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select>
+  <select name="type" data-autosubmit><option value="">All item types</option>{% for t in item_types %}<option {{ 'selected' if t == item_type }}>{{ t }}</option>{% endfor %}</select>
   <input type="search" name="q" value="{{ q }}" placeholder="Item or code">
-  <label class="inline-label"><input type="checkbox" name="low" value="1" {{ 'checked' if low }} onchange="this.form.submit()"> At / below reorder level</label>
-  <label class="inline-label"><input type="checkbox" name="all" value="1" {{ 'checked' if not in_stock }} onchange="this.form.submit()"> Include items without stock</label>
+  <label class="inline-label"><input type="checkbox" name="low" value="1" {{ 'checked' if low }} data-autosubmit> At / below reorder level</label>
+  <label class="inline-label"><input type="checkbox" name="all" value="1" {{ 'checked' if not in_stock }} data-autosubmit> Include items without stock</label>
   <button class="btn">Search</button>
 </form>
 <section class="card">

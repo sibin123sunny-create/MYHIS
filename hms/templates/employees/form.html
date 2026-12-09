@@ -9,7 +9,7 @@
 
   <div class="grid">
     <label><span>Employee type<b class="star">*</b></span>
-      <select name="user_type" id="userType">
+      <select name="user_type" id="userType" data-has-doctor="{{ '1' if e.doctor_id else '' }}">
         {% for t in user_types %}<option {{ 'selected' if e.user_type == t }}>{{ t }}</option>{% endfor %}
       </select>
       <span class="small muted">Non MD: social workers, dietitians, respiratory therapists, physiotherapists, etc.</span>
@@ -51,10 +51,5 @@
 </form>
 {% endblock %}
 {% block scripts %}
-<script>
-  const type = document.getElementById('userType'), sec = document.getElementById('clinicianSection');
-  const clin = {{ clinician_types|list|tojson }};
-  const sync = () => sec.hidden = !clin.includes(type.value) && !{{ 'true' if e.doctor_id else 'false' }};
-  type.addEventListener('change', sync); sync();
-</script>
+<script type="application/json" id="clinician-types">{{ clinician_types|list|tojson }}</script>
 {% endblock %}

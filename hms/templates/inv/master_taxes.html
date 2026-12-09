@@ -39,7 +39,7 @@
         {% endfor %}
         </tbody>
       </table>
-      <button type="button" class="btn small ghost" onclick="var t=document.querySelector('#tax-comps tbody'),r=t.rows[t.rows.length-1].cloneNode(true);r.querySelectorAll('input').forEach(function(i){i.value='';i.placeholder=''});t.appendChild(r)">+ Component</button>
+      <button type="button" class="btn small ghost" data-clone-last="#tax-comps tbody">+ Component</button>
     </div>
     <label>Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>

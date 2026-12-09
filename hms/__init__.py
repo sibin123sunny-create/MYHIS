@@ -91,9 +91,9 @@ def create_app(test_config=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
 
     # --- security headers on every response ---------------------------------------------
-    # Templates still use inline <script> blocks and on* handlers, so scripts allow 'unsafe-inline';
-    # everything else is limited to this server.
-    csp = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    # Scripts come only from static/*.js (no inline <script> code or on…= handlers: see static/common.js);
+    # style attributes are still used, so styles allow 'unsafe-inline'.
+    csp = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
            "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; "
            "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 

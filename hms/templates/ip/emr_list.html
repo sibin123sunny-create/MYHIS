@@ -6,7 +6,7 @@
 {% set opip_endpoint, opip_view = 'emr.index', 'ip' %}{% include "ip/_opip.html" %}
 {% if g.user.role != 'doctor' %}
 <form class="toolbar" method="get"><input type="hidden" name="view" value="ip">
-  <select name="doctor_id" onchange="this.form.submit()"><option value="">All doctors</option>
+  <select name="doctor_id" data-autosubmit><option value="">All doctors</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}</select></form>
 {% elif not g.user.doctor_id %}<p class="muted small">Your login isn't linked to a doctor profile, so no patients are listed.</p>{% endif %}
 <section class="card">

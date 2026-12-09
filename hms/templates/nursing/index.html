@@ -11,9 +11,9 @@
 {% set opip_endpoint, opip_view = 'nursing.index', 'op' %}{% include "ip/_opip.html" %}
 <form class="toolbar" method="get">
   <input type="hidden" name="tab" value="{{ tab }}">
-  <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">
+  <input type="date" name="date" value="{{ day }}" data-autosubmit>
   {% if g.user.role != 'doctor' %}
-  <select name="doctor_id" onchange="this.form.submit()">
+  <select name="doctor_id" data-autosubmit>
     <option value="">All doctors</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
   </select>

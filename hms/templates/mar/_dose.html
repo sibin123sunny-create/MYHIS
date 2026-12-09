@@ -10,7 +10,7 @@
   {% if x.allergy_note %}<div class="mar-allergy">⚠ {{ x.allergy_note }}</div>{% endif %}
   {% if can('nursing_mar', 'delete') %}
   <form method="post" action="{{ url_for('mar.delete', xid=x.id) }}" class="inline"
-        onsubmit="return confirm('Remove this dose entry (entered in error)?')">
+        data-confirm="Remove this dose entry (entered in error)?">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger small">Remove</button></form>
   {% endif %}
 </div>

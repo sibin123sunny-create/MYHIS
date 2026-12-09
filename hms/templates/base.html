@@ -6,6 +6,7 @@
   <title>{% block title %}{% endblock %} · CareDesk HMS</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='api.js') }}"></script>
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
   <meta name="csrf-token" content="{{ csrf_token() }}">
 </head>
 <body>
@@ -63,5 +64,6 @@
   {% block bare %}{% endblock %}
 {% endif %}
 {% block scripts %}{% endblock %}
+<script src="{{ url_for('static', filename='pages.js') }}"></script>
 </body>
 </html>

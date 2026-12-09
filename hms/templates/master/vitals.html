@@ -48,7 +48,7 @@
       <label class="fld">Unit <input name="unit" value="{{ current.unit or '' }}" maxlength="15" placeholder="e.g. cm"></label>
     </div>
     <label>Input type
-      <select name="input_type" onchange="vtType()" {{ 'disabled' if current.builtin }}>
+      <select name="input_type" {{ 'disabled' if current.builtin }}>
         {% for k, l in input_types.items() %}<option value="{{ k }}" {{ 'selected' if current.input_type == k }}>{{ l }}</option>{% endfor %}
       </select>{% if current.builtin %}<span class="muted small">Fixed for built-in vitals.</span>{% endif %}</label>
     <div class="vt-num">
@@ -79,14 +79,4 @@
   </form>
   {% else %}<p class="muted">Adding needs the Vitals → Create privilege.</p>{% endif %}
 </div>
-{% endblock %}
-{% block scripts %}
-<script>
-function vtType() {
-  const t = document.querySelector('[name=input_type]').value;
-  document.querySelector('.vt-num').hidden = t !== 'number';
-  document.querySelector('.vt-sel').hidden = t !== 'select';
-}
-vtType();
-</script>
 {% endblock %}

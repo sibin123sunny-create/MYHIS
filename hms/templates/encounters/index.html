@@ -9,18 +9,18 @@
   </div>
 </div>
 <form class="toolbar" method="get">
-  <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()">
+  <input type="date" name="date" value="{{ day }}" data-autosubmit>
   {% if g.user.role != 'doctor' %}
-  <select name="doctor_id" onchange="this.form.submit()">
+  <select name="doctor_id" data-autosubmit>
     <option value="">All doctors</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
   </select>
   {% endif %}
-  <select name="type" onchange="this.form.submit()">
+  <select name="type" data-autosubmit>
     <option value="">OP and ER</option>
     {% for k, label in types.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ label }}</option>{% endfor %}
   </select>
-  <select name="status" onchange="this.form.submit()">
+  <select name="status" data-autosubmit>
     <option value="">Any status</option>
     {% for s in statuses %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}
   </select>

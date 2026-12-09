@@ -12,7 +12,7 @@
     {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">Print slip</a>{% endif %}
     {% if e.status == 'Open' and can('encounters', 'edit') %}<a class="btn" href="{{ url_for('encounters.edit', eid=e.id) }}">Edit</a>{% endif %}
     {% if e.status == 'Open' and can('encounters', 'consult') %}
-    <form method="post" action="{{ url_for('encounters.close_view', eid=e.id) }}" class="inline" onsubmit="return confirm('Close this encounter (visit completed)?')">
+    <form method="post" action="{{ url_for('encounters.close_view', eid=e.id) }}" class="inline" data-confirm="Close this encounter (visit completed)?">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">Close visit</button>
     </form>
     {% endif %}
@@ -72,7 +72,7 @@
       <textarea name="doctor_note" rows="5" maxlength="500" placeholder="e.g. Patient is violent · Needs a Hindi translator · Came in a wheelchair · Hard of hearing">{{ e.doctor_note or '' }}</textarea>
       <div class="note-chips">
         {% for chip in ['Patient is violent', 'Needs a language translator', 'Wheelchair', 'Hard of hearing', 'Accompanied by police', 'VIP'] %}
-        <button type="button" class="pill" onclick="addNote(this)">{{ chip }}</button>
+        <button type="button" class="pill" data-add-note>{{ chip }}</button>
         {% endfor %}
       </div>
       <div class="form-actions"><button class="btn primary">Save note</button></div>
@@ -83,14 +83,4 @@
     <p class="small muted">Consultation: {{ 'notes written by the doctor' if e.notes else 'not written yet' }}{% if e.status == 'Closed' %} · visit closed{% endif %}.</p>
   </section>
 </div>
-{% endblock %}
-{% block scripts %}
-<script>
-function addNote(btn) {
-  const ta = btn.closest('form').querySelector('textarea');
-  const v = ta.value.trim();
-  if (!v.includes(btn.textContent)) ta.value = v ? v + '. ' + btn.textContent : btn.textContent;
-  ta.focus();
-}
-</script>
 {% endblock %}

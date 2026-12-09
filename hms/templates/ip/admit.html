@@ -72,26 +72,5 @@
   </div>
   <div class="form-actions"><button class="btn primary">Admit</button></div>
 </form>
-<script>
-(function () {
-  var f = document.querySelector('.ip-admit'), filter = f.querySelector('.ip-cat-filter'), note = f.querySelector('.ip-dep-note');
-  var payer = f.querySelector('.ip-payer'), ins = f.querySelector('.ip-ins');
-  function upd() {
-    f.querySelectorAll('.bed-opt').forEach(function (o) { o.hidden = filter.value && o.dataset.cat !== filter.value && !o.querySelector('input').checked; });
-    var b = f.querySelector('.bed-opt input:checked'), dep = f.querySelector('[name=deposit]');
-    if (ins) ins.hidden = payer.value !== 'Insurance';
-    if (!b) return;
-    var amt = parseFloat(b.closest('.bed-opt').dataset.dep), name = b.closest('.bed-opt').dataset.cname;
-    if (amt > 0 && payer.value === 'Self pay') {
-      note.textContent = name + ': a deposit of at least ' + amt.toFixed(2) + ' is required for self-pay patients.';
-      note.classList.remove('muted'); dep.min = amt; dep.required = true; if (!dep.value) dep.value = amt.toFixed(2);
-    } else {
-      note.textContent = amt > 0 ? name + ': no deposit needed for ' + payer.value.toLowerCase() + ' (optional).' : name + ': deposit optional.';
-      note.classList.add('muted'); dep.min = 0; dep.required = false;
-    }
-  }
-  f.addEventListener('change', upd); upd();
-})();
-</script>
 {% endif %}
 {% endblock %}

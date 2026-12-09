@@ -24,7 +24,7 @@
       <form method="get" class="inline">
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         <label class="inline-label">Category
-          <select name="category_id" onchange="this.form.submit()">
+          <select name="category_id" data-autosubmit>
             {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if cat and c.id == cat.id }}>{{ c.name }}{{ ' (triage)' if c.triage }}</option>{% endfor %}
           </select></label>
         <noscript><button class="btn small">Change</button></noscript>
@@ -58,7 +58,7 @@
         <div class="fld"><label>{{ p.name }}{% if p.unit %} ({{ p.unit }}){% endif %}{% if p.is_mandatory %}<b class="star">*</b>{% endif %}</label>
           <input name="{{ p.code }}" value="{{ form[p.code] or '' }}"
             {%- if p.input_type == 'number' %} inputmode="{{ 'decimal' if p.decimals else 'numeric' }}"{% else %} maxlength="200"{% endif %}
-            {%- if p.code in ('weight_kg', 'height_cm') %} oninput="calcBmi()"{% endif %}
+            {%- if p.code in ('weight_kg', 'height_cm') %}{% endif %}
             {%- if p.is_mandatory %} required{% endif %}
             {%- if not cat.triage and loop.first %} autofocus{% endif %}></div>
         {% if p.code in ('weight_kg', 'height_cm') and 'weight_kg' in codes and 'height_cm' in codes and (codes|select('in', ['weight_kg', 'height_cm'])|list)[-1] == p.code %}
@@ -81,7 +81,7 @@
         <div class="small"><strong>{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}</strong>
           <span class="muted">{{ v.encounter_no or '' }}{% if v.category_name %} · {{ v.category_name }}{% endif %}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</span>
           {% if can('nursing_triage', 'delete') and v.encounter_id == e.id %}
-          <form method="post" action="{{ url_for('nursing.delete', vid=v.id) }}" class="inline" onsubmit="return confirm('Remove this set (entered in error)?')">
+          <form method="post" action="{{ url_for('nursing.delete', vid=v.id) }}" class="inline" data-confirm="Remove this set (entered in error)?">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">Remove</button>
           </form>{% endif %}</div>
         {{ vt.triage(v.triage_level) }} {{ vt.line(v) }}
@@ -90,16 +90,4 @@
     {% else %}<p class="muted">No vitals recorded for this patient yet.</p>{% endfor %}
   </section>
 </div>
-{% endblock %}
-{% block scripts %}
-<script>
-function calcBmi() {
-  const box = document.getElementById('bmi');
-  if (!box) return;
-  const w = parseFloat(document.querySelector('[name=weight_kg]').value);
-  const h = parseFloat(document.querySelector('[name=height_cm]').value) / 100;
-  box.value = (w > 0 && h > 0) ? (w / (h * h)).toFixed(1) : '';
-}
-calcBmi();
-</script>
 {% endblock %}

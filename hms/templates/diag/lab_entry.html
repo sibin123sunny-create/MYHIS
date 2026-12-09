@@ -71,31 +71,4 @@
 {% if r and r.status != 'Draft' %}
 <section class="card"><h2>Authorisation</h2>{% include "diag/_trail.html" %}</section>
 {% endif %}
-<script>
-var warn = document.querySelector('.crit-warn');
-function critWarn() { warn.hidden = !document.querySelector('.live-flag.flag-crit'); }
-document.querySelectorAll('.diag-input[data-low], .diag-input[data-high]').forEach(function (i) {
-  var f = i.parentNode.querySelector('.live-flag');
-  function check() {
-    var v = parseFloat(i.value), lo = parseFloat(i.dataset.low), hi = parseFloat(i.dataset.high), t = '', c = false;
-    var clo = parseFloat(i.dataset.clow), chi = parseFloat(i.dataset.chigh);
-    if (!isNaN(v)) {
-      if (!isNaN(clo) && v < clo) { t = 'Critical low'; c = true; }
-      else if (!isNaN(chi) && v > chi) { t = 'Critical high'; c = true; }
-      else if (!isNaN(lo) && v < lo) t = 'Low'; else if (!isNaN(hi) && v > hi) t = 'High';
-    }
-    f.textContent = c ? '‼ ' + t : t; f.className = 'flag live-flag' + (c ? ' flag-crit' : t ? ' flag-' + t[0].toLowerCase() : '');
-    critWarn();
-  }
-  i.addEventListener('input', check); check();
-});
-document.querySelectorAll('.diag-select[data-crit]').forEach(function (s) {
-  var f = s.parentNode.querySelector('.live-flag'), crit = s.dataset.crit ? s.dataset.crit.split('|') : [];
-  function check() {
-    var c = s.value && crit.indexOf(s.value) >= 0;
-    f.textContent = c ? '‼ Critical' : ''; f.className = 'flag live-flag' + (c ? ' flag-crit' : ''); critWarn();
-  }
-  s.addEventListener('change', check); check();
-});
-</script>
 {% endblock %}

@@ -19,18 +19,18 @@
     <fieldset class="tpl-q">
       <input type="hidden" name="q_key" value="{{ q.key }}">
       <div class="tpl-q-head"><span class="tpl-no"></span><input name="q_text_{{ q.key }}" value="{{ q.question }}" maxlength="200" placeholder="Question" required>
-        <button type="button" class="link danger-link small" onclick="this.closest('.tpl-q').remove(); renumber()">Remove question</button></div>
+        <button type="button" class="link danger-link small" data-remove-closest=".tpl-q">Remove question</button></div>
       <table class="compact tpl-answers"><thead><tr><th>Answer</th><th>Score</th><th></th></tr></thead><tbody>
         {% for a in q.answers %}
         <tr><td><input name="a_text_{{ q.key }}" value="{{ a.answer }}" maxlength="120"></td><td><input name="a_score_{{ q.key }}" value="{{ a.score|score if a.score is number else a.score }}" inputmode="decimal" class="num"></td>
-          <td><button type="button" class="link danger-link small" onclick="this.closest('tr').remove()">✕</button></td></tr>
+          <td><button type="button" class="link danger-link small" data-remove-closest="tr">✕</button></td></tr>
         {% endfor %}
       </tbody></table>
-      <button type="button" class="btn small ghost" onclick="addAnswer(this.closest('.tpl-q'))">+ Answer</button>
+      <button type="button" class="btn small ghost" data-add-answer>+ Answer</button>
     </fieldset>
     {% endfor %}
   </div>
-  <button type="button" class="btn small" onclick="addQuestion()">+ Add question</button>
+  <button type="button" class="btn small" data-add-question>+ Add question</button>
 
   <h2>Results by total score</h2>
   <p class="muted small">Leave "from" or "to" empty for no limit. A flagged result is highlighted for the doctor (critical in red, and the nurse is told to inform the doctor).</p>
@@ -41,10 +41,10 @@
         <td><input name="b_max" value="{{ b.max_score|score if b.max_score is number else (b.max_score or '') }}" class="num" inputmode="decimal"></td>
         <td><input name="b_result" value="{{ b.result }}" maxlength="80"></td>
         <td><select name="b_flag">{% for k, l in flags.items() %}<option value="{{ k }}" {{ 'selected' if b.flag == k }}>{{ l }}</option>{% endfor %}</select></td>
-        <td><button type="button" class="link danger-link small" onclick="this.closest('tr').remove()">✕</button></td></tr>
+        <td><button type="button" class="link danger-link small" data-remove-closest="tr">✕</button></td></tr>
     {% endfor %}
     </tbody></table>
-  <button type="button" class="btn small ghost" onclick="addBand()">+ Score range</button>
+  <button type="button" class="btn small ghost" data-add-band>+ Score range</button>
 
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">Cancel</a>
@@ -56,50 +56,15 @@
   <fieldset class="tpl-q">
     <input type="hidden" name="q_key" value="">
     <div class="tpl-q-head"><span class="tpl-no"></span><input data-n="q_text" maxlength="200" placeholder="Question" required>
-      <button type="button" class="link danger-link small" onclick="this.closest('.tpl-q').remove(); renumber()">Remove question</button></div>
+      <button type="button" class="link danger-link small" data-remove-closest=".tpl-q">Remove question</button></div>
     <table class="compact tpl-answers"><thead><tr><th>Answer</th><th>Score</th><th></th></tr></thead><tbody></tbody></table>
-    <button type="button" class="btn small ghost" onclick="addAnswer(this.closest('.tpl-q'))">+ Answer</button>
+    <button type="button" class="btn small ghost" data-add-answer>+ Answer</button>
   </fieldset>
 </template>
 <template id="tpl-band">
   <tr><td><input name="b_min" class="num" inputmode="decimal"></td><td><input name="b_max" class="num" inputmode="decimal"></td>
     <td><input name="b_result" maxlength="80"></td>
     <td><select name="b_flag">{% for k, l in flags.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></td>
-    <td><button type="button" class="link danger-link small" onclick="this.closest('tr').remove()">✕</button></td></tr>
+    <td><button type="button" class="link danger-link small" data-remove-closest="tr">✕</button></td></tr>
 </template>
-{% endblock %}
-{% block scripts %}
-<script>
-let qSeq = 0;
-function renumber() {
-  document.querySelectorAll('#questions .tpl-no').forEach((el, i) => el.textContent = (i + 1) + '.');
-}
-function addAnswer(q, text = '', score = '') {
-  const key = q.querySelector('[name=q_key]').value;
-  const tr = document.createElement('tr');
-  tr.innerHTML = '<td><input maxlength="120"></td><td><input class="num" inputmode="decimal"></td>' +
-    '<td><button type="button" class="link danger-link small">✕</button></td>';
-  const [a, s] = tr.querySelectorAll('input');
-  a.name = 'a_text_' + key; a.value = text; s.name = 'a_score_' + key; s.value = score;
-  tr.querySelector('button').onclick = () => tr.remove();
-  q.querySelector('tbody').appendChild(tr);
-  return a;
-}
-function addQuestion() {
-  const node = document.getElementById('tpl-question').content.firstElementChild.cloneNode(true);
-  const key = 'n' + Date.now().toString(36) + (++qSeq);
-  node.querySelector('[name=q_key]').value = key;
-  node.querySelector('[data-n=q_text]').name = 'q_text_' + key;
-  document.getElementById('questions').appendChild(node);
-  addAnswer(node, 'No', '0'); addAnswer(node, 'Yes', '1');
-  renumber();
-  node.querySelector('[data-n=q_text]').focus();
-}
-function addBand() {
-  document.getElementById('bands').appendChild(document.getElementById('tpl-band').content.firstElementChild.cloneNode(true));
-}
-renumber();
-if (!document.querySelector('#questions .tpl-q')) addQuestion();
-if (!document.querySelector('#bands tr')) addBand();
-</script>
 {% endblock %}

@@ -15,7 +15,7 @@
 <form class="toolbar" method="get">
   <input type="hidden" name="tab" value="{{ tab }}">
   <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, visit, order no. or service">
-  {% if tab == 'done' %}<input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} onchange="this.form.submit()">{% endif %}
+  {% if tab == 'done' %}<input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} data-autosubmit>{% endif %}
   <button class="btn">Search</button>
 </form>
 <div class="card">

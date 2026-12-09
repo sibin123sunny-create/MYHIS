@@ -10,8 +10,8 @@
 </div>
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, phone or encounter no.">
-  <input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} onchange="this.form.submit()">
-  <select name="show" onchange="this.form.submit()" {{ 'disabled' if q }}>
+  <input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} data-autosubmit>
+  <select name="show" data-autosubmit {{ 'disabled' if q }}>
     <option value="pending" {{ 'selected' if show == 'pending' }}>To dispense</option>
     <option value="all" {{ 'selected' if show == 'all' }}>All prescriptions</option>
   </select>

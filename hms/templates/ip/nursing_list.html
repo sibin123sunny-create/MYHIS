@@ -18,7 +18,7 @@
 {% else %}
 <form class="toolbar" method="get"><input type="hidden" name="view" value="ip">
   <label class="small">Nursing station
-  <select name="station_id" onchange="this.form.submit()">
+  <select name="station_id" data-autosubmit>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station.id }}>{{ s.name }} ({{ counts.get(s.id, 0) }})</option>{% endfor %}</select></label>
 </form>
 <section class="card">
@@ -77,15 +77,5 @@
   </form>
 </dialog>
 {% endfor %}
-<script>
-document.querySelectorAll('[data-open-dialog]').forEach(function (b) {
-  b.addEventListener('click', function () { document.getElementById(b.dataset.openDialog).showModal(); });
-});
-document.querySelectorAll('[data-close-dialog]').forEach(function (b) {
-  b.addEventListener('click', function () { b.closest('dialog').close(); });
-});
-var auto = document.querySelector('dialog[data-autoopen]');
-if (auto) auto.showModal();
-</script>
 {% endif %}
 {% endblock %}

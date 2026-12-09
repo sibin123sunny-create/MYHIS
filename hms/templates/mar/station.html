@@ -8,7 +8,7 @@
 </div>
 <form class="toolbar" method="get">
   <label class="small">Nursing station
-  <select name="station_id" onchange="this.form.submit()"><option value="">Choose…</option>
+  <select name="station_id" data-autosubmit><option value="">Choose…</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
 </form>
 {% if station %}

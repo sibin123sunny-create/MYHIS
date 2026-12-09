@@ -11,8 +11,8 @@
   <div class="actions">
     {% if can_verify %}<form method="post" action="{{ url_for('notes.verify', nid=n.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">✓ Verify</button></form>{% endif %}
     {% if can_correct %}<a class="btn" href="{{ url_for('notes.correct', nid=n.id) }}">Correct</a>{% endif %}
-    <button class="btn" type="button" onclick="window.print()">Print</button>
-    {% if can_delete %}<form method="post" action="{{ url_for('notes.delete', nid=n.id) }}" class="inline" onsubmit="return confirm('Remove this note as entered in error?')">
+    <button class="btn" type="button" data-print>Print</button>
+    {% if can_delete %}<form method="post" action="{{ url_for('notes.delete', nid=n.id) }}" class="inline" data-confirm="Remove this note as entered in error?">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next_url }}">
       <button class="btn danger">Delete</button></form>{% endif %}
   </div>

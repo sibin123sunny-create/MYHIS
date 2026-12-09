@@ -27,15 +27,4 @@
     </select>
   </label>
 </div>
-<script>
-(() => {
-  const c = document.getElementById('clinicSel'), d = document.getElementById('deptSel');
-  const sync = () => { const o = c.selectedOptions[0]; if (o && o.dataset.dept) d.value = o.dataset.dept; };
-  c.addEventListener('change', sync);
-  d.addEventListener('change', () => { // keep only clinics of the chosen department
-    [...c.options].forEach(o => o.hidden = !!(o.dataset.dept && d.value && o.dataset.dept !== d.value));
-    if (c.selectedOptions[0] && c.selectedOptions[0].hidden) c.value = '';
-  });
-})();
-</script>
 {%- endmacro %}

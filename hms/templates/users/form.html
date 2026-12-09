@@ -83,36 +83,5 @@
 </form>
 {% endblock %}
 {% block scripts %}
-<script>
-(() => {
-  const boxes = () => [...document.querySelectorAll('table.priv input[name^="p:"]')];
-  const rowSync = tr => {
-    const bs = [...tr.querySelectorAll('input[name^="p:"]')].filter(b => !b.disabled);
-    tr.querySelector('.row-all').checked = bs.length > 0 && bs.every(b => b.checked);
-  };
-  document.querySelectorAll('table.priv tr[data-menu]').forEach(tr => {
-    tr.querySelector('.row-all').addEventListener('change', e => {
-      tr.querySelectorAll('input[name^="p:"]').forEach(b => { if (!b.disabled) b.checked = e.target.checked; });
-    });
-    tr.querySelectorAll('input[name^="p:"]').forEach(b => b.addEventListener('change', () => {
-      const view = tr.querySelector('[data-action="view"]');
-      if (b.checked && view && !view.disabled) view.checked = true;  // any action needs view
-      if (!b.checked && b === view) tr.querySelectorAll('input[name^="p:"]').forEach(x => { if (!x.disabled) x.checked = false; });
-      rowSync(tr);
-    }));
-    rowSync(tr);
-  });
-  const sources = {{ sources|tojson }};
-  const copy = document.getElementById('copyFrom');
-  if (copy) copy.addEventListener('change', () => {
-    const s = sources.find(x => String(x.id) === copy.value);
-    if (!s) return;
-    boxes().forEach(b => { if (!b.disabled) b.checked = s.privs.includes(b.name.slice(2)); });
-    document.querySelectorAll('table.priv tr[data-menu]').forEach(rowSync);
-  });
-  const admin = document.getElementById('isAdmin'), sec = document.getElementById('privSection');
-  const syncAdmin = () => sec.hidden = admin && admin.checked;
-  if (admin) { admin.addEventListener('change', syncAdmin); syncAdmin(); }
-})();
-</script>
+<script type="application/json" id="privilege-sources">{{ sources|tojson }}</script>
 {% endblock %}

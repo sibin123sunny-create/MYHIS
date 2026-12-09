@@ -14,7 +14,7 @@
     <div class="small"><strong>{{ a.recorded_at|nice_date }} {{ a.recorded_at[11:16]|time12 }}</strong>
       <span class="muted">{{ a.encounter_no or '' }}{% if a.recorded_by_name %} · {{ a.recorded_by_name }}{% endif %}</span>
       {% if e and can('nursing_assessments', 'delete') and a.encounter_id == e.id %}
-      <form method="post" action="{{ url_for('assessments.delete', aid=a.id) }}" class="inline" onsubmit="return confirm('Remove this assessment (entered in error)?')">
+      <form method="post" action="{{ url_for('assessments.delete', aid=a.id) }}" class="inline" data-confirm="Remove this assessment (entered in error)?">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">Remove</button>
       </form>{% endif %}</div>
     {{ badge(a) }}

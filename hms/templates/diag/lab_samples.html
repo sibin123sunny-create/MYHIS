@@ -23,7 +23,7 @@
   {% if rows %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th><input type="checkbox" class="pick-all" aria-label="Select all"></th><th>Sample</th><th>Patient</th><th>Tests</th><th>{{ 'Collected' if dispatch else 'Collected / dispatched' }}</th>{% if not dispatch %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th><input type="checkbox" class="pick-all" data-check-all="sample_id" aria-label="Select all"></th><th>Sample</th><th>Patient</th><th>Tests</th><th>{{ 'Collected' if dispatch else 'Collected / dispatched' }}</th>{% if not dispatch %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for s in rows %}
       <tr>
@@ -55,12 +55,5 @@
 {% if not dispatch %}{% for s in rows %}
 <form id="rj-{{ s.id }}" method="post" action="{{ url_for('lab.reject', sid=s.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"></form>
 {% endfor %}{% endif %}
-<script>
-(function () {
-  var f = document.querySelector('.pick-form'), all = f && f.querySelector('.pick-all');
-  if (!all) return;
-  all.addEventListener('change', function () { f.querySelectorAll('[name=sample_id]').forEach(function (b) { b.checked = all.checked; }); });
-})();
-</script>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='lab_scan.js') }}"></script>{% endblock %}

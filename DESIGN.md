@@ -473,5 +473,9 @@ Target: **WCAG 2.2 AA**.
   same change.
 - Before merging UI work, check: light and dark mode, 860px width, keyboard-only use, print (if printable), and
   that every status uses §7.5.
-- Clean-up backlog from the current stylesheet: fold stray hex colours (e.g. extra greens, ambers and blues in
-  module-specific rules) into tokens; reduce radii to the four in §5; reduce font sizes to the scale in §4.
+- Behaviours in §7.1 (busy buttons), §7.6 (sticky banner, at ≥ 1200 × 900), §7.11 (success flash fade), §8 (`/` to
+  search) and §9 ("Leave without saving?" on a changed POST form; `data-nodirty` opts out) come from
+  `static/common.js` on every page; templates hold no inline scripts (CSP `script-src 'self'`).
+- Clean-up backlog from the current stylesheet: status and badge colours now use the tokens; left as is on purpose:
+  the waiting-room token screen, visit-type colours (OP / IP / ER), white text on solid danger fills, print sheets.
+  Still to do: reduce radii to the four in §5; reduce font sizes to the scale in §4.

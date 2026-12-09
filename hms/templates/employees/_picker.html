@@ -48,23 +48,5 @@
 </div>
 {% endif %}
 
-<script>
-(() => {
-  const emps = {{ pick.candidates|tojson }};
-  const sel = document.getElementById('empSel'), card = document.getElementById('empDetails'),
-        fresh = document.getElementById('empNew');
-  const name = fresh && fresh.querySelector('[name=emp_full_name]');
-  const sync = () => {
-    const e = emps.find(x => String(x.id) === sel.value);
-    card.hidden = !e;
-    if (e) card.querySelectorAll('[data-k]').forEach(dd => {
-      const k = dd.dataset.k;
-      dd.hidden = dd.previousElementSibling.hidden = !(k in e);  // e.g. no doctor-profile row when adding a doctor
-      dd.textContent = e[k] || '—';
-    });
-    if (fresh) { fresh.hidden = sel.value !== 'new'; name.required = sel.value === 'new'; }
-  };
-  sel.addEventListener('change', sync); sync();
-})();
-</script>
+<script type="application/json" id="employee-candidates">{{ pick.candidates|tojson }}</script>
 {%- endmacro %}

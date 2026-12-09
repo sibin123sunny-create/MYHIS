@@ -21,12 +21,12 @@
   {% if tab == 'items' %}<input type="hidden" name="tab" value="items">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="{{ 'Brand or code' if tab == 'items' else 'Service or code' }}">
   {% if tab == 'services' %}
-  <select name="category_id" onchange="this.form.submit()">
+  <select name="category_id" data-autosubmit>
     <option value="">All categories</option>
     {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id == cat }}>{{ c.name }}</option>{% endfor %}
   </select>
   {% endif %}
-  <label class="check"><input type="checkbox" name="only" value="1" {{ 'checked' if only }} onchange="this.form.submit()"> Priced in this list only</label>
+  <label class="check"><input type="checkbox" name="only" value="1" {{ 'checked' if only }} data-autosubmit> Priced in this list only</label>
   <button class="btn">Search</button>
 </form>
 {% set editable = can('price_lists', 'edit') %}
@@ -58,13 +58,4 @@
   </div>
   {% if editable and rows %}<div class="form-actions"><button class="btn primary">Save prices</button></div>{% endif %}
 </form>
-<script>
-  document.querySelectorAll('.pl-price').forEach(function (i) {
-    i.addEventListener('input', function () {
-      var m = parseFloat(i.dataset.master), v = parseFloat(i.value), d = i.closest('tr').querySelector('.pl-diff');
-      d.textContent = (i.value.trim() !== '' && !isNaN(v) && m) ? ((v - m) / m * 100 >= 0 ? '+' : '') + ((v - m) / m * 100).toFixed(1) + ' %' : '';
-      i.classList.add('changed');
-    });
-  });
-</script>
 {% endblock %}

@@ -10,12 +10,12 @@
 </div>
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="Bill no., MRN, name or encounter no.">
-  <input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} onchange="this.form.submit()">
-  <select name="status" onchange="this.form.submit()">
+  <input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} data-autosubmit>
+  <select name="status" data-autosubmit>
     <option value="">Any status</option>
     {% for s in statuses %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
   </select>
-  <select name="type" onchange="this.form.submit()">
+  <select name="type" data-autosubmit>
     <option value="">All types</option>
     {% for t in bill_types %}<option {{ 'selected' if btype == t }}>{{ t }}</option>{% endfor %}
   </select>

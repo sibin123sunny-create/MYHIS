@@ -5,7 +5,7 @@
   <h1>Drug Interactions</h1>
   <form method="get" class="toolbar">
     <input type="search" name="q" value="{{ q }}" placeholder="Generic, class or effect">
-    <select name="severity" onchange="this.form.submit()">
+    <select name="severity" data-autosubmit>
       <option value="">All severities</option>
       {% for s in severities %}<option {{ 'selected' if s == sev }}>{{ s }}</option>{% endfor %}
     </select>
@@ -68,13 +68,6 @@
       <button class="btn primary">{{ 'Save' if iid else 'Add interaction' }}</button>
     </div>
   </form>
-  <script>
-    document.querySelectorAll('.ix-side select').forEach(function (s) {
-      s.addEventListener('change', function () {
-        s.nextElementSibling.setAttribute('list', s.value === 'Drug class' ? 'ix-classes' : 'ix-generics');
-      });
-    });
-  </script>
   {% endif %}
 </div>
 {% endblock %}

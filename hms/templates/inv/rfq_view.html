@@ -37,7 +37,7 @@
   {% if editable and quotes %}
   <div class="form-actions">
     <button class="btn" name="action" value="save">Save selection</button>
-    {% if can('inv_po', 'create') %}<button class="btn primary" name="action" value="order" onclick="return confirm('Create draft purchase orders for the selected quotations and close this RFQ?')">Create purchase orders</button>{% endif %}
+    {% if can('inv_po', 'create') %}<button class="btn primary" name="action" value="order" data-confirm="Create draft purchase orders for the selected quotations and close this RFQ?">Create purchase orders</button>{% endif %}
   </div>
   {% endif %}
   </form>
@@ -78,7 +78,7 @@
 </section>
 {% endif %}
 {% if x.status == 'Open' and can('inv_rfq', 'cancel') %}
-<form method="post" action="{{ url_for('rfq.cancel_rfq', rid=x.id) }}" onsubmit="return confirm('Cancel {{ x.rfq_no }}?')">
+<form method="post" action="{{ url_for('rfq.cancel_rfq', rid=x.id) }}" data-confirm="Cancel {{ x.rfq_no }}?">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn danger small">Cancel RFQ</button>
 </form>
 {% endif %}

@@ -77,13 +77,5 @@
 </form>
 {% endblock %}
 {% block scripts %}
-<script>
-(() => {
-  const payer = document.getElementById('payerSel'), ins = document.getElementById('insuranceBox');
-  const sync = () => ins.hidden = payer.value !== 'Insurance';
-  payer.addEventListener('change', sync); sync();
-  const sugg = {{ suggestions|tojson }}, doc = document.getElementById('doctorSel'), vt = document.getElementById('visitType');
-  if (doc) doc.addEventListener('change', () => vt.value = sugg[doc.value] || 'New');
-})();
-</script>
+<script type="application/json" id="visit-suggestions">{{ suggestions|tojson }}</script>
 {% endblock %}

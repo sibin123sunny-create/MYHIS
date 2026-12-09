@@ -5,8 +5,8 @@
 <div class="head"><div><h1>Stock · Expiry</h1><p class="muted">Batches expired or expiring within {{ days }} days: return them to the vendor (Purchase Returns) or write them off (Stock Adjustments). Value at cost {{ money(value) }}.</p></div></div>
 {% include "inv/_stock_nav.html" %}
 <form method="get" class="toolbar">
-  <select name="store_id" onchange="this.form.submit()"><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select>
-  <select name="days" onchange="this.form.submit()">{% for d in (0, 30, 60, 90, 180, 365) %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ 'Expired only' if d == 0 else 'Within ' ~ d ~ ' days' }}</option>{% endfor %}</select>
+  <select name="store_id" data-autosubmit><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select>
+  <select name="days" data-autosubmit>{% for d in (0, 30, 60, 90, 180, 365) %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ 'Expired only' if d == 0 else 'Within ' ~ d ~ ' days' }}</option>{% endfor %}</select>
 </form>
 <section class="card">
   <div class="table-wrap">

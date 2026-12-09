@@ -46,13 +46,3 @@
   {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}
-<script>
-(function () {
-  var t = document.getElementById('store-type'), m = document.getElementById('main-field');
-  if (!t || !m) return;
-  function sync() { m.hidden = t.value !== 'Sub'; }
-  t.addEventListener('change', sync); sync();
-})();
-</script>
-{% endblock %}

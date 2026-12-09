@@ -22,7 +22,7 @@
       <td>{{ r.deleted_by_name or '—' }}</td>
       <td class="right">{% if can('recycle_bin', 'restore') %}
         <form method="post" action="{{ url_for('recycle.restore_view') }}" class="inline"
-              onsubmit="return confirm('Restore this {{ kinds[r.kind].label|lower }}?')">
+              data-confirm="Restore this {{ kinds[r.kind].label|lower }}?">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="kind" value="{{ r.kind }}">
           <input type="hidden" name="id" value="{{ r.id }}">

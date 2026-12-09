@@ -75,37 +75,7 @@
   </div>
 </form>
 <form id="resetForm" method="post" action="{{ url_for('settings.reset_fields') }}"
-      onsubmit="return confirm('Reset every field to its factory setting? Your labels and defaults will be cleared.')">
+      data-confirm="Reset every field to its factory setting? Your labels and defaults will be cleared.">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 </form>
-{% endblock %}
-{% block scripts %}
-<script>
-(() => {
-  const btns = document.querySelectorAll('.sec-btn'), input = document.getElementById('sectionInput');
-  const show = key => {
-    btns.forEach(b => b.classList.toggle('on', b.dataset.sec === key));
-    document.querySelectorAll('.sec-panel').forEach(p => p.hidden = p.id !== 'sec-' + key);
-    input.value = key;
-  };
-  btns.forEach(b => b.onclick = () => show(b.dataset.sec));
-  show(input.value || 'personal');
-
-  // Mandatory only makes sense when visible; a list's row fields follow the list's visibility.
-  const sync = () => document.querySelectorAll('tr').forEach(tr => {
-    const v = tr.querySelector('.vis'), m = tr.querySelector('.man');
-    if (!v) return;
-    const parent = v.dataset.parent && document.querySelector(`.vis[data-key="${v.dataset.parent}"]`);
-    const on = v.checked && (!parent || parent.checked);
-    tr.classList.toggle('off', !on);
-    if (m && !v.disabled) { m.disabled = !v.checked; if (!v.checked) m.checked = false; }
-  });
-  document.addEventListener('change', e => { if (e.target.matches('.vis, .man')) sync(); });
-  document.querySelectorAll('[data-bulk]').forEach(b => b.onclick = () => {
-    b.closest('.sec-panel').querySelectorAll('.vis:not(:disabled)').forEach(v => v.checked = b.dataset.bulk === 'v1');
-    sync();
-  });
-  sync();
-})();
-</script>
 {% endblock %}

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>Patient band · {{ a.patient_name }} · CareDesk HMS</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
   <style>
     /* adult band 254 × 25 mm, infant / child band 152 × 19 mm; one band per page for band printers */
     @page { size: {{ '254mm 25mm' if size == 'adult' else '152mm 19mm' }}; margin: 0; }
@@ -25,8 +26,8 @@
     @media print { .noprint { display: none; } .band { border: 0; margin: 0; } }
   </style>
 </head>
-<body>
-  <div class="noprint"><button class="btn primary" onclick="window.print()">Print</button><button class="btn ghost" onclick="window.close()">Close</button>
+<body data-autoprint>
+  <div class="noprint"><button class="btn primary" type="button" data-print>Print</button><button class="btn ghost" type="button" data-close>Close</button>
     <span class="muted small">{{ 'Adult' if size == 'adult' else 'Infant / child' }} band · {{ copies }} cop{{ 'ies' if copies > 1 else 'y' }} · set the printer to the band size, no margins.</span></div>
   {% for n in range(copies) %}
   <div class="band">
@@ -43,6 +44,5 @@
     <div class="code">{{ barcode }}<div class="mono">{{ a.mrn }}</div></div>
   </div>
   {% endfor %}
-  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
 </body>
 </html>

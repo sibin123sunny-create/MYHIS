@@ -12,7 +12,7 @@
 <section class="card wp-card"><div class="wp-top">{{ wp.head(a) }}
   <form class="toolbar mar-days" method="get">
     <a class="btn small" href="{{ url_for('mar.patient', aid=a.id, date=prev.isoformat()) }}">‹</a>
-    <input type="date" name="date" value="{{ day.isoformat() }}" onchange="this.form.submit()">
+    <input type="date" name="date" value="{{ day.isoformat() }}" data-autosubmit>
     <a class="btn small" href="{{ url_for('mar.patient', aid=a.id, date=next.isoformat()) }}">›</a>
     {% if day != today %}<a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">Today</a>{% endif %}
   </form></div>

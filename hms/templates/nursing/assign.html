@@ -5,7 +5,7 @@
   <p class="muted">Assign the station's admitted patients to staff nurses: they see them first in My Patients.</p></div></div>
 <form class="toolbar" method="get">
   <label class="small">Nursing station
-  <select name="station_id" onchange="this.form.submit()"><option value="">Choose…</option>
+  <select name="station_id" data-autosubmit><option value="">Choose…</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
 </form>
 {% if nurses %}<p class="small">Patients per nurse: {% for n in nurses %}<span class="badge">{{ n.full_name }}: {{ load.get(n.id, 0) }}</span> {% endfor %}</p>
@@ -15,7 +15,7 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <section class="card">
     <div class="table-wrap"><table>
-      <thead><tr><th><input type="checkbox" data-all aria-label="Tick all"></th><th>Bed</th><th>Patient</th><th>Doctor</th><th>Admitted</th><th>Staff nurse</th></tr></thead>
+      <thead><tr><th><input type="checkbox" data-check-all="admission_id" aria-label="Tick all"></th><th>Bed</th><th>Patient</th><th>Doctor</th><th>Admitted</th><th>Staff nurse</th></tr></thead>
       <tbody>{% for a in rows %}{% set c = assigned.get(a.id) %}
         <tr>
           <td><input type="checkbox" name="admission_id" value="{{ a.id }}" {{ 'checked' if not c }}></td>
@@ -39,12 +39,5 @@
   </div>
   {% endif %}
 </form>
-<script>
-document.querySelectorAll('[data-all]').forEach(function (b) {
-  b.addEventListener('change', function () {
-    b.closest('form').querySelectorAll('input[name=admission_id]').forEach(function (c) { c.checked = b.checked; });
-  });
-});
-</script>
 {% endif %}
 {% endblock %}

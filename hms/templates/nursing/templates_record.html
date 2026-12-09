@@ -24,7 +24,7 @@
       <form method="get" class="inline">
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         <label class="inline-label">Template
-          <select name="template_id" onchange="this.form.submit()">
+          <select name="template_id" data-autosubmit>
             <option value="">Choose…</option>
             {% for x in templates %}<option value="{{ x.id }}" {{ 'selected' if t and x.id == t.id }}>{{ x.name }}</option>{% endfor %}
           </select></label>
@@ -36,7 +36,7 @@
     {% elif not t %}<p class="muted">Choose a template above.</p>
     {% else %}
     {% if t.description %}<p class="muted small">{{ t.description }}</p>{% endif %}
-    <form method="post" class="assess-form" oninput="scoreTotal()">
+    <form method="post" class="assess-form">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ next_url }}">
       <input type="hidden" name="template_id" value="{{ t.id }}">
@@ -62,18 +62,6 @@
 {% endblock %}
 {% block scripts %}
 {% if t %}
-<script>
-const bands = {{ t.bands|tojson }};
-function scoreTotal() {
-  let total = 0;
-  document.querySelectorAll('.assess-form input[type=radio]:checked').forEach(r => total += parseFloat(r.dataset.score));
-  document.getElementById('total').textContent = Math.round(total * 100) / 100;
-  const b = bands.find(b => (b.min_score === null || total >= b.min_score) && (b.max_score === null || total <= b.max_score));
-  const el = document.getElementById('result');
-  el.textContent = b ? '– ' + b.result + (b.flag === 'critical' ? ' ‼' : b.flag === 'high' ? ' ▲' : '') : '';
-  el.className = 'vt ' + (b ? b.flag : '');
-}
-scoreTotal();
-</script>
+<script type="application/json" id="assessment-bands">{{ t.bands|tojson }}</script>
 {% endif %}
 {% endblock %}
