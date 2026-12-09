@@ -119,8 +119,9 @@ volume and risk.
   `templates/ip/beds.html`, `templates/ip/dashboard.html`, `modules.py`, `style.css`.
 - **DB:** new `bed_cleaning` (id, bed_id → ip_beds, admission_id → admissions, reason `Discharge` /
   `Transfer`, status `Pending` / `In progress` / `Done` CHECK, requested_at, started_at / by, done_at / by);
-  index `(status, bed_id)`. Menu `adt_housekeeping` (view, edit).
-- **API:** `GET /adt/housekeeping`, `POST /adt/housekeeping/<id>/start`, `POST /adt/housekeeping/<id>/done`.
+  index `(status, bed_id)`. Own module *Housekeeping*, menu `housekeeping` (view, edit) — first built as an ADT menu,
+  moved so housekeeping staff don't open it through ADT.
+- **API:** `GET /housekeeping/`, `POST /housekeeping/<id>/start`, `POST /housekeeping/<id>/done`.
 - **Tests:** discharge → bed *Cleaning* and not admittable → done → *Available*; transfer creates a job for the
   old bed; permissions; census counts.
 - **Done when:** no bed returns to *Available* without a recorded cleaning.

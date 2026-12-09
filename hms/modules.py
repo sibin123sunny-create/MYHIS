@@ -76,8 +76,6 @@ MODULES = {
              "endpoints": ["adt.beds", "adt.block_bed"], "actions": ["view", "edit"]},
             {"key": "adt_census", "label": "Daily Census", "endpoint": "adt.census_view",
              "endpoints": ["adt.census_view"], "actions": ["view", "print"]},
-            {"key": "adt_housekeeping", "label": "Housekeeping", "endpoint": "adt.housekeeping",
-             "endpoints": ["adt.housekeeping", "adt.cleaning_start", "adt.cleaning_done"], "actions": ["view", "edit"]},
         ],
     },
     "ip_billing": {
@@ -87,6 +85,15 @@ MODULES = {
         "menu": [
             {"key": "ip_billing", "label": "Final Billing", "endpoint": "ipbilling.index", "blueprints": ["ipbilling"],
              "actions": ["view", "create", "edit", "approve", "print"]},
+        ],
+    },
+    "housekeeping": {
+        "title": "Housekeeping",
+        "desc": "Cleaning of beds left by patients before they are used again",
+        "icon": "🧹",
+        "menu": [
+            {"key": "housekeeping", "label": "Bed Cleaning", "endpoint": "housekeeping.index", "blueprints": ["housekeeping"],
+             "actions": ["view", "edit"]},
         ],
     },
     "nursing": {

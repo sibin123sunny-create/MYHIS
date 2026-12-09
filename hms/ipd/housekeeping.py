@@ -1,17 +1,19 @@
-"""Housekeeping (blueprint `adt`, /adt/housekeeping): beds left by a patient wait here until cleaned.
+"""Housekeeping module (blueprint `housekeeping`, /housekeeping): beds left by a patient wait here until cleaned.
 
 A job is opened by `open_cleaning` on discharge, transfer or a cancelled admission after arrival; the bed's state is
 Cleaning (not offered for admission or transfer) until housekeeping marks the job Done.
 """
 from datetime import datetime
 
-from flask import abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from ..auth import safe_path
 from ..db import audit, get_db
 from ..modules import requires
 
-from . import LOC_COLS, adt, loc_join, now, stations
+from . import LOC_COLS, loc_join, now, stations
+
+bp = Blueprint("housekeeping", __name__, url_prefix="/housekeeping")
 
 JOB_SQL = f"""SELECT cl.*, b.bed_no, {LOC_COLS}, s.id AS station_id, s.name AS station,
                      p.full_name AS patient_name, p.mrn, us.full_name AS started_by_name, ud.full_name AS done_by_name
@@ -33,9 +35,9 @@ def duration(minutes):
     return f"{minutes // 60} h {minutes % 60:02d} min" if minutes >= 60 else f"{minutes} min"
 
 
-@adt.route("/housekeeping")
-@requires("adt_housekeeping", "view")
-def housekeeping():
+@bp.route("/")
+@requires("housekeeping", "view")
+def index():
     db = get_db()
     station_id = request.args.get("station_id", type=int)
     where, params = "", []
@@ -62,12 +64,12 @@ def _job(db, jid):
 
 
 def _back():
-    return redirect(safe_path(request.form.get("back"), url_for("adt.housekeeping")))
+    return redirect(safe_path(request.form.get("back"), url_for("housekeeping.index")))
 
 
-@adt.route("/housekeeping/<int:jid>/start", methods=("POST",))
-@requires("adt_housekeeping", "edit")
-def cleaning_start(jid):
+@bp.route("/<int:jid>/start", methods=("POST",))
+@requires("housekeeping", "edit")
+def start(jid):
     db = get_db()
     j = _job(db, jid)
     if j["status"] != "Pending":
@@ -81,9 +83,9 @@ def cleaning_start(jid):
     return _back()
 
 
-@adt.route("/housekeeping/<int:jid>/done", methods=("POST",))
-@requires("adt_housekeeping", "edit")
-def cleaning_done(jid):
+@bp.route("/<int:jid>/done", methods=("POST",))
+@requires("housekeeping", "edit")
+def done(jid):
     db = get_db()
     j = _job(db, jid)
     if j["status"] == "Done":

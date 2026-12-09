@@ -531,10 +531,14 @@ def migrate():
                       JOIN (SELECT 'drug_generics' AS menu UNION SELECT 'drug_doses' UNION SELECT 'drug_items') m
                       WHERE p.menu = 'form_templates'""")
     if had_users and not had_housekeeping:
-        # whoever runs the bed board gets the housekeeping list with the same actions (after the ADT grants above)
+        # whoever runs the bed board gets Housekeeping with the same actions (after the ADT grants above)
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'adt_housekeeping', action FROM user_privileges
+                      SELECT user_id, 'housekeeping', action FROM user_privileges
                       WHERE menu = 'adt_beds' AND action IN ('view', 'edit')""")
+    # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
+    db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                  SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")
+    db.execute("DELETE FROM user_privileges WHERE menu = 'adt_housekeeping'")
     db.commit()
 
 

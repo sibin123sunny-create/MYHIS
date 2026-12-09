@@ -4536,25 +4536,27 @@ def test_housekeeping_cleans_a_bed_before_it_is_used_again(client, app):
         totals = census(get_db(), date.today().isoformat())[2]
         assert totals["cleaning"] == 1
         jid = get_db().execute("SELECT id FROM bed_cleaning WHERE bed_id = ?", (beds["M-01"],)).fetchone()[0]
-    assert "1 waiting" in client.get("/adt/housekeeping").get_data(as_text=True)
+    assert "1 waiting" in client.get("/housekeeping/").get_data(as_text=True)
     # housekeeping: start, then done
-    make_user(client, app, "hana", ["adt_housekeeping:view"])
+    make_user(client, app, "hana", ["housekeeping:view"])
     relogin(client, "hana")
-    t = token(client, "/adt/housekeeping")
-    assert "M-01" in client.get("/adt/housekeeping").get_data(as_text=True)
-    assert client.post(f"/adt/housekeeping/{jid}/start", data={"_csrf": t}).status_code == 403  # view only
+    t = token(client, "/housekeeping/")
+    assert "M-01" in client.get("/housekeeping/").get_data(as_text=True)
+    assert client.post(f"/housekeeping/{jid}/start", data={"_csrf": t}).status_code == 403  # view only
     assert client.get("/adt/beds").status_code == 403
+    home = client.get("/").get_data(as_text=True)
+    assert "Housekeeping" in home and "ADT" not in home  # its own module: no ADT tile
     relogin(client, "admin", "admin-pass-123")
-    t = token(client, "/adt/housekeeping")
-    client.post(f"/adt/housekeeping/{jid}/start", data={"_csrf": t})
+    t = token(client, "/housekeeping/")
+    client.post(f"/housekeeping/{jid}/start", data={"_csrf": t})
     assert state("M-01") == "Cleaning"
     with app.app_context():
         assert get_db().execute("SELECT status FROM bed_cleaning WHERE id = ?", (jid,)).fetchone()[0] == "In progress"
-    r = client.post(f"/adt/housekeeping/{jid}/done", data={"_csrf": t, "note": "Linen changed"},
+    r = client.post(f"/housekeeping/{jid}/done", data={"_csrf": t, "note": "Linen changed"},
                     follow_redirects=True).get_data(as_text=True)
     assert "M-01 is clean and available again" in r and "Cleaned today" in r and "Linen changed" in r
     assert state("M-01") == "Available" and free("M-01")
-    assert "already clean" in client.post(f"/adt/housekeeping/{jid}/done", data={"_csrf": t},
+    assert "already clean" in client.post(f"/housekeeping/{jid}/done", data={"_csrf": t},
                                           follow_redirects=True).get_data(as_text=True)
     # a cancelled admission after arrival: its bed is cleaned too
     t = token(client, f"/adt/admission/{a['id']}")
@@ -4574,7 +4576,7 @@ def test_housekeeping_cleans_a_bed_before_it_is_used_again(client, app):
     # a blocked bed stays blocked after cleaning
     t = token(client, "/adt/beds")
     client.post(f"/adt/beds/{beds['M-02']}/block", data={"_csrf": t, "reason": "Broken rail"})
-    r = client.post(f"/adt/housekeeping/{job['id']}/done", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/housekeeping/{job['id']}/done", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
     assert "still blocked: Broken rail" in r and state("M-02") == "Blocked"
 
 
@@ -4589,5 +4591,12 @@ def test_housekeeping_menu_granted_to_bed_board_users_on_upgrade(app):
         db.execute("DROP TABLE bed_cleaning")
         db.commit()
         migrate()
-        assert {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'adt_housekeeping'",
+        assert {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'housekeeping'",
                                          (uid,))} == {"view", "edit"}
+        # installs that had Housekeeping as an ADT menu keep their privileges under the new module
+        db.execute("DELETE FROM user_privileges WHERE user_id = ? AND menu = 'housekeeping'", (uid,))
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'adt_housekeeping', 'view')", (uid,))
+        db.commit()
+        migrate()
+        assert [tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu LIKE '%housekeeping'",
+                                             (uid,))] == [("housekeeping", "view")]

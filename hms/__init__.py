@@ -165,7 +165,7 @@ def create_app(test_config=None):
                recycle.bp, inv_master.bp, purchase.api, purchase.pr, purchase.rfq, purchase.po, receiving.grn,
                receiving.preturn, payables.sinvoice, payables.spay, stock.stock, stock.transfers, stock.adjust, stock.entry, stock.sreq, vendors.bp,
                pharmacy.ip, allergies.bp, critical.bp, interactions.bp,
-               ipd.ipsetup, ipd.adt, ipd.ipemr, ipd.ipbill):
+               ipd.ipsetup, ipd.adt, ipd.ipemr, ipd.ipbill, ipd.housekeeping.bp):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded
 

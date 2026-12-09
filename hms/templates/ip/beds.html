@@ -23,7 +23,7 @@
       {% elif st == 'Cleaning' %}
         <div class="small">🧹 Cleaning · {{ b.cleaning_status|lower }}</div>
         <div class="muted small">{{ b.cleaning_reason }} · {{ b.cleaning_requested_at[11:16]|time12 }}</div>
-        {% if can('adt_housekeeping') %}<a class="small" href="{{ url_for('adt.housekeeping', station_id=b.station_id) }}">Housekeeping</a>{% endif %}
+        {% if can('housekeeping') %}<a class="small" href="{{ url_for('housekeeping.index', station_id=b.station_id) }}">Housekeeping</a>{% endif %}
       {% elif st == 'Blocked' %}
         <div class="small">⛔ {{ b.blocked_reason }}</div>
         {% if can('adt_beds', 'edit') %}<form method="post" action="{{ url_for('adt.block_bed', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
