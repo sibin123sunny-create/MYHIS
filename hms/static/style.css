@@ -983,3 +983,9 @@ tr.scanned td { background: var(--ok-soft); }
 .io-when { display: flex; gap: .3rem; }
 .badge.io-in { background: var(--info-soft); color: var(--info); }
 .badge.io-out { background: var(--warn-soft); color: var(--warn); }
+
+/* Verbal orders (Nursing) */
+.verbal-who { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; margin: .6rem 0; padding: .6rem .7rem;
+  border: 1px dashed var(--line); border-radius: var(--radius); background: var(--warn-soft); }
+.verbal-who label { display: flex; flex-direction: column; gap: .2rem; }
+.verbal-who label.check { flex-direction: row; align-items: center; gap: .4rem; }

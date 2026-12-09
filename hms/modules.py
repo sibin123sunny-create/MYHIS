@@ -116,6 +116,8 @@ MODULES = {
              "actions": ["view", "create", "delete", "print"]},
             {"key": "nursing_io", "label": "Intake / Output", "endpoint": "io.station", "blueprints": ["io"],
              "actions": ["view", "create", "delete", "print"]},
+            {"key": "nursing_verbal", "label": "Verbal Orders", "endpoint": "verbal.station", "blueprints": ["verbal"],
+             "actions": ["view", "create"]},
             {"key": "nursing_assign", "label": "Patient Assignment", "endpoint": "wardnursing.assign",
              "endpoints": ["wardnursing.assign", "wardnursing.assign_save"], "actions": ["view", "edit"]},
             {"key": "nursing_handover", "label": "Shift Handover", "endpoint": "wardnursing.handover",
@@ -129,6 +131,8 @@ MODULES = {
         "menu": [
             {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
+            {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
+             "actions": ["view", "verify"]},
             {"key": "emr_critical", "label": "Critical Results", "endpoint": "critical.doctor_list",
              "endpoints": ["critical.doctor_list", "critical.acknowledge"], "actions": ["view", "acknowledge", "supervise"]},
         ],
@@ -324,7 +328,11 @@ def user_privileges(user):
 
 
 def can(menu, action="view"):
-    return (menu, action) in user_privileges(g.get("user"))
+    """`menu` may be a tuple: any one of those menus will do (lookups shared by several menus)."""
+    privs = user_privileges(g.get("user"))
+    if isinstance(menu, tuple):
+        return any((m, action) in privs for m in menu)
+    return (menu, action) in privs
 
 
 def require(menu, action):
@@ -386,6 +394,12 @@ def menu_item_active(item):
 PUBLIC_ENDPOINTS = {"auth.login", "static"}
 
 
+# Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself
+# (@requires with a tuple). Verbal orders by nurses use the EMR's service, drug and allergy lookups.
+ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
+SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check"}
+
+
 def enforce_menu_access():
     """before_request hook. Default deny: every endpoint except PUBLIC_ENDPOINTS needs a signed-in user,
     and every page of a menu needs that menu's view privilege (actions are checked by @requires)."""
@@ -393,6 +407,8 @@ def enforce_menu_access():
         return None  # unknown URLs fall through to the 404 page
     if g.get("user") is None:
         return signed_out_response()
+    if request.endpoint in SHARED_ENDPOINTS:  # lookups used by more than one menu: the view checks which
+        return None
     menu = current_menu()
     if menu and not can(menu, "view"):
         abort(403)

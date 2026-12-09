@@ -38,6 +38,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 12 | Integration foundation (API keys, interface log, outbox, worker) | 0; only when an integration is confirmed |
 | 13 | LIS / PACS interfaces | 12 |
 | 14 | Intake / output chart | 1, 4 |
+| 15 | Verbal orders by nurses, verified by the doctor | 1, 5 |
 
 ---
 
@@ -385,6 +386,23 @@ corporate), falling back to the master price.
 - **Tests:** fluid day and shift totals (night after midnight belongs to the day it began); record rules (after
   arrival, not in the future, kind from the list, volume 0–10 000 mL, admitted only); delete; print audited; grant.
 - **Done when:** a nurse charts a patient's fluids and sees shift, day and cumulative balances.
+
+## Phase 15 — Verbal orders by nurses — done
+
+**Goal:** a nurse places services and medicines a doctor ordered by phone or in person; the doctor verifies them.
+
+- **Tasks:** nurse page per inpatient (services picker and prescribing form shared with the EMR; the doctor and
+  "read back and confirmed" required); orders take effect at once (services onto the IP account and to the lab /
+  imaging worklists, medicines to the Inpatient Panel, same allergy / interaction checks); the named doctor verifies
+  them (EMR → Verbal Orders, overdue after 24 h); the IP chart shows how many wait.
+- **Files:** `hms/verbal_orders.py` (blueprints `verbal` /nursing/verbal, menu `nursing_verbal` view / create;
+  `verbalverify` /emr/verbal-orders, menu `emr_verbal` view / verify), `templates/verbal/*`; the EMR lookups
+  (services, drug search, allergy check) accept either menu (`modules.SHARED_ENDPOINTS`, `can()` with a tuple).
+- **DB:** `verbal_orders`; upgrade grants `nursing_verbal` to `nursing_mar` view / create holders and `emr_verbal`
+  to `emr_patients` consult holders.
+- **Tests:** doctor and read-back required; service order on the IP account, medicine pending for the IP pharmacy;
+  only the named doctor verifies; overdue rule; not before arrival; grants.
+- **Done when:** a verbal order is in effect at once and the doctor who gave it verifies it.
 
 ---
 

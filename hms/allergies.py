@@ -15,7 +15,7 @@ from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
 from .errors import json_endpoint
 from .db import audit, get_db
-from .modules import requires
+from .modules import ORDER_LOOKUP_MENUS, requires
 
 bp = Blueprint("allergies", __name__, url_prefix="/emr/allergies")
 
@@ -308,7 +308,7 @@ def close(aid):
 
 
 @bp.route("/patient/<int:pid>/check")
-@requires("emr_patients", "view")
+@requires(ORDER_LOOKUP_MENUS, "view")
 @json_endpoint
 def check(pid):
     """Allergies a medicine being prescribed matches (for the warning before saving)."""

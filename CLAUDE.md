@@ -61,6 +61,11 @@ The module list further down is the full target roadmap; this section records wh
   `io_entries` (Intake / Output, kind from the `io_intake` / `io_output` lists, mL, time measured; after arrival,
   soft-deleted via `recycle`); totals computed per shift and fluid day (starts at the first timed nursing shift,
   07:00) plus the balance since admission; station list, patient day chart, print (audited).
+  *Verbal Orders* (`verbal_orders.py`): the nurse (menu `nursing_verbal`, /nursing/verbal) orders services / medicines
+  for an arrived inpatient naming the doctor and ticking read-back; they take effect at once (`orders.place_services`
+  + `ipd.post_orders`, medicines Pending for the Inpatient Panel, `emr.check_prescription`) and a `verbal_orders` row
+  waits for that doctor (login `doctor_id`) to verify it (menu `emr_verbal`, /emr/verbal-orders; overdue after 24 h;
+  IP chart badge). The EMR lookups the form uses are `modules.SHARED_ENDPOINTS` (`@requires(ORDER_LOOKUP_MENUS, …)`).
   *Discharge summary* (`ipd/summary.py`, on `ipemr`: `ipemr.summary` / `summary_save` / `summary_print`, privileges
   `emr_patients` view / consult / verify / print): advising discharge opens a draft (`ensure_draft`) in
   `discharge_summaries` (one per admission) with sections copied as text from the chart (`from_chart`: diagnoses,

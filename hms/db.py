@@ -339,6 +339,7 @@ def migrate():
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
+    had_verbal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'verbal_orders'").fetchone() is not None
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
@@ -604,6 +605,15 @@ def migrate():
         # nurses who chart medicines chart fluids
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'nursing_io', action FROM user_privileges WHERE menu = 'nursing_mar'""")
+    if had_users and not had_verbal:
+        # nurses who chart medicines take verbal orders; doctors who consult verify them
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_verbal', action FROM user_privileges
+                      WHERE menu = 'nursing_mar' AND action IN ('view', 'create')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'emr_verbal', a.action FROM user_privileges
+                      JOIN (SELECT 'view' AS action UNION SELECT 'verify') a
+                      WHERE menu = 'emr_patients' AND user_privileges.action = 'consult'""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

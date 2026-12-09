@@ -144,7 +144,7 @@ def price_now(db, store_id, item, list_id=None):
 
 def issue_line(db, bid, bill_no, store_id, item, qty, description, mrn, medication_id=None):
     """A pharmacy bill line issued from stock first expiry first, priced at the bill's price list (payer), else per
-    batch. False when short."""
+    batch. The bill line's id, or False when short."""
     picks = pick_fefo(db, store_id, item["id"], qty)
     if picks is None:
         return False
@@ -157,7 +157,7 @@ def issue_line(db, bid, bill_no, store_id, item, qty, description, mrn, medicati
     taken = issue_fefo(db, store_id, item["id"], qty, "Dispense", bill_no, bid, mrn)
     db.executemany("INSERT INTO dispense_batches (bill_item_id, batch_id, qty) VALUES (?, ?, ?)",
                    [(line_id, b, q) for b, q in taken])
-    return True
+    return line_id
 
 
 @bp.route("/store", methods=("GET", "POST"))

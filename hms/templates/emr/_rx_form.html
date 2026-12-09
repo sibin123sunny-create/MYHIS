@@ -1,7 +1,9 @@
 {# The prescribing form (generic → recommended dose → brand, or typed), with the allergy / interaction check.
-   Set before including: rx_action, rx_hidden (dict), rx_title, rx_button, rx_pid, rx_no_start, routes, frequencies. #}
+   Set before including: rx_action, rx_hidden (dict), rx_title, rx_button, rx_pid, rx_no_start, routes, frequencies;
+   optional rx_extra: a template with more fields at the top of the form. #}
   <form class="add-box rx-form" method="post" action="{{ rx_action }}" data-check-url="{{ url_for('allergies.check', pid=rx_pid) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% for k, v in (rx_hidden or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {% if rx_extra %}{% include rx_extra %}{% endif %}
     <h3>{{ rx_title }}</h3>
     <div class="fgrid">
       <div class="fld span2 rx-picker" data-search="{{ url_for('drugsearch.search') }}" data-generic="{{ url_for('drugsearch.generic_doses', gid=0)[:-1] }}">

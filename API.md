@@ -325,11 +325,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/emr/allergies/<int:aid>/close` | `allergies.close` | emr_patients | Close |
 | POST | `/emr/allergies/<int:aid>/reactions` | `allergies.add_reaction` | emr_patients | Add reaction |
 | POST | `/emr/allergies/patient/<int:pid>` | `allergies.add` | emr_patients | Record an allergy with its reactions; for an allergen already on the list, add the new reactions to it. |
-| GET | `/emr/allergies/patient/<int:pid>/check` | `allergies.check` | emr_patients | Allergies a medicine being prescribed matches (for the warning before saving). |
+| GET | `/emr/allergies/patient/<int:pid>/check` | `allergies.check` | emr_patients or nursing_verbal | Allergies a medicine being prescribed matches (for the warning before saving). |
 | POST | `/emr/allergies/patient/<int:pid>/nka` | `allergies.set_nka` | emr_patients | Record "no known allergies" (asked, none found), or clear it. |
 | POST | `/emr/allergies/reaction/<int:rid>/remove` | `allergies.remove_reaction` | emr_patients | Remove reaction |
-| GET | `/emr/drugs/generic/<int:gid>` | `drugsearch.generic_doses` | emr_patients | The generic's active recommended doses, each with its active brands. |
-| GET | `/emr/drugs/search` | `drugsearch.search` | emr_patients | Generics for the prescribing picker, by generic name or by a brand name (which preselects it). |
+| GET | `/emr/drugs/generic/<int:gid>` | `drugsearch.generic_doses` | emr_patients or nursing_verbal | The generic's active recommended doses, each with its active brands. |
+| GET | `/emr/drugs/search` | `drugsearch.search` | emr_patients or nursing_verbal | Generics for the prescribing picker, by generic name or by a brand name (which preselects it). |
 | POST | `/emr/encounter/<int:eid>/call` | `emr.call_token` | emr_patients | Call token |
 | POST | `/emr/encounter/<int:eid>/complete` | `emr.complete` | emr_patients | Last step of the EMR entry (after the optional medicines). |
 | POST | `/emr/encounter/<int:eid>/edit` | `emr.edit_visit` | emr_patients | Open a closed visit for changes (until 23:59 of the day it was closed); 'done' ends the editing. |
@@ -355,7 +355,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/emr/orders/<int:oid>/cancel` | `orders.cancel` | emr_patients | Cancel |
 | POST | `/emr/orders/encounter/<int:eid>` | `orders.place` | emr_patients | Place |
 | GET | `/emr/orders/requisition/<order_no>` | `orders.requisition` | emr_patients | The requisition slip, grouped by the department that performs the services. |
-| GET | `/emr/orders/services` | `orders.services_json` | emr_patients | Active services for the order picker. |
+| GET | `/emr/orders/services` | `orders.services_json` | emr_patients or nursing_verbal | Active services for the order picker. |
 | GET | `/emr/patient/<int:pid>` | `emr.chart` | emr_patients | Chart |
 | POST | `/emr/patient/<int:pid>/medications` | `emr.add_medication` | emr_patients | Add medication |
 | GET | `/emr/patient/<int:pid>/photo` | `emr.photo` | emr_patients | Photo |
@@ -363,6 +363,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/emr/report/<int:rid>/delete` | `emr.delete_report` | emr_patients | Delete report |
 | GET | `/emr/report/<int:rid>/file` | `emr.report_file` | emr_patients | Report file |
 | GET | `/emr/result/<int:rid>` | `emr.diag_result` | emr_patients | An authorised lab / radiology / cardiology result of the patient. |
+| GET | `/emr/verbal-orders/` | `verbalverify.index` | emr_verbal | The signed-in doctor's verbal orders awaiting verification (overdue after 24 h) and those verified in the last 7 days. |
+| POST | `/emr/verbal-orders/verify` | `verbalverify.verify` | emr_verbal | Verify the ticked verbal orders; only the doctor who gave them (verify). |
 
 #### Front Office
 
@@ -612,6 +614,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/nursing/mar/<int:aid>/record` | `mar.record` | nursing_mar | Record a dose: Given (time, dose, route; allergy re-check, reason to override) / Held / Refused (reason) / Missed; PRN when given (create). |
 | GET | `/nursing/mar/<int:aid>/print` | `mar.print_day` | nursing_mar | Printable MAR for the day (print, audited). |
 | POST | `/nursing/mar/entry/<int:xid>/delete` | `mar.delete` | nursing_mar | Remove a dose entry entered in error (soft delete; delete). |
+| GET | `/nursing/verbal/` | `verbal.station` | nursing_verbal | Verbal orders per inpatient of the station: how many wait for the doctor's verification, the last one. |
+| GET | `/nursing/verbal/<int:aid>` | `verbal.patient` | nursing_verbal | Take a verbal order for an inpatient (services picker, prescribing form; doctor and read-back required) and the admission's verbal orders. |
+| POST | `/nursing/verbal/<int:aid>/services` | `verbal.services` | nursing_verbal | Place services on the doctor's verbal order: ordered and charged to the IP account at once, pending verification (create). |
+| POST | `/nursing/verbal/<int:aid>/medicine` | `verbal.medicine` | nursing_verbal | Add a medicine on the doctor's verbal order (allergy / interaction checks), to the Inpatient Panel, pending verification (create). |
 | GET | `/master/dose-times/` | `martimes.index` | mar_times | Dose Times: administration times per medication frequency (Scheduled / PRN / STAT, every N days). |
 | POST | `/master/dose-times/` | `martimes.save` | mar_times | Save the dose times (edit). |
 

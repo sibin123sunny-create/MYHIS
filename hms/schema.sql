@@ -1476,6 +1476,29 @@ CREATE TABLE IF NOT EXISTS io_entries (
 );
 CREATE INDEX IF NOT EXISTS idx_io_entries_adm ON io_entries(admission_id, measured_at);
 
+-- Verbal (telephone) orders: a nurse orders services / medicines for an inpatient on a doctor's word; the order
+-- takes effect at once and waits for that doctor's verification (counter-signature).
+CREATE TABLE IF NOT EXISTS verbal_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    encounter_id INTEGER NOT NULL REFERENCES encounters(id),
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    doctor_id INTEGER NOT NULL REFERENCES doctors(id),     -- who gave the order
+    kind TEXT NOT NULL CHECK (kind IN ('Service', 'Medicine')),
+    service_order_id INTEGER REFERENCES service_orders(id),
+    medication_id INTEGER REFERENCES medications(id),
+    description TEXT NOT NULL,                            -- copied when ordered
+    read_back INTEGER NOT NULL DEFAULT 1,                 -- the nurse read the order back to the doctor
+    ordered_by INTEGER REFERENCES users(id),
+    ordered_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Verified')),
+    verified_by INTEGER REFERENCES users(id),
+    verified_at TEXT,
+    verify_note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_verbal_orders_doctor ON verbal_orders(doctor_id, status);
+CREATE INDEX IF NOT EXISTS idx_verbal_orders_adm ON verbal_orders(admission_id);
+
 -- Discharge summary of an admission: sections pre-filled from the chart (copied, so later chart changes don't
 -- alter it), completed and verified by a doctor; a verified summary is needed to discharge.
 CREATE TABLE IF NOT EXISTS discharge_summaries (

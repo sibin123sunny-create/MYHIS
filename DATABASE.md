@@ -62,7 +62,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
-| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, io_entries | `nursing_shift.py`, `mar.py`, `intake_output.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output); Master (Dose Times) |
+| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, io_entries, verbal_orders | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders); EMR (Verbal Orders); Master (Dose Times) |
 
 ---
 
@@ -2627,6 +2627,33 @@ shift and fluid day (from the first nursing shift's start, 07:00 by default) are
 | deleted_by | INTEGER | yes |  | → users |
 
 - Indexes: idx_io_entries_adm (admission_id, measured_at)
+
+#### `verbal_orders`
+
+A service or medicine a nurse ordered for an inpatient on a doctor's word (phone or in person). The order itself is a
+normal `service_orders` / `medications` row and takes effect at once; this row waits for the named doctor's
+verification.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | → admissions |
+| encounter_id | INTEGER | no |  | → encounters |
+| patient_id | INTEGER | no |  | → patients |
+| doctor_id | INTEGER | no |  | → doctors (who gave the order) |
+| kind | TEXT | no |  | 'Service' / 'Medicine' |
+| service_order_id | INTEGER | yes |  | → service_orders |
+| medication_id | INTEGER | yes |  | → medications |
+| description | TEXT | no |  | copied when ordered |
+| read_back | INTEGER | no | 1 |  |
+| ordered_by | INTEGER | yes |  | → users (the nurse) |
+| ordered_at | TEXT | no | datetime('now', 'localtime') |  |
+| status | TEXT | no | 'Pending' | 'Pending' / 'Verified' |
+| verified_by | INTEGER | yes |  | → users |
+| verified_at | TEXT | yes |  |  |
+| verify_note | TEXT | yes |  |  |
+
+- Indexes: idx_verbal_orders_doctor (doctor_id, status); idx_verbal_orders_adm (admission_id)
 
 #### `discharge_summaries`
 

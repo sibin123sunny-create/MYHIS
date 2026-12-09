@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Verbal Orders{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Verbal Orders</h1>
+  <p class="muted">Orders nurses took from you by phone or in person. They are already in effect: verify the ones you gave (within 24 hours); stop or cancel an order from the patient's chart if it is not what you meant.</p></div></div>
+{% if not linked %}<div class="alert">Your login is not linked to a doctor, so no verbal orders are addressed to you.</div>{% endif %}
+<section class="card">
+  <h2 class="card-title">Awaiting your verification <span class="muted small">({{ pending|length }})</span></h2>
+  <form method="post" action="{{ url_for('verbalverify.verify') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% set rows, show_patient, select = pending, true, pending and can('emr_verbal', 'verify') %}
+    {% include "verbal/_list.html" %}
+    {% if pending and can('emr_verbal', 'verify') %}
+    <div class="form-actions"><input name="note" maxlength="300" placeholder="Note (optional)" aria-label="Note" style="flex:1"><button class="btn primary">Verify ticked orders</button></div>
+    {% endif %}
+  </form>
+</section>
+<section class="card">
+  <h2 class="card-title">Verified in the last 7 days</h2>
+  {% set rows, show_patient, select = done, true, false %}
+  {% include "verbal/_list.html" %}
+</section>
+{% endblock %}

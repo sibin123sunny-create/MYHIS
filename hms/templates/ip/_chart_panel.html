@@ -4,6 +4,7 @@
 <div class="ip-bar">
   <span>🛏️ <strong>Inpatient</strong> · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · admitted {{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}
     · {% include "ip/_status.html" %}</span>
+  {% if verbal_pending %}<a class="badge s-checkedin" href="{{ url_for('verbalverify.index') if can('emr_verbal') else '#' }}" title="Taken by the nurse, waiting for the doctor's verification">📞 {{ verbal_pending }} verbal order{{ 's' if verbal_pending != 1 }} to verify</a>{% endif %}
   {% set t = transfer_req %}
   {% if t %}<span>{{ trq.status(t, url_for('ipemr.cancel_transfer_emr', tid=t.id), can_write) }}</span>{% endif %}
   {% if can_write and a.status in ('Admitted', 'Discharge advised') and not a.final_at and not (t and t.status == 'Requested') %}

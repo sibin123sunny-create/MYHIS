@@ -397,6 +397,8 @@ def chart_context(db, p, e):
     from .summary import get_summary
     return {"admission": adm, "transfer_req": last_request(db, adm["id"]) if adm else None, **ward_context(db),
             "dsummary": get_summary(db, adm["id"]) if adm else None,
+            "verbal_pending": db.execute("SELECT COUNT(*) FROM verbal_orders WHERE admission_id = ? AND status = 'Pending'",
+                                         (adm["id"],)).fetchone()[0] if adm else 0,
             "adm_request": req, "adm_current": current_admission(db, p["id"]),
             "adm_request_counts": order_counts(db, [req["id"]]).get(req["id"], (0, 0)) if req else (0, 0),
             "ip_doctors": doctors(db), "ip_departments": departments(db), "ip_categories": categories(db),

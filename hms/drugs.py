@@ -18,7 +18,7 @@ from .errors import json_endpoint
 from .auth import login_required
 from .db import audit, get_db
 from .inventory import ITEM_TYPES, UOMS, num, tax_groups
-from .modules import require, requires
+from .modules import ORDER_LOOKUP_MENUS, require, requires
 
 bp = Blueprint("drugs", __name__, url_prefix="/master/drugs")
 emr_bp = Blueprint("drugsearch", __name__, url_prefix="/emr/drugs")
@@ -336,7 +336,7 @@ def items(iid=None):
 # ---------------- EMR: prescribing from the masters ----------------
 
 @emr_bp.route("/search")
-@requires("emr_patients", "view")
+@requires(ORDER_LOOKUP_MENUS, "view")
 @json_endpoint
 def search():
     """Generics for the prescribing picker, by generic name or by a brand name (which preselects it)."""
@@ -357,7 +357,7 @@ def search():
 
 
 @emr_bp.route("/generic/<int:gid>")
-@requires("emr_patients", "view")
+@requires(ORDER_LOOKUP_MENUS, "view")
 @json_endpoint
 def generic_doses(gid):
     """The generic's active recommended doses, each with its active brands."""

@@ -1,0 +1,7 @@
+{# Who gave the verbal order, and the read-back confirmation (inside each order form) #}
+<div class="verbal-who">
+  <label><span>Ordered by (doctor)<b class="star">*</b></span>
+    <select name="doctor_id" required><option value="">Choose…</option>
+      {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.name }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="read_back" value="1" required> Read back to the doctor and confirmed</label>
+</div>

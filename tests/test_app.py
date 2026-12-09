@@ -5661,3 +5661,98 @@ def test_io_menu_granted_on_upgrade(app):
         migrate()
         got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'nursing_io'", (uid,))}
     assert got == {("nursing_io", "view"), ("nursing_io", "create"), ("nursing_io", "print")}
+
+
+# --- Phase 15: verbal orders taken by nurses, verified by the doctor --------------------------------------------
+
+def test_verbal_orders_by_nurse_and_doctor_verification(client, app):
+    from hms import verbal_orders as vo
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)      # Dr. Asha (doctor 1)
+    aid = a["id"]
+    with app.app_context():
+        db = get_db()
+        svc = db.execute("SELECT id, name FROM services WHERE active = 1 ORDER BY id LIMIT 1").fetchone()
+    # a nurse with only the verbal-order menu uses the EMR's lookups, not the EMR
+    make_user(client, app, "vnurse", ["nursing_verbal:view", "nursing_verbal:create"])
+    relogin(client, "vnurse")
+    assert client.get("/emr/").status_code == 403
+    assert client.get("/emr/orders/services?q=a").status_code == 200
+    assert client.get("/emr/drugs/search?q=para").status_code == 200
+    assert client.get(f"/emr/allergies/patient/{pid}/check?drug=X").status_code == 200
+    page = client.get(f"/nursing/verbal/{aid}").get_data(as_text=True)
+    assert "Read back to the doctor" in page and "Place verbal order" in page
+    t = token(client, f"/nursing/verbal/{aid}")
+    svc_data = {"_csrf": t, "svc_id": [svc["id"]], "svc_qty": ["1"], "svc_priority": ["Urgent"], "svc_note": ["fever"]}
+    assert "Choose the doctor who gave the order" in client.post(f"/nursing/verbal/{aid}/services", data=svc_data,
+                                                                 follow_redirects=True).get_data(as_text=True)
+    assert "Read the order back" in client.post(f"/nursing/verbal/{aid}/services", data={**svc_data, "doctor_id": 1},
+                                                follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/nursing/verbal/{aid}/services", data={**svc_data, "doctor_id": 1, "read_back": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "charged to the IP account" in r and "Awaiting verification" in r
+    med = {"_csrf": t, "drug": "ORS sachet", "dose": "1 sachet", "route": "Oral", "frequency": "OD (once daily)",
+           "duration": "2 days", "doctor_id": 1, "read_back": "1"}
+    assert "added (to the Inpatient Panel)" in client.post(f"/nursing/verbal/{aid}/medicine", data=med,
+                                                           follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT * FROM verbal_orders WHERE admission_id = ? ORDER BY id", (aid,)).fetchall()
+        assert [(r["kind"], r["doctor_id"], r["status"]) for r in rows] == [("Service", 1, "Pending"), ("Medicine", 1, "Pending")]
+        o = db.execute("SELECT * FROM service_orders WHERE id = ?", (rows[0]["service_order_id"],)).fetchone()
+        assert o["encounter_id"] == ipe and o["bill_id"] == a["bill_id"] and o["priority"] == "Urgent"
+        m = db.execute("SELECT * FROM medications WHERE id = ?", (rows[1]["medication_id"],)).fetchone()
+        assert m["encounter_id"] == ipe and m["dispense_status"] == "Pending"
+        assert not vo.overdue(rows[0])
+        assert vo.overdue({**dict(rows[0]), "ordered_at": "2020-01-01 08:00:00"})
+    # the IP chart flags them
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client)
+    assert "2 verbal orders to verify" in client.get(f"/emr/patient/{pid}?eid={ipe}").get_data(as_text=True)
+    # another doctor can't verify them; Dr. Asha can
+    for name, did in (("rahul", 2), ("asha", 1)):
+        eid = make_employee(client, app, f"Dr {name}", "Doctor")
+        make_login(client, eid, name, ["emr_verbal:view", "emr_verbal:verify", "emr_patients:view"])
+        with app.app_context():
+            db = get_db()
+            db.execute("UPDATE users SET role = 'doctor', doctor_id = ? WHERE id = ?", (did, eid))
+            db.commit()
+    relogin(client, "rahul")
+    assert "ORS sachet" not in client.get("/emr/verbal-orders/").get_data(as_text=True)
+    t = token(client, "/emr/verbal-orders/")
+    assert "Only the doctor who gave" in client.post("/emr/verbal-orders/verify", data={"_csrf": t, "ids": [rows[0]["id"]]},
+                                                     follow_redirects=True).get_data(as_text=True)
+    relogin(client, "asha")
+    html = client.get("/emr/verbal-orders/").get_data(as_text=True)
+    assert "ORS sachet" in html and "Awaiting verification" in html
+    t = token(client, "/emr/verbal-orders/")
+    assert "2 verbal orders verified" in client.post("/emr/verbal-orders/verify", data={
+        "_csrf": t, "ids": [r["id"] for r in rows], "note": "Confirmed"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert {r[0] for r in get_db().execute("SELECT status FROM verbal_orders")} == {"Verified"}
+    # no orders before the patient is in bed
+    relogin(client, "vnurse")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE admissions SET arrived_at = NULL WHERE id = ?", (aid,))
+        db.commit()
+    assert "Mark the patient arrived" in client.post(f"/nursing/verbal/{aid}/medicine", data={**med, "_csrf": token(client, "/account")},
+                                                     follow_redirects=True).get_data(as_text=True)
+
+
+def test_verbal_menus_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('vu', 'V U', 'receptionist', 'Nurse')")
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('du', 'D U', 'doctor', 'Doctor')")
+        nu, du = [db.execute("SELECT id FROM users WHERE username = ?", (n,)).fetchone()[0] for n in ("vu", "du")]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, ?, ?)",
+                       [(nu, "nursing_mar", "view"), (nu, "nursing_mar", "create"), (du, "emr_patients", "consult")])
+        db.execute("DROP TABLE verbal_orders")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("""SELECT user_id, menu, action FROM user_privileges
+                                               WHERE menu IN ('nursing_verbal', 'emr_verbal')""")}
+    assert got == {(nu, "nursing_verbal", "view"), (nu, "nursing_verbal", "create"),
+                   (du, "emr_verbal", "view"), (du, "emr_verbal", "verify")}
