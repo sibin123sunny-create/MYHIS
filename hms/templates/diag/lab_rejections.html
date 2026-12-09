@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "diag/_rejection_tables.html" as rt %}
+{% block title %}Rejection Statistics{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Sample Rejection Statistics</h1>
+  <p class="muted">Samples collected {{ f.from.isoformat()|nice_date }} – {{ f.to.isoformat()|nice_date }}: how many were rejected, and why. Rate = rejected / collected.</p></div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('lab.rejections', **dict(query, format='csv')) }}">⬇ CSV</a>
+    {% if can('lab_rejections', 'print') %}<a class="btn" target="_blank" href="{{ url_for('lab.rejections_print', **query) }}">🖨️ Print</a>{% endif %}</div>
+</div>
+<form class="toolbar rj-filters" method="get">
+  <label class="small">From <input type="date" name="from" value="{{ f.from.isoformat() }}"></label>
+  <label class="small">To <input type="date" name="to" value="{{ f.to.isoformat() }}"></label>
+  <label class="small">Reason <select name="reason"><option value="">All</option>{% for r in reasons %}<option {{ 'selected' if f.reason == r }}>{{ r }}</option>{% endfor %}</select></label>
+  <label class="small">Sample type <select name="sample_type"><option value="">All</option>{% for r in types %}<option {{ 'selected' if f.sample_type == r }}>{{ r }}</option>{% endfor %}</select></label>
+  <label class="small">Collected by <select name="collector"><option value="">All</option>{% for u in collectors %}<option value="{{ u.id }}" {{ 'selected' if f.collector == u.id }}>{{ u.full_name }}</option>{% endfor %}</select></label>
+  <label class="small">Visit <select name="visit"><option value="">All</option>{% for r in visits %}<option {{ 'selected' if f.visit == r }}>{{ r }}</option>{% endfor %}</select></label>
+  <label class="small">Stage <select name="stage"><option value="">All</option>{% for r in stages %}<option {{ 'selected' if f.stage == r }}>{{ r }}</option>{% endfor %}</select></label>
+  <button class="btn primary">Show</button>
+  {% if query %}<a class="btn ghost" href="{{ url_for('lab.rejections') }}">This month</a>{% endif %}
+</form>
+
+<div class="stat-row rj-kpis">
+  <div class="card stat"><div class="muted small">Collected</div><div class="stat-n">{{ st.collected }}</div></div>
+  <div class="card stat"><div class="muted small">Rejected{% if f.reason %} ({{ f.reason }}){% endif %}</div><div class="stat-n">{{ st.rejected }}</div></div>
+  <div class="card stat"><div class="muted small">Rejection rate</div><div class="stat-n">{{ '%.1f'|format(st.rate) }}%</div></div>
+</div>
+
+<div class="rj-grid">
+  <section class="card"><h2>By reason</h2>{{ rt.share_table('Reason', st.reasons) }}</section>
+  <section class="card"><h2>By sample type</h2>{{ rt.rate_table('Sample type', st.types) }}</section>
+  <section class="card"><h2>By collector</h2>{{ rt.rate_table('Collected by', st.collectors) }}</section>
+  <section class="card"><h2>By visit and stage</h2>{{ rt.rate_table('Visit', st.visits) }}
+    <div style="margin-top:.8rem">{{ rt.share_table('Rejected at', st.stages, False) }}</div></section>
+</div>
+<section class="card"><h2>{{ 'By month' if st.monthly else 'By day' }}</h2>{{ rt.rate_table('Month' if st.monthly else 'Day', st.trend, 1) }}</section>
+<section class="card"><h2>Rejected samples ({{ st.list|length }})</h2><div class="table-wrap">{{ rt.sample_list(st.list) }}</div></section>
+{% endblock %}

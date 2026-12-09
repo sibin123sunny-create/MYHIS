@@ -144,6 +144,8 @@ MODULES = {
              "endpoints": ["lab.acceptance", "lab.reject"], "actions": ["view", "edit"]},
             {"key": "lab_samplelog", "label": "Sample Log", "group": "Laboratory", "endpoint": "lab.sample_log",
              "endpoints": ["lab.sample_log", "lab.sample_view"], "actions": ["view"]},
+            {"key": "lab_rejections", "label": "Rejection Statistics", "group": "Laboratory", "endpoint": "lab.rejections",
+             "endpoints": ["lab.rejections", "lab.rejections_print"], "actions": ["view", "print"]},
             {"key": "lab_results", "label": "Result Entry", "group": "Laboratory", "endpoint": "lab.results",
              "endpoints": ["lab.results", "lab.entry", "lab.reject_accepted"], "actions": ["view", "create"]},
             {"key": "lab_authorise", "label": "Result Authorisation", "group": "Laboratory", "endpoint": "lab.authorise",

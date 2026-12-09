@@ -507,3 +507,6 @@ def report_print(eid):
         audit("print", "diag_result", o["result_id"])
     db.commit()
     return render_template("diag/lab_print.html", parts=parts, o=rows[0], st=settings(db, LAB), level_name=level_name)
+
+
+from . import lab_rejections  # noqa: E402,F401  (Rejection statistics: routes on this blueprint)

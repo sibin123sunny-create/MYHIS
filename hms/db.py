@@ -163,6 +163,8 @@ EXTRA_INDEXES = [
     ("diag_result_files", "result_id"), ("admission_requests", "patient_id"),
     # record history, audit reports, batch traceability
     ("audit_log", "entity, entity_id"), ("audit_log", "at"), ("stock_moves", "batch_id"),
+    # lab reports by collection date (Sample Log, Rejection Statistics)
+    ("lab_samples", "collected_at"),
 ]
 
 
@@ -326,6 +328,8 @@ def migrate():
     had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
+    had_rejection_stats = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
     had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
@@ -490,6 +494,12 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'lab_samplelog', 'view' FROM user_privileges
                       WHERE menu IN ('lab_collection', 'lab_dispatch', 'lab_acceptance') AND action = 'view'""")
+    if had_users and not had_rejection_stats:
+        # whoever sees the sample log sees the rejection statistics
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'lab_rejections', a.action FROM user_privileges
+                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                      WHERE menu = 'lab_samplelog' AND user_privileges.action = 'view'""")
     if had_users and not had_store_requests:
         # the IP Panel works like the OP Panel; stock entry like adjustments; store requests like transfers
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

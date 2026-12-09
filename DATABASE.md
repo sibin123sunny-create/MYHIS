@@ -1491,7 +1491,7 @@ Samples per type per collection: collect → dispatch → accept / reject; recol
 | reject_code | TEXT | yes |  |  |
 | rejected_stage | TEXT | yes |  |  |
 
-- Indexes: idx_lab_samples_status (status, collected_at); ix_lab_samples_encounter_id (encounter_id)
+- Indexes: idx_lab_samples_status (status, collected_at); ix_lab_samples_encounter_id (encounter_id); ix_lab_samples_collected_at (collected_at)
 
 #### `lab_sample_tests`
 

@@ -5179,3 +5179,76 @@ def test_lab_sample_labels_with_barcode_reprint_and_scan(client, app):
     relogin(client, "labtech")
     assert client.get(f"/lab/sample/{s['id']}/label").status_code == 403
     assert "Reprint label" not in client.get(f"/lab/samples?status=Collected&from=&to=").get_data(as_text=True)
+
+
+
+def test_lab_rejection_statistics(client, app):
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    today = date.today()
+    old = today - timedelta(days=80)
+    with app.app_context():
+        db = get_db()
+        nurse = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+        n = 0
+        def sample(stype, when, status="Accepted", code=None, stage=None):
+            nonlocal n
+            n += 1
+            db.execute("""INSERT INTO lab_samples (sample_no, patient_id, encounter_id, sample_type, status, collected_by,
+                          collected_at, rejected_at, reject_reason, reject_code, rejected_stage)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (f"SMPT{n:04d}", pid, eid, stype, status, nurse, f"{when} 09:00:00",
+                        f"{when} 11:00:00" if code else None, code, code, stage))
+        for _ in range(6):
+            sample("Blood – EDTA (purple)", today)
+        sample("Blood – EDTA (purple)", today, "Rejected", "Haemolysed", "Acceptance")
+        sample("Blood – EDTA (purple)", today, "Rejected", "Clotted", "Acceptance")
+        sample("Urine", today)
+        sample("Urine", today, "Rejected", "Haemolysed", "Result entry")
+        sample("Urine", old, "Rejected", "Leaked / broken", "Acceptance")   # outside the default period
+        db.commit()
+    page = client.get(f"/lab/rejections?from={today}&to={today}").get_data(as_text=True)
+    assert "Sample Rejection Statistics" in page and "SMPT0010" in page and "SMPT0011" not in page
+    with app.app_context():
+        from hms.lab_rejections import _filters, statistics
+        from werkzeug.datastructures import MultiDict
+        st = statistics(get_db(), _filters(MultiDict({"from": str(today), "to": str(today)})))
+        assert (st["collected"], st["rejected"], st["rate"]) == (10, 3, 30.0)
+        assert [(r["label"], r["rejected"]) for r in st["reasons"]] == [("Haemolysed", 2), ("Clotted", 1)]
+        types = {r["label"]: (r["collected"], r["rejected"], r["rate"]) for r in st["types"]}
+        assert types == {"Blood – EDTA (purple)": (8, 2, 25.0), "Urine": (2, 1, 50.0)}
+        assert {r["label"]: r["rejected"] for r in st["stages"]} == {"Acceptance": 2, "Result entry": 1}
+        # reason filter narrows the rejections, not the base
+        st = statistics(get_db(), _filters(MultiDict({"from": str(today), "to": str(today), "reason": "Haemolysed"})))
+        assert (st["collected"], st["rejected"]) == (10, 2)
+        # sample type filter narrows the base
+        st = statistics(get_db(), _filters(MultiDict({"from": str(today), "to": str(today), "sample_type": "Urine"})))
+        assert (st["collected"], st["rejected"], st["rate"]) == (2, 1, 50.0)
+        # a long period goes by month and includes the old sample; the sample log agrees for the same period
+        st = statistics(get_db(), _filters(MultiDict({"from": str(old), "to": str(today)})))
+        assert st["monthly"] and (st["collected"], st["rejected"]) == (11, 4)
+    log = client.get(f"/lab/samples?status=Rejected&from={old}&to={today}").get_data(as_text=True)
+    assert log.count("SMPT00") == 4
+    csv_text = client.get(f"/lab/rejections?from={today}&to={today}&format=csv").get_data(as_text=True)
+    assert len(csv_text.strip().splitlines()) == 4 and "Clotted" in csv_text and "SMPT0011" not in csv_text
+    pr = client.get(f"/lab/rejections/print?from={today}&to={today}").get_data(as_text=True)
+    assert "30.0%" in pr
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM audit_log WHERE action = 'print_rejections'").fetchone()
+    make_user(client, app, "labview", ["lab_samplelog:view"])
+    relogin(client, "labview")
+    assert client.get("/lab/rejections").status_code == 403
+
+
+def test_rejection_statistics_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('lt', 'Lab T', 'receptionist', 'Normal User')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'lt'").fetchone()[0]
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'lab_samplelog', 'view')", (uid,))
+        db.execute("DROP INDEX ix_lab_samples_collected_at")
+        db.commit()
+        migrate()
+        got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'lab_rejections'", (uid,))}
+    assert got == {("lab_rejections", "view"), ("lab_rejections", "print")}

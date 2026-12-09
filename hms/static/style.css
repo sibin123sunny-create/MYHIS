@@ -933,3 +933,14 @@ details > summary.btn::-webkit-details-summary { display: none; }
 /* Lab sample label scanning */
 .scan-box input { min-width: 16rem; }
 tr.scanned td { background: var(--ok-soft); }
+
+/* Lab rejection statistics */
+.rj-filters { flex-wrap: wrap; align-items: flex-end; }
+.rj-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-bottom: .8rem; }
+.rj-kpis .stat-n { font-size: 1.6rem; font-weight: 700; }
+.rj-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: .8rem; }
+.rj-grid .card, .rj-grid + .card { margin-bottom: 0; }
+.rj-table { width: 100%; }
+.rj-bar-h { width: 5.5rem; }
+.rj-track { width: 5rem; }
+.rj-bar span { display: block; height: .55rem; border-radius: 4px; background: var(--danger); min-width: 1px; }

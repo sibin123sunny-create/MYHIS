@@ -126,7 +126,9 @@ The module list further down is the full target roadmap; this section records wh
   Sample Log; privilege `lab_collection:print`, audited `print_label` per sample): sample number as a Code 128 barcode
   (`barcode.code128_svg`), one label per page at `diag_settings.label_size` (Laboratory, `lab.LABEL_SIZES`); Dispatch /
   Acceptance have a scan box (`static/lab_scan.js`) that ticks the scanned sample; a sample number searched in the
-  Sample Log opens the sample.
+  Sample Log opens the sample. *Rejection Statistics* (`lab_rejections.py`, routes on `lab`, menu `lab_rejections`
+  view / print): samples collected in the period (as the Sample Log) with rate = rejected / collected, by reason, sample
+  type, collector, visit (OP / IP / ER), stage and day (month when > 62 days); filters, rejected list, CSV, print (audited).
   Sample rejection reasons are the `sample_reject_reason` dropdown list; `lab.reject_accepted` rejects an
   accepted sample from result entry (drafts cleared); `service_orders.work_note` shows on the EMR Orders tab.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
@@ -194,7 +196,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Consignment management (phase 2 of Purchase & Inventory); real PACS / LIS
-   interfaces (HL7, DICOM); rejection statistics report.
+   interfaces (HL7, DICOM).
 2. Price lists per payer (insurance / corporate).
 
 ---

@@ -261,7 +261,12 @@ a scanned number in the Sample Log opens that sample.*
 - **Tests:** barcode encodes the sample number; access; audit row.
 - **Done when:** collection can print one label per sample.
 
-## Phase 8 — Sample rejection statistics
+## Phase 8 — Sample rejection statistics — done
+
+*Built in `hms/lab_rejections.py` (routes on the `lab` blueprint) with `templates/diag/lab_rejections*.html`. The
+period is by collection date, like the Sample Log, so the figures match it. Filters: reason, sample type, collector,
+visit (OP / IP / ER), stage; breakdowns by each plus day (month over 62 days); CSV of the rejected list. Index
+`lab_samples(collected_at)`.*
 
 **Goal:** the lab sees rejection rates by reason, sample type, collector and period.
 

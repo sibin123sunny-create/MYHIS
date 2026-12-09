@@ -1,0 +1,36 @@
+{# Rejection statistics tables, shared by the page and the print #}
+{% macro rate_table(title, rows, first='') %}
+{% set mx = (rows|map(attribute='rate')|max) if rows else 0 %}
+<table class="rj-table">
+  <thead><tr><th>{{ title }}</th><th class="right">Collected</th><th class="right">Rejected</th><th class="right">Rate</th>{% if first %}<th class="rj-bar-h"></th>{% endif %}</tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.label }}</td><td class="right">{{ r.collected }}</td><td class="right">{{ r.rejected or 0 }}</td>
+    <td class="right"><strong>{{ '%.1f'|format(r.rate) }}%</strong></td>{% if first %}<td class="rj-bar"><div class="rj-track"><span style="width: {{ (100 * r.rate / mx) if mx else 0 }}%"></span></div></td>{% endif %}</tr>
+  {% else %}<tr><td colspan="5" class="muted">No samples.</td></tr>{% endfor %}</tbody>
+</table>
+{% endmacro %}
+
+{% macro share_table(title, rows, bars=True) %}
+{% set mx = (rows|map(attribute='share')|max) if rows else 0 %}
+<table class="rj-table">
+  <thead><tr><th>{{ title }}</th><th class="right">Rejected</th><th class="right">Share</th>{% if bars %}<th class="rj-bar-h"></th>{% endif %}</tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.label }}</td><td class="right">{{ r.rejected }}</td><td class="right">{{ '%.1f'|format(r.share) }}%</td>
+    {% if bars %}<td class="rj-bar"><div class="rj-track"><span style="width: {{ (100 * r.share / mx) if mx else 0 }}%"></span></div></td>{% endif %}</tr>
+  {% else %}<tr><td colspan="4" class="muted">No rejections.</td></tr>{% endfor %}</tbody>
+</table>
+{% endmacro %}
+
+{% macro sample_list(rows, links=True) %}
+<table class="rj-table">
+  <thead><tr><th>Sample</th><th>Patient</th><th>Type</th><th>Collected</th><th>Reason</th><th>Rejected</th><th>Recollected</th></tr></thead>
+  <tbody>{% for s in rows %}
+  <tr>
+    <td class="mono">{% if links %}<a href="{{ url_for('lab.sample_view', sid=s.id) }}">{{ s.sample_no }}</a>{% else %}{{ s.sample_no }}{% endif %}</td>
+    <td>{{ s.patient_name }}<div class="small muted mono">{{ s.mrn }}{% if s.encounter_no %} · {{ s.encounter_no }}{% endif %}</div></td>
+    <td class="small">{{ s.sample_type or '—' }}</td>
+    <td class="small">{{ s.collected_at|nice_date }} {{ s.collected_at[11:16]|time12 }}<div class="muted">{{ s.collected_by_name or '' }}</div></td>
+    <td class="small">{{ s.reject_reason }}<div class="muted">{{ s.rejected_stage or 'Acceptance' }}</div></td>
+    <td class="small">{{ s.rejected_at|nice_date }} {{ (s.rejected_at or '')[11:16]|time12 }}<div class="muted">{{ s.rejected_by_name or '' }}</div></td>
+    <td class="small mono">{{ s.recollected_no or '—' }}</td>
+  </tr>{% else %}<tr><td colspan="7" class="muted">No rejected samples in this period.</td></tr>{% endfor %}</tbody>
+</table>
+{% endmacro %}
