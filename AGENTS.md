@@ -52,7 +52,7 @@ change. When the code and a document disagree, say so to the user; don't silentl
 ## 3. Project and folder structure
 
 - Application code lives in `hms/`; one module per area, shared rules in engine modules (`inventory.py`,
-  `diagnostics.py`, `orders.py`, `billing.py`, `ipd.py`, `allergies.py`, `interactions.py`, `critical.py`,
+  `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `allergies.py`, `interactions.py`, `critical.py`,
   `recycle.py`). Don't create new top-level folders or new layers.
 - Templates in `hms/templates/<area>/`; partials start with `_`; prints extend `print_base.html`; pages extend
   `base.html`.

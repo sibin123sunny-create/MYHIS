@@ -4486,3 +4486,18 @@ def test_no_code_stores_utc_times():
                     and "UTC_DEFAULT" not in line and "used to default" not in line:
                 bad.append(f"{os.path.basename(path)}:{n}: {line.strip()}")
     assert bad == []
+
+
+def test_route_catalogue_in_api_md_matches_the_app(app):
+    """API.md lists every route (method, path, endpoint). Refactors such as splitting hms/ipd must not change
+    the URL map; new routes must be added to the catalogue."""
+    import os
+    text = open(os.path.join(os.path.dirname(__file__), "..", "API.md"), encoding="utf8").read()
+    documented = set()
+    for m in re.finditer(r"^\| ([A-Z, ]+) \| `([^`]+)` \| `([\w.]+)` \|", text, re.M):
+        for method in m.group(1).replace(" ", "").split(","):
+            documented.add((method, m.group(2), m.group(3)))
+    actual = {(method, r.rule, r.endpoint) for r in app.url_map.iter_rules() if r.endpoint != "static"
+              for method in r.methods - {"HEAD", "OPTIONS"}}
+    assert actual - documented == set(), "routes missing from API.md"
+    assert documented - actual == set(), "API.md lists routes the app doesn't have"

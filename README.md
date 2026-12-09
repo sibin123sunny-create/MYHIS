@@ -390,7 +390,8 @@ hms/
   diag_master.py   Master → Diagnostics Setup: lab test parameters, rooms, workflow & PACS settings
   emr.py           EMR patient list, call token, chart: notes, medications, clinical reports
   allergies.py     Patient allergies and the allergy check on prescribing / dispensing
-  ipd.py           Inpatients: IP Setup, admission requests, ADT, bed charges, IP billing
+  ipd/             Inpatients: __init__ (bed charges, census, shared helpers), setup (Bed Master),
+                   emr (admission requests, IP lists), adt_views (ADT), billing (IP billing)
   interactions.py  Master → Drug Interactions; interaction and duplicate therapy check on prescribing
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results

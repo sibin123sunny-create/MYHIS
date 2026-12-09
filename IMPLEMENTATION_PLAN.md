@@ -89,7 +89,7 @@ volume and risk.
 
 ---
 
-## Phase 1 — Split `ipd.py` into a package
+## Phase 1 — Split `ipd.py` into a package — done
 
 **Goal:** `ipd.py` (~1,800 lines) exceeds the size rule in `ARCHITECTURE.md` §5; IPD phase 2 adds much more.
 
@@ -115,7 +115,7 @@ volume and risk.
   2. Housekeeping worklist: beds to clean by station, *Start* / *Done*, elapsed time; bed board legend and
      tile colour (`DESIGN.md` §7.14).
   3. Dashboard / census: count of beds in cleaning; census "available" excludes them.
-- **Files:** `hms/ipd/adt.py`, `hms/ipd/__init__.py` (`bed_state`), `templates/ip/housekeeping.html`,
+- **Files:** `hms/ipd/adt_views.py`, `hms/ipd/__init__.py` (`bed_state`), `templates/ip/housekeeping.html`,
   `templates/ip/beds.html`, `templates/ip/dashboard.html`, `modules.py`, `style.css`.
 - **DB:** new `bed_cleaning` (id, bed_id → ip_beds, admission_id → admissions, reason `Discharge` /
   `Transfer`, status `Pending` / `In progress` / `Done` CHECK, requested_at, started_at / by, done_at / by);
@@ -136,7 +136,7 @@ existing `adt.transfer` engine.
   1. Request form on the IP chart / nursing IP list: target category or station, reason, priority.
   2. ADT list of open transfer requests (dashboard card + list); *Transfer* opens the existing transfer form
      pre-filled; completing it closes the request; *Reject* with reason; requester can cancel.
-- **Files:** `hms/ipd/adt.py`, `hms/ipd/emr.py`, `hms/nursing.py`, `templates/ip/*`, `modules.py`.
+- **Files:** `hms/ipd/adt_views.py`, `hms/ipd/emr.py`, `hms/nursing.py`, `templates/ip/*`, `modules.py`.
 - **DB:** new `transfer_requests` (id, admission_id, from_bed_id, to_category_id, to_station_id, reason,
   priority, status `Requested` / `Done` / `Rejected` / `Cancelled`, requested_at / by, decided_at / by,
   decision_note, bed_stay_id → bed_stays when done); index `(status, requested_at)`. Actions on
@@ -210,7 +210,7 @@ printed for the patient.
      orders, key results, medications on discharge, follow-up; doctor completes and verifies.
   3. Gate: *Discharged* needs a verified summary (ADT sees the status); *Discharge advised* opens the draft.
   4. Print (A4, `print_base.html`), audited.
-- **Files:** `hms/ipd/emr.py`, `hms/ipd/adt.py`, `hms/clinical_notes.py`, `templates/ip/discharge_summary*.html`.
+- **Files:** `hms/ipd/emr.py`, `hms/ipd/adt_views.py`, `hms/clinical_notes.py`, `templates/ip/discharge_summary*.html`.
 - **DB:** `admissions.summary_note_id` → clinical_notes (EXTRA_COLUMNS). Uses the existing note verification.
   Privilege: `emr_patients` actions (`create`, `verify`, `print`).
 - **API:** `GET/POST /emr/ip/admission/<aid>/discharge-summary`, `GET …/print`.

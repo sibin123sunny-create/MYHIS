@@ -68,7 +68,7 @@ Browser ──HTTP(S)──▶ Reverse proxy (TLS) ──▶ Flask app (one proc
 | Layer | Lives in | Responsibility | Must not |
 |---|---|---|---|
 | **Route (view)** | Blueprint functions in each module | Parse the request, check privileges, call an engine, choose template / redirect, flash | Hold business rules that another module also needs |
-| **Engine** | Plain functions in engine modules: `inventory.py`, `diagnostics.py`, `orders.py`, `billing.py`, `ipd.py`, `allergies.py`, `interactions.py`, `critical.py`, `recycle.py` | Domain rules and state transitions (post stock, place orders, authorise result, charge beds, check allergies) | Read `request` or render templates; commit on behalf of the caller unless documented |
+| **Engine** | Plain functions in engine modules: `inventory.py`, `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `allergies.py`, `interactions.py`, `critical.py`, `recycle.py` | Domain rules and state transitions (post stock, place orders, authorise result, charge beds, check allergies) | Read `request` or render templates; commit on behalf of the caller unless documented |
 | **Data access** | SQL in engines and views via `get_db()` | Parameterised SQL, joins, aggregates | Build SQL from user input by string formatting |
 | **Templates** | `hms/templates/<area>/` | Display only; macros in `_macros.html`, partials prefixed `_` | Run queries or decide permissions beyond `can()` |
 | **Static JS** | `hms/static/<feature>.js` | Progressive enhancement: search-as-you-type, inline checks, line editors | Be the only place a rule is enforced |
@@ -152,8 +152,10 @@ PR ─▶ approval ─▶ RFQ ─▶ PO ─▶ approval ─▶ GRN ─▶ approv
 ```
 
 Rules:
-- A module file over ~1,500 lines (e.g. `ipd.py`) is split into a package (`hms/ipd/__init__.py`, `adt.py`,
-  `setup.py`, `census.py`) keeping the same blueprint names, so URLs and privileges don't change.
+- A module file over ~1,500 lines is split into a package keeping the same blueprint names, so URLs and
+  privileges don't change. Example: `hms/ipd/` – shared helpers and the blueprints in `__init__.py`, one page module
+  per blueprint (`setup.py`, `emr.py`, `adt_views.py`, `billing.py`; not `adt.py`, which would shadow the `adt`
+  blueprint), each under ~600 lines. `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
 - Everything that varies per installation lives in `instance/` or environment variables, never in the package.
 
 ---

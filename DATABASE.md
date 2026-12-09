@@ -61,7 +61,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
-| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays | `ipd.py` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
+| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 
 ---
 

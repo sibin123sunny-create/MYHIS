@@ -107,7 +107,8 @@ The module list further down is the full target roadmap; this section records wh
   Generic Master, Recommended Dose, Item Master, Stores & Taxes, Bed Master, Service Master (categories, sub-categories,
   department mapping, worklist section), Diagnostics Setup (lab parameters, rooms, workflow & PACS),
   Deleted Records.
-- **Inpatients (IPD, phase 1)** (`ipd.py`: blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
+- **Inpatients (IPD, phase 1)** (package `hms/ipd/`: shared helpers in `__init__.py`, pages in `setup.py`, `emr.py`,
+  `adt_views.py`, `billing.py`; blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
   /ip-billing; menus `ip_setup`, `adt_requests`, `adt_inpatients` (actions incl. `discharge`), `adt_beds`, `ip_billing`
   (`approve` = clearance)): `ip_bed_categories` (charge_basis Per day / Per hour, min_hours, deposit).
   Bed Master (menu `ip_setup`, /master/ip, tree view `ipsetup.hierarchy`): `ip_buildings` → `ip_floors` → `ip_stations`
