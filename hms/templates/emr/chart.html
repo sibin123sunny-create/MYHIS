@@ -25,7 +25,7 @@
     {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
     <div>
       <div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span>{% if e.emr_completed_at and (e.encounter_type != 'IP' or e.emr_completed_at[:10] == today()) %} <span class="badge s-completed" title="{{ 'Round completed' if e.encounter_type == 'IP' else 'EMR note completed' }} {{ e.emr_completed_at|nice_date }} {{ e.emr_completed_at[11:16]|time12 }}">{{ 'Round ✓ today' if e.encounter_type == 'IP' else 'EMR ✓' }}</span>{% endif %}</div>
-      <div class="muted small">{{ types[e.encounter_type] }} · {{ e.visit_type }} · {{ e.doctor_name }}</div>
+      <div class="muted small">{{ e.encounter_type_name or types[e.encounter_type] }} · {{ e.visit_type }} · {{ e.doctor_name }}</div>
       <div class="muted small">{{ e.payer_type or '' }}{% if e.ins_company %} · {{ e.ins_company }}{% endif %} · {{ 'Appointment' if e.appointment_id else 'Walk-in' }}</div>
     </div>
   </div>
@@ -485,7 +485,7 @@
     {% for v in visits %}
       <tr class="{{ 'selected' if e and v.id == e.id }}">
         <td class="nowrap">{{ v.encounter_at|nice_date }}</td>
-        <td class="nowrap"><a class="mono" href="{{ url_for('emr.chart', pid=p.id, eid=v.id) }}">{{ v.encounter_no }}</a><div class="muted small">{{ v.visit_type }}</div></td>
+        <td class="nowrap"><a class="mono" href="{{ url_for('emr.chart', pid=p.id, eid=v.id) }}">{{ v.encounter_no }}</a><div class="muted small">{{ v.encounter_type_name or v.visit_type }}</div></td>
         <td>{{ v.doctor_name }}</td>
         <td><div>{{ v.chief_complaint or '' }}</div><div class="muted small clip">{{ v.notes or '' }}</div></td>
         <td>{% for d in dx.get(v.id, []) %}<div class="small" title="{{ d.description }}"><span class="mono">{{ d.code }}</span> {{ d.description|truncate(40) }}</div>{% endfor %}</td>

@@ -51,6 +51,26 @@ CREATE TABLE IF NOT EXISTS doctors (
     active            INTEGER NOT NULL DEFAULT 1
 );
 
+-- Master → Encounter Types (Normal, Emergency, Follow Up, Dental, ...): each runs as an OP or ER visit
+CREATE TABLE IF NOT EXISTS encounter_types (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE,
+    base_type   TEXT    NOT NULL DEFAULT 'OP' CHECK (base_type IN ('OP', 'ER')),
+    follow_up   INTEGER NOT NULL DEFAULT 0,     -- offered first for a follow-up visit
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- Which encounter types a doctor sees, and the consultation fee for each
+CREATE TABLE IF NOT EXISTS doctor_fees (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    doctor_id          INTEGER NOT NULL REFERENCES doctors(id),
+    encounter_type_id  INTEGER NOT NULL REFERENCES encounter_types(id),
+    fee                REAL    NOT NULL DEFAULT 0,
+    UNIQUE (doctor_id, encounter_type_id)
+);
+
 -- Patient demographic columns are declared in hms/fields.py and added automatically
 -- (ALTER TABLE) at start-up; only the fixed columns live here.
 CREATE TABLE IF NOT EXISTS patients (

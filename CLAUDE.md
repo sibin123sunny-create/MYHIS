@@ -1,6 +1,6 @@
 # CareDesk HMS – project guide
 
-## Current state (updated 09 Dec 2026)
+## Current state (updated 10 Dec 2026)
 
 Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
 The module list further down is the full target roadmap; this section records what exists.
@@ -39,8 +39,14 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Built so far
 - **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,
-  insurance, documents), appointments, encounters (check-in, tokens, visit types), billing (bill per
+  insurance, documents), appointments, encounters (check-in, tokens), billing (bill per
   encounter; New invoice for ordered services; payments, discounts, cancel/refund, print), Lab Reports print.
+  Encounter types (`encounter_types.py`, Master → Encounter Types, menu `encounter_types`): Normal, Emergency,
+  Follow Up, Dental, … each runs as OP or ER (`base_type`: number prefix and emergency behaviour; `follow_up` sets
+  `visit_type` Follow-up). Each doctor ticks the types they see with a fee (`doctor_fees`, doctor form; replaces the
+  single fee, `doctors.consultation_fee` = first type's fee); the encounter form offers only the doctor's types
+  (`encounter_types.offered` / `pick`), `encounters.encounter_type_id` / `encounter_type_name`, and
+  `billing.consultation_line` bills that fee. Editing a visit keeps OP / ER.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to

@@ -512,6 +512,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/clinics/<int:cid>` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/complaints` | `clinicalmaster.complaints` | chief_complaints | Complaints |
 | GET,POST | `/master/complaints/<int:cid>` | `clinicalmaster.complaints` | chief_complaints | Complaints |
+| GET,POST | `/master/encounter-types/` | `enctypes.index` | encounter_types | Encounter types list; POST adds one (create). Name, runs as OP / ER, follow-up flag, order, active. |
+| GET,POST | `/master/encounter-types/<int:tid>` | `enctypes.index` | encounter_types | Edit an encounter type (edit); OP / ER can't change once it has visits. |
 | GET | `/master/deleted/` | `recycle.index` | recycle_bin | Index |
 | GET | `/master/deleted/photo/<int:row_id>` | `recycle.photo` | recycle_bin | Preview of a deleted patient photo. |
 | POST | `/master/deleted/restore` | `recycle.restore_view` | recycle_bin | Restore view |

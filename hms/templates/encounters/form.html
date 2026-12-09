@@ -16,13 +16,6 @@
   </dl>
 
   <div class="grid">
-    {% if not editing %}
-    <label><span>Encounter type<b class="star">*</b></span>
-      <select name="encounter_type">
-        {% for k, label in types.items() %}<option value="{{ k }}" {{ 'selected' if form.encounter_type == k }}>{{ label }}</option>{% endfor %}
-      </select>
-    </label>
-    {% endif %}
     {% if appt %}
       <label>Doctor <input value="{% for d in doctors if d.id == appt.doctor_id %}{{ d.full_name }}{% if d.clinic %} — {{ d.clinic }}{% endif %}{% endfor %}" disabled></label>
     {% else %}
@@ -38,11 +31,15 @@
       </select>
     </label>
     {% endif %}
-    <label><span>Visit type<b class="star">*</b></span>
-      <select name="visit_type" id="visitType">
-        {% for v in visit_types %}<option {{ 'selected' if form.visit_type == v }}>{{ v }}</option>{% endfor %}
+    {% set doc_id = appt.doctor_id if appt else (form.doctor_id|int if form.doctor_id else none) %}
+    {% set my_types = doctor_types.get(doc_id, []) %}
+    <label><span>Encounter type<b class="star">*</b></span>
+      <select name="encounter_type_id" id="encTypeSel" required>
+        {% for t in my_types %}<option value="{{ t.id }}" {{ 'selected' if form.encounter_type_id|string == t.id|string }}>{{ t.name }} — {{ '%.2f'|format(t.fee) }}</option>
+        {% else %}<option value="">{{ 'No encounter types set for this doctor' if doc_id else 'Choose the doctor first' }}</option>{% endfor %}
       </select>
-      <span class="small muted">Follow-up when the patient saw the same doctor in the last {{ follow_up_days }} days.</span>
+      <span class="small muted">The doctor's encounter types and fees (Personnel → Doctors). Follow-up is offered first when
+        the patient saw the same doctor in the last {{ follow_up_days }} days.{% if editing %} An {{ e.encounter_type }} visit stays {{ e.encounter_type }}.{% endif %}</span>
     </label>
     <label><span>Payer<b class="star">*</b></span>
       <select name="payer_type" id="payerSel" required>
@@ -78,4 +75,5 @@
 {% endblock %}
 {% block scripts %}
 <script type="application/json" id="visit-suggestions">{{ suggestions|tojson }}</script>
+<script type="application/json" id="doctor-types">{{ doctor_types|tojson }}</script>
 {% endblock %}

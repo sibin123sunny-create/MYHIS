@@ -7,7 +7,7 @@ from hms import create_app
 from hms.db import get_db, init_db, seed_demo
 
 TOMORROW = (date.today() + timedelta(days=1)).isoformat()
-PROFILE = {"slot_minutes": "15", "work_start": "09:00", "work_end": "13:00", "consultation_fee": "300"}
+PROFILE = {"slot_minutes": "15", "work_start": "09:00", "work_end": "13:00", "et_1": "1", "fee_1": "300"}
 BASIC = {"first_name": "Test", "last_name": "Person", "date_of_birth": "1990-05-01",
          "gender": "Female", "phone": "9811112222"}
 
@@ -861,7 +861,7 @@ def test_walk_in_encounter_numbering_and_follow_up(client, app):
     assert walk_in(client, 3, confirm_open="1").status_code == 302
     # the form now suggests Follow-up for this doctor
     form = client.get("/encounters/new?patient_id=3&doctor_id=1").get_data(as_text=True)
-    assert '<option selected>Follow-up</option>' in form
+    assert '<option value="3" selected>Follow Up' in form  # the doctor's follow-up encounter type
     # emergency encounters are numbered separately
     walk_in(client, 4, encounter_type="ER")
     with app.app_context():
@@ -3382,8 +3382,8 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
     r = client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": t, "bed_id": bed["ICU-1"], "reason": "Desaturation"},
                     follow_redirects=True).get_data(as_text=True)
     assert "transferred from Room 202 to ICU · ICU-1" in r
-    # bed charges: day 0 10:00 Private Room, day 1 20:00 to ICU, final at day 2 09:00
-    d0 = (datetime.now() - timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    # bed charges: day 0 10:00 Private Room, day 1 20:00 to ICU (at least 28 h before now)
+    d0 = (datetime.now() - timedelta(days=3)).replace(hour=10, minute=0, second=0, microsecond=0)  # any time of day
     t1, t2 = d0 + timedelta(days=1, hours=10), d0 + timedelta(days=1, hours=23)
     with app.app_context():
         db = get_db()
@@ -5588,10 +5588,11 @@ def test_io_nurse_charts_intake_and_output(client, app):
     login(client)
     pid, ipe, a = admit_for_test(client, app)
     aid = a["id"]
-    y, today = date.today() - timedelta(days=1), date.today()
+    today = date.today()
+    y, d1 = today - timedelta(days=2), today - timedelta(days=1)  # whole days in the past: any time of day
     with app.app_context():
         db = get_db()
-        db.execute("UPDATE admissions SET arrived_at = ? WHERE id = ?", (f"{today - timedelta(days=2)} 10:00:00", aid))
+        db.execute("UPDATE admissions SET arrived_at = ? WHERE id = ?", (f"{today - timedelta(days=3)} 10:00:00", aid))
         db.commit()
     t = token(client, f"/nursing/io/{aid}")
     url = f"/nursing/io/{aid}/record"
@@ -5601,17 +5602,17 @@ def test_io_nurse_charts_intake_and_output(client, app):
     assert "recorded" in rec(y, "08:00", "Intake", "Oral", 500)
     assert "recorded" in rec(y, "15:00", "Intake", "IV fluids", 1000, detail="NS 0.9%")
     assert "recorded" in rec(y, "22:00", "Output", "Urine", 600)
-    assert "recorded" in rec(today, "06:00", "Output", "Urine", 400)       # night shift: still yesterday's fluid day
+    assert "recorded" in rec(d1, "06:00", "Output", "Urine", 400)       # night shift: still yesterday's fluid day
     # rules
     assert "in the future" in rec(today + timedelta(days=1), "08:00", "Intake", "Oral", 100)
-    assert "before the patient arrived" in rec(today - timedelta(days=3), "08:00", "Intake", "Oral", 100)
+    assert "before the patient arrived" in rec(today - timedelta(days=4), "08:00", "Intake", "Oral", 100)
     assert "Other: describe it in Detail" in rec(y, "09:00", "Output", "Other", 50)
     assert "Enter the volume in mL" in rec(y, "09:00", "Output", "Urine", 20000)
     assert "Choose the kind of output" in rec(y, "09:00", "Output", "Oral", 100)
     page = client.get(f"/nursing/io/{aid}?date={y}").get_data(as_text=True)
     assert "1500 mL" in page and "1000 mL" in page and "+500 mL" in page and "NS 0.9%" in page
     assert "-1000" in page    # night shift: output only
-    # the station list shows this fluid day (today 07:00 onwards: nothing yet) and the balance since admission
+    # the station list shows the balance since admission
     with app.app_context():
         from hms import intake_output as io
         db = get_db()
@@ -5640,12 +5641,12 @@ def test_io_nurse_charts_intake_and_output(client, app):
         db = get_db()
         db.execute("UPDATE admissions SET arrived_at = NULL WHERE id = ?", (aid,))
         db.commit()
-    assert "Mark the patient arrived" in rec(today, "08:00", "Intake", "Oral", 100)
+    assert "Mark the patient arrived" in rec(d1, "08:00", "Intake", "Oral", 100)
     with app.app_context():
         db = get_db()
         db.execute("UPDATE admissions SET status = 'Discharged' WHERE id = ?", (aid,))
         db.commit()
-    assert "not admitted" in rec(today, "08:00", "Intake", "Oral", 100)
+    assert "not admitted" in rec(d1, "08:00", "Intake", "Oral", 100)
 
 
 def test_io_menu_granted_on_upgrade(app):
@@ -5847,3 +5848,111 @@ def test_patient_indent_menu_granted_on_upgrade(app):
         migrate()
         got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'nursing_indent'", (uid,))}
     assert got == {("nursing_indent", "view"), ("nursing_indent", "create"), ("nursing_indent", "print")}
+
+
+# ---------------- encounter types and doctor fees ----------------
+
+def doctor_fees_post(client, did, fees, name="Dr. Asha Menon"):
+    """Edit doctor `did` with {encounter_type_id: fee} ticked."""
+    t = token(client, f"/doctors/{did}/edit")
+    data = {"_csrf": t, "full_name": name, "clinic_id": "1", "active": "1", **PROFILE}
+    data.pop("et_1"), data.pop("fee_1")
+    for tid, fee in fees.items():
+        data[f"et_{tid}"], data[f"fee_{tid}"] = "1", str(fee)
+    return client.post(f"/doctors/{did}/edit", data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def test_encounter_types_master_and_doctor_fees(client, app):
+    login(client)
+    page = client.get("/master/encounter-types/").get_data(as_text=True)
+    for name in ("Normal", "Emergency", "Follow Up", "Dental", "Ophthalmology"):
+        assert name in page
+    t = token(client, "/master/encounter-types/")
+    r = client.post("/master/encounter-types/", data={"_csrf": t, "name": "physiotherapy", "base_type": "OP",
+                                                     "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Encounter type saved" in r
+    r = client.post("/master/encounter-types/", data={"_csrf": t, "name": "Physiotherapy", "base_type": "OP"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "already exists" in r
+    # doctor 1 sees Normal (350) and Dental (600) only; at least one type is needed
+    assert "Tick at least one encounter type" in doctor_fees_post(client, 1, {})
+    assert "Doctor saved" in doctor_fees_post(client, 1, {1: 350, 4: 600})
+    assert "Dental 600.00" in client.get("/doctors/").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT consultation_fee FROM doctors WHERE id = 1").fetchone()[0] == 350
+    form = client.get("/encounters/new?patient_id=3&doctor_id=1").get_data(as_text=True)
+    assert "Dental — 600.00" in form and "Emergency — " not in form
+    assert '"follow_up"' in form  # the doctors' types for the script
+    # a type the doctor doesn't see is refused
+    r = walk_in(client, 3, encounter_type_id="2")
+    assert r.status_code == 200 and "Choose an encounter type this doctor sees" in r.get_data(as_text=True)
+    r = walk_in(client, 3, encounter_type_id="4")
+    eid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
+    year = date.today().year
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        line = db.execute("""SELECT i.* FROM bill_items i JOIN bills b ON b.id = i.bill_id
+                             WHERE b.encounter_id = ? AND i.service = 'consultation'""", (eid,)).fetchone()
+    assert e["encounter_type"] == "OP" and e["encounter_type_name"] == "Dental" and e["encounter_no"] == f"OP{year}000001"
+    assert line["description"] == "Consultation (Dental) – Dr. Asha Menon" and line["amount"] == 600
+    assert "Dental" in client.get(f"/encounters/{eid}").get_data(as_text=True)
+    assert "Dental" in client.get("/encounters/").get_data(as_text=True)
+    # edit: Dental → Normal follows the fee (nothing paid yet); OP can't become ER
+    t = token(client, f"/encounters/{eid}/edit")
+    base = {"_csrf": t, "doctor_id": "1", "payer_type": "Self pay"}
+    assert client.post(f"/encounters/{eid}/edit", data={**base, "encounter_type_id": "1"}).status_code == 302
+    with app.app_context():
+        db = get_db()
+        assert db.execute("""SELECT i.amount FROM bill_items i JOIN bills b ON b.id = i.bill_id
+                             WHERE b.encounter_id = ? AND i.service = 'consultation'""", (eid,)).fetchone()[0] == 350
+        assert db.execute("SELECT encounter_type_name FROM encounters WHERE id = ?", (eid,)).fetchone()[0] == "Normal"
+    # doctor 2 does emergencies at 1000: an ER number and the ER fee
+    assert "Doctor saved" in doctor_fees_post(client, 2, {1: 800, 2: 1000}, name="Dr. Rahul Varma")
+    r = walk_in(client, 4, doctor_id=2, encounter_type_id="2")
+    er = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (er,)).fetchone()
+        b = db.execute("SELECT net FROM bills WHERE encounter_id = ?", (er,)).fetchone()
+    assert e["encounter_no"] == f"ER{year}000001" and e["encounter_type"] == "ER" and b["net"] == 1000
+    t = token(client, f"/encounters/{er}/edit")
+    r = client.post(f"/encounters/{er}/edit", data={"_csrf": t, "doctor_id": "2", "payer_type": "Self pay",
+                                                    "encounter_type_id": "1"}, follow_redirects=True)
+    assert "choose a type that runs as ER" in r.get_data(as_text=True)
+    # a used type can't switch between OP and ER; an inactive type isn't offered
+    t = token(client, "/master/encounter-types/2")
+    r = client.post("/master/encounter-types/2", data={"_csrf": t, "name": "Emergency", "base_type": "OP", "active": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "cannot change between OP and ER" in r
+    client.post("/master/encounter-types/4", data={"_csrf": t, "name": "Dental", "base_type": "OP"})
+    assert "Dental — " not in client.get("/encounters/new?patient_id=3&doctor_id=1").get_data(as_text=True)
+
+
+def test_encounter_types_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type) VALUES ('cu', 'C U', 'receptionist', 'Normal User')")
+        uid = db.execute("SELECT id FROM users WHERE username = 'cu'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'clinics', ?)",
+                       [(uid, "view"), (uid, "edit")])
+        did = db.execute("SELECT id FROM doctors ORDER BY id").fetchone()[0]
+        pid = db.execute("SELECT id FROM patients ORDER BY id").fetchone()[0]
+        db.execute("UPDATE doctors SET consultation_fee = 450 WHERE id = ?", (did,))
+        for no, typ, visit in (("OP1", "OP", "New"), ("OP2", "OP", "Follow-up"), ("ER1", "ER", "New")):
+            db.execute("""INSERT INTO encounters (encounter_no, encounter_type, patient_id, doctor_id, visit_type)
+                          VALUES (?, ?, ?, ?, ?)""", (no, typ, pid, did, visit))
+        db.execute("UPDATE encounters SET encounter_type_id = NULL, encounter_type_name = NULL")
+        db.execute("DROP TABLE doctor_fees")
+        db.execute("DROP TABLE encounter_types")
+        db.commit()
+        migrate()
+        fees = {r["name"]: r["fee"] for r in db.execute(
+            """SELECT t.name, f.fee FROM doctor_fees f JOIN encounter_types t ON t.id = f.encounter_type_id
+               WHERE f.doctor_id = ?""", (did,))}
+        names = dict(db.execute("SELECT encounter_no, encounter_type_name FROM encounters WHERE encounter_no IN ('OP1', 'OP2', 'ER1')").fetchall())
+        got = {tuple(r) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ? AND menu = 'encounter_types'", (uid,))}
+    assert fees == {"Normal": 450, "Emergency": 450, "Follow Up": 450}
+    assert names == {"OP1": "Normal", "OP2": "Follow Up", "ER1": "Emergency"}
+    assert got == {("encounter_types", "view"), ("encounter_types", "edit")}

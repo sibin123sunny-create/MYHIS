@@ -122,12 +122,29 @@
     });
   });
 
-  /* Encounters → new / edit: insurance box, visit type suggested per doctor */
+  /* Encounters → new / edit: insurance box; encounter types (and fees) of the chosen doctor, follow-up suggested */
   page('#payerSel', function (payer) {
     var ins = $('insuranceBox');
     if (ins) { var sync = function () { ins.hidden = payer.value !== 'Insurance'; }; payer.addEventListener('change', sync); sync(); }
-    var sugg = json('visit-suggestions', null), d = $('doctorSel'), vt = $('visitType');
-    if (sugg && d && vt) d.addEventListener('change', function () { vt.value = sugg[d.value] || 'New'; });
+    var sugg = json('visit-suggestions', {}), types = json('doctor-types', {}), d = $('doctorSel'), et = $('encTypeSel');
+    if (!d || !et) return;
+    d.addEventListener('change', function () {
+      var list = types[d.value] || [], follow = !!sugg[d.value], pick = null;
+      et.innerHTML = '';
+      if (!list.length) {
+        var none = document.createElement('option');
+        none.value = ''; none.textContent = d.value ? 'No encounter types set for this doctor' : 'Choose the doctor first';
+        et.appendChild(none);
+      }
+      list.forEach(function (t) {
+        var o = document.createElement('option');
+        o.value = t.id; o.textContent = t.name + ' — ' + Number(t.fee).toFixed(2);
+        et.appendChild(o);
+        if (pick === null && (follow ? t.follow_up : (!t.follow_up && t.base === 'OP'))) pick = t.id;
+      });
+      if (pick === null && list.length) pick = list[0].id;
+      if (pick !== null) et.value = pick;
+    });
   });
 
   /* Encounters → new: patient search */

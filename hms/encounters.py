@@ -133,12 +133,14 @@ def patient_search():
 
 
 def read_form(f, db, patient_id, fixed_doctor=None):
+    """Encounter fields from the form. The encounter type (`encounter_type_id`) must be one the doctor sees; it sets
+    OP / ER (`encounter_type`) and New / Follow-up (`visit_type`). Older clients may send encounter_type OP / ER and
+    visit_type New / Follow-up instead: the doctor's first matching type is used."""
     from .fields import lookups
+    from .encounter_types import pick
     lk = lookups()
     data = {
-        "encounter_type": f.get("encounter_type") or "OP",
         "doctor_id": fixed_doctor or f.get("doctor_id", type=int),
-        "visit_type": f.get("visit_type") or "New",
         "payer_type": f.get("payer_type") or None,
         "insurance_id": f.get("insurance_id", type=int),
         "referral_source": f.get("referral_source") or None,
@@ -151,14 +153,20 @@ def read_form(f, db, patient_id, fixed_doctor=None):
         data["doctor_note_by"] = g.user["id"] if note else None
         data["doctor_note_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S") if note else None
     errors = []
-    if data["encounter_type"] not in TYPES:
-        errors.append("Choose the encounter type.")
     doc = db.execute("SELECT * FROM doctors WHERE id = ? AND active = 1", (data["doctor_id"],)).fetchone() \
         if data["doctor_id"] else None
     if doc is None and not fixed_doctor:
         errors.append("Choose the doctor.")
-    if data["visit_type"] not in VISIT_TYPES:
-        errors.append("Choose New or Follow-up.")
+    else:
+        legacy = f.get("encounter_type")
+        t = pick(db, data["doctor_id"], f.get("encounter_type_id", type=int),
+                 base=legacy if legacy in TYPES else None, follow_up=f.get("visit_type") == "Follow-up")
+        if t is None:
+            errors.append("Choose an encounter type this doctor sees (the doctor's types and fees are set in "
+                          "Personnel → Doctors).")
+        else:
+            data.update(encounter_type=t["base"], encounter_type_id=t["id"], encounter_type_name=t["name"],
+                        visit_type="Follow-up" if t["follow_up"] else "New")
     if not data["payer_type"]:
         errors.append("Choose the payer.")
     elif data["payer_type"] not in lk["payer_type"]:
@@ -178,10 +186,11 @@ def read_form(f, db, patient_id, fixed_doctor=None):
 
 def form_page(form, patient, appt, editing=False, e=None):
     from .fields import lookups
+    from .encounter_types import offered
     db = get_db()
     return render_template(
         "encounters/form.html", form=form, patient=patient, appt=appt, editing=editing, e=e,
-        doctors=doctors_list(), types=TYPES, visit_types=VISIT_TYPES, lookups=lookups(),
+        doctors=doctors_list(), types=TYPES, doctor_types=offered(db), lookups=lookups(),
         insurances=patient_insurance(db, patient["id"]) if patient else [],
         suggestions=suggested_visit_types(db, patient["id"]) if patient else {},
         follow_up_days=FOLLOW_UP_DAYS)
@@ -213,7 +222,10 @@ def create():
     form = {"encounter_type": "OP", "payer_type": "Self pay", "referral_source": "Self",
             "doctor_id": appt["doctor_id"] if appt else request.args.get("doctor_id", type=int),
             "chief_complaint": appt["reason"] if appt else ""}
-    form["visit_type"] = suggested_visit_types(db, pid).get(form["doctor_id"], "New")
+    from .encounter_types import offered, suggest
+    follow_up = form["doctor_id"] in suggested_visit_types(db, pid)
+    form["encounter_type_id"] = suggest(offered(db, form["doctor_id"]).get(form["doctor_id"], []), follow_up) \
+        if form["doctor_id"] else None
     ins = patient_insurance(db, pid)
     if ins:
         form.update(payer_type="Insurance", insurance_id=ins[0]["id"])
@@ -282,7 +294,10 @@ def edit(eid):
         # The doctor of an appointment's encounter is the appointment's doctor.
         data, errors = read_form(request.form, db, e["patient_id"],
                                  fixed_doctor=e["doctor_id"] if e["appointment_id"] else None)
-        data.pop("encounter_type")  # the number carries the type; it doesn't change
+        if not errors and data["encounter_type"] != e["encounter_type"]:  # the number carries OP / ER
+            errors.append(f"{e['encounter_no']} is an {TYPES[e['encounter_type']]} visit: choose a type that runs as "
+                          f"{e['encounter_type']}, or cancel it and open a new encounter.")
+        data.pop("encounter_type", None)
         if errors:
             for msg in errors:
                 flash(msg, "error")

@@ -21,7 +21,7 @@
       <label>Email <input name="email" type="email" value="{{ d.email or '' }}"></label>
     </div>
   {% endif %}
-  {{ profile_fields(d, departments, clinics, slot_choices) }}
+  {{ profile_fields(d, departments, clinics, slot_choices, enc_types, fees) }}
   <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> Active (accepting appointments)</label>
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('doctors.index') }}">Cancel</a>

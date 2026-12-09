@@ -17,7 +17,7 @@
 {% if doctors %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Name</th><th>Clinic / Department</th><th>OPD hours</th><th>Slot</th><th>Fee</th><th>Employee</th><th>Today</th><th></th></tr></thead>
+  <thead><tr><th>Name</th><th>Clinic / Department</th><th>OPD hours</th><th>Slot</th><th>Encounter types · fees</th><th>Employee</th><th>Today</th><th></th></tr></thead>
   <tbody>
   {% for d in doctors %}
     <tr class="{{ 'inactive' if not d.active }}">
@@ -25,7 +25,7 @@
       <td>{{ d.clinic or '—' }}<div class="muted small">{{ d.department or '' }}</div></td>
       <td class="nowrap">{{ d.work_start|time12 }} – {{ d.work_end|time12 }}</td>
       <td>{{ d.slot_minutes }} min</td>
-      <td>{{ '%.2f'|format(d.consultation_fee) }}</td>
+      <td class="small">{{ d.fee_list or '—' }}</td>
       <td>{% if d.user_id %}{{ d.employee_name }}
             <div class="small muted">{{ d.user_type }}{% if d.can_login and d.username %} · <span class="mono">{{ d.username }}</span>{% endif %}{% if not d.user_active %} (inactive){% endif %}</div>
           {% else %}<span class="badge s-cancelled">Not linked</span>

@@ -1,22 +1,22 @@
-"""Personnel → Doctors: doctor profiles (clinic, OPD hours, slot length, fee) that
+"""Personnel → Doctors: doctor profiles (clinic, OPD hours, slot length, encounter types and fees) that
 appointments are booked against. A profile belongs to an employee of type Doctor or Non MD
 (social workers, dietitians, physiotherapists, ...). Older profiles without an employee show
 as "Not linked" and can be linked to one."""
 import re
 
-from .db import finite_float
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .encounter_types import all_types, doctor_fees, read_fees, save_fees
 from .modules import CLINICIAN_TYPES, requires
 
 bp = Blueprint("doctors", __name__, url_prefix="/doctors")
 
 PROFILE_FIELDS = ["department_id", "clinic_id", "specialization", "slot_minutes",
-                  "work_start", "work_end", "consultation_fee"]
+                  "work_start", "work_end"]
 SLOT_CHOICES = (5, 10, 15, 20, 30, 45, 60)
 TIME_RE = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
-PROFILE_DEFAULTS = {"slot_minutes": 15, "work_start": "09:00", "work_end": "17:00", "consultation_fee": 0}
+PROFILE_DEFAULTS = {"slot_minutes": 15, "work_start": "09:00", "work_end": "17:00"}
 
 
 def get_doctor(did):
@@ -32,6 +32,7 @@ def choices():
         "departments": db.execute("SELECT * FROM departments WHERE active = 1 ORDER BY name").fetchall(),
         "clinics": db.execute("SELECT * FROM clinics WHERE active = 1 ORDER BY name").fetchall(),
         "slot_choices": SLOT_CHOICES,
+        "enc_types": all_types(db),
     }
 
 
@@ -45,7 +46,6 @@ def read_profile(form):
         "slot_minutes": form.get("slot_minutes", type=int),
         "work_start": form.get("work_start", ""),
         "work_end": form.get("work_end", ""),
-        "consultation_fee": form.get("consultation_fee", 0, type=finite_float),
     }
     errors = []
     if data["clinic_id"]:
@@ -64,8 +64,6 @@ def read_profile(form):
         errors.append("OPD hours must be valid times.")
     elif data["work_start"] >= data["work_end"]:
         errors.append("OPD hours must end after they start.")
-    if data["consultation_fee"] is None or data["consultation_fee"] < 0:
-        errors.append("Consultation fee must be zero or more.")
     return data, errors
 
 
@@ -93,7 +91,11 @@ def index():
                    u.id AS user_id, u.username, u.can_login, u.full_name AS employee_name,
                    u.user_type, u.active AS user_active,
                    (SELECT COUNT(*) FROM appointments a WHERE a.doctor_id = d.id
-                      AND a.appt_date = date('now', 'localtime') AND a.status != 'Cancelled') AS today_count
+                      AND a.appt_date = date('now', 'localtime') AND a.status != 'Cancelled') AS today_count,
+                   (SELECT group_concat(x.label, ' · ') FROM
+                      (SELECT t.name || ' ' || printf('%.2f', f.fee) AS label FROM doctor_fees f
+                       JOIN encounter_types t ON t.id = f.encounter_type_id
+                       WHERE f.doctor_id = d.id AND t.active = 1 ORDER BY t.sort_order, t.name) AS x) AS fee_list
             FROM doctors d
             LEFT JOIN departments dep ON dep.id = d.department_id
             LEFT JOIN clinics c ON c.id = d.clinic_id
@@ -130,11 +132,13 @@ def create():
     db = get_db()
     candidates = clinician_employees()
     d = {**PROFILE_DEFAULTS, "active": 1}
-    selected, new = request.args.get("employee_id", ""), None
+    selected, new, fees = request.args.get("employee_id", ""), None, {}
     if request.method == "POST":
         f = request.form
         selected = f.get("employee_id", "")
         profile, errors = read_profile(f)
+        fees, fee_errors = read_fees(f, db)
+        errors += fee_errors
         emp, emp_errors = pick_employee(db, f, candidates, CLINICIAN_TYPES, insert=not errors)
         errors = emp_errors + errors
         if emp and emp["role"] == "admin" and g.user["role"] != "admin":
@@ -147,12 +151,13 @@ def create():
             new = read_form(f, "emp_", CLINICIAN_TYPES)[0]
         else:
             did = save_profile(db, None, emp["full_name"], emp["phone"], emp["email"], 1, profile)
+            save_fees(db, did, fees)
             attach(db, did, emp)
             db.commit()
             flash(f"Doctor profile for {emp['full_name']} ({emp['user_type']}) created.", "success")
             return redirect(url_for("doctors.index"))
     return render_template("doctors/new.html", d=d, **picker_context(candidates, CLINICIAN_TYPES, selected, new),
-                           **choices())
+                           fees=fees, **choices())
 
 
 @bp.route("/<int:did>/link", methods=("GET", "POST"))
@@ -185,9 +190,13 @@ def link(did):
 @requires("doctors", "edit")
 def edit(did):
     d = get_doctor(did)
-    emp = get_db().execute("SELECT * FROM users WHERE doctor_id = ?", (did,)).fetchone()
+    db = get_db()
+    emp = db.execute("SELECT * FROM users WHERE doctor_id = ?", (did,)).fetchone()
+    fees = doctor_fees(db, did)
     if request.method == "POST":
         profile, errors = read_profile(request.form)
+        fees, fee_errors = read_fees(request.form, db)
+        errors += fee_errors
         if emp:  # name and contact details come from the employee record
             full_name, phone, email = emp["full_name"], emp["phone"], emp["email"]
         else:
@@ -201,9 +210,10 @@ def edit(did):
                 flash(e, "error")
             d = {**dict(d), **profile, "full_name": full_name}
         else:
-            db = get_db()
             save_profile(db, did, full_name, phone, email, 1 if request.form.get("active") else 0, profile)
+            save_fees(db, did, fees)
+            audit("fees", "doctor", did)
             db.commit()
             flash("Doctor saved.", "success")
             return redirect(url_for("doctors.index"))
-    return render_template("doctors/form.html", d=d, emp=emp, **choices())
+    return render_template("doctors/form.html", d=d, emp=emp, fees=fees, **choices())

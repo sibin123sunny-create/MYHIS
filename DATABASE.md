@@ -51,7 +51,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Domain | Tables | Owner (code) | Menus that read / write |
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
-| Organisation and settings | departments, clinics, doctors, field_settings, lookups | `master.py`, `doctors.py`, `settings.py` | Master, Personnel |
+| Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -497,7 +497,8 @@ OPD clinics / specialties under a department.
 
 #### `doctors`
 
-Doctor scheduling profile (clinic, fee, OPD hours, slot length); linked to a login via `users.doctor_id`.
+Doctor scheduling profile (clinic, OPD hours, slot length); linked to a login via `users.doctor_id`. Fees per
+encounter type are in `doctor_fees`; `consultation_fee` keeps the first type's fee (shown on appointments).
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
@@ -513,6 +514,37 @@ Doctor scheduling profile (clinic, fee, OPD hours, slot length); linked to a log
 | consultation_fee | REAL | no | 0 |  |
 | active | INTEGER | no | 1 |  |
 | clinic_id | INTEGER | yes |  | → clinics |
+
+#### `encounter_types`
+
+Master → Encounter Types (Normal, Emergency, Follow Up, Dental, Ophthalmology, …). Each runs as an OP or ER visit
+(`base_type`: number prefix, emergency vitals); `follow_up` types are offered first for a follow-up visit.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| base_type | TEXT | no | 'OP' |  |
+| follow_up | INTEGER | no | 0 |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Checks: `CHECK (base_type IN ('OP', 'ER'))`
+
+#### `doctor_fees`
+
+The encounter types a doctor sees and the consultation fee for each (set on the doctor form). The encounter form
+offers only these; the consultation bill line takes the fee.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| doctor_id | INTEGER | no |  | → doctors |
+| encounter_type_id | INTEGER | no |  | → encounter_types |
+| fee | REAL | no | 0 |  |
+
+- Unique: (doctor_id, encounter_type_id)
 
 #### `field_settings`
 
@@ -771,9 +803,13 @@ A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
 | complaint_text | TEXT | yes |  |  |
 | emr_completed_at | TEXT | yes |  |  |
 | emr_completed_by | INTEGER | yes |  | → users |
+| encounter_type_id | INTEGER | yes |  | → encounter_types |
+| encounter_type_name | TEXT | yes |  |  |
 
+- `encounter_type` is the type's OP / ER (IP for admissions); `encounter_type_name` is copied when the visit is
+  opened; `visit_type` is Follow-up for a follow-up type, else New.
 - Checks: `CHECK (encounter_type IN ('OP', 'ER', 'IP'))`; `CHECK (visit_type IN ('New', 'Follow-up'))`; `CHECK (status IN ('Open', 'Closed', 'Cancelled'))`
-- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id); uq_enc_appointment (appointment_id)
+- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id); uq_enc_appointment (appointment_id); encounter_type_id
 
 #### `encounter_complaints`
 

@@ -47,6 +47,8 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("encounters", "encounter_type_id", "INTEGER REFERENCES encounter_types(id)"),  # Normal / Emergency / Dental ...
+    ("encounters", "encounter_type_name", "TEXT"),  # the type's name when the visit was opened
     ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy
     ("ip_beds", "room_id", "INTEGER REFERENCES ip_rooms(id)"),
     ("admissions", "arrived_at", "TEXT"),    # the ward nurse received the patient in the bed
@@ -161,6 +163,7 @@ EXTRA_COLUMNS = [
 # Indexes on child rows read by their parent (DATABASE.md 7.1). Created in migrate() after EXTRA_COLUMNS,
 # so they also work on databases where the column was added later. (table, columns); name = ix_<table>_<cols>.
 EXTRA_INDEXES = [
+    ("encounters", "encounter_type_id"),
     # purchasing documents
     ("pr_lines", "pr_id"), ("rfq_lines", "rfq_id"), ("po_lines", "po_id"), ("grn_lines", "grn_id"),
     ("purchase_return_lines", "return_id"), ("store_request_lines", "request_id"), ("tax_components", "group_id"),
@@ -343,6 +346,7 @@ def migrate():
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
     had_verbal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'verbal_orders'").fetchone() is not None
     had_indents = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'patient_indents'").fetchone() is not None
+    had_enc_types = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounter_types'").fetchone() is not None
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
@@ -622,6 +626,14 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'nursing_indent', action FROM user_privileges
                       WHERE menu = 'nursing_mar' AND action IN ('view', 'create', 'print')""")
+    from .encounter_types import seed_types
+    seed_types(db)  # Normal, Emergency, Follow Up, Dental, Ophthalmology on first start
+    if not had_enc_types:
+        from .encounter_types import upgrade as upgrade_enc_types
+        upgrade_enc_types(db)  # doctors keep Normal / Emergency / Follow Up at their fee; visits get their type
+        if had_users:  # whoever keeps clinics keeps encounter types
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'encounter_types', action FROM user_privileges WHERE menu = 'clinics'""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")
@@ -679,6 +691,10 @@ def seed_demo():
                 (name, dept[d], clinic[c], spec, slot, start, end, fee),
             )
         db.execute("UPDATE doctors SET clinic_id = ? WHERE full_name = ? AND clinic_id IS NULL", (clinic[c], name))
+    from .encounter_types import map_defaults
+    for d in db.execute("SELECT id, consultation_fee FROM doctors").fetchall():
+        if not db.execute("SELECT 1 FROM doctor_fees WHERE doctor_id = ?", (d["id"],)).fetchone():
+            map_defaults(db, d["id"], d["consultation_fee"])
     patients = [
         ("Mr", "Arun", "Kumar", "1985-04-12", "Male", "B+", "9800000001"),
         ("Mrs", "Meera", "Nair", "1992-11-03", "Female", "O+", "9800000002"),

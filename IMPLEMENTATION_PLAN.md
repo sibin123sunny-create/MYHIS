@@ -40,6 +40,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 14 | Intake / output chart | 1, 4 |
 | 15 | Verbal orders by nurses, verified by the doctor | 1, 5 |
 | 16 | Patient indent (consumable billing, station sub-stores) | 1, 0 |
+| 17 | Encounter types with fees per doctor | 0 |
 
 ---
 
@@ -420,6 +421,26 @@ corporate), falling back to the master price.
 - **Tests:** station needs a sub-store; stock check; medicines refused; IP account line, stock out, replacement
   request lines; the main store's issue refills the sub-store; print audited; not before arrival; grant.
 - **Done when:** an indent charges the patient and the main store gets the matching replacement request.
+
+## Phase 17 — Encounter types with fees per doctor — done
+
+**Goal:** the front office opens Normal, Emergency, Follow Up, Dental, Ophthalmology, … visits, and each doctor's
+fee depends on the type.
+
+- **Tasks:** Master → Encounter Types (name, runs as OP / ER, follow-up flag, order, active; starter list); the doctor
+  form ticks the types the doctor sees with a fee for each (replaces the single consultation fee); the encounter form
+  offers the chosen doctor's types with fees (follow-up type first when the patient saw the doctor in the last
+  14 days); the consultation bill line is "Consultation (type) – doctor" at that fee; editing keeps OP / ER (the
+  number carries it); type names on encounter, EMR, patient and dashboard lists. Older clients sending
+  encounter_type OP / ER and visit_type New / Follow-up still work (the doctor's first matching type).
+- **Files:** `hms/encounter_types.py` (blueprint `enctypes` /master/encounter-types, menu `encounter_types` view /
+  create / edit), `hms/doctors.py`, `hms/encounters.py`, `hms/billing.py` (`consultation_line`), `static/pages.js`.
+- **DB:** `encounter_types`, `doctor_fees`, `encounters.encounter_type_id` / `encounter_type_name`; upgrade maps every
+  doctor to Normal / Emergency / Follow Up at the old consultation fee, gives existing visits their type and grants
+  `encounter_types` to `clinics` holders.
+- **Tests:** master add / duplicate / OP-ER lock; doctor needs a type; only the doctor's types offered and accepted;
+  fee and description on the bill; edit follows the fee and keeps OP / ER; ER numbering; inactive type hidden; upgrade.
+- **Done when:** a visit's type and fee come from the doctor's mapping.
 
 ---
 

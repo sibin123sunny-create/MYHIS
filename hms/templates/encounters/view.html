@@ -39,7 +39,7 @@
       <dt>Patient</dt><dd>{% if can('patients') %}<a href="{{ url_for('patients.view', pid=e.patient_id) }}">{{ e.patient_name }}</a>{% else %}{{ e.patient_name }}{% endif %}
         <span class="mono muted">{{ e.mrn }}</span></dd>
       <dt>Age / Sex</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
-      <dt>Type</dt><dd>{{ types[e.encounter_type] }} · {{ e.visit_type }} visit</dd>
+      <dt>Type</dt><dd>{% if e.encounter_type_name %}<strong>{{ e.encounter_type_name }}</strong> · {% endif %}{{ types.get(e.encounter_type, e.encounter_type) }} · {{ e.visit_type }} visit</dd>
       <dt>Doctor</dt><dd>{{ e.doctor_name }}</dd>
       <dt>Clinic / Department</dt><dd>{{ e.clinic or '—' }}{% if e.department %} · {{ e.department }}{% endif %}</dd>
       <dt>Source</dt><dd>{% if e.appointment_id %}{% if can('appointments') %}<a href="{{ url_for('appointments.view', aid=e.appointment_id) }}">Appointment</a>{% else %}Appointment{% endif %} {{ e.appt_date|nice_date }} {{ e.appt_time|time12 }}{% else %}Walk-in{% endif %}</dd>

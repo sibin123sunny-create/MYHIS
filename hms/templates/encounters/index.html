@@ -40,7 +40,7 @@
       <td class="nowrap">{{ e.encounter_at[11:16]|time12 }}</td>
       <td>{{ e.patient_name }}<div class="muted small">{{ e.mrn }}</div></td>
       {% if g.user.role != 'doctor' %}<td>{{ e.doctor_name }}<div class="muted small">{{ e.clinic or '' }}</div></td>{% endif %}
-      <td>{{ e.visit_type }}</td>
+      <td>{{ e.encounter_type_name or e.visit_type }}</td>
       <td>{{ e.payer_type or '—' }}</td>
       <td><span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></td>
     </tr>

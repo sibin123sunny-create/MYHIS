@@ -236,6 +236,8 @@ MODULES = {
              "endpoints": ["master.departments"], "actions": ["view", "create", "edit"]},
             {"key": "clinics", "label": "Clinics (Specialty)", "endpoint": "master.clinics",
              "endpoints": ["master.clinics"], "actions": ["view", "create", "edit"]},
+            {"key": "encounter_types", "label": "Encounter Types", "endpoint": "enctypes.index",
+             "blueprints": ["enctypes"], "actions": ["view", "create", "edit"]},
             {"key": "vital_params", "label": "Vitals", "endpoint": "vitalmaster.params",
              "endpoints": ["vitalmaster.params"], "actions": ["view", "create", "edit"]},
             {"key": "vital_categories", "label": "Vital Category", "endpoint": "vitalmaster.categories",

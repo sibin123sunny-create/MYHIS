@@ -10,7 +10,7 @@
     (social worker, dietitian, respiratory therapist, physiotherapist, …). Appointments are booked against it.</p>
   {{ employee_picker(pick, 'Doctor and Non MD employees without a doctor profile, or add a new employee here.' if pick.allow_new else 'Doctor and Non MD employees without a doctor profile.') }}
   <h2>Doctor profile</h2>
-  {{ profile_fields(d, departments, clinics, slot_choices) }}
+  {{ profile_fields(d, departments, clinics, slot_choices, enc_types, fees) }}
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('doctors.index') }}">Cancel</a>
     <button class="btn primary">Create doctor</button>

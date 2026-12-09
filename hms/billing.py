@@ -38,7 +38,14 @@ def next_bill_no(db, year=None, bill_type="Consultation"):
 
 
 def consultation_line(db, e):
+    """Description and fee of the visit's consultation: the doctor's fee for the encounter type (Master → Encounter
+    Types, set per doctor); visits from before encounter types use the doctor's consultation fee."""
     d = db.execute("SELECT full_name, consultation_fee FROM doctors WHERE id = ?", (e["doctor_id"],)).fetchone()
+    if e["encounter_type_id"]:
+        f = db.execute("SELECT fee FROM doctor_fees WHERE doctor_id = ? AND encounter_type_id = ?",
+                       (e["doctor_id"], e["encounter_type_id"])).fetchone()
+        if f is not None:
+            return f"Consultation ({e['encounter_type_name']}) – {d['full_name']}", float(f["fee"] or 0)
     kind = "Emergency consultation" if e["encounter_type"] == "ER" else "Consultation"
     return f"{kind} – {d['full_name']} ({e['visit_type']} visit)", float(d["consultation_fee"] or 0)
 
