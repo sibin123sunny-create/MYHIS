@@ -1,0 +1,234 @@
+# AGENTS.md — Rules for coding agents on CareDesk HMS
+
+These rules apply to every change an agent makes in this repository. They sit on top of the project documents,
+which are the source of truth:
+
+| Document | Decides |
+|---|---|
+| `CLAUDE.md` | What exists, product scope, day-to-day conventions, run / test commands |
+| `DESIGN.md` | Visual design and UX: tokens, components, states, accessibility, print |
+| `ARCHITECTURE.md` | Stack, layers, module boundaries, security, environments, deployment |
+| `DATABASE.md` | Data model, conventions, ownership, constraints, indexes, migrations, privacy |
+| `API.md` | Endpoints, authentication / authorisation, request / error conventions, integrations |
+
+When a rule here and a project document disagree, the document wins and this file is corrected in the same
+change. When the code and a document disagree, say so to the user; don't silently "fix" either side.
+
+---
+
+## 1. Before changing anything
+
+1. **Read first.** Open the files you will touch and the module that owns the data (see `DATABASE.md` §3).
+   Search for an existing helper, engine function, template partial or CSS class before writing a new one.
+2. **Find the pattern.** Locate the closest existing feature (a similar list, form, worklist, print view or
+   migration) and follow it. Consistency beats a locally "better" approach.
+3. **Confirm scope.** Do what was asked. Note unrelated problems you see and report them; don't fix them in the
+   same change unless asked (a security hole you discover is the exception: report it at once and propose the
+   fix).
+4. **Ask when the decision is the user's** (product behaviour, wording of clinical rules, anything irreversible).
+   Don't ask about things the documents or the code already answer.
+
+---
+
+## 2. Code quality and naming
+
+- Python 3, standard library + Flask only. Plain functions; classes only where they already exist or hold state
+  that needs them.
+- Names follow the existing vocabulary: hospital terms from `DESIGN.md` §4 (Encounter, MRN, Admission, Nursing
+  station, Order, Result, Invoice) and table / column names from `DATABASE.md`. The same thing has the same name
+  in SQL, Python, templates and UI text.
+- Python: `snake_case` functions and variables, `UPPER_CASE` constants, short module-level docstrings for
+  non-obvious functions (one line saying what and why, not how).
+- Endpoints: `<blueprint>.<verb_or_noun>` (`adt.admission_slip`, `nursing.execute_orders`); URLs follow
+  `API.md` §2.
+- Keep functions focused; when a module passes ~1,500 lines, propose splitting it into a package that keeps the
+  blueprint names (`ARCHITECTURE.md` §5) rather than growing it further.
+- Comments explain intent or a non-obvious rule ("closed visits stay editable until 23:59"), never restate code.
+  Don't leave commented-out code, debug prints or TODOs without an owner.
+- Match the file's existing formatting (4-space indent, line length similar to the neighbours, double quotes).
+
+---
+
+## 3. Project and folder structure
+
+- Application code lives in `hms/`; one module per area, shared rules in engine modules (`inventory.py`,
+  `diagnostics.py`, `orders.py`, `billing.py`, `ipd.py`, `allergies.py`, `interactions.py`, `critical.py`,
+  `recycle.py`). Don't create new top-level folders or new layers.
+- Templates in `hms/templates/<area>/`; partials start with `_`; prints extend `print_base.html`; pages extend
+  `base.html`.
+- Static files: one stylesheet `hms/static/style.css`; one JavaScript file per interactive feature in
+  `hms/static/`.
+- New module: blueprint in `hms/<area>.py`, registered in `create_app`, menu and actions added to `MODULES` in
+  `hms/modules.py`, privilege grant for existing users in `db.migrate()` (a `had_<thing>` check).
+- Runtime data stays in `instance/` (never committed): database, uploads, logs, secret key.
+- Scratch scripts, demo databases and generated helpers go in the agent's scratch directory, not the repo.
+
+---
+
+## 4. Reuse before you write
+
+Use what exists:
+
+| Need | Reuse |
+|---|---|
+| Privilege checks | `@requires(menu, action)`, `require()`, `can()` (templates) |
+| Write trail | `audit(action, entity, id)` from `hms/db.py` |
+| Delete a record entered in error | `hms/recycle.py` (soft delete), never `DELETE` |
+| Stock, batches, taxes, document lines | `inventory.py` engine; `templates/inv/` list / form / view + `static/inv_lines.js` |
+| Ordering services / prescribing | `orders.place_services`, `emr.check_prescription`, `emr/_rx_form.html` |
+| Allergy / interaction checks | `allergies.check` / `allergies.matches`, `interactions.check` |
+| Diagnostics workflow | `diagnostics.py` (results, authorisation levels, files) |
+| Bed location SQL | `ipd.loc_join()` / `LOC_COLS`, `ipd.bed_label()` |
+| Barcodes | `barcode.code128_svg()` |
+| Dates in templates | `nice_date`, `age()`, `today()` |
+| Status badges | `_macros.html` `status_badge`, `STATUS_CLASS` |
+| Dropdown values | `lookups` table (Master → Settings), not hard-coded lists |
+| UI pieces | Components in `DESIGN.md` §7 and their existing CSS classes (`card`, `btn`, `badge`, `toolbar`, `kv`, `grid`, …) |
+
+Never copy-paste a block of logic into a second module; move it to the owning engine and call it from both.
+Don't introduce a parallel way of doing something that already has a way.
+
+---
+
+## 5. Dependencies
+
+- Runtime dependencies are Flask and its own dependencies; tests use pytest. That's the whole list.
+- Adding a dependency needs the user's approval first, with: what it replaces, why the standard library or
+  existing code can't do it, its licence and maintenance status. Pin it in `requirements.txt`.
+- No front-end frameworks, bundlers, CSS frameworks, ORMs, task queues or CDN-hosted assets (the CSP and the
+  offline LAN deployment forbid external resources).
+- Never install packages globally or modify `.venv` beyond `pip install -r requirements.txt`.
+
+---
+
+## 6. Type safety and data handling
+
+The codebase is untyped Python; safety comes from explicit conversion at the boundary and from the database.
+
+- Convert request input at the edge: `request.args.get(name, type=int)`, `request.form.get(...)` then validate.
+  Never pass raw request values into SQL or business logic unchecked.
+- Validate type, range, length and allowed values (lookups / masters) on the server for every field, even when
+  the browser also checks.
+- Database rows are `sqlite3.Row`: use `dict(row)` when you need `.get` or mutation.
+- Dates as ISO strings (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS`), local time; parse with `date.fromisoformat` /
+  `datetime.strptime` and handle `ValueError`.
+- Money rounded to 2 decimals at every write; never compare floats for equality.
+- Type hints are welcome on new engine functions with non-obvious inputs, but don't annotate files wholesale.
+- Keep `CHECK` constraints and code constants in step when you add a status value.
+
+---
+
+## 7. Error handling
+
+- One request = one transaction: engines don't commit; the view commits once at the end. Any exception leaves
+  the database unchanged.
+- User mistakes and rule refusals produce a flash message that says what happened and what to do
+  (`DESIGN.md` §4 wording, §10 states); validation re-renders the form with the entered values.
+- Use `abort(403)` / `abort(404)` for access and missing records; never reveal whether a forbidden record exists.
+- Don't catch broad exceptions to hide them. Catch only what you can handle; let the rest reach the 500 handler,
+  which logs the traceback to `instance/logs/hms.log`.
+- Log record ids and context, never patient details, passwords or tokens.
+
+---
+
+## 8. Security and secrets
+
+- **Never** write secrets in code, templates, JavaScript, tests, docs, commit messages, logs or chat: the admin
+  password, `HMS_SECRET_KEY`, API keys, provider credentials. Test-only passwords live in the test files and
+  apply only to temporary databases.
+- Don't read, print or copy `instance/secret_key`, `.env` or real patient data. Use a throwaway database
+  (`init_db` + `seed_demo`) for any experiment; never point experiments at `instance/hms.sqlite`.
+- Default deny: every endpoint needs a signed-in user (`modules.PUBLIC_ENDPOINTS` = login and static only) and
+  the menu's view privilege; every write route checks its action privilege on the server. Hiding a button is
+  never the protection.
+- Every POST form includes `<input type="hidden" name="_csrf" value="{{ csrf_token() }}">`; script POSTs send
+  `X-CSRF-Token`.
+- Parameterised SQL only (`?`). Dynamic table / column names only from code constants.
+- Jinja auto-escaping stays on; no `|safe` on user-provided content.
+- Uploads: allowed types and size limits as in `API.md` §6; saved under generated names; served through a view
+  that checks access to the owning record.
+- Don't weaken a security control (CSRF, lockout, headers, cookie flags, privilege checks) to make something
+  work; find the proper fix or ask.
+- If you discover a vulnerability, stop, tell the user what is exposed and propose a fix with a test.
+
+---
+
+## 9. Database access
+
+- Follow `DATABASE.md` §2 conventions for every new table or column (names, keys, ISO dates, who / when pairs,
+  snapshots, soft delete, status `CHECK` lists).
+- Schema changes: new tables in `hms/schema.sql` (`CREATE TABLE IF NOT EXISTS`); new columns in `EXTRA_COLUMNS`
+  in `hms/db.py`; indexes on added columns and one-time data changes in `db.migrate()` behind a `had_<thing>`
+  check taken before `schema.sql` runs. Migrations must be idempotent.
+- Never rename or drop columns in place; never edit `instance/hms.sqlite` by hand.
+- Write only the tables your module owns; for another module's data call its engine (`DATABASE.md` §3).
+- Clinical and financial rows copy names, codes and prices at save time; don't join back to masters for history.
+- Add an index only for a real query path (filter / join / sort used by a page) and say which one.
+- Seeds only fill empty tables; never overwrite data a hospital may have edited.
+- After a schema change, update `DATABASE.md` (regenerate the data dictionary) in the same change.
+
+## 10. API and endpoint access
+
+- Pages: GET reads, POST changes, then redirect with a flash (post-redirect-get). No PUT / PATCH / DELETE.
+- JSON helpers follow `API.md` §5: same privileges as the calling page, minimum fields, capped results,
+  `{"results": [...]}` lists, errors as `{"ok": false, "error": ...}` for new endpoints.
+- No personal data in URLs (ids only), no CORS, no calls from the browser to third parties.
+- External services only through the outbox / adapter pattern in `API.md` §9, with timeouts and retries; secrets
+  from environment variables listed in `API.md` §12.
+- New or changed endpoints appear in `API.md` (route catalogue regenerated, conventions respected).
+
+---
+
+## 11. UI changes
+
+- Use `DESIGN.md` tokens and components; no hex colours, new radii or font sizes outside its scales; no new
+  component when an existing one fits.
+- Patient-safety information (allergy banner, critical results, interaction alerts) is never hidden, made
+  dismissible or shown by colour alone.
+- Check light and dark mode, 860 px width, keyboard use and print preview for anything printable.
+- Verify on a throwaway instance (temporary database, `init_db` + `seed_demo`), never the dev database; stop
+  any server you started and reset the viewport afterwards.
+
+---
+
+## 12. Testing
+
+- All tests are in `tests/test_app.py` (pytest + Flask test client, temporary database per test). Run with
+  `.venv/Scripts/python -m pytest -q`; the suite must pass before a change is reported done or committed.
+- Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
+  check the page / database), plus unit tests for tricky engine rules.
+- Every new route must keep the two access tests green: anonymous → redirect to login; user without privileges
+  → 403.
+- Schema changes get a migration test (old-shape database → `migrate()` → expected data and privileges).
+- Don't delete or weaken an existing test to make a change pass. If a test's expectation is genuinely outdated,
+  say why when you change it.
+- Report results honestly: number passed / failed, and anything not verified.
+
+---
+
+## 13. Documentation
+
+Update in the same change:
+- `CLAUDE.md` "Built so far" / "Not built yet" when a feature lands or the plan changes.
+- `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md` when their subject changes (new component, layer,
+  table / column, endpoint, environment variable).
+- `README.md` when installation or operation changes.
+- The daily log `Daily Development/Daily Update.md` when the user asks for it (one heading per day, numbered
+  messages).
+
+Keep documents factual: describe what the code does; mark planned items as future.
+
+---
+
+## 14. Git and change discipline
+
+- Commit and push **only when the user asks**. Work on `main` unless told otherwise.
+- One change = one purpose. No drive-by reformatting, renames or refactors in unrelated files.
+- Stage files explicitly (never `git add -A` blindly); never commit `instance/`, `.env`, `.venv`, `.claude/`,
+  databases, uploads, logs or scratch files.
+- Commit messages: imperative subject (≤ 72 characters) saying what changed; a body saying why when it isn't
+  obvious; end with the `Co-Authored-By` line required by `CLAUDE.md`.
+- Never rewrite published history (`push --force`, `reset --hard` on pushed commits), skip hooks or disable
+  signing.
+- Before committing: tests pass, documents updated, `git status` shows only intended files.
+- Destructive operations (deleting files, dropping data, mass edits) need the user's explicit go-ahead.
