@@ -5,7 +5,7 @@ import re
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
 
-from .auth import clear_failures
+from .auth import clear_failures, password_problem
 from .db import audit, get_db
 from .modules import ALL_PRIVILEGES, MODULES, MENUS, USER_TYPES, requires, user_privileges
 
@@ -76,8 +76,9 @@ def read_login(form, need_password):
     if not USERNAME_RE.fullmatch(username):
         errors.append("Username: 3–30 letters, digits, dot, dash or underscore.")
     if need_password or password:
-        if len(password) < 8:
-            errors.append("Password must be at least 8 characters.")
+        problem = password_problem(password, username)
+        if problem:
+            errors.append(problem)
         elif password != confirm:
             errors.append("Passwords don't match.")
     return username, password, errors
@@ -148,6 +149,12 @@ def edit(uid):
         privs = read_privileges(f)
         if uid == g.user["id"] and (not can_login or (row["role"] == "admin" and not admin)):
             errors.append("You can't disable your own login or remove your own administrator rights.")
+        # Setting another login's password or username lets you sign in as that person, so a non-administrator
+        # may do it only for logins whose privileges they hold themselves (no privilege escalation).
+        if (not is_admin() and uid != g.user["id"] and (password or username != row["username"])
+                and not old <= user_privileges(g.user)):
+            errors.append("You can only change the username or password of a login whose privileges you hold "
+                          "yourself. Ask an administrator.")
         if not errors and db.execute("SELECT 1 FROM users WHERE username = ? AND id != ?",
                                      (username, uid)).fetchone():
             errors.append("That username is taken.")

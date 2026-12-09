@@ -13,6 +13,7 @@ the nurse's form, where it can be changed. Triage levels are recorded only with 
 have *Triage* ticked (Emergency)."""
 import re
 
+from .db import finite_float
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from .auth import login_required
@@ -32,7 +33,7 @@ def _num(f, key):
     if not raw:
         return None, False
     try:
-        return float(raw), False
+        return finite_float(raw), False
     except ValueError:
         return None, True
 

@@ -16,6 +16,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .auth import safe_path
 from .encounters import EDIT_CLOSED, editable
 from .db import audit, get_db
 from .form_templates import (DATE_RE, FILLED_IN, IMAGE_RE, MAX_IMAGE, TYPES, available, elements,
@@ -138,7 +139,7 @@ def read_values(structure, f):
 
 
 def safe_next(url):
-    return url if url and url.startswith("/") and not url.startswith("//") else ""
+    return safe_path(url)
 
 
 def kind_of_request():

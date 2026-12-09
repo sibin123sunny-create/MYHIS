@@ -6,6 +6,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .auth import safe_path
 from .db import audit, get_db
 from .diagnostics import (ORDER_SQL, SECTIONS, authorise_list, authorise_result, billed_orders, draft_result,
                           get_order, level_name, next_no, pacs_link, remove_files, result_parts, save_files,
@@ -77,7 +78,7 @@ def make_blueprint(section):
         db = get_db()
         o = get_order(db, oid, section)
         frm, to, done = STEPS[step]
-        back = redirect(request.form.get("next") or url_for(f"{key}.worklist"))
+        back = redirect(safe_path(request.form.get("next"), url_for(f"{key}.worklist")))
         if o["work_status"] != frm:
             flash(f"{o['service_name']} for {o['patient_name']} is {o['work_status'] or 'not acknowledged'} now; "
                   "the list was out of date.", "error")

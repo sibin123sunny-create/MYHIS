@@ -4,6 +4,7 @@ appointments are booked against. A profile belongs to an employee of type Doctor
 as "Not linked" and can be linked to one."""
 import re
 
+from .db import finite_float
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
@@ -44,7 +45,7 @@ def read_profile(form):
         "slot_minutes": form.get("slot_minutes", type=int),
         "work_start": form.get("work_start", ""),
         "work_end": form.get("work_end", ""),
-        "consultation_fee": form.get("consultation_fee", 0, type=float),
+        "consultation_fee": form.get("consultation_fee", 0, type=finite_float),
     }
     errors = []
     if data["clinic_id"]:

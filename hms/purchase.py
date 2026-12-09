@@ -13,7 +13,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 from .auth import login_required
 from .db import audit, get_db
-from .inventory import (check_item, check_qty, doc_no, form_lines, item_search, last_rate, line_calc, num, opts, r2,
+from .inventory import (check_item, check_qty, doc_no, form_lines, item_search, last_rate, line_calc, num, r2,
                         sale_rate, stores, tax_options, tax_summary, uid, usable_batches, with_labels)
 from .modules import MODULES, can, require
 

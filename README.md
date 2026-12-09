@@ -325,7 +325,7 @@ A doctor-linked login sees only their own appointments.
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\flask --app hms init-db        # prints the admin password (also in instance\initial_admin_password.txt)
+.venv\Scripts\flask --app hms init-db        # asks for the admin password (or set HMS_ADMIN_PASSWORD); never stored in a file
 .venv\Scripts\flask --app hms seed-demo      # optional: fictional sample doctors/patients/appointments
 .venv\Scripts\flask --app hms run --debug
 ```
@@ -339,8 +339,23 @@ Tests: `.venv\Scripts\python -m pytest -q`
 ## Going to production
 
 - Set `HMS_SECRET_KEY` to a long random value and run behind a real WSGI server
-  (`pip install waitress` → `waitress-serve --call hms:create_app`) with HTTPS in front.
-- Back up `instance\hms.sqlite` regularly (or move to PostgreSQL for multi-site use).
+  (`pip install waitress` → `waitress-serve --call hms:create_app`) with HTTPS in front. With HTTPS set
+  `HMS_HTTPS=1`; behind a reverse proxy set `HMS_PROXY_COUNT=1` (number of proxies) so the sign-in lockout
+  sees each browser's address instead of the proxy's. Don't set it when browsers connect directly.
+- Back up nightly and before every upgrade (safe while the app is running):
+
+  ```powershell
+  .venv\Scripts\flask --app hms backup-db --to E:\HMS-Backups --keep 14
+  ```
+
+  Each run writes `hms-YYYYMMDD-HHMMSS\` with `hms.sqlite`, `uploads\` and `manifest.txt` (integrity check
+  result and rows per table), and keeps the newest 14 (`--keep 0` keeps all). Without `--to` it writes to
+  `instance\backups\`, which is on the same disk: always copy backups to another machine or offline media,
+  on an encrypted volume. Schedule it with Windows Task Scheduler (or cron on Linux).
+
+  **Restore:** stop the service; move `instance\hms.sqlite` (and any `hms.sqlite-wal` / `hms.sqlite-shm`
+  next to it) and `instance\uploads\` aside; copy the backup's `hms.sqlite` and `uploads\` into `instance\`;
+  start the service and open a patient chart to check. Users sign in again if the secret key changed.
 - Patient data is sensitive health information: follow your local rules
   (e.g. India DPDP Act / ABDM, HIPAA, GDPR) for access, retention and hosting.
 
@@ -349,7 +364,7 @@ Tests: `.venv\Scripts\python -m pytest -q`
 ```
 hms/
   __init__.py      app factory, CSRF, template helpers
-  db.py            SQLite access, init-db / seed-demo commands, audit log
+  db.py            SQLite access, migrations, init-db / seed-demo / backup-db commands, audit log
   schema.sql       tables + indexes (unique slot index blocks double-booking)
   auth.py          login, logout, change password
   modules.py       modules, side menus, privileges and access checks

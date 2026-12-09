@@ -1,11 +1,11 @@
+import math
 import os
 import re
-import secrets
 import sqlite3
 from datetime import date, timedelta
 
 import click
-from flask import current_app, g
+from flask import current_app, g, has_request_context, request
 from werkzeug.security import generate_password_hash
 
 
@@ -15,6 +15,11 @@ def get_db():
         g.db = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
+        if has_request_context() and request.method == "POST":
+            # Take the write lock before the first read: views read then write (next document number,
+            # stock on hand, bill totals), and two requests must not interleave between the two steps.
+            # Other writers wait up to the busy timeout; readers are not blocked (WAL).
+            g.db.execute("BEGIN IMMEDIATE")
     return g.db
 
 
@@ -451,22 +456,30 @@ def migrate():
     db.commit()
 
 
+def admin_exists(db):
+    has_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
+    return has_users and db.execute("SELECT 1 FROM users WHERE username = 'admin'").fetchone() is not None
+
+
 def init_db(admin_password=None):
-    """Create tables, default departments and the admin account. Returns the admin password
-    if a new admin account was created, else None."""
+    """Create tables, default departments and, if missing, the admin account with admin_password (or
+    HMS_ADMIN_PASSWORD). Returns True if the admin account was created. The password is kept only as a hash."""
     db = get_db()
     migrate()
     db.executemany(
         "INSERT OR IGNORE INTO departments (name) VALUES (?)",
         [(d,) for d in DEFAULT_DEPARTMENTS],
     )
-    created = None
-    if db.execute("SELECT 1 FROM users WHERE username = 'admin'").fetchone() is None:
-        created = admin_password or os.environ.get("HMS_ADMIN_PASSWORD") or secrets.token_urlsafe(9)
+    created = False
+    if not admin_exists(db):
+        password = admin_password or os.environ.get("HMS_ADMIN_PASSWORD")
+        if not password:
+            raise ValueError("A password for the admin account is required (HMS_ADMIN_PASSWORD).")
+        created = True
         db.execute(
             """INSERT INTO users (username, full_name, password_hash, role, user_type, modules)
                VALUES (?, ?, ?, 'admin', 'Normal User', ?)""",
-            ("admin", "System Administrator", generate_password_hash(created), ALL_MODULES),
+            ("admin", "System Administrator", generate_password_hash(password), ALL_MODULES),
         )
     db.commit()
     return created
@@ -526,6 +539,15 @@ def seed_demo():
     db.commit()
 
 
+def finite_float(raw):
+    """float(raw) for a finite number; ValueError for text, "nan", "inf" or overflow (also usable as
+    request.form.get(..., type=finite_float))."""
+    v = float(raw)
+    if not math.isfinite(v):
+        raise ValueError("not a finite number")
+    return v
+
+
 def next_mrn(db):
     year = date.today().year
     row = db.execute(
@@ -535,20 +557,94 @@ def next_mrn(db):
     return f"MRN{year}{seq:05d}"
 
 
+BACKUP_PREFIX = "hms-"
+
+
+def backup(dest_dir, keep=14):
+    """Copy the live database (SQLite online backup: consistent while the app runs, WAL included) and the
+    uploads folder into <dest_dir>/hms-YYYYMMDD-HHMMSS/, check the copy with PRAGMA integrity_check and keep
+    only the newest `keep` backups (0 = keep all). Work happens in a ".partial" folder that is renamed only
+    when everything succeeded, so an interrupted run never counts as a backup.
+    Returns (folder, {table: rows}). Raises RuntimeError if the copy is damaged."""
+    import shutil
+    from datetime import datetime
+    os.makedirs(dest_dir, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    final = os.path.join(dest_dir, BACKUP_PREFIX + stamp)
+    n = 1
+    while os.path.exists(final):  # two runs in the same second
+        n += 1
+        final = os.path.join(dest_dir, f"{BACKUP_PREFIX}{stamp}-{n}")
+    work = final + ".partial"
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    try:
+        target = os.path.join(work, "hms.sqlite")
+        src = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
+        dst = sqlite3.connect(target)
+        try:
+            src.backup(dst)
+            dst.execute("PRAGMA journal_mode = DELETE")  # the copy is one self-contained file
+            check = dst.execute("PRAGMA integrity_check").fetchone()[0]
+            if check != "ok":
+                raise RuntimeError(f"Backup copy failed the integrity check: {check}")
+            tables = [r[0] for r in dst.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            counts = {t: dst.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables}
+        finally:
+            dst.close()
+            src.close()
+        uploads = current_app.config.get("UPLOAD_DIR")
+        if uploads and os.path.isdir(uploads):
+            shutil.copytree(uploads, os.path.join(work, "uploads"))
+        with open(os.path.join(work, "manifest.txt"), "w", encoding="utf-8") as f:
+            f.write(f"CareDesk HMS backup {stamp}\nintegrity_check: ok\n\nrows per table\n")
+            f.writelines(f"{t}\t{c}\n" for t, c in counts.items())
+        os.rename(work, final)
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    if keep:
+        done = sorted(d for d in os.listdir(dest_dir)
+                      if d.startswith(BACKUP_PREFIX) and not d.endswith(".partial")
+                      and os.path.isdir(os.path.join(dest_dir, d)))
+        for old in done[:-keep]:
+            shutil.rmtree(os.path.join(dest_dir, old), ignore_errors=True)
+    return final, counts
+
+
 def register(app):
     app.teardown_appcontext(close_db)
 
+    @app.cli.command("backup-db")
+    @click.option("--to", "dest", default=None,
+                  help="Folder for the backups (default: instance/backups). Use a folder on another disk or server.")
+    @click.option("--keep", default=14, show_default=True, help="How many backups to keep in that folder; 0 keeps all.")
+    def backup_db_command(dest, keep):
+        """Back up the database and uploaded files (safe while the app is running)."""
+        dest = dest or os.path.join(current_app.instance_path, "backups")
+        try:
+            folder, counts = backup(dest, keep)
+        except (RuntimeError, sqlite3.Error, OSError) as e:
+            raise click.ClickException(f"Backup failed: {e}")
+        click.echo(f"Backup written to {folder} ({len(counts)} tables, integrity check ok).")
+
     @app.cli.command("init-db")
     def init_db_command():
-        """Create the database tables and the admin account."""
-        pw = init_db()
-        click.echo("Database initialised.")
-        if pw:
-            note = os.path.join(current_app.instance_path, "initial_admin_password.txt")
-            with open(note, "w") as f:
-                f.write(f"username: admin\npassword: {pw}\n")
-            click.echo(f"Admin account created -> username: admin  password: {pw}")
-            click.echo(f"(Also saved to {note}. Change it after signing in, then delete that file.)")
+        """Create the database tables and the admin account. The admin password comes from
+        HMS_ADMIN_PASSWORD or is asked for (hidden input); it is never written to a file or printed."""
+        from .auth import password_problem
+        password = None
+        if not admin_exists(get_db()):
+            password = os.environ.get("HMS_ADMIN_PASSWORD")
+            if not password:
+                password = click.prompt("Password for the admin account", hide_input=True,
+                                        confirmation_prompt=True, default="", show_default=False)
+            problem = password_problem(password or "", "admin")
+            if problem:
+                raise click.ClickException(f"Admin password not accepted: {problem}")
+        created = init_db(password)
+        click.echo("Database initialised." + (" Admin account created: sign in as 'admin'." if created else ""))
 
     @app.cli.command("seed-demo")
     def seed_demo_command():

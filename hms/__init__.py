@@ -81,6 +81,15 @@ def create_app(test_config=None):
 
     _setup_logging(app)
 
+    # Behind a reverse proxy (ARCHITECTURE.md 14.2) every request comes from the proxy's address, which would
+    # make the per-address sign-in lockout lock out everyone. HMS_PROXY_COUNT = number of trusted proxies in
+    # front of the app (usually 1): the client address and scheme are then read from X-Forwarded-For /
+    # X-Forwarded-Proto. Leave it unset when browsers connect directly (the headers could be forged).
+    proxies = int(app.config.get("PROXY_COUNT") or os.environ.get("HMS_PROXY_COUNT") or 0)
+    if proxies > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
+
     # --- security headers on every response ---------------------------------------------
     # Templates still use inline <script> blocks and on* handlers, so scripts allow 'unsafe-inline';
     # everything else is limited to this server.
@@ -113,7 +122,8 @@ def create_app(test_config=None):
             request.max_content_length = 32 * 1024 * 1024  # a full ICD-10 code list
         if request.method == "POST" and not app.config.get("WTF_CSRF_DISABLED"):
             sent = request.form.get("_csrf") or request.headers.get("X-CSRF-Token")
-            if not sent or sent != session.get("_csrf"):
+            expected = session.get("_csrf")
+            if not sent or not expected or not secrets.compare_digest(sent.encode(), expected.encode()):
                 abort(400, "Invalid or missing form token. Reload the page and try again.")
 
     # --- template helpers ----------------------------------------------------------------
@@ -139,7 +149,8 @@ def create_app(test_config=None):
     from .encounters import editable as encounters_editable
     from .critical import header_count as critical_header
     from .diagnostics import FLAG_LABEL, crit_range
-    app.jinja_env.globals.update(csrf_token=csrf_token, age=age, today=lambda: date.today().isoformat(),
+    from .auth import safe_path
+    app.jinja_env.globals.update(csrf_token=csrf_token, safe_path=safe_path, age=age, today=lambda: date.today().isoformat(),
                                  STATUS_CLASS=STATUS_CLASS, visit_editable=encounters_editable,
                                  critical_header=critical_header, FLAG_LABEL=FLAG_LABEL, crit_range=crit_range)
     app.jinja_env.filters["nice_date"] = nice_date

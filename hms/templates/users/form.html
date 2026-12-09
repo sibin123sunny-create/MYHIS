@@ -26,9 +26,10 @@
     <label><span>Username<b class="star">*</b></span><input name="username" value="{{ u.username or '' }}" required pattern="[a-zA-Z0-9_.\-]{3,30}"></label>
     {% set need_pw = not (editing and u.password_hash) %}
     <label><span>{{ 'Password' if need_pw else 'New password (leave blank to keep)' }}{% if need_pw %}<b class="star">*</b>{% endif %}</span>
-      <input type="password" name="password" minlength="8" autocomplete="new-password" {{ 'required' if need_pw }}></label>
+      <input type="password" name="password" minlength="10" autocomplete="new-password" {{ 'required' if need_pw }}>
+      <span class="small muted">At least 10 characters, not containing the username.</span></label>
     <label><span>Confirm password{% if need_pw %}<b class="star">*</b>{% endif %}</span>
-      <input type="password" name="confirm_password" minlength="8" autocomplete="new-password" {{ 'required' if need_pw }}></label>
+      <input type="password" name="confirm_password" minlength="10" autocomplete="new-password" {{ 'required' if need_pw }}></label>
   </div>
   {% if editing %}
   <label class="check"><input type="checkbox" name="can_login" value="1" {{ 'checked' if u.can_login }}> Login enabled</label>

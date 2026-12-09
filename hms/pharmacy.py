@@ -24,6 +24,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
+from .auth import safe_path
 from .allergies import allergy_check, describe, generic_of_item, matches, overrides as allergy_overrides, patient_allergies, record_overrides
 from .billing import (cancel_bill_view, discount_bill, get_bill, new_bill, pay_bill, print_page, recalc,
                       view_page)
@@ -118,7 +119,7 @@ def choose_store(panel):
         sid = request.form.get("store_id", type=int)
         if any(x["id"] == sid for x in opts):
             session[f"pharmacy_store_{panel}"] = sid
-            return redirect(request.args.get("next") or url_for(f"{ep}.index"))
+            return redirect(safe_path(request.args.get("next"), url_for(f"{ep}.index")))
         flash("Choose one of the stores.", "error")
     return render_template("pharmacy/choose_store.html", panel=panel, panel_name=PANELS[panel], opts=opts, st=st, ep=ep)
 

@@ -18,6 +18,7 @@ from datetime import date, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .auth import safe_path
 from .db import audit, get_db
 from .diagnostics import CRITICAL_FLAGS, FLAG_LABEL, settings
 from .modules import can, requires
@@ -170,8 +171,7 @@ def get_alert(aid):
 
 
 def back(default):
-    target = request.form.get("back", "")
-    return redirect(target if target.startswith("/") and not target.startswith("//") else default)
+    return redirect(safe_path(request.form.get("back"), default))
 
 
 @bp.route("/<int:aid>/notify", methods=("POST",))

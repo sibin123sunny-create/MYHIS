@@ -19,6 +19,7 @@ of that day (so a transfer day is charged at the new bed; a day ending in a per-
 import math
 from datetime import date, datetime, timedelta
 
+from .db import finite_float
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
 from .db import audit, get_db
@@ -47,7 +48,7 @@ def parse(ts):
 
 def money(v):
     try:
-        return round(float(v), 2)
+        return round(finite_float(v), 2)
     except (TypeError, ValueError):
         return None
 

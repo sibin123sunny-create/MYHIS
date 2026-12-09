@@ -357,12 +357,12 @@ Seed functions only fill empty tables, so a hospital's edited masters are never 
 
 | Item | Practice |
 |---|---|
-| Method | SQLite online backup API (`sqlite3 hms.sqlite ".backup …"` or Python `Connection.backup`) — consistent while the app runs. Never copy the `.sqlite` file alone while running (WAL holds recent commits) |
-| What | `hms.sqlite`, `instance/uploads/`, `instance/secret_key` (sessions), configuration |
+| Method | `flask --app hms backup-db [--to <folder>] [--keep N]` (`db.backup`): SQLite online backup — consistent while the app runs, WAL included — into `hms-YYYYMMDD-HHMMSS/` holding `hms.sqlite` (one self-contained file), `uploads/` and `manifest.txt` (integrity result, rows per table). Built in a `.partial` folder that is renamed only on success; keeps the newest N (default 14, 0 = all). Never copy the live `.sqlite` file by hand (WAL holds recent commits) |
+| What | `hms.sqlite` and `instance/uploads/`. Not `instance/secret_key`: restoring with a new key only signs users out, and leaving the key out keeps it on the server |
 | When | Nightly, before every release, and before any manual data fix |
 | Retention | e.g. 14 daily, 8 weekly, 12 monthly — set by hospital policy |
 | Where | Off the server (second machine or offline media), encrypted |
-| Verification | `PRAGMA integrity_check` on the backup; monthly test restore into a separate instance and open a patient chart |
+| Verification | The command runs `PRAGMA integrity_check` on every copy and fails if it isn't ok; monthly test restore into a separate instance and open a patient chart |
 | Recovery objectives (MVP) | RPO ≤ 24 h (nightly), RTO ≤ 2 h (restore file + start service). Shorter RPO later with more frequent backups or PostgreSQL WAL archiving |
 | Point-in-time | Not available on SQLite; the audit log and soft deletes cover most "undo" needs |
 

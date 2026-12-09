@@ -1,5 +1,6 @@
 """Master → Diagnostics Setup: lab test parameters and sample types, imaging / cardiology rooms and
 resources, and per-section workflow settings (authorisation levels, PACS viewer link)."""
+from .db import finite_float
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from .db import audit, get_db
@@ -14,7 +15,7 @@ def _num(raw):
     if not raw:
         return None
     try:
-        return float(raw)
+        return finite_float(raw)
     except ValueError:
         return False
 

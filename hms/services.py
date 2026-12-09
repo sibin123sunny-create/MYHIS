@@ -12,6 +12,7 @@ Nothing is deleted: inactive entries are no longer offered, and orders keep the 
 they were placed with."""
 import re
 
+from .db import finite_float
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from .auth import login_required
@@ -162,7 +163,7 @@ def index(sid=None):
              "instructions": f.get("instructions", "").strip()[:300] or None, "active": 1 if f.get("active") else 0}
         errors = []
         try:
-            d["price"] = round(float((f.get("price") or "0").replace(",", "")), 2)
+            d["price"] = round(finite_float((f.get("price") or "0").replace(",", "")), 2)
             if d["price"] < 0:
                 raise ValueError
         except ValueError:

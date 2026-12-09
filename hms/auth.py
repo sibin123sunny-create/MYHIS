@@ -1,7 +1,9 @@
 import functools
+import hashlib
 import math
+from urllib.parse import urlsplit
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import audit, get_db
@@ -17,8 +19,36 @@ def load_user():
         g.user = get_db().execute(
             "SELECT * FROM users WHERE id = ? AND active = 1 AND can_login = 1", (uid,)
         ).fetchone()
-        if g.user is None:
+        # the session ends when the user is deactivated or the password changes (e.g. reset by an administrator)
+        if g.user is None or session.get("pw") != password_stamp(g.user["password_hash"]):
+            g.user = None
             session.clear()
+
+
+def password_stamp(password_hash):
+    """A short fingerprint of the stored hash, kept in the session to notice password changes."""
+    return hashlib.sha256((password_hash or "").encode()).hexdigest()[:16]
+
+
+def safe_path(url, default=""):
+    """url if it is a path on this site, else default. Rejects other hosts, schemes, protocol-relative
+    "//host", any backslash (browsers read "/" + backslash + "host" as another host) and control characters
+    (open-redirect guard)."""
+    url = (url or "").strip()
+    if not url.startswith("/") or url.startswith("//") or "\\" in url or any(ord(c) < 32 for c in url):
+        return default
+    parts = urlsplit(url)
+    return default if parts.scheme or parts.netloc else url
+
+
+def password_problem(password, username=""):
+    """Why a new password is not acceptable, or None (ARCHITECTURE.md 7.1: at least 10 characters,
+    not containing the username)."""
+    if len(password) < 10:
+        return "The password must be at least 10 characters."
+    if username and len(username) >= 3 and username.lower() in password.lower():
+        return "The password must not contain the username."
+    return None
 
 
 def login_required(view):
@@ -28,19 +58,6 @@ def login_required(view):
             return redirect(url_for("auth.login", next=request.path))
         return view(**kwargs)
     return wrapped
-
-
-def roles_required(*roles):
-    def decorator(view):
-        @functools.wraps(view)
-        def wrapped(**kwargs):
-            if g.user is None:
-                return redirect(url_for("auth.login", next=request.path))
-            if g.user["role"] not in roles:
-                abort(403)
-            return view(**kwargs)
-        return wrapped
-    return decorator
 
 
 def _cfg(key, default):
@@ -110,15 +127,13 @@ def login():
             session.clear()
             session.permanent = True
             session["user_id"] = user["id"]
+            session["pw"] = password_stamp(user["password_hash"])
             if csrf:
                 session["_csrf"] = csrf
             g.user = user
             audit("login", "user", user["id"])
             get_db().commit()
-            nxt = request.args.get("next", "")
-            if not nxt.startswith("/") or nxt.startswith("//"):
-                nxt = url_for("dashboard.index")
-            return redirect(nxt)
+            return redirect(safe_path(request.args.get("next"), url_for("dashboard.index")))
     return render_template("login.html")
 
 
@@ -137,14 +152,15 @@ def account():
         confirm = request.form.get("confirm_password", "")
         if not check_password_hash(g.user["password_hash"], current):
             flash("Current password is incorrect.", "error")
-        elif len(new) < 8:
-            flash("New password must be at least 8 characters.", "error")
+        elif password_problem(new, g.user["username"]):
+            flash(password_problem(new, g.user["username"]), "error")
         elif new != confirm:
             flash("New passwords don't match.", "error")
         else:
             db = get_db()
-            db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                       (generate_password_hash(new), g.user["id"]))
+            new_hash = generate_password_hash(new)
+            db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, g.user["id"]))
+            session["pw"] = password_stamp(new_hash)  # this session continues; others end
             audit("change_password", "user", g.user["id"])
             db.commit()
             flash("Password updated.", "success")

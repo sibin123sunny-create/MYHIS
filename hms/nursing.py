@@ -12,8 +12,10 @@ patient list and chart. Values outside the normal range are flagged (critical on
 A set entered in error is soft-deleted and can be restored from Deleted Records."""
 from datetime import date
 
+from .db import finite_float
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .auth import safe_path
 from .db import audit, get_db
 from .modules import requires
 
@@ -133,7 +135,7 @@ def to_number(raw, decimals):
     if not raw:
         return None
     try:
-        value = float(raw)
+        value = finite_float(raw)
     except ValueError:
         return "bad"
     return int(round(value)) if not decimals else round(value, 1)
@@ -401,10 +403,7 @@ def record(eid):
             bad = [name for fl, name in saved["abnormal"] if fl == "critical"]
             flash(f"Vitals recorded for {e['patient_name']}." +
                   (f" Critical: {', '.join(bad)} – inform the doctor." if bad else ""), "error" if bad else "success")
-            nxt = request.form.get("next", "")
-            if nxt.startswith("/") and not nxt.startswith("//"):
-                return redirect(nxt)
-            return redirect(url_for("nursing.index"))
+            return redirect(safe_path(request.form.get("next"), url_for("nursing.index")))
     history = patient_vitals(db, e["patient_id"])
     return render_template("nursing/record.html", e=e, form=form, history=history, cat=cat, params=params,
                            cats=categories(db, cat["id"] if cat else None), opts=opts,

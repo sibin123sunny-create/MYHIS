@@ -7,8 +7,9 @@
   <p><strong>{{ g.user.full_name }}</strong> · {{ g.user.username }} · {{ g.user.user_type }}{% if g.user.role == 'admin' %} · Administrator{% endif %}</p>
   <h2>Change password</h2>
   <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
-  <label>New password <input type="password" name="new_password" minlength="8" required autocomplete="new-password"></label>
-  <label>Confirm new password <input type="password" name="confirm_password" minlength="8" required autocomplete="new-password"></label>
+  <label>New password <input type="password" name="new_password" minlength="10" required autocomplete="new-password">
+    <span class="small muted">At least 10 characters, not containing your username. Other signed-in sessions end.</span></label>
+  <label>Confirm new password <input type="password" name="confirm_password" minlength="10" required autocomplete="new-password"></label>
   <button class="btn primary">Update password</button>
 </form>
 {% endblock %}

@@ -9,8 +9,8 @@ from datetime import date, timedelta
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_from_directory, url_for
 
 from .db import audit, get_db
-from .inventory import check_item, form_lines, num, uid, with_labels
-from .modules import can, require
+from .inventory import check_item, form_lines, num, uid
+from .modules import require
 
 bp = Blueprint("vendors", __name__, url_prefix="/vendors")
 CODE_RE = re.compile(r"[A-Z0-9_-]{1,20}")

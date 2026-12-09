@@ -12,6 +12,7 @@ has money on it records the refund; its services and medicines go back to "to be
 Cancelling an encounter cancels its bills (only once any money collected has been refunded)."""
 from datetime import date
 
+from .db import finite_float
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
@@ -266,7 +267,7 @@ def pay_bill(b, back):
     from .fields import lookups
     bid = b["id"]
     balance = round(b["net"] - b["paid"], 2)
-    amount = request.form.get("amount", type=float)
+    amount = request.form.get("amount", type=finite_float)
     mode = request.form.get("mode", "")
     if b["status"] == "Cancelled":
         flash("This bill is cancelled.", "error")
@@ -290,7 +291,7 @@ def pay_bill(b, back):
 
 def discount_bill(b, back):
     bid = b["id"]
-    value = request.form.get("discount", type=float)
+    value = request.form.get("discount", type=finite_float)
     if b["status"] == "Cancelled":
         flash("This bill is cancelled.", "error")
     elif value is None or value < 0 or value > b["gross"]:

@@ -1,0 +1,332 @@
+# CareDesk HMS — Implementation plan
+
+Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
+`ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
+SQLite, Jinja, plain JavaScript, pytest.
+
+Every task below is meant to be one change: implemented, tested, documented and (on request) committed on its
+own. Each phase lists its prerequisites; phases without a dependency between them may be swapped.
+
+**Definition of done for every task** (from `AGENTS.md`):
+- Code follows the existing pattern of the closest feature; no new dependency.
+- Schema changes in `schema.sql` / `EXTRA_COLUMNS` / `migrate()` (idempotent, `had_<thing>` guards), with a
+  migration test on an old-shape database.
+- New menus in `MODULES`, granted to existing users in `migrate()`; routes protected by `@requires`.
+- Workflow test through HTTP; both access tests still green (anonymous → login, no privilege → 403).
+- UI checked on a throwaway instance (light / dark, 860 px, print where relevant).
+- `CLAUDE.md` and the affected document (`DESIGN.md`, `DATABASE.md`, `API.md`, `ARCHITECTURE.md`) updated.
+- Full suite passes: `.venv/Scripts/python -m pytest -q`.
+
+---
+
+## Overview
+
+| Phase | Theme | Depends on |
+|---|---|---|
+| 0 | Operational foundations (backup, indexes, error conventions, admin password) | — |
+| 1 | Restructure `ipd.py` into a package | — |
+| 2 | Housekeeping (bed cleaning after discharge) | 1 |
+| 3 | Transfer requests | 1 |
+| 4 | IP nursing shift notes and handover | 1 |
+| 5 | Medication administration record (MAR) | 1, 4 (nursing IP screens) |
+| 6 | Discharge summary | 1, 5 (medications on discharge) |
+| 7 | Lab sample barcode labels | — |
+| 8 | Sample rejection statistics | 7 optional |
+| 9 | Price lists per payer | 0 |
+| 10 | Consignment stock | 0 |
+| 11 | UI consistency and strict CSP | Best after 2–6 (fewer moving templates) |
+| 12 | Integration foundation (API keys, interface log, outbox, worker) | 0; only when an integration is confirmed |
+| 13 | LIS / PACS interfaces | 12 |
+
+---
+
+## Phase 0 — Operational foundations
+
+**Goal:** close the gaps the project documents already promise, before adding features that increase data
+volume and risk.
+
+### 0.1 Database backup command — done
+- **Tasks:** `flask --app hms backup-db [--to <folder>]` using SQLite's online backup API; file name with
+  timestamp; `PRAGMA integrity_check` on the copy; copies `instance/uploads/` alongside; keeps the last *N*
+  backups (option). Document the nightly schedule and restore procedure in `README.md`.
+- **Files:** `hms/db.py` (CLI registration), `README.md`, `ARCHITECTURE.md` §14.2, `DATABASE.md` §11.
+- **DB / API:** none.
+- **Tests:** backup of a test database opens, passes `integrity_check`, contains the same row counts; pruning
+  keeps *N*; running while a connection is open works (WAL).
+- **Done when:** one command produces a verified, restorable copy; restore steps written and tried once on a
+  throwaway instance.
+
+### 0.2 Missing foreign-key indexes
+- **Tasks:** add the indexes listed in `DATABASE.md` §7.2 in `migrate()` (`CREATE INDEX IF NOT EXISTS`).
+- **Files:** `hms/db.py`, `DATABASE.md` (move §7.2 entries into §7.1, regenerate dictionary).
+- **Tests:** after `migrate()` each index exists (`PRAGMA index_list`); migrate twice is a no-op.
+- **Done when:** all listed indexes exist on fresh and upgraded databases.
+
+### 0.3 Initial admin password not written to disk
+- **Tasks:** `init-db` without `HMS_ADMIN_PASSWORD` prompts for the password (hidden input, confirmation,
+  minimum length) instead of writing a note file; non-interactive runs require the environment variable.
+- **Files:** `hms/db.py`, `README.md`, `API.md` §12.
+- **Tests:** CLI with the variable creates the admin; without it and without input it refuses; no file is
+  written to `instance/`.
+- **Done when:** no code path stores the admin password in a file (`CLAUDE.md` rule).
+
+### 0.4 Error conventions for engines and JSON
+- **Tasks:** a domain error type for rule refusals (`ARCHITECTURE.md` §12) that views turn into a flash +
+  rollback; JSON endpoints return `{"ok": false, "error": …}` with 4xx instead of HTML error pages
+  (`API.md` §7). Apply first to the 8 JSON helpers; engines adopt the error type as they are touched.
+- **Files:** `hms/__init__.py` (handler), a small shared module or `hms/db.py`, the JSON views in
+  `appointments.py`, `drugs.py`, `allergies.py`, `emr.py`, `orders.py`, `purchase.py`; `static/*.js` callers.
+- **Tests:** each JSON helper returns JSON for 403 / 404; a refused engine action rolls back and flashes.
+- **Done when:** no JSON endpoint returns HTML on error; pickers show the message.
+
+### 0.5 Timestamp defaults (decision + change)
+- **Tasks:** switch the UTC defaults listed in `DATABASE.md` §12 to local time for new rows; record the
+  cut-over date; displays of older `audit_log` / `created_at` rows convert UTC → local.
+- **Files:** `hms/schema.sql` (fresh installs), `hms/db.py` (table rebuild for defaults on existing DBs),
+  templates showing those columns.
+- **Tests:** new rows store local time; migration preserves data.
+- **Done when:** every stored time is local; `DATABASE.md` §12 entry removed.
+
+---
+
+## Phase 1 — Split `ipd.py` into a package
+
+**Goal:** `ipd.py` (~1,800 lines) exceeds the size rule in `ARCHITECTURE.md` §5; IPD phase 2 adds much more.
+
+- **Tasks:** move to `hms/ipd/` — `__init__.py` (shared helpers: `loc_join`, `LOC_COLS`, `bed_state`,
+  `bed_charges`, `census`), `setup.py` (Bed Master, `ipsetup`), `adt.py` (requests, admit, transfer, discharge,
+  prints, dashboard, census views), `emr.py` (`ipemr`), `billing.py` (`ipbill`). Blueprint names, endpoints
+  and URLs unchanged. No behaviour change.
+- **Files:** `hms/ipd.py` → `hms/ipd/*`; imports in `hms/__init__.py`, `nursing.py`, `pharmacy.py`,
+  `orders.py`, tests.
+- **DB / API:** none (route catalogue identical).
+- **Tests:** full suite unchanged and green; a test that the URL map before / after is identical (endpoint set).
+- **Done when:** no file in `hms/ipd/` exceeds ~600 lines; nothing else changed.
+
+---
+
+## Phase 2 — Housekeeping (bed cleaning)
+
+**Goal:** a discharged or transferred-from bed is not offered for admission until housekeeping marks it clean.
+
+- **Tasks:**
+  1. Schema + engine: on discharge / transfer out, open a cleaning job for the bed; bed state *Cleaning*
+     (between *Occupied* and *Available*); `available_beds` excludes it.
+  2. Housekeeping worklist: beds to clean by station, *Start* / *Done*, elapsed time; bed board legend and
+     tile colour (`DESIGN.md` §7.14).
+  3. Dashboard / census: count of beds in cleaning; census "available" excludes them.
+- **Files:** `hms/ipd/adt.py`, `hms/ipd/__init__.py` (`bed_state`), `templates/ip/housekeeping.html`,
+  `templates/ip/beds.html`, `templates/ip/dashboard.html`, `modules.py`, `style.css`.
+- **DB:** new `bed_cleaning` (id, bed_id → ip_beds, admission_id → admissions, reason `Discharge` /
+  `Transfer`, status `Pending` / `In progress` / `Done` CHECK, requested_at, started_at / by, done_at / by);
+  index `(status, bed_id)`. Menu `adt_housekeeping` (view, edit).
+- **API:** `GET /adt/housekeeping`, `POST /adt/housekeeping/<id>/start`, `POST /adt/housekeeping/<id>/done`.
+- **Tests:** discharge → bed *Cleaning* and not admittable → done → *Available*; transfer creates a job for the
+  old bed; permissions; census counts.
+- **Done when:** no bed returns to *Available* without a recorded cleaning.
+
+---
+
+## Phase 3 — Transfer requests
+
+**Goal:** the ward (doctor or nurse) asks for a transfer; ADT approves by doing the transfer, keeping the
+existing `adt.transfer` engine.
+
+- **Tasks:**
+  1. Request form on the IP chart / nursing IP list: target category or station, reason, priority.
+  2. ADT list of open transfer requests (dashboard card + list); *Transfer* opens the existing transfer form
+     pre-filled; completing it closes the request; *Reject* with reason; requester can cancel.
+- **Files:** `hms/ipd/adt.py`, `hms/ipd/emr.py`, `hms/nursing.py`, `templates/ip/*`, `modules.py`.
+- **DB:** new `transfer_requests` (id, admission_id, from_bed_id, to_category_id, to_station_id, reason,
+  priority, status `Requested` / `Done` / `Rejected` / `Cancelled`, requested_at / by, decided_at / by,
+  decision_note, bed_stay_id → bed_stays when done); index `(status, requested_at)`. Actions on
+  `adt_inpatients` (`transfer`) and a create privilege for the ward side.
+- **API:** `POST /emr/ip/admission/<aid>/transfer-request`, `GET /adt/transfers`,
+  `POST /adt/transfers/<id>/reject`, `POST …/cancel`.
+- **Tests:** request → transfer done closes it with the bed stay; reject / cancel; only one open request per
+  admission; housekeeping job created by the transfer.
+- **Done when:** every transfer can be traced to who asked, why and who did it.
+
+---
+
+## Phase 4 — IP nursing shift notes and handover
+
+**Goal:** nurses document per shift with templates and hand over to the next shift.
+
+- **Tasks:**
+  1. Seed a "Nursing Shift Note" template (`template_type = nurse`, visit type IP); shift (Morning / Evening /
+     Night, times configurable in `lookups`) recorded with the note.
+  2. Handover view per nursing station: each admitted patient's latest shift note, vitals, due items, alerts
+     (allergy, critical); printable.
+- **Files:** `hms/clinical_notes.py`, `hms/form_templates.py` (seed), `hms/nursing.py`, `templates/notes/*`,
+  `templates/ip/handover.html`.
+- **DB:** `clinical_notes.shift` (EXTRA_COLUMNS); `lookups` category `nursing_shift`. Menu `nursing_handover`
+  (view, print).
+- **API:** `GET /nursing/handover?station_id=…`.
+- **Tests:** note saved with shift; handover lists only the station's admitted patients and their latest note;
+  print audited.
+- **Done when:** the outgoing nurse can print / show one handover page per station.
+
+---
+
+## Phase 5 — Medication administration record (MAR)
+
+**Goal:** nurses record each dose of active IP medications as given, held, refused or missed, against a
+schedule derived from the prescription.
+
+- **Prerequisites:** Phase 1; Phase 4's IP nursing screens.
+- **Tasks:**
+  1. Master: administration times per frequency (e.g. TDS → 08:00, 14:00, 20:00), editable.
+  2. Engine: due doses for an admission and day computed from active medications (start, frequency,
+     duration, stop) — not stored until acted on; STAT and PRN handled.
+  3. MAR screen per patient (day grid) and per station (doses due in the next hours, overdue highlighted);
+     record Given (time, dose, route), Held / Refused (reason), Missed.
+  4. Safety: allergy banner and the existing `allergies.matches` re-check before *Given*; a stopped medication
+     shows no further doses; dose given only if issued by the IP pharmacy (warning, not block).
+  5. Print MAR for the day.
+- **Files:** new `hms/mar.py` (blueprint, engine), `hms/nursing.py`, `templates/mar/*`, `static/mar.js` (only
+  if needed), `modules.py`, `style.css`.
+- **DB:** new `med_frequency_times` (frequency value unique, times text `HH:MM|HH:MM`, active); new
+  `med_administrations` (id, medication_id → medications, admission_id, scheduled_at, status `Given` / `Held` /
+  `Refused` / `Missed` CHECK, given_at, dose, route, reason, recorded_by / at, deleted flags via `recycle`);
+  unique `(medication_id, scheduled_at)`; index `(admission_id, scheduled_at)`. Menu `nursing_mar` (view,
+  create, print).
+- **API:** `GET /nursing/mar/<aid>?date=`, `GET /nursing/mar?station_id=`, `POST /nursing/mar/<aid>/record`.
+- **Tests:** schedule for TDS / BD / STAT / PRN; recording each status; stopped medication; duplicate dose
+  refused; allergy re-check; permissions; print.
+- **Done when:** every scheduled dose of an admitted patient has an outcome or shows as due / overdue.
+
+---
+
+## Phase 6 — Discharge summary
+
+**Goal:** a doctor writes a discharge summary that is required before the patient is discharged and is
+printed for the patient.
+
+- **Prerequisites:** Phases 1 and 5 (medications at discharge).
+- **Tasks:**
+  1. Seed a "Discharge Summary" template (`template_type = discharge`).
+  2. Draft pre-filled (read-only snapshots) with admission / discharge dates, diagnoses, procedures and
+     orders, key results, medications on discharge, follow-up; doctor completes and verifies.
+  3. Gate: *Discharged* needs a verified summary (ADT sees the status); *Discharge advised* opens the draft.
+  4. Print (A4, `print_base.html`), audited.
+- **Files:** `hms/ipd/emr.py`, `hms/ipd/adt.py`, `hms/clinical_notes.py`, `templates/ip/discharge_summary*.html`.
+- **DB:** `admissions.summary_note_id` → clinical_notes (EXTRA_COLUMNS). Uses the existing note verification.
+  Privilege: `emr_patients` actions (`create`, `verify`, `print`).
+- **API:** `GET/POST /emr/ip/admission/<aid>/discharge-summary`, `GET …/print`.
+- **Tests:** draft pre-fill; discharge blocked without a verified summary; snapshot unchanged when the chart
+  changes later; print audited.
+- **Done when:** no admission can reach *Discharged* without a verified, printable summary.
+
+---
+
+## Phase 7 — Lab sample barcode labels
+
+**Goal:** each collected sample gets a printed label with its number as a barcode.
+
+- **Tasks:** label print view (sample no. as Code 128 via `barcode.code128_svg`, MRN, name, age / sex, tests,
+  sample type, collection time), label size from settings; *Print labels* after collection and reprint from
+  the sample log; audited.
+- **Files:** `hms/lab.py`, `templates/lab/label_print.html`, `diag_settings` handling in `diag_master.py`.
+- **DB:** `diag_settings.label_size` (EXTRA_COLUMNS). Privilege `lab_collection:print`.
+- **API:** `GET /lab/sample/<sid>/label?copies=`.
+- **Tests:** barcode encodes the sample number; access; audit row.
+- **Done when:** collection can print one label per sample.
+
+## Phase 8 — Sample rejection statistics
+
+**Goal:** the lab sees rejection rates by reason, sample type, collector and period.
+
+- **Tasks:** report page with date range and filters, counts and rates (rejected / collected), list of
+  rejected samples, print.
+- **Files:** `hms/lab.py`, `templates/lab/rejections.html`, `modules.py`.
+- **DB:** none (from `lab_samples`, `lab_sample_tests`); index on `lab_samples(rejected_at)` if the query needs
+  it. Menu `lab_rejections` (view, print).
+- **API:** `GET /lab/rejections?from=&to=&reason=`.
+- **Tests:** counts on a seeded set; date filter; access.
+- **Done when:** figures match the sample log for the same period.
+
+---
+
+## Phase 9 — Price lists per payer
+
+**Goal:** services and items are charged at the price agreed with the encounter's payer (insurance /
+corporate), falling back to the master price.
+
+- **Tasks:**
+  1. Master: price lists (payer type, insurance company, validity) with service and item prices; copy from
+     another list; CSV import optional later.
+  2. Engine: one function resolves the price for (encounter, service / item, date); used by `orders.place`,
+     billing (New invoice), IP posting and pharmacy; snapshot as today.
+  3. Show the list used on the bill.
+- **Files:** new `hms/price_lists.py`, `hms/orders.py`, `hms/billing.py`, `hms/ipd/*`, `hms/pharmacy.py`,
+  `templates/master/price_lists*.html`, `modules.py`.
+- **DB:** `price_lists` (id, name unique, payer_type, insurance_company, valid_from, valid_to, active);
+  `price_list_items` (list_id, service_id or item_id, price; unique per list + service / item);
+  `bills.price_list_id` (EXTRA_COLUMNS). Menu `price_lists` (view, create, edit).
+- **Tests:** insured encounter priced from its list; expired list falls back; existing bills unchanged; IP
+  posting and pharmacy use the same rule.
+- **Done when:** every charge path uses the single price resolver.
+
+## Phase 10 — Consignment stock
+
+**Goal:** vendor-owned stock held in the hospital is tracked separately and invoiced only when used.
+
+- **Tasks:** consignment receipt (GRN type) creating batches flagged as consignment; issue / dispense as
+  usual; consumption report per vendor and period; generate the purchase document / supplier invoice for
+  consumed quantities; return unused stock.
+- **Files:** `hms/receiving.py`, `hms/inventory.py`, `hms/payables.py`, `hms/stock.py`, `templates/inv/*`.
+- **DB:** `grns.consignment`, `stock_batches.consignment` (EXTRA_COLUMNS); consumption derived from
+  `stock_moves`; link `supplier_invoices` ↔ consumed moves (`stock_moves.invoice_id`).
+- **Tests:** consignment batch excluded from owned-stock value; consumption → invoice quantities; return.
+- **Done when:** consumed consignment stock can be invoiced exactly once.
+
+---
+
+## Phase 11 — UI consistency and strict CSP
+
+**Goal:** apply `DESIGN.md` fully and remove `'unsafe-inline'` from the Content-Security-Policy.
+
+- **Tasks (one area per change):** move inline `<script>` blocks and `on…=` handlers in the 34 affected
+  templates into `hms/static/<feature>.js` (event listeners, `data-` attributes); fold stray colours, radii and
+  font sizes into the `DESIGN.md` tokens; add the missing behaviours listed in `DESIGN.md` (disable buttons
+  while posting, unsaved-changes prompt, sticky patient banner, `/` to focus search, success flash fade).
+  Last change: drop `'unsafe-inline'` for scripts.
+- **Files:** `hms/templates/**`, `hms/static/*`, `hms/__init__.py` (CSP).
+- **Tests:** a test that no template contains inline handlers / script bodies once complete; page smoke tests;
+  browser check per area with the console clear of CSP errors.
+- **Done when:** CSP `script-src 'self'` and no console violations on any page.
+
+---
+
+## Phase 12 — Integration foundation (only with a confirmed integration)
+
+**Goal:** the shared pieces `API.md` §8–10 require, built once before the first interface.
+
+- **Tasks:** API clients (hashed keys, scopes, allowed addresses, expiry) with an admin screen; `/api/v1/`
+  blueprint with key authentication, scope checks, error format, idempotency keys and per-key rate limit;
+  interface message log; outbox table and a worker CLI (`flask --app hms worker`) with retries, backoff and
+  *Failed / Retry* UI; webhook endpoint pattern with HMAC verification.
+- **Files:** new `hms/integration/` package, `hms/modules.py`, `README.md`, `API.md`, `DATABASE.md`.
+- **DB:** `api_clients`, `interface_messages`, `outbox`, `webhook_events`.
+- **Tests:** key auth / scopes / expiry; idempotent create; outbox retry and give-up; signature and replay
+  rejection.
+- **Done when:** a dummy client can call a test endpoint, and a dummy provider message is sent with retries.
+
+## Phase 13 — LIS and PACS interfaces
+
+**Goal:** analysers receive orders and return results; imaging links to the hospital PACS.
+
+- **Prerequisites:** Phase 12; a named vendor / device and its interface specification.
+- **Tasks:** HL7 v2 (ORM out / ORU in) mapping to `service_orders` / `diag_results`; results arrive as
+  drafts for authorisation (never auto-authorised); PACS accession and study link exchange.
+- **Done when:** a test analyser message round-trips into a draft result that the lab authorises.
+
+---
+
+## Recommended first task
+
+**Phase 0.1 — Database backup command.** The production database holds patient and financial records, the
+architecture promises nightly verified backups, and nothing implements them yet. The task is small, touches
+one module (`hms/db.py`) plus documentation, needs no schema change, and protects every later phase (each
+release starts with a backup).

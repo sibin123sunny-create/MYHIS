@@ -371,8 +371,9 @@ Secrets never go in git, logs, chat or the database dump shared for support.
 - **Release:** stop service → back up `instance/` → update code (git tag) → install pinned requirements → start
   service (migrations run automatically) → smoke-test login and one workflow.
 - **Rollback:** restore the previous code tag and the `instance/` backup taken just before the release.
-- **Backups:** SQLite online backup (`.backup` API) at least nightly plus before each release, copied off the
-  server, encrypted; restore tested monthly. Uploads folder backed up with it.
+- **Backups:** `flask --app hms backup-db --to <folder>` (online backup + integrity check + uploads, keeps the
+  newest 14) nightly via Task Scheduler / cron and before each release; copied off the server, encrypted;
+  restore tested monthly. Steps in `README.md`.
 
 ### 14.3 Scaling path (only when measured)
 

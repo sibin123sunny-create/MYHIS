@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .auth import login_required
+from .auth import login_required, safe_path
 from .db import audit, get_db
 from .modules import can, require, requires, status_action
 
@@ -337,10 +337,7 @@ def set_status(aid):
         flash("That slot is taken now. Reschedule instead.", "error")
         return redirect(url_for("appointments.view", aid=aid))
     flash(f"Marked as {new}.", "success")
-    back = request.form.get("back", "")
-    if not back.startswith("/") or back.startswith("//"):
-        back = url_for("appointments.view", aid=aid)
-    return redirect(back)
+    return redirect(safe_path(request.form.get("back"), url_for("appointments.view", aid=aid)))
 
 
 @bp.route("/<int:aid>/print")

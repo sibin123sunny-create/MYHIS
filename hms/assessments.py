@@ -12,6 +12,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .auth import safe_path
 from .db import audit, get_db
 from .modules import requires
 
@@ -189,8 +190,8 @@ def record(eid):
             if band and band["flag"] == "critical":
                 msg += " Inform the doctor."
             flash(msg, "error" if band and band["flag"] == "critical" else "success")
-            nxt = request.form.get("next", "")
-            if nxt.startswith("/") and not nxt.startswith("//"):
+            nxt = safe_path(request.form.get("next"))
+            if nxt:
                 return redirect(nxt)
             return redirect(url_for("assessments.record", eid=eid))
     return render_template("nursing/templates_record.html", e=e, t=t, templates=templates, chosen=chosen,

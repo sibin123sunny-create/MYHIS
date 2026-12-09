@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request, session,
                    send_from_directory, url_for)
 
+from .auth import safe_path
 from .db import audit, get_db
 from .diagnostics import emr_results
 from .modules import can, requires
@@ -145,10 +146,7 @@ def index():
 
 
 def back_to_list():
-    back = request.form.get("back", "")
-    if back.startswith("/") and not back.startswith("//"):
-        return redirect(back)
-    return redirect(url_for("emr.index"))
+    return redirect(safe_path(request.form.get("back"), url_for("emr.index")))
 
 
 @bp.route("/encounter/<int:eid>/call", methods=("POST",))

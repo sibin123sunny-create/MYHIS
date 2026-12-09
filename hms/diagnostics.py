@@ -23,11 +23,12 @@ import secrets
 from datetime import date
 from urllib.parse import quote
 
+from .db import finite_float
 from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request, send_from_directory,
                    url_for)
 
 from .db import audit, get_db
-from .modules import can, require
+from .modules import can
 
 SECTIONS = {
     "Laboratory": {"bp": "lab", "work_menu": "lab_results", "auth_menu": "lab_authorise", "prefix": "Lab"},
@@ -310,7 +311,7 @@ def read_values(params, form):
         raw = " ".join(form.get(f"v_{p['id']}", "").split())[:200]
         if raw and p["value_type"] == "Numeric":
             try:
-                float(raw)
+                finite_float(raw)
             except ValueError:
                 errors.append(f"{p['name']}: enter a number.")
                 continue
@@ -522,10 +523,6 @@ def emr_result_page(rid):
     return render_template("diag/result_view.html", r=r, o=o, values=values, files=files, trail=trail, st=st,
                            sig=signatures(trail, r), level_name=level_name, mode="emr", ep=None,
                            pacs=pacs_link(st, o, o["mrn"]))
-
-
-def require_section_menu(section, kind="work"):
-    require(SECTIONS[section][f"{kind}_menu"], "view")
 
 
 bp = Blueprint("diag", __name__, url_prefix="/diagnostics")

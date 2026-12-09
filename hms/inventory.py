@@ -14,6 +14,7 @@ from datetime import date
 
 from flask import g
 
+from .db import finite_float
 from .diagnostics import next_no
 
 ITEM_TYPES = ["Medicine", "Consumable", "Surgical", "Implant", "Lab reagent", "General"]
@@ -72,12 +73,12 @@ def r2(x):
 
 
 def num(raw, default=None):
-    """A number from a form field; None when empty, False when it is not a number."""
+    """A number from a form field; None when empty, False when it is not a (finite) number."""
     raw = (raw or "").replace(",", "").strip()
     if not raw:
         return default
     try:
-        return float(raw)
+        return finite_float(raw)
     except ValueError:
         return False
 
@@ -99,10 +100,6 @@ def stores(db, active_only=True, kind=None):
     if kind:
         where.append("store_type = 'Main'" if kind == "Main" else "store_type != 'Main'")
     return db.execute(f"SELECT * FROM inv_stores WHERE {' AND '.join(where)} ORDER BY store_type = 'Main' DESC, name").fetchall()
-
-
-def get_store(db, sid, active=True):
-    return db.execute("SELECT * FROM inv_stores WHERE id = ?" + (" AND active = 1" if active else ""), (sid,)).fetchone()
 
 
 def panel_stores(db, panel):

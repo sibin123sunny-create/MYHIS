@@ -6,7 +6,7 @@
   <div><h1>Allergies – {{ p.full_name }}</h1>
     <p class="muted"><span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
       · recorded by the doctors in the EMR</p></div>
-  <a class="btn ghost" href="{{ back if back.startswith('/') and not back.startswith('//') else url_for(request.blueprint ~ '.index') }}">← Back</a>
+  <a class="btn ghost" href="{{ safe_path(back, url_for(request.blueprint ~ '.index')) }}">← Back</a>
 </div>
 {{ al.banner(allergies, p.allergies, check=allergy_nka) }}
 <section class="card">

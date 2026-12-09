@@ -7,6 +7,8 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Run and test
 - Dev server: `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (database `instance/hms.sqlite`).
+- Backup: `flask --app hms backup-db [--to <folder>] [--keep 14]` (`db.backup`: online copy + integrity check +
+  uploads; restore steps in `README.md`).
 - Tests: `.venv/Scripts/python -m pytest -q` (all in `tests/test_app.py`; keep them passing).
 - Try UI changes on a throwaway instance (temporary database, `init_db` + `seed_demo`), not the dev database.
 
@@ -136,7 +138,12 @@ The module list further down is the full target roadmap; this section records wh
 - **Hardening**: SQLite WAL + 10 s busy timeout; security headers (CSP, nosniff, frame DENY, no-store on HTML;
   HSTS and Secure cookie with env `HMS_HTTPS=1`); sign-in lockout (`login_attempts`, `auth.locked_minutes`,
   5 per username / 20 per address in 15 min, cleared by an admin password reset, failures audited
-  `login_failed`); errors logged to `instance/logs/hms.log`; 413 / 500 pages. Inline scripts still need
+  `login_failed`); errors logged to `instance/logs/hms.log`; 413 / 500 pages. Passwords ≥ 10 characters, not
+  containing the username (`auth.password_problem`); a password change ends other sessions (`session["pw"]`);
+  every redirect target from a form or URL goes through `auth.safe_path` (also a Jinja global); POST requests
+  open `BEGIN IMMEDIATE` in `get_db()` (read-then-write is safe); form numbers via `db.finite_float`;
+  `HMS_PROXY_COUNT` behind a reverse proxy; `init-db` asks for the admin password (never written to a file).
+  Test strategy: `TESTING.md`. Inline scripts still need
   `'unsafe-inline'` in the CSP.
 
 ### Not built yet (suggested order)

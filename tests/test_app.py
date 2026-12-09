@@ -4062,3 +4062,259 @@ def test_every_route_needs_sign_in(app):
             if r.status_code != 302 or "/login" not in r.headers.get("Location", ""):
                 reachable.append(f"{method} {url} -> {r.status_code}")
     assert reachable == []
+
+
+def test_backup_db_copy_is_complete_and_restorable(app, tmp_path):
+    import os
+    import sqlite3
+    from hms.db import backup
+    up = app.config["UPLOAD_DIR"]
+    os.makedirs(up, exist_ok=True)
+    with open(os.path.join(up, "scan.pdf"), "wb") as f:
+        f.write(b"%PDF-1.4 test")
+    with app.app_context():
+        live = get_db()
+        live.execute("UPDATE patients SET notes = 'written before the backup' WHERE id = 1")
+        live.commit()  # sits in the WAL file, not yet in the main file: the backup must still include it
+        folder, counts = backup(str(tmp_path / "backups"))
+        assert counts["patients"] == live.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+    names = sorted(os.listdir(folder))
+    assert names == ["hms.sqlite", "manifest.txt", "uploads"]
+    assert os.path.basename(folder).startswith("hms-") and not folder.endswith(".partial")
+    assert open(os.path.join(folder, "uploads", "scan.pdf"), "rb").read() == b"%PDF-1.4 test"
+    manifest = open(os.path.join(folder, "manifest.txt"), encoding="utf-8").read()
+    assert "integrity_check: ok" in manifest and f"patients\t{counts['patients']}" in manifest
+    copy = sqlite3.connect(os.path.join(folder, "hms.sqlite"))
+    assert copy.execute("PRAGMA journal_mode").fetchone()[0] == "delete"  # one self-contained file
+    assert copy.execute("SELECT notes FROM patients WHERE id = 1").fetchone()[0] == "written before the backup"
+    copy.close()
+    # restore: a new instance started on the copied file works and signs in
+    restored = create_app({"TESTING": True, "DATABASE": os.path.join(folder, "hms.sqlite"), "SECRET_KEY": "test",
+                           "UPLOAD_DIR": os.path.join(folder, "uploads")})
+    c = restored.test_client()
+    assert login(c).status_code == 302
+    assert c.get("/patients/1").status_code == 200
+
+
+def test_backup_db_keeps_newest_and_cleans_up_failures(app, tmp_path, monkeypatch):
+    import os
+    from hms import db as dbmod
+    dest = tmp_path / "b"
+    for stamp in ("hms-20260101-010101", "hms-20260102-010101", "hms-20260103-010101"):
+        os.makedirs(dest / stamp)  # older backups
+    os.makedirs(dest / "notes")  # anything else in the folder is left alone
+    with app.app_context():
+        folder, _ = dbmod.backup(str(dest), keep=2)
+        left = sorted(os.listdir(dest))
+        assert left == ["hms-20260103-010101", os.path.basename(folder), "notes"]
+        # a failed run leaves no partial folder and keeps the existing backups
+        import shutil
+
+        def disk_full(*a, **k):
+            raise OSError("disk full")
+        os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
+        monkeypatch.setattr(shutil, "copytree", disk_full)  # fails after the database was copied
+        with pytest.raises(OSError):
+            dbmod.backup(str(dest), keep=2)
+        assert sorted(os.listdir(dest)) == left
+        monkeypatch.undo()
+    # the command reports success
+    r = app.test_cli_runner().invoke(args=["backup-db", "--to", str(tmp_path / "cli"), "--keep", "0"])
+    assert r.exit_code == 0 and "integrity check ok" in r.output
+    assert len(os.listdir(tmp_path / "cli")) == 1
+
+
+def test_redirect_targets_stay_on_this_site(client):
+    from hms.auth import safe_path
+    for bad in ("https://evil.example", "//evil.example", "/" + chr(92) + "evil.example", "/" + chr(92) + "/evil.example", "javascript:alert(1)",
+                "/ok\r\nLocation: x", "", None, "relative/path"):
+        assert safe_path(bad, "/home") == "/home"
+    assert safe_path("/patients/?q=a#x", "/home") == "/patients/?q=a#x"
+    t = token(client)
+    r = client.post("/login?next=/%5Cevil.example", data={"_csrf": t, "username": "admin", "password": "admin-pass-123"})
+    assert r.status_code == 302 and r.headers["Location"] == "/"
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    t = token(client)
+    r = client.post("/login?next=/patients/", data={"_csrf": t, "username": "admin", "password": "admin-pass-123"})
+    assert r.headers["Location"] == "/patients/"
+
+
+def test_password_change_ends_other_sessions(app):
+    a, b = app.test_client(), app.test_client()
+    login(a)
+    login(b)
+    assert b.get("/patients/").status_code == 200
+    t = token(a, "/account")
+    r = a.post("/account", data={"_csrf": t, "current_password": "admin-pass-123",
+                                 "new_password": "another-pass-456", "confirm_password": "another-pass-456"})
+    assert r.status_code == 302
+    assert a.get("/patients/").status_code == 200  # the session that changed it continues
+    r = b.get("/patients/")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]  # every other session ended
+
+
+def test_password_rules(client, app):
+    login(client)
+    t = token(client, "/account")
+    for new, msg in (("short-pw", "at least 10 characters"), ("my-admin-password", "must not contain the username")):
+        r = client.post("/account", data={"_csrf": t, "current_password": "admin-pass-123", "new_password": new,
+                                          "confirm_password": new}, follow_redirects=True)
+        assert msg in r.get_data(as_text=True)
+    eid = make_employee(client, app, "Rita Short")
+    r = make_login(client, eid, "rita", pw="rita-pass-123")
+    assert r.status_code == 200 and "must not contain the username" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT username FROM users WHERE id = ?", (eid,)).fetchone()[0] is None
+
+
+def test_user_manager_cannot_take_over_more_privileged_logins(client, app):
+    login(client)
+    boss = make_user(client, app, "boss", privs=("users:view", "users:edit", "patients:view", "billing:view"))
+    junior = make_user(client, app, "junior", privs=("patients:view",))
+    manager = make_user(client, app, "manager", privs=("users:view", "users:edit", "patients:view"))
+    relogin(client, "manager")
+
+    def set_password(uid, username):
+        t = token(client, f"/users/{uid}/edit")
+        with app.app_context():
+            privs = [f"p:{m}:{a}" for m, a in get_db().execute(
+                "SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))]
+        return client.post(f"/users/{uid}/edit", data={"_csrf": t, "username": username, "can_login": "1",
+                                                        "password": "taken-over-99", "confirm_password": "taken-over-99",
+                                                        **{p: "1" for p in privs}}, follow_redirects=True)
+    r = set_password(boss, "boss")
+    assert "whose privileges you hold yourself" in r.get_data(as_text=True)
+    other = app.test_client()
+    assert login(other, "boss", "taken-over-99").status_code == 200  # still the old password: sign-in refused
+    r = set_password(junior, "junior")
+    assert "saved" in r.get_data(as_text=True)
+    assert login(app.test_client(), "junior", "taken-over-99").status_code == 302
+
+
+def test_csrf_token_with_unusual_characters_is_refused_cleanly(client):
+    login(client)
+    r = client.post("/patients/new", data={"_csrf": "ünïcode-tøken", "first_name": "A"})
+    assert r.status_code == 400
+
+
+def test_lockout_uses_client_address_behind_a_proxy(tmp_path):
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "p.sqlite"), "SECRET_KEY": "test",
+                      "UPLOAD_DIR": str(tmp_path / "up"), "PROXY_COUNT": 1, "LOGIN_MAX_IP_FAILURES": 3})
+    with app.app_context():
+        init_db(admin_password="admin-pass-123")
+    c = app.test_client()
+    for name in ("a", "b", "c"):  # three failures from one browser behind the proxy
+        t = token(c)
+        c.post("/login", data={"_csrf": t, "username": name, "password": "x"},
+               headers={"X-Forwarded-For": "10.0.0.5"})
+    t = token(c)
+    r = c.post("/login", data={"_csrf": t, "username": "admin", "password": "admin-pass-123"},
+               headers={"X-Forwarded-For": "10.0.0.6"})  # another browser, same proxy
+    assert r.status_code == 302
+    with app.app_context():
+        assert {r[0] for r in get_db().execute("SELECT DISTINCT ip FROM login_attempts")} == {"10.0.0.5", "10.0.0.6"}
+
+
+def test_init_db_command_never_writes_the_admin_password(tmp_path, monkeypatch):
+    import os
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "i.sqlite"), "SECRET_KEY": "test",
+                      "UPLOAD_DIR": str(tmp_path / "up")})
+    runner = app.test_cli_runner()
+    monkeypatch.delenv("HMS_ADMIN_PASSWORD", raising=False)
+    r = runner.invoke(args=["init-db"], input="short\nshort\n")
+    assert r.exit_code != 0 and "at least 10 characters" in r.output
+    before = set(os.listdir(app.instance_path))
+    r = runner.invoke(args=["init-db"], input="first-setup-pass\nfirst-setup-pass\n")
+    assert r.exit_code == 0 and "Admin account created" in r.output
+    assert "first-setup-pass" not in r.output.replace("Password for the admin account", "")
+    assert set(os.listdir(app.instance_path)) - before == set()  # no file written
+    assert login(app.test_client(), "admin", "first-setup-pass").status_code == 302
+    r = runner.invoke(args=["init-db"])  # admin exists: no prompt, nothing changes
+    assert r.exit_code == 0 and "Admin account created" not in r.output
+
+
+def test_post_requests_take_the_write_lock_before_reading(app):
+    """Two saves must not both read the same 'last number' (MRN, bill no., PO no.) and collide."""
+    import sqlite3
+    from hms.db import next_mrn
+    path = app.config["DATABASE"]
+    with app.test_request_context("/patients/new", method="POST"):
+        db = get_db()
+        assert db.in_transaction  # BEGIN IMMEDIATE already ran
+        mrn = next_mrn(db)
+        other = sqlite3.connect(path, timeout=0)
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            other.execute("INSERT INTO departments (name) VALUES ('Racing write')")  # a second writer waits
+        other.close()
+        assert mrn.startswith("MRN")
+    with app.test_request_context("/patients/", method="GET"):
+        assert not get_db().in_transaction  # reads never lock
+
+
+def test_non_finite_numbers_are_refused():
+    from hms.db import finite_float
+    from hms.inventory import num
+    from hms.ipd import money
+    for bad in ("nan", "NaN", "inf", "-Infinity", "1e999"):
+        with pytest.raises(ValueError):
+            finite_float(bad)
+        assert num(bad) is False and money(bad) is None
+    assert finite_float("12.5") == 12.5 and num("1,200") == 1200.0
+
+
+def assert_bill_invariants(app):
+    """Every bill: gross = its items, paid = its payments, net = gross - discount (not below 0), paid <= net."""
+    with app.app_context():
+        db = get_db()
+        for b in db.execute("SELECT * FROM bills"):
+            items = db.execute("SELECT COALESCE(SUM(amount), 0) FROM bill_items WHERE bill_id = ?", (b["id"],)).fetchone()[0]
+            pays = db.execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ?", (b["id"],)).fetchone()[0]
+            assert abs(b["gross"] - items) < 0.01 and abs(b["paid"] - pays) < 0.01, dict(b)
+            assert abs(b["net"] - max(b["gross"] - b["discount"], 0)) < 0.01, dict(b)
+            if b["status"] != "Cancelled":
+                assert b["paid"] <= b["net"] + 0.005, dict(b)
+
+
+def test_bill_amounts_reject_bad_numbers_and_keep_totals_consistent(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    bid = bill_of(app, eid)["id"]
+    t = token(client, f"/billing/{bid}")
+    for bad in ("nan", "inf", "-5", "abc", ""):
+        r = client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": bad, "mode": "Cash"}, follow_redirects=True)
+        assert r.status_code == 200
+        client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": bad})
+    b = bill_of(app, eid)
+    assert b["paid"] == 0 and b["discount"] == 0 and b["status"] == "Unpaid"
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "120.50", "mode": "Cash"})
+    client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "20"})
+    assert_bill_invariants(app)
+
+
+def test_simultaneous_payments_cannot_overpay_a_bill(client, app):
+    """Two cashiers submit the full balance at the same moment: one payment is taken, the other refused."""
+    import threading
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    bill = bill_of(app, eid)
+    tellers = [app.test_client(), app.test_client()]
+    tokens = []
+    for c in tellers:
+        login(c)
+        tokens.append(token(c, f"/billing/{bill['id']}"))
+    start, results = threading.Barrier(2), []
+
+    def pay(c, t):
+        start.wait()
+        results.append(c.post(f"/billing/{bill['id']}/pay",
+                              data={"_csrf": t, "amount": str(bill["net"]), "mode": "Cash"}).status_code)
+    threads = [threading.Thread(target=pay, args=(c, t)) for c, t in zip(tellers, tokens)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert results == [302, 302]
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM payments WHERE bill_id = ?", (bill["id"],)).fetchone()[0] == 1
+    assert bill_of(app, eid)["status"] == "Paid"
+    assert_bill_invariants(app)
