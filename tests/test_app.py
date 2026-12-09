@@ -4036,11 +4036,29 @@ def test_server_error_page_and_log_file(tmp_path):
     def boom():
         raise RuntimeError("test failure 42")
     app.add_url_rule("/boom", "boom", boom)
-    r = app.test_client().get("/boom")
+    c = app.test_client()
+    login(c)
+    r = c.get("/boom")
     assert r.status_code == 500
     assert "Nothing was saved" in r.get_data(as_text=True)
     assert "RuntimeError" not in r.get_data(as_text=True)  # no technical details for the user
     for h in app.logger.handlers:
         h.flush()
     log = (tmp_path / "logs" / "hms.log").read_text(encoding="utf-8")
-    assert "GET /boom user=-" in log and "RuntimeError: test failure 42" in log
+    assert "GET /boom user=1" in log and "RuntimeError: test failure 42" in log
+
+
+def test_every_route_needs_sign_in(app):
+    """Default deny: apart from the login page and static files, no URL answers without signing in."""
+    app.config.update(WTF_CSRF_DISABLED=True, PROPAGATE_EXCEPTIONS=False)
+    c = app.test_client()
+    reachable = []
+    for rule in app.url_map.iter_rules():
+        if rule.endpoint in ("static", "auth.login"):
+            continue
+        url = re.sub(r"<(?:\w+:)?\w+>", "1", rule.rule)
+        for method in sorted(rule.methods - {"HEAD", "OPTIONS"}):
+            r = c.open(url, method=method)
+            if r.status_code != 302 or "/login" not in r.headers.get("Location", ""):
+                reachable.append(f"{method} {url} -> {r.status_code}")
+    assert reachable == []

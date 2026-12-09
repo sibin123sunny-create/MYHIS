@@ -351,11 +351,20 @@ def menu_item_active(item):
     return current_menu() == item["key"]
 
 
+PUBLIC_ENDPOINTS = {"auth.login", "static"}
+
+
 def enforce_menu_access():
-    """before_request hook: every page of a menu needs that menu's view privilege."""
+    """before_request hook. Default deny: every endpoint except PUBLIC_ENDPOINTS needs a signed-in user,
+    and every page of a menu needs that menu's view privilege (actions are checked by @requires)."""
+    if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
+        return None  # unknown URLs fall through to the 404 page
+    if g.get("user") is None:
+        return redirect(url_for("auth.login", next=request.path))
     menu = current_menu()
-    if menu and g.get("user") is not None and not can(menu, "view"):
+    if menu and not can(menu, "view"):
         abort(403)
+    return None
 
 
 def register(app):

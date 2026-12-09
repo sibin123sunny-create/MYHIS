@@ -221,6 +221,8 @@ user's privilege on the owning record, never as public static files.
 
 - **Per menu, per action** privileges (view, create, edit, delete, print, plus area-specific actions such as
   approve, authorise level 1–3, discharge, supervise) stored per user, declared in `MODULES`.
+- Default deny: a global check requires a signed-in user for every endpoint except
+  `modules.PUBLIC_ENDPOINTS` (login, static files), and a menu's view privilege for its pages.
 - Every route is protected with `@requires(menu, action)` or `require()`; templates use `can()` only to hide
   buttons — hiding is never the protection.
 - **Record-level rules** sit in engines: a doctor login sees only their own appointments; a closed visit is

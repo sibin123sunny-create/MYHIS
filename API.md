@@ -1,0 +1,664 @@
+# CareDesk HMS — API
+
+How CareDesk HMS talks to browsers and to other systems. Source of truth: `CLAUDE.md` (scope),
+`ARCHITECTURE.md` (layers, security, environments) and `DATABASE.md` (data, ownership, privacy). The route
+catalogue in §15 is generated from the application's URL map, so it lists every endpoint that exists today.
+
+**Principle:** the product is a server-rendered web application. Its "API" today is HTML pages and form
+posts, plus eight small JSON endpoints that make pages interactive. A machine-facing API for external systems
+is defined here (§8) but is built only when the first integration needs it.
+
+---
+
+## 1. Interfaces at a glance
+
+| Interface | Consumers | Format | Status |
+|---|---|---|---|
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (≈ 320 routes, §15) |
+| Page-helper JSON | The application's own JavaScript | JSON over GET | Built (8 endpoints, §5) |
+| Protected files | Staff browsers | Image / PDF download | Built (6 endpoints, §6) |
+| Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
+| Integration API `/api/v1/` | LIS, PACS, insurance, national platforms, portal / mobile | JSON, HL7 v2, FHIR R4 | Future (§8) |
+| Outbound integrations | SMS / email / WhatsApp, payment gateway, PACS viewer | Provider APIs | Future (§9) |
+| Inbound webhooks | Payment gateway, SMS delivery receipts | JSON + signature | Future (§10) |
+
+---
+
+## 2. Conventions for all internal endpoints
+
+| Topic | Rule |
+|---|---|
+| Base | Same origin as the pages, e.g. `https://his.hospital.local/` (no CORS; cross-origin calls are refused by the CSP `connect-src 'self'`) |
+| Paths | `/<area>/<resource>[/<id>][/<action>]`, lower-case, hyphenated (`/adt/admission/12/transfer`). Ids are integer primary keys; never names, MRNs or other personal data in paths or query strings |
+| Methods | GET reads and never changes data. POST performs every change (create, edit, cancel, approve, delete). No PUT / PATCH / DELETE: HTML forms can't send them and one verb keeps CSRF handling uniform |
+| After a POST | Redirect (303 / 302) to the page that shows the result, with a flash message (post-redirect-get). On validation errors the form is re-rendered with the entered values and status 200 |
+| Character set | UTF-8 everywhere (Arabic names included) |
+| Dates | `YYYY-MM-DD`; date-times `YYYY-MM-DD HH:MM[:SS]` in hospital local time |
+| Money | Numbers with up to 2 decimals; currency is the installation's single currency |
+| Booleans in forms | Checkbox present = true, absent = false |
+| Lists of values in forms | Repeated field names (`order_id=3&order_id=7`) |
+
+---
+
+## 3. Authentication
+
+| Item | Rule |
+|---|---|
+| Method | Username + password on `/login`; a signed, HTTP-only, SameSite=Lax session cookie identifies the user afterwards (`Secure` and HSTS with `HMS_HTTPS=1`) |
+| Session | 8 hours; ends on `/logout` (POST), on deactivation of the user or of `can_login`, or on expiry |
+| Default deny | Every endpoint except `/login` and `/static/…` requires a signed-in user (`modules.PUBLIC_ENDPOINTS`); anonymous requests are redirected to `/login?next=<path>` (only local paths are honoured for `next`) |
+| CSRF | Every POST carries the session's token: form field `_csrf`, or header `X-CSRF-Token` for script calls. Missing / wrong token → 400 |
+| Lockout | 5 failed sign-ins per username (since its last success) or 20 per address within 15 minutes lock sign-in for 15 minutes after the last failure; the message is the same for unknown usernames |
+| Future (machines) | API keys for `/api/v1/` (§8.2); never session cookies |
+| Future (people) | TOTP second factor for administrators and remote access; LDAP / SSO mapped to the same privileges |
+
+---
+
+## 4. Authorisation
+
+All checks run on the server; the browser only hides buttons the user can't use.
+
+1. **Menu check (global, before every request):** an endpoint that belongs to a menu (by endpoint or blueprint in
+   `MODULES`) needs that menu's `view` privilege → otherwise 403.
+2. **Action check (per route):** `@requires(menu, action)` or `require(menu, action)` inside the view for
+   `create`, `edit`, `delete`, `print`, `cancel`, `approve`, `authorise level 1–3`, `discharge`, `supervise`,
+   `confidential`, … → 403.
+3. **Record rules (in engines):** a doctor login sees only their own appointments and critical alerts; closed
+   visits are read-only after their closing day; the IP account takes no lines after the final bill;
+   confidential note headings need `confidential`; files are served only to users who may see the owning record.
+4. **JSON endpoints and files** use exactly the same checks as the page that calls them.
+
+Status codes: 302 → `/login` (not signed in), 403 (signed in, not allowed), 404 (record doesn't exist or is
+soft-deleted). A 403 never reveals whether the record exists. Every POST that changes data writes an
+`audit_log` row; prints are audited too.
+
+Two automated tests guard this: every route redirects anonymous users to `/login`, and a signed-in user with no
+privileges reaches nothing but the home page.
+
+---
+
+## 5. Page-helper JSON endpoints
+
+Read-only, called by the application's own scripts, same session and privileges as the page.
+
+| Method + path | Used by | Access | Query parameters | Response |
+|---|---|---|---|---|
+| `GET /appointments/slots` | Booking form | Appointments menu | `doctor_id`, `date` | `["09:00", "09:15", …]` free slots |
+| `GET /appointments/patient-search` | Booking, registration | Appointments menu | `q` (≥ 2 chars: name, Arabic name, MRN, phone) | `[{id, mrn, name, phone}]`, max 10 |
+| `GET /emr/drugs/search` | Prescribing picker | `emr_patients:view` | `q` (generic or brand) | `{results: [{id, name, drug_class} or {id, name, brand, dose_label, dose_id, item_id}]}`, max 20 |
+| `GET /emr/drugs/generic/<gid>` | Prescribing picker | `emr_patients:view` | — | `{id, name, drug_class, doses: [{id, label, route, dose, frequency, duration, brands: [{id, name, manufacturer, pack, price}]}]}` |
+| `GET /emr/allergies/patient/<pid>/check` | Prescribing, before save | `emr_patients:view` + chart access | `generic_id` or `drug` (free text) | `{matches: ["Penicillin (drug class): Rash (Moderate)"], alerts: [{kind: "Interaction" / "Duplicate", severity, with, text, advice, reason}]}` |
+| `GET /emr/icd10` | Diagnosis picker | `emr_patients:view` | `q` (empty = user's most used) | `{frequent: bool, results: [{id, code, description}]}` |
+| `GET /emr/orders/services` | Order picker | `emr_patients:view` | `q`, `category_id` | `{results: [{id, code, name, category, subcategory, department, price, instructions}]}` |
+| `GET /inventory/api/items` | Purchase / stock / pharmacy line editors | Any inventory menu or a pharmacy panel | `q`, `store_id`, `vendor_id` | `{results: [{id, code, name, …, stock, rate, discount_pct, sale}]}` |
+
+Also HTML fragments for in-page loading: `GET /emr/encounter/<eid>/note-form` (a template's form, inline in
+the consultation step).
+
+Rules for these endpoints:
+- Return only the fields the picker shows; results are capped (10–20 rows) and require a minimum query length
+  where the data is personal (patient search).
+- Errors: 403 / 404 as for pages. Target convention for new JSON endpoints: `{"ok": false, "error": "<message
+  for the user>"}` with the matching 4xx status, so scripts don't have to parse HTML error pages.
+- The server repeats every check on save (allergy, interaction, stock, price); the JSON answer only warns early.
+
+---
+
+## 6. Files and print views
+
+| Endpoint | Content | Access |
+|---|---|---|
+| `GET /patients/<pid>/photo`, `GET /emr/patient/<pid>/photo` | Patient photo | Patient / chart view privilege |
+| `GET /emr/report/<rid>/file` | Uploaded clinical report | `emr_patients:view` |
+| `GET /diagnostics/file/<fid>` | Result image / report file | Section staff, or the doctor once the result is authorised |
+| `GET /vendors/contract-file/<cid>` | Vendor contract | Vendors menu |
+| `GET /master/deleted/photo/<row_id>` | Removed patient photo (restore preview) | Deleted Records menu |
+
+- Files are stored under `instance/uploads/` with generated names and served only through these views (never
+  as static files), with `nosniff`. Uploads accept only listed types (JPG, PNG, WebP, PDF) and sizes (5 MB;
+  32 MB for the ICD-10 import); oversized → 413 page.
+- Print views (admission slip, wristband, requisition, prescription, invoice, lab / imaging report, census)
+  are GET pages that need the menu's `print` action where defined; each print is audited.
+
+---
+
+## 7. Validation and error conventions
+
+| Situation | Pages / forms (built) | JSON (convention for new endpoints) |
+|---|---|---|
+| Field invalid or missing | 200, form re-rendered with values kept, one flash per problem ("Enter a quantity greater than 0") | 400 `{"ok": false, "error", "fields": {"qty": "…"}}` |
+| Business rule refuses the action | Redirect back with an error flash that says why and what to do | 409 `{"ok": false, "error"}` |
+| Bad or missing CSRF token | 400 page "Reload the page and try again" | 400 |
+| Not signed in | 302 → `/login?next=…` | 302 (scripts treat as signed out) |
+| Not allowed | 403 page | 403 |
+| Not found / deleted | 404 page | 404 |
+| Upload too large | 413 page | 413 |
+| Server error | 500 page "Nothing was saved"; full traceback in `instance/logs/hms.log` only | 500 `{"ok": false, "error": "Server error"}` |
+
+- Validation happens on the server for every field (type, length, allowed value from the lookup / master,
+  date order, quantities > 0, stock available, status allows the action). Client-side checks only add speed.
+- One request = one transaction: on any error nothing is saved.
+- Messages are written for staff, never contain stack traces, SQL or other patients' data.
+
+---
+
+## 8. Integration API (future, `/api/v1/`)
+
+Built only when a real integration starts; until then no machine endpoints exist.
+
+### 8.1 Shape
+
+- Blueprint under `/api/v1/`, JSON (`application/json; charset=utf-8`), versioned in the path; breaking changes
+  get `/api/v2/`.
+- Healthcare standards at the edge, mapped to the existing tables by translation code:
+  - **HL7 v2 over MLLP** (separate listener process) for LIS analysers (ORM out, ORU in) and ADT feeds (A01 /
+    A02 / A03).
+  - **FHIR R4 REST** for national platforms, insurance (NPHIES) and a patient portal: `Patient`, `Encounter`,
+    `ServiceRequest`, `Observation`, `DiagnosticReport`, `MedicationRequest`, `AllergyIntolerance`, `Coverage`.
+  - **DICOM** stays with the PACS; CareDesk stores accession numbers and viewer links only.
+
+### 8.2 Authentication and authorisation
+
+- Per-client API keys: random 32-byte secrets shown once at creation, stored hashed, with a client name, scopes
+  (e.g. `results:write`, `patients:read`), allowed source addresses, expiry and an active flag. Sent as
+  `Authorization: Bearer <key>` over HTTPS only.
+- Scopes are checked on every call like user privileges; a key never has administrator rights.
+- Rotation: two active keys per client during a change-over; revoking takes effect immediately.
+
+### 8.3 Requests and responses
+
+- Success: `200` (read / update), `201` (created, with `Location`). Body = the resource.
+- Errors: `{"error": {"code": "validation_failed", "message": "…", "details": [{"field": "…", "issue": "…"}]}}`
+  (FHIR endpoints return an `OperationOutcome` instead).
+- Creates accept an `Idempotency-Key` header; a repeated key returns the first result instead of creating twice.
+- Every call is audited with the client id; request / response bodies of interface messages are kept in an
+  interface log for troubleshooting (with the same retention and access rules as clinical data).
+
+### 8.4 Pagination and filtering
+
+- Cursor pagination for machine lists: `?limit=50&cursor=<opaque>` (max 200), response `{data: [...],
+  next_cursor}`; ordered by `id`. Filters as query parameters (`updated_since`, `status`, `patient_id`).
+- Pages for people keep page numbers (`?page=N`, 50 per page) on long masters (patients, ICD-10, services,
+  items) and date / status filters on worklists (`date`, `from`, `to`, `status`, `station_id`, `store_id`, `q`).
+
+---
+
+## 9. External services (outbound)
+
+| Service | Purpose | Phase | Approach |
+|---|---|---|---|
+| SMS / WhatsApp / email | Appointment reminders, results-ready notices | Future | `notify` module with one adapter per provider; messages written to an outbox table and sent by a worker; status Pending → Sent / Failed with retries |
+| Payment gateway | Online / card payments | Future | Hosted payment page or terminal; CareDesk stores only the gateway's reference and amount — never card data |
+| PACS viewer | Open images for an accession | Built (link) | `diag_settings` holds the viewer URL pattern; the browser opens it; no server-to-server call |
+| LIS analysers | Orders out, results in | Future | HL7 v2 listener (§8.1) |
+| Insurance / NPHIES / national platforms | Eligibility, pre-authorisation, claims | Future | FHIR client per platform, outbox + interface log |
+
+Fault tolerance for every outbound call:
+- Never inside the user's request when it can wait: write to the outbox in the same transaction, send from the
+  worker. The user's action succeeds even if the provider is down.
+- Timeouts (connect 5 s, read 15 s); retries with exponential backoff and jitter only for idempotent calls or
+  with an idempotency key; give up after a set number of attempts and show the message as *Failed* with a
+  *Retry* button.
+- A circuit breaker per provider: after repeated failures, pause sending for a few minutes and alert an
+  administrator.
+- Provider credentials live only in server environment variables; the browser never calls providers directly.
+
+---
+
+## 10. Webhooks (inbound, future)
+
+Only for providers that must call back (payment results, SMS delivery receipts).
+
+| Rule | Detail |
+|---|---|
+| Endpoint | `POST /api/v1/webhooks/<provider>` — exempt from session and CSRF, nothing else |
+| Verification | HMAC-SHA256 signature of the raw body with the provider's shared secret, compared in constant time; reject if the signed timestamp is older than 5 minutes (replay); optional source-address allow-list |
+| Idempotency | Store each event id; a repeated event returns 200 without acting again |
+| Processing | Validate, store the event, answer `200` within a second; apply it from the worker |
+| Trust | A webhook only moves its own record forward (e.g. marks a payment *Confirmed* after re-checking the amount and reference); it never creates users, changes privileges or edits clinical data |
+| Logging | Event id, provider, outcome; no card or personal data beyond the reference |
+
+---
+
+## 11. Rate limiting and abuse protection
+
+| Target | Limit | Where |
+|---|---|---|
+| Sign-in | 5 failures / username, 20 / address, 15-minute lock | Application (built) |
+| Search JSON endpoints | Minimum query length; results capped at 10–20 rows | Application (built) |
+| Page and JSON requests per session | e.g. 300 / minute; 429 page beyond | Reverse proxy (add with HTTPS) |
+| Integration API | Per API key, e.g. 60 requests / minute, burst 120; `429` with `Retry-After` | Application or proxy (future) |
+| Webhooks | Per provider, e.g. 120 / minute | Proxy (future) |
+| Uploads | 5 MB per file (32 MB ICD-10 import) | Application (built) |
+
+---
+
+## 12. Configuration (environment variables)
+
+Secrets are set on the server only: never in git, templates, JavaScript, URLs or logs.
+
+| Variable | Needed | Purpose |
+|---|---|---|
+| `HMS_SECRET_KEY` | Production | Signs session cookies and CSRF tokens. If unset, a random key is created once in `instance/secret_key` |
+| `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, a random one is printed and also written to a note file in `instance/`: change it after the first sign-in and delete that file |
+| `HMS_HTTPS` | Production behind HTTPS | `1` makes cookies Secure and adds HSTS |
+| *Future:* `HMS_SMS_PROVIDER`, `HMS_SMS_API_KEY`, `HMS_SMS_SENDER` | SMS / WhatsApp reminders | Provider choice and credentials |
+| *Future:* `HMS_SMTP_HOST`, `HMS_SMTP_USER`, `HMS_SMTP_PASSWORD`, `HMS_MAIL_FROM` | Email | Outbound mail |
+| *Future:* `HMS_PAYMENT_API_KEY`, `HMS_PAYMENT_WEBHOOK_SECRET` | Payment gateway | Server-side key and webhook signature secret |
+| *Future:* `HMS_NPHIES_CLIENT_ID`, `HMS_NPHIES_CLIENT_SECRET`, `HMS_NPHIES_URL` | Insurance platform | OAuth client credentials and endpoint |
+
+Non-secret settings (database path, upload folder and limits, log folder, lockout thresholds) are application
+configuration (`ARCHITECTURE.md` §11); hospital details are edited in Master → Settings.
+
+---
+
+---
+
+## 13. Data privacy
+
+- **Minimum necessary:** each endpoint returns only what its screen needs; search results are capped; patient
+  search needs at least 2 characters.
+- **No personal data in URLs, logs or analytics:** ids only in paths; log lines carry method, path and user id.
+- **No caching of patient pages:** HTML responses are `Cache-Control: no-store`.
+- **Same rules for machines:** integration clients get scoped keys, see only their scopes, and every call is
+  audited; outbound messages carry the minimum (e.g. an SMS says "your appointment tomorrow at 10:15", not the
+  diagnosis).
+- **Third parties:** a provider receives personal data only under a data-processing agreement and where local
+  law (e.g. Saudi PDPL) allows; interface logs are protected like clinical records.
+
+## 14. Failure handling (summary)
+
+| Failure | Behaviour |
+|---|---|
+| Database busy | Writers wait up to 10 s (busy timeout); then a 500 page with nothing saved |
+| Unexpected error | Transaction rolled back, 500 page, traceback in the log |
+| Validation / rule | Form re-rendered or flash; nothing saved |
+| Provider down (future) | Outbox keeps the message; retries with backoff; *Failed* status and manual retry; core work unaffected |
+| Duplicate submission | Buttons disabled while posting; document numbers unique; idempotency keys on the integration API |
+| Webhook replay or forgery | Rejected by timestamp, signature and event-id checks |
+
+---
+
+## 15. Route catalogue
+
+Generated from the application's URL map. *Menu* is the menu whose `view` privilege the global check requires;
+write actions additionally check their action privilege inside the route (§4). "Checked in the view" routes
+serve several menus (e.g. notes for EMR and Nursing) and decide access from the record.
+
+#### ADT
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/adt/` | `adt.dashboard` | adt_dashboard | ADT landing page: beds, today's movement, and what is waiting for ADT. |
+| GET | `/adt/admission/<int:aid>` | `adt.view` | adt_inpatients | View |
+| POST | `/adt/admission/<int:aid>/advise` | `adt.advise` | adt_inpatients | Advise |
+| GET | `/adt/admission/<int:aid>/band` | `adt.patient_band` | adt_inpatients | Patient identification wristband (adult or infant size), with the MRN as a barcode. |
+| POST | `/adt/admission/<int:aid>/cancel` | `adt.cancel_admission` | adt_inpatients | Cancel admission |
+| POST | `/adt/admission/<int:aid>/discharge` | `adt.discharge` | adt_inpatients | Discharge |
+| POST | `/adt/admission/<int:aid>/doctor` | `adt.change_doctor` | adt_inpatients | Change doctor |
+| GET | `/adt/admission/<int:aid>/slip` | `adt.admission_slip` | adt_inpatients | Admission slip |
+| POST | `/adt/admission/<int:aid>/transfer` | `adt.transfer` | adt_inpatients | Transfer |
+| POST | `/adt/admission/<int:aid>/withdraw` | `adt.withdraw` | adt_inpatients | Withdraw |
+| GET,POST | `/adt/admit` | `adt.admit` | adt_requests | Admit |
+| GET | `/adt/beds` | `adt.beds` | adt_beds | Beds |
+| POST | `/adt/beds/<int:bid>/block` | `adt.block_bed` | adt_beds | Block bed |
+| GET | `/adt/census` | `adt.census_view` | adt_census | Census view |
+| GET | `/adt/dashboard` | `adt.dashboard` | adt_dashboard | ADT landing page: beds, today's movement, and what is waiting for ADT. |
+| GET | `/adt/inpatients` | `adt.inpatients` | adt_inpatients | Inpatients |
+| GET | `/adt/requests` | `adt.requests` | adt_requests | Requests |
+| POST | `/adt/requests/<int:rid>/cancel` | `adt.cancel_request` | adt_requests | Cancel request |
+
+#### EMR
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| POST | `/critical/<int:aid>/acknowledge` | `critical.acknowledge` | emr_critical | Acknowledge |
+| GET | `/critical/emr` | `critical.doctor_list` | emr_critical | Doctor list |
+| GET | `/emr/` | `emr.index` | emr_patients | Index |
+| POST | `/emr/allergies/<int:aid>/close` | `allergies.close` | emr_patients | Close |
+| POST | `/emr/allergies/<int:aid>/reactions` | `allergies.add_reaction` | emr_patients | Add reaction |
+| POST | `/emr/allergies/patient/<int:pid>` | `allergies.add` | emr_patients | Record an allergy with its reactions; for an allergen already on the list, add the new reactions to it. |
+| GET | `/emr/allergies/patient/<int:pid>/check` | `allergies.check` | emr_patients | Allergies a medicine being prescribed matches (for the warning before saving). |
+| POST | `/emr/allergies/patient/<int:pid>/nka` | `allergies.set_nka` | emr_patients | Record "no known allergies" (asked, none found), or clear it. |
+| POST | `/emr/allergies/reaction/<int:rid>/remove` | `allergies.remove_reaction` | emr_patients | Remove reaction |
+| GET | `/emr/drugs/generic/<int:gid>` | `drugsearch.generic_doses` | emr_patients | The generic's active recommended doses, each with its active brands. |
+| GET | `/emr/drugs/search` | `drugsearch.search` | emr_patients | Generics for the prescribing picker, by generic name or by a brand name (which preselects it). |
+| POST | `/emr/encounter/<int:eid>/call` | `emr.call_token` | emr_patients | Call token |
+| POST | `/emr/encounter/<int:eid>/complete` | `emr.complete` | emr_patients | Last step of the EMR entry (after the optional medicines). |
+| POST | `/emr/encounter/<int:eid>/edit` | `emr.edit_visit` | emr_patients | Open a closed visit for changes (until 23:59 of the day it was closed); 'done' ends the editing. |
+| GET | `/emr/encounter/<int:eid>/note-form` | `emr.note_form` | emr_patients | The headings of a note template, to fill in inside the EMR entry. |
+| POST | `/emr/encounter/<int:eid>/notes` | `emr.save_notes` | emr_patients | Save notes |
+| GET | `/emr/encounter/<int:eid>/prescription` | `emr.prescription` | emr_patients | Prescription |
+| GET | `/emr/icd10` | `emr.icd_search` | emr_patients | ICD-10 codes for the diagnosis picker: matches for q, or the user's most used codes. |
+| POST | `/emr/ip/admission/<int:aid>/advise` | `ipemr.advise_emr` | emr_patients | Advise emr |
+| POST | `/emr/ip/admission/<int:aid>/withdraw` | `ipemr.withdraw_emr` | emr_patients | Withdraw emr |
+| POST | `/emr/ip/encounter/<int:eid>/request` | `ipemr.request_admission` | emr_patients | Request admission |
+| POST | `/emr/ip/request/<int:rid>/cancel` | `ipemr.cancel_request_emr` | emr_patients | Cancel request emr |
+| POST | `/emr/ip/request/<int:rid>/medicine` | `ipemr.request_medicine` | emr_patients | Request medicine |
+| GET | `/emr/ip/request/<int:rid>/orders` | `ipemr.request_orders` | emr_patients | Request orders |
+| POST | `/emr/ip/request/<int:rid>/services` | `ipemr.request_services` | emr_patients | Request services |
+| POST | `/emr/ip/request/order/<int:oid>/remove` | `ipemr.remove_request_order` | emr_patients | Remove request order |
+| POST | `/emr/medication/<int:mid>/delete` | `emr.delete_medication` | emr_patients | Delete medication |
+| POST | `/emr/medication/<int:mid>/stop` | `emr.stop_medication` | emr_patients | Stop medication |
+| POST | `/emr/orders/<int:oid>/cancel` | `orders.cancel` | emr_patients | Cancel |
+| POST | `/emr/orders/encounter/<int:eid>` | `orders.place` | emr_patients | Place |
+| GET | `/emr/orders/requisition/<order_no>` | `orders.requisition` | emr_patients | The requisition slip, grouped by the department that performs the services. |
+| GET | `/emr/orders/services` | `orders.services_json` | emr_patients | Active services for the order picker. |
+| GET | `/emr/patient/<int:pid>` | `emr.chart` | emr_patients | Chart |
+| POST | `/emr/patient/<int:pid>/medications` | `emr.add_medication` | emr_patients | Add medication |
+| GET | `/emr/patient/<int:pid>/photo` | `emr.photo` | emr_patients | Photo |
+| POST | `/emr/patient/<int:pid>/reports` | `emr.add_report` | emr_patients | Add report |
+| POST | `/emr/report/<int:rid>/delete` | `emr.delete_report` | emr_patients | Delete report |
+| GET | `/emr/report/<int:rid>/file` | `emr.report_file` | emr_patients | Report file |
+| GET | `/emr/result/<int:rid>` | `emr.diag_result` | emr_patients | An authorised lab / radiology / cardiology result of the patient. |
+
+#### Front Office
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/appointments/` | `appointments.index` | appointments | Index |
+| GET | `/appointments/<int:aid>` | `appointments.view` | appointments | View |
+| POST | `/appointments/<int:aid>/link-patient` | `appointments.link_existing` | appointments | The caller turned out to be a registered patient: use that record. |
+| GET | `/appointments/<int:aid>/print` | `appointments.print_slip` | appointments | Printable appointment slip for the patient. |
+| GET,POST | `/appointments/<int:aid>/reschedule` | `appointments.reschedule` | appointments | Reschedule |
+| POST | `/appointments/<int:aid>/status` | `appointments.set_status` | appointments | Set status |
+| GET,POST | `/appointments/new` | `appointments.create` | appointments | Create |
+| GET | `/appointments/patient-search` | `appointments.patient_search` | appointments | Patient search |
+| GET | `/appointments/slots` | `appointments.slots` | appointments | Slots |
+| GET | `/billing/` | `billing.index` | billing | Index |
+| GET | `/billing/<int:bid>` | `billing.view` | billing | View |
+| POST | `/billing/<int:bid>/cancel` | `billing.cancel_view` | billing | Cancel view |
+| POST | `/billing/<int:bid>/discount` | `billing.discount` | billing | Discount |
+| POST | `/billing/<int:bid>/pay` | `billing.pay` | billing | Pay |
+| GET | `/billing/<int:bid>/print` | `billing.print_bill` | billing | Print bill |
+| GET,POST | `/billing/new` | `billing.new` | billing | New invoice for ordered services: pick the patient, tick the unbilled services, save. |
+| GET | `/encounters/` | `encounters.index` | encounters | Index |
+| GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
+| POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |
+| POST | `/encounters/<int:eid>/close` | `encounters.close_view` | encounters | Close view |
+| POST | `/encounters/<int:eid>/doctor-note` | `encounters.save_doctor_note` | encounters | Front office's note to the doctor (optional); shown on the EMR patient list and chart. |
+| GET,POST | `/encounters/<int:eid>/edit` | `encounters.edit` | encounters | Edit |
+| GET | `/encounters/<int:eid>/print` | `encounters.print_slip` | encounters | Print slip |
+| GET,POST | `/encounters/new` | `encounters.create` | encounters | New encounter: from an appointment (?appointment_id=, checks it in) or a walk-in (?patient_id=). |
+| GET | `/encounters/patient-search` | `encounters.patient_search` | encounters | Patient search |
+| GET | `/encounters/token-display` | `encounters.token_display` | encounters | Waiting-area screen: the token each doctor called last, refreshed every few seconds. |
+| GET | `/front-office/` | `dashboard.front_office` | fo_dashboard | Front Office → Dashboard: today's appointments and counts. |
+| GET | `/lab/reports` | `lab.reports` | lab_reports | Visits with authorised lab results, to print for the patient. |
+| GET | `/lab/reports/<int:eid>/print` | `lab.report_print` | lab_reports | Report print |
+| GET | `/patients/` | `patients.index` | patients | Index |
+| GET | `/patients/<int:pid>` | `patients.view` | patients | View |
+| POST | `/patients/<int:pid>/delete` | `patients.delete` | patients | Soft delete: the record, its appointments and photo stay in the database with |
+| GET,POST | `/patients/<int:pid>/edit` | `patients.edit` | patients | Edit |
+| GET | `/patients/<int:pid>/photo` | `patients.photo` | patients | Photo |
+| GET | `/patients/<int:pid>/print` | `patients.print_card` | patients | Printable registration sheet. |
+| GET,POST | `/patients/new` | `patients.create` | patients | Create |
+
+#### Purchase & Inventory
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/payables/invoices/` | `sinvoice.index` | inv_invoices | Index |
+| GET | `/payables/invoices/<int:iid>` | `sinvoice.view` | inv_invoices | View |
+| POST | `/payables/invoices/<int:iid>/cancel` | `sinvoice.cancel` | inv_invoices | Cancel |
+| POST | `/payables/invoices/<int:iid>/decide` | `sinvoice.decide_view` | inv_invoices | Decide view |
+| GET,POST | `/payables/invoices/new` | `sinvoice.new` | inv_invoices | New |
+| GET | `/payables/payments/` | `spay.index` | inv_payments | Index |
+| GET | `/payables/payments/<int:pid>/voucher` | `spay.voucher` | inv_payments | Voucher |
+| GET,POST | `/payables/payments/invoice/<int:iid>` | `spay.pay` | inv_payments | Pay |
+| GET | `/purchase/grn/` | `grn.index` | inv_grn | Index |
+| GET | `/purchase/grn/<int:gid>` | `grn.view` | inv_grn | View |
+| POST | `/purchase/grn/<int:gid>/cancel` | `grn.cancel` | inv_grn | Cancel |
+| POST | `/purchase/grn/<int:gid>/decide` | `grn.decide_view` | inv_grn | Decide view |
+| GET,POST | `/purchase/grn/<int:gid>/edit` | `grn.new` | inv_grn | New |
+| GET | `/purchase/grn/<int:gid>/print` | `grn.print_grn` | inv_grn | Print grn |
+| GET,POST | `/purchase/grn/new` | `grn.new` | inv_grn | New |
+| GET | `/purchase/orders/` | `po.index` | inv_po | Index |
+| GET | `/purchase/orders/<int:pid>` | `po.view` | inv_po | View |
+| POST | `/purchase/orders/<int:pid>/cancel` | `po.cancel` | inv_po | Cancel |
+| POST | `/purchase/orders/<int:pid>/decide` | `po.decide_view` | inv_po | Decide view |
+| GET,POST | `/purchase/orders/<int:pid>/edit` | `po.edit` | inv_po | Edit |
+| GET | `/purchase/orders/<int:pid>/print` | `po.print_po` | inv_po | Print po |
+| GET,POST | `/purchase/orders/new` | `po.edit` | inv_po | Edit |
+| GET | `/purchase/requests/` | `pr.index` | inv_pr | Index |
+| GET | `/purchase/requests/<int:pid>` | `pr.view` | inv_pr | View |
+| POST | `/purchase/requests/<int:pid>/cancel` | `pr.cancel` | inv_pr | Cancel |
+| POST | `/purchase/requests/<int:pid>/decide` | `pr.decide_view` | inv_pr | Decide view |
+| GET,POST | `/purchase/requests/<int:pid>/edit` | `pr.edit` | inv_pr | Edit |
+| GET,POST | `/purchase/requests/new` | `pr.edit` | inv_pr | Edit |
+| GET | `/purchase/returns/` | `preturn.index` | inv_returns | Index |
+| GET | `/purchase/returns/<int:rid>` | `preturn.view` | inv_returns | View |
+| POST | `/purchase/returns/<int:rid>/approve` | `preturn.approve` | inv_returns | Approve |
+| POST | `/purchase/returns/<int:rid>/cancel` | `preturn.cancel` | inv_returns | Cancel |
+| GET,POST | `/purchase/returns/new` | `preturn.new` | inv_returns | New |
+| GET | `/purchase/rfq/` | `rfq.index` | inv_rfq | Index |
+| GET | `/purchase/rfq/<int:rid>` | `rfq.view` | inv_rfq | View |
+| POST | `/purchase/rfq/<int:rid>/cancel` | `rfq.cancel_rfq` | inv_rfq | Cancel rfq |
+| POST | `/purchase/rfq/<int:rid>/quote` | `rfq.quote` | inv_rfq | Enter (or correct) one vendor's quotation: rate, discount and tax per item. |
+| POST | `/purchase/rfq/<int:rid>/select` | `rfq.select` | inv_rfq | Vendor selection: the chosen quote per item; 'order' also makes one draft PO per chosen vendor. |
+| POST | `/purchase/rfq/<int:rid>/vendor` | `rfq.add_vendor` | inv_rfq | Add vendor |
+| GET,POST | `/purchase/rfq/new` | `rfq.new` | inv_rfq | New |
+| GET | `/stock/` | `stock.index` | inv_stock | Index |
+| GET | `/stock/adjustments/` | `adjust.index` | inv_adjust | Index |
+| GET | `/stock/adjustments/<int:aid>` | `adjust.view` | inv_adjust | View |
+| GET,POST | `/stock/adjustments/new` | `adjust.new` | inv_adjust | New |
+| GET | `/stock/entries/` | `stockentry.index` | inv_entry | Index |
+| GET | `/stock/entries/<int:xid>` | `stockentry.view` | inv_entry | View |
+| GET,POST | `/stock/entries/new` | `stockentry.new` | inv_entry | New |
+| GET | `/stock/expiry` | `stock.expiry` | inv_stock | Expiry |
+| GET | `/stock/item/<int:iid>` | `stock.item` | inv_stock | Item |
+| GET | `/stock/moves` | `stock.moves` | inv_stock | Moves |
+| GET | `/stock/requests/` | `storereq.index` | inv_requests | Index |
+| GET | `/stock/requests/<int:rid>` | `storereq.view` | inv_requests | View |
+| POST | `/stock/requests/<int:rid>/close` | `storereq.close` | inv_requests | Main store: reject a pending request, or close a partly issued one (the rest won't be issued). |
+| POST | `/stock/requests/<int:rid>/issue` | `storereq.issue` | inv_requests | The main store issues (part of) the request: a stock transfer to the sub-store. |
+| GET,POST | `/stock/requests/new` | `storereq.new` | inv_requests | New |
+| GET | `/stock/transfers/` | `transfers.index` | inv_transfers | Index |
+| GET | `/stock/transfers/<int:tid>` | `transfers.view` | inv_transfers | View |
+| GET,POST | `/stock/transfers/new` | `transfers.new` | inv_transfers | New |
+| GET | `/vendors/` | `vendors.index` | vendors | Index |
+| GET | `/vendors/<int:vid>` | `vendors.view` | vendors | View |
+| POST | `/vendors/<int:vid>/contract` | `vendors.contract` | vendors | Contract |
+| POST | `/vendors/<int:vid>/contract/<int:cid>` | `vendors.contract` | vendors | Contract |
+| GET,POST | `/vendors/<int:vid>/edit` | `vendors.edit` | vendors | Edit |
+| GET,POST | `/vendors/<int:vid>/evaluate` | `vendors.evaluate` | vendor_eval | Evaluate |
+| POST | `/vendors/<int:vid>/price` | `vendors.price` | vendors | Price |
+| POST | `/vendors/<int:vid>/price/<int:pid>` | `vendors.price` | vendors | Price |
+| GET | `/vendors/contract-file/<int:cid>` | `vendors.contract_file` | vendors | Contract file |
+| GET | `/vendors/evaluation` | `vendors.evaluation` | vendor_eval | Evaluation |
+| GET,POST | `/vendors/new` | `vendors.edit` | vendors | Edit |
+
+#### IP Billing
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/ip-billing/` | `ipbilling.index` | ip_billing | Index |
+| GET | `/ip-billing/<int:aid>` | `ipbilling.account` | ip_billing | Account |
+| POST | `/ip-billing/<int:aid>/clear` | `ipbilling.clear` | ip_billing | Clear |
+| POST | `/ip-billing/<int:aid>/discount` | `ipbilling.discount` | ip_billing | Discount |
+| POST | `/ip-billing/<int:aid>/finalise` | `ipbilling.finalise` | ip_billing | Finalise |
+| POST | `/ip-billing/<int:aid>/payment` | `ipbilling.payment` | ip_billing | Payment |
+| GET | `/ip-billing/<int:aid>/print` | `ipbilling.print_bill` | ip_billing | Print bill |
+| POST | `/ip-billing/<int:aid>/reopen` | `ipbilling.reopen` | ip_billing | Reopen |
+
+#### Master
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET,POST | `/master/clinics` | `master.clinics` | clinics | Clinics |
+| GET,POST | `/master/clinics/<int:cid>` | `master.clinics` | clinics | Clinics |
+| GET,POST | `/master/complaints` | `clinicalmaster.complaints` | chief_complaints | Complaints |
+| GET,POST | `/master/complaints/<int:cid>` | `clinicalmaster.complaints` | chief_complaints | Complaints |
+| GET | `/master/deleted/` | `recycle.index` | recycle_bin | Index |
+| GET | `/master/deleted/photo/<int:row_id>` | `recycle.photo` | recycle_bin | Preview of a deleted patient photo. |
+| POST | `/master/deleted/restore` | `recycle.restore_view` | recycle_bin | Restore view |
+| GET,POST | `/master/departments` | `master.departments` | departments | Departments |
+| GET,POST | `/master/departments/<int:did>` | `master.departments` | departments | Departments |
+| GET | `/master/diagnostics/lab-tests` | `diagmaster.lab_tests` | diag_setup | Lab tests |
+| GET,POST | `/master/diagnostics/lab-tests/<int:sid>` | `diagmaster.lab_test` | diag_setup | Lab test |
+| GET,POST | `/master/diagnostics/lab-tests/<int:sid>/param/<int:pid>` | `diagmaster.lab_test` | diag_setup | Lab test |
+| GET,POST | `/master/diagnostics/resources` | `diagmaster.resources` | diag_setup | Resources |
+| GET,POST | `/master/diagnostics/resources/<int:rid>` | `diagmaster.resources` | diag_setup | Resources |
+| GET,POST | `/master/diagnostics/settings` | `diagmaster.settings` | diag_setup | Settings |
+| GET,POST | `/master/drugs/doses` | `drugs.doses` | drug_doses | Doses |
+| GET,POST | `/master/drugs/doses/<int:did>` | `drugs.doses` | drug_doses | Doses |
+| GET,POST | `/master/drugs/generics` | `drugs.generics` | drug_generics | Generics |
+| GET,POST | `/master/drugs/generics/<int:gid>` | `drugs.generics` | drug_generics | Generics |
+| GET,POST | `/master/drugs/interactions/` | `interactions.index` | drug_interactions | Index |
+| GET,POST | `/master/drugs/interactions/<int:iid>` | `interactions.index` | drug_interactions | Index |
+| GET,POST | `/master/drugs/items` | `drugs.items` | drug_items | Items |
+| GET,POST | `/master/drugs/items/<int:iid>` | `drugs.items` | drug_items | Items |
+| GET,POST | `/master/icd10` | `clinicalmaster.icd10` | icd10 | Icd10 |
+| GET,POST | `/master/icd10/<int:iid>` | `clinicalmaster.icd10` | icd10 | Icd10 |
+| POST | `/master/icd10/import` | `clinicalmaster.icd10_import` | icd10 | Add codes from an uploaded CSV / text file: code, description per line (a header line is skipped). |
+| GET,POST | `/master/inventory/stores` | `invmaster.stores` | inv_setup | Stores |
+| GET,POST | `/master/inventory/stores/<int:sid>` | `invmaster.stores` | inv_setup | Stores |
+| GET,POST | `/master/inventory/taxes` | `invmaster.taxes` | inv_setup | Taxes |
+| GET,POST | `/master/inventory/taxes/<int:tid>` | `invmaster.taxes` | inv_setup | Taxes |
+| GET | `/master/ip/` | `ipsetup.hierarchy` | ip_setup | Bed Master: Building → Floor → Nursing Station → Unit / Ward or Room → Bed. |
+| GET,POST | `/master/ip/beds` | `ipsetup.beds` | ip_setup | Beds |
+| GET,POST | `/master/ip/beds/<int:bid>` | `ipsetup.beds` | ip_setup | Beds |
+| GET,POST | `/master/ip/buildings` | `ipsetup.buildings` | ip_setup | Buildings and their floors (one page: a building form and a floor form). |
+| GET,POST | `/master/ip/buildings/<int:bid>` | `ipsetup.buildings` | ip_setup | Buildings and their floors (one page: a building form and a floor form). |
+| GET,POST | `/master/ip/categories` | `ipsetup.categories` | ip_setup | Categories |
+| GET,POST | `/master/ip/categories/<int:cid>` | `ipsetup.categories` | ip_setup | Categories |
+| GET | `/master/ip/hierarchy` | `ipsetup.hierarchy` | ip_setup | Bed Master: Building → Floor → Nursing Station → Unit / Ward or Room → Bed. |
+| GET,POST | `/master/ip/rooms` | `ipsetup.rooms` | ip_setup | Rooms of a nursing station (no unit / ward): single, dual, triple or multi occupancy – the room's beds. |
+| GET,POST | `/master/ip/rooms/<int:rid>` | `ipsetup.rooms` | ip_setup | Rooms of a nursing station (no unit / ward): single, dual, triple or multi occupancy – the room's beds. |
+| GET,POST | `/master/ip/stations` | `ipsetup.stations` | ip_setup | Stations |
+| GET,POST | `/master/ip/stations/<int:sid>` | `ipsetup.stations` | ip_setup | Stations |
+| GET,POST | `/master/ip/wards` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms. |
+| GET,POST | `/master/ip/wards/<int:wid>` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms. |
+| GET,POST | `/master/services/` | `services.index` | services | Index |
+| GET,POST | `/master/services/<int:sid>` | `services.index` | services | Index |
+| GET,POST | `/master/services/categories` | `services.categories` | services | Categories |
+| GET,POST | `/master/services/categories/<int:cid>` | `services.categories` | services | Categories |
+| GET,POST | `/master/services/subcategories` | `services.subcategories` | services | Subcategories |
+| GET,POST | `/master/services/subcategories/<int:sid>` | `services.subcategories` | services | Subcategories |
+| GET | `/master/templates/` | `formtemplates.index` | form_templates | Index |
+| GET,POST | `/master/templates/<int:tid>` | `formtemplates.edit` | form_templates | Edit |
+| GET,POST | `/master/templates/<int:tid>/heading/<int:hid>` | `formtemplates.heading` | form_templates | Heading |
+| POST | `/master/templates/<int:tid>/heading/<int:hid>/delete` | `formtemplates.delete_heading` | form_templates | Delete heading |
+| POST | `/master/templates/<int:tid>/heading/<int:hid>/move` | `formtemplates.move_heading` | form_templates | Move heading |
+| GET | `/master/templates/<int:tid>/preview` | `formtemplates.preview` | form_templates | Preview |
+| GET,POST | `/master/templates/new` | `formtemplates.edit` | form_templates | Edit |
+| GET,POST | `/master/vital-categories` | `vitalmaster.categories` | vital_categories | Categories |
+| GET,POST | `/master/vital-categories/<int:cid>` | `vitalmaster.categories` | vital_categories | Categories |
+| GET,POST | `/master/vital-templates` | `vitalmaster.templates` | vital_templates | Templates |
+| GET,POST | `/master/vital-templates/<int:tid>` | `vitalmaster.templates` | vital_templates | Templates |
+| GET,POST | `/master/vital-templates/new` | `vitalmaster.templates` | vital_templates | Templates |
+| GET,POST | `/master/vitals` | `vitalmaster.params` | vital_params | Params |
+| GET,POST | `/master/vitals/<int:pid>` | `vitalmaster.params` | vital_params | Params |
+| GET,POST | `/settings/fields` | `settings.fields` | settings | Fields |
+| POST | `/settings/fields/reset` | `settings.reset_fields` | settings | Reset fields |
+| GET,POST | `/settings/lookups` | `settings.lookups` | settings | Lookups |
+
+#### Nursing
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/notes/nursing` | `notes.nursing` | nursing_notes | Nursing |
+| GET | `/nursing/` | `nursing.index` | nursing_triage | Index |
+| POST | `/nursing/admission/<int:aid>/arrived` | `nursing.arrived` | nursing_triage | Arrived |
+| POST | `/nursing/admission/<int:aid>/orders` | `nursing.execute_orders` | nursing_triage | Execute orders |
+| GET,POST | `/nursing/encounter/<int:eid>` | `nursing.record` | nursing_triage | Record |
+| GET | `/nursing/templates/` | `assessments.index` | nursing_assessments | Index |
+| POST | `/nursing/templates/assessment/<int:aid>/delete` | `assessments.delete` | nursing_assessments | Delete |
+| GET,POST | `/nursing/templates/encounter/<int:eid>` | `assessments.record` | nursing_assessments | Record |
+| POST | `/nursing/vitals/<int:vid>/delete` | `nursing.delete` | nursing_triage | Delete |
+
+#### Personnel
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/doctors/` | `doctors.index` | doctors | Index |
+| GET,POST | `/doctors/<int:did>/edit` | `doctors.edit` | doctors | Edit |
+| GET,POST | `/doctors/<int:did>/link` | `doctors.link` | doctors | Attach an older, unlinked doctor profile to a Doctor / Non MD employee. |
+| GET,POST | `/doctors/new` | `doctors.create` | doctors | Add a doctor: pick a Doctor / Non MD employee (or enter a new one) and fill in the schedule. |
+| GET | `/employees/` | `employees.index` | employees | Index |
+| GET,POST | `/employees/<int:eid>/edit` | `employees.edit` | employees | Edit |
+| GET,POST | `/employees/new` | `employees.create` | employees | Create |
+
+#### Pharmacy
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/pharmacy/` | `pharmacy.index` | pharmacy_op | Index |
+| GET | `/pharmacy/bill/<int:bid>` | `pharmacy.view` | pharmacy_op | View |
+| POST | `/pharmacy/bill/<int:bid>/cancel` | `pharmacy.cancel_view` | pharmacy_op | Cancel view |
+| POST | `/pharmacy/bill/<int:bid>/discount` | `pharmacy.discount` | pharmacy_op | Discount |
+| POST | `/pharmacy/bill/<int:bid>/pay` | `pharmacy.pay` | pharmacy_op | Pay |
+| GET | `/pharmacy/bill/<int:bid>/print` | `pharmacy.print_bill` | pharmacy_op | Print bill |
+| GET,POST | `/pharmacy/encounter/<int:eid>` | `pharmacy.dispense` | pharmacy_op | Dispense |
+| GET | `/pharmacy/ip/` | `ippharmacy.index` | pharmacy_ip | Index |
+| GET,POST | `/pharmacy/ip/admission/<int:eid>` | `ippharmacy.dispense` | pharmacy_ip | The doctor's medicine orders for an inpatient, issued onto the running IP account. |
+| GET | `/pharmacy/ip/bill/<int:bid>` | `ippharmacy.view` | pharmacy_ip | View |
+| POST | `/pharmacy/ip/bill/<int:bid>/cancel` | `ippharmacy.cancel_view` | pharmacy_ip | Cancel view |
+| POST | `/pharmacy/ip/bill/<int:bid>/discount` | `ippharmacy.discount` | pharmacy_ip | Discount |
+| POST | `/pharmacy/ip/bill/<int:bid>/pay` | `ippharmacy.pay` | pharmacy_ip | Pay |
+| GET | `/pharmacy/ip/bill/<int:bid>/print` | `ippharmacy.print_bill` | pharmacy_ip | Print bill |
+| POST | `/pharmacy/ip/line/<int:line_id>/return` | `ippharmacy.return_line` | pharmacy_ip | Return a medicine issued onto the IP account (before the final bill): stock back, the order pending again. |
+| POST | `/pharmacy/ip/medication/<int:mid>/not-dispensed` | `ippharmacy.not_dispensed` | pharmacy_ip | Not dispensed |
+| POST | `/pharmacy/ip/medication/<int:mid>/pending` | `ippharmacy.to_pending` | pharmacy_ip | To pending |
+| GET,POST | `/pharmacy/ip/patient/<int:pid>` | `ippharmacy.issue` | pharmacy_ip | Issue |
+| GET | `/pharmacy/ip/patient/<int:pid>/allergies` | `ippharmacy.allergies` | pharmacy_ip | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |
+| GET,POST | `/pharmacy/ip/store` | `ippharmacy.store` | pharmacy_ip | Store |
+| POST | `/pharmacy/medication/<int:mid>/not-dispensed` | `pharmacy.not_dispensed` | pharmacy_op | Not dispensed |
+| POST | `/pharmacy/medication/<int:mid>/pending` | `pharmacy.to_pending` | pharmacy_op | To pending |
+| GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |
+| GET,POST | `/pharmacy/store` | `pharmacy.store` | pharmacy_op | Store |
+
+#### Service Management
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/cardiology/` | `cardiology.worklist` | card_worklist | Worklist |
+| GET | `/cardiology/authorise` | `cardiology.authorise` | card_authorise | Authorise |
+| GET,POST | `/cardiology/authorise/<int:rid>` | `cardiology.authorise_result` | card_authorise | Authorise result |
+| POST | `/cardiology/order/<int:oid>/<step>` | `cardiology.step` | card_worklist | Step |
+| GET,POST | `/cardiology/report/<int:oid>` | `cardiology.report` | card_worklist | Report |
+| GET | `/cardiology/report/<int:oid>/print` | `cardiology.print_report` | card_worklist | Print report |
+| POST | `/critical/<int:aid>/notify` | `critical.notify` | lab_critical | Notify |
+| GET | `/critical/lab` | `critical.lab_list` | lab_critical | Lab list |
+| GET,POST | `/lab/acceptance` | `lab.acceptance` | lab_acceptance | Acceptance |
+| GET | `/lab/authorise` | `lab.authorise` | lab_authorise | Authorise |
+| GET,POST | `/lab/authorise/<int:rid>` | `lab.authorise_result` | lab_authorise | Authorise result |
+| GET,POST | `/lab/collection` | `lab.collection` | lab_collection | Collection |
+| GET,POST | `/lab/dispatch` | `lab.dispatch` | lab_dispatch | Dispatch |
+| GET | `/lab/labels` | `lab.labels` | lab_collection | Labels |
+| GET,POST | `/lab/result/<int:oid>` | `lab.entry` | lab_results | Entry |
+| POST | `/lab/result/<int:oid>/reject-sample` | `lab.reject_accepted` | lab_results | Found at result entry (clotted, haemolysed…): reject the accepted sample; its tests are collected again. |
+| GET | `/lab/results` | `lab.results` | lab_results | Results |
+| POST | `/lab/sample/<int:sid>/reject` | `lab.reject` | lab_acceptance | Reject |
+| GET | `/lab/samples` | `lab.sample_log` | lab_samplelog | Sample log |
+| GET | `/lab/samples/<int:sid>` | `lab.sample_view` | lab_samplelog | Sample view |
+| GET | `/radiology/` | `radiology.worklist` | rad_worklist | Worklist |
+| GET | `/radiology/authorise` | `radiology.authorise` | rad_authorise | Authorise |
+| GET,POST | `/radiology/authorise/<int:rid>` | `radiology.authorise_result` | rad_authorise | Authorise result |
+| POST | `/radiology/order/<int:oid>/<step>` | `radiology.step` | rad_worklist | Step |
+| GET,POST | `/radiology/report/<int:oid>` | `radiology.report` | rad_worklist | Report |
+| GET | `/radiology/report/<int:oid>/print` | `radiology.print_report` | rad_worklist | Print report |
+
+#### User Management
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/users/` | `users.index` | users | Index |
+| GET,POST | `/users/<int:uid>/edit` | `users.edit` | users | Edit |
+| GET,POST | `/users/new` | `users.create` | users | Create |
+
+#### Shared and cross-module
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/` | `dashboard.index` | any signed-in user | Home: tiles for the modules this user may open. |
+| GET,POST | `/account` | `auth.account` | any signed-in user | Account |
+| POST | `/critical/<int:aid>/escalate` | `critical.escalate` | checked in the view (by context) | A supervisor records whom an overdue critical result was escalated to (on-call doctor, head of department). |
+| GET | `/diagnostics/file/<int:fid>` | `diag.file` | checked in the view (by context) | An image or report file of a result (staff of the section; doctors once authorised). |
+| GET | `/inventory/api/items` | `invapi.items` | checked in the view (by context) | Items |
+| GET,POST | `/login` | `auth.login` | public | Login |
+| POST | `/logout` | `auth.logout` | any signed-in user | Logout |
+| GET | `/notes/<int:nid>` | `notes.view` | checked in the view (by context) | View |
+| POST | `/notes/<int:nid>/delete` | `notes.delete` | checked in the view (by context) | Delete |
+| GET,POST | `/notes/<int:nid>/edit` | `notes.correct` | checked in the view (by context) | Correct |
+| POST | `/notes/<int:nid>/verify` | `notes.verify` | checked in the view (by context) | Verify |
+| GET,POST | `/notes/encounter/<int:eid>` | `notes.fill` | checked in the view (by context) | Write a new note on the encounter (kind=emr or nursing picks the templates offered). |
