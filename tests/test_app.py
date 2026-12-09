@@ -5141,3 +5141,41 @@ def test_discharge_summary_prefilled_verified_and_required(client, app):
     make_user(client, app, "fd6")
     relogin(client, "fd6")
     assert client.get(url).status_code == 403
+
+
+
+def test_lab_sample_labels_with_barcode_reprint_and_scan(client, app):
+    from markupsafe import Markup
+    from hms.barcode import code128_svg
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    t = token(client, "/lab/collection")
+    r = client.post("/lab/collection", data={"_csrf": t, "order_id": [orders["L001"]["id"]]}, follow_redirects=True)
+    assert "🏷️ Print labels" in r.get_data(as_text=True) and 'name="copies"' in r.get_data(as_text=True)
+    with app.app_context():
+        s = get_db().execute("SELECT * FROM lab_samples").fetchone()
+    page = client.get(f"/lab/sample/{s['id']}/label?copies=2&preview=1").get_data(as_text=True)
+    bar = str(code128_svg(s["sample_no"], height=28, module=1.0))
+    assert bar in page and page.count('<div class="sample-label">') == 2
+    assert "50mm 25mm" in page and "L001" in page and "setTimeout" not in page
+    assert "setTimeout(() => window.print()" in client.get(f"/lab/labels?ids={s['id']}").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_label' AND entity_id = ?",
+                                (s["id"],)).fetchone()[0] == 2
+    # label size from Diagnostics Setup (Laboratory)
+    t = token(client, "/master/diagnostics/settings")
+    client.post("/master/diagnostics/settings", data={"_csrf": t, "section": "Laboratory", "auth_levels": "1",
+                                                      "crit_escalate_min": "30", "label_size": "38x25"})
+    assert "38mm 25mm" in client.get(f"/lab/sample/{s['id']}/label?preview=1").get_data(as_text=True)
+    # a scanned sample number in the Sample Log opens the sample, with the reprint link
+    r = client.get(f"/lab/samples?q={s['sample_no'].lower()}")
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/lab/samples/{s['id']}")
+    assert f"/lab/sample/{s['id']}/label" in client.get(f"/lab/samples/{s['id']}").get_data(as_text=True)
+    disp = client.get("/lab/dispatch").get_data(as_text=True)
+    assert f'data-sample-no="{s["sample_no"]}"' in disp and "lab_scan.js" in disp and "Scan a sample label" in disp
+    # printing labels needs lab_collection print
+    make_user(client, app, "labtech", ["lab_samplelog:view", "lab_collection:view"])
+    relogin(client, "labtech")
+    assert client.get(f"/lab/sample/{s['id']}/label").status_code == 403
+    assert "Reprint label" not in client.get(f"/lab/samples?status=Collected&from=&to=").get_data(as_text=True)

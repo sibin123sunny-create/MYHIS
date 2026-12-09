@@ -1464,6 +1464,7 @@ Per section: authorisation levels (1–3), PACS link, critical escalation minute
 | distinct_users | INTEGER | no | 1 |  |
 | pacs_url | TEXT | yes |  |  |
 | crit_escalate_min | INTEGER | no | 30 |  |
+| label_size | TEXT | no | '50x25' | Laboratory: sample label size (50x25 / 38x25 / 60x40 mm) |
 
 #### `lab_samples`
 

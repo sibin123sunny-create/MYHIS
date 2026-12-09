@@ -17,6 +17,8 @@
   {% if s.section == 'Laboratory' %}
   <label>Escalate critical results not acknowledged after <span class="muted small">(minutes: they show as overdue to the supervisors)</span>
     <input name="crit_escalate_min" type="number" min="5" max="1440" value="{{ s.crit_escalate_min or 30 }}" required style="max-width:8em"></label>
+  <label>Sample label size <span class="muted small">(label printer, one label per sample)</span>
+    <select name="label_size" style="max-width:14em">{% for k, v in label_sizes.items() %}<option value="{{ k }}" {{ 'selected' if (s.label_size or '50x25') == k }}>{{ v }}</option>{% endfor %}</select></label>
   {% endif %}
   {% if s.section in imaging %}
   <label>PACS viewer link <span class="muted small">({accession} and {mrn} are filled in)</span>

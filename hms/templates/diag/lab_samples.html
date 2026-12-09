@@ -14,6 +14,10 @@
   <button class="btn">Search</button>
   {% if q %}<a class="btn ghost" href="{{ request.path }}">Clear</a>{% endif %}
 </form>
+{% if rows %}<div class="toolbar scan-box">
+  <label class="small">🏷️ Scan a sample label <input id="scan-sample" autocomplete="off" placeholder="Scan or type the sample no., Enter" data-scan-pick></label>
+  <span class="small muted" id="scan-msg" aria-live="polite"></span>
+</div>{% endif %}
 <form method="post" class="card pick-form">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if rows %}
@@ -23,7 +27,7 @@
     <tbody>
     {% for s in rows %}
       <tr>
-        <td><input type="checkbox" name="sample_id" value="{{ s.id }}" aria-label="Sample {{ s.sample_no }}"></td>
+        <td><input type="checkbox" name="sample_id" value="{{ s.id }}" data-sample-no="{{ s.sample_no }}" aria-label="Sample {{ s.sample_no }}"></td>
         <td><strong class="mono">{{ s.sample_no }}</strong><div class="muted small">{{ s.sample_type }}</div></td>
         <td>{{ s.patient_name }}<div class="muted small"><span class="mono">{{ s.mrn }}</span> · {{ age(s.date_of_birth) or '—' }} yrs{% if s.gender %} / {{ s.gender }}{% endif %}</div></td>
         <td>{% for t in tests.get(s.id, []) %}<div>{{ t.service_name }}{% if t.priority != 'Routine' %} <span class="badge prio-{{ t.priority|lower }}">{{ t.priority }}</span>{% endif %}</div>{% endfor %}</td>
@@ -59,3 +63,4 @@
 })();
 </script>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='lab_scan.js') }}"></script>{% endblock %}

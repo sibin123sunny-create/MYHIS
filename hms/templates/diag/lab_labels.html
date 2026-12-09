@@ -1,16 +1,38 @@
-{% extends "print_base.html" %}
-{% block title %}Sample labels{% endblock %}
-{% block subtitle %}Sample labels{% endblock %}
-{% block sheet %}
-<div class="labels">
-{% for s in rows %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sample labels · CareDesk HMS</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    /* one label per page for label printers: {{ size_name }} */
+    @page { size: {{ w }}mm {{ h }}mm; margin: 0; }
+    body { background: #fff; color: #000; margin: 0; }
+    .noprint { margin: 12px; display: flex; gap: 8px; align-items: center; }
+    .sample-label { box-sizing: border-box; width: {{ w }}mm; height: {{ h }}mm; padding: 1mm 1.5mm; overflow: hidden;
+                    font-family: Arial, Helvetica, sans-serif; line-height: 1.1; font-size: {{ '6pt' if w < 45 else '7pt' }};
+                    border: 1px dashed #999; margin: 0 12px 12px; page-break-after: always; break-after: page;
+                    display: flex; flex-direction: column; }
+    .sample-label .who { font-weight: 700; font-size: {{ '7pt' if w < 45 else '8pt' }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sample-label .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sample-label .mono { font-family: "Courier New", monospace; font-weight: 700; }
+    .sample-label .code { text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+    .sample-label .code svg { max-width: 100%; height: auto; max-height: 100%; }
+    @media print { .noprint { display: none; } .sample-label { border: 0; margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="noprint"><button class="btn primary" onclick="window.print()">Print</button><button class="btn ghost" onclick="window.close()">Close</button>
+    <span class="muted small">{{ rows|length }} sample{{ 's' if rows|length != 1 }} · {{ copies }} cop{{ 'ies' if copies > 1 else 'y' }} each · {{ size_name }} labels: set the printer to the label size, no margins.</span></div>
+  {% for s in rows %}{% for n in range(copies) %}
   <div class="sample-label">
-    <div class="sl-no mono">{{ s.sample_no }}</div>
-    <div><strong>{{ s.patient_name }}</strong> · {{ age(s.date_of_birth) or '—' }}{% if s.gender %}/{{ s.gender[:1] }}{% endif %}</div>
-    <div class="mono small">{{ s.mrn }} · {{ s.encounter_no or '' }}</div>
-    <div class="small">{{ s.sample_type }} · {{ s.collected_at|nice_date }} {{ s.collected_at[11:16]|time12 }}</div>
-    <div class="small mono">{{ tests.get(s.id, [])|join(', ') }}</div>
+    <div class="who">{{ s.patient_name }} · {{ age(s.date_of_birth) or '—' }}{% if s.gender %}/{{ s.gender[:1] }}{% endif %}</div>
+    <div class="line"><span class="mono">{{ s.mrn }}</span>{% if s.encounter_no %} · {{ s.encounter_no }}{% endif %}</div>
+    <div class="code">{{ bars[s.id] }}<div class="mono">{{ s.sample_no }}</div></div>
+    <div class="line">{{ s.sample_type }} · {{ s.collected_at[8:10] }}/{{ s.collected_at[5:7] }} {{ s.collected_at[11:16] }}</div>
+    <div class="line mono">{{ tests.get(s.id, [])|join(', ') }}</div>
   </div>
-{% endfor %}
-</div>
-{% endblock %}
+  {% endfor %}{% endfor %}
+  {% if autoprint %}<script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>{% endif %}
+</body>
+</html>

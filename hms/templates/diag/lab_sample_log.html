@@ -32,7 +32,8 @@
         <td><a class="mono" href="{{ url_for('lab.sample_view', sid=s.id) }}"><strong>{{ s.sample_no }}</strong></a><div class="muted small">{{ s.sample_type }}</div></td>
         <td>{{ s.patient_name }}<div class="muted small mono">{{ s.mrn }}</div>{% if s.encounter_no %}<div class="muted small mono">{{ s.encounter_no }}</div>{% endif %}</td>
         <td class="small">{% for t in tests.get(s.id, []) %}<div>{{ t.service_name }}</div>{% else %}<span class="muted">—</span>{% endfor %}</td>
-        <td>{{ status_badge(s) }}</td>
+        <td>{{ status_badge(s) }}{% if s.status != 'Rejected' and can('lab_collection', 'print') %}
+          <div><a class="small" target="_blank" href="{{ url_for('lab.sample_label', sid=s.id) }}" title="Reprint the sample label">🏷️ Reprint label</a></div>{% endif %}</td>
         <td class="small log-history">
           {% if s.recollect_of %}<div>↺ Recollection of <a class="mono" href="{{ url_for('lab.sample_view', sid=s.recollect_of) }}">{{ s.recollect_of_no }}</a></div>{% endif %}
           <div><b>Collected</b> {{ when(s.collected_at, s.collected_by_name) }}</div>

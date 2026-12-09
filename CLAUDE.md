@@ -122,6 +122,11 @@ The module list further down is the full target roadmap; this section records wh
   menu `lab_critical` → Acknowledged by the visit's doctor with the action taken, menu `emr_critical`);
   header badge, chart banner. Overdue after `diag_settings.crit_escalate_min` (Laboratory): the `supervise`
   action sees every doctor's overdue alerts and records the escalation (`escalated_to`).
+  Sample labels (`lab.print_labels`: `lab.labels` after collection with copies 1–4, `lab.sample_label` reprint from the
+  Sample Log; privilege `lab_collection:print`, audited `print_label` per sample): sample number as a Code 128 barcode
+  (`barcode.code128_svg`), one label per page at `diag_settings.label_size` (Laboratory, `lab.LABEL_SIZES`); Dispatch /
+  Acceptance have a scan box (`static/lab_scan.js`) that ticks the scanned sample; a sample number searched in the
+  Sample Log opens the sample.
   Sample rejection reasons are the `sample_reject_reason` dropdown list; `lab.reject_accepted` rejects an
   accepted sample from result entry (drafts cleared); `service_orders.work_note` shows on the EMR Orders tab.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
@@ -188,7 +193,7 @@ The module list further down is the full target roadmap; this section records wh
   `'unsafe-inline'` in the CSP.
 
 ### Not built yet (suggested order)
-1. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
+1. Consignment management (phase 2 of Purchase & Inventory); real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
 2. Price lists per payer (insurance / corporate).
 

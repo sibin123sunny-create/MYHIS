@@ -114,6 +114,7 @@ EXTRA_COLUMNS = [
     ("patients", "allergy_checked_at", "TEXT"),
     ("lab_parameters", "crit_low", "REAL"),        # below: critical (LL)
     ("diag_settings", "crit_escalate_min", "INTEGER NOT NULL DEFAULT 30"),  # critical result overdue after (minutes)
+    ("diag_settings", "label_size", "TEXT NOT NULL DEFAULT '50x25'"),  # Laboratory: sample label size (lab.LABEL_SIZES)
     ("critical_alerts", "escalated_by", "INTEGER REFERENCES users(id)"),
     ("critical_alerts", "escalated_at", "TEXT"),
     ("critical_alerts", "escalated_to", "TEXT"),

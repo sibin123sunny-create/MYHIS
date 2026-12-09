@@ -623,7 +623,8 @@ CREATE TABLE IF NOT EXISTS diag_settings (
     level2_name     TEXT,
     level3_name     TEXT,
     distinct_users  INTEGER NOT NULL DEFAULT 1,       -- each level signed by a different user
-    pacs_url        TEXT                              -- viewer link, {accession} and {mrn} are filled in
+    pacs_url        TEXT,                             -- viewer link, {accession} and {mrn} are filled in
+    label_size      TEXT    NOT NULL DEFAULT '50x25'  -- Laboratory: sample label size (lab.LABEL_SIZES)
 );
 -- Lab samples: one per sample type per collection.
 CREATE TABLE IF NOT EXISTS lab_samples (

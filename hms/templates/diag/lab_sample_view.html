@@ -15,7 +15,8 @@
 <div class="card sample-card{{ ' current' if c.id == s.id }}{{ ' collect-rejected' if c.status == 'Rejected' }}">
   <div class="card-head">
     <div><strong class="mono">{{ c.sample_no }}</strong> <span class="muted small">{{ c.sample_type }}</span></div>
-    <div>{{ status_badge(c) }}</div>
+    <div>{{ status_badge(c) }}{% if c.status != 'Rejected' and can('lab_collection', 'print') %}
+      <a class="btn small" target="_blank" href="{{ url_for('lab.sample_label', sid=c.id) }}" title="Reprint the sample label">🏷️ Label</a>{% endif %}</div>
   </div>
   {{ steps(c) }}
   <div class="table-wrap">

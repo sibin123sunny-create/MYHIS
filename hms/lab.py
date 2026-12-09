@@ -108,22 +108,52 @@ def collection():
     return render_template("diag/lab_collection.html", visits=visits, q=q, recent=recent, rejected=rejected)
 
 
-@bp.route("/labels")
-@requires("lab_collection", "print")
-def labels():
-    db = get_db()
-    ids = [int(x) for x in request.args.get("ids", "").split(",") if x.isdigit()]
+# Sample label sizes (width × height mm) for label printers; one label per page.
+LABEL_SIZES = {"50x25": "50 × 25 mm", "38x25": "38 × 25 mm", "60x40": "60 × 40 mm"}
+
+
+def label_size(db):
+    r = db.execute("SELECT label_size FROM diag_settings WHERE section = 'Laboratory'").fetchone()
+    return r[0] if r and r[0] in LABEL_SIZES else "50x25"
+
+
+def print_labels(db, ids):
+    """Sample labels: the sample number as a Code 128 barcode, patient, tests, type and collection time (audited)."""
+    from .barcode import code128_svg
     if not ids:
         abort(404)
     rows = db.execute(f"""SELECT s.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, e.encounter_no
                           FROM lab_samples s JOIN patients p ON p.id = s.patient_id
                           LEFT JOIN encounters e ON e.id = s.encounter_id
-                          WHERE s.id IN ({','.join('?' * len(ids))}) ORDER BY s.id""", ids).fetchall()
+                          WHERE s.id IN ({','.join('?' * len(ids))}) AND p.deleted = 0 ORDER BY s.id""", ids).fetchall()
+    if not rows:
+        abort(404)
     tests = {}
-    for t in db.execute(f"""SELECT sample_id, service_code FROM service_orders WHERE sample_id IN ({','.join('?' * len(ids))})
-                            ORDER BY id""", ids):
+    for t in db.execute(f"""SELECT t.sample_id, o.service_code FROM lab_sample_tests t JOIN service_orders o ON o.id = t.order_id
+                            WHERE t.sample_id IN ({','.join('?' * len(ids))}) ORDER BY o.id""", ids):
         tests.setdefault(t["sample_id"], []).append(t["service_code"])
-    return render_template("diag/lab_labels.html", rows=rows, tests=tests)
+    size = label_size(db)
+    w, h = (int(x) for x in size.split("x"))
+    copies = max(1, min(request.args.get("copies", 1, type=int), 4))
+    for r in rows:
+        audit("print_label", "lab_sample", r["id"])
+    db.commit()
+    bars = {r["id"]: code128_svg(r["sample_no"], height=max(18, h * 2 - 22), module=0.9 if w < 45 else 1.0) for r in rows}
+    return render_template("diag/lab_labels.html", rows=rows, tests=tests, bars=bars, copies=copies, w=w, h=h,
+                           size_name=LABEL_SIZES[size], autoprint=not request.args.get("preview"))
+
+
+@bp.route("/labels")
+@requires("lab_collection", "print")
+def labels():
+    return print_labels(get_db(), [int(x) for x in request.args.get("ids", "").split(",") if x.isdigit()][:50])
+
+
+@bp.route("/sample/<int:sid>/label")
+@requires("lab_collection", "print")
+def sample_label(sid):
+    """Reprint a sample's label (Sample Log)."""
+    return print_labels(get_db(), [sid])
 
 
 # ---------------- dispatch and acceptance ----------------
@@ -293,6 +323,10 @@ def sample_log():
         where.append("s.status = 'Rejected' AND NOT EXISTS (SELECT 1 FROM lab_samples n WHERE n.recollect_of = s.id)")
     elif status in LOG_STATUSES:
         where.append("s.status = ?"); params.append(status)
+    if q:  # a scanned label: straight to the sample
+        hit = db.execute("SELECT id FROM lab_samples WHERE sample_no = ? COLLATE NOCASE", (q,)).fetchone()
+        if hit:
+            return redirect(url_for("lab.sample_view", sid=hit[0]))
     rows = db.execute(f"{SAMPLE_SQL} WHERE {' AND '.join(where)} ORDER BY s.collected_at DESC, s.id DESC LIMIT 500",
                       params).fetchall()
     return render_template("diag/lab_sample_log.html", rows=rows, tests=sample_tests(db, [r["id"] for r in rows]),

@@ -661,7 +661,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/lab/authorise/<int:rid>` | `lab.authorise_result` | lab_authorise | Authorise result |
 | GET,POST | `/lab/collection` | `lab.collection` | lab_collection | Collection |
 | GET,POST | `/lab/dispatch` | `lab.dispatch` | lab_dispatch | Dispatch |
-| GET | `/lab/labels` | `lab.labels` | lab_collection | Labels |
+| GET | `/lab/labels` | `lab.labels` | lab_collection | Sample labels after collection: `ids=`, `copies=` 1–4; sample number as a Code 128 barcode, label size from Diagnostics Setup (print, audited per sample). |
+| GET | `/lab/sample/<int:sid>/label` | `lab.sample_label` | lab_collection | Reprint one sample's label (Sample Log), `copies=` (print, audited). |
 | GET,POST | `/lab/result/<int:oid>` | `lab.entry` | lab_results | Entry |
 | POST | `/lab/result/<int:oid>/reject-sample` | `lab.reject_accepted` | lab_results | Found at result entry (clotted, haemolysed…): reject the accepted sample; its tests are collected again. |
 | GET | `/lab/results` | `lab.results` | lab_results | Results |

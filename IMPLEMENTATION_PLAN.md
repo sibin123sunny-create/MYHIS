@@ -243,7 +243,12 @@ printed for the patient.
 
 ---
 
-## Phase 7 — Lab sample barcode labels
+## Phase 7 — Lab sample barcode labels — done
+
+*The existing label page (`/lab/labels`) gained the barcode, copies, label size and audit; `/lab/sample/<sid>/label`
+reprints from the Sample Log and sample view. Label size is in Diagnostics Setup → Laboratory (50 × 25, 38 × 25 or
+60 × 40 mm, one label per page). Added: a scan box on Sample Dispatch / Acceptance that ticks the scanned sample, and
+a scanned number in the Sample Log opens that sample.*
 
 **Goal:** each collected sample gets a printed label with its number as a barcode.
 
