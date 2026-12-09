@@ -145,6 +145,29 @@ EXTRA_COLUMNS = [
 ]
 
 
+# Indexes on child rows read by their parent (DATABASE.md 7.1). Created in migrate() after EXTRA_COLUMNS,
+# so they also work on databases where the column was added later. (table, columns); name = ix_<table>_<cols>.
+EXTRA_INDEXES = [
+    # purchasing documents
+    ("pr_lines", "pr_id"), ("rfq_lines", "rfq_id"), ("po_lines", "po_id"), ("grn_lines", "grn_id"),
+    ("purchase_return_lines", "return_id"), ("store_request_lines", "request_id"), ("tax_components", "group_id"),
+    ("grns", "po_id"), ("supplier_payments", "invoice_id"),
+    # billing, lab collection, invoice cancel / returns
+    ("service_orders", "bill_id"), ("service_orders", "sample_id"), ("bill_items", "order_id"),
+    ("bill_items", "medication_id"), ("dispense_batches", "bill_item_id"), ("medications", "bill_id"),
+    # chart and ADT
+    ("lab_samples", "encounter_id"), ("medications", "encounter_id"), ("admissions", "patient_id"),
+    ("patient_photos", "patient_id"), ("clinical_reports", "encounter_id"), ("critical_alerts", "order_id"),
+    ("diag_result_files", "result_id"), ("admission_requests", "patient_id"),
+    # record history, audit reports, batch traceability
+    ("audit_log", "entity, entity_id"), ("audit_log", "at"), ("stock_moves", "batch_id"),
+]
+
+
+def index_name(table, cols):
+    return "ix_" + table + "_" + "_".join(c.strip() for c in cols.split(","))
+
+
 def _has_unique(db, table, column):
     """True if `column` has its own UNIQUE constraint in the table definition."""
     for idx in db.execute(f"PRAGMA index_list({table})").fetchall():
@@ -268,6 +291,8 @@ def migrate():
     if rebuilt:
         with current_app.open_resource("schema.sql") as f:
             db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
+    for table, cols in EXTRA_INDEXES:
+        db.execute(f"CREATE INDEX IF NOT EXISTS {index_name(table, cols)} ON {table} ({cols})")
     # Back-fill users created before user types and modules existed.
     db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
                   WHERE user_type IS NULL""")

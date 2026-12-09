@@ -17,7 +17,8 @@ The module list further down is the full target roadmap; this section records wh
   blueprints/endpoints). Check actions with `@requires(menu, action)`, `require()` or `can()` in templates.
   Default deny: every endpoint needs a signed-in user except `modules.PUBLIC_ENDPOINTS` (login, static);
   a menu's pages need its view privilege (`enforce_menu_access`). API reference: `API.md`.
-- Schema: `hms/schema.sql` (`CREATE TABLE IF NOT EXISTS`); new columns go in `EXTRA_COLUMNS` in `hms/db.py`.
+- Schema: `hms/schema.sql` (`CREATE TABLE IF NOT EXISTS`); new columns go in `EXTRA_COLUMNS` in `hms/db.py`,
+  indexes on child rows (`<child>(<parent>_id)`) or on added columns in `EXTRA_INDEXES`.
   `db.migrate()` runs on every start: seed functions only fill empty tables, and new menus are granted
   to existing users with a `had_<table>` check (usually copied from the `form_templates` privileges).
 - Records entered in error are soft-deleted (`hms/recycle.py`); masters use an Active flag instead of delete.

@@ -248,13 +248,23 @@ follow the real queries:
 | Bed board and census | `bed_stays(bed_id, to_at)`, `bed_stays(admission_id)` |
 | Sign-in lockout | `login_attempts(username, at)`, `login_attempts(ip, at)` |
 
-### 7.2 To add (child rows read by parent on every document view)
+### 7.2 Child rows read by their parent (`EXTRA_INDEXES` in `hms/db.py`)
 
-These foreign keys are read on every view of their parent but have no index yet. Add them in `migrate()`
-(`CREATE INDEX IF NOT EXISTS`) — cheap now, and they keep document pages fast as volumes grow:
+Created by `migrate()` after `EXTRA_COLUMNS` (`CREATE INDEX IF NOT EXISTS ix_<table>_<columns>`), so they also
+appear on upgraded databases where the column was added later:
 
 | Index | Used by |
 |---|---|
+| `pr_lines(pr_id)`, `rfq_lines(rfq_id)`, `po_lines(po_id)`, `grn_lines(grn_id)`, `purchase_return_lines(return_id)`, `store_request_lines(request_id)`, `tax_components(group_id)`, `grns(po_id)`, `supplier_payments(invoice_id)` | Opening any purchasing document |
+| `service_orders(bill_id)`, `service_orders(sample_id)`, `bill_items(order_id)`, `bill_items(medication_id)`, `dispense_batches(bill_item_id)`, `medications(bill_id)` | Billing, lab collection list, invoice cancel / returns |
+| `lab_samples(encounter_id)`, `medications(encounter_id)`, `admissions(patient_id)`, `patient_photos(patient_id)`, `clinical_reports(encounter_id)`, `critical_alerts(order_id)`, `diag_result_files(result_id)`, `admission_requests(patient_id)` | Chart and ADT views |
+| `audit_log(entity, entity_id)`, `audit_log(at)` | Record history, audit reports |
+| `stock_moves(batch_id)` | Batch traceability |
+
+Not indexed on purpose: the many `*_by` user columns (only displayed, never filtered) and references to small
+master tables (departments, clinics, tax groups, vital parameters).
+
+---|---|
 | `pr_lines(pr_id)`, `rfq_lines(rfq_id)`, `po_lines(po_id)`, `grn_lines(grn_id)`, `purchase_return_lines(return_id)`, `store_request_lines(request_id)`, `tax_components(group_id)` | Opening any purchasing document |
 | `service_orders(bill_id)`, `service_orders(sample_id)`, `bill_items(order_id)`, `bill_items(medication_id)`, `dispense_batches(bill_item_id)` | Billing, lab collection list, invoice cancel / returns |
 | `lab_samples(encounter_id)`, `medications(encounter_id)`, `admissions(patient_id)` | Chart and ADT views |
@@ -334,7 +344,8 @@ level security policies are only worth adding if another client (portal, mobile 
    `_rebuild`: create `<table>_new`, copy, drop, rename — inside a transaction with foreign keys off.
 5. One-time data upgrades guarded by `had_<thing>` checks taken **before** step 2 (e.g. back-filling
    `arrived_at`, moving beds into rooms, granting a new menu to existing users).
-6. Indexes on columns added in step 3 are created here, not in `schema.sql` (the script runs before the ALTER).
+6. Indexes on columns added in step 3, and the child-row indexes in `EXTRA_INDEXES`, are created after it, not in
+   `schema.sql` (the script runs before the ALTER).
 
 Rules: never rename or drop a column in place (add the new one, copy, stop using the old one — expand /
 contract); every migration has a test that upgrades an old-shape database; take a backup before a release
@@ -378,7 +389,6 @@ Recorded so they are fixed deliberately, not copied into new tables:
 | Money stored as REAL | Always round at write; becomes `numeric(12,2)` on PostgreSQL |
 | `users` holds both employees and logins; `role` keeps legacy values (`receptionist`, `doctor`) next to privileges | Keep; privileges decide access. Split into `employees` + `logins` only if HR features need it |
 | Legacy columns kept for old data: `patients.allergies` (free text, superseded by `patient_allergies`), `ip_beds.room_no` (superseded by `ip_rooms`) | Read-only; drop with an expand / contract migration once no screen uses them |
-| Indexes in §7.2 missing | Add in `migrate()` |
 | Future modules (discharge summary, MAR, housekeeping, transfer requests, payer price lists) | Design their tables here first, following §2 |
 
 ---
@@ -440,6 +450,8 @@ Append-only trail: who did which action to which entity, when.
 | entity | TEXT | no |  |  |
 | entity_id | INTEGER | yes |  |  |
 | at | TEXT | no | datetime('now') |  |
+
+- Indexes: ix_audit_log_at (at); ix_audit_log_entity_entity_id (entity, entity_id)
 
 #### `login_attempts`
 
@@ -693,7 +705,7 @@ Removed or replaced patient photos, kept for restore.
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
 
-- Indexes: idx_patient_photos_deleted (deleted)
+- Indexes: idx_patient_photos_deleted (deleted); ix_patient_photos_patient_id (patient_id)
 
 ### Appointments and encounters
 
@@ -720,7 +732,7 @@ Booked slots per doctor; may precede registration (unregistered name / mobile).
 
 - Unique: (doctor_id, appt_date, appt_time)
 - Checks: `CHECK (status IN ('Scheduled', 'Checked-in', 'Completed', 'Cancelled', 'No-show'))`
-- Indexes: idx_appt_patient (patient_id); idx_appt_doctor_day (doctor_id, appt_date)
+- Indexes: idx_appt_doctor_day (doctor_id, appt_date); idx_appt_patient (patient_id); uq_appt_slot (doctor_id, appt_date, appt_time)
 
 #### `encounters`
 
@@ -759,7 +771,7 @@ A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
 | emr_completed_by | INTEGER | yes |  | → users |
 
 - Checks: `CHECK (encounter_type IN ('OP', 'ER', 'IP'))`; `CHECK (visit_type IN ('New', 'Follow-up'))`; `CHECK (status IN ('Open', 'Closed', 'Cancelled'))`
-- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id)
+- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id); uq_enc_appointment (appointment_id)
 
 #### `encounter_complaints`
 
@@ -843,7 +855,7 @@ Invoice lines; service, medication or stock item with copied name, quantity and 
 | medication_id | INTEGER | yes |  | → medications |
 | item_id | INTEGER | yes |  | → drug_items |
 
-- Indexes: idx_bill_items (bill_id)
+- Indexes: idx_bill_items (bill_id); ix_bill_items_medication_id (medication_id); ix_bill_items_order_id (order_id)
 
 #### `payments`
 
@@ -896,7 +908,7 @@ Prescriptions: generic → dose → optional brand or free text; active until st
 | deleted_by | INTEGER | yes |  | → users |
 
 - Checks: `CHECK (status IN ('Active', 'Stopped'))`
-- Indexes: idx_medications_deleted (deleted); idx_med_patient (patient_id, status)
+- Indexes: idx_med_patient (patient_id, status); idx_medications_deleted (deleted); ix_medications_bill_id (bill_id); ix_medications_encounter_id (encounter_id)
 
 #### `clinical_reports`
 
@@ -919,7 +931,7 @@ Uploaded / typed clinical reports.
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
 
-- Indexes: idx_clinical_reports_deleted (deleted); idx_report_patient (patient_id, report_date)
+- Indexes: idx_clinical_reports_deleted (deleted); idx_report_patient (patient_id, report_date); ix_clinical_reports_encounter_id (encounter_id)
 
 #### `vitals`
 
@@ -950,7 +962,7 @@ A set of vital signs recorded for an encounter.
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
 
-- Indexes: idx_vitals_deleted (deleted); idx_vitals_patient (patient_id, recorded_at); idx_vitals_encounter (encounter_id)
+- Indexes: idx_vitals_deleted (deleted); idx_vitals_encounter (encounter_id); idx_vitals_patient (patient_id, recorded_at)
 
 #### `vital_values`
 
@@ -986,7 +998,7 @@ A scored template (e.g. Morse Fall Scale) filled in for an encounter; questions 
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
 
-- Indexes: idx_assessments_deleted (deleted); idx_assessments_patient (patient_id, recorded_at); idx_assessments_encounter (encounter_id)
+- Indexes: idx_assessments_deleted (deleted); idx_assessments_encounter (encounter_id); idx_assessments_patient (patient_id, recorded_at)
 
 #### `assessment_answers`
 
@@ -1114,7 +1126,7 @@ Reason given for prescribing despite an interaction or duplicate therapy.
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 
 - Checks: `CHECK (kind IN ('Interaction', 'Duplicate'))`
-- Indexes: idx_rx_override_patient (patient_id); idx_rx_override_med (medication_id)
+- Indexes: idx_rx_override_med (medication_id); idx_rx_override_patient (patient_id)
 
 ### Clinical masters
 
@@ -1396,7 +1408,7 @@ Services ordered for an encounter (name, price copied); requisition number, prio
 | completed_by | INTEGER | yes |  | → users |
 | completed_at | TEXT | yes |  |  |
 
-- Indexes: idx_orders_no (order_no); idx_orders_patient (patient_id, ordered_at); idx_orders_encounter (encounter_id)
+- Indexes: idx_orders_encounter (encounter_id); idx_orders_no (order_no); idx_orders_patient (patient_id, ordered_at); ix_service_orders_bill_id (bill_id); ix_service_orders_sample_id (sample_id)
 
 ### Diagnostics (lab, radiology, cardiology)
 
@@ -1478,7 +1490,7 @@ Samples per type per collection: collect → dispatch → accept / reject; recol
 | reject_code | TEXT | yes |  |  |
 | rejected_stage | TEXT | yes |  |  |
 
-- Indexes: idx_lab_samples_status (status, collected_at)
+- Indexes: idx_lab_samples_status (status, collected_at); ix_lab_samples_encounter_id (encounter_id)
 
 #### `lab_sample_tests`
 
@@ -1564,6 +1576,8 @@ Files attached to a result.
 | uploaded_by | INTEGER | yes |  | → users |
 | uploaded_at | TEXT | no | datetime('now', 'localtime') |  |
 
+- Indexes: ix_diag_result_files_result_id (result_id)
+
 #### `critical_alerts`
 
 Critical result workflow: Open → Notified → Acknowledged; escalation.
@@ -1593,7 +1607,7 @@ Critical result workflow: Open → Notified → Acknowledged; escalation.
 | escalated_to | TEXT | yes |  |  |
 | escalate_note | TEXT | yes |  |  |
 
-- Indexes: idx_critical_patient (patient_id, status); idx_critical_status (status, created_at)
+- Indexes: idx_critical_patient (patient_id, status); idx_critical_status (status, created_at); ix_critical_alerts_order_id (order_id)
 
 ### Drugs and items
 
@@ -1692,6 +1706,8 @@ Components of a tax group.
 | name | TEXT | no |  |  |
 | rate | REAL | no | 0 |  |
 | sort_order | INTEGER | no | 0 |  |
+
+- Indexes: ix_tax_components_group_id (group_id)
 
 #### `vendors`
 
@@ -1796,6 +1812,8 @@ PR lines.
 | qty | REAL | no |  |  |
 | remarks | TEXT | yes |  |  |
 
+- Indexes: ix_pr_lines_pr_id (pr_id)
+
 #### `rfqs`
 
 Requests for quotation.
@@ -1823,6 +1841,8 @@ RFQ lines.
 | item_id | INTEGER | no |  | → drug_items |
 | qty | REAL | no |  |  |
 | pr_line_id | INTEGER | yes |  | → pr_lines |
+
+- Indexes: ix_rfq_lines_rfq_id (rfq_id)
 
 #### `rfq_vendors`
 
@@ -1903,6 +1923,8 @@ PO lines with ordered and received quantities.
 | received_qty | REAL | no | 0 |  |
 | pr_line_id | INTEGER | yes |  | → pr_lines |
 
+- Indexes: ix_po_lines_po_id (po_id)
+
 #### `grns`
 
 Goods receipt notes.
@@ -1929,6 +1951,8 @@ Goods receipt notes.
 | approved_by | INTEGER | yes |  | → users |
 | approved_at | TEXT | yes |  |  |
 
+- Indexes: ix_grns_po_id (po_id)
+
 #### `grn_lines`
 
 GRN lines: batch, expiry, free and rejected quantities.
@@ -1953,6 +1977,8 @@ GRN lines: batch, expiry, free and rejected quantities.
 | amount | REAL | no | 0 |  |
 | mrp | REAL | yes |  |  |
 | batch_id | INTEGER | yes |  | → stock_batches |
+
+- Indexes: ix_grn_lines_grn_id (grn_id)
 
 #### `stock_batches`
 
@@ -1993,7 +2019,7 @@ Stock ledger: every quantity change with its reason and reference.
 | note | TEXT | yes |  |  |
 | user_id | INTEGER | yes |  | → users |
 
-- Indexes: idx_stock_moves (item_id, store_id, at)
+- Indexes: idx_stock_moves (item_id, store_id, at); ix_stock_moves_batch_id (batch_id)
 
 #### `purchase_returns`
 
@@ -2032,6 +2058,8 @@ Return lines.
 | tax_amount | REAL | no | 0 |  |
 | tax_detail | TEXT | yes |  |  |
 | amount | REAL | no | 0 |  |
+
+- Indexes: ix_purchase_return_lines_return_id (return_id)
 
 #### `supplier_invoices`
 
@@ -2074,6 +2102,8 @@ Payments to suppliers.
 | paid_on | TEXT | no | date('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Indexes: ix_supplier_payments_invoice_id (invoice_id)
 
 #### `stock_transfers`
 
@@ -2150,6 +2180,8 @@ Requested and issued quantities.
 | issued_qty | REAL | no | 0 |  |
 | remarks | TEXT | yes |  |  |
 
+- Indexes: ix_store_request_lines_request_id (request_id)
+
 #### `dispense_batches`
 
 Batches a dispensed bill line was taken from (for returns).
@@ -2160,6 +2192,8 @@ Batches a dispensed bill line was taken from (for returns).
 | bill_item_id | INTEGER | no |  | → bill_items |
 | batch_id | INTEGER | no |  | → stock_batches |
 | qty | REAL | no |  |  |
+
+- Indexes: ix_dispense_batches_bill_item_id (bill_item_id)
 
 ### Inpatients (IPD)
 
@@ -2287,7 +2321,7 @@ Doctor's request for admission from the EMR.
 | requested_at | TEXT | no | datetime('now', 'localtime') |  |
 
 - Checks: `CHECK (priority IN ('Routine', 'Urgent', 'Emergency'))`; `CHECK (status IN ('Requested', 'Admitted', 'Cancelled'))`
-- Indexes: idx_adm_req_status (status, requested_at)
+- Indexes: idx_adm_req_status (status, requested_at); ix_admission_requests_patient_id (patient_id)
 
 #### `admission_request_orders`
 
@@ -2360,7 +2394,7 @@ Admission details of an IP encounter: status, arrival, discharge, final bill, cl
 | cancel_reason | TEXT | yes |  |  |
 
 - Checks: `CHECK (admission_type IN ('Planned', 'Emergency', 'Day care'))`; `CHECK (status IN ('Admitted', 'Discharge advised', 'Discharged', 'Cancelled'))`
-- Indexes: idx_admissions_status (status)
+- Indexes: idx_admissions_status (status); ix_admissions_patient_id (patient_id)
 
 #### `bed_stays`
 
@@ -2380,4 +2414,4 @@ Bed occupancy periods with copied charge basis and rate.
 | reason | TEXT | yes |  |  |
 | created_by | INTEGER | yes |  | → users |
 
-- Indexes: idx_bed_stays_bed (bed_id, to_at); idx_bed_stays_adm (admission_id)
+- Indexes: idx_bed_stays_adm (admission_id); idx_bed_stays_bed (bed_id, to_at)

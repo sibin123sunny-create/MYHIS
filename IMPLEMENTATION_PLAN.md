@@ -56,7 +56,7 @@ volume and risk.
 - **Done when:** one command produces a verified, restorable copy; restore steps written and tried once on a
   throwaway instance.
 
-### 0.2 Missing foreign-key indexes
+### 0.2 Missing foreign-key indexes — done
 - **Tasks:** add the indexes listed in `DATABASE.md` §7.2 in `migrate()` (`CREATE INDEX IF NOT EXISTS`).
 - **Files:** `hms/db.py`, `DATABASE.md` (move §7.2 entries into §7.1, regenerate dictionary).
 - **Tests:** after `migrate()` each index exists (`PRAGMA index_list`); migrate twice is a no-op.

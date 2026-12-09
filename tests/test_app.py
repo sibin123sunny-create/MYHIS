@@ -4318,3 +4318,31 @@ def test_simultaneous_payments_cannot_overpay_a_bill(client, app):
         assert get_db().execute("SELECT COUNT(*) FROM payments WHERE bill_id = ?", (bill["id"],)).fetchone()[0] == 1
     assert bill_of(app, eid)["status"] == "Paid"
     assert_bill_invariants(app)
+
+
+def test_child_row_indexes_exist_after_migrate_and_are_used(app):
+    from hms.db import EXTRA_INDEXES, index_name, migrate
+
+    def indexes(db):
+        return {r[0]: r[1] for r in db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
+    with app.app_context():
+        db = get_db()
+        names = {index_name(t, c) for t, c in EXTRA_INDEXES}
+        assert names <= set(indexes(db))  # fresh database
+        for name in names:  # an older database without them is upgraded
+            db.execute(f"DROP INDEX {name}")
+        db.commit()
+        migrate()
+        before = indexes(db)
+        assert names <= set(before)
+        migrate()  # running again changes nothing
+        assert indexes(db) == before
+        plans = {
+            "SELECT * FROM po_lines WHERE po_id = 1": "ix_po_lines_po_id",
+            "SELECT * FROM service_orders WHERE bill_id = 1": "ix_service_orders_bill_id",
+            "SELECT * FROM audit_log WHERE entity = 'bill' AND entity_id = 1": "ix_audit_log_entity_entity_id",
+            "SELECT * FROM medications WHERE encounter_id = 1": "ix_medications_encounter_id",
+        }
+        for sql, name in plans.items():
+            plan = " ".join(r[-1] for r in db.execute("EXPLAIN QUERY PLAN " + sql))
+            assert name in plan, (sql, plan)
