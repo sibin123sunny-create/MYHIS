@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS encounter_types (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
--- IVF couples: two registered patients linked (Front Office → IVF Couples); one active couple per patient
+-- IVF couples: two registered patients linked (IVF Management → Couples); one active couple per patient
 CREATE TABLE IF NOT EXISTS ivf_couples (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     couple_no      TEXT    NOT NULL UNIQUE,                -- CPL2026000001
@@ -79,6 +79,108 @@ CREATE TABLE IF NOT EXISTS ivf_couples (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_couples_female ON ivf_couples(female_id) WHERE status = 'Active';
 CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_couples_male ON ivf_couples(male_id) WHERE status = 'Active';
+
+-- IVF treatment cycles of a couple (IVF Management → Treatment Cycles)
+CREATE TABLE IF NOT EXISTS ivf_cycles (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_no           TEXT    NOT NULL UNIQUE,            -- IVF2026000001
+    couple_id          INTEGER NOT NULL REFERENCES ivf_couples(id),
+    female_id          INTEGER NOT NULL REFERENCES patients(id),
+    male_id            INTEGER NOT NULL REFERENCES patients(id),
+    doctor_id          INTEGER NOT NULL REFERENCES doctors(id),
+    cycle_type         TEXT    NOT NULL CHECK (cycle_type IN ('IVF', 'ICSI', 'IVF + ICSI', 'FET', 'IUI')),
+    protocol           TEXT,                               -- dropdown list ivf_protocol
+    lmp_date           TEXT,
+    start_date         TEXT,                               -- stimulation / preparation day 1
+    plan_notes         TEXT,
+    status             TEXT    NOT NULL DEFAULT 'Planned'
+                       CHECK (status IN ('Planned', 'Stimulation', 'Culture', 'Transferred', 'Completed', 'Cancelled')),
+    trigger_at         TEXT,
+    trigger_drug       TEXT,
+    opu_at             TEXT,                               -- egg retrieval
+    opu_doctor_id      INTEGER REFERENCES doctors(id),
+    oocytes            INTEGER,
+    mii                INTEGER,
+    mi                 INTEGER,
+    gv                 INTEGER,
+    degenerated        INTEGER,
+    sperm_source       TEXT,
+    sperm_count        REAL,                               -- million / mL
+    sperm_motility     REAL,                               -- % progressive
+    opu_notes          TEXT,
+    et_at              TEXT,                               -- embryo transfer (IUI: insemination)
+    et_doctor_id       INTEGER REFERENCES doctors(id),
+    et_count           INTEGER,
+    et_difficulty      TEXT,
+    et_notes           TEXT,
+    beta_date          TEXT,
+    beta_value         REAL,                               -- beta hCG mIU/mL
+    beta_result        TEXT    CHECK (beta_result IN ('Positive', 'Negative')),
+    clinical_pregnancy TEXT    CHECK (clinical_pregnancy IN ('Yes', 'No')),
+    sacs               INTEGER,
+    outcome_notes      TEXT,
+    no_transfer_reason TEXT,                               -- closed without transfer (freeze-all, no embryos)
+    completed_at       TEXT,
+    cancel_reason      TEXT,
+    cancelled_at       TEXT,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by         INTEGER REFERENCES users(id),
+    updated_at         TEXT,
+    updated_by         INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_cycles_couple_id ON ivf_cycles(couple_id);
+
+-- Stimulation / endometrial preparation monitoring (scan + hormones) of a cycle
+CREATE TABLE IF NOT EXISTS ivf_scans (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id         INTEGER NOT NULL REFERENCES ivf_cycles(id),
+    scan_date        TEXT    NOT NULL,
+    stim_day         INTEGER,
+    e2               REAL,                                 -- pg/mL
+    lh               REAL,                                 -- IU/L
+    p4               REAL,                                 -- ng/mL
+    endometrium_mm   REAL,
+    follicles_right  TEXT,                                 -- sizes in mm, comma separated
+    follicles_left   TEXT,
+    medication       TEXT,
+    notes            TEXT,
+    recorded_by      INTEGER REFERENCES users(id),
+    recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    deleted          INTEGER NOT NULL DEFAULT 0,
+    deleted_by       INTEGER REFERENCES users(id),
+    deleted_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_scans_cycle_id ON ivf_scans(cycle_id);
+
+-- Embryos: made in a cycle (cycle_id), used in a cycle (current_cycle_id: the same, or the FET cycle that thawed it)
+CREATE TABLE IF NOT EXISTS ivf_embryos (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id          INTEGER NOT NULL REFERENCES ivf_cycles(id),
+    current_cycle_id  INTEGER NOT NULL REFERENCES ivf_cycles(id),
+    couple_id         INTEGER NOT NULL REFERENCES ivf_couples(id),
+    embryo_no         INTEGER NOT NULL,
+    insemination      TEXT    NOT NULL CHECK (insemination IN ('IVF', 'ICSI')),
+    day1              TEXT,                                -- 2PN / 1PN / 3PN / 0PN
+    day3              TEXT,                                -- e.g. 8-cell G1
+    day5              TEXT,                                -- e.g. 4AA
+    status            TEXT    NOT NULL DEFAULT 'Culture'
+                      CHECK (status IN ('Culture', 'Transferred', 'Frozen', 'Discarded', 'Arrested')),
+    frozen_at         TEXT,
+    device_label      TEXT,                                -- straw / cryotop label
+    tank              TEXT,
+    canister          TEXT,
+    position          TEXT,                                -- goblet / cane position
+    thawed_at         TEXT,
+    discard_reason    TEXT,
+    notes             TEXT,
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at        TEXT,
+    updated_by        INTEGER REFERENCES users(id),
+    UNIQUE (cycle_id, embryo_no)
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_embryos_cycle_id ON ivf_embryos(cycle_id);
+CREATE INDEX IF NOT EXISTS ix_ivf_embryos_current_cycle_id ON ivf_embryos(current_cycle_id);
+CREATE INDEX IF NOT EXISTS ix_ivf_embryos_couple_status ON ivf_embryos(couple_id, status);
 
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (

@@ -43,7 +43,7 @@
       {% set cpl = couple_for_patient(patient.id) if patient else None %}
       {% if cpl %}<span class="small couple-hint">👫 Couple {{ cpl.couple_no }}: a couple visit (e.g. IVF) opens an encounter for
         {{ cpl.male_name if cpl.female_id == patient.id else cpl.female_name }} too; the fee is billed on {{ cpl.female_name }}.</span>
-      {% elif not editing %}<span class="small muted">A couple visit (e.g. IVF) needs the patient linked to a partner (Front Office → IVF Couples).</span>{% endif %}
+      {% elif not editing %}<span class="small muted">A couple visit (e.g. IVF) needs the patient linked to a partner (IVF Management → Couples).</span>{% endif %}
     </label>
     <label><span>Payer<b class="star">*</b></span>
       <select name="payer_type" id="payerSel" required>

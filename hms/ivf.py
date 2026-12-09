@@ -1,4 +1,4 @@
-"""Front Office → IVF Couples. Each partner is registered as a patient of their own (own MRN, demographics,
+"""IVF Management → Couples. Each partner is registered as a patient of their own (own MRN, demographics,
 insurance, history); a couple record links the female partner (the treatment patient) with the male partner and gets
 a couple number (CPL2026000001). A patient is in one active couple at a time; unlinking (separation, entered in error)
 keeps the record and its visits, and either partner can then be linked again.
@@ -85,7 +85,7 @@ def couple_visit_error(db, patient_id):
     c = active_couple(db, patient_id)
     if c is None:
         return ("This encounter type is a couple visit: the patient is not linked to a partner. Link the couple in "
-                "Front Office → IVF Couples first.")
+                "IVF Management → Couples first.")
     other = db.execute("SELECT deleted FROM patients WHERE id = ?", (partner_id(c, patient_id),)).fetchone()
     if other is None or other["deleted"]:
         return f"The partner in couple {c['couple_no']} has been deleted: unlink the couple and link it again."
@@ -270,6 +270,9 @@ def unlink(cid):
         flash("Give a reason for unlinking the couple.", "error")
     elif db.execute("SELECT 1 FROM encounters WHERE couple_id = ? AND status = 'Open'", (cid,)).fetchone():
         flash("The couple has an open couple visit: close or cancel it before unlinking.", "error")
+    elif db.execute("""SELECT 1 FROM ivf_cycles WHERE couple_id = ?
+                       AND status NOT IN ('Completed', 'Cancelled')""", (cid,)).fetchone():
+        flash("The couple has an open treatment cycle: complete or cancel it before unlinking.", "error")
     else:
         db.execute("""UPDATE ivf_couples SET status = 'Unlinked', unlinked_at = datetime('now', 'localtime'),
                       unlinked_by = ?, unlink_reason = ? WHERE id = ?""", (g.user["id"], reason, cid))

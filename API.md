@@ -383,6 +383,23 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/ivf/couples/new` | `ivf.create` | ivf_couples | Link a couple (create): `?patient_id=` / `female_id` / `male_id`, partner search `q`; POST female_id, male_id, married_since, notes. Female + Male, one active couple each. |
 | GET,POST | `/ivf/couples/<int:cid>` | `ivf.view` | ivf_couples | Couple: both partners, couple visits; POST saves marriage date and notes (edit). |
 | POST | `/ivf/couples/<int:cid>/unlink` | `ivf.unlink` | ivf_couples | Unlink with a reason (edit); refused while a couple visit is open. |
+| GET | `/ivf/cycles/` | `ivfcycle.index` | ivf_cycles | Treatment cycles (open / by status / all; search cycle, couple, name, MRN). |
+| GET,POST | `/ivf/cycles/new` | `ivfcycle.create` | ivf_cycles | Start a cycle for `couple_id` (create): type IVF / ICSI / IVF + ICSI / FET / IUI, doctor, protocol, LMP, start. One open cycle per couple; FET needs frozen embryos. |
+| GET | `/ivf/cycles/<int:cid>` | `ivfcycle.view` | ivf_cycles | Cycle page: plan, monitoring, trigger, retrieval, embryology, transfer, outcome. |
+| POST | `/ivf/cycles/<int:cid>/plan` | `ivfcycle.plan` | ivf_cycles | Save doctor, protocol, LMP, start, notes (edit). |
+| POST | `/ivf/cycles/<int:cid>/scan` | `ivfcycle.add_scan` | ivf_cycles | Monitoring visit (edit): date, day, E2 / LH / P4, endometrium, follicle sizes per ovary, medication; Planned → Stimulation. |
+| POST | `/ivf/cycles/<int:cid>/scan/<int:sid>/delete` | `ivfcycle.delete_scan` | ivf_cycles | Remove a monitoring visit entered in error (edit, soft). |
+| POST | `/ivf/cycles/<int:cid>/trigger` | `ivfcycle.trigger` | ivf_cycles | Trigger time and drug (edit; Stimulation, not FET). |
+| POST | `/ivf/cycles/<int:cid>/retrieval` | `ivfcycle.retrieval` | ivf_cycles | Egg retrieval (edit): time, doctor, eggs, MII / MI / GV / degenerated, sperm source, count, motility; → Culture. |
+| POST | `/ivf/cycles/<int:cid>/transfer` | `ivfcycle.transfer` | ivf_cycles | Embryo transfer of ticked culture embryos (1–3), or IUI insemination (edit); → Transferred. |
+| POST | `/ivf/cycles/<int:cid>/outcome` | `ivfcycle.outcome` | ivf_cycles | Pregnancy test (date, beta hCG, result), clinical pregnancy, sacs; `complete` → Completed (edit). |
+| POST | `/ivf/cycles/<int:cid>/close` | `ivfcycle.close_no_transfer` | ivf_cycles | Close without a transfer with a reason (edit; no embryo left in culture). |
+| POST | `/ivf/cycles/<int:cid>/cancel` | `ivfcycle.cancel` | ivf_cycles | Cancel before retrieval / thaw with a reason (cancel). |
+| GET | `/ivf/cycles/<int:cid>/print` | `ivfcycle.print_cycle` | ivf_cycles | A4 cycle summary (print, audited). |
+| GET | `/ivf/embryology/` | `embryology.cryo` | ivf_embryology | Cryo storage: frozen embryos by tank / canister / position (search, tank filter). |
+| POST | `/ivf/embryology/cycle/<int:cid>/embryos` | `embryology.add_embryos` | ivf_embryology | Add N embryos after retrieval (edit): IVF / ICSI, Day 1; at most the eggs retrieved (ICSI: MII). |
+| POST | `/ivf/embryology/embryo/<int:eid>` | `embryology.save_embryo` | ivf_embryology | Grade a culture embryo (Day 1 / 3 / 5, notes) and optionally end it: Frozen (device, tank, canister, position), Discarded (reason), Arrested (edit). |
+| POST | `/ivf/embryology/cycle/<int:cid>/thaw` | `embryology.thaw` | ivf_embryology | FET: thaw ticked frozen embryos of the couple into this cycle (edit). |
 | GET | `/billing/` | `billing.index` | billing | Index |
 | GET | `/billing/<int:bid>` | `billing.view` | billing | View |
 | POST | `/billing/<int:bid>/cancel` | `billing.cancel_view` | billing | Cancel view |

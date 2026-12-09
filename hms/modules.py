@@ -55,8 +55,6 @@ MODULES = {
             {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",
              "blueprints": ["encounters"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
-            {"key": "ivf_couples", "label": "IVF Couples", "endpoint": "ivf.index", "blueprints": ["ivf"],
-             "actions": ["view", "create", "edit"]},
             {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing"],
              "actions": ["view", "create", "edit", "cancel", "print"]},
             {"key": "lab_reports", "label": "Lab Reports", "endpoint": "lab.reports",
@@ -139,6 +137,19 @@ MODULES = {
              "actions": ["view", "verify"]},
             {"key": "emr_critical", "label": "Critical Results", "endpoint": "critical.doctor_list",
              "endpoints": ["critical.doctor_list", "critical.acknowledge"], "actions": ["view", "acknowledge", "supervise"]},
+        ],
+    },
+    "ivf": {
+        "title": "IVF Management",
+        "desc": "Couples, treatment cycles, embryology and cryo storage",
+        "icon": "🧬",
+        "menu": [
+            {"key": "ivf_couples", "label": "Couples", "endpoint": "ivf.index", "blueprints": ["ivf"],
+             "actions": ["view", "create", "edit"]},
+            {"key": "ivf_cycles", "label": "Treatment Cycles", "endpoint": "ivfcycle.index", "blueprints": ["ivfcycle"],
+             "actions": ["view", "create", "edit", "cancel", "print"]},
+            {"key": "ivf_embryology", "label": "Embryology & Cryo", "endpoint": "embryology.cryo",
+             "blueprints": ["embryology"], "actions": ["view", "edit"]},
         ],
     },
     "service_mgmt": {

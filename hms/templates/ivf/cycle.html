@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% block title %}{{ c.cycle_no }}{% endblock %}
+{% block content %}
+{% set open = c.status not in ('Completed', 'Cancelled') %}
+{% set edit = can('ivf_cycles', 'edit') %}
+{% set lab = can('ivf_embryology', 'edit') %}
+{% macro back() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('ivfcycle.view', cid=c.id) }}">{% endmacro %}
+<div class="head">
+  <div>
+    <h1>🧬 <span class="mono">{{ c.cycle_no }}</span> · {{ c.cycle_type }}
+      <span class="badge {{ 'enc-open' if open else ('enc-closed' if c.status == 'Completed' else 'enc-cancelled') }}">{{ labels[c.status] }}</span></h1>
+    <p class="muted">Couple {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=c.couple_id) }}">{{ c.couple_no }}</a>{% else %}<span class="mono">{{ c.couple_no }}</span>{% endif %}
+      · {{ c.female_name }} <span class="mono">{{ c.female_mrn }}</span>{% if c.female_dob %} ({{ age(c.female_dob) }} yrs){% endif %}
+      &amp; {{ c.male_name }} <span class="mono">{{ c.male_mrn }}</span>{% if c.male_dob %} ({{ age(c.male_dob) }} yrs){% endif %}
+      · {{ c.doctor_name }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ivfcycle.index') }}">All cycles</a>
+    {% if can('ivf_cycles', 'print') %}<a class="btn" href="{{ url_for('ivfcycle.print_cycle', cid=c.id) }}" target="_blank">Print summary</a>{% endif %}
+  </div>
+</div>
+{% if c.status == 'Cancelled' %}<div class="flash error">Cancelled {{ c.cancelled_at|nice_date }}: {{ c.cancel_reason }}</div>{% endif %}
+{% if c.no_transfer_reason %}<div class="flash">Closed without a transfer {{ c.completed_at|nice_date }}: {{ c.no_transfer_reason }}</div>{% endif %}
+{% if c.couple_status != 'Active' and open %}<div class="flash error">The couple has been unlinked.</div>{% endif %}
+
+<ol class="ivf-steps">
+  {% for k in ('Planned', 'Stimulation', 'Culture', 'Transferred', 'Completed') %}
+  {% set order = ['Planned', 'Stimulation', 'Culture', 'Transferred', 'Completed'] %}
+  <li class="{{ 'done' if c.status != 'Cancelled' and order.index(k) < order.index(c.status if c.status in order else 'Planned') }}{{ ' now' if c.status == k }}">{{ labels[k] if k != 'Transferred' else ('Insemination' if c.cycle_type == 'IUI' else 'Transfer') }}</li>
+  {% endfor %}
+</ol>
+
+<div class="two-col">
+  <section class="card" id="plan">
+    <h2>Plan</h2>
+    {% if open and edit %}
+    <form class="form" method="post" action="{{ url_for('ivfcycle.plan', cid=c.id) }}">{{ back() }}
+      <label><span>Doctor<b class="star">*</b></span><select name="doctor_id" required>
+        {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == c.doctor_id }}>{{ d.full_name }}</option>{% endfor %}</select></label>
+      <label>Protocol <select name="protocol"><option value="">—</option>{% for p in protocols %}<option {{ 'selected' if p == c.protocol }}>{{ p }}</option>{% endfor %}</select></label>
+      <div class="row2">
+        <label>LMP <input type="date" name="lmp_date" value="{{ c.lmp_date or '' }}" max="{{ today() }}"></label>
+        <label>Start (day 1) <input type="date" name="start_date" value="{{ c.start_date or '' }}"></label>
+      </div>
+      <label>Plan notes <textarea name="plan_notes" rows="3" maxlength="1000">{{ c.plan_notes or '' }}</textarea></label>
+      <div class="form-actions"><button class="btn">Save plan</button></div>
+    </form>
+    {% else %}
+    <dl class="kv"><dt>Doctor</dt><dd>{{ c.doctor_name }}</dd><dt>Protocol</dt><dd>{{ c.protocol or '—' }}</dd>
+      <dt>LMP</dt><dd>{{ c.lmp_date|nice_date or '—' }}</dd><dt>Start</dt><dd>{{ c.start_date|nice_date or '—' }}</dd>
+      <dt>Notes</dt><dd class="pre">{{ c.plan_notes or '—' }}</dd></dl>
+    {% endif %}
+    <p class="small muted">Started {{ c.created_at|nice_date }}{% if c.created_by_name %} by {{ c.created_by_name }}{% endif %}.</p>
+  </section>
+
+  <section class="card" id="outcome">
+    <h2>Outcome</h2>
+    {% if c.status == 'Transferred' and edit %}
+    <form class="form" method="post" action="{{ url_for('ivfcycle.outcome', cid=c.id) }}">{{ back() }}
+      <div class="row2">
+        <label>Pregnancy test date <input type="date" name="beta_date" value="{{ c.beta_date or '' }}" max="{{ today() }}"></label>
+        <label>Beta hCG (mIU/mL) <input type="number" step="any" min="0" name="beta_value" value="{{ c.beta_value if c.beta_value is not none else '' }}"></label>
+      </div>
+      <div class="row2">
+        <label>Result <select name="beta_result"><option value="">Not yet</option>{% for r in ('Positive', 'Negative') %}<option {{ 'selected' if c.beta_result == r }}>{{ r }}</option>{% endfor %}</select></label>
+        <label>Clinical pregnancy (scan) <select name="clinical_pregnancy"><option value="">Not yet</option>{% for r in ('Yes', 'No') %}<option {{ 'selected' if c.clinical_pregnancy == r }}>{{ r }}</option>{% endfor %}</select></label>
+      </div>
+      <label>Gestational sacs <input type="number" name="sacs" min="0" max="6" step="1" value="{{ c.sacs if c.sacs is not none else '' }}"></label>
+      <label>Notes <textarea name="outcome_notes" rows="2" maxlength="500">{{ c.outcome_notes or '' }}</textarea></label>
+      <label class="check"><input type="checkbox" name="complete" value="1"> Complete the cycle (outcome final)</label>
+      <div class="form-actions"><button class="btn primary">Save outcome</button></div>
+    </form>
+    {% elif c.beta_result or c.status == 'Completed' %}
+    <dl class="kv"><dt>Pregnancy test</dt><dd>{{ c.beta_result or '—' }}{% if c.beta_value is not none %} · beta hCG {{ '%g'|format(c.beta_value) }}{% endif %}{% if c.beta_date %} · {{ c.beta_date|nice_date }}{% endif %}</dd>
+      <dt>Clinical pregnancy</dt><dd>{{ c.clinical_pregnancy or '—' }}{% if c.sacs %} · {{ c.sacs }} sac(s){% endif %}</dd>
+      <dt>Notes</dt><dd class="pre">{{ c.outcome_notes or c.no_transfer_reason or '—' }}</dd></dl>
+    {% else %}<p class="muted">Recorded after the {{ 'insemination' if c.cycle_type == 'IUI' else 'transfer' }}.</p>{% endif %}
+  </section>
+</div>
+
+<section class="card" id="monitoring">
+  <h2>{{ 'Endometrial preparation' if c.cycle_type == 'FET' else 'Stimulation' }} monitoring</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Day</th><th>E2</th><th>LH</th><th>P4</th><th>Endometrium</th><th>Right ovary (mm)</th><th>Left ovary (mm)</th><th>Follicles</th><th>Medication</th><th></th></tr></thead>
+    <tbody>{% for s in scans %}
+      <tr><td class="nowrap">{{ s.scan_date|nice_date }}</td><td>{{ s.stim_day or '—' }}</td>
+        <td>{{ '%g'|format(s.e2) if s.e2 is not none else '—' }}</td><td>{{ '%g'|format(s.lh) if s.lh is not none else '—' }}</td>
+        <td>{{ '%g'|format(s.p4) if s.p4 is not none else '—' }}</td><td>{{ '%g mm'|format(s.endometrium_mm) if s.endometrium_mm is not none else '—' }}</td>
+        <td>{{ s.follicles_right or '—' }}</td><td>{{ s.follicles_left or '—' }}</td>
+        <td>{% if s.count %}{{ s.count }} · lead {{ '%g'|format(s.lead) }} mm{% if s.mature %} · <strong>{{ s.mature }} ≥17 mm</strong>{% endif %}{% else %}—{% endif %}</td>
+        <td class="small">{{ s.medication or '' }}{% if s.notes %}<div class="muted">{{ s.notes }}</div>{% endif %}<div class="muted">{{ s.by_name or '' }}</div></td>
+        <td>{% if edit and c.status in ('Planned', 'Stimulation') %}<form method="post" action="{{ url_for('ivfcycle.delete_scan', cid=c.id, sid=s.id) }}" data-confirm="Remove this monitoring visit (entered in error)?">{{ back() }}<button class="btn small ghost">Remove</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="11" class="muted">No monitoring visits yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if edit and c.status in ('Planned', 'Stimulation') %}
+  <details class="sub-form" {{ 'open' if not scans }}>
+    <summary class="btn small">Add monitoring visit</summary>
+    <form class="form grid-form" method="post" action="{{ url_for('ivfcycle.add_scan', cid=c.id) }}">{{ back() }}
+      <label><span>Date<b class="star">*</b></span><input type="date" name="scan_date" value="{{ today() }}" max="{{ today() }}" required></label>
+      <label>Stimulation day <input type="number" name="stim_day" min="1" max="60" step="1" placeholder="auto from start"></label>
+      <label>E2 (pg/mL) <input type="number" step="any" min="0" name="e2"></label>
+      <label>LH (IU/L) <input type="number" step="any" min="0" name="lh"></label>
+      <label>P4 (ng/mL) <input type="number" step="any" min="0" name="p4"></label>
+      <label>Endometrium (mm) <input type="number" step="any" min="0" max="30" name="endometrium_mm"></label>
+      <label>Right ovary follicles (mm) <input name="follicles_right" placeholder="e.g. 18, 16, 14"></label>
+      <label>Left ovary follicles (mm) <input name="follicles_left" placeholder="e.g. 17, 12"></label>
+      <label>Medication / dose <input name="medication" maxlength="300" placeholder="e.g. rFSH 225 IU, antagonist 0.25 mg"></label>
+      <label>Notes <input name="notes" maxlength="500"></label>
+      <div class="form-actions"><button class="btn primary">Record visit</button></div>
+    </form>
+  </details>
+  {% endif %}
+  {% if c.cycle_type != 'FET' %}
+  <h3>Trigger</h3>
+  {% if c.trigger_at %}<p>{{ c.trigger_drug }} · {{ c.trigger_at|nice_date }} {{ c.trigger_at[11:16]|time12 }}</p>{% endif %}
+  {% if edit and c.status == 'Stimulation' %}
+  <form class="toolbar" method="post" action="{{ url_for('ivfcycle.trigger', cid=c.id) }}">{{ back() }}
+    <input type="datetime-local" name="trigger_at" value="{{ c.trigger_at[:16]|replace(' ', 'T') if c.trigger_at else now }}" max="{{ now }}" required aria-label="Trigger time">
+    <input name="trigger_drug" value="{{ c.trigger_drug or '' }}" maxlength="100" required placeholder="Drug and dose, e.g. hCG 10,000 IU" aria-label="Trigger drug">
+    <button class="btn">{{ 'Update trigger' if c.trigger_at else 'Record trigger' }}</button>
+  </form>
+  {% elif not c.trigger_at %}<p class="muted">Not recorded.</p>{% endif %}
+  {% endif %}
+</section>
+
+{% if retrieval %}
+<section class="card" id="retrieval">
+  <h2>Egg retrieval (OPU)</h2>
+  {% if c.opu_at %}
+  <dl class="kv"><dt>Done</dt><dd>{{ c.opu_at|nice_date }} {{ c.opu_at[11:16]|time12 }} · {{ c.opu_doctor_name }}</dd>
+    <dt>Eggs</dt><dd><strong>{{ c.oocytes }}</strong> retrieved{% for k in ('mii', 'mi', 'gv', 'degenerated') %}{% if c[k] is not none %} · {{ k|upper if k != 'degenerated' else 'degenerated' }} {{ c[k] }}{% endif %}{% endfor %}</dd>
+    <dt>Sperm</dt><dd>{{ c.sperm_source }}{% if c.sperm_count is not none %} · {{ '%g'|format(c.sperm_count) }} million/mL{% endif %}{% if c.sperm_motility is not none %} · motility {{ '%g'|format(c.sperm_motility) }}%{% endif %}</dd>
+    {% if c.opu_notes %}<dt>Notes</dt><dd class="pre">{{ c.opu_notes }}</dd>{% endif %}</dl>
+  {% elif edit and c.status == 'Stimulation' %}
+  <form class="form grid-form" method="post" action="{{ url_for('ivfcycle.retrieval', cid=c.id) }}">{{ back() }}
+    <label><span>Date &amp; time<b class="star">*</b></span><input type="datetime-local" name="opu_at" value="{{ now }}" max="{{ now }}" required></label>
+    <label><span>Doctor<b class="star">*</b></span><select name="opu_doctor_id" required>{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == c.doctor_id }}>{{ d.full_name }}</option>{% endfor %}</select></label>
+    <label><span>Eggs retrieved<b class="star">*</b></span><input type="number" name="oocytes" min="0" max="100" step="1" required></label>
+    <label>MII (mature) <input type="number" name="mii" min="0" max="100" step="1"></label>
+    <label>MI <input type="number" name="mi" min="0" max="100" step="1"></label>
+    <label>GV <input type="number" name="gv" min="0" max="100" step="1"></label>
+    <label>Degenerated <input type="number" name="degenerated" min="0" max="100" step="1"></label>
+    <label><span>Sperm source<b class="star">*</b></span><select name="sperm_source" required>{% for s in sperm_sources %}<option>{{ s }}</option>{% endfor %}</select></label>
+    <label>Sperm count (million/mL) <input type="number" step="any" min="0" name="sperm_count"></label>
+    <label>Progressive motility (%) <input type="number" step="any" min="0" max="100" name="sperm_motility"></label>
+    <label>Notes <input name="opu_notes" maxlength="500"></label>
+    <div class="form-actions"><button class="btn primary">Record retrieval</button></div>
+  </form>
+  {% else %}<p class="muted">After stimulation{{ ' (record a monitoring visit first)' if c.status == 'Planned' }}.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if c.cycle_type != 'IUI' %}
+<section class="card" id="embryology">
+  <h2>Embryology</h2>
+  {% if retrieval and c.status == 'Culture' and lab %}
+  <form class="toolbar" method="post" action="{{ url_for('embryology.add_embryos', cid=c.id) }}">{{ back() }}
+    <label>Add <input type="number" name="count" min="1" max="40" step="1" required class="w-sm" aria-label="Number of embryos"> embryo(s)</label>
+    <select name="insemination" aria-label="Insemination">{% for m in (['IVF', 'ICSI'] if c.cycle_type == 'IVF + ICSI' else [c.cycle_type]) %}<option>{{ m }}</option>{% endfor %}</select>
+    <select name="day1" aria-label="Day 1 finding"><option value="">Day 1 later</option>{% for d in day1 %}<option>{{ d }}</option>{% endfor %}</select>
+    <button class="btn">Add embryos</button>
+    <span class="small muted">At most {{ c.oocytes or 0 }} (eggs retrieved){% if c.mii is not none %}, {{ c.mii }} for ICSI (MII){% endif %}.</span>
+  </form>
+  {% endif %}
+  {% if c.cycle_type == 'FET' and c.status in ('Planned', 'Stimulation', 'Culture') and lab %}
+  <form method="post" action="{{ url_for('embryology.thaw', cid=c.id) }}">{{ back() }}
+    <h3>Thaw frozen embryos</h3>
+    {% if frozen %}
+    <div class="table-wrap"><table>
+      <thead><tr><th></th><th>Embryo</th><th>Grade</th><th>Storage</th><th>Frozen</th></tr></thead>
+      <tbody>{% for e in frozen %}
+        <tr><td><input type="checkbox" name="embryo_id" value="{{ e.id }}" aria-label="Thaw {{ e.cycle_no }}-E{{ e.embryo_no }}"></td>
+          <td class="mono">{{ e.cycle_no }}-E{{ e.embryo_no }}</td><td>{{ e.day5 or e.day3 or e.day1 or '—' }}</td>
+          <td>{{ e.tank }} / {{ e.canister }} / {{ e.position }} · <span class="mono">{{ e.device_label }}</span></td><td>{{ e.frozen_at|nice_date }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <button class="btn">Thaw ticked embryos</button>
+    {% else %}<p class="muted">The couple has no frozen embryos left.</p>{% endif %}
+  </form>
+  {% endif %}
+
+  {% if embryos %}
+  <div class="embryo-grid">
+  {% for e in embryos %}
+    <div class="embryo-card st-{{ e.status|lower }}">
+      <div class="embryo-head"><strong class="mono">{{ e.cycle_no }}-E{{ e.embryo_no }}</strong> <span class="muted small">{{ e.insemination }}</span>
+        <span class="badge">{{ e.status }}</span>{% if e.thawed_at %} <span class="small muted">thawed {{ e.thawed_at|nice_date }}</span>{% endif %}</div>
+      {% if e.status == 'Culture' and lab and c.status in ('Culture', 'Transferred') and e.current_cycle_id == c.id %}
+      <form class="form" method="post" action="{{ url_for('embryology.save_embryo', eid=e.id) }}">{{ back() }}
+        <div class="row3">
+          <label>Day 1 <select name="day1"><option value="">—</option>{% for d in day1 %}<option {{ 'selected' if e.day1 == d }}>{{ d }}</option>{% endfor %}</select></label>
+          <label>Day 3 <input name="day3" value="{{ e.day3 or '' }}" maxlength="30" placeholder="8-cell G1"></label>
+          <label>Day 5 <input name="day5" value="{{ e.day5 or '' }}" maxlength="30" placeholder="4AA"></label>
+        </div>
+        <label>Notes <input name="notes" value="{{ e.notes or '' }}" maxlength="300"></label>
+        <label>Then <select name="end" id="end-{{ e.id }}">
+          <option value="">Keep in culture</option><option value="Frozen">Freeze</option>
+          <option value="Discarded">Discard</option><option value="Arrested">Arrested</option></select></label>
+        <div class="row2" data-show-for="#end-{{ e.id }}" data-show-values="Frozen">
+          <label>Device label <input name="device_label" maxlength="40" data-require></label>
+          <label>Tank <input name="tank" maxlength="40" data-require></label>
+          <label>Canister <input name="canister" maxlength="40" data-require></label>
+          <label>Position <input name="position" maxlength="40" data-require placeholder="goblet / cane"></label>
+        </div>
+        <label data-show-for="#end-{{ e.id }}" data-show-values="Discarded|Arrested">Reason <input name="discard_reason" maxlength="200" placeholder="e.g. did not survive thaw"></label>
+        <div class="form-actions"><button class="btn small">Save</button></div>
+      </form>
+      {% else %}
+      <div class="small">Day 1 {{ e.day1 or '—' }} · Day 3 {{ e.day3 or '—' }} · Day 5 {{ e.day5 or '—' }}</div>
+      {% if e.status == 'Frozen' %}<div class="small">❄ {{ e.tank }} / {{ e.canister }} / {{ e.position }} · <span class="mono">{{ e.device_label }}</span> · {{ e.frozen_at|nice_date }}</div>{% endif %}
+      {% if e.discard_reason %}<div class="small muted">{{ e.discard_reason }}</div>{% endif %}
+      {% if e.current_cycle_id != c.id %}<div class="small muted">Used in another cycle.</div>{% endif %}
+      {% if e.notes %}<div class="small muted">{{ e.notes }}</div>{% endif %}
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  {% elif not (retrieval and c.status == 'Culture') and c.cycle_type != 'FET' %}<p class="muted">Embryos are added after the egg retrieval.</p>{% endif %}
+  {% if culture %}<p class="small"><strong>{{ culture }}</strong> embryo(s) in culture.</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="card" id="transfer">
+  <h2>{{ 'Insemination (IUI)' if c.cycle_type == 'IUI' else 'Embryo transfer' }}</h2>
+  {% if c.et_at %}
+  <dl class="kv"><dt>Done</dt><dd>{{ c.et_at|nice_date }} {{ c.et_at[11:16]|time12 }} · {{ c.et_doctor_name }}</dd>
+    {% if c.cycle_type != 'IUI' %}<dt>Embryos</dt><dd>{{ c.et_count }} transferred: {% for e in embryos if e.status == 'Transferred' and e.current_cycle_id == c.id %}{{ e.cycle_no }}-E{{ e.embryo_no }}{% if e.day5 or e.day3 %} ({{ e.day5 or e.day3 }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+    {% if c.et_difficulty %}<dt>Difficulty</dt><dd>{{ c.et_difficulty }}</dd>{% endif %}
+    {% if c.et_notes %}<dt>Notes</dt><dd class="pre">{{ c.et_notes }}</dd>{% endif %}</dl>
+  {% elif edit and ((c.cycle_type == 'IUI' and c.status == 'Stimulation') or (c.cycle_type != 'IUI' and c.status == 'Culture')) %}
+  <form class="form" method="post" action="{{ url_for('ivfcycle.transfer', cid=c.id) }}">{{ back() }}
+    {% if c.cycle_type != 'IUI' %}
+    <div class="label">Embryos transferred (up to 3)</div>
+    <div class="check-list">{% for e in embryos if e.status == 'Culture' and e.current_cycle_id == c.id %}
+      <label class="check"><input type="checkbox" name="embryo_id" value="{{ e.id }}"> {{ e.cycle_no }}-E{{ e.embryo_no }} · {{ e.day5 or e.day3 or e.day1 or 'not graded' }}</label>
+    {% else %}<p class="muted">No embryos in culture.</p>{% endfor %}</div>
+    {% endif %}
+    <div class="row2">
+      <label><span>Date &amp; time<b class="star">*</b></span><input type="datetime-local" name="et_at" value="{{ now }}" max="{{ now }}" required></label>
+      <label><span>Doctor<b class="star">*</b></span><select name="et_doctor_id" required>{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == c.doctor_id }}>{{ d.full_name }}</option>{% endfor %}</select></label>
+    </div>
+    <label>Difficulty <select name="et_difficulty"><option value="">—</option>{% for d in difficulty %}<option>{{ d }}</option>{% endfor %}</select></label>
+    <label>Notes <input name="et_notes" maxlength="500"></label>
+    <div class="form-actions"><button class="btn primary">Record {{ 'insemination' if c.cycle_type == 'IUI' else 'transfer' }}</button></div>
+  </form>
+  {% else %}<p class="muted">{% if c.status in ('Completed', 'Cancelled') %}Not done.{% elif c.cycle_type == 'IUI' %}After monitoring.{% else %}When embryos are in culture.{% endif %}</p>{% endif %}
+</section>
+
+{% if open and (edit or can('ivf_cycles', 'cancel')) and c.status in ('Planned', 'Stimulation', 'Culture') %}
+<section class="card">
+  <h2>End the cycle early</h2>
+  {% if edit and c.status in ('Stimulation', 'Culture') %}
+  <details class="cancel-box"><summary class="small">Close without a transfer (freeze-all, no embryos, poor response)</summary>
+    <form method="post" action="{{ url_for('ivfcycle.close_no_transfer', cid=c.id) }}" data-confirm="Close this cycle without a transfer?">{{ back() }}
+      <input name="reason" required maxlength="300" placeholder="Reason">
+      <button class="btn small">Close cycle</button>
+    </form></details>
+  {% endif %}
+  {% if can('ivf_cycles', 'cancel') and c.status in ('Planned', 'Stimulation') %}
+  <details class="cancel-box"><summary class="small">Cancel cycle</summary>
+    <form method="post" action="{{ url_for('ivfcycle.cancel', cid=c.id) }}" data-confirm="Cancel this cycle?">{{ back() }}
+      <input name="reason" required maxlength="300" placeholder="Reason">
+      <button class="btn danger small">Cancel cycle</button>
+    </form></details>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

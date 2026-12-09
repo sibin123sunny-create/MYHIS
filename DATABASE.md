@@ -52,7 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
-| IVF couples | ivf_couples | `ivf.py` | Front Office |
+| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos | `ivf.py`, `ivf_cycles.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -572,6 +572,49 @@ partner is the treatment patient. Unlinking keeps the row (status Unlinked) and 
 - Checks: `CHECK (status IN ('Active', 'Unlinked'))`
 - Indexes: ux_ivf_couples_female (female_id) WHERE status = 'Active', unique; ux_ivf_couples_male (male_id) WHERE
   status = 'Active', unique (one active couple per patient)
+
+#### `ivf_cycles`
+
+IVF Management → Treatment Cycles: one treatment cycle of a couple (IVF2026000001). Status Planned → Stimulation →
+Culture → Transferred → Completed, or Cancelled (before retrieval / thaw). Partners are copied from the couple.
+Retrieval (`opu_*`, egg counts, sperm), transfer (`et_*`; IUI: insemination), outcome (`beta_*`, `clinical_pregnancy`,
+`sacs`), `no_transfer_reason` when closed without a transfer. One open cycle per couple (checked by the app).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| cycle_no | TEXT | no |  | unique |
+| couple_id | INTEGER | no |  | → ivf_couples |
+| female_id / male_id | INTEGER | no |  | → patients |
+| doctor_id | INTEGER | no |  | → doctors |
+| cycle_type | TEXT | no |  | IVF / ICSI / IVF + ICSI / FET / IUI |
+| protocol, lmp_date, start_date, plan_notes | TEXT | yes |  | protocol from the `ivf_protocol` list |
+| status | TEXT | no | 'Planned' |  |
+| trigger_at, trigger_drug | TEXT | yes |  |  |
+| opu_at, opu_doctor_id | TEXT, INTEGER | yes |  | → doctors |
+| oocytes, mii, mi, gv, degenerated | INTEGER | yes |  |  |
+| sperm_source, sperm_count, sperm_motility, opu_notes | TEXT, REAL | yes |  |  |
+| et_at, et_doctor_id, et_count, et_difficulty, et_notes | | yes |  | → doctors |
+| beta_date, beta_value, beta_result, clinical_pregnancy, sacs, outcome_notes | | yes |  |  |
+| no_transfer_reason, completed_at, cancel_reason, cancelled_at | TEXT | yes |  |  |
+| created_at, created_by, updated_at, updated_by | | | | → users |
+
+- Checks: cycle_type, status, beta_result (Positive / Negative), clinical_pregnancy (Yes / No)
+- Indexes: ix_ivf_cycles_couple_id (couple_id)
+
+#### `ivf_scans`
+
+Monitoring visits of a cycle (stimulation or FET endometrial preparation): date, stimulation day (from the start
+date when blank), E2 / LH / P4, endometrium mm, follicle sizes per ovary (mm, comma separated), medication, notes.
+Removed in error with `deleted` / `deleted_by` / `deleted_at`. Index on cycle_id.
+
+#### `ivf_embryos`
+
+Embryos, numbered per cycle (IVF2026000001-E3). `cycle_id` = the cycle that made it; `current_cycle_id` = the cycle
+using it (the same, or the FET cycle that thawed it); `couple_id` keeps it with the couple. Insemination IVF / ICSI;
+grades `day1` (2PN …), `day3`, `day5`; status Culture → Transferred / Frozen (`frozen_at`, `device_label`, `tank`,
+`canister`, `position`) / Discarded (`discard_reason`) / Arrested; a thawed embryo returns to Culture with `thawed_at`.
+Unique (cycle_id, embryo_no); indexes on cycle_id, current_cycle_id, (couple_id, status).
 
 #### `field_settings`
 

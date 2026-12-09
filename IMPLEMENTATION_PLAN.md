@@ -42,6 +42,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 16 | Patient indent (consumable billing, station sub-stores) | 1, 0 |
 | 17 | Encounter types with fees per doctor | 0 |
 | 18 | IVF couples and couple visits | 17 |
+| 19 | IVF treatment cycles, embryology and cryo storage | 18 |
 
 ---
 
@@ -466,7 +467,30 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** gender and duplicate checks, link / search, couple visit opens both with one bill, unlinked patient
   refused, edit lock and doctor change on both, unlink waits for open visit, cancel both, relink, upgrade.
 - **Done when:** one IVF visit gives each partner their own encounter under the couple.
-- **Next (not built):** IVF treatment cycle (stimulation, OPU, embryology, transfer) on the couple.
+- **Next:** phase 19.
+
+---
+
+## Phase 19 — IVF treatment cycles, embryology and cryo storage — done
+
+**Goal:** run a couple's treatment from stimulation to outcome, with every embryo traceable.
+
+- **Tasks:** new module *IVF Management* (Couples moved here; Treatment Cycles; Embryology & Cryo). Cycle types IVF,
+  ICSI, IVF + ICSI, FET, IUI; one open cycle per couple; plan (doctor, protocol list `ivf_protocol`, LMP, start);
+  monitoring visits (hormones, endometrium, follicle sizes → count, lead, ≥17 mm; stimulation day computed; remove in
+  error); trigger; egg retrieval (egg maturity counts checked against the total, sperm source / count / motility);
+  embryology (add embryos up to the eggs, ICSI up to MII; Day 1 / 3 / 5 grades; freeze to device / tank / canister /
+  position, discard with reason, arrested); FET thaws the couple's frozen embryos; transfer of 1–3 culture embryos
+  (IUI: insemination, no embryos); outcome (beta hCG, clinical pregnancy, sacs) and completion only when no embryo is
+  left in culture; close without transfer (freeze-all) or cancel before retrieval; A4 summary (audited); cryo
+  storage list with days stored; couple page lists cycles; unlinking waits for an open cycle.
+- **Files:** `hms/ivf_cycles.py` (blueprints `ivfcycle` /ivf/cycles, menu `ivf_cycles` view / create / edit / cancel /
+  print; `embryology` /ivf/embryology, menu `ivf_embryology` view / edit), templates `ivf/cycle*.html`, `ivf/cryo.html`.
+- **DB:** `ivf_cycles`, `ivf_scans`, `ivf_embryos`. Privileges are granted by hand (User Management).
+- **Tests:** full IVF + ICSI cycle with limits and refusals, freezing and storage list, FET thaw and transfer, IUI,
+  cancel rules, unlink guard, embryology privileges.
+- **Done when:** a cycle runs to an outcome and every embryo ends transferred, frozen (with location), discarded or
+  arrested.
 
 ---
 

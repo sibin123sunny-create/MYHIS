@@ -999,3 +999,19 @@ tr.scanned td { background: var(--ok-soft); }
 .couple-box { background: #f5f0ff; border: 1px solid #d9c9f5; border-radius: 8px; padding: .5rem .8rem; margin: .5rem 0; }
 .couple-line { margin: .15rem 0; }
 .couple-hint { display: block; color: #5b3d99; margin-top: .2rem; }
+.ivf-steps { display: flex; gap: .4rem; list-style: none; padding: 0; margin: .5rem 0 1rem; flex-wrap: wrap; }
+.ivf-steps li { padding: .25rem .7rem; border-radius: 999px; background: #eef1f5; color: #667; font-size: .85rem; }
+.ivf-steps li.done { background: #dff3e4; color: #1d6b35; }
+.ivf-steps li.now { background: #5b3d99; color: #fff; font-weight: 600; }
+.embryo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .7rem; margin: .7rem 0; }
+.embryo-card { border: 1px solid #dde2ea; border-radius: 8px; padding: .6rem .7rem; background: #fff; }
+.embryo-card.st-culture { border-color: #b9a6e6; }
+.embryo-card.st-frozen { background: #eef6ff; }
+.embryo-card.st-discarded, .embryo-card.st-arrested { opacity: .7; }
+.embryo-head { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin-bottom: .3rem; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem .8rem; align-items: end; }
+.grid-form .form-actions { grid-column: 1 / -1; }
+.sub-form > summary { list-style: none; margin: .5rem 0; cursor: pointer; display: inline-block; }
+.w-sm { width: 5rem; }
+.row2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }

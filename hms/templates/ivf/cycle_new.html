@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}New treatment cycle{% endblock %}
+{% block content %}
+<div class="head"><h1>New treatment cycle · <span class="mono">{{ couple.couple_no }}</span></h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivf.view', cid=couple.id) }}">Back to couple</a></div></div>
+<p class="muted">{{ couple.female_name }} <span class="mono">{{ couple.female_mrn }}</span> &amp; {{ couple.male_name }} <span class="mono">{{ couple.male_mrn }}</span></p>
+{% if other %}<div class="flash error">Open cycle {{ other.cycle_no }}: complete or cancel it before starting another. <a href="{{ url_for('ivfcycle.view', cid=other.id) }}">Open it</a></div>{% endif %}
+<form class="card form narrow" method="post" action="{{ url_for('ivfcycle.create') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="couple_id" value="{{ couple.id }}">
+  <input type="hidden" name="back" value="{{ request.full_path }}">
+  <label><span>Cycle type<b class="star">*</b></span>
+    <select name="cycle_type" required>
+      {% for t in types %}<option {{ 'disabled' if t == 'FET' and not frozen }}>{{ t }}</option>{% endfor %}
+    </select>
+    <span class="small muted">FET thaws the couple's frozen embryos ({{ frozen }} in storage). IUI has no embryos.</span></label>
+  <label><span>Doctor<b class="star">*</b></span>
+    <select name="doctor_id" required><option value="">Choose…</option>
+      {% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></label>
+  <label>Protocol <select name="protocol"><option value="">—</option>{% for p in protocols %}<option>{{ p }}</option>{% endfor %}</select></label>
+  <label>LMP (last menstrual period) <input type="date" name="lmp_date" max="{{ today() }}"></label>
+  <label>Stimulation / preparation start <input type="date" name="start_date"></label>
+  <label>Plan notes <textarea name="plan_notes" rows="3" maxlength="1000" placeholder="e.g. AMH, AFC, drugs and doses planned"></textarea></label>
+  <div class="form-actions"><button class="btn primary" {{ 'disabled' if other }}>Start cycle</button></div>
+</form>
+{% endblock %}

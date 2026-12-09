@@ -1,0 +1,34 @@
+{% extends "print_base.html" %}
+{% block title %}{{ c.cycle_no }}{% endblock %}
+{% block subtitle %}IVF treatment cycle summary{% endblock %}
+{% block sheet %}
+<h1>{{ c.cycle_no }} · {{ c.cycle_type }} <span class="small">({{ labels[c.status] }})</span></h1>
+<dl class="kv">
+  <dt>Couple</dt><dd class="mono">{{ c.couple_no }}</dd>
+  <dt>Female partner</dt><dd>{{ c.female_name }} · {{ c.female_mrn }}{% if c.female_dob %} · {{ age(c.female_dob) }} yrs{% endif %}</dd>
+  <dt>Male partner</dt><dd>{{ c.male_name }} · {{ c.male_mrn }}{% if c.male_dob %} · {{ age(c.male_dob) }} yrs{% endif %}</dd>
+  <dt>Doctor</dt><dd>{{ c.doctor_name }}</dd>
+  <dt>Protocol</dt><dd>{{ c.protocol or '—' }} · LMP {{ c.lmp_date|nice_date or '—' }} · start {{ c.start_date|nice_date or '—' }}</dd>
+  {% if c.plan_notes %}<dt>Plan</dt><dd class="pre">{{ c.plan_notes }}</dd>{% endif %}
+  {% if c.trigger_at %}<dt>Trigger</dt><dd>{{ c.trigger_drug }} · {{ c.trigger_at|nice_date }} {{ c.trigger_at[11:16]|time12 }}</dd>{% endif %}
+  {% if c.opu_at %}<dt>Egg retrieval</dt><dd>{{ c.opu_at|nice_date }} · {{ c.oocytes }} eggs{% if c.mii is not none %} (MII {{ c.mii }}){% endif %} · {{ c.opu_doctor_name }} · sperm: {{ c.sperm_source }}</dd>{% endif %}
+  {% if c.et_at %}<dt>{{ 'Insemination' if c.cycle_type == 'IUI' else 'Transfer' }}</dt><dd>{{ c.et_at|nice_date }} · {{ c.et_doctor_name }}{% if c.cycle_type != 'IUI' %} · {{ c.et_count }} embryo(s){% endif %}{% if c.et_difficulty %} · {{ c.et_difficulty }}{% endif %}</dd>{% endif %}
+  <dt>Outcome</dt><dd>{% if c.beta_result %}Pregnancy test {{ c.beta_result|lower }}{% if c.beta_value is not none %} (beta hCG {{ '%g'|format(c.beta_value) }}){% endif %}{% if c.clinical_pregnancy %} · clinical pregnancy {{ c.clinical_pregnancy|lower }}{% if c.sacs %}, {{ c.sacs }} sac(s){% endif %}{% endif %}{% elif c.no_transfer_reason %}No transfer: {{ c.no_transfer_reason }}{% elif c.cancel_reason %}Cancelled: {{ c.cancel_reason }}{% else %}Pending{% endif %}</dd>
+</dl>
+{% if scans %}
+<h2>Monitoring</h2>
+<table><thead><tr><th>Date</th><th>Day</th><th>E2</th><th>LH</th><th>P4</th><th>Endo</th><th>Right</th><th>Left</th><th>Medication</th></tr></thead>
+  <tbody>{% for s in scans %}<tr><td>{{ s.scan_date|nice_date }}</td><td>{{ s.stim_day or '' }}</td><td>{{ '%g'|format(s.e2) if s.e2 is not none }}</td>
+    <td>{{ '%g'|format(s.lh) if s.lh is not none }}</td><td>{{ '%g'|format(s.p4) if s.p4 is not none }}</td>
+    <td>{{ '%g'|format(s.endometrium_mm) if s.endometrium_mm is not none }}</td><td>{{ s.follicles_right or '' }}</td><td>{{ s.follicles_left or '' }}</td>
+    <td>{{ s.medication or '' }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% if embryos %}
+<h2>Embryos</h2>
+<table><thead><tr><th>Embryo</th><th>Method</th><th>Day 1</th><th>Day 3</th><th>Day 5</th><th>Status</th><th>Storage</th></tr></thead>
+  <tbody>{% for e in embryos %}<tr><td>{{ e.cycle_no }}-E{{ e.embryo_no }}</td><td>{{ e.insemination }}</td><td>{{ e.day1 or '' }}</td><td>{{ e.day3 or '' }}</td><td>{{ e.day5 or '' }}</td>
+    <td>{{ e.status }}{% if e.discard_reason %} – {{ e.discard_reason }}{% endif %}</td>
+    <td>{% if e.status == 'Frozen' %}{{ e.tank }}/{{ e.canister }}/{{ e.position }} {{ e.device_label }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+<div class="foot">Doctor: ____________________ &nbsp;&nbsp; Embryologist: ____________________</div>
+{% endblock %}

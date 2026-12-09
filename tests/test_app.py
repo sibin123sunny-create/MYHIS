@@ -1,5 +1,5 @@
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -6075,3 +6075,165 @@ def test_ivf_couples_on_upgrade(app):
                                           (uid,))}
         t = db.execute("SELECT * FROM encounter_types WHERE couple_visit = 1").fetchall()
     assert acts == {"view", "create"} and len(t) == 1 and t[0]["name"] == "IVF" and t[0]["base_type"] == "OP"
+
+
+def ivf_couple(client, app):
+    """Linked couple (female, male) → couple id."""
+    f, m, _ivf = ivf_setup(app)
+    t = token(client, "/ivf/couples/new")
+    r = client.post("/ivf/couples/new", data={"_csrf": t, "female_id": f["id"], "male_id": m["id"]})
+    return int(r.headers["Location"].rsplit("/", 1)[1])
+
+
+def cyc_post(client, path, cid, **data):
+    t = token(client, f"/ivf/cycles/{cid}")
+    return client.post(path, data={"_csrf": t, "back": f"/ivf/cycles/{cid}", **data},
+                       follow_redirects=True).get_data(as_text=True)
+
+
+def start_cycle(client, couple, ctype, **extra):
+    t = token(client, f"/ivf/cycles/new?couple_id={couple}")
+    return client.post("/ivf/cycles/new", data={"_csrf": t, "couple_id": couple, "cycle_type": ctype, "doctor_id": "1",
+                                                "protocol": "Antagonist", **extra})
+
+
+def test_ivf_cycle_stimulation_retrieval_embryos_transfer(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    year = date.today().year
+    assert "no frozen embryos" in client.post(
+        "/ivf/cycles/new", data={"_csrf": token(client, f"/ivf/cycles/new?couple_id={couple}"), "couple_id": couple,
+                                 "cycle_type": "FET", "doctor_id": "1"}, follow_redirects=True).get_data(as_text=True)
+    start = (date.today() - timedelta(days=9)).isoformat()
+    r = start_cycle(client, couple, "IVF + ICSI", start_date=start, lmp_date=(date.today() - timedelta(days=11)).isoformat())
+    cid = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    page = client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    assert f"IVF{year}000001" in page and "Planned" in page
+    assert start_cycle(client, couple, "IUI").status_code == 302
+    assert "already has an open cycle" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    # retrieval needs stimulation first; monitoring moves the cycle on and counts follicles
+    assert "egg retrieval follows stimulation" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, oocytes="5")
+    assert "Follicles: enter the sizes" in cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=date.today().isoformat(),
+                                                    follicles_right="18, big")
+    page = cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=date.today().isoformat(), e2="1850",
+                    endometrium_mm="9.5", follicles_right="19, 18, 14", follicles_left="17, 12", medication="rFSH 225 IU")
+    assert "Monitoring visit recorded" in page and "5 · lead 19 mm" in page and "3 ≥17 mm" in page
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT stim_day FROM ivf_scans WHERE cycle_id = ?", (cid,)).fetchone()[0] == 10
+        assert db.execute("SELECT status FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()[0] == "Stimulation"
+    trig = (datetime.now() - timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M")
+    assert "Trigger recorded" in cyc_post(client, f"/ivf/cycles/{cid}/trigger", cid, trigger_at=trig, trigger_drug="hCG 10,000 IU")
+    opu = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    base = {"opu_at": opu, "opu_doctor_id": "1", "sperm_source": "Partner – fresh"}
+    assert "more than the 6 eggs" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, **base, oocytes="6", mii="5", gv="2")
+    assert "6 eggs" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, **base, oocytes="6", mii="4", mi="1", gv="1",
+                                sperm_count="45", sperm_motility="52")
+    # embryology: limits by eggs and MII; grading; end states
+    assert "ICSI needs mature (MII) eggs" in cyc_post(client, f"/ivf/embryology/cycle/{cid}/embryos", cid, count="5",
+                                                      insemination="ICSI")
+    assert "4 embryo(s) added (ICSI)" in cyc_post(client, f"/ivf/embryology/cycle/{cid}/embryos", cid, count="4",
+                                                  insemination="ICSI", day1="2PN")
+    assert "at most 2 more" in cyc_post(client, f"/ivf/embryology/cycle/{cid}/embryos", cid, count="3", insemination="IVF")
+    assert "1 embryo(s) added (IVF)" in cyc_post(client, f"/ivf/embryology/cycle/{cid}/embryos", cid, count="1",
+                                                 insemination="IVF", day1="3PN")
+    with app.app_context():
+        ids = [r[0] for r in get_db().execute("SELECT id FROM ivf_embryos WHERE cycle_id = ? ORDER BY embryo_no", (cid,))]
+    assert len(ids) == 5
+    assert "Embryo E1 saved" in cyc_post(client, f"/ivf/embryology/embryo/{ids[0]}", cid, day1="2PN", day3="8-cell G1",
+                                         day5="4AA")
+    assert "enter the device label" in cyc_post(client, f"/ivf/embryology/embryo/{ids[1]}", cid, day5="4AB", end="Frozen")
+    assert "frozen (tank T1" in cyc_post(client, f"/ivf/embryology/embryo/{ids[1]}", cid, day5="4AB", end="Frozen",
+                                         device_label="CT-001", tank="T1", canister="C2", position="G3")
+    assert "frozen (tank T1" in cyc_post(client, f"/ivf/embryology/embryo/{ids[2]}", cid, day5="3BB", end="Frozen",
+                                         device_label="CT-002", tank="T1", canister="C2", position="G3")
+    assert "Give the reason for discarding" in cyc_post(client, f"/ivf/embryology/embryo/{ids[4]}", cid, end="Discarded")
+    assert "marked discarded" in cyc_post(client, f"/ivf/embryology/embryo/{ids[4]}", cid, end="Discarded",
+                                          discard_reason="Abnormal fertilisation (3PN)")
+    assert "only embryos in culture" in cyc_post(client, f"/ivf/embryology/embryo/{ids[1]}", cid, day5="5AA")
+    # transfer: culture embryos only
+    et = (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")
+    assert "Only embryos of this cycle that are in culture" in cyc_post(
+        client, f"/ivf/cycles/{cid}/transfer", cid, embryo_id=[str(ids[1])], et_at=et, et_doctor_id="1")
+    page = cyc_post(client, f"/ivf/cycles/{cid}/transfer", cid, embryo_id=[str(ids[0])], et_at=et, et_doctor_id="1",
+                    et_difficulty="Easy")
+    assert "Transfer of 1 embryo(s) recorded" in page and "1 embryo(s) still in culture" in page
+    # outcome: completing needs the result, the scan for a positive test, and no embryo left in culture
+    assert "Enter the pregnancy test result" in cyc_post(client, f"/ivf/cycles/{cid}/outcome", cid, complete="1")
+    today = date.today().isoformat()
+    assert "Outcome saved" in cyc_post(client, f"/ivf/cycles/{cid}/outcome", cid, beta_date=today, beta_value="412",
+                                       beta_result="Positive")
+    assert "clinical pregnancy before completing" in cyc_post(client, f"/ivf/cycles/{cid}/outcome", cid, beta_date=today,
+                                                              beta_result="Positive", complete="1")
+    assert "still in culture" in cyc_post(client, f"/ivf/cycles/{cid}/outcome", cid, beta_date=today, beta_result="Positive",
+                                          clinical_pregnancy="Yes", sacs="1", complete="1")
+    cyc_post(client, f"/ivf/embryology/embryo/{ids[3]}", cid, end="Arrested")
+    assert "Cycle completed" in cyc_post(client, f"/ivf/cycles/{cid}/outcome", cid, beta_date=today, beta_value="412",
+                                         beta_result="Positive", clinical_pregnancy="Yes", sacs="1", complete="1")
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
+        st = [r[0] for r in db.execute("SELECT status FROM ivf_embryos WHERE cycle_id = ? ORDER BY embryo_no", (cid,))]
+    assert c["status"] == "Completed" and c["et_count"] == 1 and c["oocytes"] == 6 and c["clinical_pregnancy"] == "Yes"
+    assert st == ["Transferred", "Frozen", "Frozen", "Arrested", "Discarded"]
+    # cryo storage, couple page, print
+    cryo = client.get("/ivf/embryology/").get_data(as_text=True)
+    assert "CT-001" in cryo and "CT-002" in cryo and "2 frozen embryo(s)" in cryo
+    assert f"IVF{year}000001" in client.get(f"/ivf/couples/{couple}").get_data(as_text=True)
+    pr = client.get(f"/ivf/cycles/{cid}/print").get_data(as_text=True)
+    assert "IVF treatment cycle summary" in pr and "4AA" in pr and "clinical pregnancy yes" in pr
+
+    # FET: thaw one frozen embryo, one did not survive → the other is transferred
+    r = start_cycle(client, couple, "FET", protocol="HRT (frozen transfer)")
+    fet = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    assert "embryos are added after an egg retrieval" in cyc_post(client, f"/ivf/embryology/cycle/{fet}/embryos", fet,
+                                                                  count="1", insemination="IVF").lower()
+    assert "2 embryo(s) thawed" in cyc_post(client, f"/ivf/embryology/cycle/{fet}/thaw", fet, embryo_id=[str(ids[1]), str(ids[2])])
+    assert "marked discarded" in cyc_post(client, f"/ivf/embryology/embryo/{ids[2]}", fet, end="Discarded",
+                                          discard_reason="Did not survive thaw")
+    assert "Transfer of 1 embryo(s)" in cyc_post(client, f"/ivf/cycles/{fet}/transfer", fet, embryo_id=[str(ids[1])],
+                                                 et_at=et, et_doctor_id="1")
+    assert "Cycle completed" in cyc_post(client, f"/ivf/cycles/{fet}/outcome", fet, beta_date=today, beta_result="Negative",
+                                         complete="1")
+    with app.app_context():
+        e = get_db().execute("SELECT * FROM ivf_embryos WHERE id = ?", (ids[1],)).fetchone()
+    assert e["status"] == "Transferred" and e["current_cycle_id"] == fet and e["cycle_id"] == cid and e["thawed_at"]
+    assert "No frozen embryos" in client.get("/ivf/embryology/").get_data(as_text=True)
+
+    # IUI: monitoring, insemination without embryos; cancel only before retrieval
+    r = start_cycle(client, couple, "IUI")
+    iui = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    cyc_post(client, f"/ivf/cycles/{iui}/scan", iui, scan_date=today, follicles_right="19")
+    assert "Insemination recorded" in cyc_post(client, f"/ivf/cycles/{iui}/transfer", iui, et_at=et, et_doctor_id="1")
+    assert "only a cycle before retrieval" in cyc_post(client, f"/ivf/cycles/{iui}/cancel", iui, reason="x")
+    t = token(client, f"/ivf/couples/{couple}")
+    r = client.post(f"/ivf/couples/{couple}/unlink", data={"_csrf": t, "reason": "Separated"}, follow_redirects=True)
+    assert "open treatment cycle" in r.get_data(as_text=True)
+    assert "Cycle completed" in cyc_post(client, f"/ivf/cycles/{iui}/outcome", iui, beta_date=today, beta_result="Negative",
+                                         complete="1")
+    r = start_cycle(client, couple, "ICSI")
+    nxt = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    assert "cancelled" in cyc_post(client, f"/ivf/cycles/{nxt}/cancel", nxt, reason="Poor ovarian reserve")
+    assert "Cancelled" in client.get("/ivf/cycles/?status=all").get_data(as_text=True)
+
+
+def test_ivf_embryology_privileges(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    cid = int(start_cycle(client, couple, "IVF").headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type, password_hash) "
+                   "SELECT 'ivfdoc', 'IVF Doc', 'receptionist', 'Normal User', password_hash FROM users WHERE username = 'admin'")
+        uid = db.execute("SELECT id FROM users WHERE username = 'ivfdoc'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, ?, ?)",
+                       [(uid, "ivf_cycles", "view"), (uid, "ivf_cycles", "edit")])
+        db.commit()
+    c2 = app.test_client()
+    login(c2, "ivfdoc")
+    page = c2.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    assert "Add monitoring visit" in page and "Add embryos" not in page
+    assert c2.get("/ivf/embryology/").status_code == 403
+    t = token(c2, f"/ivf/cycles/{cid}")
+    assert c2.post(f"/ivf/embryology/cycle/{cid}/embryos", data={"_csrf": t, "count": "1"}).status_code == 403
+    assert c2.post(f"/ivf/cycles/{cid}/cancel", data={"_csrf": t, "reason": "x"}).status_code == 403

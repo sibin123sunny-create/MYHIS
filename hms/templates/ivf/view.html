@@ -10,6 +10,7 @@
   </div>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('ivf.index') }}">Back to couples</a>
+    {% if c.status == 'Active' and can('ivf_cycles', 'create') %}<a class="btn" href="{{ url_for('ivfcycle.create', couple_id=c.id) }}">Start treatment cycle</a>{% endif %}
     {% if c.status == 'Active' and can('encounters', 'create') %}<a class="btn primary" href="{{ url_for('encounters.create', patient_id=c.female_id) }}">New couple visit</a>{% endif %}
   </div>
 </div>
@@ -19,6 +20,23 @@
   <section class="card"><h2>Male partner</h2>{{ partner(male, 'Patient') }}</section>
 </div>
 
+{% if can('ivf_cycles') %}
+<section class="card">
+  <h2>Treatment cycles</h2>
+  {% set cycles = couple_cycles(c.id) %}
+  {% if cycles %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Cycle</th><th>Type</th><th>Started</th><th>Doctor</th><th>Embryos</th><th>Outcome</th><th>Status</th></tr></thead>
+    <tbody>{% for x in cycles %}
+      <tr><td><a class="mono" href="{{ url_for('ivfcycle.view', cid=x.id) }}">{{ x.cycle_no }}</a></td><td>{{ x.cycle_type }}</td>
+        <td class="nowrap">{{ (x.start_date or x.created_at)|nice_date }}</td><td>{{ x.doctor_name }}</td><td>{{ x.embryos or '—' }}</td>
+        <td>{% if x.clinical_pregnancy == 'Yes' %}Clinical pregnancy{% elif x.beta_result %}Test {{ x.beta_result|lower }}{% elif x.no_transfer_reason %}No transfer{% else %}—{% endif %}</td>
+        <td><span class="badge {{ 'enc-open' if x.status not in ('Completed', 'Cancelled') else ('enc-closed' if x.status == 'Completed' else 'enc-cancelled') }}">{{ x.status }}</span></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No treatment cycles yet.</p>{% endif %}
+</section>
+{% endif %}
 <div class="two-col">
   <section class="card">
     <h2>Couple visits</h2>

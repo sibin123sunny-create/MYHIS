@@ -48,11 +48,19 @@ The module list further down is the full target roadmap; this section records wh
   (`encounter_types.offered` / `pick`), `encounters.encounter_type_id` / `encounter_type_name`, and
   `billing.consultation_line` bills that fee. Editing a visit keeps OP / ER.
   IVF couples (`ivf.py`, blueprint `ivf` /ivf, menu `ivf_couples` view / create / edit): each partner registered
-  separately; `ivf_couples` links a Female and a Male patient (CPL number, one active couple per patient, unlink with
+  separately (menu now in the IVF Management module); `ivf_couples` links a Female and a Male patient (CPL number, one active couple per patient, unlink with
   reason keeps history). A couple-visit encounter type (starter "IVF") opened for either partner creates one
   encounter per partner (`ivf.open_couple_visit`: same doctor / type / token, `couple_id`, `partner_encounter_id`);
   only the female partner's gets the consultation bill (`create_encounter(bill=False)` for the male); edit of doctor /
-  type and cancel apply to both. Jinja globals `couple_for_patient`, `couple_partner`.
+  type and cancel apply to both. Jinja globals `couple_for_patient`, `couple_partner`, `couple_cycles`.
+- **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
+  embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
+  IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg
+  retrieval; FET thaw) → Transferred (1–3 culture embryos; IUI insemination) → Completed (beta hCG, clinical
+  pregnancy) / Cancelled / closed without transfer; can't finish with embryos in culture. Embryology (blueprint
+  `embryology` /ivf/embryology): `ivf_embryos` per cycle (≤ eggs, ICSI ≤ MII), Day 1 / 3 / 5 grades, Frozen with device
+  / tank / canister / position (Cryo Storage list), Discarded / Arrested; FET moves a frozen embryo's
+  `current_cycle_id` to the FET cycle.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
