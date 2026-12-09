@@ -74,19 +74,19 @@ def locked_minutes(db, username, ip):
     since = f"-{window} minutes"
     checks = (
         ("""SELECT COUNT(*) n, MAX(at) last FROM login_attempts
-            WHERE lower(username) = lower(?) AND ok = 0 AND at > datetime('now', ?)
+            WHERE lower(username) = lower(?) AND ok = 0 AND at > datetime('now', 'localtime', ?)
               AND at > COALESCE((SELECT MAX(at) FROM login_attempts
                                  WHERE lower(username) = lower(?) AND ok = 1), '')""",
          (username, since, username), int(_cfg("LOGIN_MAX_FAILURES", 5))),
         ("""SELECT COUNT(*) n, MAX(at) last FROM login_attempts
-            WHERE ip = ? AND ok = 0 AND at > datetime('now', ?)""",
+            WHERE ip = ? AND ok = 0 AND at > datetime('now', 'localtime', ?)""",
          (ip, since), int(_cfg("LOGIN_MAX_IP_FAILURES", 20))),
     )
     wait = 0
     for sql, args, limit in checks:
         row = db.execute(sql, args).fetchone()
         if row["n"] >= limit:
-            left = db.execute("SELECT (julianday(?, ?) - julianday('now')) * 1440",
+            left = db.execute("SELECT (julianday(?, ?) - julianday('now', 'localtime')) * 1440",
                               (row["last"], f"+{window} minutes")).fetchone()[0]
             wait = max(wait, max(1, math.ceil(left)))
     return wait
@@ -94,7 +94,7 @@ def locked_minutes(db, username, ip):
 
 def record_attempt(db, username, ip, ok):
     db.execute("INSERT INTO login_attempts (username, ip, ok) VALUES (?, ?, ?)", (username[:150], ip, 1 if ok else 0))
-    db.execute("DELETE FROM login_attempts WHERE at < datetime('now', '-30 days')")
+    db.execute("DELETE FROM login_attempts WHERE at < datetime('now', 'localtime', '-30 days')")
 
 
 def clear_failures(db, username):

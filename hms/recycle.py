@@ -88,7 +88,7 @@ def ensure_columns(db):
 
 def soft_delete(db, kind, row_id):
     user = g.get("user")
-    db.execute(f"""UPDATE {DELETABLE[kind]['table']} SET deleted = 1, deleted_at = datetime('now'),
+    db.execute(f"""UPDATE {DELETABLE[kind]['table']} SET deleted = 1, deleted_at = datetime('now', 'localtime'),
                    deleted_by = ? WHERE id = ? AND deleted = 0""", (user["id"] if user else None, row_id))
     audit("delete", kind, row_id)
 

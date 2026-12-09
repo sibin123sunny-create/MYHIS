@@ -30,7 +30,7 @@ These rules apply to every table. A new table that breaks one needs a reason wri
 | Names | Plural snake_case tables (`service_orders`), singular columns; foreign keys `<entity>_id`; flags as adjectives (`active`, `deleted`) |
 | Keys | `id INTEGER PRIMARY KEY AUTOINCREMENT` on every table (never reused, so audit references stay valid) |
 | Business numbers | Human document numbers are separate unique TEXT columns: `mrn`, `encounter_no`, `bill_no`, `order_no`, `sample_no`, `pr_no`, `po_no`, `grn_no`, … generated from a prefix + year + sequence |
-| Dates and times | ISO-8601 TEXT: `YYYY-MM-DD` and `YYYY-MM-DD HH:MM:SS`. Workflow times are local hospital time (`datetime('now','localtime')` or the app's `now()`), so date filters are string comparisons |
+| Dates and times | ISO-8601 TEXT: `YYYY-MM-DD` and `YYYY-MM-DD HH:MM:SS`. Every stored time is local hospital time (`datetime('now','localtime')` or the app's `now()`), so date filters are string comparisons. The last UTC defaults (`users` / `patients` / `appointments.created_at`, `audit_log.at`, `login_attempts.at`, `patient_photos.created_at`, plus `patients.updated_at` and `deleted_at`) were switched by `migrate()` (`_localise_timestamps`, 09 Dec 2026), converting their old values once |
 | Money | REAL rounded to 2 decimals at every write; totals recomputed from lines inside the same transaction. (PostgreSQL target: `numeric(12,2)`) |
 | Quantities | REAL (fractional units allowed for liquids / weights) |
 | Booleans | INTEGER 0 / 1 with `DEFAULT 0` or `1` |
@@ -385,7 +385,6 @@ Recorded so they are fixed deliberately, not copied into new tables:
 
 | Gap | Plan |
 |---|---|
-| A few creation defaults use UTC (`datetime('now')`: `users.created_at`, `patients.created_at`, `appointments.created_at`, `audit_log.at`, `login_attempts.at`, `patient_photos.created_at`) while workflow times are local | New tables use local time; when convenient, switch these defaults to `'localtime'` and document the cut-over date for old rows |
 | Money stored as REAL | Always round at write; becomes `numeric(12,2)` on PostgreSQL |
 | `users` holds both employees and logins; `role` keeps legacy values (`receptionist`, `doctor`) next to privileges | Keep; privileges decide access. Split into `employees` + `logins` only if HR features need it |
 | Legacy columns kept for old data: `patients.allergies` (free text, superseded by `patient_allergies`), `ip_beds.room_no` (superseded by `ip_rooms`) | Read-only; drop with an expand / contract migration once no screen uses them |
@@ -415,7 +414,7 @@ Employees; those with `can_login = 1` are logins (username, password hash, role)
 | role | TEXT | no |  |  |
 | doctor_id | INTEGER | yes |  | → doctors |
 | active | INTEGER | no | 1 |  |
-| created_at | TEXT | no | datetime('now') |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
 | user_type | TEXT | yes |  |  |
 | modules | TEXT | yes |  |  |
 | employee_no | TEXT | yes |  |  |
@@ -449,7 +448,7 @@ Append-only trail: who did which action to which entity, when.
 | action | TEXT | no |  |  |
 | entity | TEXT | no |  |  |
 | entity_id | INTEGER | yes |  |  |
-| at | TEXT | no | datetime('now') |  |
+| at | TEXT | no | datetime('now', 'localtime') |  |
 
 - Indexes: ix_audit_log_at (at); ix_audit_log_entity_entity_id (entity, entity_id)
 
@@ -463,7 +462,7 @@ Sign-in attempts for the lockout rule; pruned after 30 days.
 | username | TEXT | no |  |  |
 | ip | TEXT | yes |  |  |
 | ok | INTEGER | no | 0 |  |
-| at | TEXT | no | datetime('now') |  |
+| at | TEXT | no | datetime('now', 'localtime') |  |
 
 - Indexes: idx_login_attempts_ip (ip, at); idx_login_attempts_user (username, at)
 
@@ -551,7 +550,7 @@ Patient master: MRN, names (EN / AR), demographics, contacts, next of kin, aller
 | full_name | TEXT | no |  |  |
 | full_name_ar | TEXT | yes |  |  |
 | photo | TEXT | yes |  |  |
-| created_at | TEXT | no | datetime('now') |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
 | updated_at | TEXT | yes |  |  |
 | allergy_status | TEXT | yes |  |  |
@@ -700,7 +699,7 @@ Removed or replaced patient photos, kept for restore.
 | id | INTEGER | no |  | PK |
 | patient_id | INTEGER | no |  | → patients |
 | photo | TEXT | no |  |  |
-| created_at | TEXT | no | datetime('now') |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
 | deleted | INTEGER | no | 0 |  |
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
@@ -723,7 +722,7 @@ Booked slots per doctor; may precede registration (unregistered name / mobile).
 | status | TEXT | no | 'Scheduled' |  |
 | reason | TEXT | yes |  |  |
 | notes | TEXT | yes |  |  |
-| created_at | TEXT | no | datetime('now') |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
 | guest_name | TEXT | yes |  |  |
 | guest_phone | TEXT | yes |  |  |

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
     role          TEXT    NOT NULL CHECK (role IN ('admin', 'receptionist', 'doctor')),
     doctor_id     INTEGER REFERENCES doctors(id) ON DELETE SET NULL,
     active        INTEGER NOT NULL DEFAULT 1,
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     user_type     TEXT,              -- Doctor | Non MD | Nurse | Normal User
     modules       TEXT,              -- comma list: front_office,master,personnel
     employee_no   TEXT,
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS patients (
     full_name         TEXT    NOT NULL,                 -- computed from the name parts
     full_name_ar      TEXT,
     photo             TEXT,                             -- file name under instance/uploads
-    created_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by        INTEGER REFERENCES users(id),
     updated_at        TEXT
 );
@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS appointments (
                   CHECK (status IN ('Scheduled', 'Checked-in', 'Completed', 'Cancelled', 'No-show')),
     reason        TEXT,
     notes         TEXT,               -- consultation notes (doctor)
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by    INTEGER REFERENCES users(id),
     guest_name    TEXT,               -- caller's details while not registered
     guest_phone   TEXT,
@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     action     TEXT NOT NULL,
     entity     TEXT NOT NULL,
     entity_id  INTEGER,
-    at         TEXT NOT NULL DEFAULT (datetime('now'))
+    at         TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- sign-in attempts, for the lockout after repeated failures (kept 30 days)
@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     username   TEXT NOT NULL,
     ip         TEXT,
     ok         INTEGER NOT NULL DEFAULT 0,
-    at         TEXT NOT NULL DEFAULT (datetime('now'))
+    at         TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_login_attempts_user ON login_attempts(username, at);
 CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts(ip, at);
@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS patient_photos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
     photo TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- What each login may do: one row per side menu and action (view, create, edit, ...).

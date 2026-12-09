@@ -310,7 +310,7 @@ def edit(pid):
                 sets["photo"] = None
                 delete_photo(db, pid, row["photo"])
             db.execute(
-                f"UPDATE patients SET {', '.join(k + ' = ?' for k in sets)}, updated_at = datetime('now') WHERE id = ?",
+                f"UPDATE patients SET {', '.join(k + ' = ?' for k in sets)}, updated_at = datetime('now', 'localtime') WHERE id = ?",
                 list(sets.values()) + [pid],
             )
             save_lists(db, pid, new_lists)

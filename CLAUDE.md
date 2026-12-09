@@ -22,7 +22,8 @@ The module list further down is the full target roadmap; this section records wh
   `db.migrate()` runs on every start: seed functions only fill empty tables, and new menus are granted
   to existing users with a `had_<table>` check (usually copied from the `form_templates` privileges).
 - Records entered in error are soft-deleted (`hms/recycle.py`); masters use an Active flag instead of delete.
-  Clinical records copy names/codes/prices at the time they are saved.
+  Clinical records copy names/codes/prices at the time they are saved. Times are stored in local time:
+  `datetime('now', 'localtime')`, never plain `datetime('now')`.
 - Every POST form carries the CSRF token (`_csrf`); write actions call `audit()`.
 - Errors (`hms/errors.py`): engines refuse with `raise RuleError("why, and what to do", back=url)` (rolled back +
   flashed); views answering scripts are `@json_endpoint` (errors as `{"ok": false, "error"}`), called from JS via

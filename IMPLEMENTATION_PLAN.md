@@ -79,7 +79,7 @@ volume and risk.
 - **Tests:** each JSON helper returns JSON for 403 / 404; a refused engine action rolls back and flashes.
 - **Done when:** no JSON endpoint returns HTML on error; pickers show the message.
 
-### 0.5 Timestamp defaults (decision + change)
+### 0.5 Timestamp defaults (decision + change) — done
 - **Tasks:** switch the UTC defaults listed in `DATABASE.md` §12 to local time for new rows; record the
   cut-over date; displays of older `audit_log` / `created_at` rows convert UTC → local.
 - **Files:** `hms/schema.sql` (fresh installs), `hms/db.py` (table rebuild for defaults on existing DBs),

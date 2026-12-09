@@ -3994,7 +3994,7 @@ def test_login_lockout_after_repeated_failures(app, client):
         assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'login_failed' AND entity_id = 1"
                           ).fetchone()[0] == 5  # failures for a real account point at it
         # the lock ends 15 minutes after the last failure
-        db.execute("UPDATE login_attempts SET at = datetime('now', '-16 minutes')")
+        db.execute("UPDATE login_attempts SET at = datetime('now', 'localtime', '-16 minutes')")
         db.commit()
     r = login(client)
     assert r.status_code == 302
@@ -4428,3 +4428,61 @@ def test_rule_error_rolls_back_and_explains(tmp_path):
     app.config["PROPAGATE_EXCEPTIONS"] = False
     r = c.get("/_boom.json")
     assert r.status_code == 500 and r.json == {"ok": False, "error": "Server error"}
+
+
+def test_timestamps_are_local_and_old_utc_values_are_converted(app):
+    """Plan 0.5: every stored time is local. A database from before the switch has its UTC values converted once."""
+    from hms.db import LOCAL_DEFAULT, LOCAL_TIME_COLUMNS, UTC_DEFAULT, audit, migrate
+
+    def schema(db, table):
+        return db.execute("SELECT sql FROM sqlite_master WHERE name = ?", (table,)).fetchone()[0]
+
+    def near_now(db, value):  # within two minutes of local now
+        return abs(db.execute("SELECT (julianday(?) - julianday('now', 'localtime')) * 1440", (value,)).fetchone()[0]) < 2
+    with app.app_context():
+        db = get_db()
+        for table, _ in LOCAL_TIME_COLUMNS:  # fresh install: local defaults
+            assert LOCAL_DEFAULT in schema(db, table) and UTC_DEFAULT not in schema(db, table)
+        audit("test", "patient", 1)
+        db.commit()
+        assert near_now(db, db.execute("SELECT at FROM audit_log ORDER BY id DESC").fetchone()[0])
+        # turn this into an old database: UTC defaults and UTC values
+        version = db.execute("PRAGMA schema_version").fetchone()[0]
+        db.execute("PRAGMA writable_schema = ON")
+        db.execute("UPDATE sqlite_master SET sql = replace(sql, ?, ?) WHERE type = 'table'", (LOCAL_DEFAULT, UTC_DEFAULT))
+        db.execute(f"PRAGMA schema_version = {version + 1}")
+        db.execute("PRAGMA writable_schema = OFF")
+        db.commit()
+        db.execute("UPDATE patients SET created_at = '2026-03-01 20:00:00', updated_at = '2026-03-02 01:00:00', "
+                   "deleted = 1, deleted_at = '2026-03-03 23:30:00' WHERE id = 1")
+        db.execute("UPDATE audit_log SET at = '2026-03-01 08:00:00'")
+        db.commit()
+        counts = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t, _ in LOCAL_TIME_COLUMNS}
+        expect = {v: db.execute("SELECT datetime(?, 'localtime')", (v,)).fetchone()[0]
+                  for v in ("2026-03-01 20:00:00", "2026-03-02 01:00:00", "2026-03-03 23:30:00", "2026-03-01 08:00:00")}
+        migrate()
+        p = db.execute("SELECT created_at, updated_at, deleted_at FROM patients WHERE id = 1").fetchone()
+        assert tuple(p) == (expect["2026-03-01 20:00:00"], expect["2026-03-02 01:00:00"], expect["2026-03-03 23:30:00"])
+        assert {r[0] for r in db.execute("SELECT DISTINCT at FROM audit_log")} == {expect["2026-03-01 08:00:00"]}
+        for table, _ in LOCAL_TIME_COLUMNS:
+            assert LOCAL_DEFAULT in schema(db, table)
+            assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == counts[table]  # no rows lost
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        migrate()  # once only: values are not shifted again
+        assert db.execute("SELECT created_at FROM patients WHERE id = 1").fetchone()[0] == expect["2026-03-01 20:00:00"]
+        db.execute("INSERT INTO login_attempts (username, ok) VALUES ('x', 0)")  # new rows after the upgrade: local
+        assert near_now(db, db.execute("SELECT at FROM login_attempts ORDER BY id DESC").fetchone()[0])
+
+
+def test_no_code_stores_utc_times():
+    """New code must use datetime('now', 'localtime') (CLAUDE.md conventions)."""
+    import glob
+    import os
+    root = os.path.join(os.path.dirname(__file__), "..", "hms")
+    bad = []
+    for path in glob.glob(os.path.join(root, "*.py")) + [os.path.join(root, "schema.sql")]:
+        for n, line in enumerate(open(path, encoding="utf8"), 1):
+            if re.search(r"(date|datetime|julianday)\('now'\)|(date|datetime|julianday)\('now', *'[-+]", line) \
+                    and "UTC_DEFAULT" not in line and "used to default" not in line:
+                bad.append(f"{os.path.basename(path)}:{n}: {line.strip()}")
+    assert bad == []

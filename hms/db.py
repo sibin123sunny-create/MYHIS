@@ -194,6 +194,55 @@ def _rebuild_for(db, table, needle):
     return sql is not None and needle not in sql[0] and _rebuild(db, table)
 
 
+# Columns that used to default to UTC (datetime('now')); everything else was always local time.
+LOCAL_TIME_COLUMNS = [("users", "created_at"), ("patients", "created_at"), ("appointments", "created_at"),
+                      ("audit_log", "at"), ("login_attempts", "at"), ("patient_photos", "created_at")]
+UTC_DEFAULT = "DEFAULT (datetime('now'))"
+LOCAL_DEFAULT = "DEFAULT (datetime('now', 'localtime'))"
+
+
+def _utc_tables(db):
+    """Tables whose stored definition still has the UTC default (taken before schema.sql / rebuilds)."""
+    names = {t for t, _ in LOCAL_TIME_COLUMNS}
+    return {r["name"] for r in db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'")
+            if r["name"] in names and UTC_DEFAULT in (r["sql"] or "")}
+
+
+def _localise_timestamps(db, utc_tables):
+    """One-time switch from UTC to local time (IMPLEMENTATION_PLAN 0.5): convert the stored values written in UTC
+    (the default-filled columns above, patients.updated_at and every deleted_at) and change the column defaults
+    in place. SQLite can't ALTER a default; its documented way is editing the stored CREATE TABLE text with
+    writable_schema (no table rebuild, so columns added at run time are kept). One transaction: all or nothing."""
+    if not utc_tables:
+        return False
+    from .recycle import DELETABLE
+    db.commit()
+    db.execute("BEGIN IMMEDIATE")
+    for table, col in LOCAL_TIME_COLUMNS:
+        if table in utc_tables:
+            db.execute(f"UPDATE {table} SET {col} = datetime({col}, 'localtime') WHERE {col} IS NOT NULL")
+    cols = lambda t: {r["name"] for r in db.execute(f"PRAGMA table_info({t})")}
+    if "patients" in utc_tables and "updated_at" in cols("patients"):
+        db.execute("UPDATE patients SET updated_at = datetime(updated_at, 'localtime') WHERE updated_at IS NOT NULL")
+    if "patients" in utc_tables:  # soft deletes were stamped in UTC too (recycle.soft_delete)
+        for spec in DELETABLE.values():
+            if "deleted_at" in cols(spec["table"]):
+                db.execute(f"UPDATE {spec['table']} SET deleted_at = datetime(deleted_at, 'localtime') "
+                           "WHERE deleted_at IS NOT NULL")
+    version = db.execute("PRAGMA schema_version").fetchone()[0]
+    db.execute("PRAGMA writable_schema = ON")
+    marks = ", ".join("?" for _ in utc_tables)
+    db.execute(f"UPDATE sqlite_master SET sql = replace(sql, ?, ?) WHERE type = 'table' AND name IN ({marks})",
+               (UTC_DEFAULT, LOCAL_DEFAULT, *sorted(utc_tables)))
+    db.execute(f"PRAGMA schema_version = {version + 1}")
+    db.execute("PRAGMA writable_schema = OFF")
+    db.commit()
+    check = db.execute("PRAGMA integrity_check").fetchone()[0]
+    if check != "ok":
+        raise RuntimeError(f"Database check failed after switching timestamps to local time: {check}")
+    return True
+
+
 def _rebuild(db, table):
     info = {r["name"]: r for r in db.execute(f"PRAGMA table_info({table})")}
     with current_app.open_resource("schema.sql") as f:
@@ -275,6 +324,7 @@ def migrate():
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
+    utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
     for table, col, typ in EXTRA_COLUMNS:
@@ -308,6 +358,7 @@ def migrate():
     ensure_schema(db)
     from .recycle import ensure_columns
     ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
+    _localise_timestamps(db, utc_tables)
     if had_users and not had_encounters:
         from .encounters import backfill
         backfill(db)  # visits recorded before encounters existed
