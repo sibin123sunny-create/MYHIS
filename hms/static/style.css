@@ -922,3 +922,13 @@ label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .mar-prn { margin-top: .5rem; }
 details > summary.btn { list-style: none; display: inline-block; cursor: pointer; }
 details > summary.btn::-webkit-details-summary { display: none; }
+
+/* Discharge summary */
+.badge.ds-verified { background: var(--ok-soft); color: var(--ok); }
+.ds-status { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+.ds-form .ds-field { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .7rem; }
+.ds-form .ds-field textarea { width: 100%; }
+.ds-form .ds-date { display: inline-flex; flex-direction: column; gap: .2rem; margin-bottom: .7rem; }
+.ds-view h3 { margin: .9rem 0 .2rem; font-size: .95rem; }
+.ds-text { white-space: pre-wrap; }
+.nav-group.nav-end { padding: 0; }

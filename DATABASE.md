@@ -61,7 +61,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
-| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
+| Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations | `nursing_shift.py`, `mar.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR); Master (Dose Times) |
 
 ---
@@ -2558,3 +2558,23 @@ A recorded dose of an inpatient's medication (MAR); soft-deleted when entered in
 
 - Indexes: idx_med_administrations_adm (admission_id, scheduled_at); idx_med_administrations_med (medication_id);
   uq_med_administrations_dose (medication_id, scheduled_at) WHERE deleted = 0
+
+#### `discharge_summaries`
+
+The doctor's discharge summary of an admission (one per admission). Opened as a Draft when discharge is advised,
+sections copied as text from the chart (later chart changes don't alter it); Verified is needed to discharge.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | UNIQUE → admissions |
+| status | TEXT | no | 'Draft' | CHECK Draft / Verified |
+| diagnoses, presenting, course, procedures, investigations, condition, medications, advice, follow_up | TEXT | yes |  | the sections |
+| follow_up_date | TEXT | yes |  |  |
+| prepared_by | INTEGER | yes |  | → users |
+| prepared_at | TEXT | no | datetime('now', 'localtime') |  |
+| updated_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| verified_by | INTEGER | yes |  | → users |
+| verified_at | TEXT | yes |  |  |
+| reopen_reason | TEXT | yes |  | why a verified summary was reopened |

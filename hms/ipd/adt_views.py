@@ -14,6 +14,7 @@ from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS
                pending_request, request_orders_of, stations, stay_days, stays)
 from .emr import _advise, _cancel_request, _withdraw
 from .transfers import close_open as close_transfer_request, waiting_count  # noqa: E402
+from .summary import get_summary, verified as summary_verified
 from ..nursing_shift import end_assignments as end_nurse_assignments  # noqa: E402
 
 
@@ -191,7 +192,7 @@ def view(aid):
     beds, matching = matching_first(available_beds(db) if a["status"] in CURRENT else [], tr)
     return render_template("ip/admission.html", a=a, stays=stays(db, aid), acct=open_account(db, a), days=stay_days(a),
                            beds=beds, matching=matching, tr=tr, open_transfer=request.args.get("tr", type=int),
-                           extras=extra_stays(db, aid), transfer_types=TRANSFER_TYPES,
+                           extras=extra_stays(db, aid), transfer_types=TRANSFER_TYPES, dsummary=get_summary(db, aid),
                            doctors=doctors(db),
                            discharge_types=DISCHARGE_TYPES, req=db.execute(f"{REQ_SQL} WHERE r.id = ?",
                                                                             (a["request_id"],)).fetchone() if a["request_id"] else None)
@@ -380,6 +381,8 @@ def discharge(aid):
         flash("Discharge must be advised first.", "error")
     elif not a["cleared_at"]:
         flash("Billing clearance is pending: IP Billing must prepare the final bill and clear the account.", "error")
+    elif not summary_verified(db, aid):
+        flash("The discharge summary is not verified yet: the doctor completes and verifies it from the IP chart.", "error")
     else:
         at = now()
         for x in extra_stays(db, aid):  # a held or temporary bed is left too

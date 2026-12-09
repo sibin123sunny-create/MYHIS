@@ -52,6 +52,14 @@ The module list further down is the full target roadmap; this section records wh
   soft-deleted via `recycle`) records Given / Held / Refused (reason) / Missed; PRN recorded when given; due from 2 h
   before, overdue 1 h after. *Given* re-checks `allergies.matches` (reason kept in `allergy_note`); not issued by the
   IP pharmacy = warning only. Station view (doses due / overdue), patient day chart, print (audited).
+  *Discharge summary* (`ipd/summary.py`, on `ipemr`: `ipemr.summary` / `summary_save` / `summary_print`, privileges
+  `emr_patients` view / consult / verify / print): advising discharge opens a draft (`ensure_draft`) in
+  `discharge_summaries` (one per admission) with sections copied as text from the chart (`from_chart`: diagnoses,
+  reason / complaints, procedures, flagged authorised results, last vitals, active medicines; *Refresh from chart*
+  while a draft); the doctor completes and verifies it (required: diagnoses, reason, course, condition, follow-up);
+  ADT *Discharge* needs it Verified; reopen with a reason until discharge; read-only afterwards; A4 print (audited).
+  Sidebar groups: a menu item's `group` puts it under a heading (Master: *Pharmacy* = Generic Master, Recommended
+  Dose, Item Master); the first item without a group closes it with a divider.
 - **EMR**: doctor's patient list; chart sections reached from the right-hand icon rail with counts
   (`emr/_chart_rail.html`, no tab row) and
   - *Patient view* (`emr/_patient_view.html`, `emr.patient_view`; default tab when no open visit) – height /
@@ -180,10 +188,9 @@ The module list further down is the full target roadmap; this section records wh
   `'unsafe-inline'` in the CSP.
 
 ### Not built yet (suggested order)
-1. IPD phase 2 (rest): discharge summary.
-2. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
+1. Consignment management (phase 2 of Purchase & Inventory); barcode labels for lab samples (`barcode.code128_svg`); real PACS / LIS
    interfaces (HL7, DICOM); rejection statistics report.
-3. Price lists per payer (insurance / corporate).
+2. Price lists per payer (insurance / corporate).
 
 ---
 

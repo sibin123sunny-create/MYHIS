@@ -1455,3 +1455,28 @@ CREATE INDEX IF NOT EXISTS idx_med_administrations_adm ON med_administrations(ad
 CREATE INDEX IF NOT EXISTS idx_med_administrations_med ON med_administrations(medication_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_med_administrations_dose ON med_administrations(medication_id, scheduled_at)
     WHERE deleted = 0;
+
+-- Discharge summary of an admission: sections pre-filled from the chart (copied, so later chart changes don't
+-- alter it), completed and verified by a doctor; a verified summary is needed to discharge.
+CREATE TABLE IF NOT EXISTS discharge_summaries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id INTEGER NOT NULL UNIQUE REFERENCES admissions(id),
+    status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Verified')),
+    diagnoses TEXT,
+    presenting TEXT,           -- reason for admission, presenting complaints
+    course TEXT,               -- course in hospital
+    procedures TEXT,
+    investigations TEXT,       -- key results
+    condition TEXT,            -- condition at discharge
+    medications TEXT,          -- medicines on discharge
+    advice TEXT,               -- diet, activity, warning signs
+    follow_up TEXT,
+    follow_up_date TEXT,
+    prepared_by INTEGER REFERENCES users(id),
+    prepared_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_by INTEGER REFERENCES users(id),
+    updated_at TEXT,
+    verified_by INTEGER REFERENCES users(id),
+    verified_at TEXT,
+    reopen_reason TEXT
+);

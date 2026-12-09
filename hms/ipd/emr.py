@@ -299,8 +299,11 @@ def _advise(db, a, back):
         db.execute("""UPDATE admissions SET status = 'Discharge advised', advised_at = ?, advised_by = ?, discharge_type = ?,
                       discharge_note = ? WHERE id = ?""", (now(), g.user["id"], dtype, note, a["id"]))
         audit("advise_discharge", "admission", a["id"])
+        from .summary import ensure_draft
+        ensure_draft(db, a)  # the doctor's discharge summary, pre-filled from the chart
         db.commit()
-        flash(f"Discharge advised for {a['patient_name']}: IP Billing can prepare the final bill.", "success")
+        flash(f"Discharge advised for {a['patient_name']}: IP Billing can prepare the final bill; "
+              "the discharge summary draft is ready to complete.", "success")
     return redirect(back)
 
 

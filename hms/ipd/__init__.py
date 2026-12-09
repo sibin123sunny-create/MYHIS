@@ -391,7 +391,9 @@ def chart_context(db, p, e):
     from .transfers import last_request, ward_context
     req = pending_request(db, p["id"])
     adm = admission_of(db, e["id"]) if e and e["encounter_type"] == "IP" else None
+    from .summary import get_summary
     return {"admission": adm, "transfer_req": last_request(db, adm["id"]) if adm else None, **ward_context(db),
+            "dsummary": get_summary(db, adm["id"]) if adm else None,
             "adm_request": req, "adm_current": current_admission(db, p["id"]),
             "adm_request_counts": order_counts(db, [req["id"]]).get(req["id"], (0, 0)) if req else (0, 0),
             "ip_doctors": doctors(db), "ip_departments": departments(db), "ip_categories": categories(db),
@@ -510,4 +512,4 @@ REQ_SQL = """SELECT r.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of
 # above and keeps every name other modules use reachable as hms.ipd.<name>.
 from .emr import (apply_request_orders, emr_inpatients, execute_admission_orders,  # noqa: E402,F401
                   mark_arrived, nursing_inpatients)
-from . import adt_views, billing, housekeeping, setup, transfers  # noqa: E402,F401
+from . import adt_views, billing, housekeeping, setup, summary, transfers  # noqa: E402,F401

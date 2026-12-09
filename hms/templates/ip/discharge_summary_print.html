@@ -1,0 +1,23 @@
+{% extends "print_base.html" %}
+{% block title %}Discharge summary {{ a.patient_name }}{% endblock %}
+{% block subtitle %}Discharge summary{% endblock %}
+{% block sheet %}
+<h1>Discharge Summary{% if s.status != 'Verified' %} – DRAFT (not verified){% endif %}</h1>
+<table class="kv">
+  <tr><th>Patient</th><td><strong>{{ a.patient_name }}</strong> · {{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}</td>
+      <th>IP number</th><td>{{ a.encounter_no }}</td></tr>
+  <tr><th>Admitted</th><td>{{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }} ({{ a.admission_type }})</td>
+      <th>Discharged</th><td>{% if a.discharged_at %}{{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}{% else %}—{% endif %}{% if a.discharge_type %} · {{ a.discharge_type }}{% endif %}</td></tr>
+  <tr><th>Consultant</th><td>{{ a.doctor_name }}{% if a.department %} · {{ a.department }}{% endif %}</td>
+      <th>Ward / bed</th><td>{{ a.ward }} {{ a.bed_no }} · {{ days(a) }} day{{ 's' if days(a) != 1 }}</td></tr>
+  {% if a.allergies %}<tr><th>Allergies</th><td colspan="3"><strong>{{ a.allergies }}</strong></td></tr>{% endif %}
+</table>
+{% for k, label, req, pre in sections %}{% if s[k] or (k == 'follow_up' and s.follow_up_date) %}
+<h2>{{ label }}</h2>
+<div class="ds-text">{{ s[k] or '' }}</div>
+{% if k == 'follow_up' and s.follow_up_date %}<p><strong>Follow-up on {{ s.follow_up_date|nice_date }}</strong></p>{% endif %}
+{% endif %}{% endfor %}
+<p class="small">{% if s.verified_at %}Verified by {{ s.verified_name }} on {{ s.verified_at|nice_date }} {{ s.verified_at[11:16]|time12 }}{% else %}Not verified{% endif %}
+  · printed {{ printed_at|nice_date }} {{ printed_at[11:16]|time12 }}</p>
+<div class="foot">Doctor's signature: ____________________ &nbsp;&nbsp; Received by patient / relative: ____________________</div>
+{% endblock %}

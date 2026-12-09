@@ -40,7 +40,8 @@
         {% set ns = namespace(group=None) %}
         {% for item in mod.menu if can(item.key) %}
           {% set active = menu_item_active(item) %}
-          {% if item.group and item.group != ns.group %}<div class="nav-group">{{ item.group }}</div>{% set ns.group = item.group %}{% endif %}
+          {% if item.group and item.group != ns.group %}<div class="nav-group">{{ item.group }}</div>{% set ns.group = item.group %}
+          {% elif not item.group and ns.group %}<div class="nav-group nav-end"></div>{% set ns.group = None %}{% endif %}
           <a href="{{ url_for(item.endpoint) }}" class="{{ 'on' if active }}">{{ item.label }}</a>
           {% if item.children and active %}
             {% for ch in item.children %}

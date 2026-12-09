@@ -3424,6 +3424,9 @@ def test_inpatient_admission_transfer_billing_and_discharge(client, app):
                                                   "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
     client.post(f"{acct_url}/payment", data={"_csrf": t, "kind": "Payment", "amount": due, "mode": "Card"})
     assert "Billing clearance given" in client.post(f"{acct_url}/clear", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "discharge summary is not verified" in client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t},
+                                                              follow_redirects=True).get_data(as_text=True)
+    verify_summary_for_test(client, aid)
     r = client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
     assert "discharged; ICU · ICU-1 goes to housekeeping for cleaning" in r
     with app.app_context():
@@ -5053,3 +5056,88 @@ def test_mar_menus_granted_on_upgrade(app):
         got = {tuple(r) for r in db.execute("""SELECT menu, action FROM user_privileges WHERE user_id = ?
                                                AND menu IN ('nursing_mar', 'mar_times')""", (uid,))}
         assert got == {("nursing_mar", "view"), ("nursing_mar", "print"), ("nursing_mar", "create"), ("mar_times", "view")}
+
+
+
+def verify_summary_for_test(client, aid):
+    """Complete and verify the admission's discharge summary (the draft opened on discharge advice)."""
+    url = f"/emr/ip/admission/{aid}/discharge-summary"
+    t = token(client, url)
+    r = client.post(url, data={"_csrf": t, "action": "verify", "diagnoses": "Cellulitis", "presenting": "Fever",
+                               "course": "IV antibiotics, improved", "condition": "Stable", "follow_up": "OPD in 1 week"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Discharge summary verified" in r
+
+
+def test_discharge_summary_prefilled_verified_and_required(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    aid = a["id"]
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, code, description, dx_type, certainty)
+                      VALUES (?, ?, 'L03.116', 'Cellulitis of left lower limb', 'Primary', 'Final')""", (ipe, pid))
+        db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, duration)
+                      VALUES (?, ?, 'Amoxicillin 500 MG', '1 cap', 'Oral', 'TDS (three times daily)', '5 days')""", (pid, ipe))
+        db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, status)
+                      VALUES (?, ?, 'Ceftriaxone 1 G', '1 g', 'IV', 'OD (once daily)', 'Stopped')""", (pid, ipe))
+        db.commit()
+    url = f"/emr/ip/admission/{aid}/discharge-summary"
+    page = client.get(url).get_data(as_text=True)
+    assert "No discharge summary yet" in page and "Start discharge summary" in page
+    # advising discharge opens the draft, pre-filled from the chart
+    chart = f"/emr/patient/{pid}?eid={ipe}"
+    t = token(client, chart)
+    r = client.post(f"/emr/ip/admission/{aid}/advise", data={"_csrf": t, "discharge_type": "Normal"}, follow_redirects=True)
+    assert "discharge summary draft is ready" in r.get_data(as_text=True)
+    assert "Discharge summary · Draft" in client.get(chart).get_data(as_text=True)
+    with app.app_context():
+        s = get_db().execute("SELECT * FROM discharge_summaries WHERE admission_id = ?", (aid,)).fetchone()
+    assert "Primary: L03.116 Cellulitis of left lower limb (Final)" in s["diagnoses"]
+    assert "Emergency admission: Cellulitis" in s["presenting"]
+    assert "Amoxicillin 500 MG 1 cap Oral TDS (three times daily) for 5 days" in s["medications"]
+    assert "Ceftriaxone" not in s["medications"] and s["status"] == "Draft"
+    # the copy doesn't follow later chart changes (until refreshed)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounter_diagnoses SET description = 'Changed later' WHERE encounter_id = ?", (ipe,))
+        db.commit()
+        assert "Cellulitis of left" in db.execute("SELECT diagnoses FROM discharge_summaries WHERE admission_id = ?", (aid,)).fetchone()[0]
+    t = token(client, url)
+    r = client.post(url, data={"_csrf": t, "action": "verify", "diagnoses": s["diagnoses"], "presenting": s["presenting"],
+                               "course": "", "condition": "", "follow_up": ""}, follow_redirects=True).get_data(as_text=True)
+    assert "to verify fill in: Course in hospital, Condition at discharge, Follow-up" in r
+    assert "Saved draft" not in r and "Draft" in r
+    r = client.post(url, data={"_csrf": t, "action": "refresh"}, follow_redirects=True).get_data(as_text=True)
+    assert "copied again from the chart" in r and "Changed later" in r
+    # ADT can't discharge until it is verified
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE admissions SET final_at = datetime('now', 'localtime'), cleared_at = datetime('now', 'localtime') WHERE id = ?", (aid,))
+        db.commit()
+    assert "discharge summary is not verified" in client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t},
+                                                              follow_redirects=True).get_data(as_text=True)
+    assert "Waiting for the doctor" in client.get(f"/adt/admission/{aid}").get_data(as_text=True)
+    verify_summary_for_test(client, aid)
+    page = client.get(url).get_data(as_text=True)
+    assert "Verified" in page and "Reopen" in page and "<textarea" not in page
+    assert "reopen it to make changes" in client.post(url, data={"_csrf": t, "action": "save", "course": "x"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    assert "Enter why" in client.post(url, data={"_csrf": t, "action": "reopen"}, follow_redirects=True).get_data(as_text=True)
+    assert "Summary reopened" in client.post(url, data={"_csrf": t, "action": "reopen", "reason": "Add culture result"},
+                                             follow_redirects=True).get_data(as_text=True)
+    assert "discharge summary is not verified" in client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t},
+                                                              follow_redirects=True).get_data(as_text=True)
+    verify_summary_for_test(client, aid)
+    assert "discharged" in client.post(f"/adt/admission/{aid}/discharge", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    # after discharge: read-only, printable (audited)
+    assert "no longer admitted" in client.post(url, data={"_csrf": t, "action": "reopen", "reason": "x"},
+                                               follow_redirects=True).get_data(as_text=True)
+    pr = client.get(url + "/print").get_data(as_text=True)
+    assert "Discharge Summary" in pr and "DRAFT" not in pr and "IV antibiotics, improved" in pr and "OPD in 1 week" in pr
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM audit_log WHERE action = 'print_discharge_summary' AND entity_id = ?", (aid,)).fetchone()
+    # a user without the EMR can't open it
+    make_user(client, app, "fd6")
+    relogin(client, "fd6")
+    assert client.get(url).status_code == 403

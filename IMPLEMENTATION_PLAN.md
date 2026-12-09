@@ -215,7 +215,13 @@ schedule derived from the prescription.
 
 ---
 
-## Phase 6 — Discharge summary
+## Phase 6 — Discharge summary — done
+
+*Built with its own table `discharge_summaries` (fixed sections: diagnoses, reason / complaints, course, procedures,
+key investigations, condition, medicines, advice, follow-up) instead of a form template and `admissions.summary_note_id`,
+so the chart copies fill the sections directly; *Refresh from chart* re-copies them while a draft. Writing needs
+`emr_patients:consult` (there is no `create` action), verifying `verify`, printing `print`. A verified summary can be
+reopened with a reason until discharge.*
 
 **Goal:** a doctor writes a discharge summary that is required before the patient is discharged and is
 printed for the patient.

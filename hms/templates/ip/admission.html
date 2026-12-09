@@ -33,6 +33,9 @@
       <dt>Bed</dt><dd>{{ a.station }} · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · {{ a.category }} ({{ '%.2f'|format(a.rate) }} {{ a.charge_basis|lower }})</dd>
       {% if req %}<dt>Requested</dt><dd>{{ req.requested_at|nice_date }} by {{ req.by_name }} ({{ req.priority }}){% if req.encounter_no %} from {{ req.encounter_no }}{% endif %}</dd>{% endif %}
       {% if a.advised_at %}<dt>Discharge</dt><dd>{{ a.discharge_type }} · advised {{ a.advised_at|nice_date }} {{ a.advised_at[11:16]|time12 }}{% if a.discharge_note %}<div class="muted small">{{ a.discharge_note }}</div>{% endif %}</dd>{% endif %}
+      {% if dsummary %}<dt>Discharge summary</dt><dd><span class="badge {{ 'ds-verified' if dsummary.status == 'Verified' else 's-checkedin' }}">{{ dsummary.status }}</span>
+        {% if dsummary.verified_at %}<span class="muted small">{{ dsummary.verified_name }} · {{ dsummary.verified_at|nice_date }}</span>{% endif %}
+        {% if can('emr_patients', 'print') %}<a class="small" target="_blank" href="{{ url_for('ipemr.summary_print', aid=a.id) }}">Print</a>{% endif %}</dd>{% endif %}
       {% if a.discharged_at %}<dt>Discharged</dt><dd>{{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}</dd>{% endif %}
       {% if a.cancel_reason %}<dt>Cancelled</dt><dd>{{ a.cancel_reason }}</dd>{% endif %}
     </dl>
@@ -107,8 +110,9 @@
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost">Withdraw discharge advice</button></form>{% endif %}
         <form method="post" action="{{ url_for('adt.discharge', aid=a.id) }}" class="inline" onsubmit="return confirm('Discharge the patient and free the bed?')">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <button class="btn primary" {{ 'disabled title="Billing clearance pending"'|safe if not a.cleared_at }}>✔ Discharge</button></form>
+          <button class="btn primary" {{ 'disabled title="Billing clearance or verified discharge summary pending"'|safe if not a.cleared_at or not (dsummary and dsummary.status == 'Verified') }}>✔ Discharge</button></form>
         {% if not a.cleared_at %}<span class="muted small">Waiting for billing clearance.</span>{% endif %}
+        {% if not (dsummary and dsummary.status == 'Verified') %}<span class="muted small">Waiting for the doctor's verified discharge summary.</span>{% endif %}
       {% endif %}
     {% endif %}
     {% if can('adt_inpatients', 'cancel') and a.status == 'Admitted' %}

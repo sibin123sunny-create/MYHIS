@@ -347,6 +347,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/emr/ip/request/<int:rid>/services` | `ipemr.request_services` | emr_patients | Request services |
 | POST | `/emr/ip/request/order/<int:oid>/remove` | `ipemr.remove_request_order` | emr_patients | Remove request order |
 | POST | `/emr/ip/transfer-request/<int:tid>/cancel` | `ipemr.cancel_transfer_emr` | emr_patients | Cancel the open transfer request (consult). |
+| GET | `/emr/ip/admission/<int:aid>/discharge-summary` | `ipemr.summary` | emr_patients | Discharge summary: the draft form (sections copied from the chart) or the verified summary. |
+| POST | `/emr/ip/admission/<int:aid>/discharge-summary` | `ipemr.summary_save` | emr_patients | `action` start / save / refresh (copy from the chart again) / verify (verify privilege; required sections) / reopen (with reason) (consult). |
+| GET | `/emr/ip/admission/<int:aid>/discharge-summary/print` | `ipemr.summary_print` | emr_patients | Printable discharge summary, A4 (print, audited). |
 | POST | `/emr/medication/<int:mid>/delete` | `emr.delete_medication` | emr_patients | Delete medication |
 | POST | `/emr/medication/<int:mid>/stop` | `emr.stop_medication` | emr_patients | Stop medication |
 | POST | `/emr/orders/<int:oid>/cancel` | `orders.cancel` | emr_patients | Cancel |
