@@ -7569,3 +7569,89 @@ def test_merge_refusals(client, app):
     client.post("/logout", data={"_csrf": token(client, "/account")})
     login(client, "fodesk2")
     assert client.get(f"/patients/merge/?keep={men[0]}&dup={men[1]}").status_code in (302, 403)
+
+
+def test_ot_tariff_worked_example(app):
+    """Hand-calculated: hernia bilateral 40000 × 150% = 60000 (highest, 100%) + appendectomy 45000 × 50% = 22500 →
+    surgeon 82500; assistant 20% = 16500; GA 40% = 33000 + 20% ASA III = 39600; OT 1 150 min = 6000 + 3 × 2000 = 12000;
+    recovery 1500; private room +20% on 150600 = 30120; emergency +25% on 138600 = 34650; total 216870."""
+    from hms.ot_tariff import compute
+    with app.app_context():
+        db = get_db()
+        svc = {r["code"]: r for r in db.execute("SELECT * FROM services WHERE code IN ('S001', 'S002')")}
+        ga = db.execute("SELECT * FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()
+        ot1 = db.execute("SELECT * FROM ot_theatres WHERE name = 'OT 1'").fetchone()
+        room = db.execute("SELECT * FROM ip_bed_categories WHERE name = 'Private Room'").fetchone()
+        r = compute(db, [(svc["S001"], "N/A"), (svc["S002"], "Bilateral")], anaesthesia=ga, theatre=ot1, minutes=150,
+                    assistant=True, recovery=True, emergency=True, asa=3, room_category=room)
+        amounts = [(x["part"], x["amount"]) for x in r["lines"]]
+        assert amounts == [("surgeon", 60000), ("surgeon", 22500), ("assistant", 16500), ("anaesthesia", 39600),
+                           ("ot", 12000), ("recovery", 1500), ("room", 30120), ("emergency", 34650)]
+        assert r["total"] == 216870
+        assert "40000.00 × 150% bilateral" in r["lines"][0]["description"] and "× 50% (2nd procedure)" in r["lines"][1]["description"]
+        assert "first hour 6000.00 + 3 × 30 min at 2000.00" in r["lines"][4]["description"]
+        # a local anaesthetic day case: no anaesthesia fee, no room %, no emergency
+        la = db.execute("SELECT * FROM ot_anaesthesia_types WHERE name = 'Local anaesthesia'").fetchone()
+        minor = db.execute("SELECT * FROM ot_theatres WHERE name = 'Minor OT'").fetchone()
+        r = compute(db, [(svc["S001"], "N/A")], anaesthesia=la, theatre=minor, minutes=45, recovery=False)
+        assert [(x["part"], x["amount"]) for x in r["lines"]] == [("surgeon", 45000), ("anaesthesia", 0), ("ot", 2500)]
+
+
+def test_ot_surgery_request_and_estimate(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services WHERE code LIKE 'S00%'")}
+        ga = db.execute("SELECT id FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()[0]
+        ot1 = db.execute("SELECT id FROM ot_theatres WHERE name = 'OT 1'").fetchone()[0]
+        semi = db.execute("SELECT id FROM ip_bed_categories WHERE name = 'Semi-private Room'").fetchone()[0]
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "Request surgery" in chart and "No surgery planned" in chart
+    t = token(client, f"/emr/ot/request/new?eid={eid}")
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    base = {"_csrf": t, "eid": eid, "diagnosis": "Acute appendicitis", "surgeon_id": "1", "urgency": "Elective",
+            "planned_date": tomorrow, "planned_minutes": "90", "anaesthesia_type_id": ga, "theatre_id": ot1,
+            "room_category_id": semi, "primary": "0"}
+    post = lambda url, **d: client.post(url, data={**base, **d}, follow_redirects=True).get_data(as_text=True)
+    assert "Add at least one procedure" in post("/emr/ot/request/new", service_id=[""], side=["N/A"])
+    assert "planned date can" in post("/emr/ot/request/new", service_id=[svc["S001"]], side=["N/A"], planned_date="2020-01-01")
+    assert "assistant surgeon must be another" in post("/emr/ot/request/new", service_id=[svc["S001"]], side=["N/A"], assistant_id="1")
+    r = post("/emr/ot/request/new", service_id=[svc["S001"], ""], side=["N/A", "N/A"])
+    # surgeon 45000; GA 40% 18000; OT 1 90 min 6000 + 2000; recovery 1500; semi-private +10% on 71000 = 7100 → 79600
+    assert "Surgery requested; estimated charge 79600.00" in r and "SRQ" in r
+    with app.app_context():
+        db = get_db()
+        req = db.execute("SELECT * FROM ot_requests").fetchone()
+        assert db.execute("SELECT COUNT(*) FROM ot_request_procedures WHERE request_id = ?", (req["id"],)).fetchone()[0] == 1
+        # nothing billed: the estimate is not a charge
+        assert db.execute("SELECT COUNT(*) FROM service_orders WHERE encounter_id = ? AND service_code = 'S001'", (eid,)).fetchone()[0] == 0
+    assert req["status"] == "Requested" and req["estimate_total"] == 79600
+    # the tariff changes: the estimate keeps its figures until recalculated
+    tt = token(client, "/master/ot-tariff/")
+    client.post("/master/ot-tariff/", data={"_csrf": tt, "what": "settings", "assistant_pct": "20", "bilateral_pct": "150",
+                                            "multi_second_pct": "50", "multi_other_pct": "25", "emergency_pct": "25",
+                                            "asa_high_pct": "20", "recovery_rate": "2500", "room_surgeon": "1",
+                                            "room_assistant": "1", "room_anaesthesia": "1", "room_ot": "1",
+                                            "emergency_surgeon": "1", "emergency_assistant": "1", "emergency_anaesthesia": "1"})
+    page = client.get(f"/emr/ot/request/{req['id']}").get_data(as_text=True)
+    assert "79600.00" in page and "Recovery room" in page
+    rt = token(client, f"/emr/ot/request/{req['id']}")
+    assert "tariff: 80600.00" in client.post(f"/emr/ot/request/{req['id']}/estimate", data={"_csrf": rt},
+                                                     follow_redirects=True).get_data(as_text=True)
+    # edit: add a second procedure (50%) and an assistant
+    et = token(client, f"/emr/ot/request/{req['id']}/edit")
+    r = client.post(f"/emr/ot/request/{req['id']}/edit", data={**base, "_csrf": et, "service_id": [svc["S001"], svc["S002"]],
+                                                               "side": ["N/A", "Right"], "assistant_id": "2"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Surgery request saved" in r and "Assistant surgeon: 20% of 65000.00" in r
+    # the OT list, the estimate print and the chart bar
+    lst = client.get("/ot/").get_data(as_text=True)
+    assert req["request_no"] in lst and "Appendectomy" in lst and "Inguinal Hernia Repair (Right)" in lst
+    assert "Surgery estimate" in client.get(f"/emr/ot/request/{req['id']}/estimate/print").get_data(as_text=True)
+    assert req["request_no"] in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    # cancel needs a reason; a cancelled request can't be edited
+    assert "Give the reason" in client.post(f"/emr/ot/request/{req['id']}/cancel", data={"_csrf": rt}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/emr/ot/request/{req['id']}/cancel", data={"_csrf": rt, "reason": "Patient chose another hospital"})
+    assert "can no longer be changed" in client.get(f"/emr/ot/request/{req['id']}/edit", follow_redirects=True).get_data(as_text=True)

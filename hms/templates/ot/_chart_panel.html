@@ -1,0 +1,8 @@
+{# EMR chart: the patient's planned operations and "Request surgery" #}
+{% if e and e.status != 'Cancelled' %}{% set sreqs = surgery_requests_for(p.id) %}
+{% if sreqs or can_write %}
+<div class="ip-bar">
+  <span>🔪 {% for s in sreqs %}<a href="{{ url_for('otdoc.view', rid=s.id) }}"><strong>{{ s.request_no }}</strong></a> {{ s.planned_date|nice_date }} · {{ s.status }}{{ ' · ' if not loop.last }}{% else %}<span class="muted">No surgery planned</span>{% endfor %}</span>
+  {% if can_write %}<a class="btn small" href="{{ url_for('otdoc.new', eid=e.id) }}">Request surgery</a>{% endif %}
+</div>
+{% endif %}{% endif %}

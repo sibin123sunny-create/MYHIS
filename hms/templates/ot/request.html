@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ r.request_no }} · {{ r.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>🔪 Surgery request <span class="mono">{{ r.request_no }}</span> <span class="badge">{{ r.status }}</span></h1>
+  <p class="muted">{{ r.patient_name }} · <span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ r.gender }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %} · visit <span class="mono">{{ r.encounter_no or '' }}</span></p></div>
+  <div class="actions">
+    {% if can('emr_patients') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.encounter_id) }}">Chart</a>{% endif %}
+    {% if can('ot_requests') %}<a class="btn ghost" href="{{ url_for('ot.index') }}">Surgery requests</a>{% endif %}
+    <a class="btn" href="{{ url_for('otdoc.print_estimate', rid=r.id) }}" target="_blank">Print estimate</a>
+    {% if can_write and r.status in ('Requested', 'PAC done', 'Postponed') %}<a class="btn" href="{{ url_for('otdoc.edit', rid=r.id) }}">Edit</a>{% endif %}
+  </div></div>
+{% if r.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ r.cancel_reason }}</div>{% endif %}
+<div class="two-col">
+<section class="card"><h2>Operation</h2>
+  <ul>{% for pr in procs %}<li>{{ '★ ' if pr.is_primary }}<strong>{{ pr.name }}</strong> <span class="mono small">{{ pr.code }}</span>{% if pr.side != 'N/A' %} – {{ pr.side }}{% endif %}</li>{% endfor %}</ul>
+  <dl class="kv">
+    <dt>Diagnosis</dt><dd>{{ r.diagnosis }}</dd>
+    <dt>Surgeon</dt><dd>{{ r.surgeon_name }}{% if r.assistant_name %} · assistant {{ r.assistant_name }}{% endif %}</dd>
+    <dt>Urgency</dt><dd><span class="badge prio-{{ r.urgency|lower }}">{{ r.urgency }}</span></dd>
+    <dt>Planned</dt><dd>{{ r.planned_date|nice_date }} · {{ r.planned_minutes }} min{% if r.theatre_name %} · {{ r.theatre_name }}{% endif %}</dd>
+    <dt>Anaesthesia</dt><dd>{{ r.anaesthesia_name or 'to be decided at the pre-anaesthesia check' }}</dd>
+    <dt>Room</dt><dd>{{ r.room_category_name or 'day case' }}</dd>
+    {% if r.blood_units %}<dt>Blood</dt><dd>{{ r.blood_units }} unit(s)</dd>{% endif %}
+    {% if r.implants_note %}<dt>Implants</dt><dd>{{ r.implants_note }}</dd>{% endif %}
+    {% if r.equipment_note %}<dt>Equipment</dt><dd>{{ r.equipment_note }}</dd>{% endif %}
+    {% if r.notes %}<dt>Notes</dt><dd>{{ r.notes }}</dd>{% endif %}
+  </dl>
+  {% if can_write and open_ %}
+  <details class="inline-menu"><summary class="btn small ghost">Cancel request</summary>
+    <form method="post" action="{{ url_for('otdoc.cancel', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input name="reason" maxlength="200" required placeholder="Reason" aria-label="Reason"><button class="btn small">Cancel request</button></form></details>
+  {% endif %}
+</section>
+<section class="card"><h2>Estimate</h2>
+  {% include "ot/_estimate_table.html" %}
+  <p class="small muted">Worked out {{ r.estimated_at|nice_date if r.estimated_at else '' }} with the OT Tariff of that day{% if est.snapshot.price_list_id %} and the payer's price list{% endif %}.
+    The final charge follows what is done in theatre.</p>
+  {% if can_write and open_ %}<form method="post" action="{{ url_for('otdoc.recalc', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">Recalculate with today's tariff</button></form>{% endif %}
+</section>
+</div>
+{% endblock %}

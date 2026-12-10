@@ -13,6 +13,7 @@ and the side menu shows that module's pages.
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Merge Records, Appointment, Encounter, Billing, Lab Reports |
 | **Emergency** | ER Board |
+| **Operation Theatre** | Surgery Requests |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
 | **Housekeeping** | Bed Cleaning |
@@ -47,6 +48,11 @@ A doctor-linked login sees only their own appointments.
 
 - **Logins with per-menu, per-action privileges** (User Management), administrator accounts,
   printable patient registration sheet and appointment slip
+- **Operation Theatre** (being built) – the surgeon requests surgery from the EMR chart (procedures with side, team,
+  urgency, planned date and duration, anaesthesia, theatre, expected room, blood / implants / equipment) and gets an
+  estimate worked out by the *OT Tariff* (Master): surgeon fee per procedure (payer prices apply), several procedures
+  and bilateral rules, assistant, anaesthesia by type, OT time, recovery, room-category and emergency extras, each line
+  showing its arithmetic; printable for the patient. OT staff see the *Surgery Requests* list.
 - **Merge Records** – fold a duplicate patient record (e.g. an unknown ER patient later found to be registered) into
   the real one: all visits, bills, results, allergies, documents and IVF links move; the old MRN still finds the
   record; refused when the two can't be the same patient (gender, both admitted, …).

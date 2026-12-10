@@ -62,6 +62,9 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("services", "surgery_grade", "TEXT"),  # Minor / Intermediate / Major / Super-major (OT tariff)
+    ("services", "surgery_minutes", "INTEGER"),  # usual duration
+    ("ip_bed_categories", "surgery_pct", "REAL NOT NULL DEFAULT 0"),  # surgery charge + % for patients in this room
     ("ip_wards", "gender", "TEXT NOT NULL DEFAULT 'Any'"),  # Any / Male / Female: who the unit takes
     ("ip_rooms", "gender", "TEXT NOT NULL DEFAULT 'Any'"),
     ("patients", "unidentified", "INTEGER NOT NULL DEFAULT 0"),
@@ -411,6 +414,7 @@ def migrate():
     had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
+    had_ot = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ot_tariff'").fetchone() is not None
     had_ward_gender = "gender" in {r["name"] for r in db.execute("PRAGMA table_info(ip_wards)")}
     had_req_ack = "acknowledged_at" in {r["name"] for r in db.execute("PRAGMA table_info(admission_requests)")}
     had_er = "er_bay" in {r["name"] for r in db.execute("PRAGMA table_info(encounters)")}
@@ -518,6 +522,8 @@ def migrate():
                       WHERE p.menu = 'form_templates'""")
     from .services import seed_services
     seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
+    from .ot_tariff import seed as seed_ot
+    seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
     from .dental import seed as seed_dental
     seed_dental(db)  # Dental service category, diagnoses and treatments when missing
     if had_users and not had_services:
@@ -589,6 +595,15 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'inv_consignment', action FROM user_privileges
                       WHERE menu = 'inv_invoices' AND action IN ('view', 'create')""")
+    if had_users and not had_ot:
+        # whoever maintains the Service Master maintains the OT tariff
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'ot_tariff', action FROM user_privileges
+                      WHERE menu = 'services' AND action IN ('view', 'edit')""")
+    if not had_ot:  # room categories charge more for surgery in better rooms (editable in OT Tariff)
+        from .ot_tariff import ROOM_PCT
+        for name, pct in ROOM_PCT.items():
+            db.execute("UPDATE ip_bed_categories SET surgery_pct = ? WHERE name = ?", (pct, name))
     if not had_ward_gender:  # existing male / female wards keep to their gender (by name)
         db.execute("UPDATE ip_wards SET gender = 'Female' WHERE lower(name) LIKE '%female%' OR lower(name) LIKE '%women%'")
         db.execute("""UPDATE ip_wards SET gender = 'Male' WHERE gender = 'Any'

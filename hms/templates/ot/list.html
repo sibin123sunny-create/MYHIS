@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Surgery requests{% endblock %}
+{% block content %}
+<div class="head"><h1>🔪 Surgery requests</h1></div>
+<form class="toolbar" method="get">
+  <select name="status" data-autosubmit aria-label="Status"><option value="open" {{ 'selected' if status == 'open' }}>Open</option>
+    {% for s in statuses %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}<option value="all" {{ 'selected' if status == 'all' }}>All</option></select>
+  <input type="date" name="date" value="{{ day }}" data-autosubmit aria-label="Planned date">
+</form>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>Planned</th><th>Urgency</th><th>Patient</th><th>Procedures</th><th>Surgeon</th><th>Anaesthesia</th><th class="right">Estimate</th><th>Status</th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="nowrap">{{ r.planned_date|nice_date }}<div class="small muted">{{ r.planned_minutes }} min{% if r.theatre_name %} · {{ r.theatre_name }}{% endif %}</div></td>
+    <td><span class="badge prio-{{ r.urgency|lower }}">{{ r.urgency }}</span></td>
+    <td><a href="{{ url_for('otdoc.view', rid=r.id) }}">{{ r.patient_name }}</a><div class="small muted mono">{{ r.mrn }} · {{ r.request_no }}</div></td>
+    <td class="small">{% for pr in procs.get(r.id, []) %}{{ pr.name }}{% if pr.side != 'N/A' %} ({{ pr.side }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</td>
+    <td class="small">{{ r.surgeon_name }}{% if r.assistant_name %}<br>+ {{ r.assistant_name }}{% endif %}</td>
+    <td class="small">{{ r.anaesthesia_name or '—' }}</td>
+    <td class="right nowrap">{{ '%.2f'|format(r.estimate_total or 0) }}</td><td>{{ r.status }}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">No surgery requests.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

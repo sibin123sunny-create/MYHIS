@@ -330,6 +330,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/er/code-blue/<int:cid>/end` | `er.end_code_blue` | er_board | End a Code Blue (edit): outcome, team_leader required, team, notes. |
 | POST | `/er/<int:eid>/bay` | `er.set_bay` | er_board | Move / free the bay (edit); one open ER visit per bay. |
 | GET,POST | `/er/patient/<int:pid>/identify` | `er.identify` | er_board | Identify an unknown patient (register): first / last name, gender, date of birth, phone; MRN and records kept. |
+| GET,POST | `/emr/ot/request/new` | `otdoc.new` | emr_patients | Surgery request (consult) on visit `?eid=`: service_id[] / side[] (Surgery services), primary, diagnosis, surgeon_id, assistant_id, urgency, planned_date, planned_minutes, anaesthesia_type_id, theatre_id, room_category_id, blood_units, implants_note, equipment_note, notes; saves the estimate. |
+| GET | `/emr/ot/request/<int:rid>` | `otdoc.view` | emr_patients / ot_requests | Surgery request with its estimate (shared: EMR or OT staff). |
+| GET,POST | `/emr/ot/request/<int:rid>/edit` | `otdoc.edit` | emr_patients | Edit a planned request (consult; Requested / PAC done / Postponed) and re-estimate. |
+| POST | `/emr/ot/request/<int:rid>/estimate` | `otdoc.recalc` | emr_patients | Recalculate the estimate with today's tariff (consult). |
+| GET | `/emr/ot/request/<int:rid>/estimate/print` | `otdoc.print_estimate` | emr_patients / ot_requests | A4 estimate for counselling / pre-authorisation (audited). |
+| POST | `/emr/ot/request/<int:rid>/cancel` | `otdoc.cancel` | emr_patients | Cancel a planned request with a reason (consult). |
+| GET | `/ot/` | `ot.index` | ot_requests | Surgery requests: `?status=` (open / a status / all), `?date=` planned date. |
+| GET,POST | `/master/ot-tariff/` | `ottariff.index` | ot_tariff | OT Tariff (POST edit, `what` = settings / rooms / anaesthesia / theatre / procedures). |
 | GET | `/emr/` | `emr.index` | emr_patients | Index |
 | POST | `/emr/allergies/<int:aid>/close` | `allergies.close` | emr_patients | Close |
 | POST | `/emr/allergies/<int:aid>/reactions` | `allergies.add_reaction` | emr_patients | Add reaction |

@@ -111,6 +111,15 @@ The module list further down is the full target roadmap; this section records wh
   granted by hand): every patient column is in `merge.MOVE` (a test scans the live database; bookkeeping columns in
   `NOT_MOVED`), the duplicate is soft-deleted with `patients.merged_into_id` (page redirects, MRN search finds the
   kept record, no restore), `patient_merges` logs the moved row ids.
+- **Operation Theatre** (in progress, phases 37–41; `ot.py`, `ot_tariff.py`): Master → *OT Tariff* (`ottariff`,
+  menu `ot_tariff`): rules row `ot_tariff`, `ot_theatres`, `ot_anaesthesia_types`, `ip_bed_categories.surgery_pct`,
+  procedure grade / minutes on `services`; the surgeon fee = Surgery service price (payer list overrides).
+  `ot_tariff.compute(db, [(service, side)], anaesthesia, theatre, minutes, assistant, recovery, emergency, asa,
+  room_category, price_list)` → lines (each with its arithmetic) + total + snapshot – used for estimates and (phase 41)
+  the final charge. Surgery request from the EMR chart (`otdoc` /emr/ot, `emr_patients:consult`; `otdoc.view` /
+  `print_estimate` shared with `ot_requests`): `ot_requests` + `ot_request_procedures`, estimate kept in
+  `estimate_json`. OT module *Surgery Requests* (`ot` /ot, menu `ot_requests`, granted by hand). Surgery services are
+  still ordered / billed as plain services until phase 41.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
@@ -317,9 +326,9 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. Roadmap modules below (OT suggested next): OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. OT phases 38–41 (in progress), then roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
-`ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`.
+`ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`.
 
 ---
 

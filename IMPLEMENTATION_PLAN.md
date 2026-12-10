@@ -60,6 +60,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 34 | ER verbal orders, trauma / medico-legal flags, Code Blue log | 31, 15 |
 | 35 | ADT: ward / room gender check | 1 |
 | 36 | Merging patient records | 31 |
+| 37 | OT: tariff, surgery request, estimate | 9 |
 
 ---
 
@@ -880,6 +881,38 @@ continue on the IP account.
   ER patient (open visit, vitals, order, medicine, document) into a registered one leaves no row on the duplicate,
   fills the phone, warns about the allergy, redirects, finds by old MRN, refuses restore; refusals; menu needed.
 - **Done when:** one patient has one record, whatever happened at the door.
+
+---
+
+## Phase 37 — OT: tariff, surgery request, estimate — done
+
+**Goal:** a surgery's price follows the procedure, anaesthesia, time, team and room – estimated at the request.
+
+- **Plan (phases 37–41):** 37 tariff + request + estimate; 38 pre-anaesthesia check-up and consents; 39 theatre
+  scheduling, OT list, ward pre-op checklist; 40 WHO checklist, anaesthesia record, operation note, recovery; 41 final
+  charge from the operation record, OT store items, reports. Until 41, surgery services are still ordered and billed
+  as before (nothing goes unbilled between phases); 41 switches surgery billing to the final charge.
+- **Tasks:** Master → *OT Tariff* (`ot_tariff`, granted on upgrade to Service Master users): rules (assistant %,
+  bilateral %, 2nd / further procedure %, emergency %, ASA III+ % on anaesthesia, recovery rate, which parts the room
+  and emergency % apply to), room-category % (`ip_bed_categories.surgery_pct`, seeded semi-private 10 %, private 20 %),
+  anaesthesia types (fixed or % of the surgeon fee; seeded GA 40 %, spinal 30 %, block 25 %, local + sedation 15 %,
+  local 0), theatres (first hour + each started 30 min; OT 1 / OT 2 / Minor OT), procedure grade and usual duration.
+  The surgeon fee is the Surgery service's price, a payer price list overriding it. `ot_tariff.compute` (shared by
+  the estimate and, in phase 41, the final charge): bilateral, rank by fee 100 / 50 / 25, assistant and % anaesthesia
+  on the reduced surgeon total, ASA extra, OT time, recovery, then room and emergency as separate lines; each line
+  states its arithmetic; the values used are returned as a snapshot. EMR chart → *Request surgery* (`otdoc`, consult):
+  up to five procedures with side and primary, diagnosis, surgeon / assistant, urgency (Emergency preset from an ER
+  visit), planned date / minutes, planned anaesthesia, theatre, expected room (from the current admission), blood,
+  implants, equipment; the estimate (lines + snapshot) is saved on the request, recalculated only on request; A4
+  estimate print; edit / cancel while planned. New module *Operation Theatre* → *Surgery Requests* (`ot_requests`,
+  granted by hand). Merge moves `ot_requests`.
+- **Files:** `hms/ot_tariff.py`, `hms/ot.py`, templates `ot/*.html`, `emr/chart.html`.
+- **DB:** `ot_tariff`, `ot_theatres`, `ot_anaesthesia_types`, `ot_requests` (every status of phases 38–41 in its CHECK),
+  `ot_request_procedures`; `services.surgery_grade` / `surgery_minutes`, `ip_bed_categories.surgery_pct`.
+- **Tests:** a hand-calculated example (216,870) and a local-anaesthesia day case; request validation, estimate,
+  nothing billed, tariff change kept until recalculated, edit with a second procedure and assistant, list, print,
+  cancel.
+- **Done when:** the surgeon can tell the patient what the operation will cost, with the working shown.
 
 ---
 

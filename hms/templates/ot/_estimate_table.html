@@ -1,0 +1,6 @@
+<table class="compact">
+  <thead><tr><th>Charge</th><th class="right">Amount</th></tr></thead>
+  <tbody>{% for l in est.lines %}<tr><td>{{ l.description }}</td><td class="right nowrap">{{ '%.2f'|format(l.amount) }}</td></tr>
+  {% else %}<tr><td colspan="2" class="muted">No estimate.</td></tr>{% endfor %}</tbody>
+  {% if est.lines %}<tfoot><tr><th>Estimated total (implants, consumables and medicines extra)</th><th class="right">{{ '%.2f'|format(r.estimate_total or 0) }}</th></tr></tfoot>{% endif %}
+</table>

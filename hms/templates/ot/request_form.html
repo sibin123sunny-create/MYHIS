@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if r else 'New' }} surgery request · {{ p.full_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ 'Edit surgery request ' ~ r.request_no if r else 'Surgery request' }}</h1>
+  <p class="muted">{{ p.full_name }} · <span class="mono">{{ p.mrn }}</span> · visit <span class="mono">{{ e.encounter_no }}</span></p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('otdoc.view', rid=r.id) if r else url_for('emr.chart', pid=p.id, eid=e.id) }}">Cancel</a></div></div>
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
+  <h2>Procedures</h2>
+  <p class="small muted">From the Surgery list of the Service Master. The primary procedure is the main one; with several, the
+    tariff charges the highest fee in full and reduces the others.</p>
+  <div class="table-wrap"><table class="compact">
+    <thead><tr><th>Primary</th><th>Procedure</th><th>Side</th></tr></thead>
+    <tbody>{% for i in range(5) %}{% set pr = procs[i] if i < procs|length else none %}
+      <tr><td><input type="radio" name="primary" value="{{ i }}" {{ 'checked' if (pr and pr.is_primary) or (not procs and i == 0) }} aria-label="Primary"></td>
+        <td><select name="service_id" aria-label="Procedure"><option value="">{{ 'Choose…' if i == 0 else '—' }}</option>
+          {% for s in services %}<option value="{{ s.id }}" {{ 'selected' if pr and pr.service_id == s.id }}>{{ s.name }} ({{ s.code }}){{ ' · ' ~ s.surgery_grade if s.surgery_grade }}</option>{% endfor %}</select></td>
+        <td><select name="side" aria-label="Side">{% for x in sides %}<option {{ 'selected' if pr and pr.side == x }}>{{ x }}</option>{% endfor %}</select></td></tr>
+    {% endfor %}</tbody></table></div>
+  <label><span>Diagnosis / indication<b class="star">*</b></span><input name="diagnosis" maxlength="300" required value="{{ r.diagnosis if r else '' }}"></label>
+  <div class="row2">
+    <label><span>Operating surgeon<b class="star">*</b></span><select name="surgeon_id" required>{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == (r.surgeon_id if r else e.doctor_id) }}>{{ d.full_name }}</option>{% endfor %}</select></label>
+    <label>Assistant surgeon <select name="assistant_id"><option value="">None</option>{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if r and d.id == r.assistant_id }}>{{ d.full_name }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row2">
+    <label><span>Urgency<b class="star">*</b></span><select name="urgency">{% for u in urgencies %}<option {{ 'selected' if u == (r.urgency if r else ('Emergency' if e.encounter_type == 'ER' else 'Elective')) }}>{{ u }}</option>{% endfor %}</select></label>
+    <label><span>Planned date<b class="star">*</b></span><input type="date" name="planned_date" min="{{ today }}" required value="{{ r.planned_date if r else today }}"></label>
+  </div>
+  <div class="row2">
+    <label><span>Expected duration (minutes)<b class="star">*</b></span><input type="number" name="planned_minutes" min="10" max="1440" required value="{{ r.planned_minutes if r else 60 }}"></label>
+    <label>Planned anaesthesia <select name="anaesthesia_type_id"><option value="">To be decided by the anaesthetist</option>{% for a in anaesthesia %}<option value="{{ a.id }}" {{ 'selected' if r and a.id == r.anaesthesia_type_id }}>{{ a.name }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row2">
+    <label>Preferred theatre <select name="theatre_id"><option value="">Any</option>{% for t in theatres %}<option value="{{ t.id }}" {{ 'selected' if r and t.id == r.theatre_id }}>{{ t.name }} ({{ t.theatre_type }})</option>{% endfor %}</select></label>
+    <label>Expected room category <select name="room_category_id"><option value="">Day case / not admitted</option>{% for c in rooms %}<option value="{{ c.id }}" {{ 'selected' if c.id == (r.room_category_id if r else default_room) }}>{{ c.name }}{{ ' (+' ~ '%g'|format(c.surgery_pct) ~ '%)' if c.surgery_pct }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row2">
+    <label>Blood to arrange (units) <input type="number" name="blood_units" min="0" max="20" value="{{ r.blood_units if r and r.blood_units else '' }}"></label>
+    <label>Implants needed <input name="implants_note" maxlength="300" value="{{ r.implants_note if r and r.implants_note else '' }}" placeholder="e.g. Knee prosthesis size 5"></label>
+  </div>
+  <label>Special equipment <input name="equipment_note" maxlength="300" value="{{ r.equipment_note if r and r.equipment_note else '' }}" placeholder="e.g. C-arm, laparoscopy tower"></label>
+  <label>Notes <textarea name="notes" rows="2" maxlength="500">{{ r.notes if r and r.notes else '' }}</textarea></label>
+  <p class="small muted">Saving works out the estimated charge from the OT Tariff (nothing is billed).</p>
+  <div class="form-actions"><button class="btn primary">{{ 'Save and re-estimate' if r else 'Request surgery' }}</button></div>
+</form>
+{% endblock %}

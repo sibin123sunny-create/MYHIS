@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}OT Tariff{% endblock %}
+{% block content %}
+<div class="head"><h1>OT Tariff</h1></div>
+<p class="muted">How a surgery is charged: the surgeon fee is each Surgery service's price in the Service Master (a payer's price
+  list overrides it); the rules below add the assistant, anaesthesia, OT time, recovery and the adjustments. An estimate
+  keeps the figures it was made with.</p>
+{% set edit = can('ot_tariff', 'edit') %}
+<div class="two-col">
+<form class="card form" id="settings" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="settings">
+  <h2>Rules</h2>
+  <div class="row2">
+    <label>Assistant surgeon (% of surgeon fee) <input type="number" step="0.01" name="assistant_pct" value="{{ '%g'|format(t.assistant_pct) }}"></label>
+    <label>Bilateral (% of the procedure fee) <input type="number" step="0.01" name="bilateral_pct" value="{{ '%g'|format(t.bilateral_pct) }}"></label>
+  </div>
+  <div class="row2">
+    <label>Second procedure (%) <input type="number" step="0.01" name="multi_second_pct" value="{{ '%g'|format(t.multi_second_pct) }}"></label>
+    <label>Further procedures (%) <input type="number" step="0.01" name="multi_other_pct" value="{{ '%g'|format(t.multi_other_pct) }}"></label>
+  </div>
+  <div class="row2">
+    <label>Emergency / after hours (+%) <input type="number" step="0.01" name="emergency_pct" value="{{ '%g'|format(t.emergency_pct) }}"></label>
+    <label>ASA III or higher (+% on anaesthesia) <input type="number" step="0.01" name="asa_high_pct" value="{{ '%g'|format(t.asa_high_pct) }}"></label>
+  </div>
+  <label>Recovery room (per surgery) <input type="number" step="0.01" name="recovery_rate" value="{{ '%.2f'|format(t.recovery_rate) }}"></label>
+  <fieldset><legend>Room category % applies to</legend>{% for k, l in parts.items() %}<label class="check"><input type="checkbox" name="room_{{ k }}" value="1" {{ 'checked' if k in (t.room_applies or '').split(',') }}> {{ l }}</label>{% endfor %}</fieldset>
+  <fieldset><legend>Emergency % applies to</legend>{% for k, l in parts.items() %}<label class="check"><input type="checkbox" name="emergency_{{ k }}" value="1" {{ 'checked' if k in (t.emergency_applies or '').split(',') }}> {{ l }}</label>{% endfor %}</fieldset>
+  {% if edit %}<div class="form-actions"><button class="btn primary">Save rules</button></div>{% endif %}
+</form>
+<section class="card" id="rooms"><h2>Room category</h2>
+  <form class="form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="rooms">
+    <p class="small muted">Extra % on the surgery for a patient admitted in this bed category (0 = none).</p>
+    <table class="compact"><tbody>{% for c in rooms %}<tr><td>{{ c.name }}</td><td><input type="number" step="0.01" min="0" name="pct_{{ c.id }}" value="{{ '%g'|format(c.surgery_pct or 0) }}" class="w-sm" aria-label="{{ c.name }} %"> %</td></tr>{% endfor %}</tbody></table>
+    {% if edit %}<div class="form-actions"><button class="btn">Save room categories</button></div>{% endif %}
+  </form>
+</section>
+</div>
+
+<div class="two-col">
+<section class="card" id="anaesthesia"><h2>Anaesthesia types</h2>
+  <table class="compact"><thead><tr><th>Type</th><th>Charge</th><th></th></tr></thead><tbody>
+  {% for a in anaesthesia %}<tr class="{{ 'inactive' if not a.active }}"><td>{{ a.name }}</td><td>{{ '%g'|format(a.value) ~ '% of surgeon fee' if a.basis == 'Percent' else '%.2f'|format(a.value) }}</td>
+    <td>{% if edit %}<a class="btn small ghost" href="{{ url_for('ottariff.index', anaesthesia=a.id) }}#anaesthesia">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% if edit %}{% set cur = anaesthesia|selectattr('id', 'equalto', edit_a)|first if edit_a else none %}
+  <form class="form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="anaesthesia">{% if cur %}<input type="hidden" name="id" value="{{ cur.id }}">{% endif %}
+    <div class="row2"><label>Type <input name="name" maxlength="60" required value="{{ cur.name if cur else '' }}"></label>
+      <label>Charged as <select name="basis"><option value="Percent" {{ 'selected' if cur and cur.basis == 'Percent' }}>% of surgeon fee</option><option value="Fixed" {{ 'selected' if cur and cur.basis == 'Fixed' }}>Fixed amount</option></select></label></div>
+    <div class="row2"><label>Value <input type="number" step="0.01" min="0" name="value" required value="{{ '%g'|format(cur.value) if cur else '' }}"></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not cur or cur.active }}> Active</label></div>
+    <div class="form-actions"><button class="btn">{{ 'Save' if cur else 'Add' }} anaesthesia type</button></div></form>{% endif %}
+</section>
+<section class="card" id="theatre"><h2>Theatres</h2>
+  <table class="compact"><thead><tr><th>Theatre</th><th>Type</th><th class="right">First hour</th><th class="right">Each further 30 min</th><th></th></tr></thead><tbody>
+  {% for x in theatres %}<tr class="{{ 'inactive' if not x.active }}"><td>{{ x.name }}</td><td>{{ x.theatre_type }}</td><td class="right">{{ '%.2f'|format(x.first_hour_rate) }}</td><td class="right">{{ '%.2f'|format(x.extra_30_rate) }}</td>
+    <td>{% if edit %}<a class="btn small ghost" href="{{ url_for('ottariff.index', theatre=x.id) }}#theatre">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% if edit %}{% set cur = theatres|selectattr('id', 'equalto', edit_t)|first if edit_t else none %}
+  <form class="form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="theatre">{% if cur %}<input type="hidden" name="id" value="{{ cur.id }}">{% endif %}
+    <div class="row2"><label>Name <input name="name" maxlength="60" required value="{{ cur.name if cur else '' }}"></label>
+      <label>Type <select name="theatre_type">{% for x in ['Major', 'Minor', 'Day care', 'Cardiac', 'Labour'] %}<option {{ 'selected' if cur and cur.theatre_type == x }}>{{ x }}</option>{% endfor %}</select></label></div>
+    <div class="row2"><label>First hour <input type="number" step="0.01" min="0" name="first_hour_rate" required value="{{ cur.first_hour_rate if cur else '' }}"></label>
+      <label>Each further 30 min <input type="number" step="0.01" min="0" name="extra_30_rate" required value="{{ cur.extra_30_rate if cur else '' }}"></label></div>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not cur or cur.active }}> Active</label>
+    <div class="form-actions"><button class="btn">{{ 'Save' if cur else 'Add' }} theatre</button></div></form>{% endif %}
+</section>
+</div>
+
+<form class="card form" id="procedures" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="procedures">
+  <h2>Procedures</h2>
+  <p class="small muted">The surgeon fee is the service price (change it in the Service Master or a payer's price list). Grade and usual duration help planning.</p>
+  <div class="table-wrap"><table class="compact"><thead><tr><th>Code</th><th>Procedure</th><th class="right">Surgeon fee</th><th>Grade</th><th>Usual minutes</th></tr></thead><tbody>
+  {% for s in procedures %}<tr><td class="mono">{{ s.code }}</td><td>{{ s.name }}<div class="small muted">{{ s.subcategory or '' }}</div></td><td class="right">{{ '%.2f'|format(s.price) }}</td>
+    <td><select name="grade_{{ s.id }}" aria-label="Grade"><option value="">—</option>{% for gr in grades %}<option {{ 'selected' if gr == s.surgery_grade }}>{{ gr }}</option>{% endfor %}</select></td>
+    <td><input type="number" name="min_{{ s.id }}" min="5" max="1440" value="{{ s.surgery_minutes or '' }}" class="w-sm" aria-label="Minutes"></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No active services in the Surgery category.</td></tr>{% endfor %}</tbody></table></div>
+  {% if edit %}<div class="form-actions"><button class="btn">Save procedures</button></div>{% endif %}
+</form>
+{% endblock %}

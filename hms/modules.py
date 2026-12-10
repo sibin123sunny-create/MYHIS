@@ -113,6 +113,15 @@ MODULES = {
              "actions": ["view", "register", "edit"]},
         ],
     },
+    "ot": {
+        "title": "Operation Theatre",
+        "desc": "Surgery requests with estimates, pre-anaesthesia check, theatre schedule, surgery records and charges",
+        "icon": "🔪",
+        "menu": [
+            {"key": "ot_requests", "label": "Surgery Requests", "endpoint": "ot.index", "blueprints": ["ot"],
+             "actions": ["view"]},
+        ],
+    },
     "nursing": {
         "title": "Nursing",
         "desc": "Vital signs after check-in, scored assessments (fall risk, pain, triage, …) and nurses notes",
@@ -146,7 +155,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -319,6 +328,8 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
             {"key": "price_lists", "label": "Price Lists", "endpoint": "pricelists.index", "blueprints": ["pricelists"],
              "actions": ["view", "create", "edit"]},
+            {"key": "ot_tariff", "label": "OT Tariff", "endpoint": "ottariff.index", "blueprints": ["ottariff"],
+             "actions": ["view", "edit"]},
             {"key": "diag_setup", "label": "Diagnostics Setup", "endpoint": "diagmaster.lab_tests",
              "blueprints": ["diagmaster"], "actions": ["view", "create", "edit"],
              "children": [{"label": "Lab tests", "endpoint": "diagmaster.lab_tests"},
@@ -444,7 +455,7 @@ PUBLIC_ENDPOINTS = {"auth.login", "static"}
 # (@requires with a tuple). Verbal orders by nurses use the EMR's service, drug and allergy lookups.
 ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
-                    "dlab.print_order"}
+                    "dlab.print_order", "otdoc.view", "otdoc.print_estimate"}
 
 
 def enforce_menu_access():

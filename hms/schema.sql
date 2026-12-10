@@ -561,6 +561,76 @@ CREATE TABLE IF NOT EXISTS dental_lab_rates (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_dental_lab_rates ON dental_lab_rates(COALESCE(vendor_id, 0), work_type, COALESCE(material, ''));
 
+-- Operation theatre: tariff (one row), theatres, anaesthesia types; surgery requests and their procedures
+CREATE TABLE IF NOT EXISTS ot_tariff (
+    id                INTEGER PRIMARY KEY CHECK (id = 1),
+    assistant_pct     REAL NOT NULL DEFAULT 20,
+    multi_second_pct  REAL NOT NULL DEFAULT 50,
+    multi_other_pct   REAL NOT NULL DEFAULT 25,
+    bilateral_pct     REAL NOT NULL DEFAULT 150,
+    emergency_pct     REAL NOT NULL DEFAULT 25,
+    asa_high_pct      REAL NOT NULL DEFAULT 20,
+    recovery_rate     REAL NOT NULL DEFAULT 0,
+    room_applies      TEXT,                               -- parts the room-category % applies to (comma list)
+    emergency_applies TEXT,
+    updated_at        TEXT
+);
+CREATE TABLE IF NOT EXISTS ot_theatres (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    theatre_type    TEXT    NOT NULL DEFAULT 'Major',
+    first_hour_rate REAL    NOT NULL DEFAULT 0 CHECK (first_hour_rate >= 0),
+    extra_30_rate   REAL    NOT NULL DEFAULT 0 CHECK (extra_30_rate >= 0),
+    active          INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS ot_anaesthesia_types (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL,
+    basis      TEXT    NOT NULL CHECK (basis IN ('Fixed', 'Percent')),
+    value      REAL    NOT NULL DEFAULT 0 CHECK (value >= 0),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active     INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS ot_requests (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_no          TEXT    NOT NULL UNIQUE,         -- SRQ2026000001
+    patient_id          INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id        INTEGER REFERENCES encounters(id),
+    surgeon_id          INTEGER NOT NULL REFERENCES doctors(id),
+    assistant_id        INTEGER REFERENCES doctors(id),
+    urgency             TEXT    NOT NULL DEFAULT 'Elective' CHECK (urgency IN ('Elective', 'Urgent', 'Emergency')),
+    planned_date        TEXT    NOT NULL,
+    planned_minutes     INTEGER NOT NULL,
+    diagnosis           TEXT    NOT NULL,
+    anaesthesia_type_id INTEGER REFERENCES ot_anaesthesia_types(id),  -- planned
+    theatre_id          INTEGER REFERENCES ot_theatres(id),           -- preferred
+    room_category_id    INTEGER REFERENCES ip_bed_categories(id),     -- expected room (estimate)
+    blood_units         INTEGER,
+    implants_note       TEXT,
+    equipment_note      TEXT,
+    notes               TEXT,
+    status              TEXT    NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested', 'PAC done', 'Scheduled',
+                                'In OT', 'Recovery', 'Completed', 'Postponed', 'Cancelled')),
+    cancel_reason       TEXT,
+    estimate_total      REAL,
+    estimate_json       TEXT,                            -- lines + tariff values used
+    estimated_at        TEXT,
+    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by          INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ot_requests_patient_id ON ot_requests(patient_id);
+CREATE INDEX IF NOT EXISTS ix_ot_requests_status ON ot_requests(status, planned_date);
+CREATE TABLE IF NOT EXISTS ot_request_procedures (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id INTEGER NOT NULL REFERENCES ot_requests(id),
+    service_id INTEGER NOT NULL REFERENCES services(id),
+    code       TEXT    NOT NULL,
+    name       TEXT    NOT NULL,
+    side       TEXT    NOT NULL DEFAULT 'N/A' CHECK (side IN ('N/A', 'Left', 'Right', 'Bilateral')),
+    is_primary INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_ot_request_procedures_request_id ON ot_request_procedures(request_id);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
