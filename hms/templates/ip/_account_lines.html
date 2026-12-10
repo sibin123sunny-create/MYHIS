@@ -1,7 +1,7 @@
 <table class="lines">
   <thead><tr><th>Description</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
   <tbody>
-    {% for i in acct.services %}<tr><td>{{ i.description }}</td><td class="right">{{ '%g'|format(i.qty) }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
+    {% for i in acct.services %}<tr><td>{{ i.description }}{% if i.er_encounter_id %} <span class="badge small">from ER</span>{% endif %}</td><td class="right">{{ '%g'|format(i.qty) }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
     {% for i in acct.bed_posted %}<tr><td>{{ i.description }}</td><td class="right">{{ '%g'|format(i.qty) }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
     {% for i in acct.estimate %}<tr class="muted"><td>{{ i.description }} <span class="small">(estimate to now)</span></td><td class="right">{{ i.qty }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
     {% if not (acct.services or acct.bed_posted or acct.estimate) %}<tr><td colspan="4" class="muted">No charges yet.</td></tr>{% endif %}

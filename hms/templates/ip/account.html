@@ -20,8 +20,13 @@
     {% if acct.others %}
     <h3>Other invoices of this admission</h3>
     <ul class="small">{% for o in acct.others %}<li><a class="mono" href="{{ url_for('billing.view', bid=o.id) }}">{{ o.bill_no }}</a> · {{ o.bill_type }} · {{ '%.2f'|format(o.net) }} · {{ o.status }}</li>{% endfor %}</ul>
-    {% if acct.others_due > 0.005 %}<p class="small warn-text">{{ '%.2f'|format(acct.others_due) }} still due on these invoices.</p>{% endif %}
     {% endif %}
+    {% if acct.er_bills %}
+    <h3>ER invoices kept as issued</h3>
+    <p class="small muted">Paid, part-paid or discounted in the ER, so not moved onto this account.</p>
+    <ul class="small">{% for o in acct.er_bills %}<li><a class="mono" href="{{ url_for('billing.view', bid=o.id) }}">{{ o.bill_no }}</a> · {{ o.bill_type }} · {{ '%.2f'|format(o.net) }} · paid {{ '%.2f'|format(o.paid) }} · {{ o.status }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if acct.others_due > 0.005 %}<p class="small warn-text">{{ '%.2f'|format(acct.others_due) }} still due on these invoices.</p>{% endif %}
   </section>
   <div>
   {% if a.status != 'Cancelled' %}

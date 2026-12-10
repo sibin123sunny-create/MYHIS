@@ -65,6 +65,8 @@ def editable(e):
     of the day it was closed (a forgotten order, prescription or note)."""
     if e is None:
         return False
+    if "er_disposition" in e.keys() and e["er_disposition"] == "Admitted":
+        return False  # the patient is admitted: orders and medicines go on the IP chart and account
     if e["status"] == "Open":
         return True
     return e["status"] == "Closed" and (e["closed_at"] or e["encounter_at"] or "")[:10] == date.today().isoformat()

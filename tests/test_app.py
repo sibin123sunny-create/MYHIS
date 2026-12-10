@@ -7217,3 +7217,106 @@ def test_er_disposition_and_admission(client, app):
     assert (x["status"], x["er_disposition"]) == ("Closed", "Admitted")
     board = client.get("/er/").get_data(as_text=True)
     assert "No patients in the emergency department" in board and "Admitted" in board
+
+
+def test_er_to_ip_acknowledge_charges_and_bed_move(client, app):
+    from hms.billing import recalc
+    login(client)
+    t = token(client, "/er/quick")
+    client.post("/er/quick", data={"_csrf": t, "first_name": "Lal", "last_name": "Varghese", "gender": "Male", "age": "60",
+                                   "doctor_id": "1", "arrival_mode": "Ambulance", "er_bay": "Resus 2"})
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE encounter_type = 'ER'").fetchone()
+        eid, pid = e["id"], e["patient_id"]
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services")}
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+    # ER charges: consultation bill (unpaid), a services invoice (unpaid), a paid invoice, an unbilled order,
+    # and a pharmacy invoice
+    order_services(client, pid, eid, [svc["L001"], svc["L003"], svc["R001"]])
+    with app.app_context():
+        o = {r["service_code"]: r["id"] for r in get_db().execute("SELECT id, service_code FROM service_orders WHERE encounter_id = ?", (eid,))}
+    bt = token(client, f"/billing/new?pid={pid}")
+    client.post("/billing/new", data={"_csrf": bt, "pid": pid, "order_id": [o["L001"]]})
+    client.post("/billing/new", data={"_csrf": bt, "pid": pid, "order_id": [o["L003"]]})
+    with app.app_context():
+        db = get_db()
+        cons = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Consultation'", (eid,)).fetchone()
+        s1, s2 = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Services' ORDER BY id", (eid,)).fetchall()
+        db.execute("INSERT INTO payments (bill_id, amount, mode) VALUES (?, ?, 'Cash')", (s2["id"], s2["net"]))
+        recalc(db, s2["id"])
+        phm = db.execute("INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, bill_type) "
+                         "VALUES ('PHMTEST1', ?, ?, 'Self pay', 'Pharmacy')", (pid, eid)).lastrowid
+        db.execute("INSERT INTO bill_items (bill_id, service, description, qty, rate, amount) "
+                   "VALUES (?, 'medicine', 'Dolo 500 Tablet', 10, 2, 20)", (phm,))
+        recalc(db, phm)
+        db.commit()
+        er_total = sum(db.execute("SELECT net FROM bills WHERE id = ?", (b,)).fetchone()[0] for b in (cons["id"], s1["id"], phm))
+        xray_amt = db.execute("SELECT amount FROM service_orders WHERE id = ?", (o["R001"],)).fetchone()[0]
+    # the ER doctor requests admission: ADT is notified, acknowledging is information only
+    ct = token(client, f"/emr/patient/{pid}?eid={eid}")
+    client.post(f"/emr/ip/encounter/{eid}/request", data={"_csrf": ct, "doctor_id": "1", "priority": "Emergency",
+                                                         "reason": "Stroke"})
+    assert "1 ER admission to acknowledge" in client.get("/adt/requests").get_data(as_text=True)
+    assert "Waiting for ADT" in client.get("/er/").get_data(as_text=True)
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM admission_requests").fetchone()[0]
+    rt = token(client, "/adt/requests")
+    client.post(f"/adt/requests/{rid}/acknowledge", data={"_csrf": rt})
+    assert "ER admission to acknowledge" not in client.get("/adt/requests").get_data(as_text=True)
+    assert "ADT acknowledged" in client.get("/er/").get_data(as_text=True)
+
+    def admit():
+        at = token(client, f"/adt/admit?pid={pid}")
+        return client.post("/adt/admit", data={"_csrf": at, "pid": pid, "doctor_id": "1", "admission_type": "Emergency",
+                                               "reason": "Stroke", "payer_type": "Self pay", "bed_id": bed,
+                                               "deposit": "0", "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    r = admit()
+    assert "3 bills moved, 1 unbilled service posted; 1 paid / discounted ER bill kept as issued" in r
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM admissions WHERE patient_id = ?", (pid,)).fetchone()
+        ip = db.execute("SELECT * FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()
+        moved = {b["id"]: b for b in db.execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,))}
+        xo = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (o["R001"],)).fetchone()[0]
+    assert round(ip["net"], 2) == round(er_total + xray_amt, 2) and xo == a["bill_id"]
+    for b in (cons["id"], s1["id"], phm):
+        assert moved[b]["status"] == "Cancelled" and moved[b]["transferred_to_bill_id"] == a["bill_id"] and moved[b]["net"] == 0
+    assert moved[s2["id"]]["status"] == "Paid"
+    acct = client.get(f"/ip-billing/{a['id']}").get_data(as_text=True)
+    assert "from ER" in acct and "ER invoices kept as issued" in acct and s2["bill_no"] in acct
+    # the patient is still in the ER bay until the ward nurse marks the arrival
+    board = client.get("/er/").get_data(as_text=True)
+    assert "Admitted, waiting to move to the ward (1)" in board
+    t = token(client, "/er/quick")
+    assert "Resus 2 is held by Lal Varghese" in client.post("/er/quick", data={
+        "_csrf": t, "gender": "Female", "age": "20", "doctor_id": "1", "arrival_mode": "Walk-in", "er_bay": "Resus 2"},
+        follow_redirects=True).get_data(as_text=True)
+    # the admitted ER visit is no longer open to OP charges
+    with app.app_context():
+        from hms.encounters import editable
+        assert not editable(get_db().execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone())
+    # cancelling the admission before arrival undoes the transfer and the patient is back on the ER board
+    ct = token(client, f"/adt/admission/{a['id']}")
+    r = client.post(f"/adt/admission/{a['id']}/cancel", data={"_csrf": ct, "reason": "Wrong patient"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "cancelled" in r
+    with app.app_context():
+        db = get_db()
+        back = {b["id"]: b for b in db.execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,))}
+        er = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        xo = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (o["R001"],)).fetchone()[0]
+    assert back[cons["id"]]["status"] == "Unpaid" and back[cons["id"]]["net"] == cons["net"] and back[phm]["net"] == 20
+    assert xo is None and er["status"] == "Open" and er["er_disposition"] is None
+    assert "Lal Varghese" in client.get("/er/").get_data(as_text=True)
+    # admitted again; the ward nurse marks the arrival and the bay is free
+    admit()
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM admissions WHERE patient_id = ? AND status != 'Cancelled'", (pid,)).fetchone()[0]
+    client.post(f"/nursing/admission/{aid}/arrived", data={"_csrf": token(client, "/nursing/?view=ip")})
+    board = client.get("/er/").get_data(as_text=True)
+    assert "waiting to move to the ward" not in board
+    t = token(client, "/er/quick")
+    assert "registered" in client.post("/er/quick", data={"_csrf": t, "gender": "Female", "age": "20", "doctor_id": "1",
+                                                          "arrival_mode": "Walk-in", "er_bay": "Resus 2"},
+                                       follow_redirects=True).get_data(as_text=True)

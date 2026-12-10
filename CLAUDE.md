@@ -98,8 +98,13 @@ The module list further down is the full target roadmap; this section records wh
   (`encounters.er_bay`, list `er_bay`, one open visit per bay), reload every minute (`#erBoard`); *Identify*
   (`er.identify`) fills in an unknown patient's details. Merging records is not built. *Disposition* (`er.disposition`):
   Discharged / Transferred out / LAMA / Absconded / Deceased (note required) closes the visit (`encounters.close`);
-  Admitted is set by ADT admitting the visit's request (`er.admitted_from_request`); a cancelled admission doesn't
-  reopen the ER visit.
+  Admitted is set by ADT admitting the visit's request (`er.admitted_from_request`). ER → IP (phase 33): header badge
+  for unacknowledged ER admission requests (`er_unacknowledged()`, action `adt_requests:acknowledge`, information
+  only); the bay stays held until the ward nurse marks arrival (`er.waiting_to_move`); `er.transfer_charges` posts
+  unbilled ER orders and moves untouched ER bills onto the IP account (`bill_items.from_bill_id` / `er_encounter_id`,
+  `bills.transferred_to_bill_id`), paid / discounted ER bills stay (`open_account` `er_bills`, counted in clearance);
+  cancelling the admission reverses it (`er.admission_cancelled`, reopens the ER visit before arrival). An Admitted ER
+  visit isn't `editable()` and the OP pharmacy won't dispense on it.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
@@ -302,7 +307,7 @@ The module list further down is the full target roadmap; this section records wh
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
 
 ### Not built yet (suggested order)
-1. ER module (in progress, phases 31–33): ER verbal orders, trauma / medico-legal flags, Code Blue log. Later: merging patient records.
+1. ER module (in progress, phases 31–34): ER verbal orders, trauma / medico-legal flags, Code Blue log. Later: merging patient records.
 2. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
 3. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,

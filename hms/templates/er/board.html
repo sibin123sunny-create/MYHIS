@@ -28,7 +28,7 @@
             <select name="er_bay" data-autosubmit aria-label="Bay"><option value="">—</option>{% for b in bays %}<option {{ 'selected' if b == r.er_bay }}>{{ b }}</option>{% endfor %}</select></form>
           {% else %}{{ r.er_bay or '—' }}{% endif %}</td>
         <td class="small">{{ r.doctor_name }}</td>
-        <td class="small">{% if r.adm_request %}<span class="badge s-checkedin">Admission requested</span>{% elif r.emr_completed_at %}Seen{% elif r.last_vitals %}Vitals {{ r.last_vitals[11:16] }}{% else %}Waiting for triage{% endif %}</td>
+        <td class="small">{% if r.adm_request %}<span class="badge s-checkedin">Admission requested</span><br>{% if r.adm_ack %}ADT acknowledged {{ r.adm_ack[11:16] }} · {{ r.adm_ack.split('|')[1] }}{% else %}<span class="warn-text">Waiting for ADT · {{ r.adm_wait }} min</span>{% endif %}{% elif r.emr_completed_at %}Seen{% elif r.last_vitals %}Vitals {{ r.last_vitals[11:16] }}{% else %}Waiting for triage{% endif %}</td>
         <td class="nowrap">
           {% if can('nursing_triage', 'create') %}<a class="btn small {{ 'primary' if r.triage is none else 'ghost' }}" href="{{ url_for('nursing.record', eid=r.id, next=url_for('er.board')) }}">Triage / vitals</a>{% endif %}
           {% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.id) }}">Chart</a>{% endif %}
@@ -42,6 +42,11 @@
     their level allows (2: 10 min, 3: 30 min, 4: 60 min, 5: 120 min) and the doctor hasn't completed the EMR yet.
     Admission: request it on the chart; the visit leaves the board when ADT admits the patient.</p>
 </section>
+{% if moving %}<section class="card"><h2>Admitted, waiting to move to the ward ({{ moving|length }})</h2>
+  <div class="table-wrap"><table><thead><tr><th>Admitted</th><th>Patient</th><th>ER bay</th><th>Bed</th><th>Admission</th></tr></thead>
+    <tbody>{% for w in moving %}<tr><td class="nowrap">{{ w.a.admitted_at[11:16] }}</td><td>{{ w.a.patient_name }}</td><td>{{ w.er.er_bay or '—' }}</td>
+      <td><strong>{{ w.bed }}</strong> <span class="small muted">{{ w.a.station or '' }}</span></td><td class="mono">{{ w.a.encounter_no }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted">The ER bay stays held until the ward nurse marks the patient arrived in the bed (Nursing → IP list).</p></section>{% endif %}
 {% if left %}<section class="card"><h2>Left the ER today ({{ left|length }})</h2>
   <div class="table-wrap"><table><thead><tr><th>Time</th><th>Patient</th><th>Visit</th><th>Disposition</th><th>Note</th></tr></thead>
     <tbody>{% for l in left %}<tr><td class="nowrap">{{ l.er_disposition_at[11:16] }}</td><td><a href="{{ url_for('patients.view', pid=l.patient_id) }}">{{ l.full_name }}</a></td>

@@ -56,6 +56,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 30 | Dental images, external labs, lab costs | 23, 24 |
 | 31 | ER: quick registration, ER board, bays | 17 |
 | 32 | ER disposition, ER → admission | 31 |
+| 33 | ER → IP: ADT acknowledgement, bed move, ER charges on the IP account | 32 |
 
 ---
 
@@ -767,14 +768,44 @@ a couple record links them, and the clinic sees one visit for the couple.
   Deceased also sets `patients.patient_status` Deceased. Admission: the chart's *Request admission* defaults to
   priority Emergency on an ER visit; while the request waits the board shows *Admission requested* and other
   dispositions are refused; ADT admitting the request (`er.admitted_from_request`) records Admitted and closes the ER
-  visit. Cancelling that admission does not reopen the ER visit (the request returns to ADT's list). Board: *Left the
-  ER today* with disposition and note.
+  visit. (Phase 33: cancelling that admission before arrival reopens the ER visit.) Board: *Left the ER today* with
+  disposition and note.
 - **Files:** `hms/er.py` (`DISPOSITIONS`, `set_disposition`, `admitted_from_request`), `hms/ipd/adt_views.py`,
   `templates/er/disposition.html`, `templates/er/board.html`, `templates/ip/_chart_panel.html`.
 - **DB:** `encounters.er_disposition`, `er_disposition_note`, `er_disposition_at`, `er_disposition_by`.
 - **Tests:** validation, LAMA closes and frees the bay, no second disposition, Deceased status, Emergency priority
   preselected, waiting request blocks, ADT admit records Admitted and empties the board.
 - **Done when:** nobody leaves the ER without a disposition.
+
+---
+
+## Phase 33 — ER → IP: ADT acknowledgement, bed move, ER charges on the IP account — done
+
+**Goal:** an ER admission reaches ADT as a notification, the patient moves from the bay to the bed, and the ER charges
+continue on the IP account.
+
+- **Tasks:** *Acknowledgement* (information only, never a gate): admission requests from an ER visit show a red header
+  badge "🚑 n ER admissions to acknowledge" to users with Admission Requests (`er.unacknowledged_count`); *Acknowledge*
+  on the request list (action `adt_requests:acknowledge`, granted on upgrade with view) records who and when; admitting
+  acknowledges too. ER board: "ADT acknowledged 14:05 · name" or "Waiting for ADT · n min". *Bed move*: after ADT
+  admits, the ER visit is closed (Admitted) but its bay stays held, listed under *Admitted, waiting to move to the
+  ward* with the bed, until the ward nurse marks the patient arrived in the bed. *Charges* (`er.transfer_charges`, in
+  the admit transaction): unbilled ER orders are posted to the IP account; ER bills with nothing paid and no discount
+  move there line by line (`bill_items.from_bill_id`, `er_encounter_id`, "from ER" on the account), the old bill is
+  Cancelled "Transferred to IP account IPB…" (`transferred_to_bill_id`; orders and medicines repointed; dispense
+  batches stay with their lines); paid / part-paid / discounted ER bills stay as issued, are listed on the IP account
+  and their balance counts in billing clearance. *Cancel admission* (`er.admission_cancelled`): the lines go back,
+  bills are restored, posted orders are unbilled again; before arrival the ER visit reopens in its bay. An admitted ER
+  visit is not editable any more, and the OP pharmacy refuses to dispense on it (Inpatient Panel instead).
+- **Files:** `hms/er.py`, `hms/ipd/adt_views.py`, `hms/ipd/__init__.py` (`open_account` `er_bills`, `REQ_SQL`),
+  `hms/encounters.py` (`editable`), `hms/pharmacy.py`, templates `base.html`, `ip/requests.html`, `ip/account.html`,
+  `ip/_account_lines.html`, `er/board.html`.
+- **DB:** `admission_requests.acknowledged_at` / `acknowledged_by`, `bills.transferred_to_bill_id`,
+  `bill_items.from_bill_id` / `er_encounter_id`.
+- **Tests:** badge and acknowledgement, admit moves 3 bills and posts 1 order with the paid bill kept, IP total =
+  ER charges, account labels, bay held, admitted visit not editable, cancel restores bills and reopens the visit,
+  arrival frees the bay.
+- **Done when:** an ER patient is admitted without re-billing anything and ADT knows they are coming.
 
 ---
 

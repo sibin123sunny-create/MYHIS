@@ -311,6 +311,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/adt/dashboard` | `adt.dashboard` | adt_dashboard | ADT landing page: beds, today's movement, and what is waiting for ADT. |
 | GET | `/adt/inpatients` | `adt.inpatients` | adt_inpatients | Inpatients |
 | GET | `/adt/requests` | `adt.requests` | adt_requests | Requests |
+| POST | `/adt/requests/<int:rid>/acknowledge` | `adt.acknowledge_request` | adt_requests | Acknowledge an admission request (acknowledge): information for the ER only; admitting also acknowledges. |
 | POST | `/adt/requests/<int:rid>/cancel` | `adt.cancel_request` | adt_requests | Cancel request |
 | GET | `/adt/transfers` | `adt.transfers` | adt_transfers | Transfer requests from the ward: waiting (priority order; Transfer opens the admission's form pre-filled) and done / rejected in 7 days. |
 | POST | `/adt/transfers/<int:tid>/reject` | `adt.reject_transfer` | adt_transfers | Reject a transfer request with a note the ward sees (edit). |

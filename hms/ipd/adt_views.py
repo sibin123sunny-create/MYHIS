@@ -41,6 +41,21 @@ def requests():
                            waiting=db.execute("SELECT COUNT(*) FROM admission_requests WHERE status = 'Requested'").fetchone()[0])
 
 
+@adt.route("/requests/<int:rid>/acknowledge", methods=("POST",))
+@requires("adt_requests", "acknowledge")
+def acknowledge_request(rid):
+    from ..er import acknowledge
+    db = get_db()
+    r = db.execute("SELECT * FROM admission_requests WHERE id = ?", (rid,)).fetchone()
+    if r is None:
+        abort(404)
+    acknowledge(db, rid)
+    audit("acknowledge", "admission_request", rid)
+    db.commit()
+    flash("Request acknowledged: the ER sees that ADT is arranging the bed.", "success")
+    return redirect(url_for("adt.requests"))
+
+
 @adt.route("/requests/<int:rid>/cancel", methods=("POST",))
 @requires("adt_requests", "cancel")
 def cancel_request(rid):
@@ -140,8 +155,16 @@ def admit():
             if rid:
                 db.execute("UPDATE admission_requests SET status = 'Admitted', admission_id = ? WHERE id = ?", (aid, rid))
                 waiting = len(request_orders_of(db, rid))
-                from ..er import admitted_from_request
-                admitted_from_request(db, rid)
+                from ..er import acknowledge, admitted_from_request, transfer_charges
+                acknowledge(db, rid)  # admitting means ADT has seen it
+                er = admitted_from_request(db, rid)
+                if er is not None:
+                    posted, moved, kept = transfer_charges(db, {"bill_id": bill_id}, er["id"])
+                    if posted or moved or kept:
+                        flash(f"ER charges brought to the IP account: {moved} bill{'s' if moved != 1 else ''} moved, "
+                              f"{posted} unbilled service{'s' if posted != 1 else ''} posted"
+                              + (f"; {kept} paid / discounted ER bill{'s' if kept != 1 else ''} kept as issued." if kept
+                                 else "."), "success")
             audit("create", "admission", aid)
             db.commit()
             flash(f"{patient['full_name']} admitted: {e['encounter_no']}, {bed_label(bed)}" +
@@ -416,7 +439,7 @@ def cancel_admission(aid):
         flash("Only a current admission can be cancelled.", "error")
     elif not reason:
         flash("Enter the reason (admitted in error).", "error")
-    elif started or acct["services"] or acct["others"]:
+    elif started or [i for i in acct["services"] if not i["er_encounter_id"]] or acct["others"]:
         flash("Services or other invoices are already charged: discharge the patient instead.", "error")
     elif acct["paid"] > 0.005:
         flash(f"Refund the deposit ({acct['paid']:.2f}) in IP Billing first.", "error")
@@ -433,6 +456,8 @@ def cancel_admission(aid):
         db.execute("UPDATE encounters SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["encounter_id"]))
         db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, a["bill_id"]))
         recalc(db, a["bill_id"])
+        from ..er import admission_cancelled
+        admission_cancelled(db, a)
         if a["request_id"]:
             db.execute("UPDATE admission_requests SET status = 'Requested', admission_id = NULL WHERE id = ?", (a["request_id"],))
         audit("cancel", "admission", aid)

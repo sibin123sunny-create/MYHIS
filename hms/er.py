@@ -47,6 +47,10 @@ def bay_problem(db, bay, eid=None):
                        (bay, eid or -1)).fetchone()
     if taken:
         return f"{bay} is taken by {taken['full_name']} ({taken['encounter_no']}): free it first."
+    held = bay_held_by_admitted(db, bay)
+    if held:
+        return (f"{bay} is held by {held['a']['patient_name']}, admitted to {held['bed']} and not yet in the ward: "
+                "the ward nurse marks the arrival.")
     return None
 
 
@@ -144,7 +148,12 @@ def board_rows(db):
                                 (SELECT MAX(v.recorded_at) FROM vitals v WHERE v.encounter_id = e.id AND v.deleted = 0)
                                    AS last_vitals,
                                 (SELECT r.priority FROM admission_requests r WHERE r.encounter_id = e.id
-                                   AND r.status = 'Requested') AS adm_request
+                                   AND r.status = 'Requested') AS adm_request,
+                                (SELECT r.acknowledged_at || '|' || COALESCE(u.full_name, '') FROM admission_requests r
+                                   LEFT JOIN users u ON u.id = r.acknowledged_by WHERE r.encounter_id = e.id
+                                   AND r.status = 'Requested') AS adm_ack,
+                                (SELECT r.requested_at FROM admission_requests r WHERE r.encounter_id = e.id
+                                   AND r.status = 'Requested') AS adm_requested_at
                          FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
                          WHERE e.encounter_type = 'ER' AND e.status = 'Open' AND p.deleted = 0""").fetchall()
     now = datetime.now()
@@ -152,6 +161,8 @@ def board_rows(db):
     for r in rows:
         r = dict(r)
         r["waited"] = int((now - datetime.fromisoformat(r["encounter_at"])).total_seconds() // 60)
+        if r["adm_requested_at"] and not r["adm_ack"]:
+            r["adm_wait"] = int((now - datetime.fromisoformat(r["adm_requested_at"])).total_seconds() // 60)
         r["late"] = r["triage"] is not None and not r["emr_completed_at"] and r["waited"] > WAIT_WARN_MIN[r["triage"]]
         out.append(r)
     # not yet triaged first (they need a nurse now), then by level, then who came first
@@ -174,7 +185,7 @@ def board():
                        WHERE e.encounter_type = 'ER' AND e.er_disposition IS NOT NULL
                        AND date(e.er_disposition_at) = date('now', 'localtime') ORDER BY e.er_disposition_at DESC""").fetchall()
     return render_template("er/board.html", rows=rows, levels=TRIAGE_LEVELS, counts=counts, today_count=today,
-                           bays=bays(), now=datetime.now(), left=left)
+                           bays=bays(), now=datetime.now(), left=left, moving=waiting_to_move(db))
 
 
 def _er_encounter(db, eid):
@@ -288,6 +299,7 @@ def admitted_from_request(db, rid):
                       WHERE r.id = ? AND e.encounter_type = 'ER' AND e.status = 'Open'""", (rid,)).fetchone()
     if r is not None:
         set_disposition(db, r, "Admitted", None, g.user["id"])
+    return r
 
 
 @bp.route("/<int:eid>/disposition", methods=("GET", "POST"))
@@ -320,3 +332,136 @@ def disposition(eid):
               "success")
         return redirect(url_for("er.board"))
     return render_template("er/disposition.html", e=e, p=p, req=req, dispositions=DISPOSITIONS)
+
+
+# ---------------------------------------------------------------- ER → IP: acknowledgement, bay hold, charges
+
+def unacknowledged_count():
+    """Jinja header badge for ADT: admission requests from ER visits nobody in ADT has acknowledged yet."""
+    from .modules import can
+    if not g.get("user") or not can("adt_requests"):
+        return 0
+    return get_db().execute("""SELECT COUNT(*) FROM admission_requests r JOIN encounters e ON e.id = r.encounter_id
+                               WHERE r.status = 'Requested' AND r.acknowledged_at IS NULL
+                               AND e.encounter_type = 'ER'""").fetchone()[0]
+
+
+def acknowledge(db, rid):
+    """ADT has seen the request (information only: admitting never waits for it)."""
+    db.execute("""UPDATE admission_requests SET acknowledged_at = datetime('now', 'localtime'), acknowledged_by = ?
+                  WHERE id = ? AND acknowledged_at IS NULL""", (g.user["id"], rid))
+
+
+def waiting_to_move(db):
+    """ER patients admitted whose ward nurse hasn't marked them arrived in the bed: still in their ER bay."""
+    from .ipd import ADM_SQL, CURRENT, bed_label
+    rows = db.execute(f"""{ADM_SQL} JOIN admission_requests rq ON rq.id = a.request_id
+                          JOIN encounters er ON er.id = rq.encounter_id
+                          WHERE a.status IN {CURRENT} AND a.arrived_at IS NULL AND er.encounter_type = 'ER'
+                          AND er.er_disposition = 'Admitted' ORDER BY a.admitted_at""").fetchall()
+    out = []
+    for a in rows:
+        er = db.execute("""SELECT er.* FROM admission_requests rq JOIN encounters er ON er.id = rq.encounter_id
+                           WHERE rq.id = ?""", (a["request_id"],)).fetchone()
+        out.append({"a": a, "er": er, "bed": bed_label(a)})
+    return out
+
+
+def bay_held_by_admitted(db, bay):
+    return next((w for w in waiting_to_move(db) if w["er"]["er_bay"] == bay), None)
+
+
+def transfer_charges(db, a, er_eid):
+    """At admission from an ER visit: the visit's unbilled orders are posted to the IP account, and its untouched
+    bills (not cancelled, nothing paid, no discount) move there line by line; the old bill is marked transferred.
+    Bills already paid or discounted stay as issued (shown on the IP account, counted in clearance).
+    Returns (orders posted, bills moved, bills kept)."""
+    from .billing import recalc
+    ip_bill = a["bill_id"]
+    ip_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (ip_bill,)).fetchone()[0]
+    posted = 0
+    for o in db.execute("""SELECT * FROM service_orders WHERE encounter_id = ? AND bill_id IS NULL
+                           AND status != 'Cancelled'""", (er_eid,)).fetchall():
+        db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id, er_encounter_id)
+                      VALUES (?, 'order', ?, ?, ?, ?, ?, ?)""",
+                   (ip_bill, f"{o['category_name']} – {o['service_name']} ({o['service_code']})", o["qty"], o["rate"],
+                    o["amount"], o["id"], er_eid))
+        db.execute("UPDATE service_orders SET bill_id = ? WHERE id = ?", (ip_bill, o["id"]))
+        posted += 1
+    moved = kept = 0
+    for b in db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND status != 'Cancelled'""", (er_eid,)).fetchall():
+        has_pay = db.execute("SELECT 1 FROM payments WHERE bill_id = ?", (b["id"],)).fetchone()
+        if has_pay or b["discount"] > 0.005:
+            kept += 1
+            continue
+        db.execute("""UPDATE bill_items SET bill_id = ?, from_bill_id = ?, er_encounter_id = ? WHERE bill_id = ?""",
+                   (ip_bill, b["id"], er_eid, b["id"]))
+        db.execute("UPDATE service_orders SET bill_id = ? WHERE bill_id = ?", (ip_bill, b["id"]))
+        db.execute("UPDATE medications SET bill_id = ? WHERE bill_id = ?", (ip_bill, b["id"]))
+        db.execute("""UPDATE bills SET status = 'Cancelled', cancel_reason = ?, transferred_to_bill_id = ? WHERE id = ?""",
+                   (f"Transferred to IP account {ip_no}", ip_bill, b["id"]))
+        recalc(db, b["id"])
+        audit("transfer_to_ip", "bill", b["id"])
+        moved += 1
+    recalc(db, ip_bill)
+    return posted, moved, kept
+
+
+def reverse_charges(db, a):
+    """The admission is cancelled: ER charges go back where they were (moved lines to their bills, posted orders
+    unbilled again)."""
+    from .billing import recalc
+    ip_bill = a["bill_id"]
+    back = set()
+    for line in db.execute("SELECT * FROM bill_items WHERE bill_id = ? AND er_encounter_id IS NOT NULL",
+                           (ip_bill,)).fetchall():
+        if line["from_bill_id"]:
+            db.execute("UPDATE bill_items SET bill_id = from_bill_id, from_bill_id = NULL, er_encounter_id = NULL "
+                       "WHERE id = ?", (line["id"],))
+            if line["order_id"]:
+                db.execute("UPDATE service_orders SET bill_id = ? WHERE id = ?", (line["from_bill_id"], line["order_id"]))
+            if line["medication_id"]:
+                db.execute("UPDATE medications SET bill_id = ? WHERE id = ? AND bill_id = ?",
+                           (line["from_bill_id"], line["medication_id"], ip_bill))
+            back.add(line["from_bill_id"])
+        else:
+            db.execute("DELETE FROM bill_items WHERE id = ?", (line["id"],))
+            if line["order_id"]:
+                db.execute("UPDATE service_orders SET bill_id = NULL WHERE id = ?", (line["order_id"],))
+    for bid in back:
+        db.execute("""UPDATE bills SET status = 'Unpaid', cancel_reason = NULL, transferred_to_bill_id = NULL
+                      WHERE id = ?""", (bid,))
+        recalc(db, bid)
+        audit("transfer_back", "bill", bid)
+    recalc(db, ip_bill)
+
+
+def er_source(db, a):
+    """The ER visit an admission came from (through its request), or None."""
+    if not a["request_id"]:
+        return None
+    return db.execute("""SELECT e.* FROM admission_requests r JOIN encounters e ON e.id = r.encounter_id
+                         WHERE r.id = ? AND e.encounter_type = 'ER'""", (a["request_id"],)).fetchone()
+
+
+def kept_bills(db, a):
+    """ER bills that stayed as issued (paid / partly paid / discounted): listed on the IP account."""
+    er = er_source(db, a)
+    if er is None:
+        return []
+    return db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND status != 'Cancelled' ORDER BY id""",
+                      (er["id"],)).fetchall()
+
+
+def admission_cancelled(db, a):
+    """ADT cancelled an admission: ER charges go back; if the patient never reached the bed, the ER visit reopens
+    (they are still in their bay)."""
+    er = er_source(db, a)
+    if er is None:
+        return
+    reverse_charges(db, a)
+    if not a["arrived_at"] and er["er_disposition"] == "Admitted":
+        db.execute("""UPDATE encounters SET status = 'Open', closed_at = NULL, er_disposition = NULL,
+                      er_disposition_note = NULL, er_disposition_at = NULL, er_disposition_by = NULL WHERE id = ?""",
+                   (er["id"],))
+        audit("reopen", "encounter", er["id"])

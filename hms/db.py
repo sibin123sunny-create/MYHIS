@@ -66,6 +66,11 @@ EXTRA_COLUMNS = [
     ("patients", "estimated_age", "INTEGER NOT NULL DEFAULT 0"),  # date of birth estimated from the age
     ("encounters", "er_bay", "TEXT"),  # ER bay (dropdown list er_bay), one open ER visit per bay
     ("encounters", "er_arrival_mode", "TEXT"),
+    ("admission_requests", "acknowledged_at", "TEXT"),  # ADT has seen the request (information only)
+    ("admission_requests", "acknowledged_by", "INTEGER REFERENCES users(id)"),
+    ("bills", "transferred_to_bill_id", "INTEGER REFERENCES bills(id)"),  # ER bill moved onto the IP account
+    ("bill_items", "from_bill_id", "INTEGER REFERENCES bills(id)"),  # moved from this ER bill (undone if cancelled)
+    ("bill_items", "er_encounter_id", "INTEGER REFERENCES encounters(id)"),  # charge brought over from an ER visit
     ("encounters", "er_disposition", "TEXT"),  # Discharged / Admitted / Transferred out / LAMA / Absconded / Deceased
     ("encounters", "er_disposition_note", "TEXT"),
     ("encounters", "er_disposition_at", "TEXT"),
@@ -396,6 +401,7 @@ def migrate():
     had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
+    had_req_ack = "acknowledged_at" in {r["name"] for r in db.execute("PRAGMA table_info(admission_requests)")}
     had_er = "er_bay" in {r["name"] for r in db.execute("PRAGMA table_info(encounters)")}
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
@@ -571,6 +577,11 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'inv_consignment', action FROM user_privileges
                       WHERE menu = 'inv_invoices' AND action IN ('view', 'create')""")
+    if had_users and not had_req_ack:
+        # ADT staff who see admission requests acknowledge the ER ones
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'adt_requests', 'acknowledge' FROM user_privileges
+                      WHERE menu = 'adt_requests' AND action = 'view'""")
     if had_users and not had_er:
         # the ER board is a front-line screen: whoever opens encounters works it (view / register / edit),
         # whoever records vitals sees it

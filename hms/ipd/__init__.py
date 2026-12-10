@@ -316,12 +316,14 @@ def open_account(db, a):
     others = db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND id != ? AND status != 'Cancelled'
                            ORDER BY id""", (a["encounter_id"], a["bill_id"])).fetchall()
     from ..price_lists import for_bill
+    from ..er import kept_bills
     pl = for_bill(db, b["id"])
+    er_bills = kept_bills(db, a)  # ER bills left as issued (paid / discounted): still counted in clearance
     return {"bill": b, "services": services, "bed_posted": bed_posted, "estimate": estimate, "payments": pays,
             "price_list": pl["name"] if pl else None,
             "service_total": round(service_total, 2), "bed_total": round(bed_total, 2), "total": total,
-            "paid": round(b["paid"], 2), "balance": round(total - b["paid"], 2), "others": others,
-            "others_due": round(sum(o["net"] - o["paid"] for o in others), 2)}
+            "paid": round(b["paid"], 2), "balance": round(total - b["paid"], 2), "others": others, "er_bills": er_bills,
+            "others_due": round(sum(o["net"] - o["paid"] for o in list(others) + list(er_bills)), 2)}
 
 
 def post_orders(db, e, order_ids):
@@ -506,11 +508,13 @@ def order_counts(db, rids):
     return out
 
 
-REQ_SQL = """SELECT r.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, p.phone, d.full_name AS doctor_name,
+REQ_SQL = """SELECT r.*, e.encounter_type AS from_type, ack.full_name AS ack_name,
+                    p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, p.phone, d.full_name AS doctor_name,
                     dep.name AS department, c.name AS category, e.encounter_no, u.full_name AS by_name
              FROM admission_requests r JOIN patients p ON p.id = r.patient_id JOIN doctors d ON d.id = r.doctor_id
              LEFT JOIN departments dep ON dep.id = r.department_id LEFT JOIN ip_bed_categories c ON c.id = r.category_id
-             LEFT JOIN encounters e ON e.id = r.encounter_id LEFT JOIN users u ON u.id = r.requested_by"""
+             LEFT JOIN encounters e ON e.id = r.encounter_id LEFT JOIN users u ON u.id = r.requested_by
+             LEFT JOIN users ack ON ack.id = r.acknowledged_by"""
 
 
 # The pages live in submodules (one per blueprint). Importing them here registers their routes on the blueprints

@@ -20,7 +20,8 @@
     {% for r in rows %}
       <tr>
         <td class="nowrap">{{ r.requested_at|nice_date }} {{ r.requested_at[11:16]|time12 }}<div class="muted small">{{ r.by_name or '' }}{% if r.encounter_no %} · {{ r.encounter_no }}{% endif %}</div></td>
-        <td><strong>{{ r.patient_name }}</strong><div class="muted small mono">{{ r.mrn }}{% if r.phone %} · {{ r.phone }}{% endif %}</div></td>
+        <td><strong>{{ r.patient_name }}</strong>{% if r.from_type == 'ER' %} <span class="badge s-cancelled">ER</span>{% endif %}<div class="muted small mono">{{ r.mrn }}{% if r.phone %} · {{ r.phone }}{% endif %}</div>
+          {% if r.from_type == 'ER' and r.status == 'Requested' %}<div class="small">{% if r.acknowledged_at %}Acknowledged {{ r.acknowledged_at[11:16] }} · {{ r.ack_name or '' }}{% elif can('adt_requests', 'acknowledge') %}<form class="inline" method="post" action="{{ url_for('adt.acknowledge_request', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">Acknowledge</button></form>{% else %}<span class="warn-text">Not acknowledged</span>{% endif %}</div>{% endif %}</td>
         <td>{{ r.doctor_name }}{% if r.department %}<div class="muted small">{{ r.department }}</div>{% endif %}</td>
         <td>{{ r.category or 'Any' }}</td>
         <td class="small">{{ r.reason }}{% if r.notes %}<div class="muted">{{ r.notes }}</div>{% endif %}

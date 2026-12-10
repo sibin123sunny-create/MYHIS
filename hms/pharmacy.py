@@ -204,6 +204,10 @@ def dispense(eid):
     e = get_visit(eid)
     if e["encounter_type"] == "IP":  # inpatients' medicines are issued from the Inpatient Panel
         return redirect(url_for("ippharmacy.dispense", eid=eid))
+    if request.method == "POST" and e["encounter_type"] == "ER" and e["er_disposition"] == "Admitted":
+        flash("The patient was admitted from this ER visit: continue the medicine on the IP chart (Inpatient Panel).",
+              "error")
+        return redirect(url_for("pharmacy.dispense", eid=eid))
     return dispense_page(e, "OP")
 
 
