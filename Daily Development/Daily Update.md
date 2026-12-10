@@ -4535,3 +4535,14 @@ To start the dev server again:
 `.venv/Scripts/python -m flask --app hms run --port 5001 --debug`
 
 ---
+
+## 216. User  <sub>2026-12-10 04:09 UTC</sub>
+
+> update Daily Development
+
+### Claude
+
+The log was already current up to message 215 (pushed as `be3cfe7`), so I added this request as message 216.
+Nothing else changed since: both servers are stopped, the working tree is clean, all 178 tests pass.
+
+---
