@@ -47,8 +47,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` is clean and pushed. The last feature commit is `8757cd6` (phase 25); the handoff files came after it.
-- **178 tests pass:** `.venv/Scripts/python -m pytest -q`, about 5½ minutes, all in `tests/test_app.py`.
+- `main` is clean and pushed. The last feature commit is `106f325` (phase 30).
+- **184 tests pass:** `.venv/Scripts/python -m pytest -q`, about 5½ minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`.
@@ -62,7 +62,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 | **07 Dec** | Chief Complaint and ICD-10 masters in the EMR entry. Service Master and EMR service orders billed at the front office. Generic → Recommended Dose → Item drug masters and prescribing. Pharmacy OP Panel. Service Management: Laboratory, Radiology, Cardiology worklists (collection → dispatch → acceptance → results → 1–3 authorisation levels; PACS link). Purchase & Inventory (PR → RFQ → PO → GRN → supplier invoice → payment, stock ledger, store requests, transfers, adjustments, vendor contracts / evaluation). OP / IP pharmacy panels with store choice. `CLAUDE.md` and the daily log. |
 | **08 Dec** | Allergies (several reactions, NKA, alerts on prescribing / dispensing). Editing a closed visit until 23:59. Lab Sample Log and recollection. Critical lab results (notify → acknowledge → escalate). Drug interaction and duplicate-therapy checks. **IPD phase 1** (admissions, beds, ADT, IP account / IP billing, discharge clearance). EMR Patient view and icon rail. Chief-complaint dropdown. Template notes inside the consultation. EMR entry steps (consultation → orders → medicines → completed). IPD phase 2 (daily round notes, IP medicine orders). Admission orders. Nurse "arrived in bed". Bed Master hierarchy (building → floor → station → unit / room → bed). ADT dashboard, daily census, admission slip and wristband (barcode). |
 | **09 Dec** | Documentation set: `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `AGENTS.md`, `TESTING.md`, `IMPLEMENTATION_PLAN.md`. Security hardening (CSP, headers, sign-in lockout, password rules, safe redirects, default-deny routes). Then plan phases: **0** backup, indexes, error conventions, local time · **1** `hms/ipd/` package · **2** housekeeping (bed cleaning, later its own module) · **3** transfer requests (permanent / hold / temporary) · **4** IP ward nursing (assignment, shift notes, handover) · **5** MAR · **6** discharge summary · **7** lab barcode labels · **8** rejection statistics · **9** price lists per payer · **11** strict CSP, no inline JS · **10** consignment stock · **14** intake / output · **15** verbal orders (nurse orders, doctor verifies) · **16** patient indents (station sub-store, automatic replacement request). |
-| **10 Dec** | **17** encounter types with a fee per doctor · **18** IVF couples and couple visits · **19** IVF treatment cycles, embryology, cryo storage · README and daily-log catch-up · **20** IVF billing packages · **21** IVF donors (screening, vials) · **22** IVF consent forms gating each step · **23** dental chart (FDI odontogram) · **24** Dental Lab workflow · **25** IVF Lab in Service Management (witnessed steps) · `handoff.md`. |
+| **10 Dec** | **17** encounter types with a fee per doctor · **18** IVF couples and couple visits · **19** IVF treatment cycles, embryology, cryo storage · README and daily-log catch-up · **20** IVF billing packages · **21** IVF donors (screening, vials) · **22** IVF consent forms gating each step · **23** dental chart (FDI odontogram) · **24** Dental Lab workflow · **25** IVF Lab in Service Management (witnessed steps) · `handoff.md`, `GEMINI.md` · **26** witness on embryo freezing / thawing, procedure-room booking · **27** donor-sperm quarantine and retest, IVF expiry reminders · **28** IVF package prices per payer · **29** periodontal chart · **30** dental images, external dental labs, lab costs. |
 
 ### Modules in the app today
 
@@ -206,9 +206,8 @@ instance/             dev database, uploads, logs (never committed)
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
 2. **Ask the user which phase is next.** The candidates are:
    - **ER module:** quick registration, ER tracking board, ER → admission, ER verbal orders.
-   - **IVF / dental follow-ups:**
-     - IVF: freezing witness, procedure-room booking, package prices per payer, expiry reminders.
-     - Dental: periodontal chart, dental imaging, lab costs.
+   - **Smaller follow-ups left from phases 26–30:** posting external dental lab charges to Payables (supplier
+     invoices), an X-ray viewer / PACS link for dental images, insurance pre-authorisation for IVF packages.
    - **Roadmap modules:** OT, insurance / claims, reports / BI, blood bank, CSSD, maternity, ICU.
    - **Integrations:** plan phases 12–13 (once a LIS / PACS vendor is chosen).
 3. **Starting a phase:**
