@@ -35,7 +35,13 @@ The module list further down is the full target roadmap; this section records wh
   `hmsJSON()` / `hmsShowError()` in `static/api.js`.
 - Don't commit `instance/`. Commit and push only when asked; commit messages end with the
   Co-Authored-By line. Never put the admin password in chat or files.
-- Daily chat logs go in `Daily Development/Daily Update.md` (one heading per day, numbered messages).
+- Daily chat logs go in `Daily Development/Daily Update.md` (one heading per day, numbered messages; update only
+  when the user asks).
+- `handoff.md` is the session handoff (goal, current state, files, rules, what failed and why, next step): refresh
+  its sections 02 and 06 at the end of a working day. `GEMINI.md` points other agents (Google Antigravity) to
+  `handoff.md`, `AGENTS.md`, this file and `IMPLEMENTATION_PLAN.md`; don't use two agents on this folder at once.
+- Test helpers live at the end of `tests/test_app.py`; grep before naming a new one (a duplicate name silently
+  replaces the earlier helper).
 
 ### Built so far
 - **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,
@@ -190,9 +196,9 @@ The module list further down is the full target roadmap; this section records wh
   accepted sample from result entry (drafts cleared); `service_orders.work_note` shows on the EMR Orders tab.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
   Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
-  Generic Master, Recommended Dose, Item Master, Stores & Taxes, Bed Master, Service Master (categories, sub-categories,
-  department mapping, worklist section), Diagnostics Setup (lab parameters, rooms, workflow & PACS),
-  Deleted Records.
+  Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master
+  (categories, sub-categories, department mapping, worklist section), Price Lists, Encounter Types, Dental Setup,
+  Diagnostics Setup (lab parameters, rooms, workflow & PACS), Deleted Records.
 - **Dental** (`dental.py`): dental chart from the EMR rail 🦷 (blueprint `dental` /dental, menu `emr_patients`):
   FDI odontogram, select one / several teeth or full mouth / arch / quadrant (`QUICK`), surfaces, diagnosis and / or
   treatment (Master → Dental Setup, `dental_master`; seeded with Service Master category Dental) → `dental_entries`
@@ -271,7 +277,13 @@ The module list further down is the full target roadmap; this section records wh
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
 
 ### Not built yet (suggested order)
-1. Real PACS / LIS interfaces (HL7, DICOM).
+1. ER module proper: quick registration, ER tracking board, ER → admission, ER verbal orders.
+2. Follow-ups of phases 19–25: freezing witness and procedure-room booking (IVF Lab), IVF package prices per payer,
+   consent / screening expiry reminders, donor-sperm quarantine; periodontal chart, dental imaging, lab costs.
+3. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
+4. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+`ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`.
 
 ---
 
