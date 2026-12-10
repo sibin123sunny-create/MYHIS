@@ -60,13 +60,19 @@
 <section class="card" id="samples">
   <h2>Frozen sperm vials</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Vial</th><th>Collected</th><th>Storage</th><th>Count / motility</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Vial</th><th>Collected</th><th>Storage</th><th>Count / motility</th><th>Quarantine</th><th>Status</th><th></th></tr></thead>
     <tbody>{% for s in samples %}<tr><td class="mono">{{ s.label }}</td><td>{{ s.collected_on|nice_date }}</td><td>{{ s.tank }} / {{ s.canister }} / {{ s.position }}</td>
       <td>{{ '%g M/mL'|format(s.count_m) if s.count_m is not none else '—' }}{% if s.motility is not none %} · {{ '%g'|format(s.motility) }}%{% endif %}</td>
+      <td class="small nowrap">{% if s.released_at %}Released {{ s.released_at|nice_date }}{% elif s.quarantine_until %}<span class="{{ 'error-text' if s.quarantine_until <= today }}">until {{ s.quarantine_until|nice_date }}{{ ' – retest due' if s.quarantine_until <= today }}</span>{% endif %}</td>
       <td>{{ s.status }}{% if s.cycle_no %} · {{ s.cycle_no }}{% endif %}{% if s.discard_reason %} · {{ s.discard_reason }}{% endif %}</td>
       <td>{% if edit and s.status == 'Frozen' %}<form class="inline" method="post" action="{{ url_for('ivfdonor.discard_sample', sid=s.id) }}" data-confirm="Discard this vial?">{{ csrf() }}<input name="reason" required maxlength="200" placeholder="Reason" aria-label="Reason"><button class="btn small ghost">Discard</button></form>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="6" class="muted">No vials stored.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="7" class="muted">No vials stored.</td></tr>{% endfor %}</tbody>
   </table></div>
+  <p class="small muted">New vials stay in quarantine for {{ quarantine_days }} days; they are released when every screening test is
+    repeated and normal after that date.</p>
+  {% if edit and samples|selectattr('status', 'equalto', 'Frozen')|rejectattr('released_at')|list %}
+  <form class="inline" method="post" action="{{ url_for('ivfdonor.release', did=d.id) }}">{{ csrf() }}<button class="btn small">Release vials after retest</button></form>
+  {% endif %}
   {% if edit %}
   <form class="toolbar" method="post" action="{{ url_for('ivfdonor.add_samples', did=d.id) }}">{{ csrf() }}
     <input type="number" name="count" min="1" max="30" step="1" required placeholder="Vials" class="w-sm" aria-label="Number of vials">

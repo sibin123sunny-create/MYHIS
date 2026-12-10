@@ -6394,8 +6394,12 @@ def test_ivf_donors_screening_and_donor_cycles(client, app):
         follow_redirects=True).get_data(as_text=True)
     page = client.get(f"/ivf/cycles/new?couple_id={couple}").get_data(as_text=True)
     assert f"DNR{year}000001" in page and f"DNR{year}000002" not in page
-    client.post(f"/ivf/donors/{sperm}/samples", data={"_csrf": t, "count": "2", "collected_on": date.today().isoformat(),
+    # vials collected 200 days ago: past the 180-day quarantine, released after the (today's) retests
+    old = (date.today() - timedelta(days=200)).isoformat()
+    client.post(f"/ivf/donors/{sperm}/samples", data={"_csrf": t, "count": "2", "collected_on": old,
                                                       "tank": "S1", "canister": "A", "position": "1", "motility": "45"})
+    assert "Released 2 vial(s)" in client.post(f"/ivf/donors/{sperm}/release", data={"_csrf": t},
+                                               follow_redirects=True).get_data(as_text=True)
     # donor egg + donor sperm ICSI cycle; the cycle shows codes, never names
     r = start_cycle(client, couple, "ICSI", egg_donor_id=str(egg), sperm_donor_id=str(sperm))
     cid = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
@@ -6844,3 +6848,85 @@ def test_ivf_freezing_witness_and_room_booking(client, app):
         e = get_db().execute("SELECT * FROM ivf_embryos WHERE id = ?", (ids[0],)).fetchone()
     assert e["frozen_by"] == me and e["frozen_witness_id"] == wid
     assert "witness Ivy Witness" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+
+
+def test_ivf_sperm_quarantine_and_expiry_reminders(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    sperm = int(ivf_donor(client, "Sperm", "Q Donor", use_limit="3").headers["Location"].rsplit("/", 1)[1])
+    assert "now eligible" in screen_donor(client, sperm, app=app)
+    t = token(client, f"/ivf/donors/{sperm}")
+    today = date.today()
+    r = client.post(f"/ivf/donors/{sperm}/samples", data={"_csrf": t, "count": "2", "collected_on": today.isoformat(),
+                                                          "tank": "S1", "canister": "A", "position": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "in quarantine until" in r
+    # a quarantined vial isn't offered and can't be released before the quarantine ends
+    assert "Q Donor" not in client.get(f"/ivf/cycles/new?couple_id={couple}").get_data(as_text=True)
+    with app.app_context():
+        code = get_db().execute("SELECT donor_code FROM ivf_donors WHERE id = ?", (sperm,)).fetchone()[0]
+    assert code not in client.get(f"/ivf/cycles/new?couple_id={couple}").get_data(as_text=True)
+    assert "No vial can be released yet: quarantine until" in client.post(
+        f"/ivf/donors/{sperm}/release", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    # once the quarantine is over, the old tests are not enough: every test must be repeated after it
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE ivf_donor_samples SET quarantine_until = ? WHERE donor_id = ?",
+                   ((today + timedelta(days=-1)).isoformat(), sperm))
+        db.execute("UPDATE ivf_donor_tests SET tested_on = ? WHERE donor_id = ?", ((today - timedelta(days=5)).isoformat(), sperm))
+        db.commit()
+    r = client.post(f"/ivf/donors/{sperm}/release", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "retest after" in r
+    assert "Sperm vials due for retest (2)" in client.get("/ivf/cycles/expiring").get_data(as_text=True)
+    screen_donor(client, sperm)  # today's retests
+    assert "Released 2 vial(s)" in client.post(f"/ivf/donors/{sperm}/release", data={"_csrf": t},
+                                               follow_redirects=True).get_data(as_text=True)
+    assert code in client.get(f"/ivf/cycles/new?couple_id={couple}").get_data(as_text=True)
+    # consent validity: a form with a validity period expires; an expired consent no longer allows its step
+    t2 = token(client, "/ivf/consent-forms/treatment")
+    with app.app_context():
+        body = get_db().execute("SELECT body, title FROM ivf_consent_templates WHERE kind = 'treatment'").fetchone()
+    client.post("/ivf/consent-forms/treatment", data={"_csrf": t2, "title": body["title"], "body": body["body"],
+                                                     "valid_days": "90", "required": "1", "active": "1"})
+    cid = int(start_cycle(client, couple, "IVF").headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    sign_consents(client, app, cid, storage_years="2")
+    with app.app_context():
+        db = get_db()
+        x = {r["kind"]: r for r in db.execute("SELECT * FROM ivf_consents WHERE cycle_id = ?", (cid,))}
+    assert x["treatment"]["valid_until"] == (today + timedelta(days=90)).isoformat()
+    assert x["cryo"]["valid_until"] == today.replace(year=today.year + 2).isoformat()
+    assert x["retrieval"]["valid_until"] is None
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE ivf_consents SET valid_until = ? WHERE id = ?", ((today - timedelta(days=1)).isoformat(),
+                                                                            x["treatment"]["id"]))
+        db.commit()
+    cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=today.isoformat(), follicles_right="19")
+    opu = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    r = cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, opu_at=opu, opu_doctor_id="1", oocytes="3",
+                 sperm_source="Partner – fresh")
+    assert "the signed one expired on" in r
+    assert "Expired" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    rem = client.get("/ivf/cycles/expiring").get_data(as_text=True)
+    assert "Consent for IVF / ICSI treatment" in rem and "expired" in rem
+    assert "Expiry reminders (" in client.get("/ivf/cycles/").get_data(as_text=True)
+    sign_consents(client, app, cid, only=["treatment"])  # a new one replaces the expired consent
+    assert "3 eggs" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, opu_at=opu, opu_doctor_id="1", oocytes="3",
+                                sperm_source="Partner – fresh")
+
+
+def test_ivf_vials_released_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO ivf_donors (donor_code, donor_type, full_name, date_of_birth) VALUES ('DNRX', 'Sperm', 'X', '1990-01-01')")
+        did = db.execute("SELECT id FROM ivf_donors WHERE donor_code = 'DNRX'").fetchone()[0]
+        db.execute("INSERT INTO ivf_donor_samples (donor_id, label, collected_on) VALUES (?, 'DNRX-V1', '2026-01-01')", (did,))
+        db.execute("ALTER TABLE ivf_donor_samples DROP COLUMN release_note")
+        db.execute("ALTER TABLE ivf_donor_samples DROP COLUMN released_by")
+        db.execute("ALTER TABLE ivf_donor_samples DROP COLUMN released_at")
+        db.execute("ALTER TABLE ivf_donor_samples DROP COLUMN quarantine_until")
+        db.commit()
+        migrate()
+        v = db.execute("SELECT * FROM ivf_donor_samples WHERE label = 'DNRX-V1'").fetchone()
+    assert v["released_at"] and "upgrade" in v["release_note"]

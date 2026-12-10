@@ -62,6 +62,12 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("ivf_donor_samples", "quarantine_until", "TEXT"),  # donor sperm: released after a retest past this date
+    ("ivf_donor_samples", "released_at", "TEXT"),
+    ("ivf_donor_samples", "released_by", "INTEGER REFERENCES users(id)"),
+    ("ivf_donor_samples", "release_note", "TEXT"),
+    ("ivf_consent_templates", "valid_days", "INTEGER"),  # consent validity (NULL: no end)
+    ("ivf_consents", "valid_until", "TEXT"),
     ("ivf_embryos", "frozen_by", "INTEGER REFERENCES users(id)"),  # freezing / thawing, double-witnessed
     ("ivf_embryos", "frozen_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "thawed_by", "INTEGER REFERENCES users(id)"),
@@ -367,6 +373,7 @@ def migrate():
     had_indents = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'patient_indents'").fetchone() is not None
     had_enc_types = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounter_types'").fetchone() is not None
     had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
+    had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
@@ -661,6 +668,10 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'dental_master', action FROM user_privileges
                       WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
+    if not had_quarantine:  # vials stored before the quarantine rules keep working: released, noted
+        db.execute("""UPDATE ivf_donor_samples SET released_at = created_at,
+                      release_note = 'Released on upgrade (stored before the quarantine rule)'
+                      WHERE released_at IS NULL""")
     from .ivf_consents import seed_templates as seed_consent_forms
     seed_consent_forms(db)  # one IVF consent form per kind (missing kinds only)
     if not had_ivf:

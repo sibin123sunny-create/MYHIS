@@ -50,6 +50,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 24 | Dental Lab orders and lab workflow | 23 |
 | 25 | IVF Lab in Service Management | 19, 21, 22 |
 | 26 | IVF: witness on freezing / thawing, procedure-room booking | 25 |
+| 27 | IVF: donor-sperm quarantine and retest, expiry reminders | 21, 22 |
 
 ---
 
@@ -646,6 +647,27 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** booking rules (kind, past, overlap across couples, duplicate), schedule, prefill and Done on record,
   cancel; freezing without / with self / with another witness. Earlier IVF tests send a witness login (`ivf_witness`).
 - **Done when:** every embryo move names a witness and the rooms can't be double-booked.
+
+---
+
+## Phase 27 — IVF: donor-sperm quarantine and retest, expiry reminders — done
+
+**Goal:** donor sperm is used only after a negative retest, and nothing lapses unnoticed.
+
+- **Tasks:** new donor vials are quarantined for 180 days (`quarantine_until`); *Release vials after retest* releases
+  those whose quarantine is over and whose every screening test was repeated, normal, after it; only released vials
+  are offered, thawed (`use_sample`) or make a sperm donor usable. Consent forms get a validity (days, or none);
+  signing sets `valid_until` (cryo: storage years); an expired consent counts as unsigned (its step is refused, the
+  message names the expiry) and a new one can be prepared. IVF → Treatment Cycles → *Expiry reminders* (count on the
+  button): consents ending (only while they matter), donor screening ending, vials due for retest, within N days.
+- **Upgrade:** vials stored before the rule are released, with a note (existing behaviour kept).
+- **Files:** `hms/ivf_donors.py` (`QUARANTINE_DAYS`, `release_problems`, `/release`), `hms/ivf_consents.py`
+  (`valid_until`, `signed(include_expired=)`), `hms/ivf_cycles.py` (`expiring`, `/expiring`), templates.
+- **DB:** `ivf_donor_samples.quarantine_until` / `released_at` / `released_by` / `release_note`,
+  `ivf_consent_templates.valid_days`, `ivf_consents.valid_until`.
+- **Tests:** quarantine blocks offer and release, old tests not enough, retest releases, reminders list; consent
+  validity and storage years, expired blocks retrieval, renewed consent allows it; upgrade releases old vials.
+- **Done when:** no quarantined vial can be used and every ending consent or screening shows up in advance.
 
 ---
 

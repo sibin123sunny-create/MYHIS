@@ -2,7 +2,7 @@
 {% block title %}Treatment Cycles{% endblock %}
 {% block content %}
 <div class="head"><h1>Treatment Cycles</h1>
-  <div class="actions">{% if can('ivf_couples') %}<a class="btn" href="{{ url_for('ivf.index') }}">Couples</a>{% endif %}</div></div>
+  <div class="actions">{% set due = ivf_expiring_count() %}<a class="btn {{ 'primary' if due else 'ghost' }}" href="{{ url_for('ivfcycle.expiring_view') }}">Expiry reminders{% if due %} ({{ due }}){% endif %}</a>{% if can('ivf_couples') %}<a class="btn" href="{{ url_for('ivf.index') }}">Couples</a>{% endif %}</div></div>
 <p class="muted">A cycle is started from the couple's page (Couples → couple → <em>Start treatment cycle</em>).</p>
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="Cycle, couple, name or MRN" aria-label="Search cycles">

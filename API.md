@@ -386,6 +386,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ivf/cycles/` | `ivfcycle.index` | ivf_cycles | Treatment cycles (open / by status / all; search cycle, couple, name, MRN). |
 | GET,POST | `/ivf/cycles/new` | `ivfcycle.create` | ivf_cycles | Start a cycle for `couple_id` (create): type IVF / ICSI / IVF + ICSI / FET / IUI, doctor, protocol, LMP, start. One open cycle per couple; FET needs frozen embryos. |
 | GET | `/ivf/cycles/<int:cid>` | `ivfcycle.view` | ivf_cycles | Cycle page: plan, monitoring, trigger, retrieval, embryology, transfer, outcome. |
+| GET | `/ivf/cycles/expiring` | `ivfcycle.expiring_view` | ivf_cycles | Expiry reminders within `?days=` (default 30): signed consents ending (validity / storage years), donor screening, vials due for retest. |
 | POST | `/ivf/cycles/<int:cid>/plan` | `ivfcycle.plan` | ivf_cycles | Save doctor, protocol, LMP, start, notes (edit). |
 | POST | `/ivf/cycles/<int:cid>/package` | `ivfcycle.package` | ivf_cycles | Put a billing package on the cycle (edit); changing it is refused once charges are posted. Posts what is due. |
 | POST | `/ivf/cycles/<int:cid>/donors` | `ivfcycle.donors` | ivf_cycles | Choose / change the egg and sperm donor before retrieval / insemination (edit); new donors are checked (eligible, valid screening, use limit, vials). |
@@ -396,13 +397,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ivf/consents/<int:xid>/print` | `ivfconsent.print_consent` | ivf_cycles / ivf_donors | Printable consent with signature lines (print / donors view; audited). |
 | GET | `/ivf/consents/<int:xid>/file` | `ivfconsent.scan` | ivf_cycles / ivf_donors | The uploaded scan of the signed copy. |
 | GET,POST | `/ivf/consent-forms/` | `ivfconsentforms.forms` | ivf_consent_forms | Consent form templates (one per kind). |
-| GET,POST | `/ivf/consent-forms/<kind>` | `ivfconsentforms.forms` | ivf_consent_forms | Edit a form (edit): title, text with placeholders, required, active; changing the text raises the version. |
+| GET,POST | `/ivf/consent-forms/<kind>` | `ivfconsentforms.forms` | ivf_consent_forms | Edit a form (edit): title, text with placeholders, required, active, `valid_days` (empty = no end); changing the text raises the version. |
 | GET | `/ivf/donors/` | `ivfdonor.index` | ivf_donors | Donors (egg / sperm; filter type, status, blood group; search code, name, phone); uses and vials. |
 | GET,POST | `/ivf/donors/new` | `ivfdonor.create` | ivf_donors | Register a donor (create): type, confidential identity, date of birth (18–55), characteristics, use limit. |
 | GET,POST | `/ivf/donors/<int:did>` | `ivfdonor.view` | ivf_donors | Donor page (identity, eligibility, screening, vials, recipient cycles); `?edit=1` form; POST saves (edit). |
 | POST | `/ivf/donors/<int:did>/test` | `ivfdonor.add_test` | ivf_donors | Record a screening test (edit); an abnormal result makes the donor not eligible. |
 | POST | `/ivf/donors/<int:did>/status` | `ivfdonor.set_status` | ivf_donors | Status (edit): Eligible needs every listed test normal within 180 days (sets screening_valid_until); Not eligible / Retired need a reason. |
 | POST | `/ivf/donors/<int:did>/samples` | `ivfdonor.add_samples` | ivf_donors | Store frozen sperm vials (edit): count, collection date, tank, canister, position, count / motility. |
+| POST | `/ivf/donors/<int:did>/release` | `ivfdonor.release` | ivf_donors | Release quarantined vials (edit): quarantine over and every screening test repeated, normal, on / after `quarantine_until`. |
 | POST | `/ivf/donors/sample/<int:sid>/discard` | `ivfdonor.discard_sample` | ivf_donors | Discard a frozen vial with a reason (edit). |
 | GET,POST | `/ivf/packages/` | `ivfpkg.index` | ivf_packages | IVF packages list; POST adds one (create): name, cycle type, stage amounts (Start, Retrieval, Transfer, Freezing, Thaw; per embryo for the last two). |
 | GET,POST | `/ivf/packages/<int:pid>` | `ivfpkg.index` | ivf_packages | Edit a package (edit); posted charges keep their amounts. |

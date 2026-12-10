@@ -78,11 +78,15 @@ The module list further down is the full target roadmap; this section records wh
   Donors (`ivf_donors.py`, blueprint `ivfdonor` /ivf/donors, menu `ivf_donors`): egg / sperm donors, DNR code only on
   recipient records (identity only on the Donors menu); Eligible = every `ivf_donor_test` normal within 180 days
   (`screening_valid_until`), use_limit; sperm vials `ivf_donor_samples`; `ivf_cycles.egg_donor_id` / `sperm_donor_id`
-  checked by `usable_problem`, the vial is used at retrieval / IUI (`sperm_sample_id`).
+  checked by `usable_problem`, the vial is used at retrieval / IUI (`sperm_sample_id`). Vials are quarantined
+  (`quarantine_until` = collected + 180 days) and only released vials (`released_at`, *Release vials after retest*:
+  every test repeated, normal, after the quarantine) can be offered or thawed.
   Consents (`ivf_consents.py`; blueprint `ivfconsent` /ivf/consents, privileges of ivf_cycles / ivf_donors;
   `ivfconsentforms` /ivf/consent-forms, menu `ivf_consent_forms`): template per kind (`ivf_consent_templates`, seeded,
   versioned, required flag); `ivf_consents` prepared (text copied) → Signed (signers, witness, doctor, scan) / Withdrawn;
   `require_signed()` gates retrieval, IUI, thaw, transfer (≤ `embryos_max`), freezing and donor eligibility.
+  Consent validity: form `valid_days` / cryo storage years → `ivf_consents.valid_until`; an expired consent counts as
+  unsigned. Expiry reminders `ivfcycle.expiring_view` (Jinja `ivf_expiring_count()`, `soon_date()`).
   Tests use `sign_consents()`.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
@@ -281,8 +285,8 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. ER module proper: quick registration, ER tracking board, ER → admission, ER verbal orders.
-2. Follow-ups of phases 19–25 (in progress, phases 26–30): IVF package prices per payer,
-   consent / screening expiry reminders, donor-sperm quarantine; periodontal chart, dental imaging, lab costs.
+2. Follow-ups of phases 19–25 (in progress, phases 26–30): IVF package prices per payer; periodontal chart,
+   dental imaging, external dental labs and lab costs.
 3. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
 4. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,

@@ -24,6 +24,7 @@ bp = Blueprint("ivfdonor", __name__, url_prefix="/ivf/donors")
 DONOR_TYPES = ["Oocyte", "Sperm"]
 STATUSES = ["Screening", "Eligible", "Not eligible", "Retired"]
 SCREENING_DAYS = 180
+QUARANTINE_DAYS = 180  # donor sperm is released only after a retest this long after collection
 TRAITS = ("blood_group", "height_cm", "weight_kg", "complexion", "eye_colour", "hair_colour", "ethnicity", "education")
 
 
@@ -88,8 +89,9 @@ def usable_problem(db, d, donor_type):
     if uses(db, d["id"]) >= d["use_limit"]:
         return f"{d['donor_code']} has reached the use limit ({d['use_limit']} cycle(s))."
     if donor_type == "Sperm" and not db.execute(
-            "SELECT 1 FROM ivf_donor_samples WHERE donor_id = ? AND status = 'Frozen'", (d["id"],)).fetchone():
-        return f"{d['donor_code']} has no frozen sperm vials left."
+            """SELECT 1 FROM ivf_donor_samples WHERE donor_id = ? AND status = 'Frozen'
+               AND released_at IS NOT NULL""", (d["id"],)).fetchone():
+        return f"{d['donor_code']} has no released sperm vials (none frozen, or still in quarantine until retested)."
     return None
 
 
@@ -112,8 +114,9 @@ def traits(d):
 
 
 def frozen_samples(db, did):
-    return db.execute("SELECT * FROM ivf_donor_samples WHERE donor_id = ? AND status = 'Frozen' ORDER BY collected_on, id",
-                      (did,)).fetchall()
+    """Vials that can be thawed: frozen and released from quarantine."""
+    return db.execute("""SELECT * FROM ivf_donor_samples WHERE donor_id = ? AND status = 'Frozen' AND released_at IS NOT NULL
+                         ORDER BY collected_on, id""", (did,)).fetchall()
 
 
 def use_sample(db, c, sample_id):
@@ -122,6 +125,8 @@ def use_sample(db, c, sample_id):
                    (sample_id, c["sperm_donor_id"])).fetchone() if sample_id else None
     if s is None:
         raise RuleError("Choose the donor sperm vial thawed for this cycle.")
+    if not s["released_at"]:
+        raise RuleError(f"Vial {s['label']} is in quarantine until the donor is retested (after {s['quarantine_until']}).")
     db.execute("""UPDATE ivf_donor_samples SET status = 'Used', used_cycle_id = ?, used_at = datetime('now', 'localtime'),
                   updated_by = ? WHERE id = ?""", (c["id"], g.user["id"], s["id"]))
     audit("use", "ivf_donor_sample", s["id"])
@@ -257,7 +262,8 @@ def view(did):
                            signer_names=SIGNERS, doctors=db.execute(
                                "SELECT id, full_name FROM doctors WHERE active = 1 ORDER BY full_name").fetchall(), samples=samples, cycles=cycles, problems=problems,
                            valid=valid, used=uses(db, did), test_names=lookups()["ivf_donor_test"], statuses=STATUSES,
-                           traits=traits(d), today=date.today().isoformat(), screening_days=SCREENING_DAYS)
+                           traits=traits(d), today=date.today().isoformat(), screening_days=SCREENING_DAYS,
+                           quarantine_days=QUARANTINE_DAYS)
 
 
 def can_edit():
@@ -348,15 +354,17 @@ def add_samples(did):
         raise RuleError("Enter the tank, canister and position of the vials.")
     start = db.execute("SELECT COUNT(*) FROM ivf_donor_samples WHERE donor_id = ?", (did,)).fetchone()[0]
     for i in range(1, n + 1):
-        db.execute("""INSERT INTO ivf_donor_samples (donor_id, label, collected_on, tank, canister, position,
-                                                     motility, count_m, created_by)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                   (did, f"{d['donor_code']}-V{start + i}", on.isoformat(), place["tank"], place["canister"],
+        db.execute("""INSERT INTO ivf_donor_samples (donor_id, label, collected_on, quarantine_until, tank, canister,
+                                                     position, motility, count_m, created_by)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (did, f"{d['donor_code']}-V{start + i}", on.isoformat(),
+                    (on + timedelta(days=QUARANTINE_DAYS)).isoformat(), place["tank"], place["canister"],
                     place["position"], finite_float(f.get("motility") or "") if f.get("motility") else None,
                     finite_float(f.get("count_m") or "") if f.get("count_m") else None, g.user["id"]))
     audit("samples", "ivf_donor", did)
     db.commit()
-    flash(f"{n} vial(s) stored.", "success")
+    flash(f"{n} vial(s) stored, in quarantine until {(on + timedelta(days=QUARANTINE_DAYS)).strftime('%d %b %Y')}: "
+          "release them after the donor is retested.", "success")
     return redirect(url_for("ivfdonor.view", did=did) + "#samples")
 
 
@@ -378,3 +386,49 @@ def discard_sample(sid):
     db.commit()
     flash(f"Vial {s['label']} discarded.", "success")
     return redirect(url_for("ivfdonor.view", did=s["donor_id"]) + "#samples")
+
+
+def release_problems(db, d, vial):
+    """Why a quarantined vial can't be released yet (empty when it can): the quarantine is over and every screening
+    test was repeated, normal, on or after the end of the quarantine."""
+    from .fields import lookups
+    if vial["quarantine_until"] and vial["quarantine_until"] > date.today().isoformat():
+        return [f"quarantine until {vial['quarantine_until']}"]
+    latest = latest_tests(db, d["id"])
+    out = []
+    for t in lookups()["ivf_donor_test"]:
+        r = latest.get(t)
+        if r is None or r["tested_on"] < (vial["quarantine_until"] or ""):
+            out.append(f"{t}: retest after {vial['quarantine_until']}")
+        elif r["abnormal"]:
+            out.append(f"{t}: abnormal")
+    return out
+
+
+@bp.route("/<int:did>/release", methods=("POST",))
+@requires("ivf_donors", "edit")
+def release(did):
+    """Release the donor's quarantined vials whose quarantine is over and whose retests are all normal."""
+    db = get_db()
+    d = get_donor(did)
+    vials = db.execute("""SELECT * FROM ivf_donor_samples WHERE donor_id = ? AND status = 'Frozen' AND released_at IS NULL
+                          ORDER BY collected_on, id""", (did,)).fetchall()
+    if not vials:
+        raise RuleError("No vials are waiting in quarantine.")
+    done, why = [], {}
+    for v in vials:
+        p = release_problems(db, d, v)
+        if p:
+            why[v["label"]] = p
+        else:
+            db.execute("""UPDATE ivf_donor_samples SET released_at = datetime('now', 'localtime'), released_by = ?,
+                          release_note = 'Retest normal after quarantine' WHERE id = ?""", (g.user["id"], v["id"]))
+            audit("release", "ivf_donor_sample", v["id"])
+            done.append(v["label"])
+    if not done:
+        first = next(iter(why.values()))
+        raise RuleError("No vial can be released yet: " + "; ".join(first) + ".")
+    db.commit()
+    flash(f"Released {len(done)} vial(s): {', '.join(done)}." + (f" Still in quarantine: {len(why)}." if why else ""),
+          "success")
+    return redirect(url_for("ivfdonor.view", did=did) + "#samples")

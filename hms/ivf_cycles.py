@@ -12,7 +12,7 @@ after retrieval (at most the eggs retrieved, the mature MII eggs for ICSI), grad
 Transferred, Frozen (device label, tank, canister, position: the Cryo Storage list), Discarded (reason) or Arrested.
 A frozen embryo stays with the couple: an FET cycle thaws it (`current_cycle_id` = the FET cycle) and it is graded
 and transferred there. A cycle can only finish when none of its embryos is still in culture."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -767,3 +767,54 @@ def thaw(cid):
     charged = _charge(db, cid)
     db.commit()
     return _done(cid, f"{len(ids)} embryo(s) thawed. Mark any that did not survive as discarded." + charged, "#embryology")
+
+
+
+# ---------------------------------------------------------------- expiry reminders
+
+REMIND_DAYS = 30
+
+
+def expiring(db, days=REMIND_DAYS):
+    """What runs out within `days` (or already has): signed consents with an end date that still matter (the cycle is
+    open, or – cryo storage – the couple still has embryos frozen from it; donor consents of active donors), donor
+    screening of eligible donors, and quarantined donor vials whose retest is due."""
+    horizon = (date.today() + timedelta(days=days)).isoformat()
+    consents = db.execute(f"""SELECT x.*, c.cycle_no, c.status AS cycle_status, cp.couple_no, f.full_name AS female_name,
+                                     d.donor_code
+                              FROM ivf_consents x LEFT JOIN ivf_cycles c ON c.id = x.cycle_id
+                              LEFT JOIN ivf_couples cp ON cp.id = c.couple_id LEFT JOIN patients f ON f.id = c.female_id
+                              LEFT JOIN ivf_donors d ON d.id = x.donor_id
+                              WHERE x.status = 'Signed' AND x.valid_until IS NOT NULL AND x.valid_until <= ?
+                              AND NOT EXISTS (SELECT 1 FROM ivf_consents n WHERE n.kind = x.kind AND n.id > x.id
+                                              AND n.status IN ('Pending', 'Signed')
+                                              AND COALESCE(n.cycle_id, -1) = COALESCE(x.cycle_id, -1)
+                                              AND COALESCE(n.donor_id, -1) = COALESCE(x.donor_id, -1))
+                              AND ((x.kind = 'cryo' AND EXISTS (SELECT 1 FROM ivf_embryos e WHERE e.cycle_id = x.cycle_id
+                                                                AND e.status = 'Frozen'))
+                                   OR (x.kind != 'cryo' AND x.cycle_id IS NOT NULL
+                                       AND c.status NOT IN ('Completed', 'Cancelled'))
+                                   OR (x.donor_id IS NOT NULL AND d.status IN ('Screening', 'Eligible')))
+                              ORDER BY x.valid_until""", (horizon,)).fetchall()
+    donors = db.execute("""SELECT * FROM ivf_donors WHERE status = 'Eligible' AND screening_valid_until IS NOT NULL
+                           AND screening_valid_until <= ? ORDER BY screening_valid_until""", (horizon,)).fetchall()
+    vials = db.execute("""SELECT s.*, d.donor_code FROM ivf_donor_samples s JOIN ivf_donors d ON d.id = s.donor_id
+                          WHERE s.status = 'Frozen' AND s.released_at IS NULL AND s.quarantine_until <= ?
+                          ORDER BY s.quarantine_until""", (horizon,)).fetchall()
+    return {"consents": consents, "donors": donors, "vials": vials, "horizon": horizon}
+
+
+def expiring_count():
+    """Jinja badge: reminders due within REMIND_DAYS (0 without the Treatment Cycles menu)."""
+    if not can("ivf_cycles"):
+        return 0
+    x = expiring(get_db())
+    return len(x["consents"]) + len(x["donors"]) + len(x["vials"])
+
+
+@bp.route("/expiring")
+@requires("ivf_cycles", "view")
+def expiring_view():
+    days = request.args.get("days", REMIND_DAYS, type=int)
+    days = days if days and 1 <= days <= 365 else REMIND_DAYS
+    return render_template("ivf/expiring.html", x=expiring(get_db(), days), days=days, today=date.today().isoformat())

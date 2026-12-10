@@ -90,10 +90,26 @@ def cycle_kinds(c):
     return kinds
 
 
-def signed(db, kind, cycle_id=None, donor_id=None):
+def signed(db, kind, cycle_id=None, donor_id=None, include_expired=False):
+    """The latest signed consent of this kind that is still valid (`valid_until` today or later, or no end)."""
     col, val = ("cycle_id", cycle_id) if cycle_id else ("donor_id", donor_id)
-    return db.execute(f"""SELECT * FROM ivf_consents WHERE kind = ? AND {col} = ? AND status = 'Signed'
+    valid = "" if include_expired else "AND (valid_until IS NULL OR valid_until >= date('now', 'localtime'))"
+    return db.execute(f"""SELECT * FROM ivf_consents WHERE kind = ? AND {col} = ? AND status = 'Signed' {valid}
                           ORDER BY id DESC LIMIT 1""", (kind, val)).fetchone()
+
+
+def valid_until(db, x, signed_on):
+    """End of a consent's validity: cryo storage = signed + storage years; else the form's `valid_days`; else None."""
+    if x["kind"] == "cryo" and x["storage_years"]:
+        try:
+            return signed_on.replace(year=signed_on.year + x["storage_years"]).isoformat()
+        except ValueError:  # 29 Feb
+            return signed_on.replace(year=signed_on.year + x["storage_years"], day=28).isoformat()
+    t = template(db, x["kind"])
+    if t is not None and t["valid_days"]:
+        from datetime import timedelta
+        return (signed_on + timedelta(days=t["valid_days"])).isoformat()
+    return None
 
 
 def require_signed(db, kinds, cycle_id=None, donor_id=None, back=None):
@@ -102,7 +118,8 @@ def require_signed(db, kinds, cycle_id=None, donor_id=None, back=None):
     for k in kinds:
         t = template(db, k)
         if t is not None and t["required"] and not signed(db, k, cycle_id, donor_id):
-            missing.append(t["title"])
+            old = signed(db, k, cycle_id, donor_id, include_expired=True)
+            missing.append(t["title"] + (f" (the signed one expired on {old['valid_until']})" if old else ""))
     if missing:
         raise RuleError("Signed consent needed first: " + "; ".join(missing) + " (prepare, print and record it under "
                         "Consents).", back=back)
@@ -159,7 +176,8 @@ def _prepare(db, kind, scope, values, extra):
     if t is None or not t["active"]:
         raise RuleError("This consent form is not in use (IVF Management → Consent Forms).")
     col, val = scope
-    if db.execute(f"SELECT 1 FROM ivf_consents WHERE kind = ? AND {col} = ? AND status IN ('Pending', 'Signed')",
+    if db.execute(f"""SELECT 1 FROM ivf_consents WHERE kind = ? AND {col} = ? AND (status = 'Pending' OR
+                          (status = 'Signed' AND (valid_until IS NULL OR valid_until >= date('now', 'localtime'))))""",
                   (kind, val)).fetchone():
         raise RuleError(f"{t['title']} is already prepared or signed: withdraw it before preparing a new one.")
     cols = {"kind": kind, col: val, "title": t["title"], "version": t["version"],
@@ -258,10 +276,10 @@ def sign(xid):
         stored = f"consent-{xid}-{secrets.token_hex(6)}.{ext}"
         upload.save(os.path.join(current_app.config["UPLOAD_DIR"], stored))
         original = os.path.basename(upload.filename)[:120]
-    db.execute("""UPDATE ivf_consents SET status = 'Signed', signed_on = ?, signed_female = ?, signed_male = ?,
-                  signed_donor = ?, witness = ?, doctor_id = ?, file = ?, original_name = ?, recorded_by = ?,
+    db.execute("""UPDATE ivf_consents SET status = 'Signed', signed_on = ?, valid_until = ?, signed_female = ?,
+                  signed_male = ?, signed_donor = ?, witness = ?, doctor_id = ?, file = ?, original_name = ?, recorded_by = ?,
                   recorded_at = datetime('now', 'localtime') WHERE id = ?""",
-               (on.isoformat(), 1 if f.get("signed_female") else 0, 1 if f.get("signed_male") else 0,
+               (on.isoformat(), valid_until(db, x, on), 1 if f.get("signed_female") else 0, 1 if f.get("signed_male") else 0,
                 1 if f.get("signed_donor") else 0, witness, doc["id"], stored, original, g.user["id"], xid))
     audit("sign", "ivf_consent", xid)
     db.commit()
@@ -328,9 +346,14 @@ def forms(kind=None):
             flash("Enter the title and the text.", "error")
             return redirect(url_for("ivfconsentforms.forms", kind=kind))
         version = t["version"] + (1 if body != t["body"] or title != t["title"] else 0)
+        days = f.get("valid_days", type=int) if (f.get("valid_days") or "").strip() else None
+        if days is not None and not 1 <= days <= 3650:
+            flash("Valid for: 1 to 3650 days, or empty for no end.", "error")
+            return redirect(url_for("ivfconsentforms.forms", kind=kind))
         db.execute("""UPDATE ivf_consent_templates SET title = ?, body = ?, version = ?, required = ?, active = ?,
-                      updated_at = datetime('now', 'localtime'), updated_by = ? WHERE kind = ?""",
-                   (title, body, version, 1 if f.get("required") else 0, 1 if f.get("active") else 0, g.user["id"], kind))
+                      valid_days = ?, updated_at = datetime('now', 'localtime'), updated_by = ? WHERE kind = ?""",
+                   (title, body, version, 1 if f.get("required") else 0, 1 if f.get("active") else 0, days,
+                    g.user["id"], kind))
         audit("update", "ivf_consent_template", t["id"])
         db.commit()
         flash(f"Consent form saved (version {version}). Consents already prepared keep their own text.", "success")

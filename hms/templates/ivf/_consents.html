@@ -10,12 +10,13 @@
           {% if x and x.storage_years %}<div class="small muted">storage {{ x.storage_years }} year(s)</div>{% endif %}</td>
         <td class="small">{% for s in r.signers %}{{ signer_names[s] }}{{ ', ' if not loop.last }}{% endfor %}</td>
         <td>{% if not x %}<span class="badge s-scheduled">Not prepared</span>
-          {% elif x.status == 'Signed' %}<span class="badge s-completed">Signed</span> <span class="small muted">{{ x.signed_on|nice_date }} · witness {{ x.witness }}{% if x.doctor_name %} · {{ x.doctor_name }}{% endif %}{% if x.file %} · <a href="{{ url_for('ivfconsent.scan', xid=x.id) }}">scan</a>{% endif %} · v{{ x.version }}</span>
+          {% elif x.status == 'Signed' and x.valid_until and x.valid_until < today() %}<span class="badge s-cancelled">Expired</span> <span class="small muted">{{ x.valid_until|nice_date }} – prepare a new one</span>
+          {% elif x.status == 'Signed' %}<span class="badge s-completed">Signed</span>{% if x.valid_until %} <span class="small {{ 'error-text' if x.valid_until <= soon_date() }}">valid until {{ x.valid_until|nice_date }}</span>{% endif %} <span class="small muted">{{ x.signed_on|nice_date }} · witness {{ x.witness }}{% if x.doctor_name %} · {{ x.doctor_name }}{% endif %}{% if x.file %} · <a href="{{ url_for('ivfconsent.scan', xid=x.id) }}">scan</a>{% endif %} · v{{ x.version }}</span>
           {% elif x.status == 'Pending' %}<span class="badge s-checkedin">Awaiting signature</span> <span class="small muted">prepared {{ x.created_at|nice_date }}</span>
           {% else %}<span class="badge s-cancelled">Withdrawn</span> <span class="small muted">{{ x.withdraw_reason }}</span>{% endif %}</td>
         <td class="right nowrap">
           {% if x and x.status != 'Withdrawn' and can_print %}<a class="btn small" href="{{ url_for('ivfconsent.print_consent', xid=x.id) }}" target="_blank">Print</a>{% endif %}
-          {% if can_edit and (not x or x.status == 'Withdrawn') %}
+          {% if can_edit and (not x or x.status == 'Withdrawn' or (x.status == 'Signed' and x.valid_until and x.valid_until < today())) %}
           <form class="inline" method="post" action="{{ urls[r.kind] }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back }}">
             {% if r.extra %}<input type="number" name="{{ r.extra[0] }}" min="{{ r.extra[2] }}" max="{{ r.extra[3] }}" step="1" required class="w-sm" aria-label="{{ r.extra[1] }}" placeholder="{{ r.extra[1] }}" title="{{ r.extra[1] }}">{% endif %}

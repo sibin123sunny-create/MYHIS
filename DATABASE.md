@@ -626,16 +626,19 @@ weight_kg, complexion, eye_colour, hair_colour, ethnicity, education), occupatio
 ones don't count), status Screening / Eligible / Not eligible / Retired (+ status_reason), screening_valid_until.
 `ivf_donor_tests`: donor_id, test (dropdown list `ivf_donor_test`), tested_on, abnormal, result, recorded_by / at.
 `ivf_donor_samples`: frozen sperm vials – donor_id, label (unique, DNR…-V3), collected_on, tank / canister / position,
-count_m, motility, status Frozen / Used / Discarded, used_cycle_id, used_at, discard_reason. Indexes on donor_id.
+count_m, motility, status Frozen / Used / Discarded, used_cycle_id, used_at, discard_reason, quarantine_until
+(collected + 180 days), released_at / released_by / release_note (only released vials can be thawed; vials stored
+before the rule were released on upgrade). Indexes on donor_id.
 
 #### `ivf_consent_templates`, `ivf_consents`
 
 IVF Management → Consent Forms. `ivf_consent_templates`: one per `kind` (unique: treatment, retrieval, transfer, cryo,
 donor_use, iui, fet, donor), title, body with placeholders, version (raised when the text changes), required (its
-step is refused until signed), active, updated_at / by. `ivf_consents`: kind, cycle_id + couple_id or donor_id, title,
+step is refused until signed), active, valid_days (NULL = no end), updated_at / by. `ivf_consents`: kind, cycle_id + couple_id or donor_id, title,
 version and body copied at preparation, embryos_max (transfer), storage_years (cryo), status Pending / Signed /
 Withdrawn, signed_on, signed_female / signed_male / signed_donor, witness, doctor_id, file + original_name (scan),
-recorded_by / at, withdrawn_at / by, withdraw_reason, created_at / by. Indexes on cycle_id, donor_id.
+recorded_by / at, withdrawn_at / by, withdraw_reason, created_at / by, valid_until (set at signing: cryo = signed +
+storage years, else the form's valid_days; an expired consent counts as unsigned). Indexes on cycle_id, donor_id.
 
 #### `dental_diagnoses`, `dental_treatments`, `dental_entries`
 

@@ -2,7 +2,7 @@ import logging
 import os
 import secrets
 from logging.handlers import RotatingFileHandler
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Flask, abort, request, session
 
@@ -153,13 +153,15 @@ def create_app(test_config=None):
     from .ivf import couple_for_patient, encounter_partner
     from .ivf_cycles import couple_cycles
     from .dental import entry_count as dental_count
+    from .ivf_cycles import expiring_count as ivf_expiring_count
     from .db import get_db
     app.jinja_env.globals.update(csrf_token=csrf_token, safe_path=safe_path, age=age, today=lambda: date.today().isoformat(),
                                  STATUS_CLASS=STATUS_CLASS, visit_editable=encounters_editable,
                                  critical_header=critical_header, FLAG_LABEL=FLAG_LABEL, crit_range=crit_range,
                                  couple_for_patient=couple_for_patient, couple_partner=encounter_partner,
                                  couple_cycles=lambda cid: couple_cycles(get_db(), cid),
-                                 dental_count=dental_count)
+                                 dental_count=dental_count, ivf_expiring_count=ivf_expiring_count,
+                                 soon_date=lambda days=30: (date.today() + timedelta(days=days)).isoformat())
     app.jinja_env.filters["nice_date"] = nice_date
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
