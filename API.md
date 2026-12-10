@@ -388,6 +388,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ivf/cycles/<int:cid>` | `ivfcycle.view` | ivf_cycles | Cycle page: plan, monitoring, trigger, retrieval, embryology, transfer, outcome. |
 | GET | `/ivf/cycles/expiring` | `ivfcycle.expiring_view` | ivf_cycles | Expiry reminders within `?days=` (default 30): signed consents ending (validity / storage years), donor screening, vials due for retest. |
 | POST | `/ivf/cycles/<int:cid>/plan` | `ivfcycle.plan` | ivf_cycles | Save doctor, protocol, LMP, start, notes (edit). |
+| POST | `/ivf/cycles/<int:cid>/payer` | `ivfcycle.payer` | ivf_cycles | Change the cycle's payer (edit): payer_type, insurance_id (female partner's valid policy); refused once charges are posted. |
 | POST | `/ivf/cycles/<int:cid>/package` | `ivfcycle.package` | ivf_cycles | Put a billing package on the cycle (edit); changing it is refused once charges are posted. Posts what is due. |
 | POST | `/ivf/cycles/<int:cid>/donors` | `ivfcycle.donors` | ivf_cycles | Choose / change the egg and sperm donor before retrieval / insemination (edit); new donors are checked (eligible, valid screening, use limit, vials). |
 | POST | `/ivf/consents/cycle/<int:cid>/<kind>` | `ivfconsent.prepare_cycle` | ivf_cycles | Prepare a cycle consent (edit): kind of the cycle (treatment, retrieval, transfer + `embryos_max`, cryo + `storage_years`, donor_use, iui, fet); text copied with names filled in. |
@@ -631,7 +632,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/price-lists/new` | `pricelists.new` | price_lists | New list (copy from another, ± %) |
 | GET | `/master/price-lists/<int:lid>` | `pricelists.view` | price_lists | Service / item prices of a list |
 | GET,POST | `/master/price-lists/<int:lid>/edit` | `pricelists.edit` | price_lists | Edit list details |
-| POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) |
+| POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) `tab=packages`: IVF package stage prices (`price_list_packages`). |
 | GET,POST | `/master/services/` | `services.index` | services | Index |
 | GET,POST | `/master/services/<int:sid>` | `services.index` | services | Index |
 | GET,POST | `/master/services/categories` | `services.categories` | services | Categories |

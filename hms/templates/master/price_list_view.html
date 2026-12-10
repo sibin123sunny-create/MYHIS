@@ -16,9 +16,10 @@
 <div class="tabs">
   <a class="tab{{ ' on' if tab == 'services' }}" href="{{ url_for('pricelists.view', lid=pl.id) }}">Services ({{ counts[0] or 0 }})</a>
   <a class="tab{{ ' on' if tab == 'items' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='items') }}">Items ({{ counts[1] or 0 }})</a>
+  <a class="tab{{ ' on' if tab == 'packages' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='packages') }}">IVF packages ({{ counts[2] or 0 }})</a>
 </div>
 <form method="get" class="toolbar pl-filter">
-  {% if tab == 'items' %}<input type="hidden" name="tab" value="items">{% endif %}
+  {% if tab != 'services' %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="{{ 'Brand or code' if tab == 'items' else 'Service or code' }}">
   {% if tab == 'services' %}
   <select name="category_id" data-autosubmit>
@@ -38,7 +39,7 @@
     Showing the first {{ rows|length }}: search to narrow.{% endif %}</p>
   <div class="table-wrap">
   <table class="pl-table">
-    <thead><tr><th>Code</th><th>{{ 'Item' if tab == 'items' else 'Service' }}</th><th>{{ 'Type' if tab == 'items' else 'Category' }}</th>
+    <thead><tr><th>{{ 'Cycle type' if tab == 'packages' else 'Code' }}</th><th>{{ {'items': 'Item', 'packages': 'Package stage'}.get(tab, 'Service') }}</th><th>{{ {'items': 'Type', 'packages': 'Stage'}.get(tab, 'Category') }}</th>
       <th class="right">Master price</th><th class="right">List price</th><th class="right">Difference</th></tr></thead>
     <tbody>
     {% for r in rows %}

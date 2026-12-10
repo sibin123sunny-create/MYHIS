@@ -600,6 +600,7 @@ Retrieval (`opu_*`, egg counts, sperm), transfer (`et_*`; IUI: insemination), ou
 | no_transfer_reason, completed_at, cancel_reason, cancelled_at | TEXT | yes |  |  |
 | created_at, created_by, updated_at, updated_by | | | | → users |
 | package_id | INTEGER | yes |  | → ivf_packages |
+| payer_type, insurance_id | TEXT, INTEGER | yes |  | IVF bill payer (→ patient_insurance of the female partner) |
 | bill_id | INTEGER | yes |  | → bills (the cycle's IVF bill) |
 | egg_donor_id / sperm_donor_id | INTEGER | yes |  | → ivf_donors |
 | sperm_sample_id | INTEGER | yes |  | → ivf_donor_samples (vial thawed at retrieval / IUI) |
@@ -616,7 +617,9 @@ IVF Management → Packages. `ivf_packages` (name unique, cycle_type, notes, act
 unique (package_id, stage)). `ivf_charges` records each charge posted on the cycle's IVF bill (cycle_id,
 package_item_id, embryo_id for per-embryo stages, bill_id, bill_item_id, stage, amount, posted_at / by); unique
 ux_ivf_charges_once (cycle_id, package_item_id, COALESCE(embryo_id, 0)) so a stage is charged once; rows are deleted
-when the IVF bill is cancelled, so the next cycle step posts them again.
+when the IVF bill is cancelled, so the next cycle step posts them again. `price_list_packages` (list_id,
+package_item_id, price; unique per list and stage) holds a price list's IVF package prices: the cycle's payer selects
+the list (`price_lists.resolve`), `package_price` falls back to the package amount; copying a list copies them.
 
 #### `ivf_donors`, `ivf_donor_tests`, `ivf_donor_samples`
 

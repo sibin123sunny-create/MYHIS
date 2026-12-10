@@ -51,6 +51,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 25 | IVF Lab in Service Management | 19, 21, 22 |
 | 26 | IVF: witness on freezing / thawing, procedure-room booking | 25 |
 | 27 | IVF: donor-sperm quarantine and retest, expiry reminders | 21, 22 |
+| 28 | IVF package prices per payer | 9, 20 |
 
 ---
 
@@ -668,6 +669,25 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** quarantine blocks offer and release, old tests not enough, retest releases, reminders list; consent
   validity and storage years, expired blocks retrieval, renewed consent allows it; upgrade releases old vials.
 - **Done when:** no quarantined vial can be used and every ending consent or screening shows up in advance.
+
+---
+
+## Phase 28 — IVF package prices per payer — done
+
+**Goal:** insurers and corporates can have their own IVF package prices, through the existing price lists.
+
+- **Tasks:** a cycle has a payer (Self pay / Insurance with the female partner's valid policy / Corporate; default
+  Self pay; changeable until something is charged). Price lists get an *IVF packages* tab with a price per package
+  stage (empty = the package amount); `price_lists.resolve` picks the list for the cycle's payer, `package_price`
+  prices each charge; the IVF bill records payer, policy and price list; the cycle page shows the payer's price per
+  stage beside the package amount. Copying a list (± %) copies package prices. Posted charges never change.
+- **Files:** `hms/ivf_billing.py` (`cycle_price_list`, `read_payer`, `default_payer`), `hms/price_lists.py`
+  (`package_price`, packages tab, copy), `hms/ivf_cycles.py` (`/payer`), templates.
+- **DB:** `price_list_packages` (a child table: `price_list_items` has a CHECK for service-or-item);
+  `ivf_cycles.payer_type` / `insurance_id`.
+- **Tests:** list price for a stage, insurance needs a policy, bill payer / list / amount, page shows both prices,
+  payer locked once charged, copy with −10 %.
+- **Done when:** the same package bills each payer at its own price.
 
 ---
 

@@ -6930,3 +6930,41 @@ def test_ivf_vials_released_on_upgrade(app):
         migrate()
         v = db.execute("SELECT * FROM ivf_donor_samples WHERE label = 'DNRX-V1'").fetchone()
     assert v["released_at"] and "upgrade" in v["release_note"]
+
+
+def test_ivf_package_prices_per_payer(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    assert "Package saved" in ivf_package(client)  # ICSI standard: start 50000, retrieval 30000, transfer 20000, freeze 5000
+    with app.app_context():
+        db = get_db()
+        pk = db.execute("SELECT id FROM ivf_packages WHERE name = 'ICSI standard'").fetchone()[0]
+        start = db.execute("SELECT id FROM ivf_package_items WHERE package_id = ? AND stage = 'Start'", (pk,)).fetchone()[0]
+    # a corporate price list prices the start stage at 40000 (other stages keep the package amount)
+    r = new_price_list(client, name="Corporate IVF", payer_type="Corporate")
+    lid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    set_prices(client, lid, "packages", {start: "40000"})
+    page = client.get(f"/master/price-lists/{lid}?tab=packages").get_data(as_text=True)
+    assert "IVF packages (1)" in page and "ICSI standard" in page and "40000.00" in page
+    # insurance needs the female partner's policy
+    r = start_cycle(client, couple, "ICSI", payer_type="Insurance", package_id=str(pk))
+    assert "female partner" in client.get(r.headers["Location"]).get_data(as_text=True)
+    cid = int(start_cycle(client, couple, "ICSI", payer_type="Corporate", package_id=str(pk)).headers["Location"]
+              .split("#")[0].rsplit("/", 1)[1])
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (c["bill_id"],)).fetchone()
+    assert c["payer_type"] == "Corporate" and b["payer_type"] == "Corporate" and b["price_list_id"] == lid
+    assert b["net"] == 40000
+    page = client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    assert "Corporate IVF" in page and "(package 50000.00)" in page
+    # the payer is locked once something is charged
+    assert "Charges are already on the IVF bill" in cyc_post(client, f"/ivf/cycles/{cid}/payer", cid, payer_type="Self pay")
+    # copying the list with -10 % copies the package prices too
+    t = token(client, "/master/price-lists/new")
+    r = client.post("/master/price-lists/new", data={"_csrf": t, "name": "Corporate IVF 2027",
+                                                     "payer_type": "Corporate", "copy_from": str(lid), "adjust": "-10"})
+    with app.app_context():
+        lid2 = get_db().execute("SELECT id FROM price_lists WHERE name = 'Corporate IVF 2027'").fetchone()[0]
+        assert get_db().execute("SELECT price FROM price_list_packages WHERE list_id = ?", (lid2,)).fetchone()[0] == 36000

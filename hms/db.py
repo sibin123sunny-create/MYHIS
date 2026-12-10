@@ -62,6 +62,8 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("ivf_cycles", "payer_type", "TEXT"),  # IVF bill payer (Self pay / Insurance …) and the female partner's policy
+    ("ivf_cycles", "insurance_id", "INTEGER REFERENCES patient_insurance(id)"),
     ("ivf_donor_samples", "quarantine_until", "TEXT"),  # donor sperm: released after a retest past this date
     ("ivf_donor_samples", "released_at", "TEXT"),
     ("ivf_donor_samples", "released_by", "INTEGER REFERENCES users(id)"),

@@ -288,14 +288,21 @@
     · net {{ '%.2f'|format(billing.bill.net) }} · paid {{ '%.2f'|format(billing.bill.paid) }}
     <span class="badge bill-{{ billing.bill.status|lower|replace(' ', '') }}">{{ billing.bill.status }}</span>{% endif %}</p>
   <div class="table-wrap"><table>
-    <thead><tr><th>Stage</th><th>Package price</th><th>Charged</th></tr></thead>
+    <thead><tr><th>Stage</th><th>Price for this payer</th><th>Charged</th></tr></thead>
     <tbody>{% for s in billing.stages %}
-      <tr><td>{{ s.item.description }}</td><td>{{ '%.2f'|format(s.item.amount) }}{% if s.item.per_embryo %} per embryo{% endif %}</td>
+      <tr><td>{{ s.item.description }}</td><td>{{ '%.2f'|format(s.price) }}{% if s.item.per_embryo %} per embryo{% endif %}{% if s.price != s.item.amount %} <span class="small muted">(package {{ '%.2f'|format(s.item.amount) }})</span>{% endif %}</td>
         <td>{% if s.posted %}{{ '%.2f'|format(s.amount) }}{% if s.posted|length > 1 %} ({{ s.posted|length }}×){% endif %}{% else %}<span class="muted">not yet</span>{% endif %}</td></tr>
     {% endfor %}</tbody>
     <tfoot><tr><th>Charged so far</th><th></th><th>{{ '%.2f'|format(billing.total) }}</th></tr></tfoot>
   </table></div>
   {% else %}<p class="muted">No billing package on this cycle.</p>{% endif %}
+  <p class="small">Payer: <strong>{{ c.payer_type or 'Self pay' }}</strong>{% if billing and billing.price_list %} · price list {{ billing.price_list.name }}{% endif %}</p>
+  {% if open and edit and not (billing and billing.total) %}
+  <form class="toolbar" method="post" action="{{ url_for('ivfcycle.payer', cid=c.id) }}">{{ back() }}
+    <select name="payer_type" aria-label="Payer">{% for p in payers %}<option {{ 'selected' if p == (c.payer_type or 'Self pay') }}>{{ p }}</option>{% endfor %}</select>
+    <select name="insurance_id" aria-label="Insurance"><option value="">—</option>{% for i in insurances %}<option value="{{ i.id }}" {{ 'selected' if i.id == c.insurance_id }}>{{ i.ins_company }}</option>{% endfor %}</select>
+    <button class="btn">Change payer</button></form>
+  {% endif %}
   {% if open and edit and packages and not (billing and billing.total) %}
   <form class="toolbar" method="post" action="{{ url_for('ivfcycle.package', cid=c.id) }}">{{ back() }}
     <select name="package_id" required aria-label="Billing package"><option value="">Choose package…</option>

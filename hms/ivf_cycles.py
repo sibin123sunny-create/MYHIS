@@ -242,6 +242,8 @@ def create():
                 "start_date": _day(f, "start_date", "start date", future_ok=True),
                 "plan_notes": f.get("plan_notes", "").strip()[:1000] or None, "created_by": g.user["id"]}
         cols.update(donor_choice(db, f, ctype))
+        from .ivf_billing import read_payer
+        cols.update(read_payer(db, {"female_id": couple["female_id"]}, f))
         cid = db.execute(f"INSERT INTO ivf_cycles ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                          list(cols.values())).lastrowid
         audit("create", "ivf_cycle", cid)
@@ -254,9 +256,12 @@ def create():
                      (f" {charged:.2f} charged on the IVF bill." if charged else ""))
     frozen = db.execute("SELECT COUNT(*) FROM ivf_embryos WHERE couple_id = ? AND status = 'Frozen'",
                         (couple["id"],)).fetchone()[0]
-    from .ivf_billing import packages
+    from .ivf_billing import packages, default_payer
     from .ivf_donors import eligible
+    from .encounters import patient_insurance
     return render_template("ivf/cycle_new.html", couple=couple, doctors=doctors(db), types=CYCLE_TYPES,
+                           payer=default_payer(db, couple["female_id"]), payers=lookups()["payer_type"],
+                           insurances=patient_insurance(db, couple["female_id"]),
                            packages=packages(db), egg_donors=eligible(db, "Oocyte"), sperm_donors=eligible(db, "Sperm"),
                            protocols=lookups()["ivf_protocol"], frozen=frozen, other=open_cycle(db, couple["id"]))
 
@@ -279,11 +284,17 @@ def view(cid):
                            egg_donors=eligible(db, "Oocyte"), sperm_donors=eligible(db, "Sperm"),
                            vials=frozen_samples(db, c["sperm_donor_id"]) if c["sperm_donor_id"] else [],
                            billing=billing_summary(db, c), packages=packages(db, c["cycle_type"]),
+                           payers=lookups()["payer_type"], insurances=_insurances(db, c["female_id"]),
                            consent_rows=consent_panel(db, cycle_kinds(c), cycle_id=cid), signer_names=SIGNERS,
                            culture=in_culture(db, cid), frozen=frozen, doctors=doctors(db), labels=STATUS_LABEL,
                            protocols=lookups()["ivf_protocol"], retrieval=c["cycle_type"] in RETRIEVAL_TYPES,
                            sperm_sources=SPERM_SOURCES, difficulty=DIFFICULTY, day1=DAY1, types=CYCLE_TYPES,
                            now=datetime.now().strftime("%Y-%m-%dT%H:%M"), staff=_staff(db))
+
+
+def _insurances(db, pid):
+    from .encounters import patient_insurance
+    return patient_insurance(db, pid)
 
 
 def _staff(db):
@@ -340,6 +351,23 @@ def donors(cid):
     audit("donors", "ivf_cycle", cid)
     db.commit()
     return _done(cid, "Donors saved.", "#donors")
+
+
+@bp.route("/<int:cid>/payer", methods=("POST",))
+@requires("ivf_cycles", "edit")
+def payer(cid):
+    """Change who pays the IVF bill while nothing is charged yet (posted charges keep their prices)."""
+    from .ivf_billing import read_payer
+    db = get_db()
+    c = get_cycle(cid)
+    _need(c, *OPEN, what="its payer can no longer be changed")
+    if db.execute("SELECT 1 FROM ivf_charges WHERE cycle_id = ?", (cid,)).fetchone():
+        raise RuleError("Charges are already on the IVF bill: cancel that bill (Front Office → Billing) before changing "
+                        "the payer.")
+    _touch(db, cid, **read_payer(db, c, request.form))
+    audit("payer", "ivf_cycle", cid)
+    db.commit()
+    return _done(cid, "Payer saved.", "#billing")
 
 
 @bp.route("/<int:cid>/package", methods=("POST",))

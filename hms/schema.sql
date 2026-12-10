@@ -2039,3 +2039,11 @@ CREATE TABLE IF NOT EXISTS price_list_items (
 CREATE INDEX IF NOT EXISTS idx_price_list_items_list ON price_list_items(list_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_price_list_service ON price_list_items(list_id, service_id) WHERE service_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_price_list_item ON price_list_items(list_id, item_id) WHERE item_id IS NOT NULL;
+-- IVF package stage prices of a price list (the payer's price for a package stage; else the package amount)
+CREATE TABLE IF NOT EXISTS price_list_packages (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    list_id         INTEGER NOT NULL REFERENCES price_lists(id),
+    package_item_id INTEGER NOT NULL REFERENCES ivf_package_items(id),
+    price           REAL    NOT NULL CHECK (price >= 0),
+    UNIQUE (list_id, package_item_id)
+);

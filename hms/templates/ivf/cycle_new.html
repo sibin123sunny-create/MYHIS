@@ -25,6 +25,11 @@
   </div>
   <p class="small muted">Only eligible donors with valid screening, under their use limit (and with frozen vials, for sperm) are offered.
     {% if can('ivf_donors') %}<a href="{{ url_for('ivfdonor.index') }}">Donors</a>{% endif %}</p>
+  <div class="row2">
+    <label>Payer <select name="payer_type">{% for p in payers %}<option {{ 'selected' if p == payer.payer_type }}>{{ p }}</option>{% endfor %}</select></label>
+    <label>Insurance (female partner) <select name="insurance_id"><option value="">—</option>
+      {% for i in insurances %}<option value="{{ i.id }}" {{ 'selected' if i.id == payer.insurance_id }}>{{ i.ins_company }}{% if i.ins_policy_number %} · {{ i.ins_policy_number }}{% endif %}</option>{% endfor %}</select></label>
+  </div>
   <label>Billing package <select name="package_id"><option value="">None (add later)</option>
     {% for p in packages %}<option value="{{ p.id }}">{{ p.name }} ({{ p.cycle_type }})</option>{% endfor %}</select>
     <span class="small muted">The package must be for the cycle type; its start charge goes on the IVF bill at once.</span></label>

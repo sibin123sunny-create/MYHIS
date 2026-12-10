@@ -49,12 +49,20 @@ def cycle_bill(db, c, create=True):
     if not create:
         return None
     from .billing import next_bill_no
-    bid = db.execute("""INSERT INTO bills (bill_no, patient_id, payer_type, created_by, bill_type)
-                        VALUES (?, ?, 'Self pay', ?, 'IVF')""",
-                     (next_bill_no(db, bill_type="IVF"), c["female_id"], g.user["id"])).lastrowid
+    pl = cycle_price_list(db, c)
+    bid = db.execute("""INSERT INTO bills (bill_no, patient_id, payer_type, insurance_id, created_by, bill_type, price_list_id)
+                        VALUES (?, ?, ?, ?, ?, 'IVF', ?)""",
+                     (next_bill_no(db, bill_type="IVF"), c["female_id"], c["payer_type"] or "Self pay", c["insurance_id"],
+                      g.user["id"], pl["id"] if pl else None)).lastrowid
     audit("create", "bill", bid)
     db.execute("UPDATE ivf_cycles SET bill_id = ? WHERE id = ?", (bid, c["id"]))
     return db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+
+
+def cycle_price_list(db, c, day=None):
+    """The price list in force for the cycle's payer (female partner's policy), or None (package amounts)."""
+    from . import price_lists
+    return price_lists.resolve(db, c["payer_type"] or "Self pay", c["insurance_id"], day)
 
 
 def due_charges(db, c):
@@ -84,7 +92,8 @@ def post_due(db, cid):
     c = db.execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
     if c is None or c["status"] == "Cancelled":
         return 0
-    total, bill = 0, None
+    from .price_lists import package_price
+    total, bill, pl = 0, None, cycle_price_list(db, c)
     for item, embryo in due_charges(db, c):
         if db.execute("""SELECT 1 FROM ivf_charges WHERE cycle_id = ? AND package_item_id = ?
                          AND COALESCE(embryo_id, 0) = ?""", (cid, item["id"], embryo or 0)).fetchone():
@@ -95,13 +104,14 @@ def post_due(db, cid):
             e = db.execute("SELECT embryo_no, cycle_id FROM ivf_embryos WHERE id = ?", (embryo,)).fetchone()
             no = db.execute("SELECT cycle_no FROM ivf_cycles WHERE id = ?", (e["cycle_id"],)).fetchone()[0]
             desc += f" ({no}-E{e['embryo_no']})"
+        amount, _ = package_price(db, pl, item)
         line = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
                              VALUES (?, ?, ?, 1, ?, ?)""",
-                          (bill["id"], f"ivf_{item['stage'].lower()}", desc, item["amount"], item["amount"])).lastrowid
+                          (bill["id"], f"ivf_{item['stage'].lower()}", desc, amount, amount)).lastrowid
         db.execute("""INSERT INTO ivf_charges (cycle_id, package_item_id, embryo_id, bill_id, bill_item_id, stage, amount,
                                                posted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                   (cid, item["id"], embryo, bill["id"], line, item["stage"], item["amount"], g.user["id"]))
-        total += item["amount"]
+                   (cid, item["id"], embryo, bill["id"], line, item["stage"], amount, g.user["id"]))
+        total += amount
     if bill:
         recalc(db, bill["id"])
         audit("ivf_charges", "bill", bill["id"])
@@ -119,6 +129,8 @@ def billing_summary(db, c):
     if not c["package_id"]:
         return None
     pkg = db.execute("SELECT * FROM ivf_packages WHERE id = ?", (c["package_id"],)).fetchone()
+    from .price_lists import package_price
+    pl = cycle_price_list(db, c)
     items = package_items(db, c["package_id"])
     posted = db.execute("""SELECT x.*, b.bill_no, b.status AS bill_status FROM ivf_charges x
                            JOIN bills b ON b.id = x.bill_id WHERE x.cycle_id = ? ORDER BY x.id""", (c["id"],)).fetchall()
@@ -127,8 +139,9 @@ def billing_summary(db, c):
     for st in STAGES:
         if st in items:
             done = [p for p in posted if p["stage"] == st]
-            stages.append({"stage": st, "item": items[st], "posted": done, "amount": sum(p["amount"] for p in done)})
-    return {"package": pkg, "stages": stages, "bill": bill, "total": sum(p["amount"] for p in posted)}
+            stages.append({"stage": st, "item": items[st], "posted": done, "amount": sum(p["amount"] for p in done),
+                           "price": package_price(db, pl, items[st])[0]})
+    return {"package": pkg, "stages": stages, "bill": bill, "total": sum(p["amount"] for p in posted), "price_list": pl}
 
 
 # ---------------------------------------------------------------- package master
@@ -209,6 +222,28 @@ def index(pid=None):
                          FROM ivf_packages p ORDER BY p.active DESC, p.cycle_type, p.name""").fetchall()
     return render_template("ivf/packages.html", rows=rows, current=current or {"active": 1}, items=items, pid=pid,
                            stages=STAGES, per_embryo=PER_EMBRYO, types=CYCLE_TYPES)
+
+
+def read_payer(db, c, f):
+    """payer_type / insurance_id for the cycle from the form: the female partner's valid policy for Insurance."""
+    from .encounters import patient_insurance
+    from .fields import lookups
+    payer = f.get("payer_type") or "Self pay"
+    if payer not in lookups()["payer_type"]:
+        raise RuleError("Choose a valid payer.")
+    ins = None
+    if payer == "Insurance":
+        ins = f.get("insurance_id", type=int)
+        if not any(i["id"] == ins for i in patient_insurance(db, c["female_id"])):
+            raise RuleError("Choose the female partner's insurance (add it on her patient record if it's missing).")
+    return {"payer_type": payer, "insurance_id": ins}
+
+
+def default_payer(db, female_id):
+    """Insurance with the female partner's first valid policy, else Self pay."""
+    from .encounters import patient_insurance
+    ins = patient_insurance(db, female_id)
+    return {"payer_type": "Insurance", "insurance_id": ins[0]["id"]} if ins else {"payer_type": "Self pay", "insurance_id": None}
 
 
 def set_package(db, c, package_id):

@@ -75,6 +75,8 @@ The module list further down is the full target roadmap; this section records wh
   sends the `ivf_witness` login as witness by default. Packages (`ivf_billing.py`, blueprint `ivfpkg` /ivf/packages, menu
   `ivf_packages`): stage prices per cycle type; `post_due()` after each cycle step posts due charges once
   (`ivf_charges`) on the cycle's IVF bill (bill_type 'IVF', IVB…); cancelling that bill releases them (`release`).
+  The cycle's payer (`ivf_cycles.payer_type` / `insurance_id`, locked once charged) picks the price list; package
+  stage prices per list in `price_lists.price_list_packages` (price list tab *IVF packages*), else the package amount.
   Donors (`ivf_donors.py`, blueprint `ivfdonor` /ivf/donors, menu `ivf_donors`): egg / sperm donors, DNR code only on
   recipient records (identity only on the Donors menu); Eligible = every `ivf_donor_test` normal within 180 days
   (`screening_valid_until`), use_limit; sperm vials `ivf_donor_samples`; `ivf_cycles.egg_donor_id` / `sperm_donor_id`
@@ -285,8 +287,8 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. ER module proper: quick registration, ER tracking board, ER → admission, ER verbal orders.
-2. Follow-ups of phases 19–25 (in progress, phases 26–30): IVF package prices per payer; periodontal chart,
-   dental imaging, external dental labs and lab costs.
+2. Follow-ups of phases 19–25 (in progress, phases 26–30): periodontal chart, dental imaging, external dental labs
+   and lab costs.
 3. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
 4. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,

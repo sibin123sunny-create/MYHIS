@@ -57,6 +57,16 @@ def for_bill(db, bid):
     return for_encounter(db, e)
 
 
+def package_price(db, pl, package_item):
+    """(price, list id when the list's price was used) for an IVF package stage under list `pl` (row or None)."""
+    if pl:
+        r = db.execute("SELECT price FROM price_list_packages WHERE list_id = ? AND package_item_id = ?",
+                       (pl["id"], package_item["id"])).fetchone()
+        if r is not None:
+            return r[0], pl["id"]
+    return package_item["amount"], None
+
+
 def list_price(db, list_id, service_id=None, item_id=None):
     if not list_id:
         return None
@@ -181,6 +191,9 @@ def new():
             n = db.execute("""INSERT INTO price_list_items (list_id, service_id, item_id, price)
                               SELECT ?, service_id, item_id, ROUND(price * (1 + ? / 100.0), 2)
                               FROM price_list_items WHERE list_id = ?""", (lid, pct, src)).rowcount
+            n += db.execute("""INSERT INTO price_list_packages (list_id, package_item_id, price)
+                               SELECT ?, package_item_id, ROUND(price * (1 + ? / 100.0), 2)
+                               FROM price_list_packages WHERE list_id = ?""", (lid, pct, src)).rowcount
         audit("create", "price_list", lid)
         db.commit()
         flash(f"Price list {d['name']} created" + (f" with {n} prices copied" + (f" ({pct:+g} %)" if pct else "") if src else "")
@@ -218,7 +231,7 @@ def edit(lid):
 def view(lid):
     db = get_db()
     pl = _get(lid)
-    tab = "items" if request.args.get("tab") == "items" else "services"
+    tab = request.args.get("tab") if request.args.get("tab") in ("items", "packages") else "services"
     q = request.args.get("q", "").strip()
     only = request.args.get("only") == "1"
     params = [lid]
@@ -237,6 +250,18 @@ def view(lid):
                               WHERE {' AND '.join(where)} ORDER BY c.sort_order, c.name, v.name LIMIT 500""",
                           params).fetchall()
         cats = db.execute("SELECT id, name FROM service_categories WHERE active = 1 ORDER BY sort_order, name").fetchall()
+    elif tab == "packages":
+        cat, cats = None, []
+        where = ["p.active = 1"]
+        if q:
+            where.append("(p.name LIKE ? OR i.description LIKE ?)"); params += [f"%{q}%"] * 2
+        if only:
+            where.append("x.price IS NOT NULL")
+        rows = db.execute(f"""SELECT i.id, p.cycle_type AS code, p.name || ' – ' || i.description AS name, i.amount AS master,
+                                     i.stage || CASE WHEN i.per_embryo THEN ' (per embryo)' ELSE '' END AS category, x.price
+                              FROM ivf_package_items i JOIN ivf_packages p ON p.id = i.package_id
+                              LEFT JOIN price_list_packages x ON x.package_item_id = i.id AND x.list_id = ?
+                              WHERE {' AND '.join(where)} ORDER BY p.name, i.id""", params).fetchall()
     else:
         cat, cats = None, []
         where = ["i.active = 1"]
@@ -248,8 +273,9 @@ def view(lid):
                                      i.item_type AS category, x.price
                               FROM drug_items i LEFT JOIN price_list_items x ON x.item_id = i.id AND x.list_id = ?
                               WHERE {' AND '.join(where)} ORDER BY i.brand_name LIMIT 300""", params).fetchall()
-    counts = db.execute("""SELECT SUM(service_id IS NOT NULL), SUM(item_id IS NOT NULL) FROM price_list_items
-                           WHERE list_id = ?""", (lid,)).fetchone()
+    c = db.execute("""SELECT SUM(service_id IS NOT NULL), SUM(item_id IS NOT NULL) FROM price_list_items
+                      WHERE list_id = ?""", (lid,)).fetchone()
+    counts = (c[0], c[1], db.execute("SELECT COUNT(*) FROM price_list_packages WHERE list_id = ?", (lid,)).fetchone()[0])
     return render_template("master/price_list_view.html", pl=pl, rows=rows, tab=tab, q=q, cats=cats, cat=cat,
                            only=only, counts=counts, in_force=_in_force(pl))
 
@@ -260,7 +286,8 @@ def save_prices(lid):
     db = get_db()
     _get(lid)
     f = request.form
-    kind = "item_id" if f.get("tab") == "items" else "service_id"
+    kind = {"items": "item_id", "packages": "package_item_id"}.get(f.get("tab"), "service_id")
+    table = "price_list_packages" if kind == "package_item_id" else "price_list_items"
     back = url_for("pricelists.view", lid=lid, tab=f.get("tab"), q=f.get("q") or None,
                    category_id=f.get("category_id") or None, only=f.get("only") or None)
     changes, bad = [], []
@@ -286,14 +313,14 @@ def save_prices(lid):
         raise RuleError(f"Prices must be numbers of 0 or more (not {', '.join(bad[:3])}). Nothing was saved.", back=back)
     n = 0
     for rid, v in changes:
-        old = db.execute(f"SELECT price FROM price_list_items WHERE list_id = ? AND {kind} = ?", (lid, rid)).fetchone()
+        old = db.execute(f"SELECT price FROM {table} WHERE list_id = ? AND {kind} = ?", (lid, rid)).fetchone()
         if v is None:
             if old:
-                db.execute(f"DELETE FROM price_list_items WHERE list_id = ? AND {kind} = ?", (lid, rid)); n += 1
+                db.execute(f"DELETE FROM {table} WHERE list_id = ? AND {kind} = ?", (lid, rid)); n += 1
         elif old is None:
-            db.execute(f"INSERT INTO price_list_items (list_id, {kind}, price) VALUES (?, ?, ?)", (lid, rid, v)); n += 1
+            db.execute(f"INSERT INTO {table} (list_id, {kind}, price) VALUES (?, ?, ?)", (lid, rid, v)); n += 1
         elif abs(old[0] - v) > 0.004:
-            db.execute(f"UPDATE price_list_items SET price = ? WHERE list_id = ? AND {kind} = ?", (v, lid, rid)); n += 1
+            db.execute(f"UPDATE {table} SET price = ? WHERE list_id = ? AND {kind} = ?", (v, lid, rid)); n += 1
     if n:
         db.execute("UPDATE price_lists SET updated_at = datetime('now', 'localtime') WHERE id = ?", (lid,))
         audit("prices", "price_list", lid)

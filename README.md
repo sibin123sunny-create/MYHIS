@@ -348,7 +348,7 @@ A doctor-linked login sees only their own appointments.
   *Embryology & Cryo*: embryos graded Day 1 / 3 / 5 and ended as transferred, frozen (device, tank, canister,
   position), discarded or arrested; FET thaws the couple's frozen embryos; cryo storage list. *Packages*: a cycle's
   price by stage (start, retrieval, transfer, freezing, thaw), charged on the cycle's IVF bill (IVB) as each step is
-  recorded. *Donors*: anonymous egg / sperm donors (DNR code), screening tests and eligibility, use limit, frozen
+  recorded, at the price list of the cycle's payer (price lists have an *IVF packages* tab). *Donors*: anonymous egg / sperm donors (DNR code), screening tests and eligibility, use limit, frozen
   sperm vials (180-day quarantine, released after a negative retest); cycles with donor eggs / sperm; expiry reminders
   (consents with a validity, embryo storage, donor screening, vials due for retest). Service Management → *IVF Lab*: worklist of egg collections due, sperm
   samples to prepare, eggs to inseminate and embryos in culture; lab sheet per cycle for sperm preparation, egg
