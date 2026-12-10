@@ -6968,3 +6968,42 @@ def test_ivf_package_prices_per_payer(client, app):
     with app.app_context():
         lid2 = get_db().execute("SELECT id FROM price_lists WHERE name = 'Corporate IVF 2027'").fetchone()[0]
         assert get_db().execute("SELECT price FROM price_list_packages WHERE list_id = ?", (lid2,)).fetchone()[0] == 36000
+
+
+def test_dental_periodontal_chart(client, app):
+    login(client)
+    eid = dental_visit(client, app)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        ext = db.execute("SELECT id FROM dental_treatments WHERE name = 'Extraction'").fetchone()[0]
+    t = token(client, f"/dental/patient/{pid}?eid={eid}")
+    # 38 extracted: the perio chart greys it out and ignores it
+    client.post(f"/dental/patient/{pid}/entry", data={"_csrf": t, "eid": eid, "tooth": ["38"], "treatment_id": ext})
+    with app.app_context():
+        xid = get_db().execute("SELECT id FROM dental_entries WHERE treatment_id = ?", (ext,)).fetchone()[0]
+    client.post(f"/dental/entry/{xid}/done", data={"_csrf": t, "eid": eid})
+    page = client.get(f"/dental/patient/{pid}/perio?eid={eid}").get_data(as_text=True)
+    assert 'name="pd_16_1"' in page and 'name="pd_38_1"' not in page and 'name="mob_47"' in page
+
+    def save(**data):
+        return client.post(f"/dental/patient/{pid}/perio", data={"_csrf": t, "eid": eid, **data},
+                           follow_redirects=True).get_data(as_text=True)
+    assert "at least one tooth" in save()
+    assert "Tooth 16 MB probing depth: enter a whole number from 0 to 15" in save(pd_16_1="20")
+    first = {"pd_16_1": "3", "pd_16_2": "4", "pd_16_3": "6", "gm_16_1": "1", "gm_16_3": "2", "bop_16_2": "1", "bop_16_3": "1",
+             "pl_16_1": "1", "pd_11_1": "2", "pd_11_2": "2", "pd_11_3": "2", "pd_11_4": "2", "pd_11_5": "2", "pd_11_6": "2",
+             "mob_16": "1", "fur_16": "2", "pd_38_1": "9"}
+    r = save(**first)
+    assert "Periodontal chart saved: 2 teeth, mean PD 2.8 mm, bleeding 22 %" in r
+    with app.app_context():
+        db = get_db()
+        ex = db.execute("SELECT id FROM perio_exams WHERE patient_id = ?", (pid,)).fetchone()[0]
+        t16 = db.execute("SELECT * FROM perio_teeth WHERE exam_id = ? AND tooth = 16", (ex,)).fetchone()
+        assert db.execute("SELECT COUNT(*) FROM perio_teeth WHERE exam_id = ? AND tooth = 38", (ex,)).fetchone()[0] == 0
+    assert (t16["pd1"], t16["pd3"], t16["gm3"], t16["bop"], t16["plaque"], t16["mobility"], t16["furcation"]) == \
+        (3, 6, 2, "011000", "100000", 1, 2)
+    # a second exam is compared with the first
+    r = save(**{**first, "pd_16_3": "4", "bop_16_3": ""})
+    assert "Compared with" in r and "mean PD -0.2 mm" in r and "bleeding -11 points" in r
+    assert "Periodontal chart" in client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)

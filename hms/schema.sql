@@ -506,6 +506,30 @@ CREATE TABLE IF NOT EXISTS ivf_room_bookings (
 CREATE INDEX IF NOT EXISTS ix_ivf_room_bookings_cycle_id ON ivf_room_bookings(cycle_id);
 CREATE INDEX IF NOT EXISTS ix_ivf_room_bookings_room_start ON ivf_room_bookings(room, start_at);
 
+-- Periodontal charts: one exam per recording, one row per tooth (six sites: MB B DB DL L ML)
+CREATE TABLE IF NOT EXISTS perio_exams (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    notes         TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_perio_exams_patient_id ON perio_exams(patient_id);
+CREATE TABLE IF NOT EXISTS perio_teeth (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    exam_id    INTEGER NOT NULL REFERENCES perio_exams(id),
+    tooth      INTEGER NOT NULL,                          -- FDI, permanent teeth
+    pd1 INTEGER, pd2 INTEGER, pd3 INTEGER, pd4 INTEGER, pd5 INTEGER, pd6 INTEGER,   -- probing depth mm per site
+    gm1 INTEGER, gm2 INTEGER, gm3 INTEGER, gm4 INTEGER, gm5 INTEGER, gm6 INTEGER,   -- gingival margin mm (recession +)
+    bop        TEXT,                                      -- '010000': bleeding on probing per site
+    plaque     TEXT,                                      -- '000100'
+    mobility   INTEGER,                                   -- 0-3
+    furcation  INTEGER,                                   -- 0-3 (grade)
+    UNIQUE (exam_id, tooth)
+);
+CREATE INDEX IF NOT EXISTS ix_perio_teeth_exam_id ON perio_teeth(exam_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ p.full_name }} · Periodontal chart{% endblock %}
+{% macro arch(teeth, editing) %}
+<div class="table-wrap"><table class="perio-grid">
+  <thead><tr><th></th>{% for t in teeth %}<th class="{{ 'gap' if loop.index == 9 }}{{ ' missing' if t in missing }}">{{ t }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for label, key in [('Mobility', 'mob'), ('Furcation', 'fur')] %}
+    <tr><th>{{ label }}</th>{% for t in teeth %}{% set r = rows.get(t) %}
+      <td class="{{ 'gap' if loop.index == 9 }}{{ ' missing' if t in missing }}">{% if t not in missing %}{% if editing %}<input class="perio-in" name="{{ key }}_{{ t }}" inputmode="numeric" maxlength="1" aria-label="{{ t }} {{ label }}">{% elif r %}{{ (r.mobility if key == 'mob' else r.furcation) or '' }}{% endif %}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  {% for side, side_label in [('B', 'Buccal'), ('L', 'Lingual / palatal')] %}
+    {% for label, key in [('GM', 'gm'), ('PD', 'pd'), ('Bleeding', 'bop'), ('Plaque', 'pl')] %}
+    <tr class="{{ 'side-start' if loop.first }}"><th>{{ side_label if loop.first else '' }} {{ label }}</th>
+      {% for t in teeth %}{% set r = rows.get(t) %}
+      <td class="sites{{ ' gap' if loop.index == 9 }}{{ ' missing' if t in missing }}">{% if t not in missing %}{% for i in order(t, side) %}
+        {% if editing %}{% if key in ('gm', 'pd') %}<input class="perio-in" name="{{ key }}_{{ t }}_{{ i }}" inputmode="numeric" maxlength="2" aria-label="{{ t }} {{ sites[i - 1] }} {{ label }}">
+          {% else %}<label class="perio-flag {{ key }}"><input type="checkbox" name="{{ key }}_{{ t }}_{{ i }}" value="1" aria-label="{{ t }} {{ sites[i - 1] }} {{ label }}"></label>{% endif %}
+        {% elif r %}{% if key == 'pd' %}{% set v = r['pd' ~ i] %}<span class="pv{{ ' d4' if v is not none and v >= 4 }}{{ ' d6' if v is not none and v >= 6 }}">{{ v if v is not none else '·' }}</span>
+          {% elif key == 'gm' %}{% set v = r['gm' ~ i] %}<span class="pv">{{ v if v is not none else '·' }}</span>
+          {% else %}{% set flags = (r.bop if key == 'bop' else r.plaque) or '000000' %}<span class="pdot {{ key }}{{ ' on' if flags[i - 1] == '1' }}"></span>{% endif %}{% endif %}
+      {% endfor %}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+{% block content %}
+<div class="head">
+  <div><h1>🦷 Periodontal chart · {{ p.full_name }}</h1>
+    <p class="muted"><span class="mono">{{ p.mrn }}</span>{% if e %} · visit <span class="mono">{{ e.encounter_no }}</span>{% endif %}</p></div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('dental.chart', pid=p.id, eid=e.id if e else None) }}">← Dental chart</a>
+    {% if can_edit and can('emr_patients', 'consult') and not new %}<a class="btn primary" href="{{ url_for('dental.perio', pid=p.id, eid=e.id, new=1) }}">New periodontal exam</a>{% endif %}
+  </div>
+</div>
+<p class="muted small">Six sites per tooth (MB, B, DB / ML, L, DL; mesial faces the midline). PD = probing depth, GM = gingival
+  margin (recession positive), CAL = PD + GM. Missing teeth (from the dental chart) are greyed out.</p>
+
+{% if exams %}
+<section class="card"><h2>Exams</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Teeth / sites</th><th>Mean PD</th><th>Mean CAL</th><th>Bleeding</th><th>Plaque</th><th>PD ≥ 4 mm</th><th>PD ≥ 6 mm</th><th>Mobile / furcation</th><th></th></tr></thead>
+    <tbody>{% for x in exams %}{% set s = x.s %}<tr class="{{ 'selected' if shown and x.x.id == shown.id }}">
+      <td class="nowrap">{{ x.x.created_at|nice_date }} <span class="small muted">{{ x.x.by_name or '' }}</span></td>
+      {% if s %}<td>{{ s.teeth }} / {{ s.sites }}</td><td>{{ s.mean_pd }}</td><td>{{ s.mean_cal }}</td><td>{{ s.bop_pct }} %</td><td>{{ s.plaque_pct }} %</td><td>{{ s.pd4 }}</td><td>{{ s.pd6 }}</td><td>{{ s.mobile }} / {{ s.furcation }}</td>
+      {% else %}<td colspan="8" class="muted">No probing recorded.</td>{% endif %}
+      <td><a class="btn small ghost" href="{{ url_for('dental.perio', pid=p.id, eid=e.id if e else None, exam=x.x.id) }}">Show</a></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if summary and prev_summary %}
+  <p class="small">Compared with {{ prev.created_at|nice_date }}: mean PD {{ '%+.1f'|format(summary.mean_pd - prev_summary.mean_pd) }} mm ·
+    bleeding {{ '%+d'|format(summary.bop_pct - prev_summary.bop_pct) }} points · sites ≥ 4 mm {{ '%+d'|format(summary.pd4 - prev_summary.pd4) }} ·
+    plaque {{ '%+d'|format(summary.plaque_pct - prev_summary.plaque_pct) }} points.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if new and can_edit and can('emr_patients', 'consult') %}
+<form class="card" id="perioForm" method="post" action="{{ url_for('dental.perio', pid=p.id) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
+  <input type="hidden" name="back" value="{{ url_for('dental.perio', pid=p.id, eid=e.id, new=1) }}">
+  <h2>New exam · upper</h2>{{ arch(upper, True) }}
+  <h2>Lower</h2>{{ arch(lower, True) }}
+  <p class="small muted">Type a digit and the cursor moves to the next site. Tick bleeding and plaque sites.</p>
+  <label>Notes <input name="notes" maxlength="500"></label>
+  <div class="form-actions"><button class="btn primary">Save periodontal chart</button></div>
+</form>
+{% elif new %}<div class="flash">{{ 'Open a visit to record a periodontal exam.' if not e else 'This visit can no longer be changed.' }}</div>
+{% endif %}
+
+{% if shown and not new %}
+<section class="card"><h2>Exam of {{ shown.created_at|nice_date }}{% if shown.encounter_no %} <span class="small muted">· {{ shown.encounter_no }}</span>{% endif %}</h2>
+  <h3>Upper</h3>{{ arch(upper, False) }}
+  <h3>Lower</h3>{{ arch(lower, False) }}
+  <p class="small perio-legend"><span class="pv d4">4</span> PD 4–5 mm · <span class="pv d6">6</span> PD ≥ 6 mm · <span class="pdot bop on"></span> bleeding · <span class="pdot pl on"></span> plaque</p>
+  {% if shown.notes %}<p class="pre">{{ shown.notes }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

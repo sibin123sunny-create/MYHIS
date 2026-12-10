@@ -1042,3 +1042,20 @@ tr.scanned td { background: var(--ok-soft); }
 .lab-timeline li::before { content: ""; position: absolute; left: -6px; top: .55rem; width: 10px; height: 10px; border-radius: 50%; background: #5b3d99; }
 .tabs-row { display: flex; gap: .3rem; flex-wrap: wrap; margin-bottom: .6rem; }
 .lab-order { border: 1px solid #dde2ea; border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }
+/* Periodontal chart */
+.perio-grid { font-size: .78rem; border-collapse: collapse; }
+.perio-grid th, .perio-grid td { padding: 1px 2px; text-align: center; border: 1px solid #edf0f4; white-space: nowrap; }
+.perio-grid th:first-child { text-align: left; min-width: 7.5rem; }
+.perio-grid .gap { border-left: 2px solid #9aa4b2; }
+.perio-grid .missing { background: #f2f2f2; color: #aaa; }
+.perio-grid tr.side-start td, .perio-grid tr.side-start th { border-top: 2px solid #c9ced6; }
+.perio-in { width: 1.45rem; padding: 1px; text-align: center; font-size: .78rem; }
+.perio-flag input { margin: 0 1px; }
+.pv { display: inline-block; min-width: .9rem; }
+.pv.d4 { color: #b45309; font-weight: 700; }
+.pv.d6 { color: #b42318; font-weight: 700; }
+.pdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 1px solid #ccd; margin: 0 2px; }
+.pdot.bop.on { background: #d92d20; border-color: #d92d20; }
+.pdot.pl.on { background: #2563eb; border-color: #2563eb; }
+.perio-grid label.perio-flag { display: inline-block; margin: 0; padding: 0; }
+.perio-grid label.perio-flag input { width: auto; margin: 0 1px; }

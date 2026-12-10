@@ -337,6 +337,8 @@ A doctor-linked login sees only their own appointments.
 - **Dental chart** – EMR → 🦷: FDI tooth chart (permanent and primary), select one tooth, several, or full mouth /
   arch / quadrant; diagnosis and treatment per selection (with surfaces) from Master → *Dental Setup*; treatment plan
   with estimates and print; treatments done are ordered for billing (per tooth); extracted teeth show as missing.
+  *Periodontal chart*: probing depth, gingival margin, bleeding and plaque at six sites per tooth, mobility and
+  furcation; each exam summarised (mean PD / CAL, bleeding %, deep sites) and compared with the previous one.
 - **Dental Lab** – the dentist sends a lab prescription (work, teeth, material, shade, impression / scan, items) from the
   chart; Service Management → *Dental Lab* receives it (or returns it), acknowledges with a promised date, assigns
   tasks to technicians (*My Lab Work*), sends try-ins (the dentist approves, asks to adjust or remake) and dispatches the

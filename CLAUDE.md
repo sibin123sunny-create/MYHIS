@@ -213,6 +213,8 @@ The module list further down is the full target roadmap; this section records wh
   treatment (Master → Dental Setup, `dental_master`; seeded with Service Master category Dental) → `dental_entries`
   (teeth ascending, scope). Treatments Planned (estimate via price list, printable plan) → Done on an editable visit
   (`orders.place_services(repeat=True)`, qty = teeth when per tooth) / Cancelled; diagnoses Active / Resolved.
+  Periodontal chart (`dental.perio`, /dental/patient/<pid>/perio): `perio_exams` + `perio_teeth` (pd1–6, gm1–6, bop /
+  plaque strings, mobility, furcation), summary and comparison with the previous exam; missing teeth excluded.
   Dental Lab (`dental_lab.py`): the dentist's lab prescription (`dlabdoc` /dental/lab, on `emr_patients`) →
   Service Management → Dental Lab (`dlab` /service/dental-lab, menus `dlab_orders`, `dlab_work`): Ordered → Received
   → Acknowledged (promised date) → In progress (tasks per technician, `dental_lab_assignments`) ⇄ Try-in (doctor:
@@ -287,8 +289,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. ER module proper: quick registration, ER tracking board, ER → admission, ER verbal orders.
-2. Follow-ups of phases 19–25 (in progress, phases 26–30): periodontal chart, dental imaging, external dental labs
-   and lab costs.
+2. Follow-ups of phases 19–25 (in progress, phases 26–30): dental imaging, external dental labs and lab costs.
 3. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
 4. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,

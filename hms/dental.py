@@ -363,3 +363,109 @@ def setup():
         services=db.execute("""SELECT v.id, v.code, v.name, c.name AS category FROM services v
                                JOIN service_categories c ON c.id = v.category_id WHERE v.active = 1
                                ORDER BY c.name = 'Dental' DESC, c.name, v.name""").fetchall())
+
+
+# ---------------------------------------------------------------- periodontal chart
+
+SITES = ["MB", "B", "DB", "DL", "L", "ML"]  # six sites per tooth: buccal side 1-3, lingual / palatal side 4-6
+
+
+def _site_order(tooth, side):
+    """Site numbers (1-6) left to right as the chart shows them: mesial faces the midline."""
+    right = tooth // 10 in (1, 4)  # patient's right: shown on the left of the chart, mesial on the right
+    b, l = [1, 2, 3], [6, 5, 4]    # MB B DB / ML L DL
+    seq = b if side == "B" else l
+    return list(reversed(seq)) if right else seq
+
+
+def perio_rows(db, exam_id):
+    return {r["tooth"]: r for r in db.execute("SELECT * FROM perio_teeth WHERE exam_id = ?", (exam_id,))}
+
+
+def perio_summary(rows):
+    """Per-exam figures: sites measured, mean PD / CAL, % bleeding and plaque, deep sites, mobile / furcation teeth."""
+    pd, cal, bop, plaque, sites = [], [], 0, 0, 0
+    for r in rows.values():
+        for i in range(1, 7):
+            p = r[f"pd{i}"]
+            if p is None:
+                continue
+            sites += 1
+            pd.append(p)
+            cal.append(p + (r[f"gm{i}"] or 0))
+            bop += (r["bop"] or "000000")[i - 1] == "1"
+            plaque += (r["plaque"] or "000000")[i - 1] == "1"
+    if not sites:
+        return None
+    return {"sites": sites, "teeth": len(rows), "mean_pd": round(sum(pd) / sites, 1), "mean_cal": round(sum(cal) / sites, 1),
+            "bop_pct": round(100 * bop / sites), "plaque_pct": round(100 * plaque / sites),
+            "pd4": sum(1 for p in pd if p >= 4), "pd6": sum(1 for p in pd if p >= 6),
+            "mobile": sum(1 for r in rows.values() if (r["mobility"] or 0) > 0),
+            "furcation": sum(1 for r in rows.values() if (r["furcation"] or 0) > 0)}
+
+
+def _int(f, key, lo, hi, label):
+    raw = (f.get(key) or "").strip()
+    if not raw:
+        return None
+    if not raw.lstrip("-").isdigit() or not lo <= int(raw) <= hi:
+        raise RuleError(f"{label}: enter a whole number from {lo} to {hi}.")
+    return int(raw)
+
+
+@bp.route("/patient/<int:pid>/perio", methods=("GET", "POST"))
+@requires("emr_patients", "view")
+def perio(pid):
+    """Periodontal chart: probing depth and gingival margin at six sites per tooth (CAL = PD + GM), bleeding on
+    probing, plaque, mobility and furcation. Each exam is kept; the latest is compared with the one before."""
+    from .emr import chart_patient
+    from .encounters import editable
+    db = get_db()
+    p = chart_patient(pid)
+    e = visit(db, pid, request.values.get("eid", type=int))
+    missing = {t for t, st in tooth_states(entries(db, pid)).items() if st["missing"]}
+    if request.method == "POST":
+        require("emr_patients", "consult")
+        e = _open_visit(db, pid, request.form.get("eid", type=int))
+        f = request.form
+        teeth = []
+        for t in UPPER + LOWER:
+            if t in missing:
+                continue
+            row = {"tooth": t, "mobility": _int(f, f"mob_{t}", 0, 3, f"Tooth {t} mobility"),
+                   "furcation": _int(f, f"fur_{t}", 0, 3, f"Tooth {t} furcation")}
+            for i in range(1, 7):
+                row[f"pd{i}"] = _int(f, f"pd_{t}_{i}", 0, 15, f"Tooth {t} {SITES[i - 1]} probing depth")
+                row[f"gm{i}"] = _int(f, f"gm_{t}_{i}", -5, 15, f"Tooth {t} {SITES[i - 1]} gingival margin")
+            row["bop"] = "".join("1" if f.get(f"bop_{t}_{i}") else "0" for i in range(1, 7))
+            row["plaque"] = "".join("1" if f.get(f"pl_{t}_{i}") else "0" for i in range(1, 7))
+            if any(row[f"pd{i}"] is not None for i in range(1, 7)) or row["mobility"] or row["furcation"] \
+                    or "1" in row["bop"] + row["plaque"]:
+                teeth.append(row)
+        if not teeth:
+            raise RuleError("Enter the measurements of at least one tooth.")
+        xid = db.execute("""INSERT INTO perio_exams (patient_id, encounter_id, notes, created_by) VALUES (?, ?, ?, ?)""",
+                         (pid, e["id"], f.get("notes", "").strip()[:500] or None, g.user["id"])).lastrowid
+        for row in teeth:
+            db.execute(f"""INSERT INTO perio_teeth (exam_id, {', '.join(row)}) VALUES (?, {', '.join('?' * len(row))})""",
+                       [xid, *row.values()])
+        audit("create", "perio_exam", xid)
+        db.commit()
+        s = perio_summary(perio_rows(db, xid))
+        flash(f"Periodontal chart saved: {len(teeth)} teeth" + (f", mean PD {s['mean_pd']} mm, bleeding {s['bop_pct']} %."
+                                                                 if s else "."), "success")
+        return redirect(url_for("dental.perio", pid=pid, eid=e["id"], exam=xid))
+    exams = db.execute("""SELECT x.*, u.full_name AS by_name, en.encounter_no FROM perio_exams x
+                          LEFT JOIN users u ON u.id = x.created_by LEFT JOIN encounters en ON en.id = x.encounter_id
+                          WHERE x.patient_id = ? ORDER BY x.id DESC""", (pid,)).fetchall()
+    for_summary = [{"x": x, "s": perio_summary(perio_rows(db, x["id"]))} for x in exams]
+    shown_id = request.args.get("exam", type=int) or (exams[0]["id"] if exams else None)
+    shown = next((x for x in exams if x["id"] == shown_id), None)
+    rows = perio_rows(db, shown["id"]) if shown else {}
+    idx = [x["id"] for x in exams].index(shown["id"]) if shown else None
+    prev = exams[idx + 1] if shown and idx + 1 < len(exams) else None
+    return render_template("dental/perio.html", p=p, e=e, can_edit=e is not None and editable(e), upper=UPPER, lower=LOWER,
+                           missing=missing, sites=SITES, order=_site_order, exams=for_summary, shown=shown, rows=rows,
+                           summary=perio_summary(rows) if shown else None,
+                           prev_summary=perio_summary(perio_rows(db, prev["id"])) if prev else None, prev=prev,
+                           new=request.args.get("new") == "1" or not exams)

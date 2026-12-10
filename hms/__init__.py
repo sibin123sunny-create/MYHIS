@@ -73,6 +73,7 @@ def create_app(test_config=None):
     db.register(app)
     app.config.setdefault("MAX_CONTENT_LENGTH", 5 * 1024 * 1024)  # photo uploads
     app.config.setdefault("MAX_FORM_MEMORY_SIZE", 5 * 1024 * 1024)  # template images and drawings
+    app.config.setdefault("MAX_FORM_PARTS", 2000)  # a full periodontal chart posts about 900 fields
     app.config.setdefault("UPLOAD_DIR", os.path.join(app.instance_path, "uploads"))
     os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
     if os.path.exists(app.config["DATABASE"]):

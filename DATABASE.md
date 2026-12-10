@@ -52,7 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
-| Dental | dental_diagnoses, dental_treatments, dental_entries, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
+| Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
@@ -653,6 +653,13 @@ Quadrant n / Primary – full), surfaces (MODBL), diagnosis_id / name or treatme
 lab_work, marks_missing, diagnosis_entry_id (the treatment's diagnosis), qty, estimate, status Active / Resolved
 (diagnosis) or Planned / Done / Cancelled (treatment), notes, done_at / by / done_encounter_id, service_order_id,
 closed_reason / by / at, created_at / by. Index on patient_id.
+
+#### `perio_exams`, `perio_teeth`
+
+Periodontal chart. `perio_exams`: patient_id, encounter_id, notes, created_at / by (one per recording; exams are kept
+and compared). `perio_teeth`: exam_id, tooth (FDI, permanent; unique per exam), pd1–pd6 (probing depth mm) and gm1–gm6
+(gingival margin mm, recession positive; CAL = PD + GM) for sites MB, B, DB, DL, L, ML, bop and plaque ('010000' per
+site), mobility 0–3, furcation 0–3. Teeth missing on the dental chart are not recorded. Index on exam_id.
 
 #### `dental_lab_orders`, `dental_lab_assignments`, `dental_lab_tryins`, `dental_lab_events`
 

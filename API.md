@@ -426,6 +426,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/dental/patient/<int:pid>/entry` | `dental.add_entry` | emr_patients | Add for the selected teeth (consult): `tooth` (list), `surface` (M/O/D/B/L), `diagnosis_id` and / or `treatment_id`, notes, `eid` (editable visit). |
 | POST | `/dental/entry/<int:xid>/done` | `dental.done` | emr_patients | Planned treatment done on the visit (consult): orders its service, qty = teeth for per-tooth treatments. |
 | POST | `/dental/entry/<int:xid>/close` | `dental.close` | emr_patients | Resolve a diagnosis, or cancel a planned treatment with a reason (consult). |
+| GET,POST | `/dental/patient/<int:pid>/perio` | `dental.perio` | emr_patients | Periodontal chart: exams with summary and comparison (`?exam=`, `?new=1` form); POST (consult, editable visit `eid`): `pd_<tooth>_<site>` / `gm_…` (sites 1–6 MB B DB DL L ML), `bop_…` / `pl_…` ticks, `mob_<tooth>`, `fur_<tooth>`, notes. |
 | GET | `/dental/patient/<int:pid>/plan` | `dental.plan_print` | emr_patients | Treatment plan and estimate print (audited). |
 | POST | `/dental/lab/new/<int:pid>` | `dlabdoc.create` | emr_patients | Lab prescription (consult): `eid`, `entry_id` (lab-work treatment) and / or `teeth`, work_type, material, shade, impression, `items` sent, priority, due_date, instructions. |
 | POST | `/dental/lab/<int:oid>/tryin/<int:tid>` | `dlabdoc.tryin_result` | emr_patients | Doctor's try-in result (consult): Approved / Adjust / Remake (+ note). |

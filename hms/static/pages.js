@@ -165,6 +165,19 @@
     count();
   });
 
+  /* Periodontal chart: a digit typed in a site moves to the next input (probing a whole arch quickly) */
+  page('#perioForm', function (form) {
+    var inputs = Array.prototype.slice.call(form.querySelectorAll('input.perio-in'));
+    inputs.forEach(function (el, i) {
+      el.addEventListener('input', function () {
+        var v = el.value;
+        if (!/^-?[0-9]+$/.test(v)) return;
+        var full = el.getAttribute('maxlength') === '1' || v.length >= 2 || (v !== '1' && v !== '-');
+        if (full && inputs[i + 1]) inputs[i + 1].focus();
+      });
+    });
+  });
+
   /* Encounters → new: patient search */
   page('#patientSearch[data-create-url]', function (search) {
     var results = $('patientResults'), timer;

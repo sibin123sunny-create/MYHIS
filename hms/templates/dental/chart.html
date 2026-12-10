@@ -16,6 +16,7 @@
       {% if e %} · visit <span class="mono">{{ e.encounter_no }}</span> ({{ e.encounter_type_name or e.encounter_type }}, {{ e.status }}){% else %} · no open visit{% endif %}</p></div>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None) }}">← EMR chart</a>
+    <a class="btn" href="{{ url_for('dental.perio', pid=p.id, eid=e.id if e else None) }}">Periodontal chart</a>
     {% if can('emr_patients', 'print') and plan %}<a class="btn" href="{{ url_for('dental.plan_print', pid=p.id) }}" target="_blank">Print treatment plan</a>{% endif %}
   </div>
 </div>

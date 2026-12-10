@@ -52,6 +52,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 26 | IVF: witness on freezing / thawing, procedure-room booking | 25 |
 | 27 | IVF: donor-sperm quarantine and retest, expiry reminders | 21, 22 |
 | 28 | IVF package prices per payer | 9, 20 |
+| 29 | Periodontal chart | 23 |
 
 ---
 
@@ -688,6 +689,24 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** list price for a stage, insurance needs a policy, bill payer / list / amount, page shows both prices,
   payer locked once charged, copy with −10 %.
 - **Done when:** the same package bills each payer at its own price.
+
+---
+
+## Phase 29 — Periodontal chart — done
+
+**Goal:** record and follow gum health tooth by tooth.
+
+- **Tasks:** dental chart → *Periodontal chart*: a new exam on an editable visit records, per permanent tooth, probing
+  depth and gingival margin at six sites (MB, B, DB / DL, L, ML; mesial towards the midline in the layout), bleeding on
+  probing and plaque per site, mobility and furcation (0–3); teeth missing on the dental chart are greyed out and not
+  saved; a digit typed moves to the next site. Exams are kept with a summary (teeth / sites, mean PD, mean CAL,
+  bleeding %, plaque %, sites ≥ 4 and ≥ 6 mm, mobile / furcation teeth) and the shown exam is compared with the one
+  before; read-only chart highlights deep pockets and bleeding.
+- **Files:** `hms/dental.py` (`perio`, `perio_summary`, `SITES`), `templates/dental/perio.html`, `static/pages.js`
+  (`#perioForm`), `MAX_FORM_PARTS` 2000 (a full chart posts ~900 fields).
+- **DB:** `perio_exams`, `perio_teeth` (six columns per measure, flags as 6-character strings).
+- **Tests:** missing tooth excluded, validation, stored sites / flags, summary figures, comparison with the previous exam.
+- **Done when:** a periodontal exam can be recorded in one pass and compared over time.
 
 ---
 
