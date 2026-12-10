@@ -45,7 +45,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Built so far
 - **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,
-  insurance, documents), appointments, encounters (check-in, tokens), billing (bill per
+  insurance, documents; *Merge Records*, see Emergency), appointments, encounters (check-in, tokens), billing (bill per
   encounter; New invoice for ordered services; payments, discounts, cancel/refund, print), Lab Reports print.
   Encounter types (`encounter_types.py`, Master → Encounter Types, menu `encounter_types`): Normal, Emergency,
   Follow Up, Dental, … each runs as OP or ER (`base_type`: number prefix and emergency behaviour; `follow_up` sets
@@ -317,7 +317,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. Roadmap modules below (OT suggested next): OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`.
 

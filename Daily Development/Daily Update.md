@@ -4546,3 +4546,188 @@ The log was already current up to message 215 (pushed as `be3cfe7`), so I added 
 Nothing else changed since: both servers are stopped, the working tree is clean, all 178 tests pass.
 
 ---
+
+## 217. User  <sub>2026-12-10 04:55 UTC</sub>
+
+> claude update
+
+### Claude
+
+Brought `CLAUDE.md` up to date (`5ad90e2`): conventions for the daily log, `handoff.md` / `GEMINI.md` and test-helper
+names, the full Master list, an ordered "Not built yet" list and the nine menus that must be granted by hand.
+
+---
+
+## 218. User  <sub>2026-12-10 04:58 UTC</sub>
+
+> (pasted) Open ~/.claude/settings.json … set "model" to "sonnet", "advisorModel" to "opus", and in "env" add
+> CLAUDE_CODE_SUBAGENT_MODEL = haiku and CLAUDE_CODE_SUBAGENT_MODEL_FORCE = 1. Show me the final file.
+
+### Claude
+
+Updated `~/.claude/settings.json` (outside the project; a backup was kept) and showed the file with the token hidden.
+Warned that the existing `ANTHROPIC_MODEL=auto` and `ANTHROPIC_DEFAULT_*_MODEL=auto` (local gateway) probably
+override the new model choices.
+
+---
+
+## 219. User  <sub>2026-12-10 05:04 UTC</sub>
+
+> what is next in our application ?
+
+### Claude
+
+Listed what was left: the ER module (recommended), follow-ups of the IVF and dental work, OT, insurance / claims,
+reports, the other roadmap modules, and PACS / LIS interfaces once a vendor is chosen.
+
+---
+
+## 220. User  <sub>2026-12-10 05:15 UTC</sub>
+
+> (pasted) Follow-ups of the IVF and dental work – IVF: a witness on embryo freezing, booking procedure rooms, IVF
+> package prices per payer or insurance, reminders before consents or donor screening expire, and donor-sperm
+> quarantine and retest. Dental: a gum (periodontal) chart, dental X-rays and images, lab costs and external labs.
+
+### Claude
+
+Built as five phases, each tested, checked on the demo instance and pushed:
+
+- **26** (`7dea5e6`): freezing and thawing embryos need a witness other than the embryologist; procedure-room
+  bookings on the IVF Lab sheet (no double booking, day schedule; the booked room is filled in when the step is
+  recorded).
+- **27** (`5551fc9`): donor sperm vials quarantined 180 days and released only after every screening test is repeated
+  and normal; consent forms can have a validity (cryo = storage years) and an expired consent blocks its step; *Expiry
+  reminders* list on Treatment Cycles.
+- **28** (`fdedcd1`): each cycle has a payer (self pay / the wife's insurance / corporate); price lists got an *IVF
+  packages* tab, and charges use the payer's price.
+- **29** (`f54e1e5`): periodontal chart – pocket depth and gum level at six points per tooth, bleeding, plaque,
+  mobility, furcation; each exam summarised and compared with the previous one.
+- **30** (`106f325`): X-rays and photos on the dental chart; Dental Lab rate card, external labs (send out → try-in →
+  received back with the lab's charge) and a *Lab costs* report.
+
+`handoff.md` refreshed (`ed3d8ac`). 184 tests pass.
+
+---
+
+## 221. User  <sub>2026-12-10 07:27 UTC</sub>
+
+> what is next?
+
+### Claude
+
+Recommended the ER module next, then OT, insurance / claims and reports.
+
+---
+
+## 222. User  <sub>2026-12-10 07:27 UTC</sub>
+
+> Yes, start ER
+
+### Claude
+
+Planned the ER as phases 31–34 and built them:
+
+- **31** (`9eb4cf3`): new *Emergency* module – *ER Board* (not triaged first, then triage level, waiting time with late
+  rows in red, bays, doctor, refresh every minute) and *Quick registration* (also unknown patients: "Unknown Male ~30"
+  with a normal MRN, identified later).
+- **32** (`e5a5f72`): *Disposition* (discharged, transferred out, LAMA, absconded, deceased; note required) and
+  ER → admission through the doctor's admission request.
+
+---
+
+## 223. User  <sub>2026-12-10 07:47 UTC</sub>
+
+> IP Admission from ER with patient transfer to bed. In ADT user will get a notification which they need to
+> acknowledge. All the services, medicines, items billed for the patient in the ER will continue in IP account.
+
+### Claude
+
+Made it phase 33 (`8d5ac26`): a red header notice in ADT for each ER admission request, with *Acknowledge*; after
+admission the patient keeps the ER bay until the ward nurse marks the arrival in the bed; unbilled ER orders and
+unpaid ER bills move onto the IP account (paid / discounted ER bills stay and count in clearance); cancelling the
+admission reverses it and, before arrival, puts the patient back on the ER board.
+
+---
+
+## 224. User  <sub>2026-12-10 07:50 UTC</sub>
+
+> acknowledgement is only for the ADT information; patient should transfer to new bed; nurse can mark the arrival;
+> everything will proceed even acknowledgement is pending
+
+### Claude
+
+Confirmed that is how phase 33 works (acknowledging never blocks anything). Then phase 34 (`f43f3f9`): verbal
+orders on an ER visit, Trauma and MLC flags (police intimation required), Code Blue log with a banner on the board.
+`handoff.md` refreshed (`89c6f70`). Pointed out that ADT let a male patient into the Female Ward.
+
+---
+
+## 225. User  <sub>2026-12-10 08:17 UTC</sub>
+
+> Yes, add the check
+
+### Claude
+
+Phase 35 (`b548d6d`): units and rooms in the Bed Master take any, male-only or female-only patients (set from the ward
+names on upgrade); admission and transfer refuse the other gender, and the bed pickers grey those beds out with the
+reason. Three tests that had put women in Male Ward beds were corrected. 191 tests pass.
+
+---
+
+## 226. User  <sub>2026-12-10 08:46 UTC</sub>
+
+> even if gender selected as any for double or triple room same gender patient is preferred (not mandatory). for
+> normal admission ER Transfer and bed transfer) but in case no bed is available user can choose available beds
+> also. Keep the hard rule – this change is for the beds marked gender as 'any'.
+
+### Claude
+
+(First sent at 08:44 and interrupted; the conversation was rewound and the message sent again.) `d57134b`: in a
+shared room set to Any, a bed next to a patient of the other gender is listed last, marked "Other gender in the room –
+only if no other bed", and can still be chosen; admitting or transferring into it shows a note to move the patient
+later. Male only / Female only stay a hard rule.
+
+---
+
+## 227. User  <sub>2026-12-10 08:56 UTC</sub>
+
+> what is next?
+
+### Claude
+
+Suggested merging patient records (the last ER follow-up), then OT, insurance / claims, reports and the other
+roadmap modules.
+
+---
+
+## 228. User  <sub>2026-12-10 08:56 UTC</sub>
+
+> Merge records
+
+### Claude
+
+Phase 36 (`5d8ca30`): Front Office → *Merge Records* (granted by hand). Every row belonging to the duplicate moves to
+the kept record (visits including an open ER visit, bills, orders, results, allergies, admissions, dental, IVF,
+documents, insurance); blanks are filled; the duplicate is closed (its page redirects, its MRN still finds the kept
+record, it can't be restored) and the moved rows are logged. Refused for different genders, both admitted, both
+waiting for admission, both in an IVF couple, or keeping the unknown record over the registered one. Moved medicines
+are re-checked against the kept patient's allergies. A test fails if a new table links to patients without being
+handled. 194 tests pass.
+
+---
+
+## 229. User  <sub>2026-12-10 09:31 UTC</sub>
+
+> update Daily Development and other relevant document like GEMINI.md, CLAUDE.md
+
+### Claude
+
+Added messages 217–229 to this log and brought `GEMINI.md`, `CLAUDE.md` and `handoff.md` up to date (phases 0–36,
+194 tests, the new hand-granted menu).
+
+**Built and pushed on 10 Dec (later part):** phases 26–36 – IVF witness / room booking, donor quarantine and expiry
+reminders, IVF prices per payer, periodontal chart, dental images and external labs, the Emergency module (board,
+quick registration, disposition, ER → IP with notification and charges, verbal orders, flags, Code Blue), the ward
+gender check and merging patient records.
+
+---

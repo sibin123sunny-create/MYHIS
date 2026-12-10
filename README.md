@@ -495,5 +495,6 @@ tests/test_app.py
 
 ## Suggested next modules
 
-Real PACS / LIS interfaces (HL7, DICOM);
-reports; SMS / WhatsApp appointment reminders. The phase-by-phase plan is in `IMPLEMENTATION_PLAN.md`.
+Operating theatre (OT); insurance / claims; reports and dashboards (occupancy, length of stay, ER waiting times,
+revenue, IVF outcomes); SMS / WhatsApp appointment reminders; real PACS / LIS interfaces (HL7, DICOM) once a vendor is
+chosen. The phase-by-phase plan is in `IMPLEMENTATION_PLAN.md`.
