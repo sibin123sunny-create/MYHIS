@@ -1,0 +1,80 @@
+# GEMINI.md: start here (Google Antigravity / Gemini agents)
+
+This is **CareDesk HMS**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
+documents are named for Claude, but they apply to every agent working on this repository.
+
+## Read before doing anything
+
+Read these in order at the start of every conversation:
+
+1. `handoff.md`: the whole project from start to now: the goal, current state, files, rules, what failed and
+   why, and **06 · Next step** (where to continue).
+2. `AGENTS.md`: the rules for coding agents in this repository.
+3. `CLAUDE.md`: what exists, conventions, run / test commands. Despite its name, it is the project guide for
+   every agent.
+4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–25) and how a new phase is written up.
+
+Look things up in these as needed:
+- `API.md`: every route. A test checks that it lists every route exactly.
+- `DATABASE.md`: every table.
+- `DESIGN.md`: UI rules.
+- `ARCHITECTURE.md`: structure, security and deployment.
+- `TESTING.md`: test strategy.
+- `README.md`: features for users.
+- `Daily Development/Daily Update.md`: the conversation log. Update it only when the user asks.
+
+## Working rules (short version; the documents above win)
+
+- Work in phases:
+  1. Implement.
+  2. Write tests (`tests/test_app.py`).
+  3. Check the UI on a throwaway database, never `instance/hms.sqlite`.
+  4. Update `API.md`, `DATABASE.md`, `CLAUDE.md`, `README.md`, `IMPLEMENTATION_PLAN.md` and `handoff.md`
+     (sections 02 and 06).
+  5. Run the full suite.
+  6. Commit and push.
+- Tests: `.venv/Scripts/python -m pytest -q`. They take about 5½ minutes, and all must pass.
+- Dev server: `.venv/Scripts/python -m flask --app hms run --port 5001 --debug`.
+- Never put the admin password in chat or files. Never commit `instance/`.
+
+## Before you start: things that differ from Claude Code
+
+### Local files are not in GitHub
+
+The dev database (`instance/hms.sqlite`), the uploads and logs (`instance/`) and the virtual environment
+(`.venv`) exist only on the machine where the project was developed.
+
+**Working in that same folder:** everything is already there.
+
+**Working from a fresh clone:**
+
+```
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt
+.venv/Scripts/python -m flask --app hms init-db
+```
+
+- `init-db` creates the database and asks for the admin password (or reads `HMS_ADMIN_PASSWORD`). Let the user
+  type it, and never write it into a file.
+- Add sample data, if wanted, with `.venv/Scripts/python -m flask --app hms seed-demo`.
+- The tests don't need the dev database; they build their own temporary one.
+
+### The commit line
+
+`CLAUDE.md` and `AGENTS.md` say commit messages end with
+`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+That line is for commits made by Claude. **Do not copy it.** Leave it out, or use your own tool's attribution if
+the user asks for one. Everything else about commit messages still applies: a short summary line, a body
+explaining what changed and why, and commit / push only as the user has asked (after each phase).
+
+### Don't use two tools at once
+
+Don't work on this folder with Antigravity and Claude Code at the same time. Both edit the same files, run
+migrations on the same `instance/` database, and push to the same `main` branch, so their edits can conflict or
+overwrite each other.
+
+**Finish and commit (and push) in one tool before switching to the other.** When you switch:
+1. Run `git status` and `git log -1` to see where things stand.
+2. Read `handoff.md` again.
+3. When you stop, update `handoff.md` (sections 02 and 06) so the next tool or session can continue.
