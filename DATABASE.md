@@ -52,6 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
+| Dental | dental_diagnoses, dental_treatments, dental_entries | `dental.py` | EMR, Master |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
@@ -633,6 +634,17 @@ step is refused until signed), active, updated_at / by. `ivf_consents`: kind, cy
 version and body copied at preparation, embryos_max (transfer), storage_years (cryo), status Pending / Signed /
 Withdrawn, signed_on, signed_female / signed_male / signed_donor, witness, doctor_id, file + original_name (scan),
 recorded_by / at, withdrawn_at / by, withdraw_reason, created_at / by. Indexes on cycle_id, donor_id.
+
+#### `dental_diagnoses`, `dental_treatments`, `dental_entries`
+
+Dental chart. `dental_diagnoses` (name unique, icd_code, sort_order, active); `dental_treatments` (name unique,
+service_id → services – billed when done, per_tooth, lab_work, marks_missing, sort_order, active); both seeded with a
+Service Master category *Dental* (services D001…). `dental_entries`: patient_id, encounter_id, kind Diagnosis /
+Treatment, teeth (FDI numbers, ascending, comma separated), scope (Teeth / Full mouth / Upper arch / Lower arch /
+Quadrant n / Primary – full), surfaces (MODBL), diagnosis_id / name or treatment_id / name (copied), per_tooth,
+lab_work, marks_missing, diagnosis_entry_id (the treatment's diagnosis), qty, estimate, status Active / Resolved
+(diagnosis) or Planned / Done / Cancelled (treatment), notes, done_at / by / done_encounter_id, service_order_id,
+closed_reason / by / at, created_at / by. Index on patient_id.
 
 #### `ivf_scans`
 

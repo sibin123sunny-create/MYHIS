@@ -1,0 +1,363 @@
+"""Dental chart (EMR → 🦷 Dental). Teeth use FDI two-digit numbering: permanent 11–18, 21–28, 31–38, 41–48; primary
+(deciduous) 51–55, 61–65, 71–75, 81–85. The doctor ticks one tooth, several, or uses Full mouth / Upper / Lower arch /
+quadrant, then records for that selection a diagnosis (Master → Dental Setup: caries, pulpitis, missing tooth, …)
+and / or a treatment (scaling, filling, root canal, crown, extraction, implant, …), optionally with surfaces
+(M mesial, O occlusal / I incisal, D distal, B buccal / labial, L lingual / palatal).
+
+Treatments are *planned* (the plan shows an estimate from the visit's price list) and marked *done* on an open visit:
+that places the treatment's service (Service Master, category Dental) as an order on the visit – qty = number of
+teeth for per-tooth treatments, else 1 – which the front office bills like any order (inpatients: the IP account).
+A done extraction shows the tooth as missing. Diagnoses stay Active until resolved. Entries keep the names and the
+teeth they were saved with. Treatments marked *lab work* (crown, bridge, denture, …) can be sent to the Dental Lab."""
+from datetime import date
+
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+
+from .db import audit, get_db
+from .errors import RuleError
+from .modules import require, requires
+
+bp = Blueprint("dental", __name__, url_prefix="/dental")
+master = Blueprint("dentalmaster", __name__, url_prefix="/master/dental")
+
+UPPER = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]
+LOWER = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]
+UPPER_P = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65]
+LOWER_P = [85, 84, 83, 82, 81, 71, 72, 73, 74, 75]
+PERMANENT = set(UPPER + LOWER)
+PRIMARY = set(UPPER_P + LOWER_P)
+SURFACES = {"M": "Mesial", "O": "Occlusal / incisal", "D": "Distal", "B": "Buccal / labial", "L": "Lingual / palatal"}
+QUICK = {"Full mouth": UPPER + LOWER, "Upper arch": UPPER, "Lower arch": LOWER,
+         "Q1": [t for t in UPPER if t < 20], "Q2": [t for t in UPPER if t > 20],
+         "Q3": [t for t in LOWER if t < 40], "Q4": [t for t in LOWER if t > 40],
+         "Primary – full": UPPER_P + LOWER_P}
+
+SEED_DIAGNOSES = [("Dental caries", "K02.9"), ("Deep caries", "K02.5"), ("Pulpitis", "K04.0"),
+                  ("Periapical abscess", "K04.7"), ("Fractured tooth", "S02.5"), ("Missing tooth", "K08.1"),
+                  ("Impacted tooth", "K01.1"), ("Gingivitis", "K05.1"), ("Chronic periodontitis", "K05.3"),
+                  ("Calculus / stains", "K03.6"), ("Tooth mobility", "K08.8"), ("Attrition / abrasion", "K03.0"),
+                  ("Malocclusion", "K07.4"), ("Root stump", "K08.3"), ("Sensitivity", "K03.8")]
+# name, service code, price, per tooth, lab work, marks the tooth missing when done
+SEED_TREATMENTS = [("Oral prophylaxis (scaling & polishing)", "D001", 1500, 0, 0, 0),
+                   ("Composite filling", "D002", 1200, 1, 0, 0), ("GIC filling", "D003", 800, 1, 0, 0),
+                   ("Root canal treatment", "D004", 5000, 1, 0, 0), ("Extraction", "D005", 800, 1, 0, 1),
+                   ("Surgical extraction", "D006", 3000, 1, 0, 1), ("Crown – PFM", "D007", 5500, 1, 1, 0),
+                   ("Crown – zirconia", "D008", 12000, 1, 1, 0), ("Bridge unit", "D009", 5500, 1, 1, 0),
+                   ("Complete denture", "D010", 18000, 0, 1, 0), ("Removable partial denture", "D011", 9000, 0, 1, 0),
+                   ("Veneer", "D012", 9000, 1, 1, 0), ("Dental implant", "D013", 35000, 1, 1, 0),
+                   ("Pit & fissure sealant", "D014", 600, 1, 0, 0), ("Night guard", "D015", 4000, 0, 1, 0),
+                   ("Orthodontic treatment (fixed)", "D016", 45000, 0, 1, 0)]
+
+
+def seed(db):
+    """Dental services (Service Master category Dental), diagnoses and treatments, when missing."""
+    if not db.execute("SELECT 1 FROM service_categories WHERE name = 'Dental'").fetchone():
+        dep = db.execute("SELECT id FROM departments WHERE name = 'Dental'").fetchone()
+        dep_id = dep["id"] if dep else db.execute("INSERT INTO departments (name) VALUES ('Dental')").lastrowid
+        order = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM service_categories").fetchone()[0]
+        cid = db.execute("INSERT INTO service_categories (name, code, department_id, sort_order) VALUES ('Dental', 'DEN', ?, ?)",
+                         (dep_id, order)).lastrowid
+        sid = db.execute("INSERT INTO service_subcategories (category_id, name, sort_order) VALUES (?, 'Dental procedures', 10)",
+                         (cid,)).lastrowid
+        for name, code, price, *_ in SEED_TREATMENTS:
+            db.execute("""INSERT OR IGNORE INTO services (code, name, category_id, subcategory_id, price)
+                          VALUES (?, ?, ?, ?, ?)""", (code, name, cid, sid, price))
+    if not db.execute("SELECT 1 FROM dental_diagnoses LIMIT 1").fetchone():
+        for i, (name, icd) in enumerate(SEED_DIAGNOSES, 1):
+            db.execute("INSERT INTO dental_diagnoses (name, icd_code, sort_order) VALUES (?, ?, ?)", (name, icd, i * 10))
+    if not db.execute("SELECT 1 FROM dental_treatments LIMIT 1").fetchone():
+        for i, (name, code, _p, per_tooth, lab, missing) in enumerate(SEED_TREATMENTS, 1):
+            svc = db.execute("SELECT id FROM services WHERE code = ?", (code,)).fetchone()
+            db.execute("""INSERT INTO dental_treatments (name, service_id, per_tooth, lab_work, marks_missing, sort_order)
+                          VALUES (?, ?, ?, ?, ?, ?)""", (name, svc["id"] if svc else None, per_tooth, lab, missing, i * 10))
+
+
+def parse_teeth(values):
+    """Valid FDI numbers from the form, ascending; RuleError for anything else."""
+    teeth = []
+    for v in values:
+        v = str(v).strip()
+        if not v:
+            continue
+        if not v.isdigit() or int(v) not in PERMANENT | PRIMARY:
+            raise RuleError(f"{v} is not a tooth number (FDI).")
+        if int(v) not in teeth:
+            teeth.append(int(v))
+    return sorted(teeth)
+
+
+def scope_of(teeth):
+    s = set(teeth)
+    for name in ("Full mouth", "Upper arch", "Lower arch", "Primary – full"):
+        if s == set(QUICK[name]):
+            return name
+    for q in ("Q1", "Q2", "Q3", "Q4"):
+        if s == set(QUICK[q]):
+            return f"Quadrant {q[1]}"
+    return "Teeth"
+
+
+def teeth_label(e):
+    return e["scope"] if e["scope"] != "Teeth" else ", ".join(e["teeth"].split(","))
+
+
+def entries(db, pid):
+    return db.execute("""SELECT x.*, u.full_name AS by_name, du.full_name AS done_by_name, en.encounter_no,
+                                o.order_no, o.bill_id
+                         FROM dental_entries x LEFT JOIN users u ON u.id = x.created_by
+                         LEFT JOIN users du ON du.id = x.done_by LEFT JOIN encounters en ON en.id = x.encounter_id
+                         LEFT JOIN service_orders o ON o.id = x.service_order_id
+                         WHERE x.patient_id = ? ORDER BY x.id""", (pid,)).fetchall()
+
+
+def tooth_states(rows):
+    """{tooth: {"dx": [...], "plan": [...], "done": [...], "missing": bool}} for the chart."""
+    out = {}
+    for e in rows:
+        if e["status"] in ("Cancelled", "Resolved"):
+            continue
+        for t in (int(x) for x in e["teeth"].split(",") if x):
+            st = out.setdefault(t, {"dx": [], "plan": [], "done": [], "missing": False})
+            label = (e["diagnosis_name"] or e["treatment_name"]) + (f" ({e['surfaces']})" if e["surfaces"] else "")
+            if e["kind"] == "Diagnosis":
+                st["dx"].append(label)
+                if e["diagnosis_name"] == "Missing tooth":
+                    st["missing"] = True
+            elif e["status"] == "Planned":
+                st["plan"].append(label)
+            else:
+                st["done"].append(label)
+                if e["marks_missing"]:
+                    st["missing"] = True
+    return out
+
+
+def entry_count(pid):
+    """Jinja (EMR rail): the patient's dental entries."""
+    return get_db().execute("SELECT COUNT(*) FROM dental_entries WHERE patient_id = ? AND status != 'Cancelled'",
+                            (pid,)).fetchone()[0]
+
+
+def estimate(db, e, t, qty):
+    """Price of a treatment for the visit's payer (price list or master)."""
+    from . import price_lists
+    if not t["service_id"]:
+        return 0
+    s = db.execute("SELECT * FROM services WHERE id = ?", (t["service_id"],)).fetchone()
+    pl = price_lists.for_encounter(db, e) if e else None
+    rate, _ = price_lists.service_price(db, pl, s)
+    return round(rate * qty, 2)
+
+
+def visit(db, pid, eid):
+    """The visit the page works on: ?eid= (must be this patient's), else today's open one."""
+    from .encounters import get_encounter
+    if eid:
+        e = get_encounter(eid)
+        if e["patient_id"] != pid:
+            abort(404)
+        return e
+    row = db.execute("""SELECT id FROM encounters WHERE patient_id = ? AND status = 'Open'
+                        ORDER BY encounter_at DESC LIMIT 1""", (pid,)).fetchone()
+    return get_encounter(row["id"]) if row else None
+
+
+def _back(pid, eid, anchor=""):
+    return redirect(url_for("dental.chart", pid=pid, eid=eid) + anchor)
+
+
+@bp.route("/patient/<int:pid>")
+@requires("emr_patients", "view")
+def chart(pid):
+    from .emr import chart_patient
+    from .encounters import editable
+    db = get_db()
+    p = chart_patient(pid)
+    e = visit(db, pid, request.args.get("eid", type=int))
+    rows = entries(db, pid)
+    plan = [r for r in rows if r["kind"] == "Treatment" and r["status"] == "Planned"]
+    return render_template(
+        "dental/chart.html", p=p, e=e, rows=rows, states=tooth_states(rows), plan=plan,
+        plan_total=sum(r["estimate"] or 0 for r in plan), can_edit=e is not None and editable(e),
+        upper=UPPER, lower=LOWER, upper_p=UPPER_P, lower_p=LOWER_P, quick=QUICK, surfaces=SURFACES,
+        diagnoses=db.execute("SELECT * FROM dental_diagnoses WHERE active = 1 ORDER BY sort_order, name").fetchall(),
+        treatments=db.execute("SELECT * FROM dental_treatments WHERE active = 1 ORDER BY sort_order, name").fetchall(),
+        teeth_label=teeth_label, primary=request.args.get("primary") == "1")
+
+
+def _open_visit(db, pid, eid):
+    from .encounters import editable, EDIT_CLOSED
+    e = visit(db, pid, eid)
+    if e is None:
+        raise RuleError("Open a visit for the patient first: dental entries are recorded on a visit.")
+    if not editable(e):
+        raise RuleError(EDIT_CLOSED)
+    return e
+
+
+@bp.route("/patient/<int:pid>/entry", methods=("POST",))
+@requires("emr_patients", "consult")
+def add_entry(pid):
+    from .emr import chart_patient
+    db = get_db()
+    chart_patient(pid)
+    f = request.form
+    e = _open_visit(db, pid, f.get("eid", type=int))
+    teeth = parse_teeth(f.getlist("tooth"))
+    if not teeth:
+        raise RuleError("Select the teeth (one, several, or a quick selection such as Full mouth).")
+    surfaces = "".join(s for s in SURFACES if s in f.getlist("surface"))
+    dx = db.execute("SELECT * FROM dental_diagnoses WHERE id = ? AND active = 1", (f.get("diagnosis_id", type=int),)).fetchone()
+    tx = db.execute("SELECT * FROM dental_treatments WHERE id = ? AND active = 1", (f.get("treatment_id", type=int),)).fetchone()
+    if dx is None and tx is None:
+        raise RuleError("Choose a diagnosis, a treatment, or both.")
+    common = {"patient_id": pid, "encounter_id": e["id"], "teeth": ",".join(map(str, teeth)), "scope": scope_of(teeth),
+              "surfaces": surfaces or None, "notes": f.get("notes", "").strip()[:300] or None, "created_by": g.user["id"]}
+    dx_id = None
+    if dx:
+        dx_id = db.execute("""INSERT INTO dental_entries (kind, diagnosis_id, diagnosis_name, status, patient_id, encounter_id,
+                                  teeth, scope, surfaces, notes, created_by)
+                              VALUES ('Diagnosis', ?, ?, 'Active', ?, ?, ?, ?, ?, ?, ?)""",
+                           (dx["id"], dx["name"], *common.values())).lastrowid
+        audit("create", "dental_entry", dx_id)
+    if tx:
+        qty = len(teeth) if tx["per_tooth"] else 1
+        tid = db.execute("""INSERT INTO dental_entries (kind, treatment_id, treatment_name, per_tooth, lab_work, marks_missing,
+                                status, qty, estimate, diagnosis_entry_id, patient_id, encounter_id, teeth, scope, surfaces,
+                                notes, created_by)
+                            VALUES ('Treatment', ?, ?, ?, ?, ?, 'Planned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                         (tx["id"], tx["name"], tx["per_tooth"], tx["lab_work"], tx["marks_missing"], qty,
+                          estimate(db, e, tx, qty), dx_id, *common.values())).lastrowid
+        audit("create", "dental_entry", tid)
+    db.commit()
+    what = " and ".join(x for x in (dx and dx["name"], tx and f"{tx['name']} (planned)") if x)
+    flash(f"{what} recorded for {scope_of(teeth) if scope_of(teeth) != 'Teeth' else 'teeth ' + ', '.join(map(str, teeth))}.",
+          "success")
+    return _back(pid, e["id"], "#entries")
+
+
+def _entry(db, xid):
+    x = db.execute("SELECT * FROM dental_entries WHERE id = ?", (xid,)).fetchone()
+    if x is None:
+        abort(404)
+    from .emr import chart_patient
+    chart_patient(x["patient_id"])
+    return x
+
+
+@bp.route("/entry/<int:xid>/done", methods=("POST",))
+@requires("emr_patients", "consult")
+def done(xid):
+    """Treatment done today on the open visit: its service is ordered on the visit for billing."""
+    from .ipd import can_order, post_orders
+    from .orders import place_services
+    db = get_db()
+    x = _entry(db, xid)
+    if x["kind"] != "Treatment" or x["status"] != "Planned":
+        raise RuleError("Only a planned treatment can be marked done.")
+    e = _open_visit(db, x["patient_id"], request.form.get("eid", type=int))
+    ok, msg = can_order(db, e)
+    if not ok:
+        raise RuleError(msg)
+    t = db.execute("SELECT * FROM dental_treatments WHERE id = ?", (x["treatment_id"],)).fetchone()
+    order_id = None
+    if t and t["service_id"]:
+        teeth = teeth_label(x) + (f" ({x['surfaces']})" if x["surfaces"] else "")
+        _no, placed, errors = place_services(db, e, [(t["service_id"], x["qty"], "Routine", f"Teeth: {teeth}")],
+                                             repeat=True)
+        if errors:
+            raise RuleError(" ".join(errors))
+        order_id = placed[0]
+        if e["encounter_type"] == "IP":
+            post_orders(db, e, placed)
+    db.execute("""UPDATE dental_entries SET status = 'Done', done_at = datetime('now', 'localtime'), done_by = ?,
+                  done_encounter_id = ?, service_order_id = ? WHERE id = ?""", (g.user["id"], e["id"], order_id, xid))
+    audit("done", "dental_entry", xid)
+    db.commit()
+    flash(f"{x['treatment_name']} done" + (" and ordered for billing." if order_id else ".") +
+          (" It needs lab work: send it to the Dental Lab below." if x["lab_work"] else ""), "success")
+    return _back(x["patient_id"], e["id"], "#entries")
+
+
+@bp.route("/entry/<int:xid>/close", methods=("POST",))
+@requires("emr_patients", "consult")
+def close(xid):
+    """Resolve a diagnosis, or cancel a planned treatment (with a reason)."""
+    db = get_db()
+    x = _entry(db, xid)
+    reason = request.form.get("reason", "").strip()[:200]
+    if x["kind"] == "Diagnosis" and x["status"] == "Active":
+        status = "Resolved"
+    elif x["kind"] == "Treatment" and x["status"] == "Planned":
+        if not reason:
+            raise RuleError("Give the reason for cancelling the planned treatment.")
+        status = "Cancelled"
+    else:
+        raise RuleError("This entry can no longer be changed.")
+    db.execute("""UPDATE dental_entries SET status = ?, closed_reason = ?, closed_by = ?, closed_at = datetime('now', 'localtime')
+                  WHERE id = ?""", (status, reason or None, g.user["id"], xid))
+    audit(status.lower(), "dental_entry", xid)
+    db.commit()
+    flash(f"{x['diagnosis_name'] or x['treatment_name']} {status.lower()}.", "success")
+    return _back(x["patient_id"], request.form.get("eid", type=int), "#entries")
+
+
+@bp.route("/patient/<int:pid>/plan")
+@requires("emr_patients", "print")
+def plan_print(pid):
+    from .emr import chart_patient
+    db = get_db()
+    p = chart_patient(pid)
+    rows = [r for r in entries(db, pid) if r["kind"] == "Treatment" and r["status"] == "Planned"]
+    audit("print_plan", "patient", pid)
+    db.commit()
+    return render_template("dental/plan_print.html", p=p, rows=rows, total=sum(r["estimate"] or 0 for r in rows),
+                           teeth_label=teeth_label, dx=[r for r in entries(db, pid)
+                                                        if r["kind"] == "Diagnosis" and r["status"] == "Active"])
+
+
+# ---------------------------------------------------------------- Master → Dental Setup
+
+@master.route("/", methods=("GET", "POST"))
+@requires("dental_master", "view")
+def setup():
+    db = get_db()
+    kind = request.values.get("kind", "diagnosis")
+    rid = request.values.get("id", type=int)
+    table = "dental_diagnoses" if kind == "diagnosis" else "dental_treatments"
+    current = db.execute(f"SELECT * FROM {table} WHERE id = ?", (rid,)).fetchone() if rid else None
+    if request.method == "POST":
+        require("dental_master", "edit" if rid else "create")
+        f = request.form
+        data = {"name": f.get("name", "").strip()[:100], "active": 1 if f.get("active") else 0,
+                "sort_order": f.get("sort_order", 0, type=int) or 0}
+        if kind == "diagnosis":
+            data["icd_code"] = f.get("icd_code", "").strip().upper()[:10] or None
+        else:
+            sid = f.get("service_id", type=int)
+            if sid and not db.execute("SELECT 1 FROM services WHERE id = ?", (sid,)).fetchone():
+                sid = None
+            data.update(service_id=sid, per_tooth=1 if f.get("per_tooth") else 0, lab_work=1 if f.get("lab_work") else 0,
+                        marks_missing=1 if f.get("marks_missing") else 0)
+        if not data["name"]:
+            flash("Name is required.", "error")
+        elif db.execute(f"SELECT 1 FROM {table} WHERE lower(name) = lower(?) AND id != ?", (data["name"], rid or -1)).fetchone():
+            flash("This name already exists.", "error")
+        else:
+            if rid:
+                db.execute(f"UPDATE {table} SET {', '.join(k + ' = ?' for k in data)} WHERE id = ?", [*data.values(), rid])
+            else:
+                rid = db.execute(f"INSERT INTO {table} ({', '.join(data)}) VALUES ({', '.join('?' * len(data))})",
+                                 list(data.values())).lastrowid
+            audit("save", table[:-1], rid)
+            db.commit()
+            flash("Saved.", "success")
+            return redirect(url_for("dentalmaster.setup", kind=kind))
+    return render_template(
+        "dental/setup.html", kind=kind, current=current or {"active": 1}, rid=rid,
+        diagnoses=db.execute("SELECT * FROM dental_diagnoses ORDER BY active DESC, sort_order, name").fetchall(),
+        treatments=db.execute("""SELECT t.*, s.code AS service_code, s.price FROM dental_treatments t
+                                 LEFT JOIN services s ON s.id = t.service_id ORDER BY t.active DESC, t.sort_order, t.name""").fetchall(),
+        services=db.execute("""SELECT v.id, v.code, v.name, c.name AS category FROM services v
+                               JOIN service_categories c ON c.id = v.category_id WHERE v.active = 1
+                               ORDER BY c.name = 'Dental' DESC, c.name, v.name""").fetchall())

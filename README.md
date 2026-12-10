@@ -334,6 +334,9 @@ A doctor-linked login sees only their own appointments.
 - **Laboratory extras** – barcode sample labels and scanning at dispatch / acceptance; *Sample Log* (each sample's
   history, recollections); *Rejection Statistics*; *Critical Results* (critical values alert the lab, which notifies,
   and the doctor acknowledges; overdue alerts escalate).
+- **Dental chart** – EMR → 🦷: FDI tooth chart (permanent and primary), select one tooth, several, or full mouth /
+  arch / quadrant; diagnosis and treatment per selection (with surfaces) from Master → *Dental Setup*; treatment plan
+  with estimates and print; treatments done are ordered for billing (per tooth); extracted teeth show as missing.
 - **IVF Management** – *Couples*: husband and wife registered separately (own MRN) and linked as a couple (CPL number);
   an encounter type marked *Couple visit* (IVF) opens an encounter for both partners, same doctor and token, billed
   once on the female partner. *Treatment Cycles* (IVF, ICSI, IVF + ICSI, FET, IUI): plan and protocol, monitoring
@@ -447,6 +450,7 @@ hms/
   ivf_billing.py   IVF packages and cycle billing
   ivf_donors.py    IVF egg / sperm donors, screening, vials
   ivf_consents.py  IVF consent forms and signed consents
+  dental.py        dental chart (odontogram), Master → Dental Setup
   errors.py        rule errors, JSON errors for scripts, error pages
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results

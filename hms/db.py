@@ -355,6 +355,7 @@ def migrate():
     had_verbal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'verbal_orders'").fetchone() is not None
     had_indents = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'patient_indents'").fetchone() is not None
     had_enc_types = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounter_types'").fetchone() is not None
+    had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
@@ -459,6 +460,8 @@ def migrate():
                       WHERE p.menu = 'form_templates'""")
     from .services import seed_services
     seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
+    from .dental import seed as seed_dental
+    seed_dental(db)  # Dental service category, diagnoses and treatments when missing
     if had_users and not had_services:
         # whoever maintains Master → Templates maintains the Service Master too
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
@@ -643,6 +646,10 @@ def migrate():
         if had_users:  # whoever keeps clinics keeps encounter types
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT user_id, 'encounter_types', action FROM user_privileges WHERE menu = 'clinics'""")
+    if had_users and not had_dental:  # whoever keeps the Service Master keeps the dental lists
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'dental_master', action FROM user_privileges
+                      WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
     from .ivf_consents import seed_templates as seed_consent_forms
     seed_consent_forms(db)  # one IVF consent form per kind (missing kinds only)
     if not had_ivf:

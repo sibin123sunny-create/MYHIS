@@ -131,7 +131,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -257,6 +257,8 @@ MODULES = {
              "endpoints": ["master.clinics"], "actions": ["view", "create", "edit"]},
             {"key": "encounter_types", "label": "Encounter Types", "endpoint": "enctypes.index",
              "blueprints": ["enctypes"], "actions": ["view", "create", "edit"]},
+            {"key": "dental_master", "label": "Dental Setup", "endpoint": "dentalmaster.setup",
+             "blueprints": ["dentalmaster"], "actions": ["view", "create", "edit"]},
             {"key": "vital_params", "label": "Vitals", "endpoint": "vitalmaster.params",
              "endpoints": ["vitalmaster.params"], "actions": ["view", "create", "edit"]},
             {"key": "vital_categories", "label": "Vital Category", "endpoint": "vitalmaster.categories",

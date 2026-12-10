@@ -103,11 +103,12 @@ def service_lines(db, rows, already=()):
     return lines, errors
 
 
-def place_services(db, e, rows):
+def place_services(db, e, rows, repeat=False):
     """Order services on the encounter (one order number): (order_no, [order ids], errors). Nothing is
-    written when there are errors. The caller commits (and posts inpatient orders to the IP account)."""
-    already = {r[0] for r in db.execute("SELECT service_id FROM service_orders WHERE encounter_id = ? "
-                                        "AND status != 'Cancelled'", (e["id"],))}
+    written when there are errors. The caller commits (and posts inpatient orders to the IP account).
+    `repeat`: the same service may be ordered again in the visit (dental treatments on other teeth)."""
+    already = set() if repeat else {r[0] for r in db.execute("SELECT service_id FROM service_orders WHERE encounter_id = ? "
+                                                             "AND status != 'Cancelled'", (e["id"],))}
     lines, errors = service_lines(db, rows, already)
     if errors or not lines:
         return None, [], errors

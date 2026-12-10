@@ -419,6 +419,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/ivf/embryology/cycle/<int:cid>/embryos` | `embryology.add_embryos` | ivf_embryology | Add N embryos after retrieval (edit): IVF / ICSI, Day 1; at most the eggs retrieved (ICSI: MII). |
 | POST | `/ivf/embryology/embryo/<int:eid>` | `embryology.save_embryo` | ivf_embryology | Grade a culture embryo (Day 1 / 3 / 5, notes) and optionally end it: Frozen (device, tank, canister, position), Discarded (reason), Arrested (edit). |
 | POST | `/ivf/embryology/cycle/<int:cid>/thaw` | `embryology.thaw` | ivf_embryology | FET: thaw ticked frozen embryos of the couple into this cycle (edit). |
+| GET | `/dental/patient/<int:pid>` | `dental.chart` | emr_patients | Dental chart (FDI odontogram, `?eid=` visit, `?primary=1` primary teeth): quick selections, diagnoses, treatment plan with estimates, history. |
+| POST | `/dental/patient/<int:pid>/entry` | `dental.add_entry` | emr_patients | Add for the selected teeth (consult): `tooth` (list), `surface` (M/O/D/B/L), `diagnosis_id` and / or `treatment_id`, notes, `eid` (editable visit). |
+| POST | `/dental/entry/<int:xid>/done` | `dental.done` | emr_patients | Planned treatment done on the visit (consult): orders its service, qty = teeth for per-tooth treatments. |
+| POST | `/dental/entry/<int:xid>/close` | `dental.close` | emr_patients | Resolve a diagnosis, or cancel a planned treatment with a reason (consult). |
+| GET | `/dental/patient/<int:pid>/plan` | `dental.plan_print` | emr_patients | Treatment plan and estimate print (audited). |
+| GET,POST | `/master/dental/` | `dentalmaster.setup` | dental_master | Dental Setup: `kind` diagnosis / treatment, `id` to edit; diagnoses (name, ICD-10), treatments (billed service, per tooth, lab work, marks missing). |
 | GET | `/billing/` | `billing.index` | billing | Index |
 | GET | `/billing/<int:bid>` | `billing.view` | billing | View |
 | POST | `/billing/<int:bid>/cancel` | `billing.cancel_view` | billing | Cancel view |

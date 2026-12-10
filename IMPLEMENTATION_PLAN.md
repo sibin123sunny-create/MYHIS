@@ -46,6 +46,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 20 | IVF billing packages | 19 |
 | 21 | IVF donor eggs and sperm | 19 |
 | 22 | IVF consent forms | 19, 21 |
+| 23 | Dental chart: teeth, diagnosis and treatment | 17 |
 
 ---
 
@@ -556,6 +557,27 @@ a couple record links them, and the clinic sees one visit for the couple.
   freezing / transfer gates, embryo limit, withdrawal blocks again, edited form versioned and made optional; earlier IVF
   tests sign their consents.
 - **Done when:** every gated step has a signed, unwithdrawn consent on record.
+
+---
+
+## Phase 23 — Dental chart: teeth, diagnosis and treatment — done
+
+**Goal:** the dentist charts the mouth tooth by tooth and plans, does and bills treatment per tooth.
+
+- **Before:** only an encounter type "Dental"; no tooth chart, dental diagnoses or treatments.
+- **Tasks:** EMR rail 🦷 (dental visits, or patients with dental entries) opens the dental chart: FDI odontogram
+  (permanent 11–48, primary 51–85) with quick selections (full mouth, upper / lower arch, quadrants, clear) and single
+  / multiple teeth; surfaces; diagnosis and / or treatment from Master → Dental Setup (seeded, with a Service Master
+  category Dental). Treatments are planned (estimate from the visit's price list; plan total; printable plan) and done
+  on an editable visit, which orders the service (qty = teeth for per-tooth treatments; the same service may repeat in
+  a visit) for front-office billing (IP: IP account). Diagnoses resolve, plans cancel with a reason; markers per tooth
+  (diagnosis, planned, done, missing after extraction).
+- **Files:** `hms/dental.py` (blueprints `dental` /dental on menu `emr_patients`, `dentalmaster` /master/dental menu
+  `dental_master`), `orders.place_services(repeat=)`, templates `dental/`, `static/pages.js` (quick selections).
+- **DB:** `dental_diagnoses`, `dental_treatments`, `dental_entries`; `dental_master` granted to Service Master holders.
+- **Tests:** chart, validation, diagnosis + treatment, full-mouth scope, estimates, done → orders with qty and teeth,
+  repeat service, missing tooth, cancel / resolve, billing list, plan print, master.
+- **Done when:** a dental visit's treatments are charted per tooth and reach the bill.
 
 ---
 

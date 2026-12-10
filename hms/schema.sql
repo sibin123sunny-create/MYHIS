@@ -322,6 +322,57 @@ CREATE TABLE IF NOT EXISTS ivf_consents (
 CREATE INDEX IF NOT EXISTS ix_ivf_consents_cycle_id ON ivf_consents(cycle_id);
 CREATE INDEX IF NOT EXISTS ix_ivf_consents_donor_id ON ivf_consents(donor_id);
 
+-- Dental chart masters (Master → Dental Setup)
+CREATE TABLE IF NOT EXISTS dental_diagnoses (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE,
+    icd_code    TEXT,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS dental_treatments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL UNIQUE,
+    service_id    INTEGER REFERENCES services(id),     -- billed service
+    per_tooth     INTEGER NOT NULL DEFAULT 1,          -- qty = teeth (else 1 per entry)
+    lab_work      INTEGER NOT NULL DEFAULT 0,          -- can be sent to the Dental Lab
+    marks_missing INTEGER NOT NULL DEFAULT 0,          -- done: the tooth shows as missing (extraction)
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    active        INTEGER NOT NULL DEFAULT 1
+);
+-- Dental chart entries: a diagnosis or a treatment for a set of teeth (FDI numbers)
+CREATE TABLE IF NOT EXISTS dental_entries (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id         INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id       INTEGER NOT NULL REFERENCES encounters(id),
+    kind               TEXT    NOT NULL CHECK (kind IN ('Diagnosis', 'Treatment')),
+    teeth              TEXT    NOT NULL,              -- '16,17' (FDI, chart order)
+    scope              TEXT    NOT NULL,              -- Teeth / Full mouth / Upper arch / Lower arch / Quadrant n
+    surfaces           TEXT,                          -- 'MOD'
+    diagnosis_id       INTEGER REFERENCES dental_diagnoses(id),
+    diagnosis_name     TEXT,
+    treatment_id       INTEGER REFERENCES dental_treatments(id),
+    treatment_name     TEXT,
+    per_tooth          INTEGER,
+    lab_work           INTEGER NOT NULL DEFAULT 0,
+    marks_missing      INTEGER NOT NULL DEFAULT 0,
+    diagnosis_entry_id INTEGER REFERENCES dental_entries(id),
+    qty                INTEGER,
+    estimate           REAL,
+    status             TEXT    NOT NULL CHECK (status IN ('Active', 'Resolved', 'Planned', 'Done', 'Cancelled')),
+    notes              TEXT,
+    done_at            TEXT,
+    done_by            INTEGER REFERENCES users(id),
+    done_encounter_id  INTEGER REFERENCES encounters(id),
+    service_order_id   INTEGER REFERENCES service_orders(id),
+    closed_reason      TEXT,
+    closed_by          INTEGER REFERENCES users(id),
+    closed_at          TEXT,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by         INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dental_entries_patient_id ON dental_entries(patient_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

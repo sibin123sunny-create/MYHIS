@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ p.full_name }} · Dental chart{% endblock %}
+{% macro tooth(t) %}{% set st = states.get(t) %}
+  <label class="tooth{{ ' missing' if st and st.missing }}{{ ' has-dx' if st and st.dx }}{{ ' has-plan' if st and st.plan }}{{ ' has-done' if st and st.done }}"
+         title="{{ t }}{% if st %}{% for x in st.dx %} · {{ x }}{% endfor %}{% for x in st.plan %} · planned: {{ x }}{% endfor %}{% for x in st.done %} · done: {{ x }}{% endfor %}{% endif %}">
+    <input type="checkbox" name="tooth" value="{{ t }}" form="dentalForm" {{ 'disabled' if not can_edit }}>
+    <span class="crown">{% if st and st.missing %}✕{% else %}🦷{% endif %}</span>
+    <span class="no">{{ t }}</span>
+    <span class="marks">{% if st and st.dx %}<i class="m-dx"></i>{% endif %}{% if st and st.plan %}<i class="m-plan"></i>{% endif %}{% if st and st.done %}<i class="m-done"></i>{% endif %}</span>
+  </label>{% endmacro %}
+{% block content %}
+<div class="head">
+  <div><h1>🦷 Dental chart · {{ p.full_name }}</h1>
+    <p class="muted"><span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
+      {% if e %} · visit <span class="mono">{{ e.encounter_no }}</span> ({{ e.encounter_type_name or e.encounter_type }}, {{ e.status }}){% else %} · no open visit{% endif %}</p></div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None) }}">← EMR chart</a>
+    {% if can('emr_patients', 'print') and plan %}<a class="btn" href="{{ url_for('dental.plan_print', pid=p.id) }}" target="_blank">Print treatment plan</a>{% endif %}
+  </div>
+</div>
+{% if not can_edit %}<div class="flash">{{ 'Open a visit to record dental findings.' if not e else 'This visit can no longer be changed: the chart is read-only.' }}</div>{% endif %}
+
+<section class="card" id="odontogram">
+  <div class="odo-head">
+    <h2>{{ 'Primary (deciduous) teeth' if primary else 'Permanent teeth' }} <span class="muted small">FDI numbering</span></h2>
+    <a class="btn small ghost" href="{{ url_for('dental.chart', pid=p.id, eid=e.id if e else None, primary=None if primary else 1) }}">Show {{ 'permanent' if primary else 'primary' }} teeth</a>
+  </div>
+  {% if can_edit %}
+  <div class="toolbar odo-quick">
+    <span class="small muted">Select:</span>
+    {% for name, teeth in quick.items() if (name == 'Primary – full') == primary or (not primary and name != 'Primary – full') %}
+    <button type="button" class="btn small" data-teeth="{{ teeth|join(',') }}">{{ name }}</button>{% endfor %}
+    <button type="button" class="btn small ghost" data-teeth="">Clear</button>
+  </div>
+  {% endif %}
+  <div class="odontogram">
+    <div class="arch-label">Upper · right ← → left</div>
+    <div class="arch">{% for t in (upper_p if primary else upper) %}{{ tooth(t) }}{% if loop.index == (5 if primary else 8) %}<span class="midline"></span>{% endif %}{% endfor %}</div>
+    <div class="arch">{% for t in (lower_p if primary else lower) %}{{ tooth(t) }}{% if loop.index == (5 if primary else 8) %}<span class="midline"></span>{% endif %}{% endfor %}</div>
+    <div class="arch-label">Lower · right ← → left</div>
+  </div>
+  <p class="small odo-legend"><i class="m-dx"></i> diagnosis &nbsp; <i class="m-plan"></i> treatment planned &nbsp; <i class="m-done"></i> treatment done &nbsp; ✕ missing / extracted</p>
+  {% if can_edit %}
+  <form id="dentalForm" class="form grid-form" method="post" action="{{ url_for('dental.add_entry', pid=p.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <div class="label">Surfaces (optional)<div class="check-row">{% for k, v in surfaces.items() %}<label class="check" title="{{ v }}"><input type="checkbox" name="surface" value="{{ k }}"> {{ k }}</label>{% endfor %}</div></div>
+    <label>Diagnosis <select name="diagnosis_id"><option value="">—</option>{% for d in diagnoses %}<option value="{{ d.id }}">{{ d.name }}{% if d.icd_code %} ({{ d.icd_code }}){% endif %}</option>{% endfor %}</select></label>
+    <label>Treatment <select name="treatment_id"><option value="">—</option>{% for t in treatments %}<option value="{{ t.id }}">{{ t.name }}{{ ' · per tooth' if t.per_tooth }}{{ ' · lab' if t.lab_work }}</option>{% endfor %}</select></label>
+    <label>Notes <input name="notes" maxlength="300"></label>
+    <div class="form-actions"><span class="small muted" id="toothCount"></span><button class="btn primary">Add to selected teeth</button></div>
+  </form>
+  {% endif %}
+</section>
+
+<div id="entries"></div>
+<section class="card">
+  <h2>Treatment plan</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Teeth</th><th>Treatment</th><th>Qty</th><th class="right">Estimate</th><th>Planned</th><th></th></tr></thead>
+    <tbody>{% for r in plan %}
+      <tr><td>{{ teeth_label(r) }}{% if r.surfaces %} <span class="muted small">{{ r.surfaces }}</span>{% endif %}</td>
+        <td>{{ r.treatment_name }}{% if r.lab_work %} <span class="badge">lab</span>{% endif %}{% if r.notes %}<div class="small muted">{{ r.notes }}</div>{% endif %}</td>
+        <td>{{ r.qty }}</td><td class="right">{{ '%.2f'|format(r.estimate or 0) }}</td><td class="small">{{ r.created_at|nice_date }} · {{ r.by_name or '' }}</td>
+        <td class="right nowrap">{% if can_edit and can('emr_patients', 'consult') %}
+          <form class="inline" method="post" action="{{ url_for('dental.done', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small primary">Done today</button></form>
+          <details class="inline-details"><summary class="btn small ghost">Cancel</summary>
+            <form method="post" action="{{ url_for('dental.close', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
+              <input name="reason" required maxlength="200" placeholder="Reason" aria-label="Reason"><button class="btn small danger">Cancel plan</button></form></details>
+        {% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">No planned treatment.</td></tr>{% endfor %}</tbody>
+    {% if plan %}<tfoot><tr><th colspan="3">Estimated total</th><th class="right">{{ '%.2f'|format(plan_total) }}</th><th colspan="2"></th></tr></tfoot>{% endif %}
+  </table></div>
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Diagnoses</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Teeth</th><th>Diagnosis</th><th>Since</th><th></th></tr></thead>
+      <tbody>{% for r in rows if r.kind == 'Diagnosis' and r.status == 'Active' %}
+        <tr><td>{{ teeth_label(r) }}{% if r.surfaces %} <span class="muted small">{{ r.surfaces }}</span>{% endif %}</td><td>{{ r.diagnosis_name }}</td><td class="small">{{ r.created_at|nice_date }}</td>
+          <td class="right">{% if can_edit and can('emr_patients', 'consult') %}<form class="inline" method="post" action="{{ url_for('dental.close', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">Resolved</button></form>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">No active diagnoses.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="card">
+    <h2>Treatment history</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Teeth</th><th>Treatment</th><th>Order</th></tr></thead>
+      <tbody>{% for r in rows|reverse if r.kind == 'Treatment' and r.status in ('Done', 'Cancelled') %}
+        <tr><td class="nowrap small">{{ (r.done_at or r.closed_at)|nice_date }}</td><td>{{ teeth_label(r) }}</td>
+          <td>{{ r.treatment_name }}{% if r.status == 'Cancelled' %} <span class="badge s-cancelled">cancelled</span> <span class="small muted">{{ r.closed_reason }}</span>{% else %} <span class="small muted">{{ r.done_by_name or '' }}</span>{% endif %}</td>
+          <td class="small mono">{{ r.order_no or '' }}{% if r.order_no %} <span class="muted">{{ 'billed' if r.bill_id else 'to bill' }}</span>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">Nothing done yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Dental Setup{% endblock %}
+{% block content %}
+<div class="head"><h1>Dental Setup</h1>
+  <div class="actions"><a class="btn {{ 'primary' if kind == 'diagnosis' else 'ghost' }}" href="{{ url_for('dentalmaster.setup', kind='diagnosis') }}">Diagnoses</a>
+    <a class="btn {{ 'primary' if kind == 'treatment' else 'ghost' }}" href="{{ url_for('dentalmaster.setup', kind='treatment') }}">Treatments</a></div></div>
+<p class="muted">The diagnoses and treatments offered on the dental chart. A treatment bills its service (Service Master) when
+  marked done: per tooth (quantity = teeth) or once. <em>Lab work</em> treatments can be sent to the Dental Lab.</p>
+<div class="list-form">
+  <section class="card"><div class="table-wrap"><table>
+    {% if kind == 'diagnosis' %}
+    <thead><tr><th>Diagnosis</th><th>ICD-10</th><th>Order</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for r in diagnoses %}<tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}"><td>{{ r.name }}</td><td class="mono">{{ r.icd_code or '' }}</td><td>{{ r.sort_order }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+      <td class="right">{% if can('dental_master', 'edit') %}<a class="btn small ghost" href="{{ url_for('dentalmaster.setup', kind='diagnosis', id=r.id) }}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody>
+    {% else %}
+    <thead><tr><th>Treatment</th><th>Service</th><th>Price</th><th>Per tooth</th><th>Lab</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for r in treatments %}<tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}"><td>{{ r.name }}</td><td class="mono small">{{ r.service_code or '—' }}</td>
+      <td>{{ '%.2f'|format(r.price) if r.price is not none else '—' }}</td><td>{{ 'Yes' if r.per_tooth else '' }}</td><td>{{ 'Yes' if r.lab_work else '' }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+      <td class="right">{% if can('dental_master', 'edit') %}<a class="btn small ghost" href="{{ url_for('dentalmaster.setup', kind='treatment', id=r.id) }}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody>
+    {% endif %}
+  </table></div></section>
+  {% if can('dental_master', 'edit' if rid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('dentalmaster.setup') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="{{ kind }}">{% if rid %}<input type="hidden" name="id" value="{{ rid }}">{% endif %}
+    <h2>{{ 'Edit' if rid else 'Add' }} {{ kind }}</h2>
+    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100"></label>
+    {% if kind == 'diagnosis' %}<label>ICD-10 code <input name="icd_code" value="{{ current.icd_code or '' }}" maxlength="10"></label>
+    {% else %}
+    <label>Billed service <select name="service_id"><option value="">None (not billed)</option>{% for s in services %}<option value="{{ s.id }}" {{ 'selected' if s.id == current.service_id }}>{{ s.category }} · {{ s.code }} {{ s.name }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="per_tooth" value="1" {{ 'checked' if current.per_tooth or not rid }}> Charged per tooth</label>
+    <label class="check"><input type="checkbox" name="lab_work" value="1" {{ 'checked' if current.lab_work }}> Needs dental lab work</label>
+    <label class="check"><input type="checkbox" name="marks_missing" value="1" {{ 'checked' if current.marks_missing }}> Tooth is missing once done (extraction)</label>
+    {% endif %}
+    <label>Display order <input type="number" name="sort_order" value="{{ current.sort_order or 0 }}" step="1"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions">{% if rid %}<a class="btn ghost" href="{{ url_for('dentalmaster.setup', kind=kind) }}">Cancel</a>{% endif %}<button class="btn primary">Save</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

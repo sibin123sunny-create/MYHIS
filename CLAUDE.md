@@ -190,6 +190,11 @@ The module list further down is the full target roadmap; this section records wh
   Generic Master, Recommended Dose, Item Master, Stores & Taxes, Bed Master, Service Master (categories, sub-categories,
   department mapping, worklist section), Diagnostics Setup (lab parameters, rooms, workflow & PACS),
   Deleted Records.
+- **Dental** (`dental.py`): dental chart from the EMR rail 🦷 (blueprint `dental` /dental, menu `emr_patients`):
+  FDI odontogram, select one / several teeth or full mouth / arch / quadrant (`QUICK`), surfaces, diagnosis and / or
+  treatment (Master → Dental Setup, `dental_master`; seeded with Service Master category Dental) → `dental_entries`
+  (teeth ascending, scope). Treatments Planned (estimate via price list, printable plan) → Done on an editable visit
+  (`orders.place_services(repeat=True)`, qty = teeth when per tooth) / Cancelled; diagnoses Active / Resolved.
 - **Inpatients (IPD, phase 1)** (package `hms/ipd/`: shared helpers in `__init__.py`, pages in `setup.py`, `emr.py`,
   `adt_views.py`, `billing.py`; blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
   /ip-billing; menus `ip_setup`, `adt_requests`, `adt_inpatients` (actions incl. `discharge`), `adt_beds`, `ip_billing`

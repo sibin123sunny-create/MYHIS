@@ -147,6 +147,24 @@
     });
   });
 
+  /* Dental chart: quick selections (full mouth, arches, quadrants) and the count of selected teeth */
+  page('#odontogram', function (box) {
+    var boxes = function () { return box.querySelectorAll('input[name=tooth]'); }, out = $('toothCount');
+    var count = function () {
+      var n = 0; boxes().forEach(function (c) { if (c.checked) n++; });
+      if (out) out.textContent = n ? n + ' tooth/teeth selected' : 'Select teeth on the chart';
+    };
+    box.querySelectorAll('[data-teeth]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var want = b.getAttribute('data-teeth').split(',');
+        boxes().forEach(function (c) { c.checked = want.indexOf(c.value) >= 0; });
+        count();
+      });
+    });
+    box.addEventListener('change', count);
+    count();
+  });
+
   /* Encounters → new: patient search */
   page('#patientSearch[data-create-url]', function (search) {
     var results = $('patientResults'), timer;

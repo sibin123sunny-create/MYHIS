@@ -6505,3 +6505,85 @@ def test_ivf_consents_gate_steps(client, app):
     assert "version 2" in r
     assert "Transfer of 1 embryo(s)" in cyc_post(client, f"/ivf/cycles/{cid}/transfer", cid, embryo_id=[str(ids[0])],
                                                  et_at=et, et_doctor_id="1")
+
+
+def dental_visit(client, app, pid=3, fee=600):
+    """A Dental visit for patient `pid` with doctor 1 (Dental at `fee`)."""
+    with app.app_context():
+        dental = get_db().execute("SELECT id FROM encounter_types WHERE name = 'Dental'").fetchone()[0]
+    doctor_fees_post(client, 1, {1: 300, dental: fee})
+    r = walk_in(client, pid, encounter_type_id=str(dental))
+    return int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
+
+
+def test_dental_chart_teeth_diagnosis_treatment(client, app):
+    login(client)
+    eid = dental_visit(client, app)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        dx = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM dental_diagnoses")}
+        tx = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM dental_treatments")}
+        assert db.execute("SELECT COUNT(*) FROM services s JOIN service_categories c ON c.id = s.category_id "
+                          "WHERE c.name = 'Dental'").fetchone()[0] >= 10
+    assert "Dental chart" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)  # rail button
+    page = client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert 'value="18"' in page and 'value="38"' in page and "Full mouth" in page and 'value="55"' not in page
+    assert 'value="55"' in client.get(f"/dental/patient/{pid}?eid={eid}&primary=1").get_data(as_text=True)
+    t = token(client, f"/dental/patient/{pid}?eid={eid}")
+
+    def add(teeth, **data):
+        return client.post(f"/dental/patient/{pid}/entry", data={"_csrf": t, "eid": eid, "tooth": [str(x) for x in teeth],
+                                                                 **data}, follow_redirects=True).get_data(as_text=True)
+    assert "not a tooth number" in add([19], diagnosis_id=dx["Dental caries"])
+    assert "Select the teeth" in add([], diagnosis_id=dx["Dental caries"])
+    assert "Choose a diagnosis, a treatment" in add([16])
+    r = add([17, 16], diagnosis_id=dx["Dental caries"], treatment_id=tx["Composite filling"], surface=["O", "M"])
+    assert "Dental caries and Composite filling (planned) recorded for teeth 16, 17" in r
+    from hms.dental import UPPER, LOWER
+    assert "recorded for Full mouth" in add(UPPER + LOWER, treatment_id=tx["Oral prophylaxis (scaling & polishing)"])
+    add([38], diagnosis_id=dx["Impacted tooth"], treatment_id=tx["Surgical extraction"])
+    add([26], treatment_id=tx["Composite filling"])
+    with app.app_context():
+        rows = {(r["kind"], r["treatment_name"] or r["diagnosis_name"], r["teeth"]): r for r in
+                get_db().execute("SELECT * FROM dental_entries WHERE patient_id = ?", (pid,))}
+    fill = rows[("Treatment", "Composite filling", "16,17")]
+    assert fill["qty"] == 2 and fill["estimate"] == 2400 and fill["surfaces"] == "MO" and fill["diagnosis_entry_id"]
+    scale = rows[("Treatment", "Oral prophylaxis (scaling & polishing)", ",".join(map(str, sorted(UPPER + LOWER))))]
+    assert scale["scope"] == "Full mouth" and scale["qty"] == 1 and scale["estimate"] == 1500
+    page = client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "Estimated total" in page and "8100.00" in page  # 2400 + 1500 + 3000 + 1200
+    # done: ordered for billing on the visit (the same service twice in a visit is allowed)
+    for key in (("Treatment", "Composite filling", "16,17"), ("Treatment", "Composite filling", "26"),
+                ("Treatment", "Surgical extraction", "38")):
+        assert "ordered for billing" in client.post(f"/dental/entry/{rows[key]['id']}/done", data={"_csrf": t, "eid": eid},
+                                                    follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        orders = get_db().execute("SELECT service_name, qty, amount, note FROM service_orders WHERE encounter_id = ? "
+                                  "ORDER BY id", (eid,)).fetchall()
+    assert [(o["service_name"], o["qty"]) for o in orders] == [("Composite filling", 2), ("Composite filling", 1),
+                                                               ("Surgical extraction", 1)]
+    assert orders[0]["amount"] == 2400 and orders[0]["note"] == "Teeth: 16, 17 (MO)"
+    assert "only a planned treatment" in client.post(f"/dental/entry/{fill['id']}/done", data={"_csrf": t, "eid": eid},
+                                                     follow_redirects=True).get_data(as_text=True).lower()
+    page = client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert 'class="tooth missing' in page and "to bill" in page
+    # cancel needs a reason; a diagnosis is resolved
+    assert "Give the reason" in client.post(f"/dental/entry/{scale['id']}/close", data={"_csrf": t, "eid": eid},
+                                            follow_redirects=True).get_data(as_text=True)
+    assert "cancelled" in client.post(f"/dental/entry/{scale['id']}/close", data={"_csrf": t, "eid": eid, "reason": "Next visit"},
+                                      follow_redirects=True).get_data(as_text=True)
+    caries = rows[("Diagnosis", "Dental caries", "16,17")]
+    assert "resolved" in client.post(f"/dental/entry/{caries['id']}/close", data={"_csrf": t, "eid": eid},
+                                     follow_redirects=True).get_data(as_text=True)
+    # the billed orders reach the front office; the plan prints
+    assert "Composite filling" in client.get(f"/billing/new?pid={pid}").get_data(as_text=True)
+    add([11], treatment_id=tx["Crown – zirconia"])
+    pr = client.get(f"/dental/patient/{pid}/plan").get_data(as_text=True)
+    assert "Crown – zirconia" in pr and "12000.00" in pr
+    # master: add, no duplicates
+    t2 = token(client, "/master/dental/")
+    assert "Saved" in client.post("/master/dental/", data={"_csrf": t2, "kind": "diagnosis", "name": "Dentinal hypersensitivity",
+                                                           "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "already exists" in client.post("/master/dental/", data={"_csrf": t2, "kind": "treatment", "name": "Extraction",
+                                                                   "active": "1"}, follow_redirects=True).get_data(as_text=True)

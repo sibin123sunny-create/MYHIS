@@ -1016,3 +1016,24 @@ tr.scanned td { background: var(--ok-soft); }
 .w-sm { width: 5rem; }
 .row2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
 .error-text { color: #b42318; }
+/* Dental chart */
+.odo-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.odontogram { display: flex; flex-direction: column; align-items: safe center; gap: .35rem; margin: .6rem 0; overflow-x: auto; }
+.arch { display: flex; gap: .2rem; align-items: stretch; }
+.arch-label { font-size: .75rem; color: #778; }
+.midline { width: 2px; background: #c9ced6; margin: 0 .25rem; }
+.tooth { display: flex; flex-direction: column; align-items: center; width: 2.3rem; flex: none; padding: .25rem 0; border: 1px solid #dde2ea;
+  border-radius: 8px; cursor: pointer; background: #fff; user-select: none; }
+.tooth input { position: absolute; opacity: 0; pointer-events: none; }
+.tooth .crown { font-size: 1.15rem; line-height: 1.2; }
+.tooth .no { font-size: .78rem; font-weight: 600; }
+.tooth .marks { display: flex; gap: 2px; min-height: 8px; }
+.tooth:has(input:checked) { border-color: #2563eb; background: #e8f0ff; box-shadow: 0 0 0 2px #2563eb33; }
+.tooth.missing .crown { color: #b42318; }
+.tooth.missing { background: #f6f6f6; }
+.m-dx, .m-plan, .m-done { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.m-dx { background: #d92d20; } .m-plan { background: #2563eb; } .m-done { background: #16a34a; }
+.odo-legend i { vertical-align: middle; }
+.check-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+.inline-details { display: inline-block; }
+.inline-details > summary { list-style: none; display: inline-block; }

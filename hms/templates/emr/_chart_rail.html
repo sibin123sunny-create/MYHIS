@@ -15,5 +15,9 @@
   <a class="rail-btn {{ cls }}{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=rail_eid, tab=key) }}"
      data-tip="{{ label }}" aria-label="{{ label }}"{{ ' aria-current="page"' if tab == key }}>{{ icon }}{% if n %}<sup>{{ n }}</sup>{% endif %}</a>
   {% endfor %}
+  {% set dn = dental_count(p.id) %}
+  {% if dn or (e and 'dental' in (e.encounter_type_name or '')|lower) %}
+  <a class="rail-btn r-dental" href="{{ url_for('dental.chart', pid=p.id, eid=rail_eid) }}" data-tip="Dental chart ({{ dn }})" aria-label="Dental chart">🦷{% if dn %}<sup>{{ dn }}</sup>{% endif %}</a>
+  {% endif %}
   <a class="rail-btn r-refresh" href="{{ request.full_path }}" data-tip="Refresh" aria-label="Refresh">🔄</a>
 </nav>
