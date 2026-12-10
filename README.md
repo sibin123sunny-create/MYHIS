@@ -12,6 +12,7 @@ and the side menu shows that module's pages.
 | Module | Menus |
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Appointment, Encounter, Billing, Lab Reports |
+| **Emergency** | ER Board |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
 | **Housekeeping** | Bed Cleaning |
@@ -339,6 +340,9 @@ A doctor-linked login sees only their own appointments.
   with estimates and print; treatments done are ordered for billing (per tooth); extracted teeth show as missing.
   *Periodontal chart*: probing depth, gingival margin, bleeding and plaque at six sites per tooth, mobility and
   furcation; each exam summarised (mean PD / CAL, bleeding %, deep sites) and compared with the previous one.
+- **Emergency** – *ER Board*: patients in the department by triage level and waiting time (late ones in red), bays,
+  doctor and status, refreshed every minute; *Quick registration* opens an ER visit in one step, also for unknown or
+  unconscious patients (identified later, keeping the MRN).
 - **Dental Lab** – the dentist sends a lab prescription (work, teeth, material, shade, impression / scan, items) from the
   chart; Service Management → *Dental Lab* receives it (or returns it), acknowledges with a promised date, assigns
   tasks to technicians (*My Lab Work*), sends try-ins (the dentist approves, asks to adjust or remake) and dispatches the

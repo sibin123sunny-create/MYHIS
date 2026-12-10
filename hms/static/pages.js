@@ -165,6 +165,16 @@
     count();
   });
 
+  /* ER board: reload every N seconds unless the user is choosing something on it */
+  page('#erBoard', function (el) {
+    var secs = parseInt(el.getAttribute('data-refresh'), 10) || 60;
+    setInterval(function () {
+      var a = document.activeElement;
+      if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
+      window.location.reload();
+    }, secs * 1000);
+  });
+
   /* Periodontal chart: a digit typed in a site moves to the next input (probing a whole arch quickly) */
   page('#perioForm', function (form) {
     var inputs = Array.prototype.slice.call(form.querySelectorAll('input.perio-in'));

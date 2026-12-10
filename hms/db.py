@@ -62,6 +62,10 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("patients", "unidentified", "INTEGER NOT NULL DEFAULT 0"),  # ER: registered as unknown, identified later
+    ("patients", "estimated_age", "INTEGER NOT NULL DEFAULT 0"),  # date of birth estimated from the age
+    ("encounters", "er_bay", "TEXT"),  # ER bay (dropdown list er_bay), one open ER visit per bay
+    ("encounters", "er_arrival_mode", "TEXT"),  # Walk-in / Ambulance / Police / Referred / Other
     ("dental_lab_orders", "lab_type", "TEXT NOT NULL DEFAULT 'In-house'"),  # In-house / External (vendor)
     ("dental_lab_orders", "vendor_id", "INTEGER REFERENCES vendors(id)"),
     ("dental_lab_orders", "units", "INTEGER"),
@@ -388,6 +392,7 @@ def migrate():
     had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
+    had_er = "er_bay" in {r["name"] for r in db.execute("PRAGMA table_info(encounters)")}
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
     had_rejection_stats = db.execute(
         "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
@@ -562,6 +567,15 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'inv_consignment', action FROM user_privileges
                       WHERE menu = 'inv_invoices' AND action IN ('view', 'create')""")
+    if had_users and not had_er:
+        # the ER board is a front-line screen: whoever opens encounters works it (view / register / edit),
+        # whoever records vitals sees it
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'er_board', CASE action WHEN 'create' THEN 'register' ELSE action END
+                      FROM user_privileges WHERE menu = 'encounters' AND action IN ('view', 'create', 'edit')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'er_board', 'view' FROM user_privileges
+                      WHERE menu = 'nursing_triage' AND action = 'view'""")
     if had_users and not had_price_lists:
         # whoever maintains the Service Master maintains the payer price lists
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

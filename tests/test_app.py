@@ -7087,3 +7087,83 @@ def test_dental_images_external_labs_and_costs(client, app):
     rep = client.get("/service/dental-lab/costs").get_data(as_text=True)
     assert "Smile Dental Lab" in rep and "6000.00" in rep and "5800.00" in rep and "-200.00" in rep
     assert "In-house" in rep and "1400.00" in rep and "7200.00" in rep  # actual total
+
+
+def test_er_quick_registration_board_and_identify(client, app):
+    login(client)
+    t = token(client, "/er/quick")
+
+    def quick(**d):
+        return client.post("/er/quick", data={"_csrf": t, "arrival_mode": "Ambulance", "doctor_id": "1", **d},
+                           follow_redirects=True).get_data(as_text=True)
+    assert "Choose the gender" in quick()
+    assert "estimated age is 0 to 120" in quick(gender="Male", age="150")
+    # an unknown patient: placeholder name, normal MRN, ER visit with the doctor's Emergency type, self pay
+    r = quick(gender="Male", age="30", chief_complaint="Road traffic accident, unconscious", er_bay="Resus 1")
+    assert "Unknown Male ~30 registered as an unknown patient" in r
+    with app.app_context():
+        db = get_db()
+        p = db.execute("SELECT * FROM patients WHERE full_name = 'Unknown Male ~30'").fetchone()
+        e = db.execute("SELECT * FROM encounters WHERE patient_id = ?", (p["id"],)).fetchone()
+        bill = db.execute("SELECT * FROM bills WHERE encounter_id = ?", (e["id"],)).fetchone()
+    assert p["unidentified"] == 1 and p["estimated_age"] == 1 and p["mrn"].startswith("MRN")
+    assert (e["encounter_type"], e["er_bay"], e["er_arrival_mode"], e["payer_type"]) == ("ER", "Resus 1", "Ambulance", "Self pay")
+    assert e["encounter_no"].startswith("ER") and bill is not None
+    # a bay holds one open ER visit
+    assert "Resus 1 is taken by Unknown Male ~30" in quick(first_name="Anu", last_name="Joseph", gender="Female",
+                                                         age="25", er_bay="Resus 1")
+    quick(first_name="Anu", last_name="Joseph", gender="Female", age="25", phone="9000011111", er_bay="Bay 2",
+          chief_complaint="Chest pain")
+    # the board: not triaged first, then by triage level; a triaged patient who waits too long is late
+    with app.app_context():
+        db = get_db()
+        anu = db.execute("SELECT e.id FROM encounters e JOIN patients p ON p.id = e.patient_id WHERE p.last_name = 'Joseph'").fetchone()[0]
+        db.execute("INSERT INTO vitals (patient_id, encounter_id, triage_level) SELECT patient_id, id, 2 FROM encounters WHERE id = ?", (anu,))
+        db.execute("UPDATE encounters SET encounter_at = datetime('now', 'localtime', '-45 minutes') WHERE id = ?", (anu,))
+        db.commit()
+    board = client.get("/er/").get_data(as_text=True)
+    assert "Unidentified" in board and "Chest pain" in board
+    assert board.index("Unknown Male ~30") < board.index("Anu Joseph")  # not triaged first
+    assert 'class="late"' in board and "45 min" in board
+    assert "Not triaged <b>1</b>" in board and "2 – Emergent <b>1</b>" in board
+    # move a bay; the taken bay is refused
+    bt = token(client, "/er/")
+    r = client.post(f"/er/{anu}/bay", data={"_csrf": bt, "er_bay": "Resus 1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Resus 1 is taken" in r
+    assert "moved to Bay 3" in client.post(f"/er/{anu}/bay", data={"_csrf": bt, "er_bay": "Bay 3"},
+                                           follow_redirects=True).get_data(as_text=True)
+    # identify the unknown patient later: MRN and visit stay
+    it = token(client, f"/er/patient/{p['id']}/identify")
+    assert "Enter the first and last name" in client.post(f"/er/patient/{p['id']}/identify", data={
+        "_csrf": it, "gender": "Male"}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/er/patient/{p['id']}/identify", data={"_csrf": it, "first_name": "Ravi", "last_name": "Kumar",
+                                                           "gender": "Male", "date_of_birth": "1994-03-02"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "identified as Ravi Kumar" in r and p["mrn"] in r
+    with app.app_context():
+        q = get_db().execute("SELECT * FROM patients WHERE id = ?", (p["id"],)).fetchone()
+    assert (q["full_name"], q["unidentified"], q["estimated_age"], q["date_of_birth"]) == ("Ravi Kumar", 0, 0, "1994-03-02")
+    assert "already identified" in client.get(f"/er/patient/{p['id']}/identify", follow_redirects=True).get_data(as_text=True)
+    # the board needs its own menu: a nurse with only Vitals doesn't see it
+    lab_login(app, "ernurse", [("nursing_triage", "view")], "Erin Nurse")
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client, "ernurse")
+    assert client.get("/er/").status_code in (302, 403)
+
+
+def test_er_board_granted_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type, password_hash) SELECT 'fodesk', 'Fo Desk', "
+                   "'receptionist', 'Normal User', password_hash FROM users WHERE username = 'admin'")
+        uid = db.execute("SELECT id FROM users WHERE username = 'fodesk'").fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'encounters', ?)",
+                       [(uid, "view"), (uid, "create")])
+        db.execute("DELETE FROM user_privileges WHERE menu = 'er_board'")
+        db.execute("ALTER TABLE encounters DROP COLUMN er_arrival_mode")
+        db.execute("ALTER TABLE encounters DROP COLUMN er_bay")
+        db.commit()
+        migrate()
+        got = {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'er_board'", (uid,))}
+    assert got == {"view", "register"}

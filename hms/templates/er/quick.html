@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}ER quick registration{% endblock %}
+{% block content %}
+<div class="head"><h1>🚑 ER quick registration</h1><div class="actions"><a class="btn ghost" href="{{ url_for('er.board') }}">ER Board</a></div></div>
+<p class="muted">Opens an ER visit at once. Leave the name empty for an unknown or unconscious patient: a normal MRN is given and the
+  patient is identified later. Complete the full registration when there is time.</p>
+{% if not doctors %}<div class="flash error">No doctor has an Emergency encounter type: tick one on a doctor (Personnel → Doctors).</div>{% endif %}
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="row2">
+    <label>First name <input name="first_name" maxlength="60" value="{{ form.first_name or '' }}" autofocus></label>
+    <label>Last name <input name="last_name" maxlength="60" value="{{ form.last_name or '' }}"></label>
+  </div>
+  <div class="row2">
+    <label><span>Gender<b class="star">*</b></span><select name="gender" required><option value="">Choose…</option>{% for x in genders %}<option {{ 'selected' if x == form.gender }}>{{ x }}</option>{% endfor %}</select></label>
+    <label>Estimated age (years) <input type="number" name="age" min="0" max="120" value="{{ form.age or '' }}"></label>
+  </div>
+  <div class="row2">
+    <label>Date of birth (if known) <input type="date" name="date_of_birth" max="{{ today }}" value="{{ form.date_of_birth or '' }}"></label>
+    <label>Mobile <input name="phone" maxlength="20" value="{{ form.phone or '' }}"></label>
+  </div>
+  <div class="row2">
+    <label><span>ER doctor<b class="star">*</b></span><select name="doctor_id" required><option value="">Choose…</option>
+      {% for d, t in doctors %}<option value="{{ d.id }}" {{ 'selected' if (form.doctor_id or '')|string == d.id|string }}>{{ d.full_name }} · {{ t.name }}</option>{% endfor %}</select></label>
+    <label><span>Arrived by<b class="star">*</b></span><select name="arrival_mode" required>{% for m in modes %}<option {{ 'selected' if m == form.arrival_mode }}>{{ m }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row2">
+    <label>Bay <select name="er_bay"><option value="">—</option>{% for b in bays %}<option {{ 'selected' if b == form.er_bay }}>{{ b }}</option>{% endfor %}</select></label>
+    <label>Brought by <input name="brought_by" maxlength="100" placeholder="Relative, ambulance no., police officer" value="{{ form.brought_by or '' }}"></label>
+  </div>
+  <label>Chief complaint <input name="chief_complaint" maxlength="500" value="{{ form.chief_complaint or '' }}"></label>
+  {% if form._dup %}<label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> Register anyway</label>{% endif %}
+  <p class="small muted">Payer: self pay. Change it on the encounter when insurance details arrive.</p>
+  <div class="form-actions"><button class="btn primary">Register and open ER visit</button></div>
+</form>
+{% endblock %}

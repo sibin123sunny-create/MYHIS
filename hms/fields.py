@@ -270,6 +270,8 @@ LOOKUP_CATEGORIES = {
                                                      "Blood group & Rh", "Thalassaemia screen (HbA2)", "Karyotype"]),
     "ivf_protocol": ("IVF stimulation protocol", ["Antagonist", "Long agonist", "Short agonist", "Mild / minimal stimulation",
                                                   "Natural cycle", "HRT (frozen transfer)"]),
+    "er_bay": ("ER bay", ["Resus 1", "Resus 2", "Bay 1", "Bay 2", "Bay 3", "Bay 4", "Bay 5", "Bay 6",
+                          "Observation 1", "Observation 2", "Chair area"]),
     "sample_reject_reason": ("Lab sample rejection reason", ["Haemolysed", "Clotted", "Insufficient quantity (QNS)",
                                                              "Wrong container / tube", "Unlabelled / mislabelled",
                                                              "Leaked / broken", "Delayed transport", "Lipaemic",

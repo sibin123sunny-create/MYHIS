@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}ER Board{% endblock %}
+{% block content %}
+<div class="head" id="erBoard" data-refresh="60">
+  <div><h1>🚑 ER Board</h1>
+    <p class="muted">{{ rows|length }} in the department · {{ today_count }} ER visit{{ 's' if today_count != 1 }} today · updated {{ now.strftime('%H:%M') }} (every minute)</p></div>
+  <div class="actions">
+    {% if can('er_board', 'register') %}<a class="btn primary" href="{{ url_for('er.quick') }}">+ Quick registration</a>{% endif %}
+    {% if can('encounters', 'create') %}<a class="btn ghost" href="{{ url_for('encounters.create') }}">ER visit for a registered patient</a>{% endif %}
+  </div>
+</div>
+<div class="er-counts">
+  <span class="er-pill t0">Not triaged <b>{{ counts[0] }}</b></span>
+  {% for lvl, label in levels.items() %}<span class="er-pill t{{ lvl }}">{{ label }} <b>{{ counts[lvl] }}</b></span>{% endfor %}
+</div>
+<section class="card">
+  <div class="table-wrap"><table class="er-board">
+    <thead><tr><th>Triage</th><th>Arrived</th><th>Waiting</th><th>Patient</th><th>Complaint</th><th>Bay</th><th>Doctor</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="{{ 'late' if r.late }}">
+        <td><span class="er-pill t{{ r.triage or 0 }}">{{ r.triage or '—' }}</span></td>
+        <td class="nowrap">{{ r.encounter_at[11:16] }}{% if r.er_arrival_mode and r.er_arrival_mode != 'Walk-in' %}<br><span class="small muted">{{ r.er_arrival_mode }}</span>{% endif %}</td>
+        <td class="nowrap {{ 'error-text' if r.late }}">{% if r.waited >= 60 %}{{ r.waited // 60 }} h {{ r.waited % 60 }} min{% else %}{{ r.waited }} min{% endif %}</td>
+        <td><a href="{{ url_for('patients.view', pid=r.patient_id) }}">{{ r.full_name }}</a>{% if r.unidentified %} <span class="badge s-cancelled">Unidentified</span>{% endif %}
+          <br><span class="small muted"><span class="mono">{{ r.mrn }}</span> · {{ r.gender or '' }}{% if r.date_of_birth %} · {{ '~' if r.estimated_age }}{{ age(r.date_of_birth) }} y{% endif %} · <span class="mono">{{ r.encounter_no }}</span></span></td>
+        <td class="small">{{ r.chief_complaint or '' }}</td>
+        <td>{% if can('er_board', 'edit') %}<form class="inline" method="post" action="{{ url_for('er.set_bay', eid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <select name="er_bay" data-autosubmit aria-label="Bay"><option value="">—</option>{% for b in bays %}<option {{ 'selected' if b == r.er_bay }}>{{ b }}</option>{% endfor %}</select></form>
+          {% else %}{{ r.er_bay or '—' }}{% endif %}</td>
+        <td class="small">{{ r.doctor_name }}</td>
+        <td class="small">{% if r.emr_completed_at %}Seen{% elif r.last_vitals %}Vitals {{ r.last_vitals[11:16] }}{% else %}Waiting for triage{% endif %}</td>
+        <td class="nowrap">
+          {% if can('nursing_triage', 'create') %}<a class="btn small {{ 'primary' if r.triage is none else 'ghost' }}" href="{{ url_for('nursing.record', eid=r.id, next=url_for('er.board')) }}">Triage / vitals</a>{% endif %}
+          {% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.id) }}">Chart</a>{% endif %}
+          {% if r.unidentified and can('er_board', 'register') %}<a class="btn small ghost" href="{{ url_for('er.identify', pid=r.patient_id) }}">Identify</a>{% endif %}
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="9" class="muted">No patients in the emergency department.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="small muted">Order: not triaged first, then triage level (1 = resuscitation), then arrival. Red rows have waited longer than
+    their level allows (2: 10 min, 3: 30 min, 4: 60 min, 5: 120 min) and the doctor hasn't completed the EMR yet.</p>
+</section>
+{% endblock %}

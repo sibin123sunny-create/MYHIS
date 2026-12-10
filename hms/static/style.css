@@ -1064,3 +1064,14 @@ tr.scanned td { background: var(--ok-soft); }
 .dental-gallery figure { margin: 0; border: 1px solid #dde2ea; border-radius: 8px; padding: .4rem; background: #fff; }
 .dental-gallery img { width: 100%; height: 120px; object-fit: cover; border-radius: 4px; background: #111; }
 .dental-gallery .dg-pdf { display: flex; height: 120px; align-items: center; justify-content: center; background: #f4f5f7; border-radius: 4px; }
+/* ER board */
+.er-counts { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .8rem; }
+.er-pill { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .8rem; background: #eef0f3; color: #333; }
+.er-pill.t0 { background: #fff; border: 1px dashed #98a2b3; }
+.er-pill.t1 { background: #2563eb; color: #fff; }
+.er-pill.t2 { background: #d92d20; color: #fff; }
+.er-pill.t3 { background: #f59e0b; color: #111; }
+.er-pill.t4 { background: #16a34a; color: #fff; }
+.er-pill.t5 { background: #e5e7eb; color: #111; }
+.er-board tr.late td { background: #fff1f0; }
+.er-board select { min-width: 7.5rem; width: auto; }

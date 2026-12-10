@@ -321,6 +321,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 |---|---|---|---|---|
 | POST | `/critical/<int:aid>/acknowledge` | `critical.acknowledge` | emr_critical | Acknowledge |
 | GET | `/critical/emr` | `critical.doctor_list` | emr_critical | Doctor list |
+| GET | `/er/` | `er.board` | er_board | ER board: open ER visits (not triaged first, then triage level, arrival), waiting time, bay, doctor; refreshes every minute. |
+| GET,POST | `/er/quick` | `er.quick` | er_board | Quick registration (register): names optional (unknown patient), gender, age or date of birth, phone, doctor (ER type), arrival_mode, er_bay, brought_by, chief_complaint; creates the patient and the ER visit (self pay). |
+| POST | `/er/<int:eid>/bay` | `er.set_bay` | er_board | Move / free the bay (edit); one open ER visit per bay. |
+| GET,POST | `/er/patient/<int:pid>/identify` | `er.identify` | er_board | Identify an unknown patient (register): first / last name, gender, date of birth, phone; MRN and records kept. |
 | GET | `/emr/` | `emr.index` | emr_patients | Index |
 | POST | `/emr/allergies/<int:aid>/close` | `allergies.close` | emr_patients | Close |
 | POST | `/emr/allergies/<int:aid>/reactions` | `allergies.add_reaction` | emr_patients | Add reaction |

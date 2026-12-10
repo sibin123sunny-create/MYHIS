@@ -54,6 +54,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 28 | IVF package prices per payer | 9, 20 |
 | 29 | Periodontal chart | 23 |
 | 30 | Dental images, external labs, lab costs | 23, 24 |
+| 31 | ER: quick registration, ER board, bays | 17 |
 
 ---
 
@@ -729,6 +730,30 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** image type / file checks, serve, soft delete; rate card uniqueness; expected cost per tooth; external
   flow (no technicians, must be received back) and in-house actual cost; cost report totals.
 - **Done when:** a case can go to an outside lab and the lab spend per lab is visible.
+
+---
+
+## Phase 31 — ER: quick registration, ER board, bays — done
+
+**Goal:** an emergency patient is registered and on the board in seconds, even unknown.
+
+- **Tasks:** new module *Emergency* (menu `er_board`: view / register / edit). *Quick registration*: names optional
+  (empty = unknown patient, placeholder "Unknown Male ~30", `patients.unidentified`), gender, estimated age (date of
+  birth 1 July of that year, `estimated_age`) or date of birth, mobile (name + mobile duplicate check), ER doctor
+  (doctors with an ER-based encounter type), arrival mode, bay, brought by, complaint; creates the patient (normal MRN)
+  and the ER visit through `create_encounter` (self pay, consultation bill). *ER board*: open ER visits, not triaged
+  first, then triage level (latest `vitals.triage_level`), then arrival; waiting time, red when over the level's limit
+  (2: 10, 3: 30, 4: 60, 5: 120 min) until the EMR is completed; counts per level; bay changed in place (list `er_bay`,
+  one open visit per bay); links to triage / vitals (back to the board), the chart and *Identify*; reloads every minute
+  unless a field has focus. *Identify* fills in the real name, gender, date of birth and mobile (MRN and records kept;
+  merging records is not built). Patient page: *Unidentified* badge.
+- **Upgrade:** `er_board` granted to users with encounters view / create / edit (create → register) and view to users
+  with Vitals view.
+- **Files:** `hms/er.py`, `templates/er/*.html`, `static/pages.js` (`#erBoard`), `static/style.css`.
+- **DB:** `patients.unidentified`, `estimated_age`; `encounters.er_bay`, `er_arrival_mode`; dropdown list `er_bay`.
+- **Tests:** validation, unknown patient + visit + bill, bay clash and move, board order / late / counts, identify,
+  menu needed, upgrade grant.
+- **Done when:** the ER sees every patient by urgency and waiting time.
 
 ---
 
