@@ -140,6 +140,8 @@ def admit():
             if rid:
                 db.execute("UPDATE admission_requests SET status = 'Admitted', admission_id = ? WHERE id = ?", (aid, rid))
                 waiting = len(request_orders_of(db, rid))
+                from ..er import admitted_from_request
+                admitted_from_request(db, rid)
             audit("create", "admission", aid)
             db.commit()
             flash(f"{patient['full_name']} admitted: {e['encounter_no']}, {bed_label(bed)}" +

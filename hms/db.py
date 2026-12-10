@@ -65,7 +65,11 @@ EXTRA_COLUMNS = [
     ("patients", "unidentified", "INTEGER NOT NULL DEFAULT 0"),  # ER: registered as unknown, identified later
     ("patients", "estimated_age", "INTEGER NOT NULL DEFAULT 0"),  # date of birth estimated from the age
     ("encounters", "er_bay", "TEXT"),  # ER bay (dropdown list er_bay), one open ER visit per bay
-    ("encounters", "er_arrival_mode", "TEXT"),  # Walk-in / Ambulance / Police / Referred / Other
+    ("encounters", "er_arrival_mode", "TEXT"),
+    ("encounters", "er_disposition", "TEXT"),  # Discharged / Admitted / Transferred out / LAMA / Absconded / Deceased
+    ("encounters", "er_disposition_note", "TEXT"),
+    ("encounters", "er_disposition_at", "TEXT"),
+    ("encounters", "er_disposition_by", "INTEGER REFERENCES users(id)"),  # Walk-in / Ambulance / Police / Referred / Other
     ("dental_lab_orders", "lab_type", "TEXT NOT NULL DEFAULT 'In-house'"),  # In-house / External (vendor)
     ("dental_lab_orders", "vendor_id", "INTEGER REFERENCES vendors(id)"),
     ("dental_lab_orders", "units", "INTEGER"),

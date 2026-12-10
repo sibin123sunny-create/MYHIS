@@ -7167,3 +7167,53 @@ def test_er_board_granted_on_upgrade(app):
         migrate()
         got = {r[0] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'er_board'", (uid,))}
     assert got == {"view", "register"}
+
+
+def test_er_disposition_and_admission(client, app):
+    login(client)
+    t = token(client, "/er/quick")
+    for first, last, bay in (("Mini", "Thomas", "Bay 1"), ("Joby", "Paul", "Bay 2"), ("Sara", "Ali", "Bay 3")):
+        client.post("/er/quick", data={"_csrf": t, "first_name": first, "last_name": last, "gender": "Female", "age": "40",
+                                       "doctor_id": "1", "arrival_mode": "Walk-in", "er_bay": bay})
+    with app.app_context():
+        db = get_db()
+        ids = {r["last_name"]: (r["eid"], r["pid"]) for r in db.execute(
+            "SELECT p.last_name, e.id AS eid, p.id AS pid FROM encounters e JOIN patients p ON p.id = e.patient_id "
+            "WHERE e.encounter_type = 'ER'")}
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+    (e1, p1), (e2, p2), (e3, p3) = ids["Thomas"], ids["Paul"], ids["Ali"]
+    dt = token(client, f"/er/{e1}/disposition")
+
+    def dispose(eid, **d):
+        return client.post(f"/er/{eid}/disposition", data={"_csrf": dt, **d}, follow_redirects=True).get_data(as_text=True)
+    assert "Choose how the patient leaves" in dispose(e1, disposition="Admitted", note="x")
+    assert "enter it in the note" in dispose(e1, disposition="LAMA")
+    r = dispose(e1, disposition="LAMA", note="Risks explained; husband signed the LAMA form")
+    assert "Mini Thomas: lama" in r and "Bay 1 is free" in r
+    with app.app_context():
+        x = get_db().execute("SELECT * FROM encounters WHERE id = ?", (e1,)).fetchone()
+    assert (x["status"], x["er_disposition"], x["er_bay"]) == ("Closed", "LAMA", "Bay 1")
+    board = client.get("/er/").get_data(as_text=True)
+    assert "Left the ER today (1)" in board and "Mini Thomas" in board
+    assert "already recorded" in dispose(e1, disposition="Discharged", note="again")
+    # deceased sets the patient's status
+    dispose(e3, disposition="Deceased", note="Declared dead 14:20, cardiac arrest")
+    with app.app_context():
+        assert get_db().execute("SELECT patient_status FROM patients WHERE id = ?", (p3,)).fetchone()[0] == "Deceased"
+    # ER → admission: the chart offers Emergency priority; a waiting request blocks other dispositions
+    chart = client.get(f"/emr/patient/{p2}?eid={e2}").get_data(as_text=True)
+    assert "<option selected>Emergency</option>" in chart
+    ct = token(client, f"/emr/patient/{p2}?eid={e2}")
+    client.post(f"/emr/ip/encounter/{e2}/request", data={"_csrf": ct, "doctor_id": "1", "priority": "Emergency",
+                                                        "reason": "Acute abdomen"})
+    assert "Admission requested" in client.get("/er/").get_data(as_text=True)
+    assert "waiting for ADT" in dispose(e2, disposition="Discharged", note="home")
+    at = token(client, f"/adt/admit?pid={p2}")
+    client.post("/adt/admit", data={"_csrf": at, "pid": p2, "doctor_id": "1", "admission_type": "Emergency",
+                                    "reason": "Acute abdomen", "payer_type": "Self pay", "bed_id": bed,
+                                    "deposit": "0", "mode": "Cash"})
+    with app.app_context():
+        x = get_db().execute("SELECT * FROM encounters WHERE id = ?", (e2,)).fetchone()
+    assert (x["status"], x["er_disposition"]) == ("Closed", "Admitted")
+    board = client.get("/er/").get_data(as_text=True)
+    assert "No patients in the emergency department" in board and "Admitted" in board

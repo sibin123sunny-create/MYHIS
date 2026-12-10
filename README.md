@@ -342,7 +342,8 @@ A doctor-linked login sees only their own appointments.
   furcation; each exam summarised (mean PD / CAL, bleeding %, deep sites) and compared with the previous one.
 - **Emergency** – *ER Board*: patients in the department by triage level and waiting time (late ones in red), bays,
   doctor and status, refreshed every minute; *Quick registration* opens an ER visit in one step, also for unknown or
-  unconscious patients (identified later, keeping the MRN).
+  unconscious patients (identified later, keeping the MRN). Every visit ends with a *Disposition* (discharged,
+  transferred out, LAMA, absconded, deceased) or is admitted by ADT from the doctor's admission request.
 - **Dental Lab** – the dentist sends a lab prescription (work, teeth, material, shade, impression / scan, items) from the
   chart; Service Management → *Dental Lab* receives it (or returns it), acknowledges with a promised date, assigns
   tasks to technicians (*My Lab Work*), sends try-ins (the dentist approves, asks to adjust or remake) and dispatches the

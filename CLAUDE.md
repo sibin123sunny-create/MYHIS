@@ -96,7 +96,10 @@ The module list further down is the full target roadmap; this section records wh
   visit via `create_encounter` (doctor's ER type, self pay); *ER board* (`er.board`): open ER visits ordered not
   triaged → triage level (latest `vitals.triage_level`) → arrival, waiting / late (`WAIT_WARN_MIN`), bay
   (`encounters.er_bay`, list `er_bay`, one open visit per bay), reload every minute (`#erBoard`); *Identify*
-  (`er.identify`) fills in an unknown patient's details. Merging records is not built.
+  (`er.identify`) fills in an unknown patient's details. Merging records is not built. *Disposition* (`er.disposition`):
+  Discharged / Transferred out / LAMA / Absconded / Deceased (note required) closes the visit (`encounters.close`);
+  Admitted is set by ADT admitting the visit's request (`er.admitted_from_request`); a cancelled admission doesn't
+  reopen the ER visit.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
@@ -299,8 +302,7 @@ The module list further down is the full target roadmap; this section records wh
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
 
 ### Not built yet (suggested order)
-1. ER module (in progress, phases 31–33): ER disposition and ER → admission; ER verbal orders, trauma / medico-legal
-   flags, Code Blue log. Later: merging patient records.
+1. ER module (in progress, phases 31–33): ER verbal orders, trauma / medico-legal flags, Code Blue log. Later: merging patient records.
 2. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
 3. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,

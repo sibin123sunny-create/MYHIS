@@ -49,7 +49,7 @@
           {% for d in ip_departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
         <div class="fld"><label>Bed category</label><select name="category_id"><option value="">Any</option>
           {% for c in ip_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
-        <div class="fld"><label>Priority<span class="star">*</span></label><select name="priority">{% for pr in adm_priorities %}<option>{{ pr }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>Priority<span class="star">*</span></label><select name="priority">{% for pr in adm_priorities %}<option {{ 'selected' if e.encounter_type == 'ER' and pr == 'Emergency' }}>{{ pr }}</option>{% endfor %}</select></div>
         <div class="fld"><label>Expected admission</label><input type="date" name="expected_date" value="{{ today() }}" min="{{ today() }}"></div>
         <div class="fld span2"><label>Reason / provisional diagnosis<span class="star">*</span></label><input name="reason" maxlength="300" required></div>
         <div class="fld span2"><label>Notes for ADT</label><input name="notes" maxlength="500" placeholder="e.g. Isolation needed, needs a ground-floor bed"></div>

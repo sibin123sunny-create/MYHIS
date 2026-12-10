@@ -55,6 +55,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 29 | Periodontal chart | 23 |
 | 30 | Dental images, external labs, lab costs | 23, 24 |
 | 31 | ER: quick registration, ER board, bays | 17 |
+| 32 | ER disposition, ER → admission | 31 |
 
 ---
 
@@ -754,6 +755,26 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** validation, unknown patient + visit + bill, bay clash and move, board order / late / counts, identify,
   menu needed, upgrade grant.
 - **Done when:** the ER sees every patient by urgency and waiting time.
+
+---
+
+## Phase 32 — ER disposition, ER → admission — done
+
+**Goal:** every ER visit ends with a recorded disposition; admission flows from the ER to ADT.
+
+- **Tasks:** *Disposition* from the board: Discharged, Transferred out, LAMA, Absconded, Deceased, each with a
+  required note; closes the visit through `encounters.close` (frees the bay; the reopen-until-23:59 rule applies);
+  Deceased also sets `patients.patient_status` Deceased. Admission: the chart's *Request admission* defaults to
+  priority Emergency on an ER visit; while the request waits the board shows *Admission requested* and other
+  dispositions are refused; ADT admitting the request (`er.admitted_from_request`) records Admitted and closes the ER
+  visit. Cancelling that admission does not reopen the ER visit (the request returns to ADT's list). Board: *Left the
+  ER today* with disposition and note.
+- **Files:** `hms/er.py` (`DISPOSITIONS`, `set_disposition`, `admitted_from_request`), `hms/ipd/adt_views.py`,
+  `templates/er/disposition.html`, `templates/er/board.html`, `templates/ip/_chart_panel.html`.
+- **DB:** `encounters.er_disposition`, `er_disposition_note`, `er_disposition_at`, `er_disposition_by`.
+- **Tests:** validation, LAMA closes and frees the bay, no second disposition, Deceased status, Emergency priority
+  preselected, waiting request blocks, ADT admit records Admitted and empties the board.
+- **Done when:** nobody leaves the ER without a disposition.
 
 ---
 

@@ -142,7 +142,9 @@ def board_rows(db):
                                 (SELECT v.triage_level FROM vitals v WHERE v.encounter_id = e.id AND v.deleted = 0
                                    AND v.triage_level IS NOT NULL ORDER BY v.recorded_at DESC, v.id DESC LIMIT 1) AS triage,
                                 (SELECT MAX(v.recorded_at) FROM vitals v WHERE v.encounter_id = e.id AND v.deleted = 0)
-                                   AS last_vitals
+                                   AS last_vitals,
+                                (SELECT r.priority FROM admission_requests r WHERE r.encounter_id = e.id
+                                   AND r.status = 'Requested') AS adm_request
                          FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
                          WHERE e.encounter_type = 'ER' AND e.status = 'Open' AND p.deleted = 0""").fetchall()
     now = datetime.now()
@@ -167,8 +169,12 @@ def board():
     counts[0] = sum(1 for r in rows if r["triage"] is None)
     today = db.execute("""SELECT COUNT(*) FROM encounters WHERE encounter_type = 'ER' AND status != 'Cancelled'
                           AND date(encounter_at) = date('now', 'localtime')""").fetchone()[0]
+    left = db.execute("""SELECT e.id, e.encounter_no, e.er_disposition, e.er_disposition_at, e.er_disposition_note,
+                              p.full_name, p.id AS patient_id FROM encounters e JOIN patients p ON p.id = e.patient_id
+                       WHERE e.encounter_type = 'ER' AND e.er_disposition IS NOT NULL
+                       AND date(e.er_disposition_at) = date('now', 'localtime') ORDER BY e.er_disposition_at DESC""").fetchall()
     return render_template("er/board.html", rows=rows, levels=TRIAGE_LEVELS, counts=counts, today_count=today,
-                           bays=bays(), now=datetime.now())
+                           bays=bays(), now=datetime.now(), left=left)
 
 
 def _er_encounter(db, eid):
@@ -246,3 +252,71 @@ def identify(pid):
               "the patient record.", "success")
         return redirect(request.form.get("back") and url_for("er.board") or url_for("patients.view", pid=pid))
     return render_template("er/identify.html", p=p, form={"gender": p["gender"]}, genders=lookups()["gender"], dup=False)
+
+
+# ---------------------------------------------------------------- disposition (how the patient left the ER)
+
+DISPOSITIONS = {  # disposition: what must be given
+    "Discharged": "Discharge advice / follow-up",
+    "Transferred out": "Hospital transferred to, and why",
+    "LAMA": "Risks explained; who signed the LAMA form",
+    "Absconded": "When last seen; who was informed (security, police)",
+    "Deceased": "Time and cause of death as recorded by the doctor",
+}  # "Admitted" is set by ADT when the admission request from this visit is admitted
+
+
+def pending_request(db, eid):
+    return db.execute("SELECT * FROM admission_requests WHERE encounter_id = ? AND status = 'Requested'",
+                      (eid,)).fetchone()
+
+
+def set_disposition(db, e, disposition, note, user_id):
+    """Record how the patient left the ER and close the visit (`encounters.close`: the reopen-until-23:59 rule applies)."""
+    from .encounters import close
+    db.execute("""UPDATE encounters SET er_disposition = ?, er_disposition_note = ?,
+                  er_disposition_at = datetime('now', 'localtime'), er_disposition_by = ? WHERE id = ?""",
+               (disposition, note, user_id, e["id"]))
+    audit(f"disposition:{disposition}", "encounter", e["id"])
+    if e["status"] == "Open":
+        close(db, e)
+
+
+def admitted_from_request(db, rid):
+    """ADT admitted the request: an open ER visit it came from leaves the ER as Admitted (ADT calls this). Cancelling
+    that admission later does not reopen the ER visit (the request goes back to ADT's waiting list)."""
+    r = db.execute("""SELECT e.* FROM admission_requests r JOIN encounters e ON e.id = r.encounter_id
+                      WHERE r.id = ? AND e.encounter_type = 'ER' AND e.status = 'Open'""", (rid,)).fetchone()
+    if r is not None:
+        set_disposition(db, r, "Admitted", None, g.user["id"])
+
+
+@bp.route("/<int:eid>/disposition", methods=("GET", "POST"))
+@requires("er_board", "edit")
+def disposition(eid):
+    db = get_db()
+    e = _er_encounter(db, eid)
+    p = db.execute("SELECT * FROM patients WHERE id = ?", (e["patient_id"],)).fetchone()
+    req = pending_request(db, eid)
+    if request.method == "POST":
+        f = request.form
+        back = url_for("er.disposition", eid=eid)
+        if e["status"] != "Open":
+            raise RuleError(f"{e['encounter_no']} is {e['status'].lower()}: its disposition is already recorded.", back=back)
+        what = f.get("disposition")
+        if what not in DISPOSITIONS:
+            raise RuleError("Choose how the patient leaves the ER (admission is done by ADT from the request).", back=back)
+        if req is not None:
+            raise RuleError("An admission request from this visit is waiting for ADT: cancel it on the chart first, or let "
+                            "ADT admit the patient.", back=back)
+        note = f.get("note", "").strip()[:500]
+        if not note:
+            raise RuleError(f"{DISPOSITIONS[what]}: enter it in the note.", back=back)
+        set_disposition(db, e, what, note, g.user["id"])
+        if what == "Deceased":
+            db.execute("UPDATE patients SET patient_status = 'Deceased' WHERE id = ?", (p["id"],))
+            audit("deceased", "patient", p["id"])
+        db.commit()
+        flash(f"{p['full_name']}: {what.lower()}; {e['encounter_no']} closed" + (f", {e['er_bay']} is free." if e["er_bay"] else "."),
+              "success")
+        return redirect(url_for("er.board"))
+    return render_template("er/disposition.html", e=e, p=p, req=req, dispositions=DISPOSITIONS)
