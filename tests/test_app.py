@@ -7007,3 +7007,83 @@ def test_dental_periodontal_chart(client, app):
     r = save(**{**first, "pd_16_3": "4", "bop_16_3": ""})
     assert "Compared with" in r and "mean PD -0.2 mm" in r and "bleeding -11 points" in r
     assert "Periodontal chart" in client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
+
+
+def test_dental_images_external_labs_and_costs(client, app):
+    from io import BytesIO
+    login(client)
+    eid = dental_visit(client, app)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.execute("INSERT INTO vendors (code, name) VALUES ('SMILE', 'Smile Dental Lab')")
+        vid = db.execute("SELECT id FROM vendors WHERE code = 'SMILE'").fetchone()[0]
+        db.commit()
+    t = token(client, f"/dental/patient/{pid}?eid={eid}")
+    # images: type and file checked, shown on the chart, served, soft-deleted
+    up = lambda name, **d: client.post(f"/dental/patient/{pid}/images",
+                                       data={"_csrf": t, "eid": eid, "file": (BytesIO(b"\x89PNG fake"), name), **d},
+                                       content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "Choose the image type" in up("x.png")
+    assert "DICOM files need a PACS" in up("study.dcm", kind="OPG")
+    assert "IOPA X-ray added for teeth 36" in up("iopa.png", kind="IOPA X-ray", teeth="36", notes="Periapical lesion")
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM dental_images WHERE patient_id = ?", (pid,)).fetchone()[0]
+    page = client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "IOPA X-ray" in page and f"/dental/image/{iid}" in page
+    assert client.get(f"/dental/image/{iid}").data == b"\x89PNG fake"
+    r = client.post(f"/dental/image/{iid}/delete", data={"_csrf": t, "eid": eid}, follow_redirects=True).get_data(as_text=True)
+    assert "can be restored from Deleted Records" in r
+    assert client.get(f"/dental/image/{iid}").status_code == 404
+    assert "Dental image" in client.get("/master/deleted/").get_data(as_text=True)
+    # rate card: the external lab per tooth for zirconia crowns, in-house for any crown
+    rt = token(client, "/service/dental-lab/rates")
+    client.post("/service/dental-lab/rates", data={"_csrf": rt, "vendor_id": str(vid), "work_type": "Crown", "material": "Zirconia",
+                                                   "rate": "3000", "per_unit": "1", "active": "1"})
+    client.post("/service/dental-lab/rates", data={"_csrf": rt, "work_type": "Crown", "rate": "1500", "per_unit": "1", "active": "1"})
+    assert "already has a rate" in client.post("/service/dental-lab/rates", data={
+        "_csrf": rt, "work_type": "Crown", "rate": "1", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    order = {"_csrf": t, "eid": eid, "teeth": "11, 21", "work_type": "Crown", "material": "Zirconia",
+             "impression": "Digital scan", "items": ["Scan files"]}
+    client.post(f"/dental/lab/new/{pid}", data=order)
+    client.post(f"/dental/lab/new/{pid}", data={**order, "teeth": "36", "material": "PFM (porcelain fused to metal)"})
+    with app.app_context():
+        ext, inh = [r[0] for r in get_db().execute("SELECT id FROM dental_lab_orders ORDER BY id")]
+    lt = token(client, f"/service/dental-lab/{ext}")
+
+    def lab(oid, step, **d):
+        return client.post(f"/service/dental-lab/{oid}/{step}", data={"_csrf": lt, "back": f"/service/dental-lab/{oid}", **d},
+                           follow_redirects=True).get_data(as_text=True)
+    promised = (date.today() + timedelta(days=7)).isoformat()
+    for oid in (ext, inh):
+        lab(oid, "receive", items=["Scan files"])
+    assert "Send the case out to Smile Dental Lab" in lab(ext, "acknowledge", promised_date=promised, lab=str(vid))
+    lab(inh, "acknowledge", promised_date=promised, lab="in-house")
+    with app.app_context():
+        db = get_db()
+        e1 = db.execute("SELECT * FROM dental_lab_orders WHERE id = ?", (ext,)).fetchone()
+        e2 = db.execute("SELECT * FROM dental_lab_orders WHERE id = ?", (inh,)).fetchone()
+    assert (e1["lab_type"], e1["units"], e1["expected_cost"]) == ("External", 2, 6000)
+    assert (e2["lab_type"], e2["expected_cost"]) == ("In-house", 1500)
+    # the external case: no technicians; sent out, try-in, back with the lab's charge, then to the doctor
+    assert "no technician tasks" in lab(ext, "assign", technician_id=["1"], task="Model & die")
+    assert "Sent to Smile Dental Lab" in lab(ext, "send-out", note="Courier 123")
+    assert "Record the finished work received back" in lab(ext, "dispatch")
+    lab(ext, "tryin", stage="Framework try-in")
+    with app.app_context():
+        tid = get_db().execute("SELECT id FROM dental_lab_tryins WHERE order_id = ?", (ext,)).fetchone()[0]
+    client.post(f"/dental/lab/{ext}/tryin/{tid}", data={"_csrf": t, "result": "Approved"})
+    assert "Received back" in lab(ext, "receive-back", actual_cost="5800", note="INV-77")
+    assert "Finished work sent" in lab(ext, "dispatch")
+    # the in-house case keeps the technician rule; its actual cost is entered at dispatch
+    with app.app_context():
+        me = get_db().execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+    tech = lab_login(app, "dtech", [("dlab_work", "view"), ("dlab_work", "edit")], "Den Tech")
+    lab(inh, "assign", technician_id=[str(tech)], task="Ceramic layering")
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM dental_lab_assignments WHERE order_id = ?", (inh,)).fetchone()[0]
+    client.post(f"/service/dental-lab/task/{aid}/done", data={"_csrf": lt})
+    assert "Finished work sent" in lab(inh, "dispatch", actual_cost="1400")
+    rep = client.get("/service/dental-lab/costs").get_data(as_text=True)
+    assert "Smile Dental Lab" in rep and "6000.00" in rep and "5800.00" in rep and "-200.00" in rep
+    assert "In-house" in rep and "1400.00" in rep and "7200.00" in rep  # actual total

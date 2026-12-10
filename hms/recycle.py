@@ -51,6 +51,12 @@ DELETABLE = {
         "detail": "t.status",
         "patient": "(SELECT a.patient_id FROM admissions a WHERE a.id = t.admission_id)",
     },
+    "dental_image": {
+        "table": "dental_images", "label": "Dental image",
+        "title": "t.kind || COALESCE(' · teeth ' || t.teeth, '')",
+        "detail": "t.taken_on",
+        "patient": "t.patient_id",
+    },
     "io_entry": {
         "table": "io_entries", "label": "Intake / output entry",
         "title": "t.direction || ' ' || t.category || ' ' || t.volume_ml || ' mL'",

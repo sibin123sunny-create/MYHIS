@@ -11,7 +11,9 @@
     <a class="btn" href="{{ url_for('dlab.print_order', oid=o.id) }}" target="_blank">Print prescription</a></div>
 </div>
 <div class="two-col">
-  <section class="card"><h2>Prescription</h2>{{ summary(o) }}</section>
+  <section class="card"><h2>Prescription</h2>{{ summary(o) }}
+    <dl class="kv"><dt>Made by</dt><dd>{{ ('External: ' ~ vendor_name) if o.lab_type == 'External' else 'In-house lab' }}</dd>
+      <dt>Lab cost</dt><dd>{% if o.expected_cost is not none %}expected {{ '%.2f'|format(o.expected_cost) }}{% if o.units %} ({{ o.units }} unit{{ 's' if o.units != 1 }}){% endif %}{% else %}no rate on the rate card{% endif %}{% if o.actual_cost is not none %} · actual {{ '%.2f'|format(o.actual_cost) }}{% endif %}</dd></dl></section>
   <section class="card"><h2>Timeline</h2>{{ timeline(events) }}</section>
 </div>
 
@@ -28,7 +30,29 @@
   {% elif o.status == 'Received' %}
   <form class="toolbar" method="post" action="{{ url_for('dlab.acknowledge', oid=o.id) }}">{{ csrf() }}
     <label>Promised date <input type="date" name="promised_date" min="{{ today }}" value="{{ o.due_date or '' }}" required></label>
+    <label>Made by <select name="lab"><option value="in-house">In-house lab</option>
+      {% for v in vendors %}<option value="{{ v.id }}">External: {{ v.name }}</option>{% endfor %}</select></label>
     <button class="btn primary">Acknowledge</button></form>
+  {% elif o.lab_type == 'External' and o.status == 'Acknowledged' %}
+  <form class="toolbar" method="post" action="{{ url_for('dlab.send_out', oid=o.id) }}">{{ csrf() }}
+    <input name="note" maxlength="300" placeholder="Courier, box no., items sent" aria-label="Note">
+    <button class="btn primary">Send to {{ vendor_name }}</button></form>
+  {% elif o.lab_type == 'External' and o.status == 'In progress' %}
+  <p class="small">At {{ vendor_name }} since {{ o.sent_out_at|nice_date }}.{% if o.received_back_at %} Received back {{ o.received_back_at|nice_date }} (cost {{ '%.2f'|format(o.actual_cost or 0) }}).{% endif %}</p>
+  <form class="toolbar" method="post" action="{{ url_for('dlab.send_tryin', oid=o.id) }}">{{ csrf() }}
+    <input name="stage" required maxlength="80" placeholder="Try-in from the lab (framework, bisque…)" aria-label="Try-in stage">
+    <input name="note" maxlength="300" placeholder="Note to the doctor" aria-label="Note">
+    <button class="btn">Send try-in to doctor</button></form>
+  {% if not o.received_back_at %}
+  <form class="toolbar" method="post" action="{{ url_for('dlab.receive_back', oid=o.id) }}">{{ csrf() }}
+    <input type="number" name="actual_cost" step="0.01" min="0" required placeholder="Lab's charge" aria-label="Lab charge" value="{{ o.expected_cost if o.expected_cost is not none else '' }}">
+    <input name="note" maxlength="300" placeholder="Invoice no., remarks" aria-label="Note">
+    <button class="btn">Received back – finished</button></form>
+  {% else %}
+  <form class="toolbar" method="post" action="{{ url_for('dlab.dispatch', oid=o.id) }}">{{ csrf() }}
+    <input name="note" maxlength="300" placeholder="Dispatch note" aria-label="Dispatch note">
+    <button class="btn primary">Send finished work to doctor</button></form>
+  {% endif %}
   {% elif o.status in ('Acknowledged', 'In progress') %}
   <form class="form" method="post" action="{{ url_for('dlab.assign', oid=o.id) }}">{{ csrf() }}
     <div class="row2">
@@ -46,6 +70,7 @@
     <button class="btn">Send for try-in</button></form>
   <form class="toolbar" method="post" action="{{ url_for('dlab.dispatch', oid=o.id) }}">{{ csrf() }}
     <input name="note" maxlength="300" placeholder="Dispatch note (courier, box no.)" aria-label="Dispatch note">
+    <input type="number" name="actual_cost" step="0.01" min="0" placeholder="Actual lab cost" aria-label="Actual lab cost" value="{{ o.expected_cost if o.expected_cost is not none else '' }}">
     <button class="btn primary">Send finished work to doctor</button></form>
   {% endif %}
   {% elif o.status == 'Try-in' %}<p class="muted">Waiting for the doctor's try-in result.</p>

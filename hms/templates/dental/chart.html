@@ -99,6 +99,28 @@
   </section>
 </div>
 
+<section class="card" id="images">
+  <h2>X-rays and photos</h2>
+  <div class="dental-gallery">{% for im in images %}
+    <figure>{% if im.file.rsplit('.', 1)[-1].lower() == 'pdf' %}<a class="dg-pdf" href="{{ url_for('dental.image', iid=im.id) }}" target="_blank">📄 PDF</a>
+      {% else %}<a href="{{ url_for('dental.image', iid=im.id) }}" target="_blank"><img src="{{ url_for('dental.image', iid=im.id) }}" alt="{{ im.kind }}{{ ' teeth ' ~ im.teeth if im.teeth }}" loading="lazy"></a>{% endif %}
+      <figcaption><strong>{{ im.kind }}</strong>{% if im.teeth %} · {{ im.teeth|replace(',', ', ') }}{% endif %}<br><span class="small muted">{{ im.taken_on|nice_date }}{% if im.notes %} · {{ im.notes }}{% endif %}</span>
+        {% if can_edit and can('emr_patients', 'consult') %}<form method="post" action="{{ url_for('dental.delete_image', iid=im.id) }}" data-confirm="Remove this image (entered in error)?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">Remove</button></form>{% endif %}</figcaption></figure>
+  {% else %}<p class="muted">No images.</p>{% endfor %}</div>
+  {% if can_edit and can('emr_patients', 'consult') %}
+  <form class="toolbar" method="post" action="{{ url_for('dental.add_image', pid=p.id) }}" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
+    <select name="kind" required aria-label="Image type"><option value="">Type…</option>{% for k in image_types %}<option>{{ k }}</option>{% endfor %}</select>
+    <input name="teeth" maxlength="120" placeholder="Teeth (e.g. 36, 37)" aria-label="Teeth">
+    <input type="date" name="taken_on" value="{{ today() }}" max="{{ today() }}" aria-label="Date taken">
+    <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-label="Image file">
+    <input name="notes" maxlength="300" placeholder="Notes" aria-label="Notes">
+    <button class="btn">Upload</button>
+  </form>
+  <p class="small muted">JPG, PNG, WEBP or PDF, up to 5 MB. DICOM studies belong in a PACS (not built yet).</p>
+  {% endif %}
+</section>
+
 <section class="card" id="lab">
   <h2>Dental lab orders</h2>
   {% for x in lab_orders %}{% set o = x.o %}

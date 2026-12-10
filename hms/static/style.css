@@ -1059,3 +1059,8 @@ tr.scanned td { background: var(--ok-soft); }
 .pdot.pl.on { background: #2563eb; border-color: #2563eb; }
 .perio-grid label.perio-flag { display: inline-block; margin: 0; padding: 0; }
 .perio-grid label.perio-flag input { width: auto; margin: 0 1px; }
+
+.dental-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .6rem; margin-bottom: .6rem; }
+.dental-gallery figure { margin: 0; border: 1px solid #dde2ea; border-radius: 8px; padding: .4rem; background: #fff; }
+.dental-gallery img { width: 100%; height: 120px; object-fit: cover; border-radius: 4px; background: #111; }
+.dental-gallery .dg-pdf { display: flex; height: 120px; align-items: center; justify-content: center; background: #f4f5f7; border-radius: 4px; }

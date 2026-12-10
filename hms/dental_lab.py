@@ -297,7 +297,11 @@ def worklist():
 def case(oid):
     from .fields import lookups
     db = get_db()
-    return render_template("dental/lab_case.html", o=get_order(oid), **details(db, oid), items=ITEMS,
+    o = get_order(oid)
+    vendors = db.execute("SELECT id, name FROM vendors WHERE active = 1 ORDER BY name").fetchall()
+    vendor = db.execute("SELECT name FROM vendors WHERE id = ?", (o["vendor_id"],)).fetchone() if o["vendor_id"] else None
+    return render_template("dental/lab_case.html", o=o, **details(db, oid), items=ITEMS, vendors=vendors,
+                           vendor_name=vendor["name"] if vendor else None,
                            technicians=technicians(db), tasks_list=lookups()["dental_lab_task"],
                            today=date.today().isoformat())
 
@@ -361,12 +365,24 @@ def acknowledge(oid):
         raise RuleError("Enter the date the lab promises the work.")
     if promised < date.today():
         raise RuleError("The promised date must be today or later.")
+    o = get_order(oid)
+    vendor = None
+    if request.form.get("lab") and request.form.get("lab") != "in-house":
+        vendor = db.execute("SELECT * FROM vendors WHERE id = ? AND active = 1",
+                            (request.form.get("lab", type=int),)).fetchone()
+        if vendor is None:
+            raise RuleError("Choose the external lab (Vendor Master) or In-house.")
+    units, expected = expected_cost(db, o, vendor["id"] if vendor else None)
     set_status(db, oid, "Acknowledged", acknowledged_at=_now(), acknowledged_by=g.user["id"],
-               promised_date=promised.isoformat())
-    event(db, oid, "Acknowledged", f"Promised for {promised.strftime('%d %b %Y')}")
+               promised_date=promised.isoformat(), lab_type="External" if vendor else "In-house",
+               vendor_id=vendor["id"] if vendor else None, units=units, expected_cost=expected)
+    lab_name = vendor["name"] if vendor else "in-house"
+    event(db, oid, "Acknowledged", f"Promised for {promised.strftime('%d %b %Y')} · {lab_name}"
+          + (f" · expected cost {expected:.2f}" if expected is not None else ""))
     audit("acknowledge", "dental_lab_order", oid)
     db.commit()
-    return _to_case(oid, "Acknowledged. Assign the work to the technicians.")
+    return _to_case(oid, "Acknowledged. " + (f"Send the case out to {vendor['name']}." if vendor
+                                             else "Assign the work to the technicians."))
 
 
 @lab.route("/<int:oid>/assign", methods=("POST",))
@@ -375,6 +391,8 @@ def assign(oid):
     from .fields import lookups
     db = get_db()
     o = _lab_order(oid, "Acknowledged", "In progress", what="work is assigned once the order is acknowledged")
+    if o["lab_type"] == "External":
+        raise RuleError("This case is made by an external lab: it has no technician tasks.")
     ids = {int(x) for x in request.form.getlist("technician_id") if x.isdigit()}
     valid = {t["id"]: t for t in technicians(db)}
     if not ids or not ids <= set(valid):
@@ -444,11 +462,19 @@ def dispatch(oid):
     last = db.execute("SELECT result FROM dental_lab_tryins WHERE order_id = ? ORDER BY round DESC LIMIT 1", (oid,)).fetchone()
     if last and last["result"] != "Approved":
         raise RuleError("The last try-in asked for changes: send another try-in, or finish the changes first.")
-    tasks = db.execute("SELECT status FROM dental_lab_assignments WHERE order_id = ?", (oid,)).fetchall()
-    if not tasks or any(t["status"] != "Done" for t in tasks):
-        raise RuleError("Every assigned task must be done (and checked) before the work is sent.")
+    o = get_order(oid)
+    if o["lab_type"] == "External":
+        if not o["received_back_at"]:
+            raise RuleError("Record the finished work received back from the external lab first.")
+    else:
+        tasks = db.execute("SELECT status FROM dental_lab_assignments WHERE order_id = ?", (oid,)).fetchall()
+        if not tasks or any(t["status"] != "Done" for t in tasks):
+            raise RuleError("Every assigned task must be done (and checked) before the work is sent.")
     note = request.form.get("note", "").strip()[:300]
-    set_status(db, oid, "Dispatched", dispatched_at=_now(), dispatched_by=g.user["id"], dispatch_note=note or None)
+    extra = {}
+    if o["lab_type"] != "External" and (request.form.get("actual_cost") or "").strip():
+        extra["actual_cost"] = _cost(request.form, "actual_cost")
+    set_status(db, oid, "Dispatched", dispatched_at=_now(), dispatched_by=g.user["id"], dispatch_note=note or None, **extra)
     event(db, oid, "Dispatched to the doctor", note or None)
     audit("dispatch", "dental_lab_order", oid)
     db.commit()
@@ -467,3 +493,140 @@ def my_work():
                          ORDER BY a.status = 'Assigned' DESC, o.priority = 'Urgent' DESC, o.promised_date, a.id""",
                       (g.user["id"],)).fetchall()
     return render_template("dental/lab_mywork.html", rows=rows, today=date.today().isoformat())
+
+
+
+# ---------------------------------------------------------------- external labs and lab costs
+
+def _cost(f, key):
+    from .db import finite_float
+    v = finite_float((f.get(key) or "").strip())
+    if v is None or not 0 <= v < 1e8:
+        raise RuleError("Enter the cost (0 or more).")
+    return round(v, 2)
+
+
+def rate_for(db, vendor_id, work_type, material):
+    """The rate card line for a lab (None = in-house), work type and material (else any material)."""
+    return db.execute("""SELECT * FROM dental_lab_rates WHERE active = 1 AND COALESCE(vendor_id, 0) = ? AND work_type = ?
+                         AND (material = ? OR material IS NULL) ORDER BY material IS NULL LIMIT 1""",
+                      (vendor_id or 0, work_type, material)).fetchone()
+
+
+def expected_cost(db, o, vendor_id):
+    """(units, expected cost) from the rate card: per unit = per tooth (teeth on the order, at least 1)."""
+    r = rate_for(db, vendor_id, o["work_type"], o["material"])
+    units = max(len([t for t in (o["teeth"] or "").split(",") if t]), 1)
+    if r is None:
+        return units, None
+    return units, round(r["rate"] * (units if r["per_unit"] else 1), 2)
+
+
+@lab.route("/<int:oid>/send-out", methods=("POST",))
+@requires("dlab_orders", "edit")
+def send_out(oid):
+    """External case: the impression / models go to the external lab."""
+    db = get_db()
+    o = _lab_order(oid, "Acknowledged", what="a case is sent out once acknowledged")
+    if o["lab_type"] != "External":
+        raise RuleError("This case is made in-house: assign it to technicians.")
+    note = request.form.get("note", "").strip()[:300]
+    set_status(db, oid, "In progress", sent_out_at=_now(), sent_out_by=g.user["id"], sent_out_note=note or None)
+    v = db.execute("SELECT name FROM vendors WHERE id = ?", (o["vendor_id"],)).fetchone()
+    event(db, oid, f"Sent to {v['name'] if v else 'external lab'}", note or None)
+    audit("send_out", "dental_lab_order", oid)
+    db.commit()
+    return _to_case(oid, f"Sent to {v['name'] if v else 'the external lab'}.")
+
+
+@lab.route("/<int:oid>/receive-back", methods=("POST",))
+@requires("dlab_orders", "edit")
+def receive_back(oid):
+    """External case: the finished work came back from the external lab, with its cost."""
+    db = get_db()
+    o = _lab_order(oid, "In progress", what="finished work comes back while the case is out")
+    if o["lab_type"] != "External" or not o["sent_out_at"]:
+        raise RuleError("Only a case sent to an external lab comes back from it.")
+    last = db.execute("SELECT result FROM dental_lab_tryins WHERE order_id = ? ORDER BY round DESC LIMIT 1", (oid,)).fetchone()
+    if last and last["result"] != "Approved":
+        raise RuleError("The last try-in asked for changes: the external lab must send another try-in first.")
+    cost = _cost(request.form, "actual_cost")
+    note = request.form.get("note", "").strip()[:300]
+    db.execute("""UPDATE dental_lab_orders SET received_back_at = ?, received_back_by = ?, actual_cost = ?, cost_note = ?,
+                  updated_at = datetime('now', 'localtime') WHERE id = ?""",
+               (_now(), g.user["id"], cost, note or None, oid))
+    event(db, oid, "Received back from the external lab", f"Cost {cost:.2f}" + (f" · {note}" if note else ""))
+    audit("receive_back", "dental_lab_order", oid)
+    db.commit()
+    return _to_case(oid, "Finished work received back. Check it, then send it to the doctor.")
+
+
+@lab.route("/rates", methods=("GET", "POST"))
+@requires("dlab_orders", "view")
+def rates():
+    """Rate card: what each lab (in-house or a vendor) charges per work type and material."""
+    from .fields import lookups
+    db = get_db()
+    rid = request.values.get("id", type=int)
+    current = db.execute("SELECT * FROM dental_lab_rates WHERE id = ?", (rid,)).fetchone() if rid else None
+    lk = lookups()
+    if request.method == "POST":
+        require("dlab_orders", "edit")
+        f = request.form
+        vendor = f.get("vendor_id", type=int) or None
+        if vendor and not db.execute("SELECT 1 FROM vendors WHERE id = ?", (vendor,)).fetchone():
+            raise RuleError("Choose a vendor from the Vendor Master.")
+        if f.get("work_type") not in lk["dental_lab_work"]:
+            raise RuleError("Choose the work type.")
+        material = f.get("material") or None
+        if material and material not in lk["dental_lab_material"]:
+            raise RuleError("Choose a valid material.")
+        data = {"vendor_id": vendor, "work_type": f.get("work_type"), "material": material, "rate": _cost(f, "rate"),
+                "per_unit": 1 if f.get("per_unit") else 0, "active": 1 if f.get("active") else 0}
+        if db.execute("""SELECT 1 FROM dental_lab_rates WHERE COALESCE(vendor_id, 0) = ? AND work_type = ?
+                         AND COALESCE(material, '') = ? AND id != ?""",
+                      (vendor or 0, data["work_type"], material or "", rid or -1)).fetchone():
+            raise RuleError("This lab already has a rate for that work type and material.")
+        if rid:
+            db.execute(f"UPDATE dental_lab_rates SET {', '.join(k + ' = ?' for k in data)} WHERE id = ?", [*data.values(), rid])
+        else:
+            rid = db.execute(f"INSERT INTO dental_lab_rates ({', '.join(data)}) VALUES ({', '.join('?' * len(data))})",
+                             list(data.values())).lastrowid
+        audit("save", "dental_lab_rate", rid)
+        db.commit()
+        flash("Rate saved. Cases already acknowledged keep their expected cost.", "success")
+        return redirect(url_for("dlab.rates"))
+    rows = db.execute("""SELECT r.*, v.name AS vendor FROM dental_lab_rates r LEFT JOIN vendors v ON v.id = r.vendor_id
+                         ORDER BY r.active DESC, COALESCE(v.name, ''), r.work_type, r.material""").fetchall()
+    vendors = db.execute("SELECT id, name FROM vendors WHERE active = 1 ORDER BY name").fetchall()
+    return render_template("dental/lab_rates.html", rows=rows, current=current or {"active": 1, "per_unit": 1}, rid=rid,
+                           vendors=vendors, works=lk["dental_lab_work"], materials=lk["dental_lab_material"])
+
+
+@lab.route("/costs")
+@requires("dlab_orders", "view")
+def costs():
+    """Lab cost per lab for cases sent to the doctor in a period: expected (rate card) and actual."""
+    db = get_db()
+    today = date.today()
+    frm = request.args.get("from") or today.replace(day=1).isoformat()
+    to = request.args.get("to") or today.isoformat()
+    try:
+        date.fromisoformat(frm), date.fromisoformat(to)
+    except ValueError:
+        frm, to = today.replace(day=1).isoformat(), today.isoformat()
+    rows = db.execute(ORDER_SQL.replace("SELECT o.*,", "SELECT o.*, v.name AS vendor,").replace(
+        "LEFT JOIN encounters e ON e.id = o.encounter_id",
+        "LEFT JOIN encounters e ON e.id = o.encounter_id LEFT JOIN vendors v ON v.id = o.vendor_id")
+        + " WHERE o.dispatched_at IS NOT NULL AND date(o.dispatched_at) BETWEEN ? AND ? ORDER BY o.dispatched_at",
+        (frm, to)).fetchall()
+    groups = {}
+    for r in rows:
+        k = r["vendor"] or "In-house"
+        g_ = groups.setdefault(k, {"lab": k, "cases": 0, "expected": 0.0, "actual": 0.0, "unpriced": 0})
+        g_["cases"] += 1
+        g_["expected"] += r["expected_cost"] or 0
+        g_["actual"] += r["actual_cost"] or 0
+        g_["unpriced"] += r["actual_cost"] is None
+    return render_template("dental/lab_costs.html", rows=rows, groups=sorted(groups.values(), key=lambda x: x["lab"]),
+                           frm=frm, to=to)

@@ -426,6 +426,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/dental/patient/<int:pid>/entry` | `dental.add_entry` | emr_patients | Add for the selected teeth (consult): `tooth` (list), `surface` (M/O/D/B/L), `diagnosis_id` and / or `treatment_id`, notes, `eid` (editable visit). |
 | POST | `/dental/entry/<int:xid>/done` | `dental.done` | emr_patients | Planned treatment done on the visit (consult): orders its service, qty = teeth for per-tooth treatments. |
 | POST | `/dental/entry/<int:xid>/close` | `dental.close` | emr_patients | Resolve a diagnosis, or cancel a planned treatment with a reason (consult). |
+| POST | `/dental/patient/<int:pid>/images` | `dental.add_image` | emr_patients | Upload an X-ray / photo (consult, editable visit `eid`): kind (list `dental_image_type`), teeth, taken_on, file (JPG / PNG / WEBP / PDF), notes. |
+| GET | `/dental/image/<int:iid>` | `dental.image` | emr_patients | Serve a dental image file. |
+| POST | `/dental/image/<int:iid>/delete` | `dental.delete_image` | emr_patients | Remove an image entered in error (consult; soft delete). |
 | GET,POST | `/dental/patient/<int:pid>/perio` | `dental.perio` | emr_patients | Periodontal chart: exams with summary and comparison (`?exam=`, `?new=1` form); POST (consult, editable visit `eid`): `pd_<tooth>_<site>` / `gm_…` (sites 1–6 MB B DB DL L ML), `bop_…` / `pl_…` ticks, `mob_<tooth>`, `fur_<tooth>`, notes. |
 | GET | `/dental/patient/<int:pid>/plan` | `dental.plan_print` | emr_patients | Treatment plan and estimate print (audited). |
 | POST | `/dental/lab/new/<int:pid>` | `dlabdoc.create` | emr_patients | Lab prescription (consult): `eid`, `entry_id` (lab-work treatment) and / or `teeth`, work_type, material, shade, impression, `items` sent, priority, due_date, instructions. |
@@ -446,11 +449,15 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/service/dental-lab/<int:oid>` | `dlab.case` | dlab_orders | Case: prescription, timeline, next step, technicians, try-ins. |
 | POST | `/service/dental-lab/<int:oid>/receive` | `dlab.receive` | dlab_orders | Receive the order (edit): `items` that arrived (missing ones noted), note. |
 | POST | `/service/dental-lab/<int:oid>/return` | `dlab.return_case` | dlab_orders | Return to the doctor with a reason (edit). |
-| POST | `/service/dental-lab/<int:oid>/acknowledge` | `dlab.acknowledge` | dlab_orders | Acknowledge with `promised_date` (edit). |
+| POST | `/service/dental-lab/<int:oid>/acknowledge` | `dlab.acknowledge` | dlab_orders | Acknowledge with `promised_date` and `lab` (`in-house` or a vendor id) (edit); sets units and the expected cost from the rate card. |
+| POST | `/service/dental-lab/<int:oid>/send-out` | `dlab.send_out` | dlab_orders | External case: sent to the external lab (edit), note. |
+| POST | `/service/dental-lab/<int:oid>/receive-back` | `dlab.receive_back` | dlab_orders | External case: finished work back with `actual_cost` (edit); last try-in must be approved. |
+| GET,POST | `/service/dental-lab/rates` | `dlab.rates` | dlab_orders | Rate card (view; POST edit): vendor_id (empty = in-house), work_type, material (empty = any), rate, per_unit, active; `?id=` edits. |
+| GET | `/service/dental-lab/costs` | `dlab.costs` | dlab_orders | Lab costs of cases sent in `?from=` / `?to=`: per lab expected vs actual, case list. |
 | POST | `/service/dental-lab/<int:oid>/assign` | `dlab.assign` | dlab_orders | Assign a `task` to one or more `technician_id` (edit); → In progress. |
 | POST | `/service/dental-lab/task/<int:aid>/done` | `dlab.task_done` | dlab_work | Mark a task done (own task, or any with dlab_orders edit). |
 | POST | `/service/dental-lab/<int:oid>/tryin` | `dlab.send_tryin` | dlab_orders | Send for try-in (edit): stage, note. |
-| POST | `/service/dental-lab/<int:oid>/dispatch` | `dlab.dispatch` | dlab_orders | Send the finished work to the doctor (edit): last try-in approved, every task done. |
+| POST | `/service/dental-lab/<int:oid>/dispatch` | `dlab.dispatch` | dlab_orders | Send the finished work to the doctor (edit): last try-in approved, every task done (external: received back); in-house optional `actual_cost`. |
 | GET | `/service/dental-lab/my-work` | `dlab.my_work` | dlab_work | The signed-in technician's tasks. |
 | GET | `/service/dental-lab/<int:oid>/print` | `dlab.print_order` | emr_patients print / dlab_orders | Lab prescription print (audited). |
 | GET,POST | `/master/dental/` | `dentalmaster.setup` | dental_master | Dental Setup: `kind` diagnosis / treatment, `id` to edit; diagnoses (name, ICD-10), treatments (billed service, per tooth, lab work, marks missing). |

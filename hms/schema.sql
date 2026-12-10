@@ -530,6 +530,37 @@ CREATE TABLE IF NOT EXISTS perio_teeth (
 );
 CREATE INDEX IF NOT EXISTS ix_perio_teeth_exam_id ON perio_teeth(exam_id);
 
+-- Dental images: X-rays and clinical photos (files under instance/uploads), soft-deleted via recycle
+CREATE TABLE IF NOT EXISTS dental_images (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    kind          TEXT    NOT NULL,                      -- dropdown list dental_image_type
+    teeth         TEXT,                                  -- FDI numbers, ascending
+    taken_on      TEXT    NOT NULL,
+    notes         TEXT,
+    file          TEXT    NOT NULL,
+    original_name TEXT,
+    uploaded_by   INTEGER REFERENCES users(id),
+    uploaded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    deleted       INTEGER NOT NULL DEFAULT 0,
+    deleted_at    TEXT,
+    deleted_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dental_images_patient_id ON dental_images(patient_id);
+
+-- Dental lab rate card: in-house (vendor_id NULL) or an external lab, per work type and material
+CREATE TABLE IF NOT EXISTS dental_lab_rates (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    vendor_id  INTEGER REFERENCES vendors(id),
+    work_type  TEXT    NOT NULL,
+    material   TEXT,                                     -- NULL: any material
+    rate       REAL    NOT NULL CHECK (rate >= 0),
+    per_unit   INTEGER NOT NULL DEFAULT 1,               -- per tooth / unit on the order
+    active     INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_dental_lab_rates ON dental_lab_rates(COALESCE(vendor_id, 0), work_type, COALESCE(material, ''));
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

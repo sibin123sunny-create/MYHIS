@@ -52,7 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
-| Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
+| Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
@@ -661,6 +661,13 @@ and compared). `perio_teeth`: exam_id, tooth (FDI, permanent; unique per exam), 
 (gingival margin mm, recession positive; CAL = PD + GM) for sites MB, B, DB, DL, L, ML, bop and plaque ('010000' per
 site), mobility 0–3, furcation 0–3. Teeth missing on the dental chart are not recorded. Index on exam_id.
 
+#### `dental_images`, `dental_lab_rates`
+
+`dental_images`: patient_id, encounter_id, kind (list `dental_image_type`: IOPA, bitewing, OPG, ceph, CBCT report,
+photos), teeth (FDI, ascending), taken_on, notes, file (instance/uploads) / original_name, uploaded_by / at, deleted
+(soft delete, kind `dental_image`). `dental_lab_rates`: vendor_id (NULL = in-house) → vendors, work_type, material
+(NULL = any), rate, per_unit (× teeth on the order), active; unique per lab / work / material.
+
 #### `dental_lab_orders`, `dental_lab_assignments`, `dental_lab_tryins`, `dental_lab_events`
 
 Dental Lab. `dental_lab_orders`: order_no (DLO…, unique), patient_id, encounter_id, doctor_id, entry_id (the lab-work
@@ -669,7 +676,9 @@ items_sent, instructions, priority, due_date, status Ordered / Received / Acknow
 Dispatched / Fitted / Returned / Cancelled, received_at / by + items_received + receipt_note, acknowledged_at / by +
 promised_date, returned_reason, remakes, dispatched_at / by / note, fitted_at / by / fit_note, cancel_reason,
 created_at / by, updated_at; indexes on patient_id, status. `dental_lab_assignments`: order_id, technician_id → users,
-task (list `dental_lab_task`), note, status Assigned / Done, assigned_at / by, done_at, done_note.
+task (list `dental_lab_task`), note, status Assigned / Done, assigned_at / by, done_at, done_note. Orders also keep
+lab_type In-house / External, vendor_id, units, expected_cost (rate card at acknowledgement), actual_cost, cost_note,
+sent_out_at / by / note and received_back_at / by (external cases).
 `dental_lab_tryins`: order_id, round (unique per order), stage, note, sent_at / by, result Approved / Adjust / Remake,
 doctor_note, result_at / by. `dental_lab_events`: the case timeline (order_id, event, note, at, by_user).
 

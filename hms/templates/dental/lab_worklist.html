@@ -2,7 +2,8 @@
 {% from "dental/_lab.html" import status_badge %}
 {% block title %}Dental Lab{% endblock %}
 {% block content %}
-<div class="head"><h1>Dental Lab · Cases</h1></div>
+<div class="head"><h1>Dental Lab · Cases</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dlab.rates') }}">Rate card</a><a class="btn ghost" href="{{ url_for('dlab.costs') }}">Lab costs</a></div></div>
 <div class="tabs-row">
   <a class="btn small {{ 'primary' if status == 'open' else 'ghost' }}" href="{{ url_for('dlab.worklist', status='open') }}">Open</a>
   {% for s in statuses %}<a class="btn small {{ 'primary' if status == s else 'ghost' }}" href="{{ url_for('dlab.worklist', status=s) }}">{{ s }} ({{ counts.get(s, 0) }})</a>{% endfor %}

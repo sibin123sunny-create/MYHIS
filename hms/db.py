@@ -62,6 +62,17 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("dental_lab_orders", "lab_type", "TEXT NOT NULL DEFAULT 'In-house'"),  # In-house / External (vendor)
+    ("dental_lab_orders", "vendor_id", "INTEGER REFERENCES vendors(id)"),
+    ("dental_lab_orders", "units", "INTEGER"),
+    ("dental_lab_orders", "expected_cost", "REAL"),  # rate card at acknowledgement
+    ("dental_lab_orders", "actual_cost", "REAL"),
+    ("dental_lab_orders", "cost_note", "TEXT"),
+    ("dental_lab_orders", "sent_out_at", "TEXT"),
+    ("dental_lab_orders", "sent_out_by", "INTEGER REFERENCES users(id)"),
+    ("dental_lab_orders", "sent_out_note", "TEXT"),
+    ("dental_lab_orders", "received_back_at", "TEXT"),
+    ("dental_lab_orders", "received_back_by", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "payer_type", "TEXT"),  # IVF bill payer (Self pay / Insurance …) and the female partner's policy
     ("ivf_cycles", "insurance_id", "INTEGER REFERENCES patient_insurance(id)"),
     ("ivf_donor_samples", "quarantine_until", "TEXT"),  # donor sperm: released after a retest past this date

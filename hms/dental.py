@@ -177,9 +177,10 @@ def chart(pid):
     rows = entries(db, pid)
     plan = [r for r in rows if r["kind"] == "Treatment" and r["status"] == "Planned"]
     from .dental_lab import doctor_orders, lookups_for_form, TRYIN_RESULTS
+    from .fields import lookups
     return render_template(
         "dental/chart.html", p=p, e=e, lab_orders=doctor_orders(db, pid), lab_form=lookups_for_form(),
-        tryin_results=TRYIN_RESULTS, rows=rows, states=tooth_states(rows), plan=plan,
+        tryin_results=TRYIN_RESULTS, images=images(db, pid), image_types=lookups()["dental_image_type"], rows=rows, states=tooth_states(rows), plan=plan,
         plan_total=sum(r["estimate"] or 0 for r in plan), can_edit=e is not None and editable(e),
         upper=UPPER, lower=LOWER, upper_p=UPPER_P, lower_p=LOWER_P, quick=QUICK, surfaces=SURFACES,
         diagnoses=db.execute("SELECT * FROM dental_diagnoses WHERE active = 1 ORDER BY sort_order, name").fetchall(),
@@ -469,3 +470,89 @@ def perio(pid):
                            summary=perio_summary(rows) if shown else None,
                            prev_summary=perio_summary(perio_rows(db, prev["id"])) if prev else None, prev=prev,
                            new=request.args.get("new") == "1" or not exams)
+
+
+# ---------------------------------------------------------------- dental images (X-rays, photos)
+
+IMAGE_EXT = {"jpg", "jpeg", "png", "webp"}
+FILE_EXT = IMAGE_EXT | {"pdf"}
+
+
+@bp.route("/patient/<int:pid>/images", methods=("POST",))
+@requires("emr_patients", "consult")
+def add_image(pid):
+    """Attach an X-ray (IOPA, bitewing, OPG, CBCT report) or a clinical photo to the patient, optionally for teeth."""
+    import os
+    import secrets
+    from flask import current_app
+    from .emr import chart_patient
+    from .fields import lookups
+    db = get_db()
+    chart_patient(pid)
+    f = request.form
+    e = _open_visit(db, pid, f.get("eid", type=int))
+    kind = f.get("kind", "")
+    if kind not in lookups()["dental_image_type"]:
+        raise RuleError("Choose the image type (IOPA, bitewing, OPG, photo …).")
+    typed = [x for x in f.get("teeth", "").replace(" ", "").split(",") if x]
+    teeth = parse_teeth(typed) if typed else []
+    try:
+        taken = date.fromisoformat(f.get("taken_on") or date.today().isoformat())
+    except ValueError:
+        raise RuleError("Enter a valid date taken.")
+    if taken > date.today():
+        raise RuleError("The date taken cannot be in the future.")
+    up = request.files.get("file")
+    if not up or not up.filename:
+        raise RuleError("Choose the image file.")
+    ext = up.filename.rsplit(".", 1)[-1].lower() if "." in up.filename else ""
+    if ext not in FILE_EXT:
+        raise RuleError("Images must be JPG, PNG or WEBP (or a PDF report). DICOM files need a PACS viewer.")
+    name = f"dental-{pid}-{secrets.token_hex(8)}.{ext}"
+    up.save(os.path.join(current_app.config["UPLOAD_DIR"], name))
+    iid = db.execute("""INSERT INTO dental_images (patient_id, encounter_id, kind, teeth, taken_on, notes, file, original_name,
+                                                 uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (pid, e["id"], kind, ",".join(map(str, teeth)) or None, taken.isoformat(),
+                      f.get("notes", "").strip()[:300] or None, name, os.path.basename(up.filename)[:120],
+                      g.user["id"])).lastrowid
+    audit("upload", "dental_image", iid)
+    db.commit()
+    flash(f"{kind} added" + (f" for teeth {', '.join(map(str, teeth))}." if teeth else "."), "success")
+    return _back(pid, e["id"], "#images")
+
+
+def _image(db, iid):
+    from .emr import chart_patient
+    im = db.execute("SELECT * FROM dental_images WHERE id = ? AND deleted = 0", (iid,)).fetchone()
+    if im is None:
+        abort(404)
+    chart_patient(im["patient_id"])
+    return im
+
+
+@bp.route("/image/<int:iid>")
+@requires("emr_patients", "view")
+def image(iid):
+    import os
+    from flask import current_app, send_from_directory
+    im = _image(get_db(), iid)
+    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(im["file"]),
+                               download_name=im["original_name"] or im["file"])
+
+
+@bp.route("/image/<int:iid>/delete", methods=("POST",))
+@requires("emr_patients", "consult")
+def delete_image(iid):
+    """Entered in error: soft-deleted (Master → Deleted Records can restore it; the file stays)."""
+    from .recycle import soft_delete
+    db = get_db()
+    im = _image(db, iid)
+    soft_delete(db, "dental_image", iid)
+    db.commit()
+    flash(f"{im['kind']} removed (it can be restored from Deleted Records).", "success")
+    return _back(im["patient_id"], request.form.get("eid", type=int), "#images")
+
+
+def images(db, pid):
+    return db.execute("""SELECT i.*, u.full_name AS by_name FROM dental_images i LEFT JOIN users u ON u.id = i.uploaded_by
+                         WHERE i.patient_id = ? AND i.deleted = 0 ORDER BY i.taken_on DESC, i.id DESC""", (pid,)).fetchall()

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Dental lab rate card{% endblock %}
+{% block content %}
+<div class="head"><h1>Dental lab rate card</h1><div class="actions"><a class="btn ghost" href="{{ url_for('dlab.worklist') }}">Cases</a></div></div>
+<p class="muted">What each lab charges (in-house cost, or an external lab from the Vendor Master) per work type and material
+  (empty = any material). A case's expected cost is set from this card when it is acknowledged.</p>
+<div class="list-form">
+  <section class="card"><div class="table-wrap"><table>
+    <thead><tr><th>Lab</th><th>Work</th><th>Material</th><th>Rate</th><th>Per</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == rid }}"><td>{{ r.vendor or 'In-house' }}</td><td>{{ r.work_type }}</td><td>{{ r.material or 'any' }}</td>
+      <td>{{ '%.2f'|format(r.rate) }}</td><td>{{ 'unit / tooth' if r.per_unit else 'case' }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+      <td class="right">{% if can('dlab_orders', 'edit') %}<a class="btn small ghost" href="{{ url_for('dlab.rates', id=r.id) }}">Edit</a>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">No rates yet.</td></tr>{% endfor %}</tbody>
+  </table></div></section>
+  {% if can('dlab_orders', 'edit') %}
+  <form class="card form" method="post" action="{{ url_for('dlab.rates') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% if rid %}<input type="hidden" name="id" value="{{ rid }}">{% endif %}
+    <h2>{{ 'Edit rate' if rid else 'Add rate' }}</h2>
+    <label>Lab <select name="vendor_id"><option value="">In-house</option>{% for v in vendors %}<option value="{{ v.id }}" {{ 'selected' if v.id == current.vendor_id }}>{{ v.name }}</option>{% endfor %}</select></label>
+    <label><span>Work type<b class="star">*</b></span><select name="work_type" required><option value="">Choose…</option>{% for w in works %}<option {{ 'selected' if w == current.work_type }}>{{ w }}</option>{% endfor %}</select></label>
+    <label>Material <select name="material"><option value="">Any</option>{% for m in materials %}<option {{ 'selected' if m == current.material }}>{{ m }}</option>{% endfor %}</select></label>
+    <label><span>Rate<b class="star">*</b></span><input type="number" name="rate" step="0.01" min="0" value="{{ current.rate if current.rate is not none else '' }}" required></label>
+    <label class="check"><input type="checkbox" name="per_unit" value="1" {{ 'checked' if current.per_unit }}> Per unit (each tooth on the order)</label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions">{% if rid %}<a class="btn ghost" href="{{ url_for('dlab.rates') }}">Cancel</a>{% endif %}<button class="btn primary">Save</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -220,6 +220,10 @@ The module list further down is the full target roadmap; this section records wh
   → Acknowledged (promised date) → In progress (tasks per technician, `dental_lab_assignments`) ⇄ Try-in (doctor:
   Approved / Adjust / Remake) → Dispatched (all tasks done, last try-in approved) → Fitted; Returned / Cancelled;
   timeline `dental_lab_events`; `dlab.print_order` is a shared endpoint (doctor print or lab view).
+  External labs: acknowledging picks in-house or a vendor (`lab_type`, `vendor_id`); expected cost from the rate card
+  (`dental_lab_rates`, `dlab.rates`); external cases: send out → try-ins → received back (actual cost) → dispatch, no
+  technicians; *Lab costs* report (`dlab.costs`). Dental images (`dental_images`, list `dental_image_type`, recycle
+  kind `dental_image`) on the dental chart.
 - **Inpatients (IPD, phase 1)** (package `hms/ipd/`: shared helpers in `__init__.py`, pages in `setup.py`, `emr.py`,
   `adt_views.py`, `billing.py`; blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
   /ip-billing; menus `ip_setup`, `adt_requests`, `adt_inpatients` (actions incl. `discharge`), `adt_beds`, `ip_billing`
@@ -289,9 +293,8 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. ER module proper: quick registration, ER tracking board, ER → admission, ER verbal orders.
-2. Follow-ups of phases 19–25 (in progress, phases 26–30): dental imaging, external dental labs and lab costs.
-3. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-4. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
+3. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`.
 

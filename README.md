@@ -342,7 +342,9 @@ A doctor-linked login sees only their own appointments.
 - **Dental Lab** – the dentist sends a lab prescription (work, teeth, material, shade, impression / scan, items) from the
   chart; Service Management → *Dental Lab* receives it (or returns it), acknowledges with a promised date, assigns
   tasks to technicians (*My Lab Work*), sends try-ins (the dentist approves, asks to adjust or remake) and dispatches the
-  finished work; the dentist records it fitted. A timeline tracks every case for both sides.
+  finished work; the dentist records it fitted. A timeline tracks every case for both sides. A case can instead go to
+  an external lab (Vendor Master): sent out, try-ins, received back with the lab's charge. A rate card gives each case
+  its expected cost; *Lab costs* compares expected and actual per lab. The dental chart also keeps X-rays and photos.
 - **IVF Management** – *Couples*: husband and wife registered separately (own MRN) and linked as a couple (CPL number);
   an encounter type marked *Couple visit* (IVF) opens an encounter for both partners, same doctor and token, billed
   once on the female partner. *Treatment Cycles* (IVF, ICSI, IVF + ICSI, FET, IUI): plan and protocol, monitoring

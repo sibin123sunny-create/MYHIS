@@ -53,6 +53,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 27 | IVF: donor-sperm quarantine and retest, expiry reminders | 21, 22 |
 | 28 | IVF package prices per payer | 9, 20 |
 | 29 | Periodontal chart | 23 |
+| 30 | Dental images, external labs, lab costs | 23, 24 |
 
 ---
 
@@ -707,6 +708,27 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **DB:** `perio_exams`, `perio_teeth` (six columns per measure, flags as 6-character strings).
 - **Tests:** missing tooth excluded, validation, stored sites / flags, summary figures, comparison with the previous exam.
 - **Done when:** a periodontal exam can be recorded in one pass and compared over time.
+
+---
+
+## Phase 30 — Dental images, external labs, lab costs — done
+
+**Goal:** keep X-rays with the dental chart, and run lab work through outside labs with known costs.
+
+- **Tasks:** *X-rays and photos* on the dental chart: upload JPG / PNG / WEBP / PDF with type (list `dental_image_type`),
+  teeth and date on an editable visit; gallery; remove = soft delete (Deleted Records). Dental Lab *Rate card*:
+  in-house or an external lab (Vendor Master) per work type and material, per unit or per case. Acknowledging a case
+  chooses who makes it and sets units and the expected cost. External cases skip technicians: *Send to lab* →
+  try-ins from the lab (same doctor approval) → *Received back* with the lab's charge → dispatch to the doctor →
+  fitted. In-house cases may enter the actual cost at dispatch. *Lab costs*: per lab, expected vs actual, for cases
+  sent in a period. Lab invoices are not posted to Payables (no supplier-invoice wiring).
+- **Files:** `hms/dental.py` (images), `hms/dental_lab.py` (`expected_cost`, `send_out`, `receive_back`, `rates`,
+  `costs`), templates `dental/chart.html`, `dental/lab_case.html`, `dental/lab_rates.html`, `dental/lab_costs.html`.
+- **DB:** `dental_images`, `dental_lab_rates`; `dental_lab_orders` lab_type, vendor_id, units, expected / actual cost,
+  sent_out_*, received_back_*.
+- **Tests:** image type / file checks, serve, soft delete; rate card uniqueness; expected cost per tooth; external
+  flow (no technicians, must be received back) and in-house actual cost; cost report totals.
+- **Done when:** a case can go to an outside lab and the lab spend per lab is visible.
 
 ---
 

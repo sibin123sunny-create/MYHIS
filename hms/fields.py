@@ -258,6 +258,8 @@ LOOKUP_CATEGORIES = {
                                         "Urine", "Urine – sterile container", "Stool", "Sputum", "Swab",
                                         "Tissue (formalin)", "Body fluid", "Other"]),
     "ivf_procedure_room": ("IVF procedure room", ["Procedure Room 1", "Procedure Room 2", "OT 1"]),
+    "dental_image_type": ("Dental image type", ["IOPA X-ray", "Bitewing X-ray", "OPG", "Lateral ceph", "CBCT report",
+                                                 "Intraoral photo", "Extraoral photo", "Other"]),
     "dental_lab_work": ("Dental lab work type", ["Crown", "Bridge", "Veneer", "Inlay / onlay", "Implant crown",
                                                  "Complete denture", "Partial denture", "Night guard", "Orthodontic appliance"]),
     "dental_lab_material": ("Dental lab material", ["Zirconia", "PFM (porcelain fused to metal)", "Lithium disilicate (E.max)",

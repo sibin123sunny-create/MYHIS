@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Dental lab costs{% endblock %}
+{% block content %}
+<div class="head"><h1>Dental lab costs</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dlab.worklist') }}">Cases</a><button class="btn" type="button" data-print>Print</button></div></div>
+<form class="toolbar" method="get"><label>From <input type="date" name="from" value="{{ frm }}"></label><label>To <input type="date" name="to" value="{{ to }}"></label><button class="btn">Show</button></form>
+<p class="muted">Cases sent to the doctor in the period. Expected = rate card at acknowledgement; actual = the external lab's
+  charge, or the in-house cost entered at dispatch.</p>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>Lab</th><th class="right">Cases</th><th class="right">Expected</th><th class="right">Actual</th><th class="right">Difference</th><th class="right">Without actual cost</th></tr></thead>
+  <tbody>{% for g in groups %}<tr><td>{{ g.lab }}</td><td class="right">{{ g.cases }}</td><td class="right">{{ '%.2f'|format(g.expected) }}</td>
+    <td class="right">{{ '%.2f'|format(g.actual) }}</td><td class="right">{{ '%+.2f'|format(g.actual - g.expected) }}</td><td class="right">{{ g.unpriced }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No cases sent in this period.</td></tr>{% endfor %}</tbody>
+  {% if groups %}<tfoot><tr><th>Total</th><th class="right">{{ groups|sum(attribute='cases') }}</th><th class="right">{{ '%.2f'|format(groups|sum(attribute='expected')) }}</th>
+    <th class="right">{{ '%.2f'|format(groups|sum(attribute='actual')) }}</th><th></th><th></th></tr></tfoot>{% endif %}
+</table></div></section>
+<section class="card"><h2>Cases</h2><div class="table-wrap"><table>
+  <thead><tr><th>Sent</th><th>Case</th><th>Work</th><th>Lab</th><th class="right">Expected</th><th class="right">Actual</th></tr></thead>
+  <tbody>{% for o in rows %}<tr><td class="nowrap">{{ o.dispatched_at|nice_date }}</td><td><a class="mono" href="{{ url_for('dlab.case', oid=o.id) }}">{{ o.order_no }}</a></td>
+    <td>{{ o.work_type }}{% if o.material %} · {{ o.material }}{% endif %}</td><td>{{ o.vendor or 'In-house' }}</td>
+    <td class="right">{{ '%.2f'|format(o.expected_cost) if o.expected_cost is not none else '—' }}</td><td class="right">{{ '%.2f'|format(o.actual_cost) if o.actual_cost is not none else '—' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}
