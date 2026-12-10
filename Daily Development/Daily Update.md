@@ -4731,3 +4731,82 @@ quick registration, disposition, ER → IP with notification and charges, verbal
 gender check and merging patient records.
 
 ---
+
+## 230. User  <sub>2026-12-10 09:41 UTC</sub>
+
+> what is next ?
+
+### Claude
+
+Suggested the Operation Theatre (OT) module next, then insurance / claims, reports and the remaining roadmap modules.
+
+---
+
+## 231. User  <sub>2026-12-10 09:42 UTC</sub>
+
+> before OT – check surgery ordering, anaesthesia workflow
+
+### Claude
+
+Checked the app and the usual workflow (WHO Surgical Safety Checklist). Surgery was only a fixed-price service in
+the Service Master, ordered like a lab test and billed at the order (for inpatients straight onto the IP account),
+with no worklist, no surgery details and no scheduling; anaesthesia did not exist at all. Proposed four steps:
+surgery request and pre-anaesthesia check, scheduling, the operation record, recovery and billing.
+
+---
+
+## 232. User  <sub>2026-12-10 09:55 UTC</sub>
+
+> surgery charges are not fixed – based on anaesthesia, procedure and parameters it will change – check how it is
+> handled
+
+### Claude
+
+Explained how hospitals and payers price surgery in parts: surgeon fee per procedure, assistant share, anaesthesia
+by type (or base + time units with ASA), OT time in steps, recovery, items at actuals; adjusted for room category,
+several procedures (100 / 50 / 25 %), bilateral, emergency, and payer packages. Proposed an OT tariff with an estimate
+at the request and the final charge from the operation record.
+
+---
+
+## 233. User  <sub>2026-12-10 09:56 UTC</sub>
+
+> Yes, build it
+
+### Claude
+
+Built the Operation Theatre module as phases 37–41, each tested, checked on the demo instance and pushed:
+
+- **37** (`1d88040`): Master → *OT Tariff* (rules, theatres, anaesthesia types, room-category %, procedure grades);
+  surgery request from the EMR chart with a printable estimate showing the working; *Surgery Requests* list.
+- **38** (`b424a2f`): *Pre-anaesthesia Check* (history, airway, ASA, decision fit / high risk / deferred / unfit, plan,
+  fasting, premedication); surgery, anaesthesia and blood consents prepared, printed, signed; readiness per request.
+- **39** (`33a0714`): *OT Schedule* – booking ready operations without theatre, surgeon or IVF-room clashes
+  (emergencies with a reason), daily OT list, postpone; Nursing → *Pre-op Checklist* sends the patient to OT; consent
+  texts editable.
+- **40** (`e9d8856`): *Theatre Cases* – WHO sign in / time out / sign out, anaesthesia record and vitals chart,
+  operation note with the procedures actually done, recovery with Aldrete scores.
+- **41** (`ff783be`): *OT Charges* – the final charge from the operation record (same engine as the estimate),
+  adjustable with a reason, posted to the IP account or a day-case bill; implants / consumables from a store; *OT
+  Reports*; surgery can no longer be ordered as a plain service.
+- Fix (`558232a`): cancelling a bill releases its OT charge (implants back in stock); OT tests made independent of
+  the time of day.
+
+202 tests pass. Not built: fixed surgery packages per payer, an operation-note print, specimens as histopathology
+orders; an OT store is suggested. The seven OT menus are granted by hand.
+
+---
+
+## 234. User  <sub>2026-12-10 11:14 UTC</sub>
+
+> we can close update Daily Development
+
+### Claude
+
+Added messages 230–234 to this log. Handoff and project documents were already brought up to date with phase 41.
+
+**Built and pushed on 10 Dec (whole day):** phases 17–41 – encounter types, IVF (couples, cycles, billing, donors,
+consents, IVF Lab and follow-ups), dental (chart, Dental Lab, periodontal chart, images, external labs), the Emergency
+module, the ward gender check, merging patient records and the Operation Theatre module. 202 tests pass.
+
+---
