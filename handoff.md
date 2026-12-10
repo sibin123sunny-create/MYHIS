@@ -107,7 +107,7 @@ hms/
   drugs.py · pharmacy.py · inventory.py · inv_master.py · purchase.py · receiving.py · payables.py · stock.py · vendors.py · consignment.py
   ivf.py · ivf_cycles.py · ivf_billing.py · ivf_donors.py · ivf_consents.py · ivf_lab.py
   dental.py · dental_lab.py · recycle.py · master.py
-  templates/ (one folder per area) · static/ (style.css, common.js, pages.js, api.js, emr_flow.js, inv_lines.js, lab_scan.js)
+  templates/ (one folder per area) · static/ (style.css, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js)
 tests/test_app.py     every test (the IVF / dental tests and their helpers are at the end)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, Daily Development/Daily Update.md
