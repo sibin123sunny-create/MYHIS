@@ -4410,6 +4410,128 @@ No: CLAUDE.md, API.md, DATABASE.md and IMPLEMENTATION_PLAN.md are updated by han
 
 ### Claude
 
-Brought README.md up to date (modules table, features of phases 1–19, project layout) and wrote this log for 09–10 Dec; the three IVF features follow as phases 20–22.
+Brought README.md up to date (modules table, features of phases 1–19, project layout) and wrote this log for
+09–10 Dec (`b7a2e49`). Then built and pushed the three IVF features:
+
+- **Phase 20 – IVF billing packages** (`21a8c2a`): IVF Management → Packages prices a cycle type by stage (start, egg
+  retrieval, transfer, freezing, thaw; the last two per embryo if wanted). Each cycle step posts its charge once on
+  the cycle's IVF bill (IVB numbers) for the female partner; cancelling that bill lets the charges post again.
+- **Phase 21 – Donor eggs and sperm** (`e6073b1`): anonymous donors (DNR code; name and contact only on the Donors
+  menu), screening tests (eligible only when all are normal within 180 days; an abnormal result makes the donor not
+  eligible), use limit per donor, frozen sperm vials by tank / canister / position; cycles with donor eggs and / or
+  sperm, with the vial thawed recorded.
+- **Phase 22 – Consent forms** (`f988a0c`): 8 editable, versioned forms (treatment, retrieval, transfer, freezing,
+  donor use, IUI, FET, donor); a consent is prepared with names filled in, printed, recorded as signed (every signer,
+  witness, doctor, optional scan) or withdrawn. Retrieval, IUI, thaw, transfer (no more embryos than agreed),
+  freezing and donor eligibility are refused until signed. The browser check found a 500 on the cycle page after
+  preparing a consent (a template error); fixed and covered by a test.
+
+All 175 tests passed.
+
+---
+
+## 209. User  <sub>2026-12-10 00:42 UTC</sub>
+
+> Next is Dental: teeth selection (full mouth, single or multiple teeth), diagnosis and treatment for each tooth; check the current workflow. Dental Lab orders. Separate sections for Dental Lab and IVF in Service Management. IVF Lab: sperm collection, egg collection (procedure room), mixing, freezing, implant (procedure room) etc. – check workflows online. Dental Lab: receiving the order and model, acknowledgement, assigning technicians, status tracking (also for the doctor), sending the finished product, try-outs – check workflows online.
+
+### Claude
+
+Checked first: there was no dental workflow yet (only the *Dental* encounter type); IVF already recorded retrieval,
+embryos and transfer on the cycle page, but had no lab worklist, sperm handling, insemination step or witnessing.
+Online searches gave general descriptions of dental lab and IVF lab workflows, which the modules follow. Built and
+pushed three phases:
+
+- **Phase 23 – Dental chart** (`fe3f6c4`): 🦷 on the EMR chart opens an FDI tooth chart (adult and child teeth). Select
+  one tooth, several, or full mouth / upper / lower arch / quadrant; record a diagnosis and / or treatment (with
+  surfaces) from the new Master → *Dental Setup* (15 diagnoses, 16 treatments, a *Dental* service category). Treatment
+  plan with estimates (price list) and a printable plan; *Done today* orders the service for billing, per tooth;
+  extracted teeth show ✕.
+- **Phase 24 – Dental Lab** (`d9d90fc`): the dentist sends a lab prescription (work, teeth, material, shade,
+  impression / scan, items sent). Service Management → *Dental Lab*: receive (items checked) or return, acknowledge
+  with a promised date, assign tasks to one or more technicians (*My Lab Work*), try-ins (the dentist approves, asks to
+  adjust or remake), dispatch (only with every task done and the last try-in approved); the dentist records it fitted.
+  A timeline shows every step to both sides.
+- **Phase 25 – IVF Lab** (`8757cd6`): Service Management → *IVF Lab* worklist (egg collections due 36 h after the
+  trigger, sperm samples to prepare, eggs to inseminate, embryos in culture by day) and a lab sheet per cycle: sperm
+  collection and preparation, egg collection and transfer in a procedure room, IVF / ICSI insemination creating the
+  embryos. Every step names a witness who is not the person doing it.
+
+All 178 tests passed. Lab Cases, My Lab Work and IVF Lab are granted by hand in User Management.
+
+---
+
+## 210. User  <sub>2026-12-10 01:47 UTC</sub>
+
+> *(image of a handoff template: 01 The goal, 02 Current state, 03 Files involved, 04 What changed, 05 What failed + why / dead end: ruled out, 06 Next step)* Create a file with these steps.
+
+### Claude
+
+Created `handoff.md` with the six sections, filled in from the session (phases 17–25, files, design rules, problems met and how they were solved, next candidates). Pushed `fb03fee`.
+
+---
+
+## 211. User  <sub>2026-12-10 01:50 UTC</sub>
+
+> Update the file (from start to finish) with help of CLAUDE.md and daily updates and other required documents.
+
+### Claude
+
+Rewrote `handoff.md` to cover the whole project, 03–10 Dec and phases 0–25: the goal and roadmap, a day-by-day
+table of everything built, the modules today, what isn't built, a map of every code file, the rules the code follows,
+bugs and tooling dead ends from the whole log, and the next step. Pushed `109acbc` and `99c8eb4`.
+
+---
+
+## 212. User  <sub>2026-12-10 03:44 UTC</sub>
+
+> Google Antigravity can read .md files and continue the project?
+
+### Claude
+
+Yes. Antigravity loads `AGENTS.md`, `GEMINI.md` and `.agents/rules/*.md` automatically; `AGENTS.md` already points
+to `CLAUDE.md` and the other docs. It wouldn't find `handoff.md` or the plan by itself, so I suggested a short
+`GEMINI.md` telling it what to read first, and listed things to watch (local files not in GitHub, the Claude commit
+line, not using two tools at once).
+
+---
+
+## 213. User  <sub>2026-12-10 03:48 UTC</sub>
+
+> Yes. Also add: local files (dev database, .venv) are not in GitHub – a fresh clone needs pip install and init-db; tell Antigravity to drop or change the Co-Authored-By commit line; don't use both tools on the same folder at the same time.
+
+### Claude
+
+Added `GEMINI.md`: read `handoff.md`, `AGENTS.md`, `CLAUDE.md` and `IMPLEMENTATION_PLAN.md` first; the short working
+rules; and the three points – fresh-clone setup (`.venv`, `pip install -r requirements.txt`, `init-db` with the
+password typed by the user, optional `seed-demo`), don't copy the Claude `Co-Authored-By` line, and finish / commit /
+push in one tool before switching (then check `git status`, re-read and update `handoff.md`). Pushed `e8b0e63`.
+
+---
+
+## 214. User  <sub>2026-12-10 03:50 UTC</sub>
+
+> What are the 2 running tasks
+
+### Claude
+
+The dev server on port 5001 (debug mode, `instance/hms.sqlite`) and a throwaway demo server on port 5002 (a scratch database used for the browser checks).
+
+---
+
+## 215. User  <sub>2026-12-10 03:50 UTC</sub>
+
+> Stop both. Update daily updates.
+
+### Claude
+
+Stopped both servers (ports 5001 and 5002 are free) and added today's messages 209–215 to this log, with the
+phase 20–22 summary filled into message 208.
+
+**Built and pushed on 10 Dec:** phases 17–25 – encounter types with fees per doctor, IVF couples and couple visits,
+IVF treatment cycles / embryology / cryo, IVF billing packages, IVF donors, IVF consent forms, dental chart, Dental
+Lab, IVF Lab – plus `handoff.md` and `GEMINI.md`. All 178 tests pass.
+
+To start the dev server again:
+`.venv/Scripts/python -m flask --app hms run --port 5001 --debug`
 
 ---
