@@ -643,7 +643,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/ip/rooms/<int:rid>` | `ipsetup.rooms` | ip_setup | Rooms of a nursing station (no unit / ward): single, dual, triple or multi occupancy – the room's beds. |
 | GET,POST | `/master/ip/stations` | `ipsetup.stations` | ip_setup | Stations |
 | GET,POST | `/master/ip/stations/<int:sid>` | `ipsetup.stations` | ip_setup | Stations |
-| GET,POST | `/master/ip/wards` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms. |
+| GET,POST | `/master/ip/wards` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms; `gender` Any / Male / Female (refused while a patient of the other gender is admitted there). |
 | GET,POST | `/master/ip/wards/<int:wid>` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms. |
 | GET | `/master/price-lists/` | `pricelists.index` | price_lists | Price lists |
 | GET,POST | `/master/price-lists/new` | `pricelists.new` | price_lists | New list (copy from another, ± %) |

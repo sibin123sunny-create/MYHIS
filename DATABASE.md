@@ -2512,6 +2512,7 @@ Units / wards of a station (beds directly, e.g. ICU).
 | station_id | INTEGER | no |  | → ip_stations |
 | department_id | INTEGER | yes |  | → departments |
 | floor | TEXT | yes |  |  |
+| gender | TEXT | no | 'Any' | Any / Male / Female: who the unit takes (set by name on upgrade) |
 | active | INTEGER | no | 1 |  |
 
 #### `ip_rooms`
@@ -2526,6 +2527,7 @@ Rooms of a station (Single / Dual / Triple / Multi).
 | occupancy | TEXT | no | 'Single' |  |
 | capacity | INTEGER | no | 1 |  |
 | department_id | INTEGER | yes |  | → departments |
+| gender | TEXT | no | 'Any' | Any / Male / Female; a shared room keeps to its occupants' gender |
 | active | INTEGER | no | 1 |  |
 
 - Unique: (station_id, room_no)

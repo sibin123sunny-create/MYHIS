@@ -3550,12 +3550,14 @@ def test_emr_entry_steps_consultation_orders_medicines_completed(client, app):
 
 
 def admit_for_test(client, app, appt=1):
-    """Check in, then admit straight to General Ward M-01 (no deposit). Returns (pid, ip encounter id, admission)."""
+    """Check in, then admit straight to General Ward M-01 (F-01 for a woman; no deposit). Returns (pid, ip encounter
+    id, admission)."""
     eid = enc_id(check_in(client, appt))
     with app.app_context():
         db = get_db()
         e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
-        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+        female = db.execute("SELECT gender FROM patients WHERE id = ?", (e["patient_id"],)).fetchone()[0] == "Female"
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = ?", ("F-01" if female else "M-01",)).fetchone()[0]
     t = token(client, f"/adt/admit?pid={e['patient_id']}")
     client.post("/adt/admit", data={"_csrf": t, "pid": e["patient_id"], "doctor_id": e["doctor_id"],
                                     "admission_type": "Emergency", "reason": "Cellulitis", "payer_type": "Self pay",
@@ -4822,7 +4824,7 @@ def test_staff_nurses_get_assigned_patients_write_shift_notes_and_hand_over(clie
     with app.app_context():
         db = get_db()
         e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
-        m02 = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-02'").fetchone()[0]
+        m02 = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'F-02'").fetchone()[0]  # the second patient is a woman
         station = db.execute("""SELECT s.id FROM ip_beds b JOIN ip_wards w ON w.id = b.ward_id
                                 JOIN ip_stations s ON s.id = w.station_id WHERE b.bed_no = 'M-01'""").fetchone()[0]
     t = token(client, f"/adt/admit?pid={e['patient_id']}")
@@ -4850,14 +4852,14 @@ def test_staff_nurses_get_assigned_patients_write_shift_notes_and_hand_over(clie
     r = login(client, "nora", "secret-pass-1")
     assert r.headers["Location"].endswith("/nursing/my-patients")
     page = client.get("/nursing/my-patients").get_data(as_text=True)
-    assert "2 patients assigned to you" in page and "M-01" in page and "M-02" in page
+    assert "2 patients assigned to you" in page and "M-01" in page and "F-02" in page
     assert "My patient" in client.get(f"/nursing/?view=ip&station_id={station}").get_data(as_text=True)
     t = token(client, "/nursing/my-patients")
     assert client.post("/nursing/assign", data={"_csrf": t, "admission_id": a1["id"], "nurse_id": ids["nell"]}).status_code == 403
     # handing over needs this shift's note
     r = client.post("/nursing/my-patients/handover", data={"_csrf": t, "admission_id": [a1["id"], a2["id"]],
                                                            "to_nurse_id": ids["nell"]}, follow_redirects=True).get_data(as_text=True)
-    assert "Write this shift" in r and "bed M-01, M-02" in r
+    assert "Write this shift" in r and "bed M-01, F-02" in r
     r = client.post("/nursing/my-patients/notes", data={"_csrf": t, f"condition_{a1['id']}": "Afebrile, comfortable",
                                                         f"pending_{a1['id']}": "Repeat CBC at 6 AM"},
                     follow_redirects=True).get_data(as_text=True)
@@ -7180,7 +7182,7 @@ def test_er_disposition_and_admission(client, app):
         ids = {r["last_name"]: (r["eid"], r["pid"]) for r in db.execute(
             "SELECT p.last_name, e.id AS eid, p.id AS pid FROM encounters e JOIN patients p ON p.id = e.patient_id "
             "WHERE e.encounter_type = 'ER'")}
-        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'F-01'").fetchone()[0]
     (e1, p1), (e2, p2), (e3, p3) = ids["Thomas"], ids["Paul"], ids["Ali"]
     dt = token(client, f"/er/{e1}/disposition")
 
@@ -7403,3 +7405,61 @@ def test_er_verbal_orders_flags_and_code_blue(client, app):
     assert "1 unbilled service posted" in r
     assert "admitted: give orders on the IP chart" in client.post(f"/nursing/verbal/er/{eid}/medicine", data={
         "_csrf": vt, "doctor_id": "1", "read_back": "1", "drug": "x"}, follow_redirects=True).get_data(as_text=True)
+
+
+def test_adt_ward_gender_check(client, app):
+    login(client)
+    t = token(client, "/er/quick")
+    for first, last, gender in (("Arun", "Das", "Male"), ("Beena", "Roy", "Female"), ("Chris", "Lal", "Male")):
+        client.post("/er/quick", data={"_csrf": t, "first_name": first, "last_name": last, "gender": gender, "age": "40",
+                                       "doctor_id": "1", "arrival_mode": "Walk-in"})
+    with app.app_context():
+        db = get_db()
+        pids = {r["last_name"]: r["id"] for r in db.execute("SELECT id, last_name FROM patients WHERE last_name IN ('Das', 'Roy', 'Lal')")}
+        bed = {r["bed_no"]: r["id"] for r in db.execute("SELECT id, bed_no FROM ip_beds")}
+        assert db.execute("SELECT gender FROM ip_wards WHERE name = 'Female Ward'").fetchone()[0] == "Female"
+
+    def admit(pid, bed_no):
+        at = token(client, f"/adt/admit?pid={pid}")
+        return client.post("/adt/admit", data={"_csrf": at, "pid": pid, "doctor_id": "1", "admission_type": "Emergency",
+                                               "reason": "Observation", "payer_type": "Corporate", "bed_id": bed[bed_no],
+                                               "deposit": "0", "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    # the admit page disables the Female Ward beds for a man; the server refuses them too
+    page = client.get(f"/adt/admit?pid={pids['Das']}").get_data(as_text=True)
+    assert f'value="{bed["F-01"]}"  disabled' in page and "Female only" in page
+    assert "Female Ward · F-01 takes female patients only" in admit(pids["Das"], "F-01")
+    # a shared room (any gender) keeps to the gender of whoever is in it
+    assert "admitted" in admit(pids["Roy"], "201-A")
+    assert "Room 201 is shared with a female patient (201-A)" in admit(pids["Das"], "201-B")
+    assert "admitted" in admit(pids["Das"], "M-01")
+    # transfers follow the same rule
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM admissions WHERE patient_id = ?", (pids["Das"],)).fetchone()[0]
+    page = client.get(f"/adt/admission/{aid}").get_data(as_text=True)
+    assert "takes female patients only" in page
+    tt = token(client, f"/adt/admission/{aid}")
+    r = client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": tt, "bed_id": bed["F-02"], "transfer_type": "Permanent",
+                                                           "reason": "Ward change"}, follow_redirects=True).get_data(as_text=True)
+    assert "takes female patients only" in r
+    # Bed Master: a unit can't be made one gender while the other is admitted in it
+    with app.app_context():
+        db = get_db()
+        w = db.execute("SELECT * FROM ip_wards WHERE name = 'Male Ward'").fetchone()
+    st = token(client, "/master/ip/wards")
+    r = client.post(f"/master/ip/wards/{w['id']}", data={"_csrf": st, "name": "Male Ward", "station_id": w["station_id"],
+                                                         "gender": "Female", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Arun Das is admitted here" in r
+
+
+def test_ward_gender_set_on_upgrade(app):
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("ALTER TABLE ip_wards DROP COLUMN gender")
+        db.execute("ALTER TABLE ip_rooms DROP COLUMN gender")
+        db.execute("INSERT INTO ip_wards (name, station_id) SELECT 'Women''s Surgical', station_id FROM ip_wards LIMIT 1")
+        db.commit()
+        migrate()
+        got = {r["name"]: r["gender"] for r in db.execute("SELECT name, gender FROM ip_wards")}
+    assert got["Male Ward"] == "Male" and got["Female Ward"] == "Female" and got["ICU"] == "Any"
+    assert got["Women's Surgical"] == "Female"

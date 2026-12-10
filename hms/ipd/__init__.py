@@ -79,7 +79,8 @@ def seed_ipd(db):
     for ward, station, beds in (("Male Ward", "NS1", [f"M-{i:02d}" for i in range(1, 7)]),
                                 ("Female Ward", "NS1", [f"F-{i:02d}" for i in range(1, 5)]),
                                 ("ICU", "NS2", [f"ICU-{i}" for i in range(1, 5)])):
-        wid = db.execute("INSERT INTO ip_wards (name, station_id) VALUES (?, ?)", (ward, st[station])).lastrowid
+        wid = db.execute("INSERT INTO ip_wards (name, station_id, gender) VALUES (?, ?, ?)",
+                         (ward, st[station], {"Male Ward": "Male", "Female Ward": "Female"}.get(ward, "Any"))).lastrowid
         for bed_no in beds:
             db.execute("INSERT INTO ip_beds (ward_id, bed_no, category_id) VALUES (?, ?, ?)",
                        (wid, bed_no, cats["ICU" if ward == "ICU" else "General Ward"]))
@@ -142,6 +143,7 @@ def loc_join(bed="b", station="s"):
 
 # `ward` is where the bed is: the unit / ward name, or "Room 201" for a room's bed.
 LOC_COLS = ("COALESCE(w.name, 'Room ' || rm.room_no) AS ward, rm.room_no AS room, rm.occupancy, "
+            "COALESCE(w.gender, rm.gender, 'Any') AS unit_gender, "
             "fl.name AS floor, bl.name AS building")
 BED_ORDER = "bl.name, fl.sort_order, s.name, w.id IS NULL, COALESCE(w.name, rm.room_no), b.bed_no"
 
@@ -183,6 +185,35 @@ def open_cleaning(db, bed_id, admission_id, reason):
 
 def available_beds(db):
     return [b for b in db.execute(f"{BED_SQL} ORDER BY {BED_ORDER}") if bed_state(b) == "Available"]
+
+
+GENDERS = ("Any", "Male", "Female")
+
+
+def gender_problem(db, bed, gender, admission_id=None):
+    """Why this bed doesn't suit a patient of `gender` (None when it does): the unit / room takes only men or women,
+    or a shared room already has a patient of the other gender. Patients recorded as neither male nor female (or not
+    recorded) are not refused."""
+    if gender not in ("Male", "Female"):
+        return None
+    if bed["unit_gender"] in ("Male", "Female") and bed["unit_gender"] != gender:
+        return f"{bed_label(bed)} takes {bed['unit_gender'].lower()} patients only (Master → Bed Master)."
+    if bed["room_id"]:
+        other = db.execute("""SELECT p.full_name, b.bed_no FROM bed_stays st JOIN ip_beds b ON b.id = st.bed_id
+                              JOIN admissions a ON a.id = st.admission_id JOIN patients p ON p.id = a.patient_id
+                              WHERE b.room_id = ? AND st.to_at IS NULL AND b.id != ? AND a.id != ?
+                              AND p.gender IN ('Male', 'Female') AND p.gender != ?""",
+                           (bed["room_id"], bed["id"], admission_id or -1, gender)).fetchone()
+        if other:
+            return (f"Room {bed['room']} is shared with a {'female' if gender == 'Male' else 'male'} patient "
+                    f"({other['bed_no']}): choose another bed.")
+    return None
+
+
+def beds_for(db, beds, gender, admission_id=None):
+    """The free beds with the reason each one doesn't suit the patient (`why`, None when it does), suitable first."""
+    out = [{**dict(b), "why": gender_problem(db, b, gender, admission_id)} for b in beds]
+    return sorted(out, key=lambda b: b["why"] is not None)
 
 
 def bed_label(r):

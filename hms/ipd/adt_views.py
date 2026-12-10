@@ -8,6 +8,7 @@ from ..db import audit, get_db
 from ..modules import require, requires
 
 from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS, REQ_SQL, _flash_errors, adt,
+               beds_for, gender_problem,
                available_beds, bed_label, bed_state, categories, census, current_admission, departments, doctors,
                get_admission, inpatients, loc_join, money, now, open_account, open_cleaning, order_counts, TRANSFER_TYPES,
                extra_stays, new_stay,
@@ -126,6 +127,8 @@ def admit():
         bed = db.execute(f"{BED_SQL} WHERE b.id = ?", (d["bed_id"],)).fetchone() if d["bed_id"] else None
         if bed is None or bed_state(bed) != "Available":
             errors.append("Choose an available bed (it may have been taken meanwhile).")
+        elif gender_problem(db, bed, patient["gender"]):
+            errors.append(gender_problem(db, bed, patient["gender"]))
         elif bed["deposit_required"] and d["payer_type"] == "Self pay" and deposit < bed["deposit_amount"] - 0.005:
             errors.append(f"{bed['category']} needs a deposit of at least {bed['deposit_amount']:.2f} for self-pay patients.")
         if deposit < 0:
@@ -180,7 +183,8 @@ def admit():
                                  ORDER BY full_name LIMIT 30""", [f"%{q}%"] * 3).fetchall()
     return render_template("ip/admit.html", req=req, patient=patient, patients=patients, q=q, form=form, ins=ins,
                            adm_orders=request_orders_of(db, rid) if rid else [],
-                           beds=available_beds(db), doctors=doctors(db), departments=departments(db),
+                           beds=beds_for(db, available_beds(db), patient["gender"] if patient else None),
+                           doctors=doctors(db), departments=departments(db),
                            adm_types=ADM_TYPES, payers=lk["payer_type"], modes=lk["payment_mode"], cats=categories(db))
 
 
@@ -215,6 +219,7 @@ def view(aid):
     from .transfers import matching_first, open_request
     tr = open_request(db, aid)
     beds, matching = matching_first(available_beds(db) if a["status"] in CURRENT else [], tr)
+    beds = beds_for(db, beds, a["gender"], a["id"])
     return render_template("ip/admission.html", a=a, stays=stays(db, aid), acct=open_account(db, a), days=stay_days(a),
                            beds=beds, matching=matching, tr=tr, open_transfer=request.args.get("tr", type=int),
                            extras=extra_stays(db, aid), transfer_types=TRANSFER_TYPES, dsummary=get_summary(db, aid),
@@ -295,6 +300,8 @@ def transfer(aid):
         flash(f"{held['bed_no']} is already held: return to it or release it first.", "error")
     elif bed is None or bed_state(bed) != "Available":
         flash("Choose an available bed.", "error")
+    elif gender_problem(db, bed, a["gender"], aid):
+        flash(gender_problem(db, bed, a["gender"], aid), "error")
     elif not reason:
         flash("Enter the reason for the transfer.", "error")
     else:

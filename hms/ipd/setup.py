@@ -259,7 +259,8 @@ def wards(wid=None):
         require("ip_setup", "edit" if wid else "create")
         f = request.form
         d = {"name": " ".join(f.get("name", "").split())[:80], "station_id": f.get("station_id", type=int),
-             "department_id": f.get("department_id", type=int), "active": 1 if f.get("active") else 0}
+             "department_id": f.get("department_id", type=int), "gender": f.get("gender") or "Any",
+             "active": 1 if f.get("active") else 0}
         errors = []
         if not d["name"]:
             errors.append("Name is required.")
@@ -269,6 +270,7 @@ def wards(wid=None):
             errors.append("Choose the nursing station.")
         if wid and not d["active"] and _occupied(db, "b.ward_id = ?", (wid,)):
             errors.append("Patients are admitted in this unit: transfer them before making it inactive.")
+        errors += _gender_errors(db, d["gender"], "b.ward_id = ?", wid)
         if _flash_errors(errors):
             current = {**(dict(current) if current else {}), **d}
         else:
@@ -283,6 +285,20 @@ def wards(wid=None):
                          ORDER BY w.active DESC, s.name, w.name""").fetchall()
     return _setup_page("wards", rows=rows, rid=wid, current=current or {"active": 1}, stations=stations(db),
                        departments=departments(db))
+
+
+def _gender_errors(db, gender, where, loc_id):
+    """A unit / room set to one gender while a patient of the other is admitted in it."""
+    from . import GENDERS
+    if gender not in GENDERS:
+        return ["Choose who the unit takes (any, male or female patients)."]
+    if gender == "Any" or not loc_id:
+        return []
+    other = db.execute(f"""SELECT p.full_name FROM bed_stays st JOIN ip_beds b ON b.id = st.bed_id
+                           JOIN admissions a ON a.id = st.admission_id JOIN patients p ON p.id = a.patient_id
+                           WHERE {where} AND st.to_at IS NULL AND p.gender IN ('Male', 'Female') AND p.gender != ?""",
+                       (loc_id, gender)).fetchone()
+    return [f"{other['full_name']} is admitted here: transfer them before making it {gender.lower()} only."] if other else []
 
 
 @ipsetup.route("/rooms", methods=("GET", "POST"))
@@ -300,9 +316,10 @@ def rooms(rid=None):
         occ = f.get("occupancy")
         d = {"station_id": f.get("station_id", type=int), "room_no": f.get("room_no", "").strip().upper()[:20],
              "occupancy": occ, "capacity": OCCUPANCY.get(occ, 0) if occ != "Multi" else (f.get("capacity", type=int) or 0),
-             "department_id": f.get("department_id", type=int), "active": 1 if f.get("active") else 0}
+             "department_id": f.get("department_id", type=int), "gender": f.get("gender") or "Any",
+             "active": 1 if f.get("active") else 0}
         cat = f.get("category_id", type=int)
-        errors = []
+        errors = _gender_errors(db, d["gender"], "b.room_id = ?", rid)
         if not db.execute("SELECT 1 FROM ip_stations WHERE id = ? AND active = 1", (d["station_id"],)).fetchone():
             errors.append("Choose the nursing station.")
         if not d["room_no"]:

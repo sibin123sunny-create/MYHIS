@@ -249,7 +249,9 @@ The module list further down is the full target roadmap; this section records wh
   Bed Master (menu `ip_setup`, /master/ip, tree view `ipsetup.hierarchy`): `ip_buildings` → `ip_floors` → `ip_stations`
   (`floor_id`) → `ip_wards` (unit / ward, beds directly, e.g. ICU) or `ip_rooms` (station's rooms, occupancy Single / Dual /
   Triple / Multi = capacity; beds created with the room) → `ip_beds` (`ward_id` or `room_id`, blocked_reason; bed_no unique
-  per station). SQL goes through `ipd.loc_join()` / `LOC_COLS` (`ward` = unit name or "Room 201"); `upgrade_bed_hierarchy`
+  per station). Units and rooms have `gender` Any / Male / Female; `ipd.gender_problem` (unit gender, shared room
+  occupants) is checked at admission and transfer, `ipd.beds_for` marks unsuitable beds in the pickers.
+  SQL goes through `ipd.loc_join()` / `LOC_COLS` (`ward` = unit name or "Room 201", `unit_gender`); `upgrade_bed_hierarchy`
   moved old room-numbered beds into rooms. ADT Bed Board groups beds by station → unit / room;
   ADT admission view prints the admission slip (`adt.admission_slip`, A4 with consent / signature lines) and the patient
   wristband (`adt.patient_band`, adult 254×25 mm or infant 152×19 mm, 1–4 copies, allergy flag, MRN as a Code 128 barcode
@@ -310,7 +312,7 @@ The module list further down is the full target roadmap; this section records wh
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
 
 ### Not built yet (suggested order)
-1. ER follow-ups: merging patient records (an unknown patient later found to be registered), ward gender check in ADT.
+1. ER follow-up: merging patient records (an unknown patient later found to be registered).
 2. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
 3. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,

@@ -58,6 +58,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 32 | ER disposition, ER → admission | 31 |
 | 33 | ER → IP: ADT acknowledgement, bed move, ER charges on the IP account | 32 |
 | 34 | ER verbal orders, trauma / medico-legal flags, Code Blue log | 31, 15 |
+| 35 | ADT: ward / room gender check | 1 |
 
 ---
 
@@ -830,6 +831,23 @@ continue on the IP account.
 - **Tests:** ER verbal service / medicine, read-back, MLC rules, Code Blue start / duplicate / end validation / board,
   verbal order carried to the IP account at admission, no ER verbal orders after admission.
 - **Done when:** the ER works its patients without leaving the module.
+
+---
+
+## Phase 35 — ADT: ward / room gender check — done
+
+**Goal:** a patient is never put in a ward or shared room of the other gender.
+
+- **Tasks:** Bed Master: units / wards and rooms take *Any*, *Male only* or *Female only* patients (`gender`;
+  refused while a patient of the other gender is admitted there). `ipd.gender_problem` refuses a bed when the unit
+  is for the other gender, or the bed is in a shared room where a patient of the other gender is staying; patients
+  recorded as neither male nor female aren't refused. Admission and transfer check it on the server, and the bed
+  pickers show unsuitable beds disabled with the reason (`ipd.beds_for`, suitable beds first).
+- **Upgrade:** units named "Female / Women…" become Female, "Male / Men…" Male; the rest Any. The demo seed sets
+  Male Ward / Female Ward.
+- **Files:** `hms/ipd/__init__.py`, `hms/ipd/adt_views.py`, `hms/ipd/setup.py`, templates `ip/admit.html`,
+  `ip/admission.html`, `ip/setup.html`. Tests: `admit_for_test` puts a woman in F-01.
+- **Done when:** ADT can't admit or transfer across genders by mistake.
 
 ---
 

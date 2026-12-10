@@ -85,7 +85,7 @@
               'Temporary': 'OT / procedure: shown in both beds, only the own bed charged'}[t] }}</span></label>{% endfor %}
         </fieldset>
         <label><span>New bed<b class="star">*</b></span><select name="bed_id" required><option value="">Choose…</option>
-          {% for b in beds %}<option value="{{ b.id }}">{{ '★ ' if b.id in matching }}{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }})</option>{% endfor %}</select></label>
+          {% for b in beds %}<option value="{{ b.id }}" {{ 'disabled' if b.why }}>{{ '★ ' if b.id in matching and not b.why }}{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }}){{ ' – ' ~ b.why if b.why }}</option>{% endfor %}</select></label>
         <label><span>Reason<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="e.g. Shifted to ICU, patient request" value="{{ tr.reason[:200] if tr else '' }}"></label>
         <button class="btn primary">Transfer</button>
       </form></details>

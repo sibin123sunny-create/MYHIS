@@ -62,6 +62,8 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("ip_wards", "gender", "TEXT NOT NULL DEFAULT 'Any'"),  # Any / Male / Female: who the unit takes
+    ("ip_rooms", "gender", "TEXT NOT NULL DEFAULT 'Any'"),
     ("patients", "unidentified", "INTEGER NOT NULL DEFAULT 0"),  # ER: registered as unknown, identified later
     ("patients", "estimated_age", "INTEGER NOT NULL DEFAULT 0"),  # date of birth estimated from the age
     ("encounters", "er_bay", "TEXT"),  # ER bay (dropdown list er_bay), one open ER visit per bay
@@ -405,6 +407,7 @@ def migrate():
     had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
+    had_ward_gender = "gender" in {r["name"] for r in db.execute("PRAGMA table_info(ip_wards)")}
     had_req_ack = "acknowledged_at" in {r["name"] for r in db.execute("PRAGMA table_info(admission_requests)")}
     had_er = "er_bay" in {r["name"] for r in db.execute("PRAGMA table_info(encounters)")}
     had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
@@ -582,6 +585,10 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'inv_consignment', action FROM user_privileges
                       WHERE menu = 'inv_invoices' AND action IN ('view', 'create')""")
+    if not had_ward_gender:  # existing male / female wards keep to their gender (by name)
+        db.execute("UPDATE ip_wards SET gender = 'Female' WHERE lower(name) LIKE '%female%' OR lower(name) LIKE '%women%'")
+        db.execute("""UPDATE ip_wards SET gender = 'Male' WHERE gender = 'Any'
+                      AND (lower(name) LIKE '%male%' OR lower(name) LIKE '% men%' OR lower(name) LIKE 'men%')""")
     if had_users and not had_req_ack:
         # ADT staff who see admission requests acknowledge the ER ones
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
