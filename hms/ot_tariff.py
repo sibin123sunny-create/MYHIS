@@ -21,7 +21,7 @@ are charged at their item prices, not here.
 import json
 import math
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, finite_float, get_db
 from .errors import RuleError
@@ -220,6 +220,17 @@ def index():
                                (_num(f, f"pct_{c['id']}", 0, 500, "Room category percentage"), c["id"]))
             audit("update", "ot_room_pct", 1)
             msg = "Room category percentages saved."
+        elif what == "consent":
+            kind = f.get("kind")
+            t = db.execute("SELECT * FROM ot_consent_templates WHERE kind = ?", (kind,)).fetchone()
+            title, body = f.get("title", "").strip()[:150], f.get("body", "").strip()[:8000]
+            if t is None or not title or not body:
+                raise RuleError("Enter the consent title and text.", back=url_for("ottariff.index", consent=kind) + "#consent")
+            version = t["version"] + (1 if (title, body) != (t["title"], t["body"]) else 0)
+            db.execute("""UPDATE ot_consent_templates SET title = ?, body = ?, version = ?, updated_at = datetime('now', 'localtime'),
+                          updated_by = ? WHERE id = ?""", (title, body, version, g.user["id"], t["id"]))
+            audit("update", "ot_consent_template", t["id"])
+            msg = f"Consent text saved (version {version}). Consents already prepared keep their own text."
         elif what == "procedures":
             for s in surgery_services(db):
                 g_ = f.get(f"grade_{s['id']}")
@@ -238,4 +249,6 @@ def index():
                            anaesthesia=anaesthesia_types(db, active=False), grades=GRADES,
                            rooms=db.execute("SELECT * FROM ip_bed_categories ORDER BY name").fetchall(),
                            procedures=surgery_services(db), edit_t=request.args.get("theatre", type=int),
-                           edit_a=request.args.get("anaesthesia", type=int))
+                           edit_a=request.args.get("anaesthesia", type=int),
+                           consents=db.execute("SELECT * FROM ot_consent_templates ORDER BY id").fetchall(),
+                           edit_c=request.args.get("consent"))

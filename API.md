@@ -345,8 +345,13 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/ot/pac/request/<int:rid>/consent` | `otpac.prepare_consent` | ot_pac | Prepare the anaesthesia consent (create). |
 | POST | `/ot/pac/consent/<int:cid>/sign` | `otpac.sign_consent` | ot_pac | Record the anaesthesia consent signed (create). |
 | POST | `/ot/pac/consent/<int:cid>/withdraw` | `otpac.withdraw_consent` | ot_pac | Withdraw the anaesthesia consent (create). |
+| GET | `/ot/schedule/` | `otsched.index` | ot_schedule | OT list of `?date=` per theatre (team, ward pre-op status) and the requests waiting to be booked with their readiness. |
+| GET,POST | `/ot/schedule/request/<int:rid>` | `otsched.book` | ot_schedule | Book / reschedule (edit): theatre_id, start, minutes, anaesthetist_id, scrub_nurse, team_note, override_reason (Emergency not ready); no overlap per theatre, per surgeon, or with an IVF booking of the same room. |
+| POST | `/ot/schedule/request/<int:rid>/postpone` | `otsched.postpone` | ot_schedule | Postpone with a reason (edit); the booking is cleared. |
+| GET | `/nursing/preop/` | `otpreop.index` | ot_preop | Scheduled operations of `?date=` and the next day with the ward checklist status. |
+| GET,POST | `/nursing/preop/request/<int:rid>` | `otpreop.checklist` | ot_preop | Ward pre-op checklist (edit): ticks id_band … gown, vitals, note, send=1 sends the patient to OT (all ticks, vitals and signed consents, or an emergency booking with a note). |
 | GET | `/ot/` | `ot.index` | ot_requests | Surgery requests: `?status=` (open / a status / all), `?date=` planned date. |
-| GET,POST | `/master/ot-tariff/` | `ottariff.index` | ot_tariff | OT Tariff (POST edit, `what` = settings / rooms / anaesthesia / theatre / procedures). |
+| GET,POST | `/master/ot-tariff/` | `ottariff.index` | ot_tariff | OT Tariff (POST edit, `what` = settings / rooms / anaesthesia / theatre / procedures / consent texts). |
 | GET | `/emr/` | `emr.index` | emr_patients | Index |
 | POST | `/emr/allergies/<int:aid>/close` | `allergies.close` | emr_patients | Close |
 | POST | `/emr/allergies/<int:aid>/reactions` | `allergies.add_reaction` | emr_patients | Add reaction |

@@ -63,6 +63,15 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
     ("ot_requests", "asa", "INTEGER"),  # from the pre-anaesthesia check-up (tariff: ASA III+ extra)
+    ("ot_requests", "scheduled_start", "TEXT"),  # OT booking (theatre_id = the theatre booked)
+    ("ot_requests", "scheduled_end", "TEXT"),
+    ("ot_requests", "anaesthetist_id", "INTEGER REFERENCES doctors(id)"),
+    ("ot_requests", "scrub_nurse", "TEXT"),
+    ("ot_requests", "team_note", "TEXT"),
+    ("ot_requests", "schedule_override", "TEXT"),  # emergency booked before check-up / consents: why
+    ("ot_requests", "scheduled_by", "INTEGER REFERENCES users(id)"),
+    ("ot_requests", "scheduled_at", "TEXT"),
+    ("ot_requests", "postpone_reason", "TEXT"),
     ("ot_anaesthesia_types", "consent_needed", "INTEGER NOT NULL DEFAULT 1"),  # local anaesthesia: no separate consent
     ("services", "surgery_grade", "TEXT"),  # Minor / Intermediate / Major / Super-major (OT tariff)
     ("services", "surgery_minutes", "INTEGER"),  # usual duration

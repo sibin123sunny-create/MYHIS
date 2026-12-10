@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Book OT · {{ r.request_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Book theatre · {{ r.patient_name }}</h1>
+  <p class="muted"><span class="mono">{{ r.mrn }}</span> · <a class="mono" href="{{ url_for('otdoc.view', rid=r.id) }}">{{ r.request_no }}</a> · {{ r.status }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('otsched.index', date=(r.scheduled_start or '')[:10] or none) }}">OT Schedule</a></div></div>
+<section class="card"><p><strong>{% for pr in procs %}{{ pr.name }}{% if pr.side != 'N/A' %} ({{ pr.side }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</strong>
+  · {{ r.surgeon_name }}{% if r.assistant_name %} + {{ r.assistant_name }}{% endif %} · <span class="badge prio-{{ r.urgency|lower }}">{{ r.urgency }}</span>
+  · planned {{ r.planned_date|nice_date }}, {{ r.planned_minutes }} min · anaesthesia {{ r.anaesthesia_name or '—' }}{% if pac %} (ASA {{ pac.asa }}{{ 'E' if pac.asa_emergency }}, {{ pac.decision|lower }}){% endif %}
+  {% if r.blood_units %} · blood {{ r.blood_units }} unit(s){% endif %}{% if r.implants_note %} · implants: {{ r.implants_note }}{% endif %}{% if r.equipment_note %} · equipment: {{ r.equipment_note }}{% endif %}</p>
+  {% if r.scheduled_start %}<p>Booked: <strong>{{ r.theatre_name }} {{ r.scheduled_start|nice_date }} {{ r.scheduled_start[11:16] }}–{{ r.scheduled_end[11:16] }}</strong> · anaesthetist {{ r.anaesthetist_name or '—' }}{% if r.scrub_nurse %} · scrub {{ r.scrub_nurse }}{% endif %}</p>{% endif %}
+  {% if missing %}<div class="flash {{ 'warning' if r.urgency == 'Emergency' else 'error' }}">Missing: {{ missing|join(' · ') }}{% if r.urgency == 'Emergency' %} – an emergency can be booked with the reason recorded.{% endif %}</div>{% endif %}
+  {% if r.postpone_reason %}<p class="small warn-text">Postponed: {{ r.postpone_reason }}</p>{% endif %}
+</section>
+{% if can('ot_schedule', 'edit') and r.status in ('Requested', 'PAC done', 'Postponed', 'Scheduled') and (not missing or r.urgency == 'Emergency') %}
+<form class="card form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ 'Reschedule' if r.status == 'Scheduled' else 'Book' }}</h2>
+  <div class="row2">
+    <label><span>Theatre<b class="star">*</b></span><select name="theatre_id" required>{% for t in theatres %}<option value="{{ t.id }}" {{ 'selected' if t.id == r.theatre_id }}>{{ t.name }} ({{ t.theatre_type }})</option>{% endfor %}</select></label>
+    <label><span>Start<b class="star">*</b></span><input type="datetime-local" name="start" required value="{{ default_start }}"></label>
+  </div>
+  <div class="row2">
+    <label>Duration (minutes) <input type="number" name="minutes" min="10" max="1440" value="{{ r.planned_minutes }}"></label>
+    <label><span>Anaesthetist<b class="star">*</b></span><select name="anaesthetist_id" required><option value="">Choose…</option>{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == (r.anaesthetist_id or (pac.anaesthetist_id if pac else none)) }}>{{ d.full_name }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row2">
+    <label>Scrub nurse <input name="scrub_nurse" maxlength="100" value="{{ r.scrub_nurse or '' }}"></label>
+    <label>Team / notes <input name="team_note" maxlength="300" value="{{ r.team_note or '' }}" placeholder="Circulating nurse, technician, equipment booked"></label>
+  </div>
+  {% if missing %}<label><span>Why it can't wait<b class="star">*</b></span><input name="override_reason" maxlength="300" required placeholder="e.g. Ruptured ectopic, consent by two doctors"></label>{% endif %}
+  <div class="form-actions"><button class="btn primary">{{ 'Save new time' if r.status == 'Scheduled' else 'Book theatre' }}</button></div>
+</form>
+{% endif %}
+{% if can('ot_schedule', 'edit') and r.status in ('Requested', 'PAC done', 'Scheduled') %}
+<details class="card"><summary class="btn ghost">Postpone</summary>
+  <form class="form" method="post" action="{{ url_for('otsched.postpone', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Reason <input name="reason" maxlength="300" required></label><button class="btn">Postpone</button></form></details>
+{% endif %}
+{% endblock %}

@@ -62,6 +62,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 36 | Merging patient records | 31 |
 | 37 | OT: tariff, surgery request, estimate | 9 |
 | 38 | OT: pre-anaesthesia check-up, consents | 37 |
+| 39 | OT: scheduling, OT list, ward pre-op checklist | 38 |
 
 ---
 
@@ -938,6 +939,32 @@ continue on the IP account.
 - **Tests:** validation, deferred / high risk (estimate with ASA III) / unfit, consent preparation and duplicates,
   who may record which consent, withdraw, print, readiness; local anaesthesia needs no anaesthesia consent.
 - **Done when:** the request says plainly what is still missing before it can go on the theatre list.
+
+---
+
+## Phase 39 — OT: scheduling, OT list, ward pre-op checklist — done
+
+**Goal:** operations are booked into theatres without clashes, and the ward sends the patient ready.
+
+- **Tasks:** Operation Theatre → *OT Schedule* (`ot_schedule` view / edit, blueprint `otsched`, granted by hand): the
+  day's list per theatre (time, patient, operation, surgeon / assistant, anaesthetist, scrub nurse, ward pre-op
+  status, emergency bookings) and the requests waiting with their readiness. *Book* a ready request (check-up fit,
+  consents signed) into a theatre at a start time for its duration with the anaesthetist and team → Scheduled;
+  refused when the theatre or the surgeon is busy then, or the IVF Lab has booked a room of the same name; an
+  Emergency that isn't ready may be booked with the reason recorded (`schedule_override`). Reschedule while
+  Scheduled; *Postpone* with a reason clears the booking (and an unsent checklist). Nursing → *Pre-op Checklist*
+  (`ot_preop` view / edit, blueprint `otpreop`, granted by hand): scheduled operations of the day and the next; eight
+  checks (identity band, site marked, fasting, jewellery / dentures, investigations, premedication, bladder, gown),
+  pre-op vitals and note, with the consents, fasting order and premedication shown from the records; *Send to OT*
+  needs every check, vitals and signed consents (an emergency booking may go with a note of what is missing).
+  Consent texts are editable in the OT Tariff (version raised on change).
+- **Files:** `hms/ot_schedule.py`, templates `ot/schedule.html`, `ot/book.html`, `ot/preop_list.html`, `ot/preop.html`,
+  `ot/tariff.html`, `ot/request.html`.
+- **DB:** booking columns on `ot_requests`; `ot_preop`.
+- **Tests:** not ready refused, booking, surgeon clash in another theatre, theatre clash, IVF room clash, schedule
+  page, emergency booking with reason, checklist save / missing items / send / already sent / emergency note,
+  postpone.
+- **Done when:** the OT list for tomorrow is clash-free and every patient arrives checked.
 
 ---
 

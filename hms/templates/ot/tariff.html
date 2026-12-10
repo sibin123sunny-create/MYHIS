@@ -74,4 +74,15 @@
   {% else %}<tr><td colspan="5" class="muted">No active services in the Surgery category.</td></tr>{% endfor %}</tbody></table></div>
   {% if edit %}<div class="form-actions"><button class="btn">Save procedures</button></div>{% endif %}
 </form>
+<section class="card" id="consent"><h2>Consent texts</h2>
+  <p class="small muted">Placeholders: {patient} {mrn} {procedures} {surgeon} {anaesthesia} {request_no} {date} {signer}. Changing
+    the text raises the version; consents already prepared keep the text they were printed with.</p>
+  <table class="compact"><tbody>{% for c in consents %}<tr><td>{{ c.title }}</td><td class="small muted">version {{ c.version }}</td>
+    <td>{% if edit %}<a class="btn small ghost" href="{{ url_for('ottariff.index', consent=c.kind) }}#consent">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% if edit and edit_c %}{% set cur = consents|selectattr('kind', 'equalto', edit_c)|first %}{% if cur %}
+  <form class="form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="consent"><input type="hidden" name="kind" value="{{ cur.kind }}">
+    <label>Title <input name="title" maxlength="150" required value="{{ cur.title }}"></label>
+    <label>Text <textarea name="body" rows="8" maxlength="8000" required>{{ cur.body }}</textarea></label>
+    <div class="form-actions"><a class="btn ghost" href="{{ url_for('ottariff.index') }}#consent">Cancel</a><button class="btn">Save consent text</button></div></form>{% endif %}{% endif %}
+</section>
 {% endblock %}

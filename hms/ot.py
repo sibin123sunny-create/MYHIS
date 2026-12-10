@@ -28,11 +28,11 @@ URGENCIES = ["Elective", "Urgent", "Emergency"]
 
 REQ_SQL = """SELECT r.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, d.full_name AS surgeon_name,
                     ad.full_name AS assistant_name, an.name AS anaesthesia_name, t.name AS theatre_name,
-                    c.name AS room_category_name, e.encounter_no, e.encounter_type
+                    c.name AS room_category_name, e.encounter_no, e.encounter_type, an2.full_name AS anaesthetist_name
              FROM ot_requests r JOIN patients p ON p.id = r.patient_id JOIN doctors d ON d.id = r.surgeon_id
              LEFT JOIN doctors ad ON ad.id = r.assistant_id LEFT JOIN ot_anaesthesia_types an ON an.id = r.anaesthesia_type_id
              LEFT JOIN ot_theatres t ON t.id = r.theatre_id LEFT JOIN ip_bed_categories c ON c.id = r.room_category_id
-             LEFT JOIN encounters e ON e.id = r.encounter_id"""
+             LEFT JOIN encounters e ON e.id = r.encounter_id LEFT JOIN doctors an2 ON an2.id = r.anaesthetist_id"""
 
 
 def next_request_no(db):

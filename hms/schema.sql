@@ -689,6 +689,26 @@ CREATE TABLE IF NOT EXISTS ot_consents (
 );
 CREATE INDEX IF NOT EXISTS ix_ot_consents_request_id ON ot_consents(request_id);
 
+-- Ward pre-op checklist of a scheduled operation (one per request), and when the patient was sent to OT
+CREATE TABLE IF NOT EXISTS ot_preop (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id     INTEGER NOT NULL UNIQUE REFERENCES ot_requests(id),
+    id_band        INTEGER NOT NULL DEFAULT 0,
+    site_marked    INTEGER NOT NULL DEFAULT 0,
+    npo            INTEGER NOT NULL DEFAULT 0,
+    jewellery      INTEGER NOT NULL DEFAULT 0,
+    investigations INTEGER NOT NULL DEFAULT 0,
+    premedication  INTEGER NOT NULL DEFAULT 0,
+    bladder        INTEGER NOT NULL DEFAULT 0,
+    gown           INTEGER NOT NULL DEFAULT 0,
+    vitals         TEXT,
+    note           TEXT,
+    checked_by     INTEGER REFERENCES users(id),
+    checked_at     TEXT,
+    sent_at        TEXT,
+    sent_by        INTEGER REFERENCES users(id)
+);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

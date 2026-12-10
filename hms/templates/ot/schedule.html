@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}OT Schedule {{ day }}{% endblock %}
+{% block content %}
+<div class="head"><h1>OT Schedule · {{ day|nice_date }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('otsched.index', date=prev) }}">← Previous day</a><a class="btn ghost" href="{{ url_for('otsched.index', date=next) }}">Next day →</a></div></div>
+<form class="toolbar" method="get"><input type="date" name="date" value="{{ day }}" data-autosubmit aria-label="Day"></form>
+<div class="two-col">
+{% for theatre, rows in by_theatre.items() %}
+<section class="card"><h2>{{ theatre }}</h2>
+  <div class="table-wrap"><table class="compact"><thead><tr><th>Time</th><th>Patient</th><th>Operation</th><th>Team</th><th>Status</th></tr></thead>
+    <tbody>{% for r in rows %}{% set pre = preop.get(r.id) %}<tr>
+      <td class="nowrap">{{ r.scheduled_start[11:16] }}–{{ r.scheduled_end[11:16] }}{% if r.urgency != 'Elective' %}<br><span class="badge prio-{{ r.urgency|lower }}">{{ r.urgency }}</span>{% endif %}</td>
+      <td><a href="{{ url_for('otsched.book', rid=r.id) }}">{{ r.patient_name }}</a><div class="small muted mono">{{ r.mrn }}</div></td>
+      <td class="small">{% for pr in procs[r.id] %}{{ pr.name }}{% if pr.side != 'N/A' %} ({{ pr.side }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</td>
+      <td class="small">{{ r.surgeon_name }}{% if r.assistant_name %}, {{ r.assistant_name }}{% endif %}<br>Anaesthesia: {{ r.anaesthetist_name or '—' }}{% if r.scrub_nurse %}<br>Scrub: {{ r.scrub_nurse }}{% endif %}</td>
+      <td class="small">{{ r.status }}{% if r.status == 'Scheduled' %}<br>{{ 'Sent to OT ' ~ pre.sent_at[11:16] if pre and pre.sent_at else ('Pre-op checklist started' if pre else 'Ward pre-op pending') }}{% endif %}{% if r.schedule_override %}<br><span class="warn-text" title="{{ r.schedule_override }}">Emergency booking</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Free all day.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endfor %}
+</div>
+<section class="card"><h2>Waiting to be booked ({{ waiting|length }})</h2>
+  <div class="table-wrap"><table><thead><tr><th>Planned</th><th>Urgency</th><th>Patient</th><th>Operation</th><th>Surgeon</th><th>Readiness</th><th></th></tr></thead>
+    <tbody>{% for r in waiting %}<tr>
+      <td class="nowrap">{{ r.planned_date|nice_date }}<div class="small muted">{{ r.planned_minutes }} min</div></td>
+      <td><span class="badge prio-{{ r.urgency|lower }}">{{ r.urgency }}</span></td>
+      <td>{{ r.patient_name }}<div class="small muted mono">{{ r.mrn }} · {{ r.request_no }}</div></td>
+      <td class="small">{% for pr in procs[r.id] %}{{ pr.name }}{{ ', ' if not loop.last }}{% endfor %}</td>
+      <td class="small">{{ r.surgeon_name }}</td>
+      <td class="small {{ 'warn-text' if missing[r.id] }}">{{ missing[r.id]|join(', ') if missing[r.id] else 'Ready' }}{% if r.postpone_reason %}<br>Postponed: {{ r.postpone_reason }}{% endif %}</td>
+      <td>{% if can('ot_schedule', 'edit') and (not missing[r.id] or r.urgency == 'Emergency') %}<a class="btn small primary" href="{{ url_for('otsched.book', rid=r.id) }}">Book</a>{% else %}<a class="btn small ghost" href="{{ url_for('otsched.book', rid=r.id) }}">Open</a>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">Nothing waiting.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

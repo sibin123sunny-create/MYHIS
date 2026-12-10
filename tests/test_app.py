@@ -7658,8 +7658,12 @@ def test_ot_surgery_request_and_estimate(client, app):
 
 
 def ot_make_request(client, app, **extra):
-    """A checked-in OP visit with a surgery request for appendectomy (GA, OT 1, 90 min); returns (request row, eid)."""
-    eid = enc_id(check_in(client, 1))
+    """A checked-in OP visit (appointment 1, reused for further requests) with a surgery request for appendectomy
+    (GA, OT 1, 90 min); returns (request row, eid)."""
+    with app.app_context():
+        open_ = get_db().execute("SELECT id FROM encounters WHERE status = 'Open' AND encounter_type = 'OP' "
+                                 "AND appointment_id = 1").fetchone()
+    eid = open_[0] if open_ else enc_id(check_in(client, 1))
     with app.app_context():
         db = get_db()
         s001 = db.execute("SELECT id FROM services WHERE code = 'S001'").fetchone()[0]
@@ -7738,3 +7742,86 @@ def test_ot_local_anaesthesia_needs_no_separate_consent(client, app):
     req, _ = ot_make_request(client, app, anaesthesia_type_id=str(la["id"]))
     page = client.get(f"/emr/ot/request/{req['id']}").get_data(as_text=True)
     assert "Signed consent for surgery" in page and "Signed consent for anaesthesia" not in page
+
+
+def ot_ready_request(client, app, **extra):
+    """A surgery request that passed the pre-anaesthesia check (fit) with its consents signed; returns its id."""
+    req, _ = ot_make_request(client, app, **extra)
+    rid = req["id"]
+    with app.app_context():
+        ga = get_db().execute("SELECT id FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()[0]
+    pt = token(client, f"/ot/pac/request/{rid}")
+    client.post(f"/ot/pac/request/{rid}", data={"_csrf": pt, "anaesthetist_id": "2", "mallampati": "I", "asa": "1",
+                                               "decision": "Fit", "anaesthesia_type_id": ga, "npo": "NBM from midnight"})
+    vt = token(client, f"/emr/ot/request/{rid}")
+    client.post(f"/emr/ot/request/{rid}/consent/surgery", data={"_csrf": vt})
+    client.post(f"/ot/pac/request/{rid}/consent", data={"_csrf": pt})
+    sign = {"_csrf": vt, "signer_name": "Arun Kumar", "signer_relation": "Self", "witness": "Nurse Anu", "doctor_id": "1"}
+    with app.app_context():
+        cs = {c["kind"]: c["id"] for c in get_db().execute("SELECT * FROM ot_consents WHERE request_id = ?", (rid,))}
+    client.post(f"/emr/ot/consent/{cs['surgery']}/sign", data=sign)
+    client.post(f"/ot/pac/consent/{cs['anaesthesia']}/sign", data={**sign, "_csrf": pt})
+    return rid
+
+
+def test_ot_scheduling_and_preop_checklist(client, app):
+    login(client)
+    not_ready, _ = ot_make_request(client, app)
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        db = get_db()
+        ot1 = db.execute("SELECT id FROM ot_theatres WHERE name = 'OT 1'").fetchone()[0]
+        ot2 = db.execute("SELECT id FROM ot_theatres WHERE name = 'OT 2'").fetchone()[0]
+    day = (date.today() + timedelta(days=1)).isoformat()
+    bt = token(client, f"/ot/schedule/request/{rid}")
+    book = lambda r, **d: client.post(f"/ot/schedule/request/{r}", data={"_csrf": bt, "theatre_id": ot1, "start": f"{day}T09:00",
+                                                                         "minutes": "90", "anaesthetist_id": "2", **d},
+                                      follow_redirects=True).get_data(as_text=True)
+    assert "Not ready to schedule: Pre-anaesthesia check-up" in book(not_ready["id"])
+    assert "Choose the anaesthetist" in book(rid, anaesthetist_id="")
+    r = book(rid, scrub_nurse="Sr. Mary")
+    assert "booked in OT 1" in r and "09:00–10:30" in r
+    # another operation of the same surgeon at an overlapping time, even in another theatre, is refused
+    rid2 = ot_ready_request(client, app)
+    assert "The surgeon is operating 09:00–10:30" in book(rid2, theatre_id=ot2, start=f"{day}T10:00")
+    # the same theatre is refused for another surgeon too
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE ot_requests SET surgeon_id = 2, assistant_id = NULL WHERE id = ?", (rid2,))
+        db.commit()
+    assert "OT 1 is booked 09:00–10:30" in book(rid2, start=f"{day}T10:15", anaesthetist_id="1")
+    # the IVF Lab books OT 1 too
+    with app.app_context():
+        db = get_db()
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.execute("INSERT INTO ivf_room_bookings (cycle_id, room, kind, start_at, end_at) VALUES (999, 'OT 1', 'Egg collection', ?, ?)",
+                   (f"{day} 11:00:00", f"{day} 11:30:00"))
+        db.commit()
+        db.execute("PRAGMA foreign_keys = ON")
+    assert "booked by the IVF Lab 11:00–11:30" in book(rid2, start=f"{day}T11:15", anaesthetist_id="1")
+    assert "booked in OT 1" in book(rid2, start=f"{day}T12:00", anaesthetist_id="1")
+    sched = client.get(f"/ot/schedule/?date={day}").get_data(as_text=True)
+    assert "09:00–10:30" in sched and "12:00–13:30" in sched and "Ward pre-op pending" in sched
+    # an emergency may be booked before it is ready, with the reason recorded
+    em, _ = ot_make_request(client, app, urgency="Emergency")
+    assert "record why it can" in book(em["id"], theatre_id=ot2, start=f"{day}T14:00")
+    assert "booked in OT 2" in book(em["id"], theatre_id=ot2, start=f"{day}T14:00", override_reason="Perforated appendix")
+    # ward pre-op checklist: every item, vitals and signed consents before sending to OT
+    assert "Not started" in client.get(f"/nursing/preop/?date={day}").get_data(as_text=True)
+    ct = token(client, f"/nursing/preop/request/{rid}")
+    pre = lambda r, **d: client.post(f"/nursing/preop/request/{r}", data={"_csrf": ct, **d}, follow_redirects=True).get_data(as_text=True)
+    assert "Pre-op checklist saved" in pre(rid, id_band="1", send="0")
+    r = pre(rid, id_band="1", send="1")
+    assert "Before sending to OT: Operation site marked" in r and "Pre-op vitals" in r
+    ticks = {k: "1" for k in ("id_band", "site_marked", "npo", "jewellery", "investigations", "premedication", "bladder", "gown")}
+    assert "Patient sent to OT" in pre(rid, **ticks, vitals="BP 120/80, P 76", send="1")
+    assert "already sent to OT" in pre(rid, **ticks, vitals="x", send="1")
+    # the emergency booking: missing consents must be noted when sending
+    assert "note what is missing" in pre(em["id"], **ticks, vitals="BP 100/60", send="1")
+    assert "Patient sent to OT" in pre(em["id"], **ticks, vitals="BP 100/60", send="1", note="Consent by 2 doctors, relatives informed")
+    # postpone clears the booking
+    pt = token(client, f"/ot/schedule/request/{rid2}")
+    client.post(f"/ot/schedule/request/{rid2}/postpone", data={"_csrf": pt, "reason": "Patient had breakfast"})
+    with app.app_context():
+        x = get_db().execute("SELECT status, scheduled_start, postpone_reason FROM ot_requests WHERE id = ?", (rid2,)).fetchone()
+    assert (x["status"], x["scheduled_start"], x["postpone_reason"]) == ("Postponed", None, "Patient had breakfast")

@@ -13,7 +13,7 @@ and the side menu shows that module's pages.
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Merge Records, Appointment, Encounter, Billing, Lab Reports |
 | **Emergency** | ER Board |
-| **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check |
+| **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
 | **Housekeeping** | Bed Cleaning |
@@ -55,7 +55,9 @@ A doctor-linked login sees only their own appointments.
   showing its arithmetic; printable for the patient. OT staff see the *Surgery Requests* list. The anaesthetist's
   *Pre-anaesthesia Check* records history, airway, ASA grade and the decision (fit, high risk, deferred, unfit) with
   the anaesthesia plan, fasting and premedication; surgery, anaesthesia and blood-transfusion consents are prepared,
-  printed and recorded as signed. Each request shows what is still missing before it can be scheduled.
+  printed and recorded as signed. Each request shows what is still missing before it can be scheduled. The *OT
+  Schedule* books ready operations into theatres (no clash of theatre, surgeon or IVF booking; emergencies with a
+  reason) and shows each day's list; the ward nurse's *Pre-op Checklist* (Nursing) sends the patient to OT.
 - **Merge Records** – fold a duplicate patient record (e.g. an unknown ER patient later found to be registered) into
   the real one: all visits, bills, results, allergies, documents and IVF links move; the old MRN still finds the
   record; refused when the two can't be the same patient (gender, both admitted, …).

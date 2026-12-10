@@ -122,6 +122,8 @@ MODULES = {
              "actions": ["view"]},
             {"key": "ot_pac", "label": "Pre-anaesthesia Check", "endpoint": "otpac.index", "blueprints": ["otpac"],
              "actions": ["view", "create"]},
+            {"key": "ot_schedule", "label": "OT Schedule", "endpoint": "otsched.index", "blueprints": ["otsched"],
+             "actions": ["view", "edit"]},
         ],
     },
     "nursing": {
@@ -146,6 +148,8 @@ MODULES = {
              "actions": ["view", "create"]},
             {"key": "nursing_indent", "label": "Patient Indent", "endpoint": "indent.index", "blueprints": ["indent"],
              "actions": ["view", "create", "print"]},
+            {"key": "ot_preop", "label": "Pre-op Checklist", "endpoint": "otpreop.index", "blueprints": ["otpreop"],
+             "actions": ["view", "edit"]},
             {"key": "nursing_assign", "label": "Patient Assignment", "endpoint": "wardnursing.assign",
              "endpoints": ["wardnursing.assign", "wardnursing.assign_save"], "actions": ["view", "edit"]},
             {"key": "nursing_handover", "label": "Shift Handover", "endpoint": "wardnursing.handover",
