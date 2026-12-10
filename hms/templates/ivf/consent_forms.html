@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Consent Forms{% endblock %}
+{% block content %}
+<div class="head"><h1>IVF Consent Forms</h1></div>
+<p class="muted">The text printed for each consent. Placeholders are filled in when a consent is prepared: {female}, {female_mrn},
+  {male}, {male_mrn}, {couple_no}, {cycle_no}, {cycle_type}, {doctor}, {donors}, {sperm}, {embryos_max}, {storage_years},
+  {donor_code}, {gamete}, {date}. A <em>required</em> consent must be signed before its step (retrieval, transfer, freezing,
+  thaw, insemination, donor eligibility). Changing the text raises the version; consents already prepared keep their text.</p>
+<div class="list-form">
+  <section class="card"><div class="table-wrap"><table>
+    <thead><tr><th>Consent</th><th>Signed by</th><th>Version</th><th>Required</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.kind == kind }}"><td>{{ r.title }}</td>
+      <td class="small">{% for s in kinds[r.kind][1] %}{{ signers[s] }}{{ ', ' if not loop.last }}{% endfor %}</td><td>{{ r.version }}</td>
+      <td>{{ 'Yes' if r.required else 'No' }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
+      <td class="right">{% if can('ivf_consent_forms', 'edit') %}<a class="btn small ghost" href="{{ url_for('ivfconsentforms.forms', kind=r.kind) }}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div></section>
+  {% if current and can('ivf_consent_forms', 'edit') %}
+  <form class="card form" method="post" action="{{ url_for('ivfconsentforms.forms', kind=kind) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>Edit consent form <span class="muted small">(version {{ current.version }})</span></h2>
+    <label><span>Title<b class="star">*</b></span><input name="title" value="{{ current.title }}" required maxlength="150"></label>
+    <label><span>Text<b class="star">*</b></span><textarea name="body" rows="12" maxlength="8000" required>{{ current.body }}</textarea></label>
+    <label class="check"><input type="checkbox" name="required" value="1" {{ 'checked' if current.required }}> Required before its step</label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <div class="form-actions"><a class="btn ghost" href="{{ url_for('ivfconsentforms.forms') }}">Cancel</a><button class="btn primary">Save</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

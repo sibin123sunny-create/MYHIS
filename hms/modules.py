@@ -152,6 +152,8 @@ MODULES = {
              "blueprints": ["embryology"], "actions": ["view", "edit"]},
             {"key": "ivf_donors", "label": "Donors", "endpoint": "ivfdonor.index", "blueprints": ["ivfdonor"],
              "actions": ["view", "create", "edit"]},
+            {"key": "ivf_consent_forms", "label": "Consent Forms", "endpoint": "ivfconsentforms.forms",
+             "blueprints": ["ivfconsentforms"], "actions": ["view", "edit"]},
             {"key": "ivf_packages", "label": "Packages", "endpoint": "ivfpkg.index", "blueprints": ["ivfpkg"],
              "actions": ["view", "create", "edit"]},
         ],

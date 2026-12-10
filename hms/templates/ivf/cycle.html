@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "ivf/_consents.html" import panel with context %}
 {% block title %}{{ c.cycle_no }}{% endblock %}
 {% block content %}
 {% set open = c.status not in ('Completed', 'Cancelled') %}
@@ -97,6 +98,9 @@
   {% endif %}
 </section>
 {% endif %}
+
+{% set urls = {} %}{% for r in consent_rows %}{% set _ = urls.update({r.kind: url_for('ivfconsent.prepare_cycle', cid=c.id, kind=r.kind)}) %}{% endfor %}
+{{ panel(consent_rows, urls, edit and open, can('ivf_cycles', 'print'), doctors, signer_names, url_for('ivfcycle.view', cid=c.id), (request.args.get('consent') or 0)|int) }}
 
 <section class="card" id="monitoring">
   <h2>{{ 'Endometrial preparation' if c.cycle_type == 'FET' else 'Stimulation' }} monitoring</h2>

@@ -1,0 +1,20 @@
+{% extends "print_base.html" %}
+{% block title %}{{ x.title }}{% endblock %}
+{% block subtitle %}IVF consent · form version {{ x.version }}{% endblock %}
+{% block sheet %}
+<h1>{{ x.title }}</h1>
+<p class="pre" style="line-height:1.6">{{ x.body }}</p>
+{% if x.embryos_max %}<p><strong>Embryos agreed for transfer (maximum):</strong> {{ x.embryos_max }}</p>{% endif %}
+{% if x.storage_years %}<p><strong>Storage period agreed:</strong> {{ x.storage_years }} year(s)</p>{% endif %}
+{% if x.status == 'Signed' %}
+<p class="small">Recorded as signed on {{ x.signed_on|nice_date }} · witness {{ x.witness }}{% if doctor %} · {{ doctor.full_name }}{% endif %}.</p>
+{% elif x.status == 'Withdrawn' %}<p class="small"><strong>Withdrawn</strong> {{ x.withdrawn_at|nice_date }}: {{ x.withdraw_reason }}</p>{% endif %}
+<table style="margin-top:28px">
+  <tbody>
+  {% for s in signers %}<tr><td style="width:40%">{{ s }}</td><td>Signature: ______________________</td><td>Date: __________</td></tr>{% endfor %}
+  <tr><td>Witness</td><td>Signature: ______________________</td><td>Name: ______________________</td></tr>
+  <tr><td>Doctor (counselled)</td><td>Signature: ______________________</td><td>Name: ______________________</td></tr>
+  </tbody>
+</table>
+<div class="foot">Consent no. {{ x.id }} · prepared {{ x.created_at|nice_date }} · keep the signed original in the patient's file.</div>
+{% endblock %}

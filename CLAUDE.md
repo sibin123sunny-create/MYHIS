@@ -67,6 +67,11 @@ The module list further down is the full target roadmap; this section records wh
   recipient records (identity only on the Donors menu); Eligible = every `ivf_donor_test` normal within 180 days
   (`screening_valid_until`), use_limit; sperm vials `ivf_donor_samples`; `ivf_cycles.egg_donor_id` / `sperm_donor_id`
   checked by `usable_problem`, the vial is used at retrieval / IUI (`sperm_sample_id`).
+  Consents (`ivf_consents.py`; blueprint `ivfconsent` /ivf/consents, privileges of ivf_cycles / ivf_donors;
+  `ivfconsentforms` /ivf/consent-forms, menu `ivf_consent_forms`): template per kind (`ivf_consent_templates`, seeded,
+  versioned, required flag); `ivf_consents` prepared (text copied) → Signed (signers, witness, doctor, scan) / Withdrawn;
+  `require_signed()` gates retrieval, IUI, thaw, transfer (≤ `embryos_max`), freezing and donor eligibility.
+  Tests use `sign_consents()`.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to

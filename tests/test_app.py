@@ -6091,6 +6091,23 @@ def cyc_post(client, path, cid, **data):
                        follow_redirects=True).get_data(as_text=True)
 
 
+def sign_consents(client, app, cid=None, did=None, embryos_max="2", storage_years="5", only=None):
+    """Prepare and record as signed every consent the cycle (or donor) needs."""
+    from hms.ivf_consents import KINDS, cycle_kinds
+    with app.app_context():
+        db = get_db()
+        kinds = cycle_kinds(db.execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()) if cid else ["donor"]
+    page = f"/ivf/cycles/{cid}" if cid else f"/ivf/donors/{did}"
+    t = token(client, page)
+    for kind in only or kinds:
+        url = f"/ivf/consents/cycle/{cid}/{kind}" if cid else f"/ivf/consents/donor/{did}"
+        client.post(url, data={"_csrf": t, "embryos_max": embryos_max, "storage_years": storage_years})
+        with app.app_context():
+            xid = get_db().execute("SELECT MAX(id) FROM ivf_consents WHERE kind = ?", (kind,)).fetchone()[0]
+        client.post(f"/ivf/consents/{xid}/sign", data={"_csrf": t, "signed_on": date.today().isoformat(), "witness": "W. Ness",
+                                                     "doctor_id": "1", **{f"signed_{s}": "1" for s in KINDS[kind][1]}})
+
+
 def start_cycle(client, couple, ctype, **extra):
     t = token(client, f"/ivf/cycles/new?couple_id={couple}")
     return client.post("/ivf/cycles/new", data={"_csrf": t, "couple_id": couple, "cycle_type": ctype, "doctor_id": "1",
@@ -6109,6 +6126,7 @@ def test_ivf_cycle_stimulation_retrieval_embryos_transfer(client, app):
     cid = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
     page = client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
     assert f"IVF{year}000001" in page and "Planned" in page
+    sign_consents(client, app, cid)
     assert start_cycle(client, couple, "IUI").status_code == 302
     assert "already has an open cycle" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
     # retrieval needs stimulation first; monitoring moves the cycle on and counts follicles
@@ -6186,6 +6204,7 @@ def test_ivf_cycle_stimulation_retrieval_embryos_transfer(client, app):
     # FET: thaw one frozen embryo, one did not survive → the other is transferred
     r = start_cycle(client, couple, "FET", protocol="HRT (frozen transfer)")
     fet = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    sign_consents(client, app, fet)
     assert "embryos are added after an egg retrieval" in cyc_post(client, f"/ivf/embryology/cycle/{fet}/embryos", fet,
                                                                   count="1", insemination="IVF").lower()
     assert "2 embryo(s) thawed" in cyc_post(client, f"/ivf/embryology/cycle/{fet}/thaw", fet, embryo_id=[str(ids[1]), str(ids[2])])
@@ -6203,6 +6222,7 @@ def test_ivf_cycle_stimulation_retrieval_embryos_transfer(client, app):
     # IUI: monitoring, insemination without embryos; cancel only before retrieval
     r = start_cycle(client, couple, "IUI")
     iui = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    sign_consents(client, app, iui)
     cyc_post(client, f"/ivf/cycles/{iui}/scan", iui, scan_date=today, follicles_right="19")
     assert "Insemination recorded" in cyc_post(client, f"/ivf/cycles/{iui}/transfer", iui, et_at=et, et_doctor_id="1")
     assert "only a cycle before retrieval" in cyc_post(client, f"/ivf/cycles/{iui}/cancel", iui, reason="x")
@@ -6265,6 +6285,7 @@ def test_ivf_package_billing(client, app):
     assert "Choose an active ICSI package" in client.get(r.headers["Location"]).get_data(as_text=True)
     r = start_cycle(client, couple, "ICSI", package_id=str(pk))
     cid = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    sign_consents(client, app, cid)
     year = date.today().year
     with app.app_context():
         db = get_db()
@@ -6317,8 +6338,10 @@ def ivf_donor(client, dtype, name, **extra):
     return client.post("/ivf/donors/new", data=data)
 
 
-def screen_donor(client, did, abnormal=None):
+def screen_donor(client, did, abnormal=None, app=None):
     from hms.fields import LOOKUP_CATEGORIES
+    if app:
+        sign_consents(client, app, did=did)
     t = token(client, f"/ivf/donors/{did}")
     for test in LOOKUP_CATEGORIES["ivf_donor_test"][1]:
         client.post(f"/ivf/donors/{did}/test", data={"_csrf": t, "test": test, "tested_on": date.today().isoformat(),
@@ -6339,8 +6362,9 @@ def test_ivf_donors_screening_and_donor_cycles(client, app):
     r = client.post(f"/ivf/donors/{egg}/status", data={"_csrf": t, "status": "Eligible", "back": f"/ivf/donors/{egg}"},
                     follow_redirects=True).get_data(as_text=True)
     assert "screening is not complete" in r and "HIV 1 &amp; 2: not recorded" in r
-    assert "now eligible (screening valid until" in screen_donor(client, egg)
-    assert "now eligible" in screen_donor(client, sperm)
+    assert "Signed consent needed first: Donor" in screen_donor(client, egg)
+    assert "now eligible (screening valid until" in screen_donor(client, egg, app=app)
+    assert "now eligible" in screen_donor(client, sperm, app=app)
     with app.app_context():
         d = get_db().execute("SELECT * FROM ivf_donors WHERE id = ?", (egg,)).fetchone()
     assert d["donor_code"] == f"DNR{year}000001" and d["screening_valid_until"] == (date.today() + timedelta(days=180)).isoformat()
@@ -6356,6 +6380,7 @@ def test_ivf_donors_screening_and_donor_cycles(client, app):
     # donor egg + donor sperm ICSI cycle; the cycle shows codes, never names
     r = start_cycle(client, couple, "ICSI", egg_donor_id=str(egg), sperm_donor_id=str(sperm))
     cid = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    sign_consents(client, app, cid)
     page = client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
     assert "Donor eggs" in page and f"DNR{year}000001" in page and "South Asian" in page
     assert "Anita Secret" not in page and "Rahul Secret" not in page
@@ -6412,3 +6437,71 @@ def test_ivf_donors_screening_and_donor_cycles(client, app):
     login(c3, "ivfnur")
     assert c3.get(f"/ivf/donors/{egg}").status_code == 403
     assert "Anita Secret" not in c3.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+
+
+def test_ivf_consents_gate_steps(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    cid = int(start_cycle(client, couple, "IVF").headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    page = client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    assert "Consent for IVF / ICSI treatment" in page and "Not prepared" in page
+    today = date.today().isoformat()
+    cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=today, follicles_right="18")
+    opu = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    base = {"opu_at": opu, "opu_doctor_id": "1", "oocytes": "6", "sperm_source": "Partner – fresh"}
+    r = cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, **base)
+    assert "Signed consent needed first: Consent for IVF / ICSI treatment; Consent for egg retrieval" in r
+    # prepare: names filled in; signing needs every signer, a witness and the doctor
+    t = token(client, f"/ivf/cycles/{cid}")
+    r = client.post(f"/ivf/consents/cycle/{cid}/treatment", data={"_csrf": t}, follow_redirects=True)
+    assert "Consent prepared" in r.get_data(as_text=True) and r.status_code == 200
+    assert "already prepared or signed" in client.post(f"/ivf/consents/cycle/{cid}/treatment", data={"_csrf": t},
+                                                       follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        x = get_db().execute("SELECT * FROM ivf_consents WHERE cycle_id = ? AND kind = 'treatment'", (cid,)).fetchone()
+        names = get_db().execute("SELECT f.full_name, m.full_name FROM ivf_couples c JOIN patients f ON f.id = c.female_id "
+                                 "JOIN patients m ON m.id = c.male_id WHERE c.id = ?", (couple,)).fetchone()
+    assert names[0] in x["body"] and names[1] in x["body"] and "{" not in x["body"] and x["status"] == "Pending"
+    pr = client.get(f"/ivf/consents/{x['id']}/print").get_data(as_text=True)
+    assert "Female partner" in pr and "Male partner" in pr and "Witness" in pr
+    sign = {"_csrf": t, "signed_on": today, "witness": "Staff Nurse", "doctor_id": "1", "signed_female": "1"}
+    assert "Male partner" in client.post(f"/ivf/consents/{x['id']}/sign", data=sign, follow_redirects=True).get_data(as_text=True)
+    from io import BytesIO
+    r = client.post(f"/ivf/consents/{x['id']}/sign", data={**sign, "signed_male": "1",
+                                                          "file": (BytesIO(b"%PDF-1.4 scan"), "signed.pdf")},
+                    content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "recorded as signed" in r
+    assert client.get(f"/ivf/consents/{x['id']}/file").data == b"%PDF-1.4 scan"
+    sign_consents(client, app, cid, only=["retrieval"])
+    assert "6 eggs" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, **base)
+    # transfer: no more embryos than agreed; freezing needs its consent
+    cyc_post(client, f"/ivf/embryology/cycle/{cid}/embryos", cid, count="3", insemination="IVF")
+    with app.app_context():
+        ids = [r[0] for r in get_db().execute("SELECT id FROM ivf_embryos WHERE cycle_id = ? ORDER BY embryo_no", (cid,))]
+    assert "Consent for embryo freezing" in cyc_post(client, f"/ivf/embryology/embryo/{ids[2]}", cid, end="Frozen",
+                                                     device_label="X1", tank="T", canister="C", position="P")
+    et = (datetime.now() - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M")
+    assert "Consent for embryo transfer" in cyc_post(client, f"/ivf/cycles/{cid}/transfer", cid, embryo_id=[str(ids[0])],
+                                                    et_at=et, et_doctor_id="1")
+    sign_consents(client, app, cid, embryos_max="1", only=["transfer", "cryo"])
+    assert "at most 1 embryo(s)" in cyc_post(client, f"/ivf/cycles/{cid}/transfer", cid,
+                                             embryo_id=[str(ids[0]), str(ids[1])], et_at=et, et_doctor_id="1")
+    assert "frozen (tank T" in cyc_post(client, f"/ivf/embryology/embryo/{ids[2]}", cid, end="Frozen",
+                                        device_label="X1", tank="T", canister="C", position="P")
+    # withdrawing a consent blocks its step again; a new one can then be prepared
+    with app.app_context():
+        xt = get_db().execute("SELECT id FROM ivf_consents WHERE cycle_id = ? AND kind = 'transfer' AND status = 'Signed'",
+                              (cid,)).fetchone()[0]
+    r = client.post(f"/ivf/consents/{xt}/withdraw", data={"_csrf": t, "reason": "Couple asked to wait"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "withdrawn" in r
+    assert "Consent for embryo transfer" in cyc_post(client, f"/ivf/cycles/{cid}/transfer", cid, embryo_id=[str(ids[0])],
+                                                    et_at=et, et_doctor_id="1")
+    # the form text is editable and versioned; a non-required form doesn't block
+    t2 = token(client, "/ivf/consent-forms/transfer")
+    r = client.post("/ivf/consent-forms/transfer", data={"_csrf": t2, "title": "Consent for embryo transfer",
+                                                        "body": "We agree to {embryos_max} embryo(s).", "active": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "version 2" in r
+    assert "Transfer of 1 embryo(s)" in cyc_post(client, f"/ivf/cycles/{cid}/transfer", cid, embryo_id=[str(ids[0])],
+                                                 et_at=et, et_doctor_id="1")

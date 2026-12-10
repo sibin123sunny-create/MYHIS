@@ -252,7 +252,10 @@ def view(did):
     cycles = db.execute("""SELECT c.id, c.cycle_no, c.cycle_type, c.status, c.created_at, cp.couple_no FROM ivf_cycles c
                            JOIN ivf_couples cp ON cp.id = c.couple_id
                            WHERE c.egg_donor_id = ? OR c.sperm_donor_id = ? ORDER BY c.id DESC""", (did, did)).fetchall()
-    return render_template("ivf/donor.html", d=d, tests=tests, samples=samples, cycles=cycles, problems=problems,
+    from .ivf_consents import consent_panel, SIGNERS
+    return render_template("ivf/donor.html", d=d, tests=tests, consent_rows=consent_panel(db, ["donor"], donor_id=did),
+                           signer_names=SIGNERS, doctors=db.execute(
+                               "SELECT id, full_name FROM doctors WHERE active = 1 ORDER BY full_name").fetchall(), samples=samples, cycles=cycles, problems=problems,
                            valid=valid, used=uses(db, did), test_names=lookups()["ivf_donor_test"], statuses=STATUSES,
                            traits=traits(d), today=date.today().isoformat(), screening_days=SCREENING_DAYS)
 
@@ -310,6 +313,8 @@ def set_status(did):
         problems, valid = screening_check(db, d)
         if problems:
             raise RuleError("The screening is not complete: " + "; ".join(problems) + ".")
+        from .ivf_consents import require_signed
+        require_signed(db, ["donor"], donor_id=did, back=url_for("ivfdonor.view", did=did) + "#consents")
     elif status in ("Not eligible", "Retired") and not reason:
         raise RuleError("Give the reason.")
     db.execute("""UPDATE ivf_donors SET status = ?, screening_valid_until = ?, status_reason = ?,

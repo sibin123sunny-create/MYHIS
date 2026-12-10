@@ -17,7 +17,7 @@ and the side menu shows that module's pages.
 | **Housekeeping** | Bed Cleaning |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results |
-| **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo |
+| **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
@@ -339,7 +339,11 @@ A doctor-linked login sees only their own appointments.
   once on the female partner. *Treatment Cycles* (IVF, ICSI, IVF + ICSI, FET, IUI): plan and protocol, monitoring
   scans (hormones, endometrium, follicle sizes), trigger, egg retrieval, transfer, pregnancy outcome, A4 summary.
   *Embryology & Cryo*: embryos graded Day 1 / 3 / 5 and ended as transferred, frozen (device, tank, canister,
-  position), discarded or arrested; FET thaws the couple's frozen embryos; cryo storage list.
+  position), discarded or arrested; FET thaws the couple's frozen embryos; cryo storage list. *Packages*: a cycle's
+  price by stage (start, retrieval, transfer, freezing, thaw), charged on the cycle's IVF bill (IVB) as each step is
+  recorded. *Donors*: anonymous egg / sperm donors (DNR code), screening tests and eligibility, use limit, frozen
+  sperm vials; cycles with donor eggs / sperm. *Consent Forms*: versioned templates; consents prepared, printed,
+  recorded as signed (witness, doctor, scan) or withdrawn; each step needs its signed consent.
 - **Drug interactions and duplicate therapy** – Master → *Drug Interactions* lists pairs with a severity
   (Minor, Moderate, Major, Contraindicated), the effect and the advice. A side is a generic (also found
   inside combinations) or a drug class (matched as part of the generic's class, e.g. "NSAID"); a starter
@@ -440,6 +444,9 @@ hms/
   indents.py       Nursing → Patient Indent (station sub-store issues, replacement request)
   ivf.py           IVF couples and couple visits
   ivf_cycles.py    IVF treatment cycles, embryology and cryo storage
+  ivf_billing.py   IVF packages and cycle billing
+  ivf_donors.py    IVF egg / sperm donors, screening, vials
+  ivf_consents.py  IVF consent forms and signed consents
   errors.py        rule errors, JSON errors for scripts, error pages
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results
@@ -457,5 +464,5 @@ tests/test_app.py
 
 ## Suggested next modules
 
-IVF billing packages, donor gametes and consent forms (in progress); real PACS / LIS interfaces (HL7, DICOM);
+Real PACS / LIS interfaces (HL7, DICOM);
 reports; SMS / WhatsApp appointment reminders. The phase-by-phase plan is in `IMPLEMENTATION_PLAN.md`.

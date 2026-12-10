@@ -278,6 +278,50 @@ CREATE TABLE IF NOT EXISTS ivf_donor_samples (
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_donor_samples_donor_id ON ivf_donor_samples(donor_id);
 
+-- IVF consent form templates, one per kind (IVF Management → Consent Forms)
+CREATE TABLE IF NOT EXISTS ivf_consent_templates (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT    NOT NULL UNIQUE,      -- treatment, retrieval, transfer, cryo, donor_use, iui, fet, donor
+    title       TEXT    NOT NULL,
+    body        TEXT    NOT NULL,             -- placeholders {female}, {male}, {cycle_no}, {donor_code}, …
+    version     INTEGER NOT NULL DEFAULT 1,
+    required    INTEGER NOT NULL DEFAULT 1,   -- its step is refused until signed
+    active      INTEGER NOT NULL DEFAULT 1,
+    updated_at  TEXT,
+    updated_by  INTEGER REFERENCES users(id)
+);
+-- Consents prepared, signed or withdrawn on a cycle (couple) or a donor; the text is a copy
+CREATE TABLE IF NOT EXISTS ivf_consents (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT    NOT NULL,
+    cycle_id        INTEGER REFERENCES ivf_cycles(id),
+    couple_id       INTEGER REFERENCES ivf_couples(id),
+    donor_id        INTEGER REFERENCES ivf_donors(id),
+    title           TEXT    NOT NULL,
+    version         INTEGER NOT NULL,
+    body            TEXT    NOT NULL,
+    embryos_max     INTEGER,                  -- transfer: embryos agreed
+    storage_years   INTEGER,                  -- cryo: storage period agreed
+    status          TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Signed', 'Withdrawn')),
+    signed_on       TEXT,
+    signed_female   INTEGER NOT NULL DEFAULT 0,
+    signed_male     INTEGER NOT NULL DEFAULT 0,
+    signed_donor    INTEGER NOT NULL DEFAULT 0,
+    witness         TEXT,
+    doctor_id       INTEGER REFERENCES doctors(id),
+    file            TEXT,                     -- scan of the signed copy under instance/uploads
+    original_name   TEXT,
+    recorded_by     INTEGER REFERENCES users(id),
+    recorded_at     TEXT,
+    withdrawn_at    TEXT,
+    withdrawn_by    INTEGER REFERENCES users(id),
+    withdraw_reason TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_consents_cycle_id ON ivf_consents(cycle_id);
+CREATE INDEX IF NOT EXISTS ix_ivf_consents_donor_id ON ivf_consents(donor_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

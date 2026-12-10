@@ -45,6 +45,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 19 | IVF treatment cycles, embryology and cryo storage | 18 |
 | 20 | IVF billing packages | 19 |
 | 21 | IVF donor eggs and sperm | 19 |
+| 22 | IVF consent forms | 19, 21 |
 
 ---
 
@@ -533,6 +534,28 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** age check, eligibility rules and validity, abnormal result, vials only for sperm donors, donor cycle
   without names, use limit, IUI egg donor refused, vial required and used at retrieval, expired screening, privacy.
 - **Done when:** every donor gamete used is traceable from cycle to donor and vial, without exposing the donor.
+
+---
+
+## Phase 22 — IVF consent forms — done
+
+**Goal:** no IVF step without the written, informed consent of the people it concerns.
+
+- **Tasks:** IVF Management → Consent Forms: one editable template per kind (treatment, retrieval, transfer, cryo,
+  donor use, IUI, FET, donor) with placeholders, required / active, version raised on change. On the cycle page (kinds
+  that apply to its type and donors) and the donor page: prepare (text copied with names, cycle, donors filled in;
+  transfer asks the maximum embryos, cryo the storage years), print with signature lines (audited), record as signed
+  (date, every required signer, witness, counselling doctor, optional PDF / image scan), withdraw with a reason, prepare
+  again after withdrawal. Gates: retrieval (treatment, retrieval, donor use), IUI (iui, donor use), thaw (fet),
+  transfer (transfer, at most the agreed embryos), freezing (cryo), donor eligible (donor); optional forms don't gate.
+- **Files:** `hms/ivf_consents.py` (blueprints `ivfconsent` /ivf/consents – checked against ivf_cycles / ivf_donors –
+  and `ivfconsentforms` /ivf/consent-forms, menu `ivf_consent_forms` view / edit), `ivf/_consents.html`,
+  `ivf/consent_print.html`, `ivf/consent_forms.html`; gates in `ivf_cycles.py`, `ivf_donors.py`.
+- **DB:** `ivf_consent_templates` (seeded per kind on start), `ivf_consents`.
+- **Tests:** retrieval refused without consents, names in the copied text, print, all signers required, scan upload,
+  freezing / transfer gates, embryo limit, withdrawal blocks again, edited form versioned and made optional; earlier IVF
+  tests sign their consents.
+- **Done when:** every gated step has a signed, unwithdrawn consent on record.
 
 ---
 

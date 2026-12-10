@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "ivf/_consents.html" import panel with context %}
 {% block title %}{{ d.donor_code }}{% endblock %}
 {% block content %}
 {% set edit = can('ivf_donors', 'edit') %}
@@ -33,6 +34,8 @@
     {% endif %}
   </section>
 </div>
+
+{{ panel(consent_rows, {'donor': url_for('ivfconsent.prepare_donor', did=d.id)}, edit, can('ivf_donors'), doctors, signer_names, url_for('ivfdonor.view', did=d.id)) }}
 
 <section class="card" id="screening">
   <h2>Screening tests <span class="small muted">(each listed test, normal, within {{ screening_days }} days)</span></h2>

@@ -389,6 +389,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/ivf/cycles/<int:cid>/plan` | `ivfcycle.plan` | ivf_cycles | Save doctor, protocol, LMP, start, notes (edit). |
 | POST | `/ivf/cycles/<int:cid>/package` | `ivfcycle.package` | ivf_cycles | Put a billing package on the cycle (edit); changing it is refused once charges are posted. Posts what is due. |
 | POST | `/ivf/cycles/<int:cid>/donors` | `ivfcycle.donors` | ivf_cycles | Choose / change the egg and sperm donor before retrieval / insemination (edit); new donors are checked (eligible, valid screening, use limit, vials). |
+| POST | `/ivf/consents/cycle/<int:cid>/<kind>` | `ivfconsent.prepare_cycle` | ivf_cycles | Prepare a cycle consent (edit): kind of the cycle (treatment, retrieval, transfer + `embryos_max`, cryo + `storage_years`, donor_use, iui, fet); text copied with names filled in. |
+| POST | `/ivf/consents/donor/<int:did>` | `ivfconsent.prepare_donor` | ivf_donors | Prepare the donor's consent (edit). |
+| POST | `/ivf/consents/<int:xid>/sign` | `ivfconsent.sign` | ivf_cycles / ivf_donors | Record as signed (edit): signed_on, every signer ticked (`signed_female` / `signed_male` / `signed_donor`), witness, doctor_id, optional scan `file` (PDF / image). |
+| POST | `/ivf/consents/<int:xid>/withdraw` | `ivfconsent.withdraw` | ivf_cycles / ivf_donors | Withdraw with a reason (edit); its step is refused again. |
+| GET | `/ivf/consents/<int:xid>/print` | `ivfconsent.print_consent` | ivf_cycles / ivf_donors | Printable consent with signature lines (print / donors view; audited). |
+| GET | `/ivf/consents/<int:xid>/file` | `ivfconsent.scan` | ivf_cycles / ivf_donors | The uploaded scan of the signed copy. |
+| GET,POST | `/ivf/consent-forms/` | `ivfconsentforms.forms` | ivf_consent_forms | Consent form templates (one per kind). |
+| GET,POST | `/ivf/consent-forms/<kind>` | `ivfconsentforms.forms` | ivf_consent_forms | Edit a form (edit): title, text with placeholders, required, active; changing the text raises the version. |
 | GET | `/ivf/donors/` | `ivfdonor.index` | ivf_donors | Donors (egg / sperm; filter type, status, blood group; search code, name, phone); uses and vials. |
 | GET,POST | `/ivf/donors/new` | `ivfdonor.create` | ivf_donors | Register a donor (create): type, confidential identity, date of birth (18–55), characteristics, use limit. |
 | GET,POST | `/ivf/donors/<int:did>` | `ivfdonor.view` | ivf_donors | Donor page (identity, eligibility, screening, vials, recipient cycles); `?edit=1` form; POST saves (edit). |

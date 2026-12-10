@@ -643,6 +643,8 @@ def migrate():
         if had_users:  # whoever keeps clinics keeps encounter types
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT user_id, 'encounter_types', action FROM user_privileges WHERE menu = 'clinics'""")
+    from .ivf_consents import seed_templates as seed_consent_forms
+    seed_consent_forms(db)  # one IVF consent form per kind (missing kinds only)
     if not had_ivf:
         from .ivf import seed_type as seed_couple_type
         seed_couple_type(db)  # the IVF couple-visit type

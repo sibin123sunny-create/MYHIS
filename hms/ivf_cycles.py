@@ -268,12 +268,14 @@ def view(cid):
                         (c["couple_id"],)).fetchall() if c["cycle_type"] == "FET" else []
     from .ivf_billing import billing_summary, packages
     from .ivf_donors import eligible, frozen_samples, traits
+    from .ivf_consents import consent_panel, cycle_kinds, SIGNERS
     donor = lambda did: db.execute("SELECT * FROM ivf_donors WHERE id = ?", (did,)).fetchone() if did else None
     return render_template("ivf/cycle.html", c=c, scans=scan_rows(db, cid), embryos=embryos(db, cid),
                            egg_traits=traits(donor(c["egg_donor_id"])), sperm_traits=traits(donor(c["sperm_donor_id"])),
                            egg_donors=eligible(db, "Oocyte"), sperm_donors=eligible(db, "Sperm"),
                            vials=frozen_samples(db, c["sperm_donor_id"]) if c["sperm_donor_id"] else [],
                            billing=billing_summary(db, c), packages=packages(db, c["cycle_type"]),
+                           consent_rows=consent_panel(db, cycle_kinds(c), cycle_id=cid), signer_names=SIGNERS,
                            culture=in_culture(db, cid), frozen=frozen, doctors=doctors(db), labels=STATUS_LABEL,
                            protocols=lookups()["ivf_protocol"], retrieval=c["cycle_type"] in RETRIEVAL_TYPES,
                            sperm_sources=SPERM_SOURCES, difficulty=DIFFICULTY, day1=DAY1, types=CYCLE_TYPES,
@@ -417,6 +419,9 @@ def retrieval(cid):
     if c["cycle_type"] not in RETRIEVAL_TYPES:
         raise RuleError(f"A {c['cycle_type']} cycle has no egg retrieval.")
     _need(c, "Stimulation", what="egg retrieval follows stimulation")
+    from .ivf_consents import require_signed
+    require_signed(db, ["treatment", "retrieval"] + (["donor_use"] if c["egg_donor_id"] or c["sperm_donor_id"] else []),
+                   cycle_id=cid, back=url_for("ivfcycle.view", cid=cid) + "#consents")
     f = request.form
     at = _when(f, "opu_at", "retrieval time")
     if c["trigger_at"] and at < c["trigger_at"]:
@@ -452,11 +457,14 @@ def retrieval(cid):
 @bp.route("/<int:cid>/transfer", methods=("POST",))
 @requires("ivf_cycles", "edit")
 def transfer(cid):
+    from .ivf_consents import require_signed, signed
     db = get_db()
     c = get_cycle(cid)
     f = request.form
+    back = url_for("ivfcycle.view", cid=cid) + "#consents"
     if c["cycle_type"] == "IUI":
         _need(c, "Stimulation", what="the insemination follows monitoring")
+        require_signed(db, ["iui"] + (["donor_use"] if c["sperm_donor_id"] else []), cycle_id=cid, back=back)
         ids = []
         if c["sperm_donor_id"]:
             from .ivf_donors import use_sample
@@ -473,6 +481,10 @@ def transfer(cid):
             raise RuleError("Only embryos of this cycle that are in culture can be transferred.")
         if len(ids) > 3:
             raise RuleError("At most 3 embryos can be transferred.")
+        require_signed(db, ["transfer"], cycle_id=cid, back=back)
+        agreed = signed(db, "transfer", cycle_id=cid)
+        if agreed and agreed["embryos_max"] and len(ids) > agreed["embryos_max"]:
+            raise RuleError(f"The couple consented to the transfer of at most {agreed['embryos_max']} embryo(s).")
     at = _when(f, "et_at", "transfer time")
     if c["opu_at"] and at < c["opu_at"]:
         raise RuleError("The transfer cannot be before the egg retrieval.")
@@ -669,6 +681,8 @@ def save_embryo(eid):
     end = f.get("end") or ""
     msg = f"Embryo E{e['embryo_no']} saved."
     if end == "Frozen":
+        from .ivf_consents import require_signed
+        require_signed(db, ["cryo"], cycle_id=c["id"], back=url_for("ivfcycle.view", cid=c["id"]) + "#consents")
         place = {k: f.get(k, "").strip()[:40] for k in ("device_label", "tank", "canister", "position")}
         if not all(place.values()):
             raise RuleError("To freeze, enter the device label, tank, canister and position.")
@@ -704,6 +718,8 @@ def thaw(cid):
     if c["cycle_type"] != "FET":
         raise RuleError("Embryos are thawed in a frozen embryo transfer (FET) cycle.")
     _need(c, "Planned", "Stimulation", "Culture", what="embryos are thawed before the transfer")
+    from .ivf_consents import require_signed
+    require_signed(db, ["fet"], cycle_id=cid, back=url_for("ivfcycle.view", cid=cid) + "#consents")
     ids = [int(x) for x in request.form.getlist("embryo_id") if x.isdigit()]
     if not ids:
         raise RuleError("Tick the frozen embryos to thaw.")

@@ -52,7 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
-| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py` | IVF Management |
+| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -624,6 +624,15 @@ ones don't count), status Screening / Eligible / Not eligible / Retired (+ statu
 `ivf_donor_tests`: donor_id, test (dropdown list `ivf_donor_test`), tested_on, abnormal, result, recorded_by / at.
 `ivf_donor_samples`: frozen sperm vials – donor_id, label (unique, DNR…-V3), collected_on, tank / canister / position,
 count_m, motility, status Frozen / Used / Discarded, used_cycle_id, used_at, discard_reason. Indexes on donor_id.
+
+#### `ivf_consent_templates`, `ivf_consents`
+
+IVF Management → Consent Forms. `ivf_consent_templates`: one per `kind` (unique: treatment, retrieval, transfer, cryo,
+donor_use, iui, fet, donor), title, body with placeholders, version (raised when the text changes), required (its
+step is refused until signed), active, updated_at / by. `ivf_consents`: kind, cycle_id + couple_id or donor_id, title,
+version and body copied at preparation, embryos_max (transfer), storage_years (cryo), status Pending / Signed /
+Withdrawn, signed_on, signed_female / signed_male / signed_donor, witness, doctor_id, file + original_name (scan),
+recorded_by / at, withdrawn_at / by, withdraw_reason, created_at / by. Indexes on cycle_id, donor_id.
 
 #### `ivf_scans`
 
