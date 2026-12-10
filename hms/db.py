@@ -52,6 +52,9 @@ EXTRA_COLUMNS = [
     ("encounter_types", "couple_visit", "INTEGER NOT NULL DEFAULT 0"),  # IVF: one encounter per partner
     ("ivf_cycles", "package_id", "INTEGER REFERENCES ivf_packages(id)"),  # IVF billing package
     ("ivf_cycles", "bill_id", "INTEGER REFERENCES bills(id)"),  # the cycle's IVF bill (IVB…)
+    ("ivf_cycles", "egg_donor_id", "INTEGER REFERENCES ivf_donors(id)"),  # donor eggs
+    ("ivf_cycles", "sperm_donor_id", "INTEGER REFERENCES ivf_donors(id)"),  # donor sperm
+    ("ivf_cycles", "sperm_sample_id", "INTEGER REFERENCES ivf_donor_samples(id)"),  # the donor vial thawed
     ("encounters", "couple_id", "INTEGER REFERENCES ivf_couples(id)"),  # couple visit
     ("encounters", "partner_encounter_id", "INTEGER REFERENCES encounters(id)"),  # the other partner's encounter
     ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy

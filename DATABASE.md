@@ -52,7 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
-| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py` | IVF Management |
+| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -600,6 +600,8 @@ Retrieval (`opu_*`, egg counts, sperm), transfer (`et_*`; IUI: insemination), ou
 | created_at, created_by, updated_at, updated_by | | | | → users |
 | package_id | INTEGER | yes |  | → ivf_packages |
 | bill_id | INTEGER | yes |  | → bills (the cycle's IVF bill) |
+| egg_donor_id / sperm_donor_id | INTEGER | yes |  | → ivf_donors |
+| sperm_sample_id | INTEGER | yes |  | → ivf_donor_samples (vial thawed at retrieval / IUI) |
 
 - Checks: cycle_type, status, beta_result (Positive / Negative), clinical_pregnancy (Yes / No)
 - Indexes: ix_ivf_cycles_couple_id (couple_id)
@@ -612,6 +614,16 @@ unique (package_id, stage)). `ivf_charges` records each charge posted on the cyc
 package_item_id, embryo_id for per-embryo stages, bill_id, bill_item_id, stage, amount, posted_at / by); unique
 ux_ivf_charges_once (cycle_id, package_item_id, COALESCE(embryo_id, 0)) so a stage is charged once; rows are deleted
 when the IVF bill is cancelled, so the next cycle step posts them again.
+
+#### `ivf_donors`, `ivf_donor_tests`, `ivf_donor_samples`
+
+IVF Management → Donors. `ivf_donors`: donor_code (DNR…, unique; the only identity recipients see), donor_type Oocyte /
+Sperm, confidential full_name / phone / id_number, date_of_birth, non-identifying traits (blood_group, height_cm,
+weight_kg, complexion, eye_colour, hair_colour, ethnicity, education), occupation, notes, use_limit (cycles, cancelled
+ones don't count), status Screening / Eligible / Not eligible / Retired (+ status_reason), screening_valid_until.
+`ivf_donor_tests`: donor_id, test (dropdown list `ivf_donor_test`), tested_on, abnormal, result, recorded_by / at.
+`ivf_donor_samples`: frozen sperm vials – donor_id, label (unique, DNR…-V3), collected_on, tank / canister / position,
+count_m, motility, status Frozen / Used / Discarded, used_cycle_id, used_at, discard_reason. Indexes on donor_id.
 
 #### `ivf_scans`
 

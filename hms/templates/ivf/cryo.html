@@ -14,7 +14,7 @@
   <thead><tr><th>Tank / canister / position</th><th>Device</th><th>Embryo</th><th>Grade</th><th>Couple</th><th>Frozen</th><th>Days stored</th></tr></thead>
   <tbody>{% for e in rows %}
     <tr><td><strong>{{ e.tank }}</strong> / {{ e.canister }} / {{ e.position }}</td><td class="mono">{{ e.device_label }}</td>
-      <td><a class="mono" href="{{ url_for('ivfcycle.view', cid=e.cycle_id) }}#embryology">{{ e.cycle_no }}-E{{ e.embryo_no }}</a> <span class="muted small">{{ e.insemination }}</span></td>
+      <td><a class="mono" href="{{ url_for('ivfcycle.view', cid=e.cycle_id) }}#embryology">{{ e.cycle_no }}-E{{ e.embryo_no }}</a> <span class="muted small">{{ e.insemination }}</span>{% if e.egg_donor_id %} <span class="badge" title="Donor eggs">DE</span>{% endif %}{% if e.sperm_donor_id %} <span class="badge" title="Donor sperm">DS</span>{% endif %}</td>
       <td>{{ e.day5 or e.day3 or e.day1 or '—' }}</td>
       <td><span class="mono">{{ e.couple_no }}</span> · {{ e.female_name }} <span class="mono muted small">{{ e.female_mrn }}</span> &amp; {{ e.male_name }}</td>
       <td class="nowrap">{{ e.frozen_at|nice_date }}</td>

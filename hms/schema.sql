@@ -217,6 +217,67 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_charges_once ON ivf_charges(cycle_id, p
 CREATE INDEX IF NOT EXISTS ix_ivf_charges_bill_id ON ivf_charges(bill_id);
 CREATE INDEX IF NOT EXISTS ix_ivf_package_items_package_id ON ivf_package_items(package_id);
 
+-- IVF donors (egg / sperm), anonymous to recipients (IVF Management → Donors)
+CREATE TABLE IF NOT EXISTS ivf_donors (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    donor_code            TEXT    NOT NULL UNIQUE,         -- DNR2026000001, the only identity recipients see
+    donor_type            TEXT    NOT NULL CHECK (donor_type IN ('Oocyte', 'Sperm')),
+    full_name             TEXT    NOT NULL,                -- confidential
+    phone                 TEXT,
+    id_number             TEXT,
+    date_of_birth         TEXT    NOT NULL,
+    blood_group           TEXT,
+    height_cm             REAL,
+    weight_kg             REAL,
+    complexion            TEXT,
+    eye_colour            TEXT,
+    hair_colour           TEXT,
+    ethnicity             TEXT,
+    education             TEXT,
+    occupation            TEXT,
+    notes                 TEXT,
+    use_limit             INTEGER NOT NULL DEFAULT 1,      -- cycles that may use this donor
+    status                TEXT    NOT NULL DEFAULT 'Screening'
+                          CHECK (status IN ('Screening', 'Eligible', 'Not eligible', 'Retired')),
+    status_reason         TEXT,
+    screening_valid_until TEXT,
+    created_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by            INTEGER REFERENCES users(id),
+    updated_at            TEXT,
+    updated_by            INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS ivf_donor_tests (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    donor_id     INTEGER NOT NULL REFERENCES ivf_donors(id),
+    test         TEXT    NOT NULL,                         -- dropdown list ivf_donor_test
+    tested_on    TEXT    NOT NULL,
+    abnormal     INTEGER NOT NULL DEFAULT 0,
+    result       TEXT,
+    recorded_by  INTEGER REFERENCES users(id),
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_donor_tests_donor_id ON ivf_donor_tests(donor_id);
+-- Frozen donor sperm vials
+CREATE TABLE IF NOT EXISTS ivf_donor_samples (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    donor_id       INTEGER NOT NULL REFERENCES ivf_donors(id),
+    label          TEXT    NOT NULL UNIQUE,                -- DNR2026000001-V3
+    collected_on   TEXT    NOT NULL,
+    tank           TEXT,
+    canister       TEXT,
+    position       TEXT,
+    count_m        REAL,                                   -- million / mL before freezing
+    motility       REAL,                                   -- % progressive
+    status         TEXT    NOT NULL DEFAULT 'Frozen' CHECK (status IN ('Frozen', 'Used', 'Discarded')),
+    used_cycle_id  INTEGER REFERENCES ivf_cycles(id),
+    used_at        TEXT,
+    discard_reason TEXT,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id),
+    updated_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_donor_samples_donor_id ON ivf_donor_samples(donor_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ d.donor_code }}{% endblock %}
+{% block content %}
+{% set edit = can('ivf_donors', 'edit') %}
+{% macro csrf() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('ivfdonor.view', did=d.id) }}">{% endmacro %}
+<div class="head">
+  <div><h1><span class="mono">{{ d.donor_code }}</span> · {{ 'Egg donor' if d.donor_type == 'Oocyte' else 'Sperm donor' }}
+      <span class="badge {{ 's-completed' if d.status == 'Eligible' else ('s-cancelled' if d.status in ('Not eligible', 'Retired') else 's-scheduled') }}">{{ d.status }}</span></h1>
+    <p class="muted">{{ traits }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivfdonor.index') }}">All donors</a>
+    {% if edit %}<a class="btn" href="{{ url_for('ivfdonor.view', did=d.id, edit=1) }}">Edit</a>{% endif %}</div>
+</div>
+{% if d.status_reason %}<div class="flash">{{ d.status }}: {{ d.status_reason }}</div>{% endif %}
+<div class="two-col">
+  <section class="card">
+    <h2>Identity <span class="small muted">(confidential – not shown to recipients)</span></h2>
+    <dl class="kv"><dt>Name</dt><dd>{{ d.full_name }}</dd><dt>Date of birth</dt><dd>{{ d.date_of_birth|nice_date }} ({{ age(d.date_of_birth) }} yrs)</dd>
+      <dt>Phone</dt><dd>{{ d.phone or '—' }}</dd><dt>ID number</dt><dd>{{ d.id_number or '—' }}</dd>
+      <dt>Occupation</dt><dd>{{ d.occupation or '—' }}</dd><dt>Notes</dt><dd class="pre">{{ d.notes or '—' }}</dd></dl>
+  </section>
+  <section class="card">
+    <h2>Eligibility</h2>
+    <dl class="kv"><dt>Used</dt><dd>{{ used }} of {{ d.use_limit }} cycle(s)</dd>
+      <dt>Screening valid until</dt><dd>{{ d.screening_valid_until|nice_date if d.screening_valid_until else '—' }}{% if d.screening_valid_until and d.screening_valid_until < today %} <strong class="error-text">expired</strong>{% endif %}</dd></dl>
+    {% if problems %}<p class="small"><strong>Not yet eligible:</strong> {{ problems|join('; ') }}.</p>
+    {% elif valid %}<p class="small">Screening complete and normal; valid until {{ valid|nice_date }}.</p>{% endif %}
+    {% if edit %}
+    <form class="form" method="post" action="{{ url_for('ivfdonor.set_status', did=d.id) }}">{{ csrf() }}
+      <div class="row2"><label>Status <select name="status">{% for s in statuses if s != d.status %}<option>{{ s }}</option>{% endfor %}</select></label>
+        <label>Reason <input name="reason" maxlength="200" placeholder="needed for not eligible / retired"></label></div>
+      <div class="form-actions"><button class="btn">Change status</button></div>
+    </form>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card" id="screening">
+  <h2>Screening tests <span class="small muted">(each listed test, normal, within {{ screening_days }} days)</span></h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Test</th><th>Result</th><th>By</th></tr></thead>
+    <tbody>{% for t in tests %}<tr><td class="nowrap">{{ t.tested_on|nice_date }}</td><td>{{ t.test }}</td>
+      <td>{% if t.abnormal %}<strong class="error-text">Abnormal</strong>{% else %}Normal{% endif %}{% if t.result %} · {{ t.result }}{% endif %}</td><td class="small">{{ t.by_name or '' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No tests recorded.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if edit %}
+  <form class="toolbar" method="post" action="{{ url_for('ivfdonor.add_test', did=d.id) }}">{{ csrf() }}
+    <select name="test" required aria-label="Test"><option value="">Test…</option>{% for t in test_names %}<option>{{ t }}</option>{% endfor %}</select>
+    <input type="date" name="tested_on" value="{{ today }}" max="{{ today }}" required aria-label="Test date">
+    <select name="outcome" required aria-label="Outcome"><option value="normal">Normal / negative</option><option value="abnormal">Abnormal / positive</option></select>
+    <input name="result" maxlength="100" placeholder="Value or note" aria-label="Result">
+    <button class="btn">Record test</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if d.donor_type == 'Sperm' %}
+<section class="card" id="samples">
+  <h2>Frozen sperm vials</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Vial</th><th>Collected</th><th>Storage</th><th>Count / motility</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for s in samples %}<tr><td class="mono">{{ s.label }}</td><td>{{ s.collected_on|nice_date }}</td><td>{{ s.tank }} / {{ s.canister }} / {{ s.position }}</td>
+      <td>{{ '%g M/mL'|format(s.count_m) if s.count_m is not none else '—' }}{% if s.motility is not none %} · {{ '%g'|format(s.motility) }}%{% endif %}</td>
+      <td>{{ s.status }}{% if s.cycle_no %} · {{ s.cycle_no }}{% endif %}{% if s.discard_reason %} · {{ s.discard_reason }}{% endif %}</td>
+      <td>{% if edit and s.status == 'Frozen' %}<form class="inline" method="post" action="{{ url_for('ivfdonor.discard_sample', sid=s.id) }}" data-confirm="Discard this vial?">{{ csrf() }}<input name="reason" required maxlength="200" placeholder="Reason" aria-label="Reason"><button class="btn small ghost">Discard</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">No vials stored.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if edit %}
+  <form class="toolbar" method="post" action="{{ url_for('ivfdonor.add_samples', did=d.id) }}">{{ csrf() }}
+    <input type="number" name="count" min="1" max="30" step="1" required placeholder="Vials" class="w-sm" aria-label="Number of vials">
+    <input type="date" name="collected_on" value="{{ today }}" max="{{ today }}" required aria-label="Collected on">
+    <input name="tank" required maxlength="40" placeholder="Tank" aria-label="Tank" class="w-sm">
+    <input name="canister" required maxlength="40" placeholder="Canister" aria-label="Canister" class="w-sm">
+    <input name="position" required maxlength="40" placeholder="Position" aria-label="Position" class="w-sm">
+    <input type="number" step="any" min="0" name="count_m" placeholder="M/mL" aria-label="Count million per mL" class="w-sm">
+    <input type="number" step="any" min="0" max="100" name="motility" placeholder="Motility %" aria-label="Motility percent" class="w-sm">
+    <button class="btn">Store vials</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Recipient cycles</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Cycle</th><th>Type</th><th>Couple</th><th>Started</th><th>Status</th></tr></thead>
+    <tbody>{% for c in cycles %}<tr><td>{% if can('ivf_cycles') %}<a class="mono" href="{{ url_for('ivfcycle.view', cid=c.id) }}">{{ c.cycle_no }}</a>{% else %}<span class="mono">{{ c.cycle_no }}</span>{% endif %}</td>
+      <td>{{ c.cycle_type }}</td><td class="mono">{{ c.couple_no }}</td><td>{{ c.created_at|nice_date }}</td><td>{{ c.status }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Not used yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

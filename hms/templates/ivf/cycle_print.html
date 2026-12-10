@@ -8,6 +8,7 @@
   <dt>Female partner</dt><dd>{{ c.female_name }} · {{ c.female_mrn }}{% if c.female_dob %} · {{ age(c.female_dob) }} yrs{% endif %}</dd>
   <dt>Male partner</dt><dd>{{ c.male_name }} · {{ c.male_mrn }}{% if c.male_dob %} · {{ age(c.male_dob) }} yrs{% endif %}</dd>
   <dt>Doctor</dt><dd>{{ c.doctor_name }}</dd>
+  {% if c.egg_donor_code or c.sperm_donor_code %}<dt>Donors</dt><dd>{% if c.egg_donor_code %}eggs {{ c.egg_donor_code }}{% endif %}{% if c.egg_donor_code and c.sperm_donor_code %} · {% endif %}{% if c.sperm_donor_code %}sperm {{ c.sperm_donor_code }}{% if c.sperm_sample_label %} (vial {{ c.sperm_sample_label }}){% endif %}{% endif %}</dd>{% endif %}
   <dt>Protocol</dt><dd>{{ c.protocol or '—' }} · LMP {{ c.lmp_date|nice_date or '—' }} · start {{ c.start_date|nice_date or '—' }}</dd>
   {% if c.plan_notes %}<dt>Plan</dt><dd class="pre">{{ c.plan_notes }}</dd>{% endif %}
   {% if c.trigger_at %}<dt>Trigger</dt><dd>{{ c.trigger_drug }} · {{ c.trigger_at|nice_date }} {{ c.trigger_at[11:16]|time12 }}</dd>{% endif %}

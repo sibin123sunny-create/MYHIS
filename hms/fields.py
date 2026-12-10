@@ -257,6 +257,8 @@ LOOKUP_CATEGORIES = {
                                         "Blood – Fluoride (grey)", "Blood – Citrate (blue)", "Blood culture bottle",
                                         "Urine", "Urine – sterile container", "Stool", "Sputum", "Swab",
                                         "Tissue (formalin)", "Body fluid", "Other"]),
+    "ivf_donor_test": ("IVF donor screening test", ["HIV 1 & 2", "HBsAg", "Anti-HCV", "VDRL / syphilis",
+                                                     "Blood group & Rh", "Thalassaemia screen (HbA2)", "Karyotype"]),
     "ivf_protocol": ("IVF stimulation protocol", ["Antagonist", "Long agonist", "Short agonist", "Mild / minimal stimulation",
                                                   "Natural cycle", "HRT (frozen transfer)"]),
     "sample_reject_reason": ("Lab sample rejection reason", ["Haemolysed", "Clotted", "Insufficient quantity (QNS)",

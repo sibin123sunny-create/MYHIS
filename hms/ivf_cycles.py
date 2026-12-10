@@ -44,11 +44,14 @@ def next_cycle_no(db):
 CYCLE_SQL = """SELECT c.*, cp.couple_no, cp.status AS couple_status, f.full_name AS female_name, f.mrn AS female_mrn,
                       f.date_of_birth AS female_dob, m.full_name AS male_name, m.mrn AS male_mrn,
                       m.date_of_birth AS male_dob, d.full_name AS doctor_name, od.full_name AS opu_doctor_name,
-                      ed.full_name AS et_doctor_name, u.full_name AS created_by_name
+                      ed.full_name AS et_doctor_name, u.full_name AS created_by_name,
+                      egg.donor_code AS egg_donor_code, spd.donor_code AS sperm_donor_code, vs.label AS sperm_sample_label
                FROM ivf_cycles c JOIN ivf_couples cp ON cp.id = c.couple_id
                JOIN patients f ON f.id = c.female_id JOIN patients m ON m.id = c.male_id
                JOIN doctors d ON d.id = c.doctor_id LEFT JOIN doctors od ON od.id = c.opu_doctor_id
-               LEFT JOIN doctors ed ON ed.id = c.et_doctor_id LEFT JOIN users u ON u.id = c.created_by"""
+               LEFT JOIN doctors ed ON ed.id = c.et_doctor_id LEFT JOIN users u ON u.id = c.created_by
+               LEFT JOIN ivf_donors egg ON egg.id = c.egg_donor_id LEFT JOIN ivf_donors spd ON spd.id = c.sperm_donor_id
+               LEFT JOIN ivf_donor_samples vs ON vs.id = c.sperm_sample_id"""
 
 
 def get_cycle(cid):
@@ -234,6 +237,7 @@ def create():
                 "cycle_type": ctype, "protocol": protocol, "lmp_date": _day(f, "lmp_date", "LMP date"),
                 "start_date": _day(f, "start_date", "start date", future_ok=True),
                 "plan_notes": f.get("plan_notes", "").strip()[:1000] or None, "created_by": g.user["id"]}
+        cols.update(donor_choice(db, f, ctype))
         cid = db.execute(f"INSERT INTO ivf_cycles ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                          list(cols.values())).lastrowid
         audit("create", "ivf_cycle", cid)
@@ -247,8 +251,9 @@ def create():
     frozen = db.execute("SELECT COUNT(*) FROM ivf_embryos WHERE couple_id = ? AND status = 'Frozen'",
                         (couple["id"],)).fetchone()[0]
     from .ivf_billing import packages
+    from .ivf_donors import eligible
     return render_template("ivf/cycle_new.html", couple=couple, doctors=doctors(db), types=CYCLE_TYPES,
-                           packages=packages(db),
+                           packages=packages(db), egg_donors=eligible(db, "Oocyte"), sperm_donors=eligible(db, "Sperm"),
                            protocols=lookups()["ivf_protocol"], frozen=frozen, other=open_cycle(db, couple["id"]))
 
 
@@ -262,7 +267,12 @@ def view(cid):
                            WHERE e.couple_id = ? AND e.status = 'Frozen' ORDER BY e.frozen_at, e.id""",
                         (c["couple_id"],)).fetchall() if c["cycle_type"] == "FET" else []
     from .ivf_billing import billing_summary, packages
+    from .ivf_donors import eligible, frozen_samples, traits
+    donor = lambda did: db.execute("SELECT * FROM ivf_donors WHERE id = ?", (did,)).fetchone() if did else None
     return render_template("ivf/cycle.html", c=c, scans=scan_rows(db, cid), embryos=embryos(db, cid),
+                           egg_traits=traits(donor(c["egg_donor_id"])), sperm_traits=traits(donor(c["sperm_donor_id"])),
+                           egg_donors=eligible(db, "Oocyte"), sperm_donors=eligible(db, "Sperm"),
+                           vials=frozen_samples(db, c["sperm_donor_id"]) if c["sperm_donor_id"] else [],
                            billing=billing_summary(db, c), packages=packages(db, c["cycle_type"]),
                            culture=in_culture(db, cid), frozen=frozen, doctors=doctors(db), labels=STATUS_LABEL,
                            protocols=lookups()["ivf_protocol"], retrieval=c["cycle_type"] in RETRIEVAL_TYPES,
@@ -287,6 +297,38 @@ def plan(cid):
     audit("plan", "ivf_cycle", cid)
     db.commit()
     return _done(cid, "Cycle plan saved.")
+
+
+def donor_choice(db, f, ctype, current=None):
+    """egg_donor_id / sperm_donor_id from the form, checked (eligible, screening valid, under the use limit, vials).
+    A donor already on the cycle is not checked again."""
+    from .ivf_donors import usable_problem
+    out = {}
+    for key, kind, field in (("egg_donor_id", "Oocyte", "egg_donor_id"), ("sperm_donor_id", "Sperm", "sperm_donor_id")):
+        did = f.get(field, type=int) or None
+        if did and ctype == "FET":
+            raise RuleError("An FET cycle uses embryos already made: donors are recorded on the cycle that made them.")
+        if did and kind == "Oocyte" and ctype == "IUI":
+            raise RuleError("An IUI cycle has no egg donor.")
+        if did and did != (current[key] if current else None):
+            problem = usable_problem(db, db.execute("SELECT * FROM ivf_donors WHERE id = ?", (did,)).fetchone(), kind)
+            if problem:
+                raise RuleError(problem)
+        out[key] = did
+    return out
+
+
+@bp.route("/<int:cid>/donors", methods=("POST",))
+@requires("ivf_cycles", "edit")
+def donors(cid):
+    """Choose or change the egg / sperm donor before the retrieval (IUI: the insemination)."""
+    db = get_db()
+    c = get_cycle(cid)
+    _need(c, "Planned", "Stimulation", what="donors are chosen before the retrieval / insemination")
+    _touch(db, cid, **donor_choice(db, request.form, c["cycle_type"], current=c))
+    audit("donors", "ivf_cycle", cid)
+    db.commit()
+    return _done(cid, "Donors saved.", "#donors")
 
 
 @bp.route("/<int:cid>/package", methods=("POST",))
@@ -388,7 +430,15 @@ def retrieval(cid):
     source = f.get("sperm_source", "")
     if source not in SPERM_SOURCES:
         raise RuleError("Choose the sperm source.")
-    _touch(db, cid, status="Culture", opu_at=at, opu_doctor_id=_doctor(db, f.get("opu_doctor_id", type=int), "doctor"),
+    sample = None
+    if c["sperm_donor_id"] or source == "Donor":
+        if not c["sperm_donor_id"]:
+            raise RuleError("Choose the sperm donor on the cycle (Donors) before recording donor sperm.")
+        if source != "Donor":
+            raise RuleError(f"This cycle uses donor sperm ({c['sperm_donor_code']}): the sperm source is Donor.")
+        from .ivf_donors import use_sample
+        sample = use_sample(db, c, f.get("sperm_sample_id", type=int))
+    _touch(db, cid, status="Culture", opu_at=at, sperm_sample_id=sample, opu_doctor_id=_doctor(db, f.get("opu_doctor_id", type=int), "doctor"),
            oocytes=oocytes, sperm_source=source, sperm_count=_num(f, "sperm_count", 0, 500, label="Sperm count"),
            sperm_motility=_num(f, "sperm_motility", 0, 100, label="Motility"),
            opu_notes=f.get("opu_notes", "").strip()[:500] or None, **grades)
@@ -408,6 +458,10 @@ def transfer(cid):
     if c["cycle_type"] == "IUI":
         _need(c, "Stimulation", what="the insemination follows monitoring")
         ids = []
+        if c["sperm_donor_id"]:
+            from .ivf_donors import use_sample
+            db.execute("UPDATE ivf_cycles SET sperm_sample_id = ? WHERE id = ?",
+                       (use_sample(db, c, f.get("sperm_sample_id", type=int)), cid))
     else:
         _need(c, "Culture", what="embryos are transferred from culture")
         ids = [int(x) for x in f.getlist("embryo_id") if x.isdigit()]
@@ -547,7 +601,7 @@ def cryo():
         where.append("(cp.couple_no LIKE ? OR c.cycle_no LIKE ? OR f.full_name LIKE ? OR m.full_name LIKE ? "
                      "OR e.device_label LIKE ?)")
         params += [f"%{q}%"] * 5
-    rows = db.execute(f"""SELECT e.*, c.cycle_no, cp.couple_no, cp.id AS cid_couple, f.full_name AS female_name,
+    rows = db.execute(f"""SELECT e.*, c.cycle_no, c.egg_donor_id, c.sperm_donor_id, cp.couple_no, cp.id AS cid_couple, f.full_name AS female_name,
                                  f.mrn AS female_mrn, m.full_name AS male_name
                           FROM ivf_embryos e JOIN ivf_cycles c ON c.id = e.cycle_id JOIN ivf_couples cp ON cp.id = e.couple_id
                           JOIN patients f ON f.id = cp.female_id JOIN patients m ON m.id = cp.male_id

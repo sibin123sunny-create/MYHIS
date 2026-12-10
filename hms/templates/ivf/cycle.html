@@ -21,6 +21,7 @@
 </div>
 {% if c.status == 'Cancelled' %}<div class="flash error">Cancelled {{ c.cancelled_at|nice_date }}: {{ c.cancel_reason }}</div>{% endif %}
 {% if c.no_transfer_reason %}<div class="flash">Closed without a transfer {{ c.completed_at|nice_date }}: {{ c.no_transfer_reason }}</div>{% endif %}
+{% if c.egg_donor_code or c.sperm_donor_code %}<div class="couple-box">🧬 {% if c.egg_donor_code %}<strong>Donor eggs</strong> <span class="mono">{{ c.egg_donor_code }}</span>{% endif %}{% if c.egg_donor_code and c.sperm_donor_code %} · {% endif %}{% if c.sperm_donor_code %}<strong>Donor sperm</strong> <span class="mono">{{ c.sperm_donor_code }}</span>{% if c.sperm_sample_label %} (vial {{ c.sperm_sample_label }}){% endif %}{% endif %}</div>{% endif %}
 {% if c.couple_status != 'Active' and open %}<div class="flash error">The couple has been unlinked.</div>{% endif %}
 
 <ol class="ivf-steps">
@@ -77,6 +78,25 @@
     {% else %}<p class="muted">Recorded after the {{ 'insemination' if c.cycle_type == 'IUI' else 'transfer' }}.</p>{% endif %}
   </section>
 </div>
+
+{% if c.cycle_type != 'FET' %}
+<section class="card" id="donors">
+  <h2>Donors</h2>
+  <dl class="kv"><dt>Eggs</dt><dd>{% if c.egg_donor_code %}Donor <span class="mono">{{ c.egg_donor_code }}</span> <span class="muted small">{{ egg_traits }}</span>{% elif c.cycle_type == 'IUI' %}Own{% else %}Own eggs{% endif %}</dd>
+    <dt>Sperm</dt><dd>{% if c.sperm_donor_code %}Donor <span class="mono">{{ c.sperm_donor_code }}</span> <span class="muted small">{{ sperm_traits }}</span>{% else %}Partner{% endif %}</dd></dl>
+  {% if edit and c.status in ('Planned', 'Stimulation') %}
+  <form class="toolbar" method="post" action="{{ url_for('ivfcycle.donors', cid=c.id) }}">{{ back() }}
+    {% if c.cycle_type != 'IUI' %}<select name="egg_donor_id" aria-label="Egg donor"><option value="">Own eggs</option>
+      {% if c.egg_donor_id and c.egg_donor_id not in egg_donors|map(attribute='id')|list %}<option value="{{ c.egg_donor_id }}" selected>Donor {{ c.egg_donor_code }}</option>{% endif %}
+      {% for d in egg_donors %}<option value="{{ d.id }}" {{ 'selected' if d.id == c.egg_donor_id }}>Donor {{ d.donor_code }} · {{ d.blood_group or '' }}</option>{% endfor %}</select>{% endif %}
+    <select name="sperm_donor_id" aria-label="Sperm donor"><option value="">Partner's sperm</option>
+      {% if c.sperm_donor_id and c.sperm_donor_id not in sperm_donors|map(attribute='id')|list %}<option value="{{ c.sperm_donor_id }}" selected>Donor {{ c.sperm_donor_code }}</option>{% endif %}
+      {% for d in sperm_donors %}<option value="{{ d.id }}" {{ 'selected' if d.id == c.sperm_donor_id }}>Donor {{ d.donor_code }} · {{ d.blood_group or '' }}</option>{% endfor %}</select>
+    <button class="btn">Save donors</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
 
 <section class="card" id="monitoring">
   <h2>{{ 'Endometrial preparation' if c.cycle_type == 'FET' else 'Stimulation' }} monitoring</h2>
@@ -140,7 +160,9 @@
     <label>MI <input type="number" name="mi" min="0" max="100" step="1"></label>
     <label>GV <input type="number" name="gv" min="0" max="100" step="1"></label>
     <label>Degenerated <input type="number" name="degenerated" min="0" max="100" step="1"></label>
-    <label><span>Sperm source<b class="star">*</b></span><select name="sperm_source" required>{% for s in sperm_sources %}<option>{{ s }}</option>{% endfor %}</select></label>
+    <label><span>Sperm source<b class="star">*</b></span><select name="sperm_source" required>{% for s in sperm_sources %}<option {{ 'selected' if c.sperm_donor_id and s == 'Donor' }}>{{ s }}</option>{% endfor %}</select></label>
+    {% if c.sperm_donor_id %}<label><span>Donor vial thawed<b class="star">*</b></span><select name="sperm_sample_id" required><option value="">Choose…</option>
+      {% for v in vials %}<option value="{{ v.id }}">{{ v.label }} · {{ v.tank }}/{{ v.canister }}/{{ v.position }}</option>{% endfor %}</select></label>{% endif %}
     <label>Sperm count (million/mL) <input type="number" step="any" min="0" name="sperm_count"></label>
     <label>Progressive motility (%) <input type="number" step="any" min="0" max="100" name="sperm_motility"></label>
     <label>Notes <input name="opu_notes" maxlength="500"></label>
@@ -229,6 +251,8 @@
     {% if c.et_notes %}<dt>Notes</dt><dd class="pre">{{ c.et_notes }}</dd>{% endif %}</dl>
   {% elif edit and ((c.cycle_type == 'IUI' and c.status == 'Stimulation') or (c.cycle_type != 'IUI' and c.status == 'Culture')) %}
   <form class="form" method="post" action="{{ url_for('ivfcycle.transfer', cid=c.id) }}">{{ back() }}
+    {% if c.cycle_type == 'IUI' and c.sperm_donor_id %}<label><span>Donor vial thawed<b class="star">*</b></span><select name="sperm_sample_id" required><option value="">Choose…</option>
+      {% for v in vials %}<option value="{{ v.id }}">{{ v.label }} · {{ v.tank }}/{{ v.canister }}/{{ v.position }}</option>{% endfor %}</select></label>{% endif %}
     {% if c.cycle_type != 'IUI' %}
     <div class="label">Embryos transferred (up to 3)</div>
     <div class="check-list">{% for e in embryos if e.status == 'Culture' and e.current_cycle_id == c.id %}

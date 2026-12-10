@@ -6308,3 +6308,107 @@ def test_ivf_package_billing(client, app):
         c2 = db.execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
         b2 = db.execute("SELECT * FROM bills WHERE id = ?", (c2["bill_id"],)).fetchone()
     assert b2["bill_no"] == f"IVB{year}000002" and b2["net"] == 110000
+
+
+def ivf_donor(client, dtype, name, **extra):
+    t = token(client, "/ivf/donors/new")
+    data = {"_csrf": t, "donor_type": dtype, "full_name": name, "date_of_birth": "1998-04-02", "blood_group": "O+",
+            "height_cm": "168", "ethnicity": "South Asian", "education": "Graduate", "use_limit": "1", **extra}
+    return client.post("/ivf/donors/new", data=data)
+
+
+def screen_donor(client, did, abnormal=None):
+    from hms.fields import LOOKUP_CATEGORIES
+    t = token(client, f"/ivf/donors/{did}")
+    for test in LOOKUP_CATEGORIES["ivf_donor_test"][1]:
+        client.post(f"/ivf/donors/{did}/test", data={"_csrf": t, "test": test, "tested_on": date.today().isoformat(),
+                                                     "outcome": "abnormal" if test == abnormal else "normal"})
+    return client.post(f"/ivf/donors/{did}/status", data={"_csrf": t, "status": "Eligible",
+                                                          "back": f"/ivf/donors/{did}"}, follow_redirects=True).get_data(as_text=True)
+
+
+def test_ivf_donors_screening_and_donor_cycles(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    year = date.today().year
+    r = ivf_donor(client, "Oocyte", "Anita Secret", date_of_birth="2015-01-01")
+    assert "between 18 and 55" in r.get_data(as_text=True)
+    egg = int(ivf_donor(client, "Oocyte", "Anita Secret").headers["Location"].rsplit("/", 1)[1])
+    sperm = int(ivf_donor(client, "Sperm", "Rahul Secret", use_limit="3").headers["Location"].rsplit("/", 1)[1])
+    t = token(client, f"/ivf/donors/{egg}")
+    r = client.post(f"/ivf/donors/{egg}/status", data={"_csrf": t, "status": "Eligible", "back": f"/ivf/donors/{egg}"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "screening is not complete" in r and "HIV 1 &amp; 2: not recorded" in r
+    assert "now eligible (screening valid until" in screen_donor(client, egg)
+    assert "now eligible" in screen_donor(client, sperm)
+    with app.app_context():
+        d = get_db().execute("SELECT * FROM ivf_donors WHERE id = ?", (egg,)).fetchone()
+    assert d["donor_code"] == f"DNR{year}000001" and d["screening_valid_until"] == (date.today() + timedelta(days=180)).isoformat()
+    # a sperm donor needs vials to be offered; egg donors keep none
+    assert "Frozen vials are kept for sperm donors" in client.post(
+        f"/ivf/donors/{egg}/samples", data={"_csrf": t, "count": "2", "collected_on": date.today().isoformat(), "tank": "S1",
+                                            "canister": "A", "position": "1", "back": f"/ivf/donors/{egg}"},
+        follow_redirects=True).get_data(as_text=True)
+    page = client.get(f"/ivf/cycles/new?couple_id={couple}").get_data(as_text=True)
+    assert f"DNR{year}000001" in page and f"DNR{year}000002" not in page
+    client.post(f"/ivf/donors/{sperm}/samples", data={"_csrf": t, "count": "2", "collected_on": date.today().isoformat(),
+                                                      "tank": "S1", "canister": "A", "position": "1", "motility": "45"})
+    # donor egg + donor sperm ICSI cycle; the cycle shows codes, never names
+    r = start_cycle(client, couple, "ICSI", egg_donor_id=str(egg), sperm_donor_id=str(sperm))
+    cid = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    page = client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    assert "Donor eggs" in page and f"DNR{year}000001" in page and "South Asian" in page
+    assert "Anita Secret" not in page and "Rahul Secret" not in page
+    # use limit 1: another couple can't use the egg donor
+    with app.app_context():
+        db = get_db()
+        p3, p4 = [r[0] for r in db.execute("SELECT id FROM patients ORDER BY id LIMIT 2 OFFSET 2")]
+        db.execute("UPDATE patients SET gender = 'Female' WHERE id = ?", (p3,))
+        db.execute("UPDATE patients SET gender = 'Male' WHERE id = ?", (p4,))
+        db.commit()
+    t2 = token(client, "/ivf/couples/new")
+    c2 = int(client.post("/ivf/couples/new", data={"_csrf": t2, "female_id": p3, "male_id": p4}).headers["Location"].rsplit("/", 1)[1])
+    start_cycle(client, c2, "ICSI", egg_donor_id=str(egg))
+    assert "reached the use limit" in client.get("/").get_data(as_text=True)
+    start_cycle(client, c2, "IUI", egg_donor_id=str(sperm))
+    assert "IUI cycle has no egg donor" in client.get("/").get_data(as_text=True)
+    # retrieval with donor sperm thaws a vial
+    today = date.today().isoformat()
+    cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=today, follicles_right="18")
+    opu = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    base = {"opu_at": opu, "opu_doctor_id": "1", "oocytes": "8", "mii": "7"}
+    assert "the sperm source is Donor" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, **base, sperm_source="Partner – fresh")
+    assert "Choose the donor sperm vial" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, **base, sperm_source="Donor")
+    with app.app_context():
+        vial = get_db().execute("SELECT id, label FROM ivf_donor_samples WHERE donor_id = ? ORDER BY id", (sperm,)).fetchone()
+    assert "8 eggs" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, **base, sperm_source="Donor",
+                                sperm_sample_id=str(vial["id"]))
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status, used_cycle_id FROM ivf_donor_samples WHERE id = ?", (vial["id"],)).fetchone()[:] == ("Used", cid)
+        assert db.execute("SELECT sperm_sample_id FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()[0] == vial["id"]
+    assert vial["label"] in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    # an abnormal result makes a donor not eligible at once; expired screening blocks use
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE ivf_donors SET screening_valid_until = ? WHERE id = ?",
+                   ((date.today() - timedelta(days=1)).isoformat(), sperm))
+        db.commit()
+    start_cycle(client, c2, "IUI", sperm_donor_id=str(sperm))
+    assert "screening has expired" in client.get("/").get_data(as_text=True)
+    t = token(client, f"/ivf/donors/{sperm}")
+    r = client.post(f"/ivf/donors/{sperm}/test", data={"_csrf": t, "test": "HBsAg", "tested_on": today, "outcome": "abnormal"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "now not eligible" in r
+    # donors stay hidden from users without the Donors menu
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type, password_hash) "
+                   "SELECT 'ivfnur', 'IVF Nurse', 'receptionist', 'Normal User', password_hash FROM users WHERE username = 'admin'")
+        uid = db.execute("SELECT id FROM users WHERE username = 'ivfnur'").fetchone()[0]
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'ivf_cycles', 'view')", (uid,))
+        db.commit()
+    c3 = app.test_client()
+    login(c3, "ivfnur")
+    assert c3.get(f"/ivf/donors/{egg}").status_code == 403
+    assert "Anita Secret" not in c3.get(f"/ivf/cycles/{cid}").get_data(as_text=True)

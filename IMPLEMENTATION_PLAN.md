@@ -44,6 +44,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 18 | IVF couples and couple visits | 17 |
 | 19 | IVF treatment cycles, embryology and cryo storage | 18 |
 | 20 | IVF billing packages | 19 |
+| 21 | IVF donor eggs and sperm | 19 |
 
 ---
 
@@ -511,6 +512,27 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** validation, type match, start / retrieval / per-embryo freezing / transfer charges, totals, lock once
   charged, cancel bill and repost on a new bill.
 - **Done when:** a cycle's package charges reach one bill, each once.
+
+---
+
+## Phase 21 — IVF donor eggs and sperm — done
+
+**Goal:** couples can be treated with donor eggs and / or donor sperm, donors stay anonymous and every use is traced.
+
+- **Tasks:** IVF Management → Donors (egg / sperm; DNR code; confidential identity shown only on the Donors menu;
+  non-identifying traits for matching; age 18–55; use limit per donor). Screening tests from the `ivf_donor_test`
+  list; Eligible only when every test is normal within 180 days (validity stored), an abnormal result makes the donor
+  not eligible. Sperm donors' frozen vials (tank / canister / position, count, motility; discard with reason). A cycle
+  (not FET; IUI only sperm) picks donors when started or before retrieval; only eligible, unexpired, under-limit donors
+  (sperm: with vials) are accepted. Retrieval / IUI with donor sperm needs the vial thawed, which becomes Used. Donor
+  codes on the cycle page, print and cryo list (DE / DS badges); recipient cycles listed on the donor.
+- **Files:** `hms/ivf_donors.py` (blueprint `ivfdonor` /ivf/donors, menu `ivf_donors` view / create / edit),
+  `hms/ivf_cycles.py` (`donor_choice`, `/donors`, retrieval / IUI vial), templates `ivf/donor*.html`.
+- **DB:** `ivf_donors`, `ivf_donor_tests`, `ivf_donor_samples`, `ivf_cycles.egg_donor_id` / `sperm_donor_id` /
+  `sperm_sample_id`.
+- **Tests:** age check, eligibility rules and validity, abnormal result, vials only for sperm donors, donor cycle
+  without names, use limit, IUI egg donor refused, vial required and used at retrieval, expired screening, privacy.
+- **Done when:** every donor gamete used is traceable from cycle to donor and vial, without exposing the donor.
 
 ---
 

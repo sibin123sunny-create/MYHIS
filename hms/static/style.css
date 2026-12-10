@@ -1015,3 +1015,4 @@ tr.scanned td { background: var(--ok-soft); }
 .sub-form > summary { list-style: none; margin: .5rem 0; cursor: pointer; display: inline-block; }
 .w-sm { width: 5rem; }
 .row2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.error-text { color: #b42318; }

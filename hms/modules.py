@@ -150,6 +150,8 @@ MODULES = {
              "actions": ["view", "create", "edit", "cancel", "print"]},
             {"key": "ivf_embryology", "label": "Embryology & Cryo", "endpoint": "embryology.cryo",
              "blueprints": ["embryology"], "actions": ["view", "edit"]},
+            {"key": "ivf_donors", "label": "Donors", "endpoint": "ivfdonor.index", "blueprints": ["ivfdonor"],
+             "actions": ["view", "create", "edit"]},
             {"key": "ivf_packages", "label": "Packages", "endpoint": "ivfpkg.index", "blueprints": ["ivfpkg"],
              "actions": ["view", "create", "edit"]},
         ],

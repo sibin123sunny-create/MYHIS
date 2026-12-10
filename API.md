@@ -388,6 +388,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ivf/cycles/<int:cid>` | `ivfcycle.view` | ivf_cycles | Cycle page: plan, monitoring, trigger, retrieval, embryology, transfer, outcome. |
 | POST | `/ivf/cycles/<int:cid>/plan` | `ivfcycle.plan` | ivf_cycles | Save doctor, protocol, LMP, start, notes (edit). |
 | POST | `/ivf/cycles/<int:cid>/package` | `ivfcycle.package` | ivf_cycles | Put a billing package on the cycle (edit); changing it is refused once charges are posted. Posts what is due. |
+| POST | `/ivf/cycles/<int:cid>/donors` | `ivfcycle.donors` | ivf_cycles | Choose / change the egg and sperm donor before retrieval / insemination (edit); new donors are checked (eligible, valid screening, use limit, vials). |
+| GET | `/ivf/donors/` | `ivfdonor.index` | ivf_donors | Donors (egg / sperm; filter type, status, blood group; search code, name, phone); uses and vials. |
+| GET,POST | `/ivf/donors/new` | `ivfdonor.create` | ivf_donors | Register a donor (create): type, confidential identity, date of birth (18–55), characteristics, use limit. |
+| GET,POST | `/ivf/donors/<int:did>` | `ivfdonor.view` | ivf_donors | Donor page (identity, eligibility, screening, vials, recipient cycles); `?edit=1` form; POST saves (edit). |
+| POST | `/ivf/donors/<int:did>/test` | `ivfdonor.add_test` | ivf_donors | Record a screening test (edit); an abnormal result makes the donor not eligible. |
+| POST | `/ivf/donors/<int:did>/status` | `ivfdonor.set_status` | ivf_donors | Status (edit): Eligible needs every listed test normal within 180 days (sets screening_valid_until); Not eligible / Retired need a reason. |
+| POST | `/ivf/donors/<int:did>/samples` | `ivfdonor.add_samples` | ivf_donors | Store frozen sperm vials (edit): count, collection date, tank, canister, position, count / motility. |
+| POST | `/ivf/donors/sample/<int:sid>/discard` | `ivfdonor.discard_sample` | ivf_donors | Discard a frozen vial with a reason (edit). |
 | GET,POST | `/ivf/packages/` | `ivfpkg.index` | ivf_packages | IVF packages list; POST adds one (create): name, cycle type, stage amounts (Start, Retrieval, Transfer, Freezing, Thaw; per embryo for the last two). |
 | GET,POST | `/ivf/packages/<int:pid>` | `ivfpkg.index` | ivf_packages | Edit a package (edit); posted charges keep their amounts. |
 | POST | `/ivf/cycles/<int:cid>/scan` | `ivfcycle.add_scan` | ivf_cycles | Monitoring visit (edit): date, day, E2 / LH / P4, endometrium, follicle sizes per ovary, medication; Planned → Stimulation. |
