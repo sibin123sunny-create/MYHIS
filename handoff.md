@@ -1,120 +1,223 @@
 # handoff.md — Session handoff
 
-*Updated 10 Dec 2026, end of plan phase 25. Read with `CLAUDE.md` (project guide) and `IMPLEMENTATION_PLAN.md` (phases).*
+*CareDesk HMS. Covers the whole project, 03 → 10 Dec 2026: 79 commits, plan phases 0–25.*
+*Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
+`DATABASE.md`, the git history.*
+
+| If you need… | Read |
+|---|---|
+| Conventions and what exists | `CLAUDE.md` |
+| Every phase in detail | `IMPLEMENTATION_PLAN.md` |
+| Every route | `API.md` |
+| Every table | `DATABASE.md` |
+| Features for users | `README.md` |
+| UI rules | `DESIGN.md` |
+| Structure, security, deployment | `ARCHITECTURE.md` |
+| Rules for coding agents | `AGENTS.md` |
+| Test strategy | `TESTING.md` |
+| The conversation itself | `Daily Development/Daily Update.md` |
 
 ---
 
 ## 01 · The goal
 
-Build **CareDesk HMS** (Flask + SQLite, `hms/`) phase by phase towards the HMIS roadmap in `CLAUDE.md`.
+Build a full **hospital management information system (HMIS)** for a private hospital. The 34-module target
+roadmap is at the bottom of `CLAUDE.md`: PAS, OPD / IPD / ER, nursing, pharmacy, LIS, RIS, OT, dental, IVF,
+oncology, maternity, ICU, mortuary, CSSD, blood bank, RCM, insurance, finance, supply chain, HR, quality,
+coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and compliance.
 
-Standing instruction from the user: **continue the next phases and commit + push to GitHub after each phase.**
-
-Each phase follows the same loop:
-1. Implement.
-2. Write tests.
-3. Check it in the browser on a throwaway demo database.
-4. Update the docs: `API.md`, `DATABASE.md`, `CLAUDE.md`, `IMPLEMENTATION_PLAN.md`, `README.md`.
-5. Run the full test suite.
-6. Commit and push.
+- **Stack:** Python / Flask + SQLite, Jinja templates, plain JavaScript and pytest; no other dependencies. It runs
+  on one machine or a LAN server.
+- **Repository:** private GitHub repo **MYHIS**, branch `main`. `instance/` (database, uploads, logs) is never
+  committed.
+- **How work is done:** the user asks for features in chat, often with real hospital workflow in mind ("check how
+  existing hospitals do it"). Each one is built as a phase:
+  1. Implement.
+  2. Write tests.
+  3. Check it in the browser on a throwaway database.
+  4. Update the docs.
+  5. Run the full suite.
+  6. Commit and push.
+- **Standing instruction (09 Dec):** *"continue the development (next phases), auto commit everything to GitHub
+  (after each phase)"*.
+- **Other user rules:**
+  - Never put the admin password in chat or files.
+  - Update the daily log only when asked.
+  - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## 02 · Current state
 
-- Branch `main` is clean and pushed. The last commit is `8757cd6`, plan phase 25.
-- The full suite has **178 tests passing** (`.venv/Scripts/python -m pytest -q`, about 5½ minutes).
-- Phases 17–25 were built in this session:
+- `main` is clean and pushed. The last feature commit is `8757cd6` (phase 25); the handoff files came after it.
+- **178 tests pass:** `.venv/Scripts/python -m pytest -q`, about 5½ minutes, all in `tests/test_app.py`.
+- **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
+  `instance/hms.sqlite`).
+- **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`.
 
-| Phase | What | Commit |
-|---|---|---|
-| 17 | Encounter types (Normal / Emergency / Dental / IVF …) with a fee per doctor | `a4fdf3a` |
-| 18 | IVF couples: link husband and wife; one couple visit opens an encounter for both | `3a13fe0` |
-| 19 | IVF treatment cycles, embryology, cryo storage | `207f9cd` |
-| — | README brought up to date; daily log for 09–10 Dec | `b7a2e49` |
-| 20 | IVF billing packages, charged per cycle stage (IVB bills) | `21a8c2a` |
-| 21 | IVF egg / sperm donors: screening, use limit, vials | `e6073b1` |
-| 22 | IVF consent forms that gate each step | `f988a0c` |
-| 23 | Dental chart: FDI odontogram, diagnosis and treatment per tooth | `fe3f6c4` |
-| 24 | Dental Lab orders and lab workflow (receive → acknowledge → technicians → try-in → dispatch → fitted) | `d9d90fc` |
-| 25 | IVF Lab in Service Management (sperm prep, egg collection, insemination, transfer; witnessed) | `8757cd6` |
+### Built, by day
 
-**Privileges.** These menus are granted by hand in User Management; only admin has them today:
-- `ivf_cycles`, `ivf_embryology`, `ivf_packages`, `ivf_donors`, `ivf_consent_forms`
-- `dlab_orders`, `dlab_work`, `ivflab`
+| Day | What was built (commits) |
+|---|---|
+| **03 Dec** | Initial app: patients with configurable registration (~90 fields, MRN, duplicate check, insurance, documents), appointments. Front Office, Master and Personnel modules. User Management with per-menu, per-action privileges. Employees as the basis for doctors and logins. Soft delete plus Deleted Records. Booking before registration. Encounters (check-in / walk-in, OP / ER numbers). Token and bill per encounter. Billing. EMR module. Front office → doctor note. |
+| **04 Dec** | Nursing triage and vitals. Vitals / Vital Category masters (mandatory option). Vital Templates (scored assessments, e.g. Morse Fall Scale). Master → Templates form builder and template notes (Nurses Notes, EMR notes). |
+| **07 Dec** | Chief Complaint and ICD-10 masters in the EMR entry. Service Master and EMR service orders billed at the front office. Generic → Recommended Dose → Item drug masters and prescribing. Pharmacy OP Panel. Service Management: Laboratory, Radiology, Cardiology worklists (collection → dispatch → acceptance → results → 1–3 authorisation levels; PACS link). Purchase & Inventory (PR → RFQ → PO → GRN → supplier invoice → payment, stock ledger, store requests, transfers, adjustments, vendor contracts / evaluation). OP / IP pharmacy panels with store choice. `CLAUDE.md` and the daily log. |
+| **08 Dec** | Allergies (several reactions, NKA, alerts on prescribing / dispensing). Editing a closed visit until 23:59. Lab Sample Log and recollection. Critical lab results (notify → acknowledge → escalate). Drug interaction and duplicate-therapy checks. **IPD phase 1** (admissions, beds, ADT, IP account / IP billing, discharge clearance). EMR Patient view and icon rail. Chief-complaint dropdown. Template notes inside the consultation. EMR entry steps (consultation → orders → medicines → completed). IPD phase 2 (daily round notes, IP medicine orders). Admission orders. Nurse "arrived in bed". Bed Master hierarchy (building → floor → station → unit / room → bed). ADT dashboard, daily census, admission slip and wristband (barcode). |
+| **09 Dec** | Documentation set: `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `AGENTS.md`, `TESTING.md`, `IMPLEMENTATION_PLAN.md`. Security hardening (CSP, headers, sign-in lockout, password rules, safe redirects, default-deny routes). Then plan phases: **0** backup, indexes, error conventions, local time · **1** `hms/ipd/` package · **2** housekeeping (bed cleaning, later its own module) · **3** transfer requests (permanent / hold / temporary) · **4** IP ward nursing (assignment, shift notes, handover) · **5** MAR · **6** discharge summary · **7** lab barcode labels · **8** rejection statistics · **9** price lists per payer · **11** strict CSP, no inline JS · **10** consignment stock · **14** intake / output · **15** verbal orders (nurse orders, doctor verifies) · **16** patient indents (station sub-store, automatic replacement request). |
+| **10 Dec** | **17** encounter types with a fee per doctor · **18** IVF couples and couple visits · **19** IVF treatment cycles, embryology, cryo storage · README and daily-log catch-up · **20** IVF billing packages · **21** IVF donors (screening, vials) · **22** IVF consent forms gating each step · **23** dental chart (FDI odontogram) · **24** Dental Lab workflow · **25** IVF Lab in Service Management (witnessed steps) · `handoff.md`. |
 
-`ivf_couples` and `dental_master` were granted automatically on upgrade.
+### Modules in the app today
 
-**Background processes:**
-- Dev server on port 5001: don't restart it.
-- Throwaway demo server on port 5002: `scratchpad/pv_demo.py`, database `scratchpad/pv_demo.sqlite`.
+Front Office · ADT · IP Billing · Housekeeping · Nursing · EMR · **IVF Management** · Service Management (Laboratory,
+Radiology, Cardiology, **IVF Lab**, **Dental Lab**) · Pharmacy · Purchase & Inventory · Master · Personnel ·
+User Management. The full menu list is in the `README.md` modules table.
+
+### Not built yet
+
+- **Plan phases 12–13:** integration foundation, then real LIS / PACS interfaces (HL7, DICOM). Only when an
+  integration is confirmed.
+- **Roadmap gaps:**
+  - ER module proper (quick registration, tracking board, ER → admission).
+  - OT, oncology, maternity / NICU / ICU, mortuary, CSSD, blood bank.
+  - Insurance claims / NPHIES, finance / GL, HR / payroll.
+  - Quality, patient portal, telemedicine, reports / BI, SMS / WhatsApp reminders, MFA.
+- **Known follow-ups from the recent phases:**
+  - Dental: periodontal chart, dental X-rays and images, lab costs / external labs.
+  - IVF: a witness on embryo freezing, procedure-room booking, package prices per payer, consent / screening
+    expiry reminders, donor-sperm quarantine and retest.
+  - Price lists don't cover consultation fees or bed charges.
+- **Access:** these menus are granted by hand; only admin has them today:
+  - `ivf_cycles`, `ivf_embryology`, `ivf_packages`, `ivf_donors`, `ivf_consent_forms`
+  - `dlab_orders`, `dlab_work`, `ivflab`
+  - `nursing_assign`
 
 ## 03 · Files involved
 
-- **New modules:**
-  - `hms/encounter_types.py`
-  - `hms/ivf.py`, `hms/ivf_cycles.py`, `hms/ivf_billing.py`, `hms/ivf_donors.py`, `hms/ivf_consents.py`, `hms/ivf_lab.py`
-  - `hms/dental.py`, `hms/dental_lab.py`
-- **New templates:** `hms/templates/ivf/*`, `hms/templates/dental/*`, `hms/templates/master/encounter_types.html`
-- **Changed:**
-  - `hms/schema.sql`
-  - `hms/db.py`: `EXTRA_COLUMNS`, seeds and upgrade grants.
-  - `hms/modules.py`: the new *IVF Management* module, the Dental Lab / IVF Lab groups in Service Management, and `SHARED_ENDPOINTS` + `dlab.print_order`.
-  - `hms/__init__.py`: blueprints and the Jinja globals `couple_for_patient`, `couple_partner`, `couple_cycles`, `dental_count`.
-  - `hms/fields.py`: dropdown lists `ivf_protocol`, `ivf_donor_test`, `ivf_procedure_room`, `dental_lab_work`, `dental_lab_material`, `dental_lab_task`.
-  - `hms/encounters.py`, `hms/billing.py` (bill type IVF / IVB), `hms/orders.py` (`place_services(repeat=)`).
-  - `hms/static/pages.js` (encounter-type picker, dental quick select), `hms/static/style.css`.
-  - `hms/templates/emr/_chart_rail.html` (🦷).
-- **Tests:** `tests/test_app.py`. The IVF / dental tests are at the end of the file. Helpers: `ivf_couple`, `start_cycle`, `cyc_post`, `sign_consents`, `ivf_donor`, `screen_donor`, `dental_visit`, `lab_login`.
-- **Docs:** `API.md` (a test requires every route to be listed), `DATABASE.md`, `CLAUDE.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `Daily Development/Daily Update.md` (updated only when asked).
+```
+hms/
+  __init__.py   app factory, CSRF, Jinja globals, blueprint registration
+  db.py         get_db, migrate() (EXTRA_COLUMNS, EXTRA_INDEXES, had_<table> upgrade grants), seeds, audit, backup
+  schema.sql    all tables (CREATE TABLE IF NOT EXISTS)
+  modules.py    MODULES: menus, actions, blueprint/endpoint mapping; can() / require() / @requires; default deny
+  errors.py     RuleError, @json_endpoint, error pages
+  auth.py · users.py · employees.py · doctors.py · settings.py · fields.py (registration fields, dropdown lists)
+  patients.py · appointments.py · encounters.py · encounter_types.py · billing.py · price_lists.py · dashboard.py
+  emr.py · orders.py · clinical_notes.py · form_templates.py · clinical_master.py · allergies.py · interactions.py
+  nursing.py · nursing_shift.py · assessments.py · vitals_master.py · mar.py · intake_output.py · verbal_orders.py · indents.py
+  ipd/ (__init__ helpers, setup = Bed Master, emr, adt_views, billing, housekeeping, transfers, summary)
+  diagnostics.py · lab.py · lab_rejections.py · imaging.py · diag_master.py · critical.py · services.py · barcode.py
+  drugs.py · pharmacy.py · inventory.py · inv_master.py · purchase.py · receiving.py · payables.py · stock.py · vendors.py · consignment.py
+  ivf.py · ivf_cycles.py · ivf_billing.py · ivf_donors.py · ivf_consents.py · ivf_lab.py
+  dental.py · dental_lab.py · recycle.py · master.py
+  templates/ (one folder per area) · static/ (style.css, common.js, pages.js, api.js, emr_flow.js, inv_lines.js, lab_scan.js)
+tests/test_app.py     every test (the IVF / dental tests and their helpers are at the end)
+docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
+                      IMPLEMENTATION_PLAN.md, handoff.md, Daily Development/Daily Update.md
+instance/             dev database, uploads, logs (never committed)
+```
 
-## 04 · What changed (design decisions to keep)
+## 04 · What changed: the rules the code now follows
 
-**Encounters**
-- The encounter type sets OP or ER. The `couple_visit` type opens one encounter per partner, and the fee is billed only on the female partner.
+**Access and security**
+- One blueprint per area, and every menu is in `MODULES`.
+- Every route needs a signed-in user, and a menu's pages need its *view* privilege. Other actions are checked with
+  `@requires(menu, action)`.
+- New menus are granted to existing users in `migrate()` behind a `had_<table>` check, unless they are specialist
+  roles granted by hand.
 
-**IVF cycles**
-- Flow: Planned → Stimulation → Culture → Transferred → Completed / Cancelled.
-- A cycle can't complete while any of its embryos is still in culture.
-- Embryos track `cycle_id` (the cycle that made them) and `current_cycle_id` (the FET cycle that thaws them).
+**Database**
+- New tables go in `schema.sql`, new columns in `EXTRA_COLUMNS`, and child-row indexes in `EXTRA_INDEXES`.
+- Seed functions fill only empty tables.
+- Times are stored with `datetime('now', 'localtime')`.
+- Records entered in error are soft-deleted (`recycle.py`); masters use an *Active* flag instead.
+- Clinical and billing rows copy names, codes and prices at the time they are saved, so later master changes
+  never rewrite history.
 
-**IVF billing, donors and consents**
-- **Packages:** `ivf_billing.post_due()` runs after every cycle step. `ivf_charges` makes sure each charge is posted once. Cancelling the IVB bill calls `release()`.
-- **Donors:** recipients see only the DNR code. A donor is eligible only when every test in `ivf_donor_test` is normal and less than 180 days old, and they are under their `use_limit`.
-- **Consents:** `ivf_consents.require_signed()` gates retrieval, IUI, thaw, transfer (no more than `embryos_max` embryos), freezing and donor eligibility. The consent text is copied when the consent is prepared, and templates are versioned.
+**Pages and scripts**
+- Every POST form carries `_csrf`, and write actions call `audit()`.
+- No inline JavaScript (CSP `script-src 'self'`): behaviours live in `static/common.js` (`data-` attributes) and
+  page scripts in `static/pages.js`. Server data reaches scripts through `<script type="application/json">`.
+- Business rules refuse with `raise RuleError("why and what to do", back=url)`: the change is rolled back, the
+  message flashed, and the user sent back. Script endpoints use `@json_endpoint`.
 
-**Dental**
-- **Chart:** teeth are stored in ascending FDI order with a `scope` (full mouth, arch, quadrant). Marking a treatment done places a service order (`repeat=True`, quantity = number of teeth when charged per tooth).
-- **Dental Lab:** an order can't be dispatched until the last try-in is approved and every technician task is done. Events are logged to `dental_lab_events`.
+**Billing**
+- `price_lists.resolve()` is the single price rule for services and items.
+- Consultation fees come from the doctor's fee for the encounter type.
+- Inpatients post to the running IP account; IVF cycles post to an IVF bill (IVB numbers).
 
-**IVF Lab**
-- `ivf_cycles.record_retrieval`, `record_transfer` and `make_embryos` are shared by the cycle page and the IVF Lab.
-- Every lab step needs a `witness_id`, and the witness can't be the signed-in user.
+**Visits and clinical workflows**
+- **Encounter types:** OP / ER / IP drive the visit number and behaviour. A couple-visit type opens one encounter
+  for each partner. A closed visit can be edited until 23:59 of its closing day.
+- **IVF:**
+  - Cycle states: Planned → Stimulation → Culture → Transferred → Completed.
+  - Every embryo must end as transferred, frozen, discarded or arrested before the cycle can complete.
+  - Each step needs its signed consent first. Donors are anonymous to recipients (DNR code only).
+  - IVF Lab steps need a witness who is not the person doing them.
+- **Dental:**
+  - Teeth use FDI numbering and are stored in ascending order with a scope (full mouth, arch, quadrant).
+  - A treatment marked done becomes a service order; per-tooth treatments bill quantity = number of teeth.
+  - A lab case can't be dispatched before every technician task is done and the last try-in was approved.
 
 ## 05 · What failed + why (dead ends: ruled out)
 
-- **A test helper name clash took out 42 tests.** I defined `make_user` and then `make_login` at the end of `tests/test_app.py`. Both names already exist earlier in the file, so Python silently used the new versions.
-  → New helpers get unique names. The dental lab one is now `lab_login`; grep before naming a helper.
-- **`request.args.get('consent', type=int)` inside Jinja gave a 500.** `int` isn't defined in templates. The tests missed it because they didn't follow that redirect.
-  → Use `(x or 0)|int`. A test now follows the redirect.
-- **Jinja has no `extract` filter** (that's Ansible) → loop over the values and look each one up.
-- **A template dict key called `items`** collided with `dict.items()` → renamed to `sent_items`.
-- **The browser pane hangs on print pages:** `data-autoprint` opens a print dialog in the hidden pane, and every later action times out.
-  → Don't open print URLs in the pane; test print content in pytest. If it does hang, open a new tab and close the stuck one.
-- **The demo server (debug off) caches templates, and the browser can show a cached 500** → restart it after template edits, and reload with a cache-buster query string.
-- **The Bash heredoc collapses backslash-newline** → write patch scripts to the scratchpad and run them from there.
-- **Order of checks matters:**
-  - Donor eligibility checks screening before consent.
-  - Dental Lab dispatch checks the try-in before tasks.
-  The tests assert these messages.
-- **No step-by-step dental lab / IVF lab workflows online.** The searches returned only general overviews, so the workflows follow standard practice; nothing vendor-specific was found.
+**Bugs found and fixed**
+- **Appointment form lost the selected patient (08 Dec).**
+  - Cause: the search box and the *Change* button were inside one `<label>`. A click on a search result also
+    "clicked" Change and cleared the patient, while a CSS rule kept the box looking selected.
+  - Fix: no buttons inside labels. The walk-in form had the same pattern and was fixed too.
+- **Orders silently lost (08 Dec).** A doctor listed services but closed the visit without *Place order*.
+  - Fix: warn before leaving an unplaced order list, and allow editing a closed visit until 23:59 (later a full
+    EMR step flow).
+- **Saving notes erased the chief complaint (03 Dec).**
+  - Fix: update only the fields that were sent.
+- **Abbreviation expansion didn't fire on `keydown` (04 Dec).**
+  - Fix: switched to the `input` event.
+- **IP bed-charge and intake / output tests failed just after midnight.**
+  - Fix: test dates moved further into the past. Tests must not depend on the time of day.
+- **Test-helper name clash broke 42 tests (10 Dec).** A new `make_user` / `make_login` silently replaced helpers
+  of the same name earlier in `tests/test_app.py`.
+  - Fix: renamed to `lab_login`. Grep before naming a helper.
+- **Template errors:**
+  - Jinja has no `int` (use `x|int`).
+  - Jinja has no `extract` filter.
+  - A dict key named `items` clashes with `.items()`.
+  - Rule: follow redirects in tests, so template errors on the landing page surface.
+- **Apostrophes in rule messages are HTML-escaped,** so tests comparing them fail. Write messages that tests
+  check without apostrophes ("cannot", not "can't").
+
+**Tooling dead ends**
+- **Git on Windows:** the first commit sometimes fails with no error, or `git add` errors because of the ignored
+  `instance/` folder. Running the commit again works. Line-ending (LF → CRLF) warnings are harmless.
+- **Bash heredocs collapse backslash-newline,** which breaks patches. Write patch scripts to the scratchpad and
+  run them with `.venv/Scripts/python`. Plain `python` isn't on PATH.
+- **Browser pane:**
+  - Print pages (`data-autoprint`) open a print dialog that hangs the hidden pane. Don't open print URLs there;
+    test print output in pytest. If it hangs, open a new tab.
+  - The demo server runs without debug, so it caches templates. Restart it after template changes and reload with
+    a cache-busting query string.
+- **The dev server stops when its background shell is cleaned up** (exit code 4). This is not an app error; just
+  start it again.
+- **Workflow research:** web searches gave only overviews for IVF and dental lab workflows. The modules follow
+  standard practice (as described in each module's docstring), not a particular vendor.
+- **Ruled out:**
+  - Moving to PostgreSQL or adding dependencies now (SQLite with WAL is enough for now; see `ARCHITECTURE.md`).
+  - Integration plumbing (phase 12) before a real LIS / PACS integration is confirmed.
 
 ## 06 · Next step
 
-1. Tell the user to grant the new privileges in User Management. The menus are listed under 02.
-2. **Candidate next phases** (not built; the user hasn't chosen one yet):
-   - **Dental:** periodontal chart, dental X-rays and images, lab costs / external labs.
-   - **IVF:** a witness on embryo freezing, procedure-room booking, package prices per payer or insurance, consent expiry and screening reminders, donor sperm quarantine and retest.
-   - **Roadmap:** ER module (quick registration, tracking board, conversion to admission), real PACS / LIS interfaces (HL7, DICOM), reports.
-3. Before any new phase:
-   - Read `CLAUDE.md`.
-   - Check for helper name clashes in `tests/test_app.py`.
-   - Restart the demo server after schema or template changes.
+1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
+2. **Ask the user which phase is next.** The candidates are:
+   - **ER module:** quick registration, ER tracking board, ER → admission, ER verbal orders.
+   - **IVF / dental follow-ups:**
+     - IVF: freezing witness, procedure-room booking, package prices per payer, expiry reminders.
+     - Dental: periodontal chart, dental imaging, lab costs.
+   - **Roadmap modules:** OT, insurance / claims, reports / BI, blood bank, CSSD, maternity, ICU.
+   - **Integrations:** plan phases 12–13 (once a LIS / PACS vendor is chosen).
+3. **Starting a phase:**
+   1. Read `CLAUDE.md` and the closest existing feature.
+   2. Add the phase to `IMPLEMENTATION_PLAN.md`.
+   3. Build it and its tests (unique helper names).
+   4. Restart the demo server and check the pages in the browser.
+   5. Update `API.md` (a test requires every route), `DATABASE.md`, `CLAUDE.md`, `README.md` and
+      `IMPLEMENTATION_PLAN.md`.
+   6. Run the full suite, then commit and push.
+4. **At the end of the day:** if the user asks, add that day's entries to the daily log, and refresh this file's
+   sections 02 and 06.
