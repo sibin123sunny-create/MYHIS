@@ -1,6 +1,7 @@
 # CareDesk HMS — Hospital Management Information System
 
-A web-based HMIS, first release: **patients & appointments** (OPD front desk + doctor queue).
+A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), EMR, laboratory /
+radiology / cardiology, pharmacy, purchase & inventory, and IVF management.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
 ## Modules
@@ -10,15 +11,19 @@ and the side menu shows that module's pages.
 
 | Module | Menus |
 |---|---|
-| **Front Office** | Dashboard, Patient Registration, Appointment |
-| **ADT** | Admission Requests, Inpatients, Bed Board |
+| **Front Office** | Dashboard, Patient Registration, Appointment, Encounter, Billing, Lab Reports |
+| **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
-| **Master** | Settings (registration fields, dropdown lists), Department, Clinics (Specialty), Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Drug Interactions, IP Setup, Stores & Taxes, Service Master, Diagnostics Setup, Deleted Records |
-| **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Supplier Payments, Stock, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Nursing** | Vitals, Vital Templates, Nurses Notes (each with OP and IP patient lists) |
-| **EMR** | Patient List (OP and IP patients) |
+| **Housekeeping** | Bed Cleaning |
+| **Nursing** | Vitals, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
+| **EMR** | Patient List, Verbal Orders, Critical Results |
+| **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo |
+| **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting |
+| **Pharmacy** | Outpatient Panel, Inpatient Panel |
+| **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
+| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees |
-| **User Management** | Users (HIS logins and privileges) |
+| **User Management** | Users |
 
 **Employees** are staff records with a type: *Doctor*, *Non MD* (social workers, dietitians,
 respiratory therapists, physiotherapists, …), *Nurse* or *Normal User*.
@@ -141,7 +146,10 @@ A doctor-linked login sees only their own appointments.
     (count differences, damage, expiry write-off).
   - *Vendor Master* with contracts (signed document, expiry warnings) and price agreements;
     *Vendor Evaluation* from the records (on-time %, rejected %, returns %) plus 1–5 ratings.
-  - New privilege action *Approve*. Consignment stock is planned as phase 2.
+  - New privilege action *Approve*.
+  - *Consignment* – a GRN with Ownership = Consignment gives vendor-owned batches (kept apart from owned stock, left out
+    of the stock value); what was used (dispensed, adjusted) per vendor and period is invoiced once on a supplier
+    invoice; unused stock goes back on a consignment purchase return.
 - **Service Management (Laboratory, Radiology, Cardiology)** – a service ordered in the EMR reaches
   its section's worklist once the front office has billed it (the section is the service category's
   *Worklist*). Once work starts, its invoice and encounter can't be cancelled.
@@ -306,6 +314,32 @@ A doctor-linked login sees only their own appointments.
   prepares the final bill (bed charges posted, no more charges until it is reopened), a discount with a reason,
   payments and refunds, then **billing clearance** (insurance / corporate balances can go to the payer with a
   note). ADT discharges only a cleared patient; the bed is freed and the IP visit closed.
+- **Encounter types and fees** – Master → *Encounter Types* (Normal, Emergency, Follow Up, Dental, Ophthalmology,
+  IVF, …), each run as an OP or ER visit; on the doctor form each doctor ticks the types they see with a fee for each.
+  The encounter form offers only the chosen doctor's types (follow-up type first when the patient saw the doctor in
+  the last 14 days) and bills "Consultation (Dental) – Dr …" at that fee.
+- **Price lists per payer** – Master → *Price Lists*: service and item prices per payer type or insurance company,
+  with validity; the list in force prices orders, pharmacy issues and bills (copy a list with ± %).
+- **ADT extras** – Dashboard and *Daily Census* per nursing station; *Transfer Requests* from the doctor or nurse
+  (permanent, hold or temporary transfers); admission slip and patient wristband (barcode) prints; *Housekeeping →
+  Bed Cleaning* (a discharged or transferred bed is not offered until cleaning is done); discharge summary drafted
+  from the chart and verified by the doctor before discharge.
+- **Inpatient nursing** – *Patient Assignment* (patients of a station to staff nurses), *My Patients* (a nurse's shift
+  notes and *Hand over* to the next nurse, who acknowledges), *Shift Handover* report; *Medication Chart (MAR)* with
+  doses computed from the frequency (Master → *Dose Times*), Given / Held / Refused / Missed with an allergy re-check;
+  *Intake / Output* with shift and day totals and the balance since admission; *Verbal Orders* taken by the nurse
+  (services and medicines take effect at once) and verified by the named doctor in EMR → Verbal Orders; *Patient
+  Indent* issues consumables from the station's sub-store to the IP account and asks the main store for the same
+  items back.
+- **Laboratory extras** – barcode sample labels and scanning at dispatch / acceptance; *Sample Log* (each sample's
+  history, recollections); *Rejection Statistics*; *Critical Results* (critical values alert the lab, which notifies,
+  and the doctor acknowledges; overdue alerts escalate).
+- **IVF Management** – *Couples*: husband and wife registered separately (own MRN) and linked as a couple (CPL number);
+  an encounter type marked *Couple visit* (IVF) opens an encounter for both partners, same doctor and token, billed
+  once on the female partner. *Treatment Cycles* (IVF, ICSI, IVF + ICSI, FET, IUI): plan and protocol, monitoring
+  scans (hormones, endometrium, follicle sizes), trigger, egg retrieval, transfer, pregnancy outcome, A4 summary.
+  *Embryology & Cryo*: embryos graded Day 1 / 3 / 5 and ended as transferred, frozen (device, tank, canister,
+  position), discarded or arrested; FET thaws the couple's frozen embryos; cryo storage list.
 - **Drug interactions and duplicate therapy** – Master → *Drug Interactions* lists pairs with a severity
   (Minor, Moderate, Major, Contraindicated), the effect and the advice. A side is a generic (also found
   inside combinations) or a drug class (matched as part of the generic's class, e.g. "NSAID"); a starter
@@ -393,6 +427,20 @@ hms/
   ipd/             Inpatients: __init__ (bed charges, census, shared helpers), setup (Bed Master),
                    emr (admission requests, IP lists), adt_views (ADT), billing (IP billing)
   interactions.py  Master → Drug Interactions; interaction and duplicate therapy check on prescribing
+  encounter_types.py Master → Encounter Types; doctor fees per type
+  price_lists.py   Master → Price Lists: prices per payer, the price rule
+  consignment.py   vendor-owned stock: use per vendor, invoicing
+  critical.py      critical lab result alerts, acknowledgement, escalation
+  lab_rejections.py Laboratory → Rejection Statistics
+  barcode.py       Code 128 barcodes (SVG) for labels and wristbands
+  nursing_shift.py Nursing: patient assignment, my patients, shift notes, handover
+  mar.py           Nursing → Medication Chart (MAR), Master → Dose Times
+  intake_output.py Nursing → Intake / Output
+  verbal_orders.py verbal orders by nurses, verified by the doctor
+  indents.py       Nursing → Patient Indent (station sub-store issues, replacement request)
+  ivf.py           IVF couples and couple visits
+  ivf_cycles.py    IVF treatment cycles, embryology and cryo storage
+  errors.py        rule errors, JSON errors for scripts, error pages
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results
   vitals_master.py Master → Vitals, Vital Category and Vital Templates
@@ -409,5 +457,5 @@ tests/test_app.py
 
 ## Suggested next modules
 
-IPD phase 2 (discharge summary, IP nursing / round notes, IP pharmacy orders), consignment stock, price lists per payer,
-reports, SMS/WhatsApp appointment reminders.
+IVF billing packages, donor gametes and consent forms (in progress); real PACS / LIS interfaces (HL7, DICOM);
+reports; SMS / WhatsApp appointment reminders. The phase-by-phase plan is in `IMPLEMENTATION_PLAN.md`.
