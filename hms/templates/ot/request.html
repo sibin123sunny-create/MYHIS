@@ -10,6 +10,7 @@
     {% if can_write and r.status in ('Requested', 'PAC done', 'Postponed') %}<a class="btn" href="{{ url_for('otdoc.edit', rid=r.id) }}">Edit</a>{% endif %}
   </div></div>
 {% if r.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ r.cancel_reason }}</div>{% endif %}
+{% if r.status in ('Requested', 'PAC done', 'Postponed') %}<div class="flash {{ 'success' if not missing else 'warning' }}">{% if missing %}Before scheduling: {{ missing|join(' · ') }}{% else %}Ready to be scheduled.{% endif %}</div>{% endif %}
 <div class="two-col">
 <section class="card"><h2>Operation</h2>
   <ul>{% for pr in procs %}<li>{{ '★ ' if pr.is_primary }}<strong>{{ pr.name }}</strong> <span class="mono small">{{ pr.code }}</span>{% if pr.side != 'N/A' %} – {{ pr.side }}{% endif %}</li>{% endfor %}</ul>
@@ -30,6 +31,17 @@
     <form method="post" action="{{ url_for('otdoc.cancel', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input name="reason" maxlength="200" required placeholder="Reason" aria-label="Reason"><button class="btn small">Cancel request</button></form></details>
   {% endif %}
+</section>
+<section class="card"><h2>Pre-anaesthesia check-up</h2>
+  {% if pac %}<p><strong>{{ pac.decision }}</strong> · ASA {{ pac.asa }}{{ 'E' if pac.asa_emergency }} · Mallampati {{ pac.mallampati }} · {{ pac.anaesthetist_name }} · {{ pac.created_at|nice_date }}</p>
+    {% if pac.decision_reason %}<p class="small">{{ pac.decision_reason }}</p>{% endif %}
+    {% if pac.npo %}<p class="small"><strong>Fasting:</strong> {{ pac.npo }}{% if pac.premedication %} · <strong>Premedication:</strong> {{ pac.premedication }}{% endif %}</p>{% endif %}
+  {% else %}<p class="muted">Not done yet (Operation Theatre → Pre-anaesthesia Check).</p>{% endif %}
+  {% if can('ot_pac') %}<a class="btn small" href="{{ url_for('otpac.pac', rid=r.id) }}">Open pre-anaesthesia check</a>{% endif %}
+  <h2 id="consents">Consents</h2>
+  {% set consent_mode, consent_edit = 'doc', can_write %}
+  {% include "ot/_consents.html" %}
+  <p class="small muted">The anaesthesia consent is taken by the anaesthetist at the pre-anaesthesia check.</p>
 </section>
 <section class="card"><h2>Estimate</h2>
   {% include "ot/_estimate_table.html" %}

@@ -336,6 +336,15 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/emr/ot/request/<int:rid>/estimate` | `otdoc.recalc` | emr_patients | Recalculate the estimate with today's tariff (consult). |
 | GET | `/emr/ot/request/<int:rid>/estimate/print` | `otdoc.print_estimate` | emr_patients / ot_requests | A4 estimate for counselling / pre-authorisation (audited). |
 | POST | `/emr/ot/request/<int:rid>/cancel` | `otdoc.cancel` | emr_patients | Cancel a planned request with a reason (consult). |
+| POST | `/emr/ot/request/<int:rid>/consent/<kind>` | `otdoc.prepare_consent` | emr_patients | Prepare the surgery or blood consent (consult): text copied with the patient's details. |
+| POST | `/emr/ot/consent/<int:cid>/sign` | `otdoc.sign_consent` | emr_patients | Record a surgery / blood consent signed (consult): signer_name, signer_relation, witness, doctor_id, signed_on. |
+| POST | `/emr/ot/consent/<int:cid>/withdraw` | `otdoc.withdraw_consent` | emr_patients | Withdraw a surgery / blood consent with a reason (consult). |
+| GET | `/emr/ot/consent/<int:cid>/print` | `otdoc.print_consent` | emr_patients / ot_pac / ot_requests | A4 consent with signature lines (shared, audited). |
+| GET | `/ot/pac/` | `otpac.index` | ot_pac | Pre-anaesthesia check: requests to assess (none yet or deferred) and assessed. |
+| GET,POST | `/ot/pac/request/<int:rid>` | `otpac.pac` | ot_pac | Check-up page; POST (create): anaesthetist_id, cm_<n> conditions, history, current_meds, mallampati, mouth_opening, neck_movement, dentition, vitals, investigations, asa, asa_emergency, decision (Fit / Fit with high risk / Deferred / Unfit), decision_reason, anaesthesia_type_id, npo, premedication, notes. |
+| POST | `/ot/pac/request/<int:rid>/consent` | `otpac.prepare_consent` | ot_pac | Prepare the anaesthesia consent (create). |
+| POST | `/ot/pac/consent/<int:cid>/sign` | `otpac.sign_consent` | ot_pac | Record the anaesthesia consent signed (create). |
+| POST | `/ot/pac/consent/<int:cid>/withdraw` | `otpac.withdraw_consent` | ot_pac | Withdraw the anaesthesia consent (create). |
 | GET | `/ot/` | `ot.index` | ot_requests | Surgery requests: `?status=` (open / a status / all), `?date=` planned date. |
 | GET,POST | `/master/ot-tariff/` | `ottariff.index` | ot_tariff | OT Tariff (POST edit, `what` = settings / rooms / anaesthesia / theatre / procedures). |
 | GET | `/emr/` | `emr.index` | emr_patients | Index |

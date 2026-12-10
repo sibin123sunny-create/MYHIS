@@ -1,0 +1,12 @@
+{% extends "print_base.html" %}
+{% block title %}{{ c.title }} {{ r.request_no }}{% endblock %}
+{% block subtitle %}{{ c.title }}{% endblock %}
+{% block sheet %}
+<h1>{{ c.title }}</h1>
+<p class="small"><strong>{{ r.patient_name }}</strong> · {{ r.mrn }}{% if r.gender %} · {{ r.gender }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} yrs{% endif %}
+  · {{ r.request_no }} · surgeon {{ r.surgeon_name }} · form version {{ c.version }}</p>
+<p style="white-space: pre-line">{{ c.body }}</p>
+{% if c.status == 'Signed' %}<p class="small">Signed {{ c.signed_on|nice_date }} by {{ c.signer_name }} ({{ c.signer_relation }}), witness {{ c.witness }}.</p>{% endif %}
+<div class="foot">Patient / relative (name, relation, signature): ______________________________<br><br>
+  Witness: ____________________ &nbsp;&nbsp; Doctor: ____________________ &nbsp;&nbsp; Date / time: ____________</div>
+{% endblock %}

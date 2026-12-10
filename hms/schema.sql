@@ -631,6 +631,64 @@ CREATE TABLE IF NOT EXISTS ot_request_procedures (
 );
 CREATE INDEX IF NOT EXISTS ix_ot_request_procedures_request_id ON ot_request_procedures(request_id);
 
+-- Pre-anaesthesia check-ups (history kept; the latest counts) and OT consents
+CREATE TABLE IF NOT EXISTS ot_pac (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id          INTEGER NOT NULL REFERENCES ot_requests(id),
+    anaesthetist_id     INTEGER NOT NULL REFERENCES doctors(id),
+    decision            TEXT    NOT NULL CHECK (decision IN ('Fit', 'Fit with high risk', 'Deferred', 'Unfit')),
+    decision_reason     TEXT,
+    asa                 INTEGER NOT NULL CHECK (asa BETWEEN 1 AND 6),
+    asa_emergency       INTEGER NOT NULL DEFAULT 0,
+    comorbidities       TEXT,
+    history             TEXT,
+    current_meds        TEXT,
+    mallampati          TEXT,
+    mouth_opening       TEXT,
+    neck_movement       TEXT,
+    dentition           TEXT,
+    vitals              TEXT,
+    investigations      TEXT,
+    anaesthesia_type_id INTEGER REFERENCES ot_anaesthesia_types(id),
+    npo                 TEXT,
+    premedication       TEXT,
+    notes               TEXT,
+    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by          INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ot_pac_request_id ON ot_pac(request_id);
+CREATE TABLE IF NOT EXISTS ot_consent_templates (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT    NOT NULL UNIQUE,
+    title      TEXT    NOT NULL,
+    body       TEXT    NOT NULL,
+    version    INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT,
+    updated_by INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS ot_consents (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id      INTEGER NOT NULL REFERENCES ot_requests(id),
+    kind            TEXT    NOT NULL CHECK (kind IN ('surgery', 'anaesthesia', 'blood')),
+    title           TEXT    NOT NULL,
+    version         INTEGER NOT NULL DEFAULT 1,
+    body            TEXT    NOT NULL,                    -- copied when prepared
+    status          TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Signed', 'Withdrawn')),
+    signer_name     TEXT,
+    signer_relation TEXT,
+    witness         TEXT,
+    doctor_id       INTEGER REFERENCES doctors(id),
+    signed_on       TEXT,
+    recorded_by     INTEGER REFERENCES users(id),
+    recorded_at     TEXT,
+    withdraw_reason TEXT,
+    withdrawn_by    INTEGER REFERENCES users(id),
+    withdrawn_at    TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ot_consents_request_id ON ot_consents(request_id);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

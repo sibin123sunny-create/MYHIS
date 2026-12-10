@@ -120,6 +120,8 @@ MODULES = {
         "menu": [
             {"key": "ot_requests", "label": "Surgery Requests", "endpoint": "ot.index", "blueprints": ["ot"],
              "actions": ["view"]},
+            {"key": "ot_pac", "label": "Pre-anaesthesia Check", "endpoint": "otpac.index", "blueprints": ["otpac"],
+             "actions": ["view", "create"]},
         ],
     },
     "nursing": {
@@ -455,7 +457,7 @@ PUBLIC_ENDPOINTS = {"auth.login", "static"}
 # (@requires with a tuple). Verbal orders by nurses use the EMR's service, drug and allergy lookups.
 ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
-                    "dlab.print_order", "otdoc.view", "otdoc.print_estimate"}
+                    "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent"}
 
 
 def enforce_menu_access():

@@ -205,7 +205,7 @@ def index():
                                 back=url_for("ottariff.index"))
             d = {"name": name, "basis": basis,
                  "value": _num(f, "value", 0, 500 if basis == "Percent" else 1e7, "Anaesthesia charge"),
-                 "active": 1 if f.get("active") else 0}
+                 "consent_needed": 1 if f.get("consent_needed") else 0, "active": 1 if f.get("active") else 0}
             if aid:
                 db.execute(f"UPDATE ot_anaesthesia_types SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), aid])
             else:

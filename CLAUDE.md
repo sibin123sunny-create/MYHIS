@@ -118,7 +118,11 @@ The module list further down is the full target roadmap; this section records wh
   room_category, price_list)` → lines (each with its arithmetic) + total + snapshot – used for estimates and (phase 41)
   the final charge. Surgery request from the EMR chart (`otdoc` /emr/ot, `emr_patients:consult`; `otdoc.view` /
   `print_estimate` shared with `ot_requests`): `ot_requests` + `ot_request_procedures`, estimate kept in
-  `estimate_json`. OT module *Surgery Requests* (`ot` /ot, menu `ot_requests`, granted by hand). Surgery services are
+  `estimate_json`. OT module *Surgery Requests* (`ot` /ot, menu `ot_requests`, granted by hand). Pre-anaesthesia
+  check-up (`ot_pac.py`, blueprint `otpac` /ot/pac, menu `ot_pac`, granted by hand): `ot_pac` (latest counts; Fit →
+  request *PAC done* + `asa`, re-estimated; Deferred / Unfit → Requested / Postponed); consents `ot_consents` from
+  `ot_consent_templates` (surgery / blood by the surgeon on `otdoc`, anaesthesia by the anaesthetist on `otpac`;
+  print `otdoc.print_consent` shared); `ot_pac.readiness(db, r)` = what is missing before scheduling. Surgery services are
   still ordered / billed as plain services until phase 41.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
@@ -326,9 +330,10 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. OT phases 38–41 (in progress), then roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. OT phases 39–41 (in progress), then roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
-`ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`.
+`ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
+`ot_pac`.
 
 ---
 

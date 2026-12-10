@@ -7655,3 +7655,86 @@ def test_ot_surgery_request_and_estimate(client, app):
     assert "Give the reason" in client.post(f"/emr/ot/request/{req['id']}/cancel", data={"_csrf": rt}, follow_redirects=True).get_data(as_text=True)
     client.post(f"/emr/ot/request/{req['id']}/cancel", data={"_csrf": rt, "reason": "Patient chose another hospital"})
     assert "can no longer be changed" in client.get(f"/emr/ot/request/{req['id']}/edit", follow_redirects=True).get_data(as_text=True)
+
+
+def ot_make_request(client, app, **extra):
+    """A checked-in OP visit with a surgery request for appendectomy (GA, OT 1, 90 min); returns (request row, eid)."""
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        s001 = db.execute("SELECT id FROM services WHERE code = 'S001'").fetchone()[0]
+        ga = db.execute("SELECT id FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()[0]
+        ot1 = db.execute("SELECT id FROM ot_theatres WHERE name = 'OT 1'").fetchone()[0]
+    t = token(client, f"/emr/ot/request/new?eid={eid}")
+    data = {"_csrf": t, "eid": eid, "service_id": [s001], "side": ["N/A"], "primary": "0", "diagnosis": "Appendicitis",
+            "surgeon_id": "1", "urgency": "Elective", "planned_date": (date.today() + timedelta(days=1)).isoformat(),
+            "planned_minutes": "90", "anaesthesia_type_id": ga, "theatre_id": ot1, **extra}
+    client.post("/emr/ot/request/new", data=data)
+    with app.app_context():
+        return get_db().execute("SELECT * FROM ot_requests ORDER BY id DESC LIMIT 1").fetchone(), eid
+
+
+def test_ot_pre_anaesthesia_check_and_consents(client, app):
+    login(client)
+    req, eid = ot_make_request(client, app, blood_units="2")
+    rid = req["id"]
+    # 45000 + GA 18000 + OT 8000 + recovery 1500 = 72500 (day case)
+    assert req["estimate_total"] == 72500
+    view = client.get(f"/emr/ot/request/{rid}").get_data(as_text=True)
+    assert "Before scheduling: Pre-anaesthesia check-up · Signed consent for surgery · Signed consent for anaesthesia · Signed consent for blood transfusion" in view
+    assert "Needs: Pre-anaesthesia check-up" in client.get("/ot/").get_data(as_text=True)
+    with app.app_context():
+        ga = get_db().execute("SELECT id FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()[0]
+    pt = token(client, f"/ot/pac/request/{rid}")
+    pac = lambda **d: client.post(f"/ot/pac/request/{rid}", data={"_csrf": pt, "anaesthetist_id": "2", "mallampati": "II",
+                                                                 "asa": "3", **d}, follow_redirects=True).get_data(as_text=True)
+    assert "Choose the planned anaesthesia" in pac(decision="Fit")
+    assert "Enter the fasting" in pac(decision="Fit", anaesthesia_type_id=ga)
+    assert "give the reason" in pac(decision="Deferred")
+    assert "deferred – review again" in pac(decision="Deferred", decision_reason="HbA1c 10.2 – control sugar first")
+    assert "Needs: Pre-anaesthesia check-up: deferred" in client.get("/ot/").get_data(as_text=True)
+    r = pac(decision="Fit with high risk", decision_reason="Diabetic, controlled", anaesthesia_type_id=ga,
+            npo="Nil by mouth from midnight", cm_1="1")
+    # ASA III adds 20% to anaesthesia: 18000 → 21600; total 76100
+    assert "fit with high risk, ASA 3" in r and "Estimate now 76100.00" in r
+    with app.app_context():
+        q = get_db().execute("SELECT status, asa FROM ot_requests WHERE id = ?", (rid,)).fetchone()
+    assert (q["status"], q["asa"]) == ("PAC done", 3)
+    # consents: the surgeon prepares surgery and blood, the anaesthetist the anaesthesia one
+    vt = token(client, f"/emr/ot/request/{rid}")
+    assert client.post(f"/emr/ot/request/{rid}/consent/anaesthesia", data={"_csrf": vt}).status_code == 404
+    client.post(f"/emr/ot/request/{rid}/consent/surgery", data={"_csrf": vt})
+    assert "already prepared or signed" in client.post(f"/emr/ot/request/{rid}/consent/surgery", data={"_csrf": vt},
+                                                       follow_redirects=True).get_data(as_text=True)
+    client.post(f"/emr/ot/request/{rid}/consent/blood", data={"_csrf": vt})
+    client.post(f"/ot/pac/request/{rid}/consent", data={"_csrf": pt})
+    with app.app_context():
+        cs = {c["kind"]: c for c in get_db().execute("SELECT * FROM ot_consents WHERE request_id = ?", (rid,))}
+    assert "Arun Kumar" in cs["surgery"]["body"] and "Appendectomy" in cs["surgery"]["body"] and "general anaesthesia" in cs["anaesthesia"]["body"]
+    assert "Consent for surgery" in client.get(f"/emr/ot/consent/{cs['surgery']['id']}/print").get_data(as_text=True)
+    sign = {"_csrf": vt, "signer_name": "Arun Kumar", "signer_relation": "Self", "witness": "Staff nurse Anu", "doctor_id": "1"}
+    assert "Enter the witness" in client.post(f"/emr/ot/consent/{cs['surgery']['id']}/sign", data={**sign, "witness": ""},
+                                              follow_redirects=True).get_data(as_text=True)
+    # the surgeon can't record the anaesthesia consent
+    assert client.post(f"/emr/ot/consent/{cs['anaesthesia']['id']}/sign", data=sign).status_code == 403
+    for k in ("surgery", "blood"):
+        client.post(f"/emr/ot/consent/{cs[k]['id']}/sign", data=sign)
+    client.post(f"/ot/pac/consent/{cs['anaesthesia']['id']}/sign", data={**sign, "_csrf": pt, "doctor_id": "2"})
+    assert "Ready to be scheduled" in client.get(f"/emr/ot/request/{rid}").get_data(as_text=True)
+    # withdrawing a consent makes it missing again
+    client.post(f"/emr/ot/consent/{cs['blood']['id']}/withdraw", data={"_csrf": vt, "reason": "Family refused blood"})
+    assert "Before scheduling: Signed consent for blood transfusion" in client.get(f"/emr/ot/request/{rid}").get_data(as_text=True)
+    # unfit postpones
+    assert "unfit – the operation is postponed" in pac(decision="Unfit", decision_reason="Recent MI")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0] == "Postponed"
+
+
+def test_ot_local_anaesthesia_needs_no_separate_consent(client, app):
+    login(client)
+    with app.app_context():
+        la = get_db().execute("SELECT id, consent_needed FROM ot_anaesthesia_types WHERE name = 'Local anaesthesia'").fetchone()
+    assert la["consent_needed"] == 0
+    req, _ = ot_make_request(client, app, anaesthesia_type_id=str(la["id"]))
+    page = client.get(f"/emr/ot/request/{req['id']}").get_data(as_text=True)
+    assert "Signed consent for surgery" in page and "Signed consent for anaesthesia" not in page

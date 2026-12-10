@@ -61,6 +61,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 35 | ADT: ward / room gender check | 1 |
 | 36 | Merging patient records | 31 |
 | 37 | OT: tariff, surgery request, estimate | 9 |
+| 38 | OT: pre-anaesthesia check-up, consents | 37 |
 
 ---
 
@@ -913,6 +914,30 @@ continue on the IP account.
   nothing billed, tariff change kept until recalculated, edit with a second procedure and assistant, list, print,
   cancel.
 - **Done when:** the surgeon can tell the patient what the operation will cost, with the working shown.
+
+---
+
+## Phase 38 — OT: pre-anaesthesia check-up, consents — done
+
+**Goal:** no operation is scheduled before the anaesthetist has passed the patient and the consents are signed.
+
+- **Tasks:** Operation Theatre → *Pre-anaesthesia Check* (`ot_pac` view / create, blueprint `otpac`, granted by hand):
+  requests to assess (none yet / deferred) and assessed; the check-up records the anaesthetist, conditions, history,
+  current medicines, airway (Mallampati required), vitals, investigations reviewed, ASA 1–6 (+ E), the decision and
+  plan. Fit / Fit with high risk (reason) → request *PAC done* with the planned anaesthesia and ASA, estimate
+  recalculated (ASA III+ extra); Deferred (reason) → stays Requested; Unfit (reason) → Postponed. Every check-up is
+  kept; the latest counts. Consents (`ot_pac.py`): surgery always, anaesthesia unless the planned type doesn't need
+  one (`ot_anaesthesia_types.consent_needed`, local anaesthesia off), blood transfusion when blood is arranged;
+  prepared (text copied from `ot_consent_templates`), printed (A4, audited), recorded signed (signer, relation,
+  witness, doctor, date) or withdrawn (reason). The surgeon handles surgery / blood consents on the request, the
+  anaesthetist the anaesthesia consent on the check-up. `ot_pac.readiness()` lists what is missing; the request and
+  the OT list show it ("Ready to schedule"); phase 39 will require it to book the theatre.
+- **Files:** `hms/ot_pac.py`, `hms/ot.py`, templates `ot/pac_list.html`, `ot/pac.html`, `ot/_consents.html`,
+  `ot/consent_print.html`, `ot/request.html`, `ot/list.html`, `ot/tariff.html`.
+- **DB:** `ot_pac`, `ot_consent_templates` (seeded), `ot_consents`; `ot_requests.asa`, `ot_anaesthesia_types.consent_needed`.
+- **Tests:** validation, deferred / high risk (estimate with ASA III) / unfit, consent preparation and duplicates,
+  who may record which consent, withdraw, print, readiness; local anaesthesia needs no anaesthesia consent.
+- **Done when:** the request says plainly what is still missing before it can go on the theatre list.
 
 ---
 

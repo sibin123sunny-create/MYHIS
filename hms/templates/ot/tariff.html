@@ -46,6 +46,7 @@
       <label>Charged as <select name="basis"><option value="Percent" {{ 'selected' if cur and cur.basis == 'Percent' }}>% of surgeon fee</option><option value="Fixed" {{ 'selected' if cur and cur.basis == 'Fixed' }}>Fixed amount</option></select></label></div>
     <div class="row2"><label>Value <input type="number" step="0.01" min="0" name="value" required value="{{ '%g'|format(cur.value) if cur else '' }}"></label>
       <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if not cur or cur.active }}> Active</label></div>
+    <label class="check"><input type="checkbox" name="consent_needed" value="1" {{ 'checked' if not cur or cur.consent_needed }}> Needs a separate anaesthesia consent</label>
     <div class="form-actions"><button class="btn">{{ 'Save' if cur else 'Add' }} anaesthesia type</button></div></form>{% endif %}
 </section>
 <section class="card" id="theatre"><h2>Theatres</h2>

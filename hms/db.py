@@ -62,6 +62,8 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("ot_requests", "asa", "INTEGER"),  # from the pre-anaesthesia check-up (tariff: ASA III+ extra)
+    ("ot_anaesthesia_types", "consent_needed", "INTEGER NOT NULL DEFAULT 1"),  # local anaesthesia: no separate consent
     ("services", "surgery_grade", "TEXT"),  # Minor / Intermediate / Major / Super-major (OT tariff)
     ("services", "surgery_minutes", "INTEGER"),  # usual duration
     ("ip_bed_categories", "surgery_pct", "REAL NOT NULL DEFAULT 0"),  # surgery charge + % for patients in this room
@@ -524,6 +526,8 @@ def migrate():
     seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
     from .ot_tariff import seed as seed_ot
     seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
+    from .ot_pac import seed as seed_ot_consents
+    seed_ot_consents(db)  # OT consent texts
     from .dental import seed as seed_dental
     seed_dental(db)  # Dental service category, diagnoses and treatments when missing
     if had_users and not had_services:

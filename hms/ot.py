@@ -73,6 +73,7 @@ def estimate(db, r, procs):
     return tariff.compute(db, services, anaesthesia=one("ot_anaesthesia_types", r["anaesthesia_type_id"]),
                           theatre=one("ot_theatres", r["theatre_id"]), minutes=r["planned_minutes"],
                           assistant=bool(r["assistant_id"]), recovery=True, emergency=r["urgency"] == "Emergency",
+                          asa=r["asa"],
                           room_category=one("ip_bed_categories", r["room_category_id"]), price_list=for_encounter(db, e))
 
 
@@ -199,9 +200,12 @@ def view(rid):
     _can_see()
     db = get_db()
     r = get_request(rid)
+    from .ot_pac import KINDS, consents, latest_pac, needed_kinds, readiness
     est = json.loads(r["estimate_json"]) if r["estimate_json"] else {"lines": [], "snapshot": {}}
     return render_template("ot/request.html", r=r, procs=procedures(db, rid), est=est, open_=r["status"] in OPEN,
-                           can_write=can("emr_patients", "consult"))
+                           can_write=can("emr_patients", "consult"), consents=consents(db, rid), kinds=KINDS,
+                           needed=needed_kinds(db, r), missing=readiness(db, r), pac=latest_pac(db, rid),
+                           doctors=db.execute("SELECT id, full_name FROM doctors WHERE active = 1 ORDER BY full_name").fetchall())
 
 
 @doc.route("/request/<int:rid>/estimate/print")
@@ -291,8 +295,59 @@ def index():
     rows = db.execute(f"""{REQ_SQL} {'WHERE ' + ' AND '.join(where) if where else ''}
                           ORDER BY CASE r.urgency WHEN 'Emergency' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
                           r.planned_date, r.id""", params).fetchall()
+    from .ot_pac import readiness
+    missing = {r["id"]: readiness(db, r) for r in rows}
     procs = {}
     for x in db.execute(f"""SELECT * FROM ot_request_procedures WHERE request_id IN ({','.join('?' * len(rows)) or 'NULL'})
                             ORDER BY is_primary DESC, id""", [r["id"] for r in rows]):
         procs.setdefault(x["request_id"], []).append(x)
-    return render_template("ot/list.html", rows=rows, procs=procs, status=status, statuses=STATUSES, day=day)
+    return render_template("ot/list.html", rows=rows, procs=procs, status=status, statuses=STATUSES, day=day,
+                           missing=missing)
+
+
+# ---------------------------------------------------------------- consents (surgeon: surgery, blood)
+
+def _surgeon_kind(c):
+    if c["kind"] == "anaesthesia":
+        abort(403)
+
+
+@doc.route("/request/<int:rid>/consent/<kind>", methods=("POST",))
+@requires("emr_patients", "consult")
+def prepare_consent(rid, kind):
+    from .ot_pac import KINDS, prepare
+    if kind not in ("surgery", "blood"):
+        abort(404)
+    db = get_db()
+    r = get_request(rid)
+    back = url_for("otdoc.view", rid=rid)
+    prepare(db, r, kind, back)
+    db.commit()
+    flash(f"{KINDS[kind]} prepared: print it, have it signed, then record it.", "success")
+    return redirect(back + "#consents")
+
+
+@doc.route("/consent/<int:cid>/sign", methods=("POST",))
+@requires("emr_patients", "consult")
+def sign_consent(cid):
+    from .ot_pac import _consent_route, record_signed
+    return _consent_route(cid, record_signed, _surgeon_kind)
+
+
+@doc.route("/consent/<int:cid>/withdraw", methods=("POST",))
+@requires("emr_patients", "consult")
+def withdraw_consent(cid):
+    from .ot_pac import _consent_route, withdraw
+    return _consent_route(cid, withdraw, _surgeon_kind)
+
+
+@doc.route("/consent/<int:cid>/print")
+def print_consent(cid):
+    from .ot_pac import get_consent
+    if not (can("emr_patients") or can("ot_pac") or can("ot_requests")):
+        abort(403)
+    db = get_db()
+    c = get_consent(db, cid)
+    audit("print", "ot_consent", cid)
+    db.commit()
+    return render_template("ot/consent_print.html", c=c, r=get_request(c["request_id"]))

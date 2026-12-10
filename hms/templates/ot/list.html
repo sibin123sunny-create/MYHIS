@@ -16,7 +16,8 @@
     <td class="small">{% for pr in procs.get(r.id, []) %}{{ pr.name }}{% if pr.side != 'N/A' %} ({{ pr.side }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</td>
     <td class="small">{{ r.surgeon_name }}{% if r.assistant_name %}<br>+ {{ r.assistant_name }}{% endif %}</td>
     <td class="small">{{ r.anaesthesia_name or '—' }}</td>
-    <td class="right nowrap">{{ '%.2f'|format(r.estimate_total or 0) }}</td><td>{{ r.status }}</td></tr>
+    <td class="right nowrap">{{ '%.2f'|format(r.estimate_total or 0) }}</td>
+    <td>{{ r.status }}{% if r.status in ('Requested', 'PAC done', 'Postponed') %}<div class="small {{ 'warn-text' if missing[r.id] else '' }}">{{ 'Needs: ' ~ missing[r.id]|join(', ') if missing[r.id] else 'Ready to schedule' }}</div>{% endif %}</td></tr>
   {% else %}<tr><td colspan="8" class="muted">No surgery requests.</td></tr>{% endfor %}</tbody>
 </table></div></section>
 {% endblock %}
