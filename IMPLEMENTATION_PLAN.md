@@ -59,6 +59,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 33 | ER → IP: ADT acknowledgement, bed move, ER charges on the IP account | 32 |
 | 34 | ER verbal orders, trauma / medico-legal flags, Code Blue log | 31, 15 |
 | 35 | ADT: ward / room gender check | 1 |
+| 36 | Merging patient records | 31 |
 
 ---
 
@@ -851,6 +852,34 @@ continue on the IP account.
 - **Files:** `hms/ipd/__init__.py`, `hms/ipd/adt_views.py`, `hms/ipd/setup.py`, templates `ip/admit.html`,
   `ip/admission.html`, `ip/setup.html`. Tests: `admit_for_test` puts a woman in F-01.
 - **Done when:** ADT can't admit or transfer across genders by mistake.
+
+---
+
+## Phase 36 — Merging patient records — done
+
+**Goal:** fold a duplicate record (typically an unknown ER patient later found to be registered) into the real one.
+
+- **Tasks:** Front Office → *Merge Records* (menu `patient_merge` view / merge, granted by hand): compare two records by
+  MRN with the rows each holds; the merge needs a reason and a confirmation. Every column pointing at a patient is
+  listed in `merge.MOVE` (visits, appointments, bills, orders, samples, results, notes, diagnoses, medicines, vitals,
+  allergies and overrides, admissions and requests, verbal orders, indents, dental, IVF couples / cycles, documents,
+  insurance, photos) and its rows move to the kept record; copied text is not rewritten. The kept record's empty fields
+  are filled from the duplicate (never the placeholder name; estimated date of birth with its flag), VIP / priority
+  combined, Deceased kept, NKA cleared if allergies came over. The duplicate is soft-deleted with `merged_into_id`:
+  its page redirects, its MRN finds the kept record in the patient search, Deleted Records won't restore it.
+  `patient_merges` logs the row ids moved. Refused: the same record, a merged / deleted one, the unknown record as the
+  one kept, different genders, both with a current admission, both with a waiting admission request, both in an
+  active IVF couple. An open ER visit is no obstacle (the usual case). After the merge the moved active medicines are
+  checked against the kept patient's allergies (warning), and a moved current admission reminds to reprint the
+  wristband. Entry points: patient page *Merge duplicate…*, and *Identify* on the ER board when the details match a
+  registered patient.
+- **Files:** `hms/merge.py`, `templates/patients/merge.html`, `hms/patients.py` (redirect, search), `hms/recycle.py`,
+  `hms/er.py` / `templates/er/identify.html`.
+- **DB:** `patient_merges`; `patients.merged_into_id`, `merged_at`, `merged_by`, `merge_reason`.
+- **Tests:** a live-database scan fails when a patient column isn't in `merge.MOVE` / `NOT_MOVED`; merging an unknown
+  ER patient (open visit, vitals, order, medicine, document) into a registered one leaves no row on the duplicate,
+  fills the phone, warns about the allergy, redirects, finds by old MRN, refuses restore; refusals; menu needed.
+- **Done when:** one patient has one record, whatever happened at the door.
 
 ---
 

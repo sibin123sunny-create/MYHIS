@@ -561,6 +561,19 @@ CREATE TABLE IF NOT EXISTS dental_lab_rates (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_dental_lab_rates ON dental_lab_rates(COALESCE(vendor_id, 0), work_type, COALESCE(material, ''));
 
+-- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
+CREATE TABLE IF NOT EXISTS patient_merges (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    keep_id    INTEGER NOT NULL REFERENCES patients(id),
+    dup_id     INTEGER NOT NULL REFERENCES patients(id),
+    keep_mrn   TEXT    NOT NULL,
+    dup_mrn    TEXT    NOT NULL,
+    reason     TEXT    NOT NULL,
+    moved      TEXT    NOT NULL,
+    merged_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    merged_by  INTEGER REFERENCES users(id)
+);
+
 -- ER Code Blue log: called (time, place) → ended (outcome, team)
 CREATE TABLE IF NOT EXISTS er_code_blue (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,

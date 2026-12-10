@@ -490,7 +490,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/front-office/` | `dashboard.front_office` | fo_dashboard | Front Office → Dashboard: today's appointments and counts. |
 | GET | `/lab/reports` | `lab.reports` | lab_reports | Visits with authorised lab results, to print for the patient. |
 | GET | `/lab/reports/<int:eid>/print` | `lab.report_print` | lab_reports | Report print |
-| GET | `/patients/` | `patients.index` | patients | Index |
+| GET | `/patients/` | `patients.index` | patients | Index (a merged duplicate's MRN finds the record kept) |
+| GET,POST | `/patients/merge/` | `merge.page` | patient_merge | Compare two records (`?keep=` / `?dup=` ids or `keep_mrn` / `dup_mrn`) with the rows that will move and any refusal; POST (merge): keep, dup, reason, confirm=1 – moves every patient row (`merge.MOVE`), fills blanks, closes the duplicate, logs `patient_merges`. |
 | GET | `/patients/<int:pid>` | `patients.view` | patients | View |
 | POST | `/patients/<int:pid>/delete` | `patients.delete` | patients | Soft delete: the record, its appointments and photo stay in the database with |
 | GET,POST | `/patients/<int:pid>/edit` | `patients.edit` | patients | Edit |

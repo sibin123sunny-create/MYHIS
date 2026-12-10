@@ -167,6 +167,10 @@ def restore_view():
                      (row_id,)).fetchone()
     if row is None:
         abort(404)
+    if kind == "patient" and row["merged_into_id"]:
+        flash("This record was merged into another patient: it can't be restored (its visits and records moved).",
+              "error")
+        return redirect(url_for("recycle.index"))
     restore(db, kind, row_id)
     db.commit()
     msg = f"{DELETABLE[kind]['label']} restored."

@@ -7468,3 +7468,104 @@ def test_ward_gender_set_on_upgrade(app):
         got = {r["name"]: r["gender"] for r in db.execute("SELECT name, gender FROM ip_wards")}
     assert got["Male Ward"] == "Male" and got["Female Ward"] == "Female" and got["ICU"] == "Any"
     assert got["Women's Surgical"] == "Female"
+
+
+def test_merge_covers_every_patient_column(app):
+    """Every column pointing at a patient is either moved by the merge or is the patient record's own."""
+    from hms.merge import MOVE, NOT_MOVED
+    with app.app_context():
+        db = get_db()
+        found = set()
+        for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"):
+            for fk in db.execute(f"PRAGMA foreign_key_list({t})"):
+                if fk["table"] == "patients":
+                    found.add((t, fk["from"]))
+            for c in db.execute(f"PRAGMA table_info({t})"):
+                if c["name"] in ("patient_id", "female_id", "male_id"):
+                    found.add((t, c["name"]))
+    handled = {(t, c) for t, c, _ in MOVE} | NOT_MOVED
+    assert found - handled == set(), "decide how these merge and add them to merge.MOVE"
+
+
+def test_merge_unknown_er_patient_into_registered_record(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        reg = db.execute("SELECT * FROM patients WHERE gender = 'Male' AND deleted = 0 ORDER BY id LIMIT 1").fetchone()
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
+        cbc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+        db.execute("INSERT INTO patient_allergies (patient_id, allergen_type, allergen, generic_id, severity) "
+                   "VALUES (?, 'Drug', 'Paracetamol', ?, 'Severe')", (reg["id"], para))
+        db.execute("UPDATE patients SET phone = NULL WHERE id = ?", (reg["id"],))
+        db.commit()
+    # an unknown man in the ER: visit, order, medicine (checked against no allergies), vitals, a document
+    t = token(client, "/er/quick")
+    client.post("/er/quick", data={"_csrf": t, "gender": "Male", "age": "50", "doctor_id": "1", "arrival_mode": "Ambulance",
+                                   "phone": "9888877777", "er_bay": "Bay 5", "chief_complaint": "Fever"})
+    with app.app_context():
+        db = get_db()
+        unk = db.execute("SELECT * FROM patients WHERE unidentified = 1").fetchone()
+        eid = db.execute("SELECT id FROM encounters WHERE patient_id = ?", (unk["id"],)).fetchone()[0]
+        db.execute("INSERT INTO vitals (patient_id, encounter_id, triage_level) VALUES (?, ?, 3)", (unk["id"], eid))
+        db.execute("INSERT INTO patient_documents (patient_id, doc_type, doc_value) VALUES (?, 'Aadhaar', '1234')", (unk["id"],))
+        db.commit()
+    order_services(client, unk["id"], eid, [cbc])
+    mt = token(client, f"/emr/patient/{unk['id']}?eid={eid}&tab=medications")
+    client.post(f"/emr/patient/{unk['id']}/medications", data={"_csrf": mt, "eid": eid, "generic_id": para, "dose_id": d500, "dose": "1 tablet",
+                                                              "route": "Oral", "frequency": "TDS (three times daily)", "duration": "3 days"})
+    # without the menu: refused; admin has it
+    page = client.get(f"/patients/merge/?keep={reg['id']}&dup={unk['id']}").get_data(as_text=True)
+    assert "Merge " + unk["mrn"] + " into " + reg["mrn"] in page and "Visits" in page
+    # the wrong way round is refused
+    assert "keep the registered record" in client.get(f"/patients/merge/?keep={unk['id']}&dup={reg['id']}").get_data(as_text=True)
+    mt2 = token(client, "/patients/merge/")
+    post = lambda **d: client.post("/patients/merge/", data={"_csrf": mt2, "keep": reg["id"], "dup": unk["id"], **d},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "Enter why the records are the same patient" in post(confirm="1")
+    assert "Tick that you checked" in post(reason="Identified by son")
+    r = post(reason="Identified by son with Aadhaar", confirm="1")
+    assert f"{unk['mrn']} (Unknown Male ~50) merged into {reg['mrn']}" in r
+    assert "Check: Paracetamol" in r and "allergy to Paracetamol" in r, re.findall(r'class="flash[^"]*">([^<]+)', r)
+    with app.app_context():
+        db = get_db()
+        from hms.merge import MOVE
+        for tbl, col, _ in MOVE:
+            assert db.execute(f"SELECT COUNT(*) FROM {tbl} WHERE {col} = ?", (unk["id"],)).fetchone()[0] == 0, (tbl, col)
+        k = db.execute("SELECT * FROM patients WHERE id = ?", (reg["id"],)).fetchone()
+        d = db.execute("SELECT * FROM patients WHERE id = ?", (unk["id"],)).fetchone()
+        log = db.execute("SELECT * FROM patient_merges").fetchone()
+    assert k["phone"] == "9888877777" and k["full_name"] == reg["full_name"] and k["unidentified"] == 0
+    assert d["deleted"] == 1 and d["merged_into_id"] == reg["id"] and '"encounters.patient_id"' in log["moved"]
+    # the ER board shows the real name; the old record and MRN lead to the kept one
+    assert reg["full_name"] in client.get("/er/").get_data(as_text=True)
+    r = client.get(f"/patients/{unk['id']}", follow_redirects=True).get_data(as_text=True)
+    assert "was merged into this record" in r and reg["mrn"] in r
+    assert reg["mrn"] in client.get(f"/patients/?q={unk['mrn']}").get_data(as_text=True)
+    # the merged duplicate can't be restored
+    rt = token(client, "/master/deleted/")
+    assert "merged into another patient" in client.post("/master/deleted/restore", data={"_csrf": rt, "kind": "patient", "id": unk["id"]},
+                                               follow_redirects=True).get_data(as_text=True)
+    assert "already merged" in client.get(f"/patients/merge/?keep={reg['id']}&dup={unk['id']}").get_data(as_text=True)
+
+
+def test_merge_refusals(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        men = [r["id"] for r in db.execute("SELECT id FROM patients WHERE gender = 'Male' AND deleted = 0 ORDER BY id LIMIT 2")]
+        woman = db.execute("SELECT id FROM patients WHERE gender = 'Female' AND deleted = 0 LIMIT 1").fetchone()[0]
+    page = lambda k, d: client.get(f"/patients/merge/?keep={k}&dup={d}").get_data(as_text=True)
+    assert "The genders differ" in page(men[0], woman)
+    assert "Choose two different records" in page(men[0], men[0])
+    with app.app_context():
+        db = get_db()
+        for pid in men:
+            db.execute("INSERT INTO admission_requests (patient_id, doctor_id, reason) VALUES (?, 1, 'x')", (pid,))
+        db.commit()
+    assert "Both records have an admission request waiting" in page(*men)
+    # the menu is needed
+    lab_login(app, "fodesk2", [("patients", "view")], "Fo Desk")
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client, "fodesk2")
+    assert client.get(f"/patients/merge/?keep={men[0]}&dup={men[1]}").status_code in (302, 403)

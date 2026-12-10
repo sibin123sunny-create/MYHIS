@@ -185,8 +185,9 @@ def index():
     if q:
         like = f"%{q}%"
         sql += """ AND (p.mrn LIKE ? OR p.phone LIKE ? OR p.full_name LIKE ? OR p.full_name_ar LIKE ?
-                   OR p.id IN (SELECT patient_id FROM patient_documents WHERE doc_value LIKE ? AND deleted = 0))"""
-        params = [like] * 5
+                   OR p.id IN (SELECT patient_id FROM patient_documents WHERE doc_value LIKE ? AND deleted = 0)
+                   OR p.id IN (SELECT merged_into_id FROM patients WHERE mrn LIKE ? AND merged_into_id IS NOT NULL))"""
+        params = [like] * 6
     db = get_db()
     total = db.execute(f"SELECT COUNT(*) {sql}", params).fetchone()[0]
     rows = db.execute(
@@ -333,6 +334,11 @@ def photo(pid):
 @bp.route("/<int:pid>")
 @login_required
 def view(pid):
+    gone = get_db().execute("SELECT merged_into_id, mrn FROM patients WHERE id = ? AND merged_into_id IS NOT NULL",
+                            (pid,)).fetchone()
+    if gone:  # a merged duplicate: its record lives on in the one kept
+        flash(f"{gone['mrn']} was merged into this record.", "warning")
+        return redirect(url_for("patients.view", pid=gone["merged_into_id"]))
     p = get_patient(pid)
     appts = get_db().execute(
         """SELECT a.*, d.full_name AS doctor_name FROM appointments a

@@ -64,7 +64,11 @@ EXTRA_COLUMNS = [
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
     ("ip_wards", "gender", "TEXT NOT NULL DEFAULT 'Any'"),  # Any / Male / Female: who the unit takes
     ("ip_rooms", "gender", "TEXT NOT NULL DEFAULT 'Any'"),
-    ("patients", "unidentified", "INTEGER NOT NULL DEFAULT 0"),  # ER: registered as unknown, identified later
+    ("patients", "unidentified", "INTEGER NOT NULL DEFAULT 0"),
+    ("patients", "merged_into_id", "INTEGER REFERENCES patients(id)"),  # merged duplicate → the record kept
+    ("patients", "merged_at", "TEXT"),
+    ("patients", "merged_by", "INTEGER REFERENCES users(id)"),
+    ("patients", "merge_reason", "TEXT"),  # ER: registered as unknown, identified later
     ("patients", "estimated_age", "INTEGER NOT NULL DEFAULT 0"),  # date of birth estimated from the age
     ("encounters", "er_bay", "TEXT"),  # ER bay (dropdown list er_bay), one open ER visit per bay
     ("encounters", "er_arrival_mode", "TEXT"),

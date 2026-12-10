@@ -14,7 +14,9 @@
     <label>Date of birth <input type="date" name="date_of_birth" value="{{ form.date_of_birth or '' }}"></label>
   </div>
   <label>Mobile <input name="phone" maxlength="20" value="{{ form.phone or '' }}"></label>
-  {% if dup %}<label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> Same details anyway (keep both records)</label>{% endif %}
+  {% if dup %}
+  {% if can('patient_merge', 'merge') %}<p><a class="btn" href="{{ url_for('merge.page', keep=dup.id, dup=p.id) }}">Merge {{ p.mrn }} into {{ dup.mrn }} {{ dup.full_name }}</a></p>{% endif %}
+  <label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> Same details anyway (keep both records)</label>{% endif %}
   <div class="form-actions"><button class="btn primary">Save identity</button></div>
 </form>
 {% endblock %}

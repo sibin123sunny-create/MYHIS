@@ -205,7 +205,6 @@ instance/             dev database, uploads, logs (never committed)
 
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
 2. **Ask the user which phase is next.** The candidates are:
-   - **ER follow-up:** merging patient records (an unknown ER patient later found to be registered).
    - **Smaller follow-ups left from phases 26–30:** posting external dental lab charges to Payables (supplier
      invoices), an X-ray viewer / PACS link for dental images, insurance pre-authorisation for IVF packages.
    - **Roadmap modules:** OT, insurance / claims, reports / BI, blood bank, CSSD, maternity, ICU.

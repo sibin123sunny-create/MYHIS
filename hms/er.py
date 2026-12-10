@@ -244,15 +244,15 @@ def identify(pid):
                 errors.append("Enter a valid date of birth.")
         dup = None
         if first and phone:
-            dup = db.execute("""SELECT mrn, full_name FROM patients WHERE phone = ? AND lower(first_name) = lower(?)
+            dup = db.execute("""SELECT id, mrn, full_name FROM patients WHERE phone = ? AND lower(first_name) = lower(?)
                                 AND deleted = 0 AND id != ?""", (phone, first, pid)).fetchone()
         if dup and not f.get("confirm_duplicate"):
-            errors.append(f"{dup['full_name']} ({dup['mrn']}) is already registered with this name and mobile. "
-                          "Merging records isn't built yet: tick 'Same details anyway' to keep both, and note it.")
+            errors.append(f"{dup['full_name']} ({dup['mrn']}) is already registered with this name and mobile: merge "
+                          "this record into it, or tick 'Same details anyway' to keep both.")
         if errors:
             for e in errors:
                 flash(e, "error")
-            return render_template("er/identify.html", p=p, form=f.to_dict(), genders=lookups()["gender"], dup=bool(dup))
+            return render_template("er/identify.html", p=p, form=f.to_dict(), genders=lookups()["gender"], dup=dup)
         cols = {"first_name": first, "last_name": last, "full_name": f"{first} {last}", "gender": gender, "phone": phone,
                 "unidentified": 0}
         if dob:

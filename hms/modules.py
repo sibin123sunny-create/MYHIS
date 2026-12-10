@@ -20,7 +20,7 @@ ACTIONS = {
     "cancel": "Cancel", "consult": "Consult", "restore": "Restore", "verify": "Verify",
     "confidential": "Confidential", "level1": "Auth L1", "level2": "Auth L2", "level3": "Auth L3",
     "approve": "Approve", "acknowledge": "Acknowledge", "supervise": "Supervise", "discharge": "Discharge",
-    "register": "Register",
+    "register": "Register", "merge": "Merge",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
@@ -33,6 +33,7 @@ ACTION_HELP = {
     "acknowledge": "acknowledge critical lab results of their patients, with the action taken",
     "discharge": "discharge inpatients (after billing clearance) and advise discharge",
     "supervise": "see overdue critical results of every doctor (lab supervisor / head of department) and record the escalation",
+    "merge": "merge a duplicate patient record into the record kept (moves all its visits and records)",
     "register": "register ER patients quickly (also unknown patients) and identify them later",
     "level1": "authorise results at level 1 (the levels are set in Master → Diagnostics Setup)",
     "level2": "authorise results at level 2",
@@ -54,6 +55,8 @@ MODULES = {
             {"key": "appointments", "label": "Appointment", "endpoint": "appointments.index",
              "blueprints": ["appointments"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
+            {"key": "patient_merge", "label": "Merge Records", "endpoint": "merge.page", "blueprints": ["merge"],
+             "actions": ["view", "merge"]},
             {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",
              "blueprints": ["encounters"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},

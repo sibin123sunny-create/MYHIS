@@ -11,7 +11,7 @@ and the side menu shows that module's pages.
 
 | Module | Menus |
 |---|---|
-| **Front Office** | Dashboard, Patient Registration, Appointment, Encounter, Billing, Lab Reports |
+| **Front Office** | Dashboard, Patient Registration, Merge Records, Appointment, Encounter, Billing, Lab Reports |
 | **Emergency** | ER Board |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
@@ -47,6 +47,9 @@ A doctor-linked login sees only their own appointments.
 
 - **Logins with per-menu, per-action privileges** (User Management), administrator accounts,
   printable patient registration sheet and appointment slip
+- **Merge Records** – fold a duplicate patient record (e.g. an unknown ER patient later found to be registered) into
+  the real one: all visits, bills, results, allergies, documents and IVF links move; the old MRN still finds the
+  record; refused when the two can't be the same patient (gender, both admitted, …).
 - **Booking before registration** – on *Book appointment* choose *Not registered yet* and enter
   name and mobile (gender and age optional); no MRN is issued and the appointment shows as
   *Unregistered*. If the mobile belongs to a registered patient the form suggests that patient.

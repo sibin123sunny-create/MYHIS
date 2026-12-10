@@ -29,6 +29,7 @@
   <div class="actions">
     {% if can('patients', 'print') %}<a class="btn" href="{{ url_for('patients.print_card', pid=p.id) }}" target="_blank">Print</a>{% endif %}
     {% if can('patients', 'edit') %}<a class="btn" href="{{ url_for('patients.edit', pid=p.id) }}">Edit</a>{% endif %}
+    {% if can('patient_merge', 'merge') %}<a class="btn ghost" href="{{ url_for('merge.page', dup=p.id) if p.unidentified else url_for('merge.page', keep=p.id) }}">Merge duplicate…</a>{% endif %}
     {% if can('encounters', 'create') %}<a class="btn" href="{{ url_for('encounters.create', patient_id=p.id) }}">New encounter</a>{% endif %}
     {% if can('appointments', 'create') %}<a class="btn primary" href="{{ url_for('appointments.create', patient_id=p.id) }}">Book appointment</a>{% endif %}
   </div>

@@ -107,7 +107,10 @@ The module list further down is the full target roadmap; this section records wh
   visit isn't `editable()` and the OP pharmacy won't dispense on it (or list it). ER verbal orders
   (`verbal.er_patient` / `er_services` / `er_medicine`, `verbal_orders.admission_id` NULL) go on the open ER visit.
   Flags `encounters.er_trauma` / `er_mlc` (+ `er_mlc_no`, `er_mlc_note`) and the Code Blue log (`er_code_blue`) on
-  `er.details`.
+  `er.details`. Merging records (`merge.py`, blueprint `merge` /patients/merge, menu `patient_merge` view / merge,
+  granted by hand): every patient column is in `merge.MOVE` (a test scans the live database; bookkeeping columns in
+  `NOT_MOVED`), the duplicate is soft-deleted with `patients.merged_into_id` (page redirects, MRN search finds the
+  kept record, no restore), `patient_merges` logs the moved row ids.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
@@ -313,11 +316,10 @@ The module list further down is the full target roadmap; this section records wh
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
 
 ### Not built yet (suggested order)
-1. ER follow-up: merging patient records (an unknown patient later found to be registered).
-2. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-3. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
+2. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
-`ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`.
+`ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`.
 
 ---
 
