@@ -126,6 +126,10 @@ MODULES = {
              "actions": ["view", "edit"]},
             {"key": "ot_case", "label": "Theatre Cases", "endpoint": "otcase.index", "blueprints": ["otcase"],
              "actions": ["view", "edit"]},
+            {"key": "ot_billing", "label": "OT Charges", "endpoint": "otbill.index", "blueprints": ["otbill"],
+             "actions": ["view", "edit"]},
+            {"key": "ot_reports", "label": "OT Reports", "endpoint": "otreport.index", "blueprints": ["otreport"],
+             "actions": ["view"]},
         ],
     },
     "nursing": {

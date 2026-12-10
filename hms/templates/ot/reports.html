@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}OT reports{% endblock %}
+{% block content %}
+<div class="head"><h1>OT reports</h1><div class="actions"><button class="btn" type="button" data-print>Print</button></div></div>
+<form class="toolbar" method="get"><label>From <input type="date" name="from" value="{{ frm }}"></label><label>To <input type="date" name="to" value="{{ to }}"></label><button class="btn">Show</button></form>
+<p><strong>{{ total }}</strong> operation{{ 's' if total != 1 }} · {{ minutes // 60 }} h {{ minutes % 60 }} min in theatre{% if total %} (average {{ (minutes / total)|round|int }} min){% endif %} · charged {{ '%.2f'|format(charged) }}</p>
+<div class="two-col">
+{% for title, rows in [('By theatre', theatres), ('By surgeon', surgeons)] %}
+<section class="card"><h2>{{ title }}</h2><div class="table-wrap"><table class="compact">
+  <thead><tr><th></th><th class="right">Cases</th><th class="right">Emergency</th><th class="right">Minutes</th><th class="right">Average</th><th class="right">Charged</th></tr></thead>
+  <tbody>{% for g in rows %}<tr><td>{{ g.name }}</td><td class="right">{{ g.cases }}</td><td class="right">{{ g.emergency }}</td><td class="right">{{ g.minutes }}</td>
+    <td class="right">{{ (g.minutes / g.cases)|round|int if g.cases }}</td><td class="right">{{ '%.2f'|format(g.charged) }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No operations in this period.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endfor %}
+</div>
+<section class="card"><h2>Postponed and cancelled ({{ lost|length }})</h2><div class="table-wrap"><table class="compact">
+  <thead><tr><th>Planned</th><th>Request</th><th>Patient</th><th>Status</th><th>Reason</th></tr></thead>
+  <tbody>{% for r in lost %}<tr><td>{{ r.planned_date|nice_date }}</td><td class="mono">{{ r.request_no }}</td><td>{{ r.patient_name }}</td><td>{{ r.status }}</td>
+    <td class="small">{{ r.postpone_reason or r.cancel_reason or '' }}</td></tr>{% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

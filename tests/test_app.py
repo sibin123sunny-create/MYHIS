@@ -7886,3 +7886,111 @@ def test_ot_theatre_case_who_checklist_anaesthesia_note_recovery(client, app):
     with app.app_context():
         assert get_db().execute("SELECT status FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0] == "Completed"
     assert "Completed" in client.get("/ot/case/").get_data(as_text=True)
+
+
+def ot_through_theatre(client, app, rid, procedures, minutes=110):
+    """Book the ready request, send it from the ward and record sign in → sign out with `procedures` [(code, side)]
+    done, `minutes` in theatre (charted in the past)."""
+    with app.app_context():
+        db = get_db()
+        ot1 = db.execute("SELECT id FROM ot_theatres WHERE name = 'OT 1'").fetchone()[0]
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services WHERE code LIKE 'S00%'")}
+        ga = db.execute("SELECT id FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()[0]
+    bt = token(client, f"/ot/schedule/request/{rid}")
+    client.post(f"/ot/schedule/request/{rid}", data={"_csrf": bt, "theatre_id": ot1, "minutes": "90", "anaesthetist_id": "2",
+                                                    "start": (datetime.now() + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M")})
+    pt = token(client, f"/nursing/preop/request/{rid}")
+    client.post(f"/nursing/preop/request/{rid}", data={"_csrf": pt, "vitals": "BP 120/80", "send": "1", **{k: "1" for k in (
+        "id_band", "site_marked", "npo", "jewellery", "investigations", "premedication", "bladder", "gown")}})
+    base = datetime.now().replace(second=0, microsecond=0) - timedelta(minutes=minutes + 30)
+    at = lambda m: (base + timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M")
+    ct = token(client, f"/ot/case/{rid}")
+    post = lambda s, **d: client.post(f"/ot/case/{rid}/{s}", data={"_csrf": ct, **d})
+    post("sign_in", in_room_at=at(0), **{k: "1" for k in ("identity", "site", "machine", "oximeter", "allergy", "airway", "blood_loss")})
+    post("time_out", incision_at=at(15), antibiotic="na", **{k: "1" for k in ("team", "confirm", "critical", "imaging")})
+    post("anaesthesia", anaesthesia_type_id=ga, anaesthesia_start=at(5))
+    post("op_note", service_id=[svc[c] for c, _ in procedures], side=[s for _, s in procedures], details="Done as planned",
+         surgery_end_at=at(minutes - 5))
+    post("sign_out", counts="correct", out_of_room_at=at(minutes), **{k: "1" for k in ("recorded", "specimens", "equipment", "recovery")})
+
+
+def test_ot_final_charge_items_and_reports(client, app):
+    login(client)
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        pid = get_db().execute("SELECT patient_id, encounter_id FROM ot_requests WHERE id = ?", (rid,)).fetchone()
+    assert "charged after the sign out" in client.get(f"/ot/billing/{rid}", follow_redirects=True).get_data(as_text=True)
+    ot_through_theatre(client, app, rid, [("S001", "N/A"), ("S002", "Right")], minutes=110)
+    # day case: appendectomy 45000 + hernia 40000 × 50% = 20000 → 65000; GA 40% 26000; OT 1 110 min 6000 + 2 × 2000;
+    # recovery 1500 → 102500
+    page = client.get(f"/ot/billing/{rid}").get_data(as_text=True)
+    assert "102500.00" in page and "110 min in theatre" in page and "Day case" in page
+    assert "To charge (1)" in client.get("/ot/billing/").get_data(as_text=True)
+    bt = token(client, f"/ot/billing/{rid}")
+    amounts = {f"amount_{i}": v for i, v in enumerate(["45000", "20000", "26000", "10000", "1000"])}
+    assert "give the reason" in client.post(f"/ot/billing/{rid}", data={"_csrf": bt, **amounts}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/ot/billing/{rid}", data={"_csrf": bt, **amounts, "reason": "Recovery waived to 1000 by the surgeon"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Surgery charged 102000.00 on day-case bill" in r
+    with app.app_context():
+        db = get_db()
+        ch = db.execute("SELECT * FROM ot_charges WHERE request_id = ?", (rid,)).fetchone()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (ch["bill_id"],)).fetchone()
+        n = db.execute("SELECT COUNT(*) FROM bill_items WHERE bill_id = ? AND service = 'surgery'", (b["id"],)).fetchone()[0]
+    assert (b["bill_type"], b["net"], b["encounter_id"], n) == ("Services", 102000, pid["encounter_id"], 5)
+    assert ch["computed_total"] == 102500 and ch["adjust_reason"]
+    assert "already charged" in client.post(f"/ot/billing/{rid}", data={"_csrf": bt}, follow_redirects=True).get_data(as_text=True)
+    # an implant from a store onto the same bill, first expiry first
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        db = get_db()
+        imp = db.execute("INSERT INTO drug_items (brand_name, item_type, price, active) VALUES ('Prolene mesh 15x15', 'Implant', 4500, 1)").lastrowid
+        store = list(st.values())[0]
+        db.execute("INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate) VALUES (?, ?, 'M1', '2030-12-31', 3, 3000)",
+                   (store, imp))
+        db.commit()
+    assert "Not enough" in client.post(f"/ot/billing/{rid}/item", data={"_csrf": bt, "store_id": store, "item_id": imp, "qty": "5"},
+                                       follow_redirects=True).get_data(as_text=True)
+    assert "1 × Prolene mesh 15x15 issued" in client.post(f"/ot/billing/{rid}/item", data={"_csrf": bt, "store_id": store, "item_id": imp,
+                                                                                          "qty": "1", "note": "Batch M1"},
+                                                          follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (ch["bill_id"],)).fetchone()[0] == 106500
+        assert db.execute("SELECT qty FROM stock_batches WHERE item_id = ?", (imp,)).fetchone()[0] == 2
+    # reports
+    rep = client.get("/ot/reports/").get_data(as_text=True)
+    assert "1</strong> operation" in rep and "OT 1" in rep and "102000.00" in rep
+    # surgery is no longer ordered as a plain service
+    with app.app_context():
+        s001 = get_db().execute("SELECT id FROM services WHERE code = 'S001'").fetchone()[0]
+    r = order_services(client, pid["patient_id"], pid["encounter_id"], [s001])
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM service_orders WHERE service_code = 'S001'").fetchone()[0] == 0
+    found = client.get(f"/emr/orders/services?q=Appendectomy&eid={pid['encounter_id']}").get_data(as_text=True)
+    assert "Appendectomy" not in found
+
+
+def test_ot_charge_for_an_inpatient_goes_on_the_ip_account(client, app):
+    login(client)
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        db = get_db()
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+        db.execute("UPDATE ip_bed_categories SET surgery_pct = 10 WHERE name = 'General Ward'")
+        db.commit()
+        pid = db.execute("SELECT patient_id FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0]
+    at = token(client, f"/adt/admit?pid={pid}")
+    client.post("/adt/admit", data={"_csrf": at, "pid": pid, "doctor_id": "1", "admission_type": "Planned", "reason": "Surgery",
+                                    "payer_type": "Self pay", "bed_id": bed, "deposit": "0", "mode": "Cash"})
+    ot_through_theatre(client, app, rid, [("S001", "N/A")], minutes=60)
+    # 45000 + GA 18000 + OT 6000 + recovery 1500 + general ward 10% on 69000 = 6900 → 77400
+    bt = token(client, f"/ot/billing/{rid}")
+    r = client.post(f"/ot/billing/{rid}", data={"_csrf": bt}, follow_redirects=True).get_data(as_text=True)
+    assert "Surgery charged 77400.00 on the IP account IPB" in r
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM admissions WHERE patient_id = ?", (pid,)).fetchone()
+        ch = db.execute("SELECT * FROM ot_charges WHERE request_id = ?", (rid,)).fetchone()
+    assert ch["bill_id"] == a["bill_id"]
+    assert "Room category General Ward: +10%" in client.get(f"/ip-billing/{a['id']}").get_data(as_text=True)

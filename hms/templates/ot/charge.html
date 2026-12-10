@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}OT charge · {{ r.request_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>OT charge · {{ r.patient_name }}</h1>
+  <p class="muted"><span class="mono">{{ r.mrn }}</span> · <a class="mono" href="{{ url_for('otdoc.view', rid=r.id) }}">{{ r.request_no }}</a> · {{ r.status }}
+    · {{ r.theatre_name or '' }} · {{ minutes }} min in theatre · {{ r.urgency }}{% if r.asa %} · ASA {{ r.asa }}{% endif %}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('otbill.index') }}">All charges</a>{% if can('ot_case') %}<a class="btn ghost" href="{{ url_for('otcase.case', rid=r.id) }}">Operation record</a>{% endif %}</div></div>
+<section class="card"><p><strong>Done:</strong> {% for p in done %}{{ p.name }}{% if p.side != 'N/A' %} ({{ p.side }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}
+  · surgeon {{ r.surgeon_name }}{% if r.assistant_name %} + {{ r.assistant_name }}{% endif %}
+  · {{ kind }}{% if a %} – {{ a.encounter_no }}, {{ a.category }}{% endif %}</p></section>
+{% if posted %}
+<section class="card"><h2>Charged on <span class="mono">{{ posted.bill_no }}</span> · {{ '%.2f'|format(posted.total) }}</h2>
+  <table class="compact"><thead><tr><th>Charge</th><th class="right">Tariff</th><th class="right">Charged</th></tr></thead>
+    <tbody>{% for l in posted_lines %}<tr><td>{{ l.description }}</td><td class="right">{{ '%.2f'|format(l.computed) }}</td><td class="right">{{ '%.2f'|format(l.amount) }}</td></tr>{% endfor %}</tbody></table>
+  {% if posted.adjust_reason %}<p class="small">Changed: {{ posted.adjust_reason }} (tariff total {{ '%.2f'|format(posted.computed_total) }})</p>{% endif %}
+</section>
+<section class="card" id="items"><h2>Implants and consumables</h2>
+  <table class="compact"><thead><tr><th>Item</th><th>Store</th><th class="right">Qty</th><th>Note</th></tr></thead>
+    <tbody>{% for x in items %}<tr><td>{{ x.brand_name }}</td><td>{{ x.store }}</td><td class="right">{{ x.qty }}</td><td class="small">{{ x.note or '' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">None issued.</td></tr>{% endfor %}</tbody></table>
+  {% if can('ot_billing', 'edit') %}
+  <form class="toolbar" method="post" action="{{ url_for('otbill.add_item', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="store_id" required aria-label="Store"><option value="">Store…</option>{% for s in stores %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+    <select name="item_id" required aria-label="Item"><option value="">Item…</option>{% for i in item_list %}<option value="{{ i.id }}">{{ i.brand_name }} · {{ i.item_type }}</option>{% endfor %}</select>
+    <input type="number" name="qty" min="1" max="999" value="1" class="w-sm" aria-label="Quantity">
+    <input name="note" maxlength="100" placeholder="Size, batch / serial" aria-label="Note">
+    <button class="btn small">Issue onto the bill</button></form>
+  <p class="small muted">Issued first expiry first at the payer's price; recorded in the operation note: {{ c.implants or 'no implants noted' }}.</p>{% endif %}
+</section>
+{% else %}
+<form class="card form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Charge from the operation record</h2>
+  <table class="compact"><thead><tr><th>Charge</th><th class="right">Tariff</th><th class="right">Charge</th></tr></thead>
+    <tbody>{% for l in est.lines %}<tr><td>{{ l.description }}</td><td class="right">{{ '%.2f'|format(l.amount) }}</td>
+      <td class="right">{% if can('ot_billing', 'edit') %}<input type="number" step="0.01" min="0" name="amount_{{ loop.index0 }}" value="{{ '%.2f'|format(l.amount) }}" class="w-sm" aria-label="Amount">{% else %}{{ '%.2f'|format(l.amount) }}{% endif %}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th>Total from the tariff</th><th class="right">{{ '%.2f'|format(est.total) }}</th><th></th></tr>
+      {% if estimate %}<tr><td class="small muted">Estimate given</td><td class="right small muted">{{ '%.2f'|format(r.estimate_total or 0) }}</td><td></td></tr>{% endif %}</tfoot></table>
+  {% if can('ot_billing', 'edit') %}
+  <label>Reason for any change <input name="reason" maxlength="300" placeholder="e.g. Package agreed with the patient, surgeon waived assistant fee"></label>
+  <div class="form-actions"><button class="btn primary" data-confirm="Post these charges to {{ 'the IP account' if a else 'a day-case bill' }}?">Post to {{ 'IP account ' ~ a.bill_no if a else 'a day-case bill' }}</button></div>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

@@ -745,6 +745,32 @@ CREATE TABLE IF NOT EXISTS ot_case_vitals (
 );
 CREATE INDEX IF NOT EXISTS ix_ot_case_vitals_case_id ON ot_case_vitals(case_id);
 
+-- The final surgery charge (posted once per operation) and implants / consumables issued for it
+CREATE TABLE IF NOT EXISTS ot_charges (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id     INTEGER NOT NULL UNIQUE REFERENCES ot_requests(id),
+    bill_id        INTEGER NOT NULL REFERENCES bills(id),
+    total          REAL    NOT NULL,
+    computed_total REAL    NOT NULL,                     -- the tariff's total before any change
+    lines          TEXT    NOT NULL,                     -- JSON: description, computed, amount, bill_item_id
+    snapshot       TEXT    NOT NULL,                     -- tariff values used
+    adjust_reason  TEXT,
+    posted_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    posted_by      INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS ot_charge_items (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id   INTEGER NOT NULL REFERENCES ot_requests(id),
+    bill_item_id INTEGER NOT NULL REFERENCES bill_items(id),
+    item_id      INTEGER NOT NULL REFERENCES drug_items(id),
+    store_id     INTEGER NOT NULL REFERENCES inv_stores(id),
+    qty          INTEGER NOT NULL,
+    note         TEXT,
+    issued_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    issued_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ot_charge_items_request_id ON ot_charge_items(request_id);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

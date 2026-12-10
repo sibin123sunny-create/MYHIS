@@ -13,7 +13,7 @@ and the side menu shows that module's pages.
 |---|---|
 | **Front Office** | Dashboard, Patient Registration, Merge Records, Appointment, Encounter, Billing, Lab Reports |
 | **Emergency** | ER Board |
-| **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule, Theatre Cases |
+| **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule, Theatre Cases, OT Charges, OT Reports |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
 | **Housekeeping** | Bed Cleaning |
@@ -48,7 +48,7 @@ A doctor-linked login sees only their own appointments.
 
 - **Logins with per-menu, per-action privileges** (User Management), administrator accounts,
   printable patient registration sheet and appointment slip
-- **Operation Theatre** (being built) – the surgeon requests surgery from the EMR chart (procedures with side, team,
+- **Operation Theatre** – the surgeon requests surgery from the EMR chart (procedures with side, team,
   urgency, planned date and duration, anaesthesia, theatre, expected room, blood / implants / equipment) and gets an
   estimate worked out by the *OT Tariff* (Master): surgeon fee per procedure (payer prices apply), several procedures
   and bilateral rules, assistant, anaesthesia by type, OT time, recovery, room-category and emergency extras, each line
@@ -60,7 +60,11 @@ A doctor-linked login sees only their own appointments.
   reason) and shows each day's list; the ward nurse's *Pre-op Checklist* (Nursing) sends the patient to OT. In
   *Theatre Cases* each operation follows the WHO Surgical Safety Checklist (sign in, time out, sign out) with the
   anaesthesia record and vitals chart, the operation note (procedures actually done, findings, implants, specimens)
-  and recovery (Aldrete score) until discharge to the ward, ICU or home.
+  and recovery (Aldrete score) until discharge to the ward, ICU or home. *OT Charges* works out the final charge
+  from the operation record with the same tariff (procedures done, anaesthesia given, minutes in theatre, room),
+  lets billing adjust a line with a reason and posts it to the IP account or a day-case bill, then issues implants
+  and consumables from a store onto the same bill; *OT Reports* shows theatre and surgeon activity. Surgery is no
+  longer ordered as a plain service.
 - **Merge Records** – fold a duplicate patient record (e.g. an unknown ER patient later found to be registered) into
   the real one: all visits, bills, results, allergies, documents and IVF links move; the old MRN still finds the
   record; refused when the two can't be the same patient (gender, both admitted, …).

@@ -42,7 +42,7 @@ def patient_orders(db, pid):
 
 
 def search_services(db, q="", category_id=None, limit=30):
-    where, params = ["v.active = 1", "c.active = 1", "(s.id IS NULL OR s.active = 1)"], []
+    where, params = ["v.active = 1", "c.active = 1", "(s.id IS NULL OR s.active = 1)", "c.name != 'Surgery'"], []
     for w in q.split():
         where.append("(v.code LIKE ? OR v.name LIKE ? OR s.name LIKE ?)")
         params += [w + "%", f"%{w}%", f"{w}%"]
@@ -94,6 +94,10 @@ def service_lines(db, rows, already=()):
             errors.append("A chosen service is no longer available.")
             continue
         seen.add(s["id"])
+        if s["category"] == "Surgery":
+            errors.append(f"{s['name']} is a surgery: use Request surgery on the chart – it is planned there and charged "
+                          "from the operation record.")
+            continue
         if s["id"] in already:
             errors.append(f"{s['name']} is already ordered in this visit.")
             continue

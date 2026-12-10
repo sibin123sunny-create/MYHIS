@@ -64,6 +64,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 38 | OT: pre-anaesthesia check-up, consents | 37 |
 | 39 | OT: scheduling, OT list, ward pre-op checklist | 38 |
 | 40 | OT: WHO checklist, anaesthesia record, operation note, recovery | 39 |
+| 41 | OT: final charge, implants and consumables, reports | 40 |
 
 ---
 
@@ -989,6 +990,32 @@ continue on the IP account.
 - **Tests:** ward first, every step in order with its checks, antibiotic, anaesthesia record, intra-op vitals, times in
   order, procedures done differing from the plan, counts, recovery Aldrete gate, statuses In OT → Recovery → Completed.
 - **Done when:** every operation has a complete WHO checklist, anaesthesia record and operation note.
+
+---
+
+## Phase 41 — OT: final charge, implants and consumables, reports — done
+
+**Goal:** the surgery is charged from what actually happened, once, on the right bill.
+
+- **Tasks:** Operation Theatre → *OT Charges* (`ot_billing` view / edit, blueprint `otbill`, granted by hand): operations
+  signed out, to charge and charged. The charge runs `ot_tariff.compute` with the procedures done, the anaesthesia
+  given, the booked theatre and the minutes in theatre, the assistant, ASA, urgency Emergency, and the bed category of
+  a current admission, under the payer's price list; the page shows each line with the tariff amount and the estimate
+  given. Billing may change amounts (reason required when anything differs) and posts once (`ot_charges`, request
+  unique): onto the running IP account when admitted (refused after the final bill) or onto a new day-case Services bill
+  of the request's visit; lines `service = 'surgery'`. Implants and consumables are then issued from a chosen store
+  onto the same bill (`pharmacy.issue_line`, first expiry first, payer's item price; `ot_charge_items`). *OT Reports*
+  (`ot_reports`): by theatre and surgeon (cases, emergencies, minutes, average, charged), postponed / cancelled with
+  reasons. Surgery services are no longer plain orders: `orders.service_lines` refuses the Surgery category, the
+  pickers (`search_services`, `categories_list(active_only=True)`) leave it out – existing surgery orders stay as
+  they were.
+- **Files:** `hms/ot_billing.py`, `hms/orders.py`, `hms/services.py`, templates `ot/charges.html`, `ot/charge.html`,
+  `ot/reports.html`.
+- **DB:** `ot_charges`, `ot_charge_items`.
+- **Tests:** not before the sign out; day-case charge from the record (102,500) with a changed line and reason, bill
+  type / net / visit, no second posting, implant short / issued and stock, report; an inpatient's charge on the IP
+  account with the room-category line; plain surgery orders refused and hidden from the picker.
+- **Done when:** a surgery's bill follows its operation record, not a fixed price.
 
 ---
 

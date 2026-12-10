@@ -106,7 +106,8 @@ def departments(db):
 def categories_list(db, active_only=False):
     return db.execute(f"""SELECT c.*, d.name AS department FROM service_categories c
                           LEFT JOIN departments d ON d.id = c.department_id
-                          {'WHERE c.active = 1' if active_only else ''} ORDER BY c.sort_order, c.name""").fetchall()
+                          {"WHERE c.active = 1 AND c.name != 'Surgery'" if active_only else ''}
+                          ORDER BY c.sort_order, c.name""").fetchall()  # order pickers: surgery is requested, not ordered
 
 
 def subcategories_list(db, category_id=None):

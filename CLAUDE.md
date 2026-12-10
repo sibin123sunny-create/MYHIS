@@ -111,7 +111,7 @@ The module list further down is the full target roadmap; this section records wh
   granted by hand): every patient column is in `merge.MOVE` (a test scans the live database; bookkeeping columns in
   `NOT_MOVED`), the duplicate is soft-deleted with `patients.merged_into_id` (page redirects, MRN search finds the
   kept record, no restore), `patient_merges` logs the moved row ids.
-- **Operation Theatre** (in progress, phases 37–41; `ot.py`, `ot_tariff.py`): Master → *OT Tariff* (`ottariff`,
+- **Operation Theatre** (phases 37–41; `ot.py`, `ot_tariff.py`, `ot_pac.py`, `ot_schedule.py`, `ot_case.py`, `ot_billing.py`): Master → *OT Tariff* (`ottariff`,
   menu `ot_tariff`): rules row `ot_tariff`, `ot_theatres`, `ot_anaesthesia_types`, `ip_bed_categories.surgery_pct`,
   procedure grade / minutes on `services`; the surgeon fee = Surgery service price (payer list overrides).
   `ot_tariff.compute(db, [(service, side)], anaesthesia, theatre, minutes, assistant, recovery, emergency, asa,
@@ -128,8 +128,11 @@ The module list further down is the full target roadmap; this section records wh
   `ot_preop` (`otpreop` /nursing/preop, menu `ot_preop` in Nursing) sends the patient to OT. Theatre case
   (`ot_case.py`, `otcase` /ot/case, menu `ot_case`): `ot_cases` (WHO sign in / time out / sign out as JSON, times,
   anaesthesia record, operation note, recovery), `ot_case_procedures` (done – for the charge), `ot_case_vitals`;
-  steps in order via `otcase.save(step)`; `ot_case.actual_minutes(c)` = out − in. Surgery services are
-  still ordered / billed as plain services until phase 41.
+  steps in order via `otcase.save(step)`; `ot_case.actual_minutes(c)` = out − in. Charge (`ot_billing.py`, `otbill`
+  /ot/billing, menu `ot_billing`): `final_charge` = `compute` with actual values; posted once to `ot_charges` on the IP
+  account (current admission) or a day-case Services bill, lines `service = 'surgery'`; implants / consumables via
+  `pharmacy.issue_line` (`ot_charge_items`). *OT Reports* (`otreport`, menu `ot_reports`). Surgery services can't be
+  ordered as plain services (`orders.service_lines`; pickers hide the category).
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
@@ -336,10 +339,10 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. OT phase 41 (in progress), then roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. Roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
-`ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`.
+`ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`.
 
 ---
 
