@@ -7885,7 +7885,7 @@ def test_ot_theatre_case_who_checklist_anaesthesia_note_recovery(client, app):
     assert "Discharged from recovery to ward" in step("recovery", destination="Ward", recovery_out_at=at(140))
     with app.app_context():
         assert get_db().execute("SELECT status FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0] == "Completed"
-    assert "Completed" in client.get("/ot/case/").get_data(as_text=True)
+    assert "Completed" in client.get(f"/ot/case/{rid}").get_data(as_text=True)
 
 
 def ot_through_theatre(client, app, rid, procedures, minutes=110):
@@ -7958,8 +7958,9 @@ def test_ot_final_charge_items_and_reports(client, app):
         db = get_db()
         assert db.execute("SELECT net FROM bills WHERE id = ?", (ch["bill_id"],)).fetchone()[0] == 106500
         assert db.execute("SELECT qty FROM stock_batches WHERE item_id = ?", (imp,)).fetchone()[0] == 2
-    # reports
-    rep = client.get("/ot/reports/").get_data(as_text=True)
+    # reports (a window around today: the times were charted up to two hours back)
+    frm, to = (date.today() - timedelta(days=2)).isoformat(), (date.today() + timedelta(days=1)).isoformat()
+    rep = client.get(f"/ot/reports/?from={frm}&to={to}").get_data(as_text=True)
     assert "1</strong> operation" in rep and "OT 1" in rep and "102000.00" in rep
     # surgery is no longer ordered as a plain service
     with app.app_context():
@@ -7969,6 +7970,17 @@ def test_ot_final_charge_items_and_reports(client, app):
         assert get_db().execute("SELECT COUNT(*) FROM service_orders WHERE service_code = 'S001'").fetchone()[0] == 0
     found = client.get(f"/emr/orders/services?q=Appendectomy&eid={pid['encounter_id']}").get_data(as_text=True)
     assert "Appendectomy" not in found
+    # cancelling the day-case bill releases the charge (to charge again) and returns the implant to stock
+    with app.app_context():
+        bno = get_db().execute("SELECT bill_no FROM bills WHERE id = ?", (ch["bill_id"],)).fetchone()[0]
+    ct = token(client, f"/billing/{ch['bill_id']}")
+    client.post(f"/billing/{ch['bill_id']}/cancel", data={"_csrf": ct, "reason": "Wrong payer", "refund_mode": "Cash"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bills WHERE id = ?", (ch["bill_id"],)).fetchone()[0] == "Cancelled"
+        assert db.execute("SELECT COUNT(*) FROM ot_charges WHERE request_id = ?", (rid,)).fetchone()[0] == 0
+        assert db.execute("SELECT qty FROM stock_batches WHERE item_id = ?", (imp,)).fetchone()[0] == 3
+    assert "To charge (1)" in client.get("/ot/billing/").get_data(as_text=True)
 
 
 def test_ot_charge_for_an_inpatient_goes_on_the_ip_account(client, app):

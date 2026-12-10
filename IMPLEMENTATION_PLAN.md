@@ -1004,7 +1004,9 @@ continue on the IP account.
   given. Billing may change amounts (reason required when anything differs) and posts once (`ot_charges`, request
   unique): onto the running IP account when admitted (refused after the final bill) or onto a new day-case Services bill
   of the request's visit; lines `service = 'surgery'`. Implants and consumables are then issued from a chosen store
-  onto the same bill (`pharmacy.issue_line`, first expiry first, payer's item price; `ot_charge_items`). *OT Reports*
+  onto the same bill (`pharmacy.issue_line`, first expiry first, payer's item price; `ot_charge_items`). Cancelling
+  that bill (`billing.cancel`) returns the implants to stock and releases the charge, so the operation can be charged
+  again. *OT Reports*
   (`ot_reports`): by theatre and surgeon (cases, emergencies, minutes, average, charged), postponed / cancelled with
   reasons. Surgery services are no longer plain orders: `orders.service_lines` refuses the Surgery category, the
   pickers (`search_services`, `categories_list(active_only=True)`) leave it out – existing surgery orders stay as

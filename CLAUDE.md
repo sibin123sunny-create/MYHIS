@@ -131,7 +131,8 @@ The module list further down is the full target roadmap; this section records wh
   steps in order via `otcase.save(step)`; `ot_case.actual_minutes(c)` = out − in. Charge (`ot_billing.py`, `otbill`
   /ot/billing, menu `ot_billing`): `final_charge` = `compute` with actual values; posted once to `ot_charges` on the IP
   account (current admission) or a day-case Services bill, lines `service = 'surgery'`; implants / consumables via
-  `pharmacy.issue_line` (`ot_charge_items`). *OT Reports* (`otreport`, menu `ot_reports`). Surgery services can't be
+  `pharmacy.issue_line` (`ot_charge_items`); `billing.cancel` releases them (to charge again). *OT Reports* (`otreport`,
+  menu `ot_reports`). Surgery services can't be
   ordered as plain services (`orders.service_lines`; pickers hide the category).
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):

@@ -126,6 +126,11 @@ def cancel(db, b, reason, refund_mode=None):
         log_move(db, d["store_id"], d["item_id"], d["batch_id"], d["qty"], "Dispense return", b["bill_no"], b["id"],
                  "Pharmacy invoice cancelled")
         db.execute("DELETE FROM dispense_batches WHERE id = ?", (d["id"],))
+    # an operation charged on this bill goes back to "to charge" (OT Charges); its implants were returned above
+    for ch in db.execute("SELECT id, request_id FROM ot_charges WHERE bill_id = ?", (b["id"],)).fetchall():
+        db.execute("DELETE FROM ot_charge_items WHERE request_id = ?", (ch["request_id"],))
+        db.execute("DELETE FROM ot_charges WHERE id = ?", (ch["id"],))
+        audit("ot_charge_released", "ot_request", ch["request_id"])
 
 
 def cancel_orders(db, where, value, reason):
