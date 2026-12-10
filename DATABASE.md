@@ -53,7 +53,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Dental | dental_diagnoses, dental_treatments, dental_entries, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
-| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py` | IVF Management |
+| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -603,6 +603,8 @@ Retrieval (`opu_*`, egg counts, sperm), transfer (`et_*`; IUI: insemination), ou
 | bill_id | INTEGER | yes |  | → bills (the cycle's IVF bill) |
 | egg_donor_id / sperm_donor_id | INTEGER | yes |  | → ivf_donors |
 | sperm_sample_id | INTEGER | yes |  | → ivf_donor_samples (vial thawed at retrieval / IUI) |
+| opu_room, opu_embryologist_id, opu_witness_id | TEXT, INTEGER | yes |  | IVF Lab egg collection (→ users) |
+| et_room, et_embryologist_id, et_witness_id | TEXT, INTEGER | yes |  | IVF Lab transfer (→ users) |
 
 - Checks: cycle_type, status, beta_result (Positive / Negative), clinical_pregnancy (Yes / No)
 - Indexes: ix_ivf_cycles_couple_id (couple_id)
@@ -657,6 +659,14 @@ created_at / by, updated_at; indexes on patient_id, status. `dental_lab_assignme
 task (list `dental_lab_task`), note, status Assigned / Done, assigned_at / by, done_at, done_note.
 `dental_lab_tryins`: order_id, round (unique per order), stage, note, sent_at / by, result Approved / Adjust / Remake,
 doctor_note, result_at / by. `dental_lab_events`: the case timeline (order_id, event, note, at, by_user).
+
+#### `ivf_sperm_samples`, `ivf_inseminations`
+
+Service Management → IVF Lab. `ivf_sperm_samples`: cycle_id, sample_no (SPM…, unique), source, donor_sample_id (the
+donor vial thawed), collected_at, abstinence_days, volume_ml, conc_m, motility_pre, morphology_pct, prep_method,
+conc_post, motility_post, notes, status Prepared / Used / Discarded, embryologist_id, witness_id, created_at.
+`ivf_inseminations`: cycle_id, inseminated_at, ivf_count, icsi_count, sperm_sample_id, embryologist_id, witness_id,
+notes, created_at; `ivf_embryos.insemination_id` links each embryo to its insemination. Indexes on cycle_id.
 
 #### `ivf_scans`
 

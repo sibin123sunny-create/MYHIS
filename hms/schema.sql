@@ -452,6 +452,43 @@ CREATE TABLE IF NOT EXISTS dental_lab_events (
 );
 CREATE INDEX IF NOT EXISTS ix_dental_lab_events_order_id ON dental_lab_events(order_id);
 
+-- IVF Lab: sperm samples received and prepared, and inseminations (IVF / ICSI), each double-witnessed
+CREATE TABLE IF NOT EXISTS ivf_sperm_samples (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id        INTEGER NOT NULL REFERENCES ivf_cycles(id),
+    sample_no       TEXT    NOT NULL UNIQUE,               -- SPM2026000001
+    source          TEXT    NOT NULL,                      -- Fresh ejaculate / Partner frozen / Surgical / Donor vial
+    donor_sample_id INTEGER REFERENCES ivf_donor_samples(id),
+    collected_at    TEXT    NOT NULL,
+    abstinence_days INTEGER,
+    volume_ml       REAL,
+    conc_m          REAL,                                  -- million / mL before preparation
+    motility_pre    REAL,
+    morphology_pct  REAL,                                  -- normal forms %
+    prep_method     TEXT,                                  -- Density gradient / Swim-up / Wash only
+    conc_post       REAL,
+    motility_post   REAL,
+    notes           TEXT,
+    status          TEXT    NOT NULL DEFAULT 'Prepared' CHECK (status IN ('Prepared', 'Used', 'Discarded')),
+    embryologist_id INTEGER REFERENCES users(id),
+    witness_id      INTEGER REFERENCES users(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_sperm_samples_cycle_id ON ivf_sperm_samples(cycle_id);
+CREATE TABLE IF NOT EXISTS ivf_inseminations (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id        INTEGER NOT NULL REFERENCES ivf_cycles(id),
+    inseminated_at  TEXT    NOT NULL,
+    ivf_count       INTEGER NOT NULL DEFAULT 0,
+    icsi_count      INTEGER NOT NULL DEFAULT 0,
+    sperm_sample_id INTEGER REFERENCES ivf_sperm_samples(id),
+    embryologist_id INTEGER REFERENCES users(id),
+    witness_id      INTEGER REFERENCES users(id),
+    notes           TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_inseminations_cycle_id ON ivf_inseminations(cycle_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -6694,3 +6694,69 @@ def test_dental_lab_case_workflow(client, app):
                                                   follow_redirects=True).get_data(as_text=True)
     assert "cancelled" in client.post(f"/dental/lab/{oid2}/cancel", data={"_csrf": t, "reason": "Patient chose implant"},
                                       follow_redirects=True).get_data(as_text=True)
+
+
+def test_ivf_lab_witnessed_workflow(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    cid = int(start_cycle(client, couple, "IVF + ICSI").headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    sign_consents(client, app, cid)
+    wit = lab_login(app, "embryo2", [("ivflab", "view")], "Second Embryologist")
+    today = date.today().isoformat()
+    cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=today, follicles_right="19, 18")
+    trig = (datetime.now() - timedelta(hours=35)).strftime("%Y-%m-%dT%H:%M")
+    cyc_post(client, f"/ivf/cycles/{cid}/trigger", cid, trigger_at=trig, trigger_drug="hCG 10,000 IU")
+    board = client.get("/service/ivf-lab/").get_data(as_text=True)
+    assert "Egg collections due (1)" in board and "Sperm samples to prepare (1)" in board
+    t = token(client, f"/service/ivf-lab/{cid}")
+
+    def lab(step, **data):
+        return client.post(f"/service/ivf-lab/{cid}/{step}", data={"_csrf": t, "back": f"/service/ivf-lab/{cid}", **data},
+                           follow_redirects=True).get_data(as_text=True)
+    now = (datetime.now() - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
+    sample = {"source": "Fresh ejaculate", "collected_at": now, "abstinence_days": "3", "volume_ml": "2.5", "conc_m": "40",
+              "motility_pre": "45", "prep_method": "Density gradient", "conc_post": "20", "motility_post": "90"}
+    assert "Choose the witness" in lab("sperm", **sample)
+    with app.app_context():
+        me = get_db().execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+    assert "someone other than the person" in lab("sperm", **sample, witness_id=str(me))
+    year = date.today().year
+    assert f"Sperm sample SPM{year}000001 recorded and prepared" in lab("sperm", **sample, witness_id=str(wit))
+    # egg collection in a procedure room, then insemination from the prepared sample
+    opu = {"opu_at": now, "opu_doctor_id": "1", "oocytes": "6", "mii": "4", "mi": "1", "gv": "1",
+           "sperm_source": "Partner – fresh", "witness_id": str(wit)}
+    assert "Choose the procedure room" in lab("collection", **opu)
+    assert "6 eggs" in lab("collection", **opu, room="Procedure Room 1")
+    with app.app_context():
+        c = get_db().execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
+        sid = get_db().execute("SELECT id FROM ivf_sperm_samples WHERE cycle_id = ?", (cid,)).fetchone()[0]
+    assert c["opu_room"] == "Procedure Room 1" and c["opu_witness_id"] == wit and c["opu_embryologist_id"] == me
+    assert "Eggs to inseminate (1)" in client.get("/service/ivf-lab/").get_data(as_text=True)
+    ins = {"inseminated_at": datetime.now().strftime("%Y-%m-%dT%H:%M"), "witness_id": str(wit)}
+    assert "Choose the prepared sperm sample" in lab("insemination", **ins, icsi_count="2")
+    assert "ICSI needs mature (MII) eggs" in lab("insemination", **ins, sperm_sample_id=str(sid), icsi_count="5")
+    r = lab("insemination", **ins, sperm_sample_id=str(sid), ivf_count="2", icsi_count="4")
+    assert "6 egg(s) inseminated (2 IVF, 4 ICSI)" in r and "Fertilisation check due" in r
+    with app.app_context():
+        db = get_db()
+        embs = db.execute("SELECT insemination, insemination_id FROM ivf_embryos WHERE cycle_id = ? ORDER BY embryo_no", (cid,)).fetchall()
+        assert db.execute("SELECT status FROM ivf_sperm_samples WHERE id = ?", (sid,)).fetchone()[0] == "Used"
+        ids = [r[0] for r in db.execute("SELECT id FROM ivf_embryos WHERE cycle_id = ? ORDER BY embryo_no", (cid,))]
+    assert [e["insemination"] for e in embs] == ["IVF", "IVF", "ICSI", "ICSI", "ICSI", "ICSI"] and all(e["insemination_id"] for e in embs)
+    board = client.get("/service/ivf-lab/").get_data(as_text=True)
+    assert "In culture / transfer (1)" in board and "Fertilisation check (2PN)" in board
+    # transfer in a procedure room; the rest are frozen or discarded on the cycle's embryology
+    tr = {"et_at": datetime.now().strftime("%Y-%m-%dT%H:%M"), "et_doctor_id": "1", "embryo_id": [str(ids[0])],
+          "witness_id": str(wit)}
+    assert "Choose the procedure room" in lab("transfer", **tr)
+    assert "Transfer of 1 embryo(s) recorded" in lab("transfer", **tr, room="Procedure Room 2")
+    with app.app_context():
+        c = get_db().execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
+    assert c["status"] == "Transferred" and c["et_room"] == "Procedure Room 2" and c["et_witness_id"] == wit
+    sheet = client.get(f"/service/ivf-lab/{cid}").get_data(as_text=True)
+    assert "Second Embryologist" in sheet and "Density gradient" in sheet and "Procedure Room 2" in sheet
+    # the witness's own login can view the lab but not record steps
+    c2 = app.test_client()
+    login(c2, "embryo2")
+    assert c2.get(f"/service/ivf-lab/{cid}").status_code == 200
+    assert c2.post(f"/service/ivf-lab/{cid}/sperm", data={"_csrf": token(c2, f"/service/ivf-lab/{cid}")}).status_code == 403

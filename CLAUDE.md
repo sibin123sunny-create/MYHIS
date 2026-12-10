@@ -60,7 +60,10 @@ The module list further down is the full target roadmap; this section records wh
   pregnancy) / Cancelled / closed without transfer; can't finish with embryos in culture. Embryology (blueprint
   `embryology` /ivf/embryology): `ivf_embryos` per cycle (≤ eggs, ICSI ≤ MII), Day 1 / 3 / 5 grades, Frozen with device
   / tank / canister / position (Cryo Storage list), Discarded / Arrested; FET moves a frozen embryo's
-  `current_cycle_id` to the FET cycle. Packages (`ivf_billing.py`, blueprint `ivfpkg` /ivf/packages, menu
+  `current_cycle_id` to the FET cycle. IVF Lab (`ivf_lab.py`, Service Management, blueprint `ivflab` /service/ivf-lab,
+  menu `ivflab`): board + lab sheet; sperm samples (`ivf_sperm_samples`), egg collection (`record_retrieval` with
+  procedure room / embryologist / witness), insemination (`ivf_inseminations`, `make_embryos` per IVF / ICSI),
+  transfer (`record_transfer` with room / witness); every step needs a witness who is not the user. Packages (`ivf_billing.py`, blueprint `ivfpkg` /ivf/packages, menu
   `ivf_packages`): stage prices per cycle type; `post_due()` after each cycle step posts due charges once
   (`ivf_charges`) on the cycle's IVF bill (bill_type 'IVF', IVB…); cancelling that bill releases them (`release`).
   Donors (`ivf_donors.py`, blueprint `ivfdonor` /ivf/donors, menu `ivf_donors`): egg / sperm donors, DNR code only on

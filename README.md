@@ -18,10 +18,10 @@ and the side menu shows that module's pages.
 | **Nursing** | Vitals, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results |
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
-| **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting |
+| **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
+| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees |
 | **User Management** | Users |
 
@@ -349,7 +349,9 @@ A doctor-linked login sees only their own appointments.
   position), discarded or arrested; FET thaws the couple's frozen embryos; cryo storage list. *Packages*: a cycle's
   price by stage (start, retrieval, transfer, freezing, thaw), charged on the cycle's IVF bill (IVB) as each step is
   recorded. *Donors*: anonymous egg / sperm donors (DNR code), screening tests and eligibility, use limit, frozen
-  sperm vials; cycles with donor eggs / sperm. *Consent Forms*: versioned templates; consents prepared, printed,
+  sperm vials; cycles with donor eggs / sperm. Service Management → *IVF Lab*: worklist of egg collections due, sperm
+  samples to prepare, eggs to inseminate and embryos in culture; lab sheet per cycle for sperm preparation, egg
+  collection and transfer in a procedure room, and IVF / ICSI insemination, each with a witness. *Consent Forms*: versioned templates; consents prepared, printed,
   recorded as signed (witness, doctor, scan) or withdrawn; each step needs its signed consent.
 - **Drug interactions and duplicate therapy** – Master → *Drug Interactions* lists pairs with a severity
   (Minor, Moderate, Major, Contraindicated), the effect and the advice. A side is a generic (also found
@@ -456,6 +458,7 @@ hms/
   ivf_consents.py  IVF consent forms and signed consents
   dental.py        dental chart (odontogram), Master → Dental Setup
   dental_lab.py    dental lab orders and the Dental Lab workflow
+  ivf_lab.py       Service Management → IVF Lab: sperm, egg collection, insemination, transfer (witnessed)
   errors.py        rule errors, JSON errors for scripts, error pages
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results

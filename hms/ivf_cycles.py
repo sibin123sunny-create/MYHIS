@@ -415,14 +415,21 @@ def trigger(cid):
 @requires("ivf_cycles", "edit")
 def retrieval(cid):
     db = get_db()
-    c = get_cycle(cid)
+    msg = record_retrieval(db, get_cycle(cid), request.form)
+    db.commit()
+    return _done(cid, msg, "#embryology")
+
+
+def record_retrieval(db, c, f, **extra):
+    """Egg retrieval (cycle page, or IVF Lab with room / embryologist / witness in `extra`). Returns the message;
+    the caller commits."""
+    cid = c["id"]
     if c["cycle_type"] not in RETRIEVAL_TYPES:
         raise RuleError(f"A {c['cycle_type']} cycle has no egg retrieval.")
     _need(c, "Stimulation", what="egg retrieval follows stimulation")
     from .ivf_consents import require_signed
     require_signed(db, ["treatment", "retrieval"] + (["donor_use"] if c["egg_donor_id"] or c["sperm_donor_id"] else []),
                    cycle_id=cid, back=url_for("ivfcycle.view", cid=cid) + "#consents")
-    f = request.form
     at = _when(f, "opu_at", "retrieval time")
     if c["trigger_at"] and at < c["trigger_at"]:
         raise RuleError("Egg retrieval cannot be before the trigger.")
@@ -435,38 +442,43 @@ def retrieval(cid):
     source = f.get("sperm_source", "")
     if source not in SPERM_SOURCES:
         raise RuleError("Choose the sperm source.")
-    sample = None
+    sample = c["sperm_sample_id"]
     if c["sperm_donor_id"] or source == "Donor":
         if not c["sperm_donor_id"]:
             raise RuleError("Choose the sperm donor on the cycle (Donors) before recording donor sperm.")
         if source != "Donor":
             raise RuleError(f"This cycle uses donor sperm ({c['sperm_donor_code']}): the sperm source is Donor.")
-        from .ivf_donors import use_sample
-        sample = use_sample(db, c, f.get("sperm_sample_id", type=int))
-    _touch(db, cid, status="Culture", opu_at=at, sperm_sample_id=sample, opu_doctor_id=_doctor(db, f.get("opu_doctor_id", type=int), "doctor"),
+        if not sample:  # not thawed yet in the IVF Lab
+            from .ivf_donors import use_sample
+            sample = use_sample(db, c, f.get("sperm_sample_id", type=int))
+    _touch(db, cid, status="Culture", opu_at=at, sperm_sample_id=sample, **extra, opu_doctor_id=_doctor(db, f.get("opu_doctor_id", type=int), "doctor"),
            oocytes=oocytes, sperm_source=source, sperm_count=_num(f, "sperm_count", 0, 500, label="Sperm count"),
            sperm_motility=_num(f, "sperm_motility", 0, 100, label="Motility"),
            opu_notes=f.get("opu_notes", "").strip()[:500] or None, **grades)
     audit("retrieval", "ivf_cycle", cid)
-    charged = _charge(db, cid)
-    db.commit()
-    return _done(cid, f"Egg retrieval recorded: {oocytes} eggs. The embryology lab can add the embryos." + charged,
-                 "#embryology")
+    return f"Egg retrieval recorded: {oocytes} eggs. The embryology lab can inseminate them." + _charge(db, cid)
 
 
 @bp.route("/<int:cid>/transfer", methods=("POST",))
 @requires("ivf_cycles", "edit")
 def transfer(cid):
-    from .ivf_consents import require_signed, signed
     db = get_db()
-    c = get_cycle(cid)
-    f = request.form
+    msg = record_transfer(db, get_cycle(cid), request.form)
+    db.commit()
+    return _done(cid, msg, "#transfer")
+
+
+def record_transfer(db, c, f, **extra):
+    """Embryo transfer / IUI insemination (cycle page, or IVF Lab with room / embryologist / witness in `extra`).
+    Returns the message; the caller commits."""
+    from .ivf_consents import require_signed, signed
+    cid = c["id"]
     back = url_for("ivfcycle.view", cid=cid) + "#consents"
     if c["cycle_type"] == "IUI":
         _need(c, "Stimulation", what="the insemination follows monitoring")
         require_signed(db, ["iui"] + (["donor_use"] if c["sperm_donor_id"] else []), cycle_id=cid, back=back)
         ids = []
-        if c["sperm_donor_id"]:
+        if c["sperm_donor_id"] and not c["sperm_sample_id"]:
             from .ivf_donors import use_sample
             db.execute("UPDATE ivf_cycles SET sperm_sample_id = ? WHERE id = ?",
                        (use_sample(db, c, f.get("sperm_sample_id", type=int)), cid))
@@ -495,13 +507,12 @@ def transfer(cid):
         db.execute("""UPDATE ivf_embryos SET status = 'Transferred', updated_at = datetime('now', 'localtime'),
                       updated_by = ? WHERE id = ?""", (g.user["id"], eid))
     _touch(db, cid, status="Transferred", et_at=at, et_doctor_id=_doctor(db, f.get("et_doctor_id", type=int)),
-           et_count=len(ids), et_difficulty=difficulty, et_notes=f.get("et_notes", "").strip()[:500] or None)
+           et_count=len(ids), et_difficulty=difficulty, et_notes=f.get("et_notes", "").strip()[:500] or None, **extra)
     audit("transfer", "ivf_cycle", cid)
     charged = _charge(db, cid)
-    db.commit()
     left = in_culture(db, cid)
-    return _done(cid, ("Insemination recorded." if c["cycle_type"] == "IUI" else f"Transfer of {len(ids)} embryo(s) recorded.")
-                 + (f" {left} embryo(s) still in culture: freeze or discard them." if left else "") + charged, "#transfer")
+    return (("Insemination recorded." if c["cycle_type"] == "IUI" else f"Transfer of {len(ids)} embryo(s) recorded.")
+            + (f" {left} embryo(s) still in culture: freeze or discard them." if left else "") + charged)
 
 
 @bp.route("/<int:cid>/outcome", methods=("POST",))
@@ -638,6 +649,19 @@ def add_embryos(cid):
     if not n:
         raise RuleError("Enter how many embryos to add.")
     method = f.get("insemination", "")
+    day1 = f.get("day1") or None
+    if day1 and day1 not in DAY1:
+        raise RuleError("Choose a valid Day 1 finding.")
+    make_embryos(db, c, n, method, day1)
+    audit("embryos", "ivf_cycle", cid)
+    db.commit()
+    return _done(cid, f"{n} embryo(s) added ({method}).", "#embryology")
+
+
+def make_embryos(db, c, n, method, day1=None, insemination_id=None):
+    """Record `n` inseminated eggs (IVF / ICSI) as embryos of the cycle: at most the eggs retrieved, ICSI at most the
+    mature (MII) eggs, and only the cycle type's methods."""
+    cid = c["id"]
     allowed = {"IVF": ("IVF",), "ICSI": ("ICSI",), "IVF + ICSI": ("IVF", "ICSI")}[c["cycle_type"]]
     if method not in allowed:
         raise RuleError(f"A {c['cycle_type']} cycle inseminates by {' or '.join(allowed)}.")
@@ -648,17 +672,11 @@ def add_embryos(cid):
                         f"{max((c['oocytes'] or 0) - made[0], 0)} more.")
     if method == "ICSI" and c["mii"] is not None and icsi + n > c["mii"]:
         raise RuleError(f"ICSI needs mature (MII) eggs: {c['mii']} were mature and {icsi} are already used.")
-    day1 = f.get("day1") or None
-    if day1 and day1 not in DAY1:
-        raise RuleError("Choose a valid Day 1 finding.")
     for i in range(1, n + 1):
         db.execute("""INSERT INTO ivf_embryos (cycle_id, current_cycle_id, couple_id, embryo_no, insemination, day1,
-                                               updated_by, updated_at)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))""",
-                   (cid, cid, c["couple_id"], made[1] + i, method, day1, g.user["id"]))
-    audit("embryos", "ivf_cycle", cid)
-    db.commit()
-    return _done(cid, f"{n} embryo(s) added ({method}).", "#embryology")
+                                               insemination_id, updated_by, updated_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))""",
+                   (cid, cid, c["couple_id"], made[1] + i, method, day1, insemination_id, g.user["id"]))
 
 
 @lab.route("/embryo/<int:eid>", methods=("POST",))

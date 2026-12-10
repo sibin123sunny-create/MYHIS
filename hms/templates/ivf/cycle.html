@@ -17,6 +17,7 @@
   </div>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('ivfcycle.index') }}">All cycles</a>
+    {% if can('ivflab') %}<a class="btn" href="{{ url_for('ivflab.sheet', cid=c.id) }}">IVF Lab sheet</a>{% endif %}
     {% if can('ivf_cycles', 'print') %}<a class="btn" href="{{ url_for('ivfcycle.print_cycle', cid=c.id) }}" target="_blank">Print summary</a>{% endif %}
   </div>
 </div>
@@ -151,7 +152,7 @@
 <section class="card" id="retrieval">
   <h2>Egg retrieval (OPU)</h2>
   {% if c.opu_at %}
-  <dl class="kv"><dt>Done</dt><dd>{{ c.opu_at|nice_date }} {{ c.opu_at[11:16]|time12 }} · {{ c.opu_doctor_name }}</dd>
+  <dl class="kv"><dt>Done</dt><dd>{{ c.opu_at|nice_date }} {{ c.opu_at[11:16]|time12 }} · {{ c.opu_doctor_name }}{% if c.opu_room %} · {{ c.opu_room }}{% endif %}</dd>
     <dt>Eggs</dt><dd><strong>{{ c.oocytes }}</strong> retrieved{% for k in ('mii', 'mi', 'gv', 'degenerated') %}{% if c[k] is not none %} · {{ k|upper if k != 'degenerated' else 'degenerated' }} {{ c[k] }}{% endif %}{% endfor %}</dd>
     <dt>Sperm</dt><dd>{{ c.sperm_source }}{% if c.sperm_count is not none %} · {{ '%g'|format(c.sperm_count) }} million/mL{% endif %}{% if c.sperm_motility is not none %} · motility {{ '%g'|format(c.sperm_motility) }}%{% endif %}</dd>
     {% if c.opu_notes %}<dt>Notes</dt><dd class="pre">{{ c.opu_notes }}</dd>{% endif %}</dl>
@@ -249,7 +250,7 @@
 <section class="card" id="transfer">
   <h2>{{ 'Insemination (IUI)' if c.cycle_type == 'IUI' else 'Embryo transfer' }}</h2>
   {% if c.et_at %}
-  <dl class="kv"><dt>Done</dt><dd>{{ c.et_at|nice_date }} {{ c.et_at[11:16]|time12 }} · {{ c.et_doctor_name }}</dd>
+  <dl class="kv"><dt>Done</dt><dd>{{ c.et_at|nice_date }} {{ c.et_at[11:16]|time12 }} · {{ c.et_doctor_name }}{% if c.et_room %} · {{ c.et_room }}{% endif %}</dd>
     {% if c.cycle_type != 'IUI' %}<dt>Embryos</dt><dd>{{ c.et_count }} transferred: {% for e in embryos if e.status == 'Transferred' and e.current_cycle_id == c.id %}{{ e.cycle_no }}-E{{ e.embryo_no }}{% if e.day5 or e.day3 %} ({{ e.day5 or e.day3 }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
     {% if c.et_difficulty %}<dt>Difficulty</dt><dd>{{ c.et_difficulty }}</dd>{% endif %}
     {% if c.et_notes %}<dt>Notes</dt><dd class="pre">{{ c.et_notes }}</dd>{% endif %}</dl>

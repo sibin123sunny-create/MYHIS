@@ -48,6 +48,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 22 | IVF consent forms | 19, 21 |
 | 23 | Dental chart: teeth, diagnosis and treatment | 17 |
 | 24 | Dental Lab orders and lab workflow | 23 |
+| 25 | IVF Lab in Service Management | 19, 21, 22 |
 
 ---
 
@@ -602,6 +603,30 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** full case with two technicians, adjust and approved try-ins, dispatch rules, technician privileges,
   fitted, timeline, print; returned → resent → cancelled.
 - **Done when:** the dentist can see where every lab case is and the lab can't send unfinished or unapproved work.
+
+---
+
+## Phase 25 — IVF Lab in Service Management — done
+
+**Goal:** the embryology lab works from its own worklist, with every gamete / embryo step double-witnessed.
+
+- **Workflow (as IVF labs run it):** sperm collection – received (fresh / partner frozen / surgical / donor vial thawed),
+  analysed (volume, concentration, motility, normal forms) and prepared (density gradient / swim-up / wash) → egg
+  collection in a procedure room (~36 h after the trigger; eggs and maturity) → insemination ("mixing": conventional
+  IVF and / or ICSI, ICSI ≤ MII eggs, from a prepared sample; each egg an embryo record, fertilisation check due at
+  ~17 h) → fertilisation check, culture, grading and freezing (cycle embryology) → embryo transfer / IUI in a
+  procedure room. Each lab step names a witness other than the embryologist doing it.
+- **Screens:** Service Management → *IVF Lab*: worklist board (collections due with time and lateness, sperm samples to
+  prepare, eggs to inseminate, embryos in culture by day with the next step) and a lab sheet per cycle; link from the
+  cycle page. Egg collection and transfer reuse the cycle rules (consents, donor vials, billing package charges).
+- **Files:** `hms/ivf_lab.py` (blueprint `ivflab` /service/ivf-lab, menu `ivflab` view / edit), `ivf_cycles.py`
+  (`record_retrieval`, `record_transfer`, `make_embryos` shared), templates `ivf/lab_worklist.html`, `ivf/lab_sheet.html`.
+- **DB:** `ivf_sperm_samples`, `ivf_inseminations`, `ivf_embryos.insemination_id`, `ivf_cycles.opu_room` /
+  `opu_embryologist_id` / `opu_witness_id` / `et_room` / `et_embryologist_id` / `et_witness_id`; dropdown list
+  `ivf_procedure_room`. The IVF Lab menu is granted by hand.
+- **Tests:** board sections, witness required and not self, sample, room required, collection, insemination limits,
+  embryos per method, transfer with room and witness, view-only user.
+- **Done when:** every lab step of a cycle shows who did it, who witnessed it and where.
 
 ---
 

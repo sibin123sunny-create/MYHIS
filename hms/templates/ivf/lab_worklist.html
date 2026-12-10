@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}IVF Lab{% endblock %}
+{% block content %}
+<div class="head"><h1>IVF Lab · Worklist</h1></div>
+<p class="muted">Sperm preparation → egg collection (procedure room, ~{{ 36 }} h after the trigger) → insemination (IVF / ICSI)
+  → fertilisation check (Day 1, 16–18 h) → culture and grading (Day 3 / 5) → freezing or transfer. Every step is witnessed.</p>
+{% macro who(c) %}<a class="mono" href="{{ url_for('ivflab.sheet', cid=c.id) }}">{{ c.cycle_no }}</a> <span class="small">{{ c.cycle_type }}</span>
+  <div class="small">{{ c.female_name }} <span class="mono muted">{{ c.female_mrn }}</span> &amp; {{ c.male_name }}{% if c.egg_donor_code or c.sperm_donor_code %} <span class="badge">donor</span>{% endif %}</div>{% endmacro %}
+<div class="two-col">
+  <section class="card"><h2>🥚 Egg collections due ({{ collections|length }})</h2>
+    <div class="table-wrap"><table><thead><tr><th>Cycle</th><th>Trigger</th><th>Due</th></tr></thead>
+      <tbody>{% for x in collections %}<tr><td>{{ who(x.c) }}</td><td class="small nowrap">{{ x.c.trigger_at|nice_date }} {{ x.c.trigger_at[11:16]|time12 }}</td>
+        <td class="nowrap {{ 'error-text' if x.late }}">{{ x.due.strftime('%d %b %H:%M') }}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">None due.</td></tr>{% endfor %}</tbody></table></div></section>
+  <section class="card"><h2>🧪 Sperm samples to prepare ({{ sperm|length }})</h2>
+    <div class="table-wrap"><table><thead><tr><th>Cycle</th><th>Sperm</th><th>Stage</th></tr></thead>
+      <tbody>{% for c in sperm %}<tr><td>{{ who(c) }}</td><td class="small">{{ 'Donor ' ~ c.sperm_donor_code if c.sperm_donor_code else 'Partner' }}</td><td class="small">{{ c.status }}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">None waiting.</td></tr>{% endfor %}</tbody></table></div></section>
+</div>
+<div class="two-col">
+  <section class="card"><h2>💉 Eggs to inseminate ({{ inseminate|length }})</h2>
+    <div class="table-wrap"><table><thead><tr><th>Cycle</th><th>Eggs</th><th>Collected</th></tr></thead>
+      <tbody>{% for c in inseminate %}<tr><td>{{ who(c) }}</td><td>{{ c.oocytes }}{% if c.mii is not none %} <span class="small muted">(MII {{ c.mii }})</span>{% endif %}</td>
+        <td class="small nowrap">{{ c.opu_at|nice_date }} {{ c.opu_at[11:16]|time12 }}{% if c.opu_room %} · {{ c.opu_room }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">None waiting.</td></tr>{% endfor %}</tbody></table></div></section>
+  <section class="card"><h2>🧫 In culture / transfer ({{ culture|length }})</h2>
+    <div class="table-wrap"><table><thead><tr><th>Cycle</th><th>Embryos</th><th>Day</th><th>Next</th></tr></thead>
+      <tbody>{% for x in culture %}<tr><td>{{ who(x.c) }}</td><td>{{ x.n }}{{ ' thawed' if x.thawed }}</td><td>Day {{ x.day }}</td>
+        <td class="small">{% if x.thawed %}Transfer{% elif x.day <= 1 %}Fertilisation check (2PN){% elif x.day < 3 %}Cleavage{% elif x.day == 3 %}Day 3 grading / transfer{% elif x.day < 5 %}Culture{% else %}Blastocyst grading · transfer or freeze{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">No embryos in culture.</td></tr>{% endfor %}</tbody></table></div></section>
+</div>
+{% endblock %}

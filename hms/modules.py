@@ -189,6 +189,8 @@ MODULES = {
              "actions": ["view", "edit", "create", "print"]},
             {"key": "card_authorise", "label": "Result Authorisation", "group": "Cardiology", "endpoint": "cardiology.authorise",
              "endpoints": ["cardiology.authorise", "cardiology.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "ivflab", "label": "IVF Lab Worklist", "group": "IVF Lab", "endpoint": "ivflab.worklist",
+             "blueprints": ["ivflab"], "actions": ["view", "edit"]},
             {"key": "dlab_orders", "label": "Lab Cases", "group": "Dental Lab", "endpoint": "dlab.worklist", "blueprints": ["dlab"],
              "actions": ["view", "edit"]},
             {"key": "dlab_work", "label": "My Lab Work", "group": "Dental Lab", "endpoint": "dlab.my_work",

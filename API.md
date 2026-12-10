@@ -429,6 +429,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/dental/lab/<int:oid>/fitted` | `dlabdoc.fitted` | emr_patients | Finished work: `outcome` fitted (closes) or back (with note, to the lab). |
 | POST | `/dental/lab/<int:oid>/resend` | `dlabdoc.resend` | emr_patients | Send a returned case again (consult). |
 | POST | `/dental/lab/<int:oid>/cancel` | `dlabdoc.cancel` | emr_patients | Cancel before work starts, with a reason (consult). |
+| GET | `/service/ivf-lab/` | `ivflab.worklist` | ivflab | IVF Lab board: egg collections due (trigger + 36 h), sperm samples to prepare, eggs to inseminate, embryos in culture by day / transfers. |
+| GET | `/service/ivf-lab/<int:cid>` | `ivflab.sheet` | ivflab | Lab sheet of a cycle: sperm samples, egg collection, inseminations, embryos, transfer. |
+| POST | `/service/ivf-lab/<int:cid>/sperm` | `ivflab.sperm` | ivflab | Sperm sample (edit): source (fresh / frozen / surgical / donor vial + `donor_sample_id`), collected_at, abstinence, volume, concentration, motility, morphology, prep_method, post-prep values, `witness_id` (not the user). |
+| POST | `/service/ivf-lab/<int:cid>/collection` | `ivflab.collection` | ivflab | Egg collection (edit): the cycle's retrieval fields + `room`, `witness_id`; embryologist = user. |
+| POST | `/service/ivf-lab/<int:cid>/insemination` | `ivflab.insemination` | ivflab | Insemination (edit): sperm_sample_id, inseminated_at, ivf_count, icsi_count (≤ MII), witness_id; creates the embryos. |
+| POST | `/service/ivf-lab/<int:cid>/transfer` | `ivflab.transfer` | ivflab | Embryo transfer / IUI (edit): the cycle's transfer fields + `room`, `witness_id`. |
 | GET | `/service/dental-lab/` | `dlab.worklist` | dlab_orders | Dental Lab cases by status (open / each status, counts), search; urgent first, by promised date. |
 | GET | `/service/dental-lab/<int:oid>` | `dlab.case` | dlab_orders | Case: prescription, timeline, next step, technicians, try-ins. |
 | POST | `/service/dental-lab/<int:oid>/receive` | `dlab.receive` | dlab_orders | Receive the order (edit): `items` that arrived (missing ones noted), note. |

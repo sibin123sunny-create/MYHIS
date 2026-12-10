@@ -55,6 +55,13 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "egg_donor_id", "INTEGER REFERENCES ivf_donors(id)"),  # donor eggs
     ("ivf_cycles", "sperm_donor_id", "INTEGER REFERENCES ivf_donors(id)"),  # donor sperm
     ("ivf_cycles", "sperm_sample_id", "INTEGER REFERENCES ivf_donor_samples(id)"),  # the donor vial thawed
+    ("ivf_cycles", "opu_room", "TEXT"),  # IVF Lab: egg collection procedure room, embryologist, witness
+    ("ivf_cycles", "opu_embryologist_id", "INTEGER REFERENCES users(id)"),
+    ("ivf_cycles", "opu_witness_id", "INTEGER REFERENCES users(id)"),
+    ("ivf_cycles", "et_room", "TEXT"),  # embryo transfer procedure room, embryologist (catheter), witness
+    ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
+    ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
+    ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
     ("encounters", "couple_id", "INTEGER REFERENCES ivf_couples(id)"),  # couple visit
     ("encounters", "partner_encounter_id", "INTEGER REFERENCES encounters(id)"),  # the other partner's encounter
     ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy

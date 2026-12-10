@@ -257,6 +257,7 @@ LOOKUP_CATEGORIES = {
                                         "Blood – Fluoride (grey)", "Blood – Citrate (blue)", "Blood culture bottle",
                                         "Urine", "Urine – sterile container", "Stool", "Sputum", "Swab",
                                         "Tissue (formalin)", "Body fluid", "Other"]),
+    "ivf_procedure_room": ("IVF procedure room", ["Procedure Room 1", "Procedure Room 2", "OT 1"]),
     "dental_lab_work": ("Dental lab work type", ["Crown", "Bridge", "Veneer", "Inlay / onlay", "Implant crown",
                                                  "Complete denture", "Partial denture", "Night guard", "Orthodontic appliance"]),
     "dental_lab_material": ("Dental lab material", ["Zirconia", "PFM (porcelain fused to metal)", "Lithium disilicate (E.max)",
