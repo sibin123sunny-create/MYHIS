@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "dental/_lab.html" import status_badge, timeline, summary %}
 {% block title %}{{ p.full_name }} · Dental chart{% endblock %}
 {% macro tooth(t) %}{% set st = states.get(t) %}
   <label class="tooth{{ ' missing' if st and st.missing }}{{ ' has-dx' if st and st.dx }}{{ ' has-plan' if st and st.plan }}{{ ' has-done' if st and st.done }}"
@@ -96,4 +97,60 @@
     </table></div>
   </section>
 </div>
+
+<section class="card" id="lab">
+  <h2>Dental lab orders</h2>
+  {% for x in lab_orders %}{% set o = x.o %}
+  <div class="lab-order">
+    <div class="odo-head"><div><strong class="mono">{{ o.order_no }}</strong> · {{ o.work_type }}{% if o.teeth %} · {{ o.teeth|replace(',', ', ') }}{% endif %} {{ status_badge(o.status) }}
+      {% if o.promised_date %}<span class="small muted">promised {{ o.promised_date|nice_date }}</span>{% endif %}</div>
+      <a class="btn small ghost" href="{{ url_for('dlab.print_order', oid=o.id) }}" target="_blank">Prescription</a></div>
+    {% if o.status == 'Returned' %}<p class="error-text small">Returned by the lab: {{ o.returned_reason }}</p>{% endif %}
+    <details><summary class="small">Tracking ({{ x.events|length }} steps{% if x.tasks %}, {{ x.tasks|selectattr('status', 'equalto', 'Done')|list|length }}/{{ x.tasks|length }} lab tasks done{% endif %})</summary>
+      <div class="two-col">{{ summary(o) }}{{ timeline(x.events) }}</div></details>
+    {% if can('emr_patients', 'consult') %}
+      {% set pending = x.tryins|selectattr('result', 'none')|list %}
+      {% if o.status == 'Try-in' and pending %}{% set t = pending[0] %}
+      <form class="toolbar" method="post" action="{{ url_for('dlabdoc.tryin_result', oid=o.id, tid=t.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><strong class="small">Try-in {{ t.round }} ({{ t.stage }}):</strong>
+        <select name="result" required aria-label="Try-in result"><option value="">Result…</option>{% for k, v in tryin_results.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <input name="note" maxlength="500" placeholder="Changes for the lab" aria-label="Changes for the lab"><button class="btn small primary">Send result</button></form>
+      {% elif o.status == 'Dispatched' %}
+      <form class="toolbar" method="post" action="{{ url_for('dlabdoc.fitted', oid=o.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <select name="outcome" aria-label="Outcome"><option value="fitted">Fitted to the patient</option><option value="back">Not acceptable – send back</option></select>
+        <input name="note" maxlength="500" placeholder="Note" aria-label="Note"><button class="btn small primary">Record</button></form>
+      {% elif o.status == 'Returned' %}
+      <form class="toolbar" method="post" action="{{ url_for('dlabdoc.resend', oid=o.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="note" maxlength="500" placeholder="What was resent" aria-label="What was resent">
+        <button class="btn small">Send again</button></form>
+      {% endif %}
+      {% if o.status in ('Ordered', 'Received', 'Acknowledged', 'Returned') %}
+      <details class="cancel-box"><summary class="small">Cancel lab order</summary>
+        <form method="post" action="{{ url_for('dlabdoc.cancel', oid=o.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input name="reason" required maxlength="300" placeholder="Reason" aria-label="Reason"><button class="btn danger small">Cancel</button></form></details>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% else %}<p class="muted">No lab orders.</p>{% endfor %}
+  {% if can_edit and can('emr_patients', 'consult') %}
+  <details class="sub-form" {{ 'open' if request.args.get('lab') }}><summary class="btn small">New lab order</summary>
+    <form class="form grid-form" method="post" action="{{ url_for('dlabdoc.create', pid=p.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
+      <label>For treatment <select name="entry_id"><option value="">— none</option>
+        {% for r in rows if r.kind == 'Treatment' and r.lab_work and r.status != 'Cancelled' %}<option value="{{ r.id }}">{{ r.treatment_name }} · {{ teeth_label(r) }}</option>{% endfor %}</select></label>
+      <label>Teeth (FDI) <input name="teeth" maxlength="120" placeholder="e.g. 14, 15, 16 – blank: the treatment's teeth"></label>
+      <label><span>Work type<b class="star">*</b></span><select name="work_type" required><option value="">Choose…</option>{% for w in lab_form.works %}<option>{{ w }}</option>{% endfor %}</select></label>
+      <label>Material <select name="material"><option value="">—</option>{% for m in lab_form.materials %}<option>{{ m }}</option>{% endfor %}</select></label>
+      <label>Shade <input name="shade" maxlength="20" placeholder="e.g. A2"></label>
+      <label><span>Sent as<b class="star">*</b></span><select name="impression" required>{% for i in lab_form.impressions %}<option>{{ i }}</option>{% endfor %}</select></label>
+      <label>Priority <select name="priority">{% for pr in lab_form.priorities %}<option>{{ pr }}</option>{% endfor %}</select></label>
+      <label>Wanted by <input type="date" name="due_date" min="{{ today() }}"></label>
+      <div class="label">Items sent<div class="check-row">{% for i in lab_form.sent_items %}<label class="check"><input type="checkbox" name="items" value="{{ i }}"> {{ i }}</label>{% endfor %}</div></div>
+      <label>Instructions <textarea name="instructions" rows="2" maxlength="1000" placeholder="margins, pontic design, occlusion, special requests"></textarea></label>
+      <div class="form-actions"><button class="btn primary">Send to Dental Lab</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
 {% endblock %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "dental/_lab.html" import status_badge, timeline, summary %}
+{% block title %}{{ o.order_no }}{% endblock %}
+{% block content %}
+{% set edit = can('dlab_orders', 'edit') %}
+{% macro csrf() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('dlab.case', oid=o.id) }}">{% endmacro %}
+<div class="head">
+  <div><h1><span class="mono">{{ o.order_no }}</span> · {{ o.work_type }} {{ status_badge(o.status) }}</h1>
+    <p class="muted">{{ o.patient_name }} <span class="mono">{{ o.mrn }}</span> · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %} · {{ o.doctor_name }} · ordered {{ o.created_at|nice_date }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dlab.worklist') }}">All cases</a>
+    <a class="btn" href="{{ url_for('dlab.print_order', oid=o.id) }}" target="_blank">Print prescription</a></div>
+</div>
+<div class="two-col">
+  <section class="card"><h2>Prescription</h2>{{ summary(o) }}</section>
+  <section class="card"><h2>Timeline</h2>{{ timeline(events) }}</section>
+</div>
+
+{% if edit %}
+<section class="card">
+  <h2>Next step</h2>
+  {% if o.status == 'Ordered' %}
+  <form class="form" method="post" action="{{ url_for('dlab.receive', oid=o.id) }}">{{ csrf() }}
+    <div class="label">Items received</div>
+    <div class="check-row">{% for i in items %}<label class="check"><input type="checkbox" name="items" value="{{ i }}" {{ 'checked' if i in o.items_sent }}> {{ i }}</label>{% endfor %}</div>
+    <label>Note <input name="note" maxlength="500" placeholder="condition of the impression, anything missing"></label>
+    <div class="form-actions"><button class="btn primary">Receive order</button></div>
+  </form>
+  {% elif o.status == 'Received' %}
+  <form class="toolbar" method="post" action="{{ url_for('dlab.acknowledge', oid=o.id) }}">{{ csrf() }}
+    <label>Promised date <input type="date" name="promised_date" min="{{ today }}" value="{{ o.due_date or '' }}" required></label>
+    <button class="btn primary">Acknowledge</button></form>
+  {% elif o.status in ('Acknowledged', 'In progress') %}
+  <form class="form" method="post" action="{{ url_for('dlab.assign', oid=o.id) }}">{{ csrf() }}
+    <div class="row2">
+      <label>Task <select name="task" required><option value="">Choose…</option>{% for t in tasks_list %}<option>{{ t }}</option>{% endfor %}</select></label>
+      <label>Note <input name="note" maxlength="300"></label>
+    </div>
+    <div class="label">Technicians</div>
+    <div class="check-row">{% for t in technicians %}<label class="check"><input type="checkbox" name="technician_id" value="{{ t.id }}"> {{ t.full_name }}</label>{% endfor %}</div>
+    <div class="form-actions"><button class="btn">Assign</button></div>
+  </form>
+  {% if o.status == 'In progress' %}
+  <form class="toolbar" method="post" action="{{ url_for('dlab.send_tryin', oid=o.id) }}">{{ csrf() }}
+    <input name="stage" required maxlength="80" placeholder="Try-in of… (framework, bisque, wax)" aria-label="Try-in stage">
+    <input name="note" maxlength="300" placeholder="Note to the doctor" aria-label="Note">
+    <button class="btn">Send for try-in</button></form>
+  <form class="toolbar" method="post" action="{{ url_for('dlab.dispatch', oid=o.id) }}">{{ csrf() }}
+    <input name="note" maxlength="300" placeholder="Dispatch note (courier, box no.)" aria-label="Dispatch note">
+    <button class="btn primary">Send finished work to doctor</button></form>
+  {% endif %}
+  {% elif o.status == 'Try-in' %}<p class="muted">Waiting for the doctor's try-in result.</p>
+  {% elif o.status == 'Dispatched' %}<p class="muted">Sent to the doctor; waiting for the fit.</p>
+  {% else %}<p class="muted">No further steps.</p>{% endif %}
+  {% if o.status in ('Ordered', 'Received', 'Acknowledged') %}
+  <details class="cancel-box"><summary class="small">Return to the doctor (impression unusable, items missing)</summary>
+    <form method="post" action="{{ url_for('dlab.return_case', oid=o.id) }}">{{ csrf() }}<input name="reason" required maxlength="300" placeholder="Reason" aria-label="Reason">
+      <button class="btn danger small">Return</button></form></details>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="two-col">
+  <section class="card"><h2>Technicians</h2>
+    <div class="table-wrap"><table><thead><tr><th>Task</th><th>Technician</th><th>Status</th><th></th></tr></thead>
+      <tbody>{% for a in tasks %}<tr><td>{{ a.task }}{% if a.note %}<div class="small muted">{{ a.note }}</div>{% endif %}</td><td>{{ a.technician }}</td>
+        <td>{{ a.status }}{% if a.done_at %} <span class="small muted">{{ a.done_at|nice_date }}</span>{% endif %}</td>
+        <td>{% if a.status == 'Assigned' and (edit or a.technician_id == g.user.id) %}<form class="inline" method="post" action="{{ url_for('dlab.task_done', aid=a.id) }}">{{ csrf() }}<button class="btn small">Done</button></form>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">Not assigned yet.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+  <section class="card"><h2>Try-ins</h2>
+    <div class="table-wrap"><table><thead><tr><th>#</th><th>Stage</th><th>Sent</th><th>Doctor's result</th></tr></thead>
+      <tbody>{% for t in tryins %}<tr><td>{{ t.round }}</td><td>{{ t.stage }}{% if t.note %}<div class="small muted">{{ t.note }}</div>{% endif %}</td><td class="small">{{ t.sent_at|nice_date }}</td>
+        <td>{{ t.result or 'waiting' }}{% if t.doctor_note %}<div class="small">{{ t.doctor_note }}</div>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">No try-ins.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+</div>
+{% endblock %}

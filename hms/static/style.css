@@ -1037,3 +1037,8 @@ tr.scanned td { background: var(--ok-soft); }
 .check-row { display: flex; gap: .6rem; flex-wrap: wrap; }
 .inline-details { display: inline-block; }
 .inline-details > summary { list-style: none; display: inline-block; }
+.lab-timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid #dde2ea; }
+.lab-timeline li { padding: .2rem 0 .35rem .7rem; position: relative; }
+.lab-timeline li::before { content: ""; position: absolute; left: -6px; top: .55rem; width: 10px; height: 10px; border-radius: 50%; background: #5b3d99; }
+.tabs-row { display: flex; gap: .3rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.lab-order { border: 1px solid #dde2ea; border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; }

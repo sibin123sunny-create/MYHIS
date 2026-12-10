@@ -1,0 +1,15 @@
+{% macro status_badge(s) %}<span class="badge {{ {'Ordered': 's-scheduled', 'Received': 's-scheduled', 'Acknowledged': 's-checkedin', 'In progress': 's-checkedin', 'Try-in': 'bill-partlypaid', 'Dispatched': 'bill-partlypaid', 'Fitted': 's-completed', 'Returned': 's-cancelled', 'Cancelled': 's-cancelled'}.get(s, '') }}">{{ s }}</span>{% endmacro %}
+{% macro timeline(events) %}
+<ol class="lab-timeline">{% for x in events %}<li><span class="small muted nowrap">{{ x.at|nice_date }} {{ x.at[11:16]|time12 }}</span> <strong>{{ x.event }}</strong>{% if x.note %} – {{ x.note }}{% endif %} <span class="small muted">{{ x.by_name or '' }}</span></li>{% endfor %}</ol>
+{% endmacro %}
+{% macro summary(o) %}
+<dl class="kv">
+  <dt>Work</dt><dd><strong>{{ o.work_type }}</strong>{% if o.teeth %} · teeth {{ o.teeth|replace(',', ', ') }}{% endif %}</dd>
+  <dt>Material / shade</dt><dd>{{ o.material or '—' }}{% if o.shade %} · shade {{ o.shade }}{% endif %}</dd>
+  <dt>Sent as</dt><dd>{{ o.impression }} · {{ o.items_sent }}</dd>
+  {% if o.items_received %}<dt>Received</dt><dd>{{ o.items_received }}{% if o.receipt_note %} · {{ o.receipt_note }}{% endif %}</dd>{% endif %}
+  <dt>Priority / dates</dt><dd>{{ o.priority }}{% if o.due_date %} · wanted by {{ o.due_date|nice_date }}{% endif %}{% if o.promised_date %} · promised {{ o.promised_date|nice_date }}{% endif %}{% if o.remakes %} · remakes {{ o.remakes }}{% endif %}</dd>
+  {% if o.instructions %}<dt>Instructions</dt><dd class="pre">{{ o.instructions }}</dd>{% endif %}
+  {% if o.returned_reason %}<dt>Returned</dt><dd class="error-text">{{ o.returned_reason }}</dd>{% endif %}
+</dl>
+{% endmacro %}

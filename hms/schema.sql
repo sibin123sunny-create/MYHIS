@@ -373,6 +373,85 @@ CREATE TABLE IF NOT EXISTS dental_entries (
 );
 CREATE INDEX IF NOT EXISTS ix_dental_entries_patient_id ON dental_entries(patient_id);
 
+-- Dental lab cases (lab prescriptions) and their work
+CREATE TABLE IF NOT EXISTS dental_lab_orders (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_no         TEXT    NOT NULL UNIQUE,            -- DLO2026000001
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id     INTEGER REFERENCES encounters(id),
+    doctor_id        INTEGER NOT NULL REFERENCES doctors(id),
+    entry_id         INTEGER REFERENCES dental_entries(id),  -- the lab-work treatment
+    work_type        TEXT    NOT NULL,                   -- dropdown list dental_lab_work
+    teeth            TEXT,
+    material         TEXT,
+    shade            TEXT,
+    impression       TEXT    NOT NULL,                   -- Physical impression / Digital scan / Models
+    items_sent       TEXT    NOT NULL,
+    instructions     TEXT,
+    priority         TEXT    NOT NULL DEFAULT 'Routine',
+    due_date         TEXT,
+    status           TEXT    NOT NULL DEFAULT 'Ordered' CHECK (status IN ('Ordered', 'Received', 'Acknowledged',
+                         'In progress', 'Try-in', 'Dispatched', 'Fitted', 'Returned', 'Cancelled')),
+    received_at      TEXT,
+    received_by      INTEGER REFERENCES users(id),
+    items_received   TEXT,
+    receipt_note     TEXT,
+    acknowledged_at  TEXT,
+    acknowledged_by  INTEGER REFERENCES users(id),
+    promised_date    TEXT,
+    returned_reason  TEXT,
+    remakes          INTEGER NOT NULL DEFAULT 0,
+    dispatched_at    TEXT,
+    dispatched_by    INTEGER REFERENCES users(id),
+    dispatch_note    TEXT,
+    fitted_at        TEXT,
+    fitted_by        INTEGER REFERENCES users(id),
+    fit_note         TEXT,
+    cancel_reason    TEXT,
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by       INTEGER REFERENCES users(id),
+    updated_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_dental_lab_orders_patient_id ON dental_lab_orders(patient_id);
+CREATE INDEX IF NOT EXISTS ix_dental_lab_orders_status ON dental_lab_orders(status);
+CREATE TABLE IF NOT EXISTS dental_lab_assignments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id      INTEGER NOT NULL REFERENCES dental_lab_orders(id),
+    technician_id INTEGER NOT NULL REFERENCES users(id),
+    task          TEXT    NOT NULL,                      -- dropdown list dental_lab_task
+    note          TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Assigned' CHECK (status IN ('Assigned', 'Done')),
+    assigned_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    assigned_by   INTEGER REFERENCES users(id),
+    done_at       TEXT,
+    done_note     TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_dental_lab_assignments_order_id ON dental_lab_assignments(order_id);
+CREATE INDEX IF NOT EXISTS ix_dental_lab_assignments_technician ON dental_lab_assignments(technician_id, status);
+CREATE TABLE IF NOT EXISTS dental_lab_tryins (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id     INTEGER NOT NULL REFERENCES dental_lab_orders(id),
+    round        INTEGER NOT NULL,
+    stage        TEXT    NOT NULL,                       -- framework / bisque / wax try-in …
+    note         TEXT,
+    sent_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    sent_by      INTEGER REFERENCES users(id),
+    result       TEXT    CHECK (result IN ('Approved', 'Adjust', 'Remake')),
+    doctor_note  TEXT,
+    result_at    TEXT,
+    result_by    INTEGER REFERENCES users(id),
+    UNIQUE (order_id, round)
+);
+CREATE TABLE IF NOT EXISTS dental_lab_events (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id  INTEGER NOT NULL REFERENCES dental_lab_orders(id),
+    event     TEXT    NOT NULL,
+    note      TEXT,
+    at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    by_user   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dental_lab_events_order_id ON dental_lab_events(order_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -52,7 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
-| Dental | dental_diagnoses, dental_treatments, dental_entries | `dental.py` | EMR, Master |
+| Dental | dental_diagnoses, dental_treatments, dental_entries, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
@@ -645,6 +645,18 @@ Quadrant n / Primary – full), surfaces (MODBL), diagnosis_id / name or treatme
 lab_work, marks_missing, diagnosis_entry_id (the treatment's diagnosis), qty, estimate, status Active / Resolved
 (diagnosis) or Planned / Done / Cancelled (treatment), notes, done_at / by / done_encounter_id, service_order_id,
 closed_reason / by / at, created_at / by. Index on patient_id.
+
+#### `dental_lab_orders`, `dental_lab_assignments`, `dental_lab_tryins`, `dental_lab_events`
+
+Dental Lab. `dental_lab_orders`: order_no (DLO…, unique), patient_id, encounter_id, doctor_id, entry_id (the lab-work
+treatment), work_type / material (dropdown lists `dental_lab_work`, `dental_lab_material`), teeth, shade, impression,
+items_sent, instructions, priority, due_date, status Ordered / Received / Acknowledged / In progress / Try-in /
+Dispatched / Fitted / Returned / Cancelled, received_at / by + items_received + receipt_note, acknowledged_at / by +
+promised_date, returned_reason, remakes, dispatched_at / by / note, fitted_at / by / fit_note, cancel_reason,
+created_at / by, updated_at; indexes on patient_id, status. `dental_lab_assignments`: order_id, technician_id → users,
+task (list `dental_lab_task`), note, status Assigned / Done, assigned_at / by, done_at, done_note.
+`dental_lab_tryins`: order_id, round (unique per order), stage, note, sent_at / by, result Approved / Adjust / Remake,
+doctor_note, result_at / by. `dental_lab_events`: the case timeline (order_id, event, note, at, by_user).
 
 #### `ivf_scans`
 

@@ -176,8 +176,10 @@ def chart(pid):
     e = visit(db, pid, request.args.get("eid", type=int))
     rows = entries(db, pid)
     plan = [r for r in rows if r["kind"] == "Treatment" and r["status"] == "Planned"]
+    from .dental_lab import doctor_orders, lookups_for_form, TRYIN_RESULTS
     return render_template(
-        "dental/chart.html", p=p, e=e, rows=rows, states=tooth_states(rows), plan=plan,
+        "dental/chart.html", p=p, e=e, lab_orders=doctor_orders(db, pid), lab_form=lookups_for_form(),
+        tryin_results=TRYIN_RESULTS, rows=rows, states=tooth_states(rows), plan=plan,
         plan_total=sum(r["estimate"] or 0 for r in plan), can_edit=e is not None and editable(e),
         upper=UPPER, lower=LOWER, upper_p=UPPER_P, lower_p=LOWER_P, quick=QUICK, surfaces=SURFACES,
         diagnoses=db.execute("SELECT * FROM dental_diagnoses WHERE active = 1 ORDER BY sort_order, name").fetchall(),

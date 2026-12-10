@@ -131,7 +131,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -160,7 +160,7 @@ MODULES = {
     },
     "service_mgmt": {
         "title": "Service Management",
-        "desc": "Laboratory, Radiology and Cardiology: billed services from sample or arrival to authorised result",
+        "desc": "Laboratory, Radiology, Cardiology, Dental Lab and IVF Lab worklists",
         "icon": "🧪",
         "menu": [
             {"key": "lab_collection", "label": "Sample Collection", "group": "Laboratory", "endpoint": "lab.collection",
@@ -189,6 +189,10 @@ MODULES = {
              "actions": ["view", "edit", "create", "print"]},
             {"key": "card_authorise", "label": "Result Authorisation", "group": "Cardiology", "endpoint": "cardiology.authorise",
              "endpoints": ["cardiology.authorise", "cardiology.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "dlab_orders", "label": "Lab Cases", "group": "Dental Lab", "endpoint": "dlab.worklist", "blueprints": ["dlab"],
+             "actions": ["view", "edit"]},
+            {"key": "dlab_work", "label": "My Lab Work", "group": "Dental Lab", "endpoint": "dlab.my_work",
+             "endpoints": ["dlab.my_work", "dlab.task_done"], "actions": ["view", "edit"]},
         ],
     },
     "pharmacy": {
@@ -422,7 +426,8 @@ PUBLIC_ENDPOINTS = {"auth.login", "static"}
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself
 # (@requires with a tuple). Verbal orders by nurses use the EMR's service, drug and allergy lookups.
 ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
-SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check"}
+SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
+                    "dlab.print_order"}
 
 
 def enforce_menu_access():

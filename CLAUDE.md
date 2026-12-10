@@ -195,6 +195,11 @@ The module list further down is the full target roadmap; this section records wh
   treatment (Master → Dental Setup, `dental_master`; seeded with Service Master category Dental) → `dental_entries`
   (teeth ascending, scope). Treatments Planned (estimate via price list, printable plan) → Done on an editable visit
   (`orders.place_services(repeat=True)`, qty = teeth when per tooth) / Cancelled; diagnoses Active / Resolved.
+  Dental Lab (`dental_lab.py`): the dentist's lab prescription (`dlabdoc` /dental/lab, on `emr_patients`) →
+  Service Management → Dental Lab (`dlab` /service/dental-lab, menus `dlab_orders`, `dlab_work`): Ordered → Received
+  → Acknowledged (promised date) → In progress (tasks per technician, `dental_lab_assignments`) ⇄ Try-in (doctor:
+  Approved / Adjust / Remake) → Dispatched (all tasks done, last try-in approved) → Fitted; Returned / Cancelled;
+  timeline `dental_lab_events`; `dlab.print_order` is a shared endpoint (doctor print or lab view).
 - **Inpatients (IPD, phase 1)** (package `hms/ipd/`: shared helpers in `__init__.py`, pages in `setup.py`, `emr.py`,
   `adt_views.py`, `billing.py`; blueprints `ipsetup` /master/ip, `ipemr` /emr/ip, `adt` /adt, `ipbilling`
   /ip-billing; menus `ip_setup`, `adt_requests`, `adt_inpatients` (actions incl. `discharge`), `adt_beds`, `ip_billing`

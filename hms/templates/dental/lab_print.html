@@ -1,0 +1,17 @@
+{% extends "print_base.html" %}
+{% block title %}{{ o.order_no }}{% endblock %}
+{% block subtitle %}Dental laboratory prescription{% endblock %}
+{% block sheet %}
+<h1>{{ o.order_no }} · {{ o.work_type }}</h1>
+<dl class="kv">
+  <dt>Patient</dt><dd>{{ o.patient_name }} · {{ o.mrn }} · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %}</dd>
+  <dt>Doctor</dt><dd>{{ o.doctor_name }}{% if o.encounter_no %} · visit {{ o.encounter_no }}{% endif %}</dd>
+  <dt>Teeth (FDI)</dt><dd>{{ o.teeth|replace(',', ', ') if o.teeth else '—' }}</dd>
+  <dt>Material / shade</dt><dd>{{ o.material or '—' }} · shade {{ o.shade or '—' }}</dd>
+  <dt>Sent</dt><dd>{{ o.impression }}: {{ o.items_sent }}</dd>
+  <dt>Priority</dt><dd>{{ o.priority }}{% if o.due_date %} · wanted by {{ o.due_date|nice_date }}{% endif %}{% if o.promised_date %} · promised {{ o.promised_date|nice_date }}{% endif %}</dd>
+  <dt>Instructions</dt><dd class="pre">{{ o.instructions or '—' }}</dd>
+  <dt>Status</dt><dd>{{ o.status }}</dd>
+</dl>
+<div class="foot">Dentist: ____________________ &nbsp;&nbsp; Received by lab: ____________________ &nbsp; Date: __________</div>
+{% endblock %}

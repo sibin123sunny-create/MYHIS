@@ -337,6 +337,10 @@ A doctor-linked login sees only their own appointments.
 - **Dental chart** – EMR → 🦷: FDI tooth chart (permanent and primary), select one tooth, several, or full mouth /
   arch / quadrant; diagnosis and treatment per selection (with surfaces) from Master → *Dental Setup*; treatment plan
   with estimates and print; treatments done are ordered for billing (per tooth); extracted teeth show as missing.
+- **Dental Lab** – the dentist sends a lab prescription (work, teeth, material, shade, impression / scan, items) from the
+  chart; Service Management → *Dental Lab* receives it (or returns it), acknowledges with a promised date, assigns
+  tasks to technicians (*My Lab Work*), sends try-ins (the dentist approves, asks to adjust or remake) and dispatches the
+  finished work; the dentist records it fitted. A timeline tracks every case for both sides.
 - **IVF Management** – *Couples*: husband and wife registered separately (own MRN) and linked as a couple (CPL number);
   an encounter type marked *Couple visit* (IVF) opens an encounter for both partners, same doctor and token, billed
   once on the female partner. *Treatment Cycles* (IVF, ICSI, IVF + ICSI, FET, IUI): plan and protocol, monitoring
@@ -451,6 +455,7 @@ hms/
   ivf_donors.py    IVF egg / sperm donors, screening, vials
   ivf_consents.py  IVF consent forms and signed consents
   dental.py        dental chart (odontogram), Master → Dental Setup
+  dental_lab.py    dental lab orders and the Dental Lab workflow
   errors.py        rule errors, JSON errors for scripts, error pages
   nursing.py       triage & vitals: worklist, recording by category, flags and display
   assessments.py   Nursing → Vital Templates: scored assessments, results

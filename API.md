@@ -424,6 +424,22 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/dental/entry/<int:xid>/done` | `dental.done` | emr_patients | Planned treatment done on the visit (consult): orders its service, qty = teeth for per-tooth treatments. |
 | POST | `/dental/entry/<int:xid>/close` | `dental.close` | emr_patients | Resolve a diagnosis, or cancel a planned treatment with a reason (consult). |
 | GET | `/dental/patient/<int:pid>/plan` | `dental.plan_print` | emr_patients | Treatment plan and estimate print (audited). |
+| POST | `/dental/lab/new/<int:pid>` | `dlabdoc.create` | emr_patients | Lab prescription (consult): `eid`, `entry_id` (lab-work treatment) and / or `teeth`, work_type, material, shade, impression, `items` sent, priority, due_date, instructions. |
+| POST | `/dental/lab/<int:oid>/tryin/<int:tid>` | `dlabdoc.tryin_result` | emr_patients | Doctor's try-in result (consult): Approved / Adjust / Remake (+ note). |
+| POST | `/dental/lab/<int:oid>/fitted` | `dlabdoc.fitted` | emr_patients | Finished work: `outcome` fitted (closes) or back (with note, to the lab). |
+| POST | `/dental/lab/<int:oid>/resend` | `dlabdoc.resend` | emr_patients | Send a returned case again (consult). |
+| POST | `/dental/lab/<int:oid>/cancel` | `dlabdoc.cancel` | emr_patients | Cancel before work starts, with a reason (consult). |
+| GET | `/service/dental-lab/` | `dlab.worklist` | dlab_orders | Dental Lab cases by status (open / each status, counts), search; urgent first, by promised date. |
+| GET | `/service/dental-lab/<int:oid>` | `dlab.case` | dlab_orders | Case: prescription, timeline, next step, technicians, try-ins. |
+| POST | `/service/dental-lab/<int:oid>/receive` | `dlab.receive` | dlab_orders | Receive the order (edit): `items` that arrived (missing ones noted), note. |
+| POST | `/service/dental-lab/<int:oid>/return` | `dlab.return_case` | dlab_orders | Return to the doctor with a reason (edit). |
+| POST | `/service/dental-lab/<int:oid>/acknowledge` | `dlab.acknowledge` | dlab_orders | Acknowledge with `promised_date` (edit). |
+| POST | `/service/dental-lab/<int:oid>/assign` | `dlab.assign` | dlab_orders | Assign a `task` to one or more `technician_id` (edit); → In progress. |
+| POST | `/service/dental-lab/task/<int:aid>/done` | `dlab.task_done` | dlab_work | Mark a task done (own task, or any with dlab_orders edit). |
+| POST | `/service/dental-lab/<int:oid>/tryin` | `dlab.send_tryin` | dlab_orders | Send for try-in (edit): stage, note. |
+| POST | `/service/dental-lab/<int:oid>/dispatch` | `dlab.dispatch` | dlab_orders | Send the finished work to the doctor (edit): last try-in approved, every task done. |
+| GET | `/service/dental-lab/my-work` | `dlab.my_work` | dlab_work | The signed-in technician's tasks. |
+| GET | `/service/dental-lab/<int:oid>/print` | `dlab.print_order` | emr_patients print / dlab_orders | Lab prescription print (audited). |
 | GET,POST | `/master/dental/` | `dentalmaster.setup` | dental_master | Dental Setup: `kind` diagnosis / treatment, `id` to edit; diagnoses (name, ICD-10), treatments (billed service, per tooth, lab work, marks missing). |
 | GET | `/billing/` | `billing.index` | billing | Index |
 | GET | `/billing/<int:bid>` | `billing.view` | billing | View |

@@ -47,6 +47,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 21 | IVF donor eggs and sperm | 19 |
 | 22 | IVF consent forms | 19, 21 |
 | 23 | Dental chart: teeth, diagnosis and treatment | 17 |
+| 24 | Dental Lab orders and lab workflow | 23 |
 
 ---
 
@@ -578,6 +579,29 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** chart, validation, diagnosis + treatment, full-mouth scope, estimates, done → orders with qty and teeth,
   repeat service, missing tooth, cancel / resolve, billing list, plan print, master.
 - **Done when:** a dental visit's treatments are charted per tooth and reach the bill.
+
+---
+
+## Phase 24 — Dental Lab orders and lab workflow — done
+
+**Goal:** crowns, bridges, dentures… go from the dentist's prescription to the lab and back to the chair, tracked.
+
+- **Workflow (as dental labs run cases):** the dentist sends a lab prescription with the impression / scan / models
+  → the lab *receives* it (items checked, missing ones noted) or *returns* it (impression unusable; the dentist sends
+  it again) → *acknowledges* with a promised date → *assigns* tasks to one or more technicians (model & die, design,
+  framework, ceramic, finishing, QC) → *try-ins* to the dentist (approve / adjust / remake; remakes counted) →
+  *dispatches* the finished work (only with every task done and the last try-in approved) → the dentist records it
+  *fitted* (closes) or sends it back. The dentist cancels before work starts. Every step is in the case timeline.
+- **Screens:** dental chart → Dental lab orders (new order from a lab-work treatment or typed teeth; tracking, try-in
+  result, fitted / send back, resend, cancel); Service Management → *Dental Lab*: Lab Cases (status tabs, urgent /
+  promised date order, technicians), case page with next step; My Lab Work for technicians; prescription print.
+- **Files:** `hms/dental_lab.py` (blueprints `dlab` /service/dental-lab, menus `dlab_orders` view / edit and
+  `dlab_work` view / edit; `dlabdoc` /dental/lab on `emr_patients`), templates `dental/lab_*.html`, `dental/_lab.html`.
+- **DB:** `dental_lab_orders`, `dental_lab_assignments`, `dental_lab_tryins`, `dental_lab_events`; dropdown lists
+  `dental_lab_work`, `dental_lab_material`, `dental_lab_task`. Lab menus are granted by hand.
+- **Tests:** full case with two technicians, adjust and approved try-ins, dispatch rules, technician privileges,
+  fitted, timeline, print; returned → resent → cancelled.
+- **Done when:** the dentist can see where every lab case is and the lab can't send unfinished or unapproved work.
 
 ---
 

@@ -6587,3 +6587,110 @@ def test_dental_chart_teeth_diagnosis_treatment(client, app):
                                                            "active": "1"}, follow_redirects=True).get_data(as_text=True)
     assert "already exists" in client.post("/master/dental/", data={"_csrf": t2, "kind": "treatment", "name": "Extraction",
                                                                    "active": "1"}, follow_redirects=True).get_data(as_text=True)
+
+
+def lab_login(app, username, privileges, full_name=None):
+    """A login with the admin's password and the given (menu, action) privileges; returns its id."""
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO users (username, full_name, role, user_type, password_hash) SELECT ?, ?, 'receptionist', "
+                   "'Normal User', password_hash FROM users WHERE username = 'admin'", (username, full_name or username.title()))
+        uid = db.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+        db.executemany("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, ?, ?)",
+                       [(uid, m, a) for m, a in privileges])
+        db.commit()
+    return uid
+
+
+def test_dental_lab_case_workflow(client, app):
+    login(client)
+    eid = dental_visit(client, app)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        crown = db.execute("SELECT id FROM dental_treatments WHERE name = 'Crown – zirconia'").fetchone()[0]
+    t = token(client, f"/dental/patient/{pid}?eid={eid}")
+    client.post(f"/dental/patient/{pid}/entry", data={"_csrf": t, "eid": eid, "tooth": ["11"], "treatment_id": crown})
+    with app.app_context():
+        entry = get_db().execute("SELECT id FROM dental_entries WHERE treatment_id = ?", (crown,)).fetchone()[0]
+    order = {"_csrf": t, "eid": eid, "entry_id": entry, "work_type": "Crown", "material": "Zirconia", "shade": "A2",
+             "impression": "Physical impression", "priority": "Urgent", "instructions": "Shoulder margin"}
+    assert "Tick what is sent" in client.post(f"/dental/lab/new/{pid}", data=order, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/dental/lab/new/{pid}", data={**order, "items": ["Upper impression", "Lower impression", "Bite registration"]},
+                    follow_redirects=True).get_data(as_text=True)
+    year = date.today().year
+    assert f"Lab order DLO{year}000001 sent" in r and "Shoulder margin" in r
+    with app.app_context():
+        oid = get_db().execute("SELECT id FROM dental_lab_orders").fetchone()[0]
+        assert get_db().execute("SELECT teeth FROM dental_lab_orders WHERE id = ?", (oid,)).fetchone()[0] == "11"
+    tech1 = lab_login(app, "tech1", [("dlab_work", "view"), ("dlab_work", "edit")], "Tech One")
+    tech2 = lab_login(app, "tech2", [("dlab_work", "view"), ("dlab_work", "edit")], "Tech Two")
+    # lab: receive → acknowledge → assign → try-in → (doctor) → dispatch → (doctor) fitted
+    assert f"DLO{year}000001" in client.get("/service/dental-lab/").get_data(as_text=True)
+    lt = token(client, f"/service/dental-lab/{oid}")
+
+    def lab(step, **data):
+        return client.post(f"/service/dental-lab/{oid}/{step}", data={"_csrf": lt, "back": f"/service/dental-lab/{oid}", **data},
+                           follow_redirects=True).get_data(as_text=True)
+    assert "Missing: Bite registration" in lab("receive", items=["Upper impression", "Lower impression"])
+    assert "promised date must be today or later" in lab("acknowledge", promised_date="2020-01-01")
+    promised = (date.today() + timedelta(days=5)).isoformat()
+    assert "Acknowledged" in lab("acknowledge", promised_date=promised)
+    assert "only work in progress" in lab("dispatch")
+    assert "assigned to Tech One, Tech Two" in lab("assign", technician_id=[str(tech1), str(tech2)], task="Model & die")
+    assert "Try-in 1 sent" in lab("tryin", stage="Framework try-in")
+    # the doctor records the try-in on the chart
+    with app.app_context():
+        tid = get_db().execute("SELECT id FROM dental_lab_tryins WHERE order_id = ?", (oid,)).fetchone()[0]
+    page = client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "Try-in 1 (Framework try-in)" in page
+    assert "Tell the lab what to change" in client.post(f"/dental/lab/{oid}/tryin/{tid}", data={"_csrf": t, "result": "Adjust"},
+                                                        follow_redirects=True).get_data(as_text=True)
+    client.post(f"/dental/lab/{oid}/tryin/{tid}", data={"_csrf": t, "result": "Adjust", "note": "Open contact 11-21"})
+    assert "last try-in asked for changes" in lab("dispatch")
+    lab("tryin", stage="Bisque try-in")
+    with app.app_context():
+        tid2 = get_db().execute("SELECT MAX(id) FROM dental_lab_tryins WHERE order_id = ?", (oid,)).fetchone()[0]
+    client.post(f"/dental/lab/{oid}/tryin/{tid2}", data={"_csrf": t, "result": "Approved"})
+    assert "Every assigned task must be done" in lab("dispatch")
+    # technicians see and finish only their own tasks; they can't open the lab cases list
+    c1 = app.test_client()
+    login(c1, "tech1")
+    assert c1.get("/service/dental-lab/").status_code == 403
+    mine = c1.get("/service/dental-lab/my-work").get_data(as_text=True)
+    assert "Model &amp; die" in mine and f"DLO{year}000001" in mine
+    with app.app_context():
+        tasks = {r["technician_id"]: r["id"] for r in get_db().execute("SELECT * FROM dental_lab_assignments")}
+    t1 = token(c1, "/service/dental-lab/my-work")
+    assert c1.post(f"/service/dental-lab/task/{tasks[tech2]}/done", data={"_csrf": t1}).status_code == 403
+    assert "Model &amp; die done" in c1.post(f"/service/dental-lab/task/{tasks[tech1]}/done", data={"_csrf": t1, "note": "Dies trimmed"},
+                                             follow_redirects=True).get_data(as_text=True)
+    client.post(f"/service/dental-lab/task/{tasks[tech2]}/done", data={"_csrf": lt})
+    assert "Finished work sent" in lab("dispatch", note="Box 12")
+    assert "Tell the lab why" in client.post(f"/dental/lab/{oid}/fitted", data={"_csrf": t, "outcome": "back"},
+                                             follow_redirects=True).get_data(as_text=True)
+    assert "case is closed" in client.post(f"/dental/lab/{oid}/fitted", data={"_csrf": t, "outcome": "fitted"},
+                                           follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        o = get_db().execute("SELECT * FROM dental_lab_orders WHERE id = ?", (oid,)).fetchone()
+        events = [r[0] for r in get_db().execute("SELECT event FROM dental_lab_events WHERE order_id = ? ORDER BY id", (oid,))]
+    assert o["status"] == "Fitted" and o["promised_date"] == promised
+    assert events[:4] == ["Ordered", "Received", "Acknowledged", "Assigned: Model & die"] and events[-1] == "Fitted"
+    assert "Try-in 1: Adjust" in events and "Dispatched to the doctor" in events
+    pr = client.get(f"/service/dental-lab/{oid}/print").get_data(as_text=True)
+    assert "Dental laboratory prescription" in pr and "Zirconia" in pr
+    assert c1.get(f"/service/dental-lab/{oid}/print").status_code == 403
+    # returned for a new impression, sent again, then cancelled by the doctor
+    client.post(f"/dental/lab/new/{pid}", data={**order, "entry_id": "", "teeth": "36, 37", "work_type": "Bridge",
+                                                "items": ["Scan files"], "impression": "Digital scan"})
+    with app.app_context():
+        oid2 = get_db().execute("SELECT MAX(id) FROM dental_lab_orders").fetchone()[0]
+    lt = token(client, f"/service/dental-lab/{oid2}")
+    r = client.post(f"/service/dental-lab/{oid2}/return", data={"_csrf": lt, "reason": "Scan missing margins"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "returned to the doctor" in r
+    assert "Returned by the lab: Scan missing margins" in client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "sent to the lab again" in client.post(f"/dental/lab/{oid2}/resend", data={"_csrf": t, "note": "New scan"},
+                                                  follow_redirects=True).get_data(as_text=True)
+    assert "cancelled" in client.post(f"/dental/lab/{oid2}/cancel", data={"_csrf": t, "reason": "Patient chose implant"},
+                                      follow_redirects=True).get_data(as_text=True)
