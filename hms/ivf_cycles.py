@@ -76,8 +76,12 @@ def couple_cycles(db, couple_id):
 
 def embryos(db, cid):
     """The cycle's embryos: made in it or thawed into it (FET)."""
-    return db.execute("""SELECT e.*, c.cycle_no, u.full_name AS updated_by_name FROM ivf_embryos e
+    return db.execute("""SELECT e.*, c.cycle_no, u.full_name AS updated_by_name, fw.full_name AS frozen_witness,
+                                fb.full_name AS frozen_by_name, tw.full_name AS thaw_witness
+                         FROM ivf_embryos e
                          JOIN ivf_cycles c ON c.id = e.cycle_id LEFT JOIN users u ON u.id = e.updated_by
+                         LEFT JOIN users fw ON fw.id = e.frozen_witness_id LEFT JOIN users fb ON fb.id = e.frozen_by
+                         LEFT JOIN users tw ON tw.id = e.thaw_witness_id
                          WHERE e.cycle_id = ? OR e.current_cycle_id = ?
                          ORDER BY e.cycle_id = ? DESC, e.cycle_id, e.embryo_no""", (cid, cid, cid)).fetchall()
 
@@ -279,7 +283,12 @@ def view(cid):
                            culture=in_culture(db, cid), frozen=frozen, doctors=doctors(db), labels=STATUS_LABEL,
                            protocols=lookups()["ivf_protocol"], retrieval=c["cycle_type"] in RETRIEVAL_TYPES,
                            sperm_sources=SPERM_SOURCES, difficulty=DIFFICULTY, day1=DAY1, types=CYCLE_TYPES,
-                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"))
+                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"), staff=_staff(db))
+
+
+def _staff(db):
+    from .ivf_lab import staff
+    return staff(db)
 
 
 @bp.route("/<int:cid>/plan", methods=("POST",))
@@ -708,7 +717,9 @@ def save_embryo(eid):
                          AND device_label = ?""", (place["tank"], place["canister"], place["position"],
                                                    place["device_label"])).fetchone():
             raise RuleError("Another frozen embryo has this device label at the same tank, canister and position.")
-        cols.update(status="Frozen", frozen_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), **place)
+        from .ivf_lab import witness
+        cols.update(status="Frozen", frozen_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), frozen_by=g.user["id"],
+                    frozen_witness_id=witness(db, f), **place)
         msg = f"Embryo E{e['embryo_no']} frozen (tank {place['tank']}, canister {place['canister']}, {place['position']})."
     elif end in ("Discarded", "Arrested"):
         reason = f.get("discard_reason", "").strip()[:200]
@@ -745,9 +756,12 @@ def thaw(cid):
                           AND id IN ({','.join('?' * len(ids))})""", (c["couple_id"], *ids)).fetchall()
     if len(rows) != len(set(ids)):
         raise RuleError("Only this couple's frozen embryos can be thawed.")
+    from .ivf_lab import witness
+    wid = witness(db, request.form)
     for eid in ids:
         db.execute("""UPDATE ivf_embryos SET status = 'Culture', current_cycle_id = ?, thawed_at = datetime('now', 'localtime'),
-                      updated_by = ?, updated_at = datetime('now', 'localtime') WHERE id = ?""", (cid, g.user["id"], eid))
+                      thawed_by = ?, thaw_witness_id = ?, updated_by = ?, updated_at = datetime('now', 'localtime')
+                      WHERE id = ?""", (cid, g.user["id"], wid, g.user["id"], eid))
         audit("thaw", "ivf_embryo", eid)
     _touch(db, cid, status="Culture")
     charged = _charge(db, cid)

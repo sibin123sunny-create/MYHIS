@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block title %}IVF Lab{% endblock %}
 {% block content %}
-<div class="head"><h1>IVF Lab · Worklist</h1></div>
+<div class="head"><h1>IVF Lab · Worklist</h1>
+  <div class="actions"><a class="btn" href="{{ url_for('ivflab.rooms') }}">Room schedule</a></div></div>
 <p class="muted">Sperm preparation → egg collection (procedure room, ~{{ 36 }} h after the trigger) → insemination (IVF / ICSI)
   → fertilisation check (Day 1, 16–18 h) → culture and grading (Day 3 / 5) → freezing or transfer. Every step is witnessed.</p>
+{% if today_bookings %}<section class="card"><h2>📅 Procedure rooms today</h2>
+  <div class="table-wrap"><table><thead><tr><th>Time</th><th>Room</th><th>Procedure</th><th>Cycle</th><th>Status</th></tr></thead>
+    <tbody>{% for b in today_bookings if b.status != 'Cancelled' %}<tr><td class="nowrap">{{ b.start_at[11:16] }}–{{ b.end_at[11:16] }}</td><td>{{ b.room }}</td><td>{{ b.kind }}</td>
+      <td><a class="mono" href="{{ url_for('ivflab.sheet', cid=b.cycle_id) }}">{{ b.cycle_no }}</a> <span class="small">{{ b.female_name }}</span></td><td>{{ b.status }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
 {% macro who(c) %}<a class="mono" href="{{ url_for('ivflab.sheet', cid=c.id) }}">{{ c.cycle_no }}</a> <span class="small">{{ c.cycle_type }}</span>
   <div class="small">{{ c.female_name }} <span class="mono muted">{{ c.female_mrn }}</span> &amp; {{ c.male_name }}{% if c.egg_donor_code or c.sperm_donor_code %} <span class="badge">donor</span>{% endif %}</div>{% endmacro %}
 <div class="two-col">

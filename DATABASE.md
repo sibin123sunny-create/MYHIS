@@ -53,7 +53,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Dental | dental_diagnoses, dental_treatments, dental_entries, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
-| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
+| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -665,7 +665,10 @@ doctor_note, result_at / by. `dental_lab_events`: the case timeline (order_id, e
 Service Management → IVF Lab. `ivf_sperm_samples`: cycle_id, sample_no (SPM…, unique), source, donor_sample_id (the
 donor vial thawed), collected_at, abstinence_days, volume_ml, conc_m, motility_pre, morphology_pct, prep_method,
 conc_post, motility_post, notes, status Prepared / Used / Discarded, embryologist_id, witness_id, created_at.
-`ivf_inseminations`: cycle_id, inseminated_at, ivf_count, icsi_count, sperm_sample_id, embryologist_id, witness_id,
+`ivf_room_bookings`: cycle_id, room (list `ivf_procedure_room`), kind Egg collection / Embryo transfer / IUI,
+start_at / end_at (local `YYYY-MM-DD HH:MM:SS`; overlaps in a room refused), status Booked / Done / Cancelled, notes,
+cancel_reason, created_at / by; indexes on cycle_id and (room, start_at). `ivf_embryos` also keeps frozen_by,
+frozen_witness_id, thawed_by, thaw_witness_id. `ivf_inseminations`: cycle_id, inseminated_at, ivf_count, icsi_count, sperm_sample_id, embryologist_id, witness_id,
 notes, created_at; `ivf_embryos.insemination_id` links each embryo to its insemination. Indexes on cycle_id.
 
 #### `ivf_scans`

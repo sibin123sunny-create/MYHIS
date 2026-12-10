@@ -489,6 +489,23 @@ CREATE TABLE IF NOT EXISTS ivf_inseminations (
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_inseminations_cycle_id ON ivf_inseminations(cycle_id);
 
+-- IVF procedure-room bookings (egg collection, embryo transfer, IUI)
+CREATE TABLE IF NOT EXISTS ivf_room_bookings (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id      INTEGER NOT NULL REFERENCES ivf_cycles(id),
+    room          TEXT    NOT NULL,                       -- dropdown list ivf_procedure_room
+    kind          TEXT    NOT NULL CHECK (kind IN ('Egg collection', 'Embryo transfer', 'IUI')),
+    start_at      TEXT    NOT NULL,                       -- YYYY-MM-DD HH:MM:SS local
+    end_at        TEXT    NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Booked' CHECK (status IN ('Booked', 'Done', 'Cancelled')),
+    notes         TEXT,
+    cancel_reason TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ivf_room_bookings_cycle_id ON ivf_room_bookings(cycle_id);
+CREATE INDEX IF NOT EXISTS ix_ivf_room_bookings_room_start ON ivf_room_bookings(room, start_at);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

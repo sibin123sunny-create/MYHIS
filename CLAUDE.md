@@ -69,7 +69,10 @@ The module list further down is the full target roadmap; this section records wh
   `current_cycle_id` to the FET cycle. IVF Lab (`ivf_lab.py`, Service Management, blueprint `ivflab` /service/ivf-lab,
   menu `ivflab`): board + lab sheet; sperm samples (`ivf_sperm_samples`), egg collection (`record_retrieval` with
   procedure room / embryologist / witness), insemination (`ivf_inseminations`, `make_embryos` per IVF / ICSI),
-  transfer (`record_transfer` with room / witness); every step needs a witness who is not the user. Packages (`ivf_billing.py`, blueprint `ivfpkg` /ivf/packages, menu
+  transfer (`record_transfer` with room / witness); every step needs a witness who is not the user (also freezing and
+  thawing on the cycle's embryology). Procedure-room bookings (`ivf_room_bookings`, `/service/ivf-lab/rooms`): no
+  overlap per room, not a gate – recording the step prefills the room and marks the booking Done. Tests: `cyc_post`
+  sends the `ivf_witness` login as witness by default. Packages (`ivf_billing.py`, blueprint `ivfpkg` /ivf/packages, menu
   `ivf_packages`): stage prices per cycle type; `post_due()` after each cycle step posts due charges once
   (`ivf_charges`) on the cycle's IVF bill (bill_type 'IVF', IVB…); cancelling that bill releases them (`release`).
   Donors (`ivf_donors.py`, blueprint `ivfdonor` /ivf/donors, menu `ivf_donors`): egg / sperm donors, DNR code only on
@@ -278,7 +281,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. ER module proper: quick registration, ER tracking board, ER → admission, ER verbal orders.
-2. Follow-ups of phases 19–25: freezing witness and procedure-room booking (IVF Lab), IVF package prices per payer,
+2. Follow-ups of phases 19–25 (in progress, phases 26–30): IVF package prices per payer,
    consent / screening expiry reminders, donor-sperm quarantine; periodontal chart, dental imaging, lab costs.
 3. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
 4. Roadmap modules below: OT, insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.

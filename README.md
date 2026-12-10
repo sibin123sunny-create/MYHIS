@@ -351,7 +351,8 @@ A doctor-linked login sees only their own appointments.
   recorded. *Donors*: anonymous egg / sperm donors (DNR code), screening tests and eligibility, use limit, frozen
   sperm vials; cycles with donor eggs / sperm. Service Management → *IVF Lab*: worklist of egg collections due, sperm
   samples to prepare, eggs to inseminate and embryos in culture; lab sheet per cycle for sperm preparation, egg
-  collection and transfer in a procedure room, and IVF / ICSI insemination, each with a witness. *Consent Forms*: versioned templates; consents prepared, printed,
+  collection and transfer in a procedure room, and IVF / ICSI insemination, each with a witness (freezing and thawing
+  too); procedure-room bookings with a day schedule and no double-booking. *Consent Forms*: versioned templates; consents prepared, printed,
   recorded as signed (witness, doctor, scan) or withdrawn; each step needs its signed consent.
 - **Drug interactions and duplicate therapy** – Master → *Drug Interactions* lists pairs with a severity
   (Minor, Moderate, Major, Contraindicated), the effect and the advice. A side is a generic (also found

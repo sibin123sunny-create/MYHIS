@@ -62,6 +62,10 @@ EXTRA_COLUMNS = [
     ("ivf_cycles", "et_embryologist_id", "INTEGER REFERENCES users(id)"),
     ("ivf_cycles", "et_witness_id", "INTEGER REFERENCES users(id)"),
     ("ivf_embryos", "insemination_id", "INTEGER REFERENCES ivf_inseminations(id)"),
+    ("ivf_embryos", "frozen_by", "INTEGER REFERENCES users(id)"),  # freezing / thawing, double-witnessed
+    ("ivf_embryos", "frozen_witness_id", "INTEGER REFERENCES users(id)"),
+    ("ivf_embryos", "thawed_by", "INTEGER REFERENCES users(id)"),
+    ("ivf_embryos", "thaw_witness_id", "INTEGER REFERENCES users(id)"),
     ("encounters", "couple_id", "INTEGER REFERENCES ivf_couples(id)"),  # couple visit
     ("encounters", "partner_encounter_id", "INTEGER REFERENCES encounters(id)"),  # the other partner's encounter
     ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy

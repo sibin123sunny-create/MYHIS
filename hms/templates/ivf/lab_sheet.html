@@ -15,6 +15,26 @@
     {% if can('ivf_cycles') %}<a class="btn" href="{{ url_for('ivfcycle.view', cid=c.id) }}">Cycle page</a>{% endif %}</div>
 </div>
 
+<section class="card" id="bookings"><h2>Procedure-room bookings</h2>
+  <div class="table-wrap"><table><thead><tr><th>Procedure</th><th>Room</th><th>When</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for b in bookings %}<tr><td>{{ b.kind }}</td><td>{{ b.room }}</td><td class="nowrap">{{ b.start_at|nice_date }} {{ b.start_at[11:16] }}–{{ b.end_at[11:16] }}</td>
+      <td>{{ b.status }}{% if b.cancel_reason %} <span class="small muted">{{ b.cancel_reason }}</span>{% endif %}</td>
+      <td>{% if edit and b.status == 'Booked' %}<form class="toolbar" method="post" action="{{ url_for('ivflab.cancel_booking', bid=b.id) }}">{{ csrf() }}
+        <input name="reason" required maxlength="200" placeholder="Reason" aria-label="Reason"><button class="btn small ghost">Cancel</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No bookings.</td></tr>{% endfor %}</tbody></table></div>
+  {% if edit and c.status not in ('Completed', 'Cancelled', 'Transferred') %}
+  <form class="toolbar" method="post" action="{{ url_for('ivflab.book', cid=c.id) }}">{{ csrf() }}
+    <select name="kind" required aria-label="Procedure">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select>
+    <select name="room" required aria-label="Room"><option value="">Room…</option>{% for r in rooms %}<option>{{ r }}</option>{% endfor %}</select>
+    <input type="datetime-local" name="start_at" required aria-label="Start" value="{{ opu_due.strftime('%Y-%m-%dT%H:%M') if opu_due else '' }}">
+    <input type="number" name="minutes" value="30" min="10" max="240" step="5" class="w-sm" aria-label="Minutes" title="Minutes">
+    <input name="notes" maxlength="200" placeholder="Notes" aria-label="Notes">
+    <button class="btn">Book room</button>
+    <a class="btn ghost" href="{{ url_for('ivflab.rooms') }}">Room schedule</a>
+  </form>
+  {% endif %}
+</section>
+
 {% if c.cycle_type != 'FET' %}
 <section class="card" id="sperm"><h2>1 · Sperm collection and preparation</h2>
   <div class="table-wrap"><table><thead><tr><th>Sample</th><th>Source</th><th>Collected</th><th>Before (vol · M/mL · motility · normal)</th><th>Prepared (method · M/mL · motility)</th><th>By / witness</th><th>Status</th></tr></thead>
@@ -55,7 +75,7 @@
   {% elif c.status == 'Stimulation' and edit %}
   {% if opu_due %}<p class="small">Trigger {{ c.trigger_at|nice_date }} {{ c.trigger_at[11:16]|time12 }} · collection due about <strong>{{ opu_due.strftime('%d %b %H:%M') }}</strong>.</p>{% else %}<p class="small error-text">No trigger recorded on the cycle.</p>{% endif %}
   <form class="form grid-form" method="post" action="{{ url_for('ivflab.collection', cid=c.id) }}">{{ csrf() }}
-    {{ room_field() }}
+    {{ room_field(opu_room) }}
     <label><span>Collected at<b class="star">*</b></span><input type="datetime-local" name="opu_at" value="{{ now }}" max="{{ now }}" required></label>
     <input type="hidden" name="opu_doctor_id" value="{{ c.doctor_id }}">
     <label><span>Eggs found<b class="star">*</b></span><input type="number" name="oocytes" min="0" max="100" step="1" required></label>
@@ -109,7 +129,7 @@
   <form class="form grid-form" method="post" action="{{ url_for('ivflab.transfer', cid=c.id) }}">{{ csrf() }}
     {% if c.cycle_type != 'IUI' %}<div class="label">Embryos loaded<div class="check-row">{% for e in embryos if e.status == 'Culture' and e.current_cycle_id == c.id %}<label class="check"><input type="checkbox" name="embryo_id" value="{{ e.id }}"> {{ e.cycle_no }}-E{{ e.embryo_no }} · {{ e.day5 or e.day3 or e.day1 or 'not graded' }}</label>{% endfor %}</div></div>{% endif %}
     {% if c.cycle_type == 'IUI' and c.sperm_donor_id and not c.sperm_sample_id %}<label>Donor vial <select name="sperm_sample_id" required><option value="">Choose…</option>{% for v in vials %}<option value="{{ v.id }}">{{ v.label }}</option>{% endfor %}</select></label>{% endif %}
-    {{ room_field() }}
+    {{ room_field(et_room) }}
     <label><span>Time<b class="star">*</b></span><input type="datetime-local" name="et_at" value="{{ now }}" max="{{ now }}" required></label>
     <input type="hidden" name="et_doctor_id" value="{{ c.doctor_id }}">
     <label>Notes <input name="et_notes" maxlength="500"></label>

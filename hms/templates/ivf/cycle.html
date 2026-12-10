@@ -201,6 +201,8 @@
           <td>{{ e.tank }} / {{ e.canister }} / {{ e.position }} · <span class="mono">{{ e.device_label }}</span></td><td>{{ e.frozen_at|nice_date }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
+    <label class="inline-label">Witness <select name="witness_id" required><option value="">Second person…</option>
+      {% for s in staff if s.id != g.user.id %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select></label>
     <button class="btn">Thaw ticked embryos</button>
     {% else %}<p class="muted">The couple has no frozen embryos left.</p>{% endif %}
   </form>
@@ -228,6 +230,8 @@
           <label>Tank <input name="tank" maxlength="40" data-require></label>
           <label>Canister <input name="canister" maxlength="40" data-require></label>
           <label>Position <input name="position" maxlength="40" data-require placeholder="goblet / cane"></label>
+          <label>Witness <select name="witness_id" data-require><option value="">Second person…</option>
+            {% for s in staff if s.id != g.user.id %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select></label>
         </div>
         <label data-show-for="#end-{{ e.id }}" data-show-values="Discarded|Arrested">Reason <input name="discard_reason" maxlength="200" placeholder="e.g. did not survive thaw"></label>
         <div class="form-actions"><button class="btn small">Save</button></div>
@@ -235,6 +239,8 @@
       {% else %}
       <div class="small">Day 1 {{ e.day1 or '—' }} · Day 3 {{ e.day3 or '—' }} · Day 5 {{ e.day5 or '—' }}</div>
       {% if e.status == 'Frozen' %}<div class="small">❄ {{ e.tank }} / {{ e.canister }} / {{ e.position }} · <span class="mono">{{ e.device_label }}</span> · {{ e.frozen_at|nice_date }}</div>{% endif %}
+      {% if e.frozen_witness %}<div class="small muted">Frozen by {{ e.frozen_by_name }}, witness {{ e.frozen_witness }}</div>{% endif %}
+      {% if e.thaw_witness %}<div class="small muted">Thawed, witness {{ e.thaw_witness }}</div>{% endif %}
       {% if e.discard_reason %}<div class="small muted">{{ e.discard_reason }}</div>{% endif %}
       {% if e.current_cycle_id != c.id %}<div class="small muted">Used in another cycle.</div>{% endif %}
       {% if e.notes %}<div class="small muted">{{ e.notes }}</div>{% endif %}

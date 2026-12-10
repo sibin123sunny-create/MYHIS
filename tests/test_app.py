@@ -6077,8 +6077,26 @@ def test_ivf_couples_on_upgrade(app):
     assert acts == {"view", "create"} and len(t) == 1 and t[0]["name"] == "IVF" and t[0]["base_type"] == "OP"
 
 
+IVF_WITNESS = {}
+
+
+def ivf_witness(app):
+    """A second login that witnesses lab steps (freezing, thawing); cyc_post sends it by default."""
+    with app.app_context():
+        db = get_db()
+        row = db.execute("SELECT id FROM users WHERE username = 'ivfwitness'").fetchone()
+        if row is None:
+            db.execute("INSERT INTO users (username, full_name, role, user_type, password_hash) SELECT 'ivfwitness', "
+                       "'Ivy Witness', 'receptionist', 'Normal User', password_hash FROM users WHERE username = 'admin'")
+            db.commit()
+            row = db.execute("SELECT id FROM users WHERE username = 'ivfwitness'").fetchone()
+    IVF_WITNESS["id"] = row["id"]
+    return row["id"]
+
+
 def ivf_couple(client, app):
     """Linked couple (female, male) → couple id."""
+    ivf_witness(app)
     f, m, _ivf = ivf_setup(app)
     t = token(client, "/ivf/couples/new")
     r = client.post("/ivf/couples/new", data={"_csrf": t, "female_id": f["id"], "male_id": m["id"]})
@@ -6087,6 +6105,7 @@ def ivf_couple(client, app):
 
 def cyc_post(client, path, cid, **data):
     t = token(client, f"/ivf/cycles/{cid}")
+    data.setdefault("witness_id", str(IVF_WITNESS.get("id", "")))
     return client.post(path, data={"_csrf": t, "back": f"/ivf/cycles/{cid}", **data},
                        follow_redirects=True).get_data(as_text=True)
 
@@ -6760,3 +6779,68 @@ def test_ivf_lab_witnessed_workflow(client, app):
     login(c2, "embryo2")
     assert c2.get(f"/service/ivf-lab/{cid}").status_code == 200
     assert c2.post(f"/service/ivf-lab/{cid}/sperm", data={"_csrf": token(c2, f"/service/ivf-lab/{cid}")}).status_code == 403
+
+
+def test_ivf_freezing_witness_and_room_booking(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    wid = IVF_WITNESS["id"]
+    cid = int(start_cycle(client, couple, "IVF").headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    sign_consents(client, app, cid)
+    today = date.today().isoformat()
+    cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=today, follicles_right="19")
+    t = token(client, f"/service/ivf-lab/{cid}")
+
+    def lab(step, **data):
+        return client.post(f"/service/ivf-lab/{step}", data={"_csrf": t, "back": f"/service/ivf-lab/{cid}", **data},
+                           follow_redirects=True).get_data(as_text=True)
+    # booking: valid kinds, no past, no overlaps in a room, one open booking per step
+    tomorrow = date.today() + timedelta(days=1)
+    at = f"{tomorrow.isoformat()}T09:00"
+    assert "Choose a procedure this IVF cycle needs" in lab(f"{cid}/book", kind="IUI", room="Procedure Room 1", start_at=at, minutes="30")
+    assert "cannot be in the past" in lab(f"{cid}/book", kind="Egg collection", room="Procedure Room 1",
+                                         start_at="2020-01-01T09:00", minutes="30")
+    r = lab(f"{cid}/book", kind="Egg collection", room="Procedure Room 1", start_at=at, minutes="45")
+    assert "Egg collection booked in Procedure Room 1" in r
+    assert "already booked for this cycle" in lab(f"{cid}/book", kind="Egg collection", room="Procedure Room 2",
+                                                  start_at=at, minutes="30")
+    # another couple's cycle can't take the same room at an overlapping time
+    with app.app_context():
+        db = get_db()
+        p3, p4 = [r[0] for r in db.execute("SELECT id FROM patients ORDER BY id LIMIT 2 OFFSET 2")]
+        db.execute("UPDATE patients SET gender = 'Female' WHERE id = ?", (p3,))
+        db.execute("UPDATE patients SET gender = 'Male' WHERE id = ?", (p4,))
+        db.commit()
+    t2 = token(client, "/ivf/couples/new")
+    c2 = int(client.post("/ivf/couples/new", data={"_csrf": t2, "female_id": p3, "male_id": p4}).headers["Location"].rsplit("/", 1)[1])
+    cid2 = int(start_cycle(client, c2, "IVF").headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    r = lab(f"{cid2}/book", kind="Egg collection", room="Procedure Room 1", start_at=f"{tomorrow.isoformat()}T09:30", minutes="30")
+    assert "Procedure Room 1 is booked 09:00" in r
+    assert "booked in Procedure Room 1" in lab(f"{cid2}/book", kind="Egg collection", room="Procedure Room 1",
+                                               start_at=f"{tomorrow.isoformat()}T09:45", minutes="30")
+    rooms = client.get(f"/service/ivf-lab/rooms?date={tomorrow.isoformat()}").get_data(as_text=True)
+    assert "09:00–09:45" in rooms and "09:45–10:15" in rooms
+    # the lab sheet prefills the booked room; recording the step closes the booking
+    sheet = client.get(f"/service/ivf-lab/{cid}").get_data(as_text=True)
+    assert "<option selected>Procedure Room 1</option>" in sheet
+    now = (datetime.now() - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M")
+    assert "6 eggs" in lab(f"{cid}/collection", opu_at=now, opu_doctor_id="1", oocytes="6", sperm_source="Partner – fresh",
+                           room="Procedure Room 1", witness_id=str(wid))
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM ivf_room_bookings WHERE cycle_id = ?", (cid,)).fetchone()[0] == "Done"
+        bid2 = get_db().execute("SELECT id FROM ivf_room_bookings WHERE cycle_id = ?", (cid2,)).fetchone()[0]
+    assert "Give the reason" in lab(f"booking/{bid2}/cancel")
+    assert "Booking cancelled" in lab(f"booking/{bid2}/cancel", reason="Cycle postponed")
+    # freezing and thawing need a witness other than the embryologist
+    cyc_post(client, f"/ivf/embryology/cycle/{cid}/embryos", cid, count="2", insemination="IVF")
+    with app.app_context():
+        ids = [r[0] for r in get_db().execute("SELECT id FROM ivf_embryos WHERE cycle_id = ? ORDER BY embryo_no", (cid,))]
+        me = get_db().execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+    place = {"end": "Frozen", "device_label": "W1", "tank": "T1", "canister": "C1", "position": "P1"}
+    assert "Choose the witness" in cyc_post(client, f"/ivf/embryology/embryo/{ids[0]}", cid, **place, witness_id="")
+    assert "someone other than" in cyc_post(client, f"/ivf/embryology/embryo/{ids[0]}", cid, **place, witness_id=str(me))
+    assert "frozen (tank T1" in cyc_post(client, f"/ivf/embryology/embryo/{ids[0]}", cid, **place)
+    with app.app_context():
+        e = get_db().execute("SELECT * FROM ivf_embryos WHERE id = ?", (ids[0],)).fetchone()
+    assert e["frozen_by"] == me and e["frozen_witness_id"] == wid
+    assert "witness Ivy Witness" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)

@@ -113,7 +113,7 @@ def worklist():
         day = (now.date() - date.fromisoformat(start[:10])).days if start else 0
         culture.append({"c": c, "day": day, "n": n, "thawed": c["cycle_type"] == "FET"})
     return render_template("ivf/lab_worklist.html", collections=collections, sperm=sperm, inseminate=inseminate,
-                           culture=culture, now=now)
+                           culture=culture, now=now, today_bookings=bookings(db, day=now.date().isoformat()))
 
 
 # ---------------------------------------------------------------- lab sheet
@@ -138,6 +138,9 @@ def sheet(cid):
     return render_template(
         "ivf/lab_sheet.html", c=c, samples=samples, insems=insems, embryos=embryos(db, cid), staff=staff(db),
         people=people, rooms=lookups()["ivf_procedure_room"], sources=SPERM_SOURCES, methods=PREP_METHODS,
+        bookings=bookings(db, cycle_id=cid), kinds=[k for k, t in BOOKING_KINDS.items() if c["cycle_type"] in t],
+        opu_room=booked_room(db, cid, "Egg collection"),
+        et_room=booked_room(db, cid, "IUI" if c["cycle_type"] == "IUI" else "Embryo transfer"),
         retrieval=c["cycle_type"] in RETRIEVAL_TYPES, vials=frozen_samples(db, c["sperm_donor_id"]) if c["sperm_donor_id"] else [],
         now=datetime.now().strftime("%Y-%m-%dT%H:%M"),
         opu_due=(datetime.fromisoformat(c["trigger_at"]) + timedelta(hours=OPU_HOURS)) if c["trigger_at"] else None)
@@ -204,6 +207,7 @@ def collection(cid):
     c = _cycle(cid)
     f = request.form
     msg = record_retrieval(db, c, f, opu_room=room(f), opu_embryologist_id=g.user["id"], opu_witness_id=witness(db, f))
+    close_booking(db, cid, "Egg collection")
     db.commit()
     return _done(cid, msg, "#insemination")
 
@@ -254,5 +258,119 @@ def transfer(cid):
     c = _cycle(cid)
     f = request.form
     msg = record_transfer(db, c, f, et_room=room(f), et_embryologist_id=g.user["id"], et_witness_id=witness(db, f))
+    close_booking(db, cid, "IUI" if c["cycle_type"] == "IUI" else "Embryo transfer")
     db.commit()
     return _done(cid, msg, "#transfer")
+
+
+# ---------------------------------------------------------------- procedure-room bookings
+
+BOOKING_KINDS = {"Egg collection": ("IVF", "ICSI", "IVF + ICSI"), "Embryo transfer": ("IVF", "ICSI", "IVF + ICSI", "FET"),
+                 "IUI": ("IUI",)}
+
+
+def bookings(db, cycle_id=None, day=None, status=None):
+    where, params = [], []
+    if cycle_id:
+        where.append("b.cycle_id = ?")
+        params.append(cycle_id)
+    if day:
+        where.append("date(b.start_at) = ?")
+        params.append(day)
+    if status:
+        where.append("b.status = ?")
+        params.append(status)
+    return db.execute(f"""SELECT b.*, c.cycle_no, c.cycle_type, f.full_name AS female_name, f.mrn AS female_mrn,
+                                 u.full_name AS booked_by
+                          FROM ivf_room_bookings b JOIN ivf_cycles c ON c.id = b.cycle_id
+                          JOIN patients f ON f.id = c.female_id LEFT JOIN users u ON u.id = b.created_by
+                          {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY b.start_at, b.room""", params).fetchall()
+
+
+def booked_room(db, cycle_id, kind):
+    """The room of the cycle's open booking for this step (to prefill the form), or None."""
+    r = db.execute("""SELECT room FROM ivf_room_bookings WHERE cycle_id = ? AND kind = ? AND status = 'Booked'
+                      ORDER BY start_at LIMIT 1""", (cycle_id, kind)).fetchone()
+    return r["room"] if r else None
+
+
+def close_booking(db, cycle_id, kind):
+    """The step was recorded: its booking is done."""
+    db.execute("UPDATE ivf_room_bookings SET status = 'Done' WHERE cycle_id = ? AND kind = ? AND status = 'Booked'",
+               (cycle_id, kind))
+
+
+@bp.route("/<int:cid>/book", methods=("POST",))
+@requires("ivflab", "edit")
+def book(cid):
+    db = get_db()
+    c = _cycle(cid)
+    f = request.form
+    kind = f.get("kind", "")
+    if kind not in BOOKING_KINDS or c["cycle_type"] not in BOOKING_KINDS[kind]:
+        raise RuleError(f"Choose a procedure this {c['cycle_type']} cycle needs.")
+    if c["status"] in ("Completed", "Cancelled", "Transferred"):
+        raise RuleError(f"{c['cycle_no']} is {c['status'].lower()}: nothing to book.")
+    r = room(f)
+    try:
+        start = datetime.fromisoformat((f.get("start_at") or "").strip())
+    except ValueError:
+        raise RuleError("Enter the date and time of the procedure.")
+    if start.date() < date.today():
+        raise RuleError("The booking cannot be in the past.")
+    minutes = f.get("minutes", type=int)
+    if not minutes or not 10 <= minutes <= 240:
+        raise RuleError("Duration: 10 to 240 minutes.")
+    end = start + timedelta(minutes=minutes)
+    s, e = start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")
+    clash = db.execute("""SELECT b.*, c.cycle_no FROM ivf_room_bookings b JOIN ivf_cycles c ON c.id = b.cycle_id
+                          WHERE b.room = ? AND b.status = 'Booked' AND b.start_at < ? AND b.end_at > ?""",
+                       (r, e, s)).fetchone()
+    if clash:
+        raise RuleError(f"{r} is booked {clash['start_at'][11:16]}–{clash['end_at'][11:16]} ({clash['kind']}, "
+                        f"{clash['cycle_no']}): choose another time or room.")
+    if db.execute("SELECT 1 FROM ivf_room_bookings WHERE cycle_id = ? AND kind = ? AND status = 'Booked'",
+                  (cid, kind)).fetchone():
+        raise RuleError(f"{kind} is already booked for this cycle: cancel that booking first.")
+    bid = db.execute("""INSERT INTO ivf_room_bookings (cycle_id, room, kind, start_at, end_at, notes, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                     (cid, r, kind, s, e, f.get("notes", "").strip()[:200] or None, g.user["id"])).lastrowid
+    audit("book", "ivf_room_booking", bid)
+    db.commit()
+    return _done(cid, f"{kind} booked in {r}, {start.strftime('%d %b %H:%M')}–{end.strftime('%H:%M')}.", "#bookings")
+
+
+@bp.route("/booking/<int:bid>/cancel", methods=("POST",))
+@requires("ivflab", "edit")
+def cancel_booking(bid):
+    db = get_db()
+    b = db.execute("SELECT * FROM ivf_room_bookings WHERE id = ?", (bid,)).fetchone()
+    if b is None:
+        abort(404)
+    if b["status"] != "Booked":
+        raise RuleError("Only an open booking can be cancelled.")
+    reason = request.form.get("reason", "").strip()[:200]
+    if not reason:
+        raise RuleError("Give the reason for cancelling the booking.")
+    db.execute("UPDATE ivf_room_bookings SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, bid))
+    audit("cancel", "ivf_room_booking", bid)
+    db.commit()
+    return _done(b["cycle_id"], "Booking cancelled.", "#bookings")
+
+
+@bp.route("/rooms")
+@requires("ivflab", "view")
+def rooms():
+    """Procedure-room schedule for a day: each room's bookings."""
+    from .fields import lookups
+    db = get_db()
+    day = request.args.get("date") or date.today().isoformat()
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        day = date.today().isoformat()
+    rows = bookings(db, day=day)
+    by_room = {r: [b for b in rows if b["room"] == r] for r in lookups()["ivf_procedure_room"]}
+    for b in rows:  # a room taken off the list still shows its bookings
+        by_room.setdefault(b["room"], [x for x in rows if x["room"] == b["room"]])
+    return render_template("ivf/lab_rooms.html", day=day, by_room=by_room)

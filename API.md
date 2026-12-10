@@ -417,8 +417,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ivf/cycles/<int:cid>/print` | `ivfcycle.print_cycle` | ivf_cycles | A4 cycle summary (print, audited). |
 | GET | `/ivf/embryology/` | `embryology.cryo` | ivf_embryology | Cryo storage: frozen embryos by tank / canister / position (search, tank filter). |
 | POST | `/ivf/embryology/cycle/<int:cid>/embryos` | `embryology.add_embryos` | ivf_embryology | Add N embryos after retrieval (edit): IVF / ICSI, Day 1; at most the eggs retrieved (ICSI: MII). |
-| POST | `/ivf/embryology/embryo/<int:eid>` | `embryology.save_embryo` | ivf_embryology | Grade a culture embryo (Day 1 / 3 / 5, notes) and optionally end it: Frozen (device, tank, canister, position), Discarded (reason), Arrested (edit). |
-| POST | `/ivf/embryology/cycle/<int:cid>/thaw` | `embryology.thaw` | ivf_embryology | FET: thaw ticked frozen embryos of the couple into this cycle (edit). |
+| POST | `/ivf/embryology/embryo/<int:eid>` | `embryology.save_embryo` | ivf_embryology | Grade a culture embryo (Day 1 / 3 / 5, notes) and optionally end it: Frozen (device, tank, canister, position, `witness_id` not the user), Discarded (reason), Arrested (edit). |
+| POST | `/ivf/embryology/cycle/<int:cid>/thaw` | `embryology.thaw` | ivf_embryology | FET: thaw ticked frozen embryos of the couple into this cycle (edit), with `witness_id` (not the user). |
 | GET | `/dental/patient/<int:pid>` | `dental.chart` | emr_patients | Dental chart (FDI odontogram, `?eid=` visit, `?primary=1` primary teeth): quick selections, diagnoses, treatment plan with estimates, history. |
 | POST | `/dental/patient/<int:pid>/entry` | `dental.add_entry` | emr_patients | Add for the selected teeth (consult): `tooth` (list), `surface` (M/O/D/B/L), `diagnosis_id` and / or `treatment_id`, notes, `eid` (editable visit). |
 | POST | `/dental/entry/<int:xid>/done` | `dental.done` | emr_patients | Planned treatment done on the visit (consult): orders its service, qty = teeth for per-tooth treatments. |
@@ -435,6 +435,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/service/ivf-lab/<int:cid>/collection` | `ivflab.collection` | ivflab | Egg collection (edit): the cycle's retrieval fields + `room`, `witness_id`; embryologist = user. |
 | POST | `/service/ivf-lab/<int:cid>/insemination` | `ivflab.insemination` | ivflab | Insemination (edit): sperm_sample_id, inseminated_at, ivf_count, icsi_count (≤ MII), witness_id; creates the embryos. |
 | POST | `/service/ivf-lab/<int:cid>/transfer` | `ivflab.transfer` | ivflab | Embryo transfer / IUI (edit): the cycle's transfer fields + `room`, `witness_id`. |
+| POST | `/service/ivf-lab/<int:cid>/book` | `ivflab.book` | ivflab | Book a procedure room (edit): kind (Egg collection / Embryo transfer / IUI, by cycle type), room, start_at, minutes (10–240), notes; no past, no overlap in the room, one open booking per step. |
+| POST | `/service/ivf-lab/booking/<int:bid>/cancel` | `ivflab.cancel_booking` | ivflab | Cancel an open booking with a reason (edit). |
+| GET | `/service/ivf-lab/rooms` | `ivflab.rooms` | ivflab | Procedure-room schedule for `?date=` (each room's bookings). |
 | GET | `/service/dental-lab/` | `dlab.worklist` | dlab_orders | Dental Lab cases by status (open / each status, counts), search; urgent first, by promised date. |
 | GET | `/service/dental-lab/<int:oid>` | `dlab.case` | dlab_orders | Case: prescription, timeline, next step, technicians, try-ins. |
 | POST | `/service/dental-lab/<int:oid>/receive` | `dlab.receive` | dlab_orders | Receive the order (edit): `items` that arrived (missing ones noted), note. |

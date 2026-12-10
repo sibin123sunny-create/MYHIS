@@ -49,6 +49,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 23 | Dental chart: teeth, diagnosis and treatment | 17 |
 | 24 | Dental Lab orders and lab workflow | 23 |
 | 25 | IVF Lab in Service Management | 19, 21, 22 |
+| 26 | IVF: witness on freezing / thawing, procedure-room booking | 25 |
 
 ---
 
@@ -627,6 +628,24 @@ a couple record links them, and the clinic sees one visit for the couple.
 - **Tests:** board sections, witness required and not self, sample, room required, collection, insemination limits,
   embryos per method, transfer with room and witness, view-only user.
 - **Done when:** every lab step of a cycle shows who did it, who witnessed it and where.
+
+---
+
+## Phase 26 — IVF: witness on freezing / thawing, procedure-room booking — done
+
+**Goal:** close the last unwitnessed embryo steps and let the lab plan its procedure rooms.
+
+- **Tasks:** freezing an embryo and thawing embryos (FET) need a witness who is not the user (`ivf_lab.witness`);
+  `frozen_by` / `frozen_witness_id`, `thawed_by` / `thaw_witness_id` shown on the embryo card. Procedure-room bookings on
+  the IVF Lab sheet (egg collection, embryo transfer or IUI by cycle type; room, start, 10–240 min; no past booking, no
+  overlap in a room, one open booking per step; cancel with a reason); room schedule per day; today's bookings on the
+  board. Booking is not a gate: recording the step prefills the booked room and marks the booking Done.
+- **Files:** `hms/ivf_cycles.py` (freeze / thaw witness), `hms/ivf_lab.py` (bookings, `/rooms`), templates
+  `ivf/cycle.html`, `ivf/lab_sheet.html`, `ivf/lab_worklist.html`, `ivf/lab_rooms.html`.
+- **DB:** `ivf_room_bookings`; `ivf_embryos.frozen_by`, `frozen_witness_id`, `thawed_by`, `thaw_witness_id`.
+- **Tests:** booking rules (kind, past, overlap across couples, duplicate), schedule, prefill and Done on record,
+  cancel; freezing without / with self / with another witness. Earlier IVF tests send a witness login (`ivf_witness`).
+- **Done when:** every embryo move names a witness and the rooms can't be double-booked.
 
 ---
 

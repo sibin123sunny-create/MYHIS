@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Procedure rooms{% endblock %}
+{% block content %}
+<div class="head"><h1>IVF procedure rooms</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivflab.worklist') }}">Worklist</a></div></div>
+<form class="toolbar" method="get"><input type="date" name="date" value="{{ day }}" data-autosubmit aria-label="Day"><noscript><button class="btn">Show</button></noscript></form>
+<p class="muted">Bookings are made on a cycle's lab sheet. The room is filled in for the step when it is recorded, and the booking becomes Done.</p>
+<div class="two-col">
+{% for room, rows in by_room.items() %}
+  <section class="card"><h2>{{ room }}</h2>
+    <div class="table-wrap"><table><thead><tr><th>Time</th><th>Procedure</th><th>Patient</th><th>Status</th></tr></thead>
+      <tbody>{% for b in rows %}<tr class="{{ 'inactive' if b.status == 'Cancelled' }}"><td class="nowrap">{{ b.start_at[11:16] }}–{{ b.end_at[11:16] }}</td><td>{{ b.kind }}</td>
+        <td><a class="mono" href="{{ url_for('ivflab.sheet', cid=b.cycle_id) }}">{{ b.cycle_no }}</a> {{ b.female_name }}</td><td>{{ b.status }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">Free all day.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endfor %}
+</div>
+{% endblock %}
