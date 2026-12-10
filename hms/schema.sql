@@ -561,6 +561,22 @@ CREATE TABLE IF NOT EXISTS dental_lab_rates (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_dental_lab_rates ON dental_lab_rates(COALESCE(vendor_id, 0), work_type, COALESCE(material, ''));
 
+-- ER Code Blue log: called (time, place) → ended (outcome, team)
+CREATE TABLE IF NOT EXISTS er_code_blue (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id INTEGER NOT NULL REFERENCES encounters(id),
+    location     TEXT,
+    called_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ended_at     TEXT,
+    outcome      TEXT,
+    team_leader  TEXT,
+    team         TEXT,
+    notes        TEXT,
+    created_by   INTEGER REFERENCES users(id),
+    ended_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_er_code_blue_encounter_id ON er_code_blue(encounter_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1999,7 +2015,7 @@ CREATE INDEX IF NOT EXISTS idx_io_entries_adm ON io_entries(admission_id, measur
 -- takes effect at once and waits for that doctor's verification (counter-signature).
 CREATE TABLE IF NOT EXISTS verbal_orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    admission_id INTEGER REFERENCES admissions(id),         -- NULL: an ER visit's verbal order
     encounter_id INTEGER NOT NULL REFERENCES encounters(id),
     patient_id INTEGER NOT NULL REFERENCES patients(id),
     doctor_id INTEGER NOT NULL REFERENCES doctors(id),     -- who gave the order

@@ -55,7 +55,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
-| Emergency | (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
+| Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
 | Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
@@ -2834,14 +2834,15 @@ shift and fluid day (from the first nursing shift's start, 07:00 by default) are
 
 #### `verbal_orders`
 
-A service or medicine a nurse ordered for an inpatient on a doctor's word (phone or in person). The order itself is a
+A service or medicine a nurse ordered for an inpatient (or, with admission_id NULL, a patient in the ER) on a doctor's
+word (phone or in person). The order itself is a
 normal `service_orders` / `medications` row and takes effect at once; this row waits for the named doctor's
 verification.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | id | INTEGER | no |  | PK |
-| admission_id | INTEGER | no |  | → admissions |
+| admission_id | INTEGER | yes |  | → admissions (NULL: ER visit) |
 | encounter_id | INTEGER | no |  | → encounters |
 | patient_id | INTEGER | no |  | → patients |
 | doctor_id | INTEGER | no |  | → doctors (who gave the order) |

@@ -185,7 +185,8 @@ def board():
                        WHERE e.encounter_type = 'ER' AND e.er_disposition IS NOT NULL
                        AND date(e.er_disposition_at) = date('now', 'localtime') ORDER BY e.er_disposition_at DESC""").fetchall()
     return render_template("er/board.html", rows=rows, levels=TRIAGE_LEVELS, counts=counts, today_count=today,
-                           bays=bays(), now=datetime.now(), left=left, moving=waiting_to_move(db))
+                           bays=bays(), now=datetime.now(), left=left, moving=waiting_to_move(db),
+                           active_codes=code_blues(db, active=True), today_codes=code_blues(db, day=date.today().isoformat()))
 
 
 def _er_encounter(db, eid):
@@ -465,3 +466,99 @@ def admission_cancelled(db, a):
                       er_disposition_note = NULL, er_disposition_at = NULL, er_disposition_by = NULL WHERE id = ?""",
                    (er["id"],))
         audit("reopen", "encounter", er["id"])
+
+
+# ---------------------------------------------------------------- flags (trauma, medico-legal) and Code Blue
+
+CODE_OUTCOMES = ["ROSC / stabilised", "Death", "Transferred to ICU / OT", "False alarm"]
+
+
+def code_blues(db, eid=None, day=None, active=False):
+    where, params = [], []
+    if eid:
+        where.append("c.encounter_id = ?"); params.append(eid)
+    if day:
+        where.append("date(c.called_at) = ?"); params.append(day)
+    if active:
+        where.append("c.ended_at IS NULL")
+    return db.execute(f"""SELECT c.*, p.full_name AS patient_name, e.encounter_no, u.full_name AS called_by_name
+                          FROM er_code_blue c JOIN encounters e ON e.id = c.encounter_id JOIN patients p ON p.id = e.patient_id
+                          LEFT JOIN users u ON u.id = c.created_by
+                          {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY c.called_at DESC""", params).fetchall()
+
+
+@bp.route("/<int:eid>/details", methods=("GET", "POST"))
+@requires("er_board", "view")
+def details(eid):
+    """Flags of the ER visit (trauma, medico-legal case with the police intimation) and its Code Blue log."""
+    from .modules import require
+    db = get_db()
+    e = _er_encounter(db, eid)
+    p = db.execute("SELECT * FROM patients WHERE id = ?", (e["patient_id"],)).fetchone()
+    if request.method == "POST":
+        require("er_board", "edit")
+        f = request.form
+        back = url_for("er.details", eid=eid)
+        if e["status"] != "Open":
+            raise RuleError("The ER visit is closed: its flags can no longer change.", back=back)
+        mlc = 1 if f.get("er_mlc") else 0
+        mlc_no = f.get("er_mlc_no", "").strip()[:60] or None
+        mlc_note = f.get("er_mlc_note", "").strip()[:300] or None
+        if mlc and not mlc_note:
+            raise RuleError("Medico-legal case: enter the police station / officer informed and when.", back=back)
+        if e["er_mlc"] and not mlc:
+            raise RuleError("A medico-legal case can't be unmarked; correct the note instead.", back=back)
+        db.execute("""UPDATE encounters SET er_trauma = ?, er_mlc = ?, er_mlc_no = ?, er_mlc_note = ? WHERE id = ?""",
+                   (1 if f.get("er_trauma") else 0, mlc, mlc_no if mlc else None, mlc_note if mlc else None, eid))
+        audit("er_flags", "encounter", eid)
+        db.commit()
+        flash("ER flags saved.", "success")
+        return redirect(back)
+    return render_template("er/details.html", e=e, p=p, codes=code_blues(db, eid=eid), outcomes=CODE_OUTCOMES)
+
+
+@bp.route("/<int:eid>/code-blue", methods=("POST",))
+@requires("er_board", "edit")
+def code_blue(eid):
+    """Call a Code Blue for this ER patient: the time is logged at once, the rest when it ends."""
+    db = get_db()
+    e = _er_encounter(db, eid)
+    back = request.form.get("back") == "board" and url_for("er.board") or url_for("er.details", eid=eid)
+    if e["status"] != "Open":
+        raise RuleError("The ER visit is closed.", back=back)
+    if code_blues(db, eid=eid, active=True):
+        raise RuleError("A Code Blue is already running for this patient: end it first.", back=back)
+    cid = db.execute("""INSERT INTO er_code_blue (encounter_id, location, created_by) VALUES (?, ?, ?)""",
+                     (eid, e["er_bay"] or "ER", g.user["id"])).lastrowid
+    audit("code_blue", "encounter", eid)
+    db.commit()
+    flash(f"Code Blue called at {datetime.now().strftime('%H:%M')} ({e['er_bay'] or 'ER'}). Record the team and outcome "
+          "when it ends.", "success")
+    return redirect(url_for("er.details", eid=eid))
+
+
+@bp.route("/code-blue/<int:cid>/end", methods=("POST",))
+@requires("er_board", "edit")
+def end_code_blue(cid):
+    db = get_db()
+    c = db.execute("SELECT * FROM er_code_blue WHERE id = ?", (cid,)).fetchone()
+    if c is None:
+        abort(404)
+    back = url_for("er.details", eid=c["encounter_id"])
+    if c["ended_at"]:
+        raise RuleError("This Code Blue has already ended.", back=back)
+    f = request.form
+    outcome, leader = f.get("outcome"), f.get("team_leader", "").strip()[:100]
+    if outcome not in CODE_OUTCOMES:
+        raise RuleError("Choose the outcome.", back=back)
+    if not leader:
+        raise RuleError("Enter the team leader.", back=back)
+    db.execute("""UPDATE er_code_blue SET ended_at = datetime('now', 'localtime'), outcome = ?, team_leader = ?, team = ?,
+                  notes = ?, ended_by = ? WHERE id = ?""",
+               (outcome, leader, f.get("team", "").strip()[:300] or None, f.get("notes", "").strip()[:500] or None,
+                g.user["id"], cid))
+    audit("code_blue_end", "encounter", c["encounter_id"])
+    db.commit()
+    flash(f"Code Blue ended: {outcome}." + (" Record the disposition (Deceased) when the doctor certifies the death."
+                                            if outcome == "Death" else ""), "success")
+    return redirect(back)

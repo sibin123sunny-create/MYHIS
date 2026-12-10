@@ -7309,8 +7309,20 @@ def test_er_to_ip_acknowledge_charges_and_bed_move(client, app):
     assert back[cons["id"]]["status"] == "Unpaid" and back[cons["id"]]["net"] == cons["net"] and back[phm]["net"] == 20
     assert xo is None and er["status"] == "Open" and er["er_disposition"] is None
     assert "Lal Varghese" in client.get("/er/").get_data(as_text=True)
-    # admitted again; the ward nurse marks the arrival and the bay is free
+    # admitted again without anyone acknowledging: admitting acknowledges it
+    with app.app_context():
+        get_db().execute("UPDATE admission_requests SET acknowledged_at = NULL, acknowledged_by = NULL")
+        get_db().commit()
+    assert "1 ER admission to acknowledge" in client.get("/adt/requests").get_data(as_text=True)
     admit()
+    assert "ER admission to acknowledge" not in client.get("/adt/requests").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT acknowledged_at FROM admission_requests").fetchone()[0]
+    # the OP pharmacy won't dispense on the admitted ER visit
+    pt = token(client, f"/pharmacy/encounter/{eid}")
+    r = client.post(f"/pharmacy/encounter/{eid}", data={"_csrf": pt}, follow_redirects=True).get_data(as_text=True)
+    assert "continue the medicine on the IP chart" in r
+    # the ward nurse marks the arrival and the bay is free
     with app.app_context():
         aid = get_db().execute("SELECT id FROM admissions WHERE patient_id = ? AND status != 'Cancelled'", (pid,)).fetchone()[0]
     client.post(f"/nursing/admission/{aid}/arrived", data={"_csrf": token(client, "/nursing/?view=ip")})
@@ -7320,3 +7332,74 @@ def test_er_to_ip_acknowledge_charges_and_bed_move(client, app):
     assert "registered" in client.post("/er/quick", data={"_csrf": t, "gender": "Female", "age": "20", "doctor_id": "1",
                                                           "arrival_mode": "Walk-in", "er_bay": "Resus 2"},
                                        follow_redirects=True).get_data(as_text=True)
+    # an open ER visit still goes through the OP pharmacy as before
+    with app.app_context():
+        e2 = get_db().execute("SELECT id FROM encounters WHERE encounter_type = 'ER' AND status = 'Open'").fetchone()[0]
+    pt = token(client, f"/pharmacy/encounter/{e2}")
+    assert "Tick the medicines" in client.post(f"/pharmacy/encounter/{e2}", data={"_csrf": pt},
+                                               follow_redirects=True).get_data(as_text=True)
+
+
+def test_er_verbal_orders_flags_and_code_blue(client, app):
+    login(client)
+    t = token(client, "/er/quick")
+    client.post("/er/quick", data={"_csrf": t, "first_name": "Rex", "last_name": "Mathai", "gender": "Male", "age": "35",
+                                   "doctor_id": "1", "arrival_mode": "Police", "er_bay": "Bay 4"})
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE encounter_type = 'ER'").fetchone()
+        eid, pid = e["id"], e["patient_id"]
+        cbc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+    # verbal orders on the ER visit: services stay on the visit (unbilled), medicines go Pending to the OP panel
+    page = client.get(f"/nursing/verbal/er/{eid}").get_data(as_text=True)
+    assert "Verbal orders of this ER visit" in page and "Bay 4" in page
+    vt = token(client, f"/nursing/verbal/er/{eid}")
+    assert "Read the order back" in client.post(f"/nursing/verbal/er/{eid}/services", data={
+        "_csrf": vt, "doctor_id": "1", "svc_id": [cbc], "svc_qty": ["1"], "svc_priority": ["STAT"], "svc_note": [""]},
+        follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/nursing/verbal/er/{eid}/services", data={"_csrf": vt, "doctor_id": "1", "read_back": "1",
+                                                              "svc_id": [cbc], "svc_qty": ["1"], "svc_priority": ["STAT"],
+                                                              "svc_note": [""]}, follow_redirects=True).get_data(as_text=True)
+    assert "1 service on the ER visit; waiting for the doctor" in r
+    r = client.post(f"/nursing/verbal/er/{eid}/medicine", data={
+        "_csrf": vt, "doctor_id": "1", "read_back": "1", "drug": "Inj Tetanus toxoid", "dose": "0.5 mL", "route": "IM",
+        "frequency": "Stat (once now)", "duration": "1 day"}, follow_redirects=True).get_data(as_text=True)
+    assert "to the Outpatient Panel" in r, re.findall(r'class="flash[^"]*">([^<]+)', r)
+    with app.app_context():
+        db = get_db()
+        v = db.execute("SELECT * FROM verbal_orders WHERE encounter_id = ?", (eid,)).fetchall()
+        so = db.execute("SELECT * FROM service_orders WHERE encounter_id = ?", (eid,)).fetchone()
+        med = db.execute("SELECT * FROM medications WHERE encounter_id = ?", (eid,)).fetchone()
+    assert len(v) == 2 and all(x["admission_id"] is None and x["status"] == "Pending" for x in v)
+    assert so["bill_id"] is None and med["dispense_status"] == "Pending"
+    # flags: an MLC needs the police intimation and can't be unmarked
+    dt = token(client, f"/er/{eid}/details")
+    det = lambda **d: client.post(f"/er/{eid}/details", data={"_csrf": dt, **d}, follow_redirects=True).get_data(as_text=True)
+    assert "enter the police station" in det(er_mlc="1")
+    assert "ER flags saved" in det(er_trauma="1", er_mlc="1", er_mlc_no="MLC-77", er_mlc_note="Kochi central PS, SI Ravi, 10:15")
+    assert "be unmarked; correct the note" in det(er_trauma="1")
+    board = client.get("/er/").get_data(as_text=True)
+    assert "Trauma</span>" in board and "MLC</span>" in board
+    # Code Blue: called, one at a time, ended with outcome and team leader; on the board
+    assert "Code Blue called" in client.post(f"/er/{eid}/code-blue", data={"_csrf": dt}, follow_redirects=True).get_data(as_text=True)
+    assert "already running" in client.post(f"/er/{eid}/code-blue", data={"_csrf": dt}, follow_redirects=True).get_data(as_text=True)
+    assert "CODE BLUE" in client.get("/er/").get_data(as_text=True)
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM er_code_blue").fetchone()[0]
+    end = lambda **d: client.post(f"/er/code-blue/{cid}/end", data={"_csrf": dt, **d}, follow_redirects=True).get_data(as_text=True)
+    assert "Choose the outcome" in end(team_leader="Dr X")
+    assert "Enter the team leader" in end(outcome="ROSC / stabilised")
+    assert "Code Blue ended: ROSC / stabilised" in end(outcome="ROSC / stabilised", team_leader="Dr. Asha Menon", team="RN Anu")
+    board = client.get("/er/").get_data(as_text=True)
+    assert "CODE BLUE" not in board and "Code Blue today (1)" in board
+    # admitted: the unbilled verbal order goes to the IP account and no more ER verbal orders are taken
+    ct = token(client, f"/emr/patient/{pid}?eid={eid}")
+    client.post(f"/emr/ip/encounter/{eid}/request", data={"_csrf": ct, "doctor_id": "1", "priority": "Emergency", "reason": "Head injury"})
+    at = token(client, f"/adt/admit?pid={pid}")
+    r = client.post("/adt/admit", data={"_csrf": at, "pid": pid, "doctor_id": "1", "admission_type": "Emergency",
+                                        "reason": "Head injury", "payer_type": "Self pay", "bed_id": bed, "deposit": "0",
+                                        "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    assert "1 unbilled service posted" in r
+    assert "admitted: give orders on the IP chart" in client.post(f"/nursing/verbal/er/{eid}/medicine", data={
+        "_csrf": vt, "doctor_id": "1", "read_back": "1", "drug": "x"}, follow_redirects=True).get_data(as_text=True)

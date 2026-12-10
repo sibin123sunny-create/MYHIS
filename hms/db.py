@@ -71,6 +71,10 @@ EXTRA_COLUMNS = [
     ("bills", "transferred_to_bill_id", "INTEGER REFERENCES bills(id)"),  # ER bill moved onto the IP account
     ("bill_items", "from_bill_id", "INTEGER REFERENCES bills(id)"),  # moved from this ER bill (undone if cancelled)
     ("bill_items", "er_encounter_id", "INTEGER REFERENCES encounters(id)"),  # charge brought over from an ER visit
+    ("encounters", "er_trauma", "INTEGER NOT NULL DEFAULT 0"),  # ER flags
+    ("encounters", "er_mlc", "INTEGER NOT NULL DEFAULT 0"),  # medico-legal case
+    ("encounters", "er_mlc_no", "TEXT"),
+    ("encounters", "er_mlc_note", "TEXT"),  # police station / officer informed, when
     ("encounters", "er_disposition", "TEXT"),  # Discharged / Admitted / Transferred out / LAMA / Absconded / Deceased
     ("encounters", "er_disposition_note", "TEXT"),
     ("encounters", "er_disposition_at", "TEXT"),
@@ -421,6 +425,7 @@ def migrate():
     rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
     rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
     rebuilt |= _drop_not_null(db, "drug_items", "dose_id")  # items that are not medicines
+    rebuilt |= _drop_not_null(db, "verbal_orders", "admission_id")  # ER verbal orders (no admission)
     rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
     if had_ipd:
         rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward

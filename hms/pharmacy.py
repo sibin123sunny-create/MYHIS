@@ -175,7 +175,8 @@ def index():
     day = request.args.get("date", date.today().isoformat())
     q = request.args.get("q", "").strip()
     show = request.args.get("show", "pending")
-    where, params = ["p.deleted = 0", "e.status != 'Cancelled'", "e.encounter_type != 'IP'"], []  # IP: Inpatient Panel
+    where, params = ["p.deleted = 0", "e.status != 'Cancelled'", "e.encounter_type != 'IP'",  # IP: Inpatient Panel
+                     "NOT (e.encounter_type = 'ER' AND COALESCE(e.er_disposition, '') = 'Admitted')"], []  # admitted from ER
     if q:
         where.append("(p.mrn LIKE ? OR p.full_name LIKE ? OR p.phone LIKE ? OR e.encounter_no LIKE ?)")
         params += [f"%{q}%"] * 4

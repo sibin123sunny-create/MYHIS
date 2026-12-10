@@ -346,7 +346,9 @@ A doctor-linked login sees only their own appointments.
   transferred out, LAMA, absconded, deceased) or is admitted by ADT from the doctor's admission request. ADT sees a
   notification for each ER admission (acknowledging it is for information); the patient keeps the ER bay until the
   ward nurse marks the arrival in the bed, and the services, medicines and items billed in the ER continue on the IP
-  account (paid ER invoices stay as issued and count in the billing clearance).
+  account (paid ER invoices stay as issued and count in the billing clearance). Nurses take *verbal orders* on an
+  ER visit; visits carry *Trauma* and *MLC* (medico-legal, with the police intimation) flags; a *Code Blue* is logged
+  from call to outcome and shown on the board while it runs.
 - **Dental Lab** – the dentist sends a lab prescription (work, teeth, material, shade, impression / scan, items) from the
   chart; Service Management → *Dental Lab* receives it (or returns it), acknowledges with a promised date, assigns
   tasks to technicians (*My Lab Work*), sends try-ins (the dentist approves, asks to adjust or remake) and dispatches the

@@ -57,6 +57,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 31 | ER: quick registration, ER board, bays | 17 |
 | 32 | ER disposition, ER → admission | 31 |
 | 33 | ER → IP: ADT acknowledgement, bed move, ER charges on the IP account | 32 |
+| 34 | ER verbal orders, trauma / medico-legal flags, Code Blue log | 31, 15 |
 
 ---
 
@@ -806,6 +807,29 @@ continue on the IP account.
   ER charges, account labels, bay held, admitted visit not editable, cancel restores bills and reopens the visit,
   arrival frees the bay.
 - **Done when:** an ER patient is admitted without re-billing anything and ADT knows they are coming.
+
+---
+
+## Phase 34 — ER verbal orders, trauma / medico-legal flags, Code Blue log — done
+
+**Goal:** finish the ER module's working tools.
+
+- **Tasks:** *ER verbal orders* (`/nursing/verbal/er/<eid>`, from the board): the verbal-order engine split into
+  `_place_services` / `_add_medicine`; on an open, editable ER visit services stay on the visit unbilled (front office,
+  or the IP account at admission) and medicines go Pending to the Outpatient Panel; `verbal_orders.admission_id` is
+  NULL; same read-back, allergy / interaction checks and doctor's verification queue; refused once the visit is
+  closed or admitted. *Flags* (`er.details`): trauma; medico-legal case with MLC number and the police intimation
+  (required; an MLC can't be unmarked); badges on the board. *Code Blue* (`er_code_blue`): called from the visit's
+  page (time and bay logged, one running at a time), ended with outcome (ROSC / stabilised, death, to ICU / OT,
+  false alarm), team leader, team and notes; a red banner on the board while running and *Code Blue today*.
+  Also from the phase 33 review: the OP pharmacy list hides ER visits admitted to IP; tests for the dispensing guard
+  and automatic acknowledgement on admit.
+- **Files:** `hms/verbal_orders.py`, `hms/er.py`, templates `verbal/patient.html`, `er/details.html`, `er/board.html`.
+- **DB:** `verbal_orders.admission_id` nullable (table rebuilt on upgrade); `encounters.er_trauma`, `er_mlc`,
+  `er_mlc_no`, `er_mlc_note`; `er_code_blue`.
+- **Tests:** ER verbal service / medicine, read-back, MLC rules, Code Blue start / duplicate / end validation / board,
+  verbal order carried to the IP account at admission, no ER verbal orders after admission.
+- **Done when:** the ER works its patients without leaving the module.
 
 ---
 

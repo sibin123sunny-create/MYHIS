@@ -325,6 +325,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/er/` | `er.board` | er_board | ER board: open ER visits (not triaged first, then triage level, arrival), waiting time, bay, doctor; refreshes every minute. |
 | GET,POST | `/er/quick` | `er.quick` | er_board | Quick registration (register): names optional (unknown patient), gender, age or date of birth, phone, doctor (ER type), arrival_mode, er_bay, brought_by, chief_complaint; creates the patient and the ER visit (self pay). |
 | GET,POST | `/er/<int:eid>/disposition` | `er.disposition` | er_board | Record how the patient leaves the ER (edit): disposition Discharged / Transferred out / LAMA / Absconded / Deceased, note required; closes the visit; refused while an admission request is waiting (ADT admitting sets Admitted). |
+| GET,POST | `/er/<int:eid>/details` | `er.details` | er_board | ER flags (POST edit): er_trauma, er_mlc (needs er_mlc_note; can't be unmarked), er_mlc_no; with the visit's Code Blue log. |
+| POST | `/er/<int:eid>/code-blue` | `er.code_blue` | er_board | Call a Code Blue for the ER patient (edit): one running at a time. |
+| POST | `/er/code-blue/<int:cid>/end` | `er.end_code_blue` | er_board | End a Code Blue (edit): outcome, team_leader required, team, notes. |
 | POST | `/er/<int:eid>/bay` | `er.set_bay` | er_board | Move / free the bay (edit); one open ER visit per bay. |
 | GET,POST | `/er/patient/<int:pid>/identify` | `er.identify` | er_board | Identify an unknown patient (register): first / last name, gender, date of birth, phone; MRN and records kept. |
 | GET | `/emr/` | `emr.index` | emr_patients | Index |
@@ -710,6 +713,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/nursing/mar/entry/<int:xid>/delete` | `mar.delete` | nursing_mar | Remove a dose entry entered in error (soft delete; delete). |
 | GET | `/nursing/verbal/` | `verbal.station` | nursing_verbal | Verbal orders per inpatient of the station: how many wait for the doctor's verification, the last one. |
 | GET | `/nursing/verbal/<int:aid>` | `verbal.patient` | nursing_verbal | Take a verbal order for an inpatient (services picker, prescribing form; doctor and read-back required) and the admission's verbal orders. |
+| GET | `/nursing/verbal/er/<int:eid>` | `verbal.er_patient` | nursing_verbal | Verbal orders on an open ER visit (form and list). |
+| POST | `/nursing/verbal/er/<int:eid>/services` | `verbal.er_services` | nursing_verbal | ER verbal order for services (create): on the ER visit, unbilled (front office, or the IP account at admission). |
+| POST | `/nursing/verbal/er/<int:eid>/medicine` | `verbal.er_medicine` | nursing_verbal | ER verbal order for a medicine (create): Pending for the Outpatient Panel; refused once the visit is closed / admitted. |
 | POST | `/nursing/verbal/<int:aid>/services` | `verbal.services` | nursing_verbal | Place services on the doctor's verbal order: ordered and charged to the IP account at once, pending verification (create). |
 | POST | `/nursing/verbal/<int:aid>/medicine` | `verbal.medicine` | nursing_verbal | Add a medicine on the doctor's verbal order (allergy / interaction checks), to the Inpatient Panel, pending verification (create). |
 | GET | `/master/dose-times/` | `martimes.index` | mar_times | Dose Times: administration times per medication frequency (Scheduled / PRN / STAT, every N days). |
