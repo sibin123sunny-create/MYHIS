@@ -7428,11 +7428,14 @@ def test_adt_ward_gender_check(client, app):
     page = client.get(f"/adt/admit?pid={pids['Das']}").get_data(as_text=True)
     assert f'value="{bed["F-01"]}"  disabled' in page and "Female only" in page
     assert "Female Ward · F-01 takes female patients only" in admit(pids["Das"], "F-01")
-    # a shared room (any gender) keeps to the gender of whoever is in it
+    # a shared room set to Any prefers one gender: the other gender's bed is offered last, with a note, and can
+    # still be chosen (e.g. when nothing else is free)
     assert "admitted" in admit(pids["Roy"], "201-A")
-    assert "Room 201 is shared with a female patient (201-A)" in admit(pids["Das"], "201-B")
-    assert "admitted" in admit(pids["Das"], "M-01")
-    # transfers follow the same rule
+    page = client.get(f"/adt/admit?pid={pids['Das']}").get_data(as_text=True)
+    assert "Other gender in the room" in page and page.index(">M-01<") < page.index(">201-B<")
+    r = admit(pids["Das"], "201-B")
+    assert "admitted" in r and "Note: Room 201 is shared with a female patient (201-A)" in r
+    # the hard rule stays for units set to one gender, also on transfer
     with app.app_context():
         aid = get_db().execute("SELECT id FROM admissions WHERE patient_id = ?", (pids["Das"],)).fetchone()[0]
     page = client.get(f"/adt/admission/{aid}").get_data(as_text=True)
@@ -7441,10 +7444,12 @@ def test_adt_ward_gender_check(client, app):
     r = client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": tt, "bed_id": bed["F-02"], "transfer_type": "Permanent",
                                                            "reason": "Ward change"}, follow_redirects=True).get_data(as_text=True)
     assert "takes female patients only" in r
-    # Bed Master: a unit can't be made one gender while the other is admitted in it
+    r = client.post(f"/adt/admission/{aid}/transfer", data={"_csrf": tt, "bed_id": bed["M-01"], "transfer_type": "Permanent",
+                                                           "reason": "Same-gender bed free"}, follow_redirects=True).get_data(as_text=True)
+    assert "transferred" in r and "Note:" not in r
+    # Bed Master: a unit / room can't be made one gender while the other is admitted in it
     with app.app_context():
-        db = get_db()
-        w = db.execute("SELECT * FROM ip_wards WHERE name = 'Male Ward'").fetchone()
+        w = get_db().execute("SELECT * FROM ip_wards WHERE name = 'Male Ward'").fetchone()
     st = token(client, "/master/ip/wards")
     r = client.post(f"/master/ip/wards/{w['id']}", data={"_csrf": st, "name": "Male Ward", "station_id": w["station_id"],
                                                          "gender": "Female", "active": "1"}, follow_redirects=True).get_data(as_text=True)

@@ -1078,3 +1078,4 @@ tr.scanned td { background: var(--ok-soft); }
 .crit-alert.er-alert { background: #b42318; }
 .er-code { background: #fef3f2; border: 1px solid #d92d20; color: #7a271a; padding: .5rem .7rem; border-radius: 8px; margin-bottom: .6rem; }
 .bed-opt.bed-off { opacity: .5; cursor: not-allowed; }
+.bed-opt.bed-mixed { border-style: dashed; }

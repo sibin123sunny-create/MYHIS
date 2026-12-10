@@ -191,13 +191,20 @@ GENDERS = ("Any", "Male", "Female")
 
 
 def gender_problem(db, bed, gender, admission_id=None):
-    """Why this bed doesn't suit a patient of `gender` (None when it does): the unit / room takes only men or women,
-    or a shared room already has a patient of the other gender. Patients recorded as neither male nor female (or not
-    recorded) are not refused."""
+    """Why this bed can't take a patient of `gender` (None when it can): its unit / room is set to Male only or Female
+    only. Patients recorded as neither male nor female (or not recorded) are not refused."""
     if gender not in ("Male", "Female"):
         return None
     if bed["unit_gender"] in ("Male", "Female") and bed["unit_gender"] != gender:
         return f"{bed_label(bed)} takes {bed['unit_gender'].lower()} patients only (Master → Bed Master)."
+    return None
+
+
+def gender_note(db, bed, gender, admission_id=None):
+    """A preference, not a rule: the bed is in a shared room (set to Any) where a patient of the other gender is
+    staying. Such beds are offered after the others and can still be chosen when nothing else is free."""
+    if gender not in ("Male", "Female"):
+        return None
     if bed["room_id"]:
         other = db.execute("""SELECT p.full_name, b.bed_no FROM bed_stays st JOIN ip_beds b ON b.id = st.bed_id
                               JOIN admissions a ON a.id = st.admission_id JOIN patients p ON p.id = a.patient_id
@@ -205,15 +212,16 @@ def gender_problem(db, bed, gender, admission_id=None):
                               AND p.gender IN ('Male', 'Female') AND p.gender != ?""",
                            (bed["room_id"], bed["id"], admission_id or -1, gender)).fetchone()
         if other:
-            return (f"Room {bed['room']} is shared with a {'female' if gender == 'Male' else 'male'} patient "
-                    f"({other['bed_no']}): choose another bed.")
+            return f"Room {bed['room']} is shared with a {'female' if gender == 'Male' else 'male'} patient ({other['bed_no']})."
     return None
 
 
 def beds_for(db, beds, gender, admission_id=None):
-    """The free beds with the reason each one doesn't suit the patient (`why`, None when it does), suitable first."""
-    out = [{**dict(b), "why": gender_problem(db, b, gender, admission_id)} for b in beds]
-    return sorted(out, key=lambda b: b["why"] is not None)
+    """The free beds with `why` (can't be chosen: unit for the other gender) and `note` (can, but a shared room has
+    the other gender): preferred beds first, then noted ones, then the ones that can't be chosen."""
+    out = [{**dict(b), "why": gender_problem(db, b, gender, admission_id),
+            "note": gender_note(db, b, gender, admission_id)} for b in beds]
+    return sorted(out, key=lambda b: (b["why"] is not None, b["note"] is not None))
 
 
 def bed_label(r):

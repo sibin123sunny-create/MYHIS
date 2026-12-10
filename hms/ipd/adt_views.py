@@ -8,7 +8,7 @@ from ..db import audit, get_db
 from ..modules import require, requires
 
 from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS, REQ_SQL, _flash_errors, adt,
-               beds_for, gender_problem,
+               beds_for, gender_note, gender_problem,
                available_beds, bed_label, bed_state, categories, census, current_admission, departments, doctors,
                get_admission, inpatients, loc_join, money, now, open_account, open_cleaning, order_counts, TRANSFER_TYPES,
                extra_stays, new_stay,
@@ -170,6 +170,9 @@ def admit():
                                  else "."), "success")
             audit("create", "admission", aid)
             db.commit()
+            note = gender_note(db, bed, patient["gender"])
+            if note:
+                flash(f"Note: {note} Move the patient when a bed in a same-gender room is free.", "warning")
             flash(f"{patient['full_name']} admitted: {e['encounter_no']}, {bed_label(bed)}" +
                   (f", deposit {deposit:.2f} received." if deposit else "."), "success")
             if waiting:
@@ -321,6 +324,9 @@ def transfer(aid):
                 msg = (f"{a['patient_name']} transferred from {bed_label(a)} to {bed_label(bed)}; {a['bed_no']} goes to "
                        "housekeeping for cleaning.")
             sid = new_stay(db, aid, bed, at, "Transfer: " + reason, ttype)
+        note = gender_note(db, bed, a["gender"], aid)
+        if note:
+            flash(f"Note: {note} Move the patient when a bed in a same-gender room is free.", "warning")
         asked = close_transfer_request(db, aid, "Done", stay_id=sid)
         audit("transfer", "admission", aid)
         db.commit()

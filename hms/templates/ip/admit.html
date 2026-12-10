@@ -55,12 +55,12 @@
   </div>
   <div class="bed-pick">
     {% for b in beds %}
-    <label class="bed-opt{{ ' bed-off' if b.why }}" data-cat="{{ b.category_id }}" data-dep="{{ b.deposit_amount if b.deposit_required else 0 }}" data-cname="{{ b.category }}"{% if b.why %} title="{{ b.why }}"{% endif %}>
+    <label class="bed-opt{{ ' bed-off' if b.why }}{{ ' bed-mixed' if b.note and not b.why }}" data-cat="{{ b.category_id }}" data-dep="{{ b.deposit_amount if b.deposit_required else 0 }}" data-cname="{{ b.category }}"{% if b.why %} title="{{ b.why }}"{% endif %}>
       <input type="radio" name="bed_id" value="{{ b.id }}" {{ 'checked' if b.id|string == form.bed_id|string and not b.why }} {{ 'disabled' if b.why }} required>
       <span><strong>{{ b.bed_no }}</strong> <span class="muted small">{{ b.ward }}</span><br>
         <span class="small">{{ b.category }} · {{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }}</span>
         {% if b.deposit_required %}<br><span class="small muted">deposit {{ '%.2f'|format(b.deposit_amount) }}</span>{% endif %}
-        {% if b.why %}<br><span class="small warn-text">{{ b.unit_gender + ' only' if b.unit_gender != 'Any' else 'Shared with the other gender' }}</span>{% elif b.unit_gender != 'Any' %}<br><span class="small muted">{{ b.unit_gender }} only</span>{% endif %}</span>
+        {% if b.why %}<br><span class="small warn-text">{{ b.unit_gender }} only</span>{% elif b.note %}<br><span class="small warn-text" title="{{ b.note }}">Other gender in the room – only if no other bed</span>{% elif b.unit_gender != 'Any' %}<br><span class="small muted">{{ b.unit_gender }} only</span>{% endif %}</span>
     </label>
     {% else %}<p class="muted">No free beds. Free or unblock a bed in the Bed Board.</p>{% endfor %}
   </div>

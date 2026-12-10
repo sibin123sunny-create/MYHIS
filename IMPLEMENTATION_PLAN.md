@@ -839,10 +839,13 @@ continue on the IP account.
 **Goal:** a patient is never put in a ward or shared room of the other gender.
 
 - **Tasks:** Bed Master: units / wards and rooms take *Any*, *Male only* or *Female only* patients (`gender`;
-  refused while a patient of the other gender is admitted there). `ipd.gender_problem` refuses a bed when the unit
-  is for the other gender, or the bed is in a shared room where a patient of the other gender is staying; patients
-  recorded as neither male nor female aren't refused. Admission and transfer check it on the server, and the bed
-  pickers show unsuitable beds disabled with the reason (`ipd.beds_for`, suitable beds first).
+  refused while a patient of the other gender is admitted there). `ipd.gender_problem` (hard rule) refuses a bed
+  when its unit / room is set to the other gender; patients recorded as neither male nor female aren't refused.
+  A shared room set to Any only *prefers* one gender (`ipd.gender_note`): a bed there next to a patient of the other
+  gender is listed after the others, marked "Other gender in the room – only if no other bed", and can still be
+  chosen; admitting (also from the ER) or transferring into it shows a note to move the patient later. Admission and
+  transfer check on the server; the pickers (`ipd.beds_for`) list preferred beds first, noted ones next and disable
+  the refused ones with the reason.
 - **Upgrade:** units named "Female / Women…" become Female, "Male / Men…" Male; the rest Any. The demo seed sets
   Male Ward / Female Ward.
 - **Files:** `hms/ipd/__init__.py`, `hms/ipd/adt_views.py`, `hms/ipd/setup.py`, templates `ip/admit.html`,

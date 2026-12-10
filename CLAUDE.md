@@ -249,8 +249,9 @@ The module list further down is the full target roadmap; this section records wh
   Bed Master (menu `ip_setup`, /master/ip, tree view `ipsetup.hierarchy`): `ip_buildings` → `ip_floors` → `ip_stations`
   (`floor_id`) → `ip_wards` (unit / ward, beds directly, e.g. ICU) or `ip_rooms` (station's rooms, occupancy Single / Dual /
   Triple / Multi = capacity; beds created with the room) → `ip_beds` (`ward_id` or `room_id`, blocked_reason; bed_no unique
-  per station). Units and rooms have `gender` Any / Male / Female; `ipd.gender_problem` (unit gender, shared room
-  occupants) is checked at admission and transfer, `ipd.beds_for` marks unsuitable beds in the pickers.
+  per station). Units and rooms have `gender` Any / Male / Female: `ipd.gender_problem` (hard rule: unit / room set
+  to the other gender) at admission and transfer; in an Any shared room the other gender is only a preference
+  (`ipd.gender_note`: listed last, note flashed, still allowed); `ipd.beds_for` orders and marks the pickers.
   SQL goes through `ipd.loc_join()` / `LOC_COLS` (`ward` = unit name or "Room 201", `unit_gender`); `upgrade_bed_hierarchy`
   moved old room-numbered beds into rooms. ADT Bed Board groups beds by station → unit / room;
   ADT admission view prints the admission slip (`adt.admission_slip`, A4 with consent / signature lines) and the patient
