@@ -709,6 +709,42 @@ CREATE TABLE IF NOT EXISTS ot_preop (
     sent_by        INTEGER REFERENCES users(id)
 );
 
+-- The operation in theatre: WHO checklist (JSON per step), anaesthesia record, operation note, recovery
+CREATE TABLE IF NOT EXISTS ot_cases (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id          INTEGER NOT NULL UNIQUE REFERENCES ot_requests(id),
+    sign_in             TEXT, sign_in_by INTEGER REFERENCES users(id), in_room_at TEXT,
+    time_out            TEXT, time_out_by INTEGER REFERENCES users(id), incision_at TEXT,
+    anaesthesia_type_id INTEGER REFERENCES ot_anaesthesia_types(id),     -- given
+    airway              TEXT, airway_detail TEXT, agents TEXT,
+    anaesthesia_start   TEXT, anaesthesia_end TEXT,
+    crystalloid_ml      INTEGER, colloid_ml INTEGER, blood_units_given INTEGER, blood_loss_ml INTEGER, urine_ml INTEGER,
+    anaesthesia_note    TEXT, anaesthesia_by INTEGER REFERENCES users(id),
+    findings            TEXT, details TEXT, complications TEXT, implants TEXT, specimens TEXT, drains TEXT,
+    surgery_end_at      TEXT, op_note_by INTEGER REFERENCES users(id), op_note_at TEXT,
+    sign_out            TEXT, sign_out_by INTEGER REFERENCES users(id), out_of_room_at TEXT,
+    recovery_in_at      TEXT, recovery_out_at TEXT, destination TEXT, recovery_note TEXT,
+    recovery_by         INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS ot_case_procedures (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id    INTEGER NOT NULL REFERENCES ot_cases(id),
+    service_id INTEGER NOT NULL REFERENCES services(id),
+    code       TEXT    NOT NULL,
+    name       TEXT    NOT NULL,
+    side       TEXT    NOT NULL DEFAULT 'N/A'
+);
+CREATE INDEX IF NOT EXISTS ix_ot_case_procedures_case_id ON ot_case_procedures(case_id);
+CREATE TABLE IF NOT EXISTS ot_case_vitals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id     INTEGER NOT NULL REFERENCES ot_cases(id),
+    phase       TEXT    NOT NULL CHECK (phase IN ('Intra-op', 'Recovery')),
+    at          TEXT    NOT NULL,
+    bp TEXT, pulse INTEGER, spo2 INTEGER, etco2 INTEGER, pain INTEGER, aldrete INTEGER, note TEXT,
+    recorded_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ot_case_vitals_case_id ON ot_case_vitals(case_id);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

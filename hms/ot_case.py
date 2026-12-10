@@ -1,0 +1,289 @@
+"""The operation in theatre: WHO Surgical Safety Checklist, anaesthesia record, operation note, recovery.
+
+Operation Theatre → *Theatre Cases* (menu `ot_case` view / edit, blueprint `otcase` /ot/case): one `ot_cases` row per
+scheduled request, filled in order (each step needs the one before; times may be charted afterwards, in order):
+
+1. *Sign in* (WHO, before anaesthesia): needs the ward pre-op sent (or an emergency booking); every check confirmed →
+   request *In OT*, `in_room_at`.
+2. *Time out* (WHO, before incision): team introduced, patient / site / procedure confirmed, antibiotic prophylaxis
+   (time, or not applicable), critical events reviewed, imaging → `incision_at`.
+   Anaesthesia record alongside: anaesthesia actually given (`anaesthesia_type_id`), start / end, airway, agents and
+   drugs, timed vitals (`ot_case_vitals`, phase Intra-op), fluids, blood, blood loss, urine.
+3. *Operation note*: the procedures actually done (`ot_case_procedures`, Surgery services with side – the final
+   charge uses these), findings, details, complications, implants, specimens, drains, `surgery_end_at`.
+4. *Sign out* (WHO): procedure recorded, counts correct (or the discrepancy and what was done), specimens labelled,
+   equipment problems, recovery concerns → `out_of_room_at`, request *Recovery*.
+5. *Recovery*: vitals with pain and Aldrete scores (`ot_case_vitals`, phase Recovery); discharge to Ward / ICU /
+   Home / Day-care ward needs Aldrete ≥ 9 on the last entry (ICU excepted) → request *Completed*.
+"""
+import json
+from datetime import datetime
+
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+
+from .db import audit, get_db
+from .errors import RuleError
+from .modules import require, requires
+
+bp = Blueprint("otcase", __name__, url_prefix="/ot/case")
+
+TS = "%Y-%m-%d %H:%M:%S"
+SIGN_IN = [("identity", "Patient has confirmed identity, site, procedure and consent"),
+           ("site", "Site marked (or not applicable)"),
+           ("machine", "Anaesthesia machine and medication check complete"),
+           ("oximeter", "Pulse oximeter on the patient and working"),
+           ("allergy", "Known allergies reviewed"),
+           ("airway", "Difficult airway / aspiration risk assessed; equipment and help available if needed"),
+           ("blood_loss", "Risk of blood loss > 500 mL (7 mL/kg in children) assessed; IV access and fluids planned")]
+TIME_OUT = [("team", "All team members introduced by name and role"),
+            ("confirm", "Surgeon, anaesthetist and nurse confirm patient, site and procedure"),
+            ("critical", "Anticipated critical events reviewed (surgeon, anaesthetist, nursing: sterility, equipment)"),
+            ("imaging", "Essential imaging displayed (or not applicable)")]
+SIGN_OUT = [("recorded", "Name of the procedure recorded"),
+            ("specimens", "Specimens labelled with the patient's name (or none)"),
+            ("equipment", "Equipment problems addressed (or none)"),
+            ("recovery", "Key concerns for recovery and management reviewed")]
+AIRWAYS = ["Endotracheal tube", "Laryngeal mask", "Face mask", "Nasal cannula / none (regional or local)", "Tracheostomy"]
+DESTINATIONS = ["Ward", "ICU", "Home", "Day-care ward"]
+STEPS = ["sign_in", "time_out", "op_note", "sign_out", "recovery"]
+
+
+def get_case(db, rid):
+    return db.execute("SELECT * FROM ot_cases WHERE request_id = ?", (rid,)).fetchone()
+
+
+def _time(f, key, back, label, default_now=True):
+    raw = (f.get(key) or "").strip()
+    if not raw:
+        if default_now:
+            return datetime.now().replace(second=0, microsecond=0)
+        raise RuleError(f"Enter the {label}.", back=back)
+    try:
+        t = datetime.fromisoformat(raw)
+    except ValueError:
+        raise RuleError(f"Enter a valid {label}.", back=back)
+    if t > datetime.now().replace(second=59):
+        raise RuleError(f"The {label} can't be in the future.", back=back)
+    return t
+
+
+def _after(earlier, later, back, what):
+    if earlier and later < datetime.strptime(earlier, TS):
+        raise RuleError(f"The {what} can't be before {earlier[11:16]}.", back=back)
+
+
+def _checks(f, items, back, step):
+    missing = [label for k, label in items if not f.get(k)]
+    if missing:
+        raise RuleError(f"{step}: confirm every item – " + "; ".join(missing) + ".", back=back)
+    return json.dumps({k: True for k, _ in items})
+
+
+def actual_minutes(c):
+    if c and c["in_room_at"] and c["out_of_room_at"]:
+        return max(1, int((datetime.strptime(c["out_of_room_at"], TS) - datetime.strptime(c["in_room_at"], TS)).total_seconds() // 60))
+    return None
+
+
+@bp.route("/")
+@requires("ot_case", "view")
+def index():
+    from .ot import REQ_SQL
+    db = get_db()
+    rows = db.execute(f"""{REQ_SQL} WHERE r.status IN ('Scheduled', 'In OT', 'Recovery')
+                          OR (r.status = 'Completed' AND date(r.scheduled_start) = date('now', 'localtime'))
+                          ORDER BY r.scheduled_start""").fetchall()
+    cases = {x["request_id"]: x for x in db.execute("SELECT * FROM ot_cases")}
+    preop = {x["request_id"]: x for x in db.execute("SELECT * FROM ot_preop")}
+    return render_template("ot/cases.html", rows=rows, cases=cases, preop=preop)
+
+
+@bp.route("/<int:rid>")
+@requires("ot_case", "view")
+def case(rid):
+    from .allergies import patient_allergies
+    from .ot import get_request, procedures
+    from .ot_pac import latest_pac
+    from .ot_tariff import anaesthesia_types, surgery_services
+    db = get_db()
+    r = get_request(rid)
+    c = get_case(db, rid)
+    preop = db.execute("SELECT * FROM ot_preop WHERE request_id = ?", (rid,)).fetchone()
+    done = [dict(x) for x in db.execute("SELECT * FROM ot_case_procedures WHERE case_id = ? ORDER BY id", (c["id"],))] if c else []
+    return render_template("ot/case.html", r=r, c=c, preop=preop, pac=latest_pac(db, rid), procs=procedures(db, rid),
+                           done=done or [dict(p) for p in procedures(db, rid)],
+                           vitals=db.execute("SELECT * FROM ot_case_vitals WHERE case_id = ? ORDER BY phase DESC, at",
+                                             (c["id"],)).fetchall() if c else [],
+                           allergies=patient_allergies(db, r["patient_id"]), sign_in=SIGN_IN, time_out=TIME_OUT,
+                           sign_out=SIGN_OUT, airways=AIRWAYS, destinations=DESTINATIONS,
+                           anaesthesia=anaesthesia_types(db), services=surgery_services(db),
+                           sides=["N/A", "Left", "Right", "Bilateral"], minutes=actual_minutes(c),
+                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"))
+
+
+@bp.route("/<int:rid>/<step>", methods=("POST",))
+@requires("ot_case", "edit")
+def save(rid, step):
+    from .ot import get_request
+    if step not in STEPS + ["vitals", "anaesthesia"]:
+        abort(404)
+    db = get_db()
+    r = get_request(rid)
+    c = get_case(db, rid)
+    back = url_for("otcase.case", rid=rid) + f"#{step}"
+    f = request.form
+    who = g.user["id"]
+    if step == "sign_in":
+        if r["status"] != "Scheduled" or c is not None:
+            raise RuleError(f"{r['request_no']} is {r['status'].lower()}: sign in is done once, for a scheduled operation.", back=back)
+        pre = db.execute("SELECT sent_at FROM ot_preop WHERE request_id = ?", (rid,)).fetchone()
+        if not (pre and pre["sent_at"]) and not r["schedule_override"]:
+            raise RuleError("The ward hasn't sent the patient yet (Nursing → Pre-op Checklist).", back=back)
+        checks = _checks(f, SIGN_IN, back, "Sign in")
+        at = _time(f, "in_room_at", back, "time in theatre")
+        db.execute("""INSERT INTO ot_cases (request_id, sign_in, sign_in_by, in_room_at, anaesthesia_type_id)
+                      VALUES (?, ?, ?, ?, ?)""", (rid, checks, who, at.strftime(TS), r["anaesthesia_type_id"]))
+        db.execute("UPDATE ot_requests SET status = 'In OT' WHERE id = ?", (rid,))
+        msg = f"Signed in at {at.strftime('%H:%M')}: the patient is in theatre."
+    else:
+        if c is None:
+            raise RuleError("Sign in first.", back=back)
+        if step in ("time_out", "anaesthesia", "op_note", "sign_out") and r["status"] != "In OT":
+            raise RuleError(f"{r['request_no']} is {r['status'].lower()}: theatre records are closed.", back=back)
+        if step == "time_out":
+            if c["time_out"]:
+                raise RuleError("Time out is already recorded.", back=back)
+            checks = json.loads(_checks(f, TIME_OUT, back, "Time out"))
+            abx = f.get("antibiotic")
+            if abx == "given":
+                if not (f.get("antibiotic_detail") or "").strip():
+                    raise RuleError("Enter the antibiotic, dose and time given.", back=back)
+                checks["antibiotic"] = f.get("antibiotic_detail").strip()[:200]
+            elif abx == "na":
+                checks["antibiotic"] = "Not applicable"
+            else:
+                raise RuleError("Antibiotic prophylaxis: given within 60 minutes, or not applicable.", back=back)
+            at = _time(f, "incision_at", back, "incision time")
+            _after(c["in_room_at"], at, back, "incision")
+            db.execute("UPDATE ot_cases SET time_out = ?, time_out_by = ?, incision_at = ? WHERE id = ?",
+                       (json.dumps(checks), who, at.strftime(TS), c["id"]))
+            msg = f"Time out done; incision at {at.strftime('%H:%M')}."
+        elif step == "anaesthesia":
+            an = f.get("anaesthesia_type_id", type=int)
+            if not db.execute("SELECT 1 FROM ot_anaesthesia_types WHERE id = ?", (an,)).fetchone():
+                raise RuleError("Choose the anaesthesia given.", back=back)
+            airway = f.get("airway") if f.get("airway") in AIRWAYS else None
+            start = _time(f, "anaesthesia_start", back, "anaesthesia start", default_now=False)
+            _after(c["in_room_at"], start, back, "anaesthesia start")
+            end = None
+            if (f.get("anaesthesia_end") or "").strip():
+                end = _time(f, "anaesthesia_end", back, "anaesthesia end")
+                _after(start.strftime(TS), end, back, "anaesthesia end")
+            nums = {}
+            for k in ("crystalloid_ml", "colloid_ml", "blood_units_given", "blood_loss_ml", "urine_ml"):
+                v = f.get(k, type=int) if (f.get(k) or "").strip() else None
+                if v is not None and not 0 <= v <= 50000:
+                    raise RuleError("Fluids and losses: whole numbers from 0.", back=back)
+                nums[k] = v
+            db.execute(f"""UPDATE ot_cases SET anaesthesia_type_id = ?, airway = ?, airway_detail = ?, agents = ?,
+                           anaesthesia_start = ?, anaesthesia_end = ?, {', '.join(k + ' = ?' for k in nums)},
+                           anaesthesia_note = ?, anaesthesia_by = ? WHERE id = ?""",
+                       (an, airway, f.get("airway_detail", "").strip()[:100] or None, f.get("agents", "").strip()[:1000] or None,
+                        start.strftime(TS), end.strftime(TS) if end else None, *nums.values(),
+                        f.get("anaesthesia_note", "").strip()[:500] or None, who, c["id"]))
+            msg = "Anaesthesia record saved."
+        elif step == "op_note":
+            if not c["time_out"]:
+                raise RuleError("Do the time out before the operation note.", back=back)
+            from .ot_tariff import surgery_services
+            svc = {s["id"]: s for s in surgery_services(db)}
+            rows, seen = [], set()
+            for sid, side in zip(f.getlist("service_id"), f.getlist("side")):
+                if not sid:
+                    continue
+                sid = int(sid) if sid.isdigit() else 0
+                if sid not in svc or (sid, side) in seen:
+                    raise RuleError("Choose each procedure done once, from the Surgery list.", back=back)
+                seen.add((sid, side))
+                rows.append((svc[sid], side if side in ("N/A", "Left", "Right", "Bilateral") else "N/A"))
+            if not rows:
+                raise RuleError("Record the procedures done.", back=back)
+            details = f.get("details", "").strip()[:4000]
+            if not details:
+                raise RuleError("Describe the operation (approach, steps, closure).", back=back)
+            end = _time(f, "surgery_end_at", back, "end of surgery")
+            _after(c["incision_at"], end, back, "end of surgery")
+            db.execute("DELETE FROM ot_case_procedures WHERE case_id = ?", (c["id"],))
+            for s, side in rows:
+                db.execute("INSERT INTO ot_case_procedures (case_id, service_id, code, name, side) VALUES (?, ?, ?, ?, ?)",
+                           (c["id"], s["id"], s["code"], s["name"], side))
+            db.execute("""UPDATE ot_cases SET findings = ?, details = ?, complications = ?, implants = ?, specimens = ?,
+                          drains = ?, surgery_end_at = ?, op_note_by = ?, op_note_at = datetime('now', 'localtime') WHERE id = ?""",
+                       (f.get("findings", "").strip()[:2000] or None, details, f.get("complications", "").strip()[:1000] or None,
+                        f.get("implants", "").strip()[:1000] or None, f.get("specimens", "").strip()[:500] or None,
+                        f.get("drains", "").strip()[:300] or None, end.strftime(TS), who, c["id"]))
+            msg = f"Operation note saved ({len(rows)} procedure{'s' if len(rows) != 1 else ''})."
+        elif step == "sign_out":
+            if not c["op_note_at"]:
+                raise RuleError("Write the operation note before the sign out.", back=back)
+            if not c["anaesthesia_start"]:
+                raise RuleError("Complete the anaesthesia record (type and start time) before the sign out.", back=back)
+            checks = json.loads(_checks(f, SIGN_OUT, back, "Sign out"))
+            if f.get("counts") == "correct":
+                checks["counts"] = "Correct"
+            elif f.get("counts") == "discrepancy" and (f.get("counts_note") or "").strip():
+                checks["counts"] = "Discrepancy: " + f.get("counts_note").strip()[:300]
+            else:
+                raise RuleError("Instrument, swab and needle counts: correct, or record the discrepancy and what was done.",
+                                back=back)
+            at = _time(f, "out_of_room_at", back, "time out of theatre")
+            _after(c["surgery_end_at"], at, back, "time out of theatre")
+            db.execute("UPDATE ot_cases SET sign_out = ?, sign_out_by = ?, out_of_room_at = ?, recovery_in_at = ? WHERE id = ?",
+                       (json.dumps(checks), who, at.strftime(TS), at.strftime(TS), c["id"]))
+            if not c["anaesthesia_end"]:
+                db.execute("UPDATE ot_cases SET anaesthesia_end = ? WHERE id = ?", (at.strftime(TS), c["id"]))
+            db.execute("UPDATE ot_requests SET status = 'Recovery' WHERE id = ?", (rid,))
+            msg = f"Signed out at {at.strftime('%H:%M')}: the patient is in recovery."
+        elif step == "vitals":
+            phase = "Recovery" if r["status"] == "Recovery" else "Intra-op"
+            if r["status"] not in ("In OT", "Recovery"):
+                raise RuleError("Vitals are charted in theatre and in recovery.", back=back)
+            at = _time(f, "at", back, "time")
+            vals = {}
+            for k, lo, hi in (("pulse", 20, 250), ("spo2", 50, 100), ("etco2", 5, 100), ("pain", 0, 10), ("aldrete", 0, 10)):
+                v = f.get(k, type=int) if (f.get(k) or "").strip() else None
+                if v is not None and not lo <= v <= hi:
+                    raise RuleError(f"{k.upper() if k in ('spo2', 'etco2') else k.title()}: {lo}–{hi}.", back=back)
+                vals[k] = v
+            bp_ = f.get("bp", "").strip()[:15] or None
+            if not bp_ and vals["pulse"] is None and vals["spo2"] is None:
+                raise RuleError("Enter at least the BP, pulse or SpO2.", back=back)
+            if phase == "Recovery" and vals["aldrete"] is None:
+                raise RuleError("In recovery, score the Aldrete (0–10) with each entry.", back=back)
+            db.execute(f"""INSERT INTO ot_case_vitals (case_id, phase, at, bp, {', '.join(vals)}, note, recorded_by)
+                           VALUES (?, ?, ?, ?, {', '.join('?' * len(vals))}, ?, ?)""",
+                       (c["id"], phase, at.strftime(TS), bp_, *vals.values(), f.get("note", "").strip()[:200] or None, who))
+            msg = f"{phase} vitals at {at.strftime('%H:%M')} saved."
+        elif step == "recovery":
+            if r["status"] != "Recovery":
+                raise RuleError("Discharge from recovery is after the sign out.", back=back)
+            dest = f.get("destination")
+            if dest not in DESTINATIONS:
+                raise RuleError("Choose where the patient goes.", back=back)
+            last = db.execute("""SELECT aldrete FROM ot_case_vitals WHERE case_id = ? AND phase = 'Recovery'
+                                 ORDER BY at DESC, id DESC LIMIT 1""", (c["id"],)).fetchone()
+            if last is None:
+                raise RuleError("Chart the recovery vitals with the Aldrete score first.", back=back)
+            if dest != "ICU" and (last["aldrete"] or 0) < 9:
+                raise RuleError(f"The last Aldrete score is {last['aldrete']}: discharge needs 9 or more (or send to ICU).",
+                                back=back)
+            at = _time(f, "recovery_out_at", back, "discharge time")
+            _after(c["recovery_in_at"], at, back, "discharge from recovery")
+            db.execute("""UPDATE ot_cases SET recovery_out_at = ?, destination = ?, recovery_note = ?, recovery_by = ? WHERE id = ?""",
+                       (at.strftime(TS), dest, f.get("recovery_note", "").strip()[:500] or None, who, c["id"]))
+            db.execute("UPDATE ot_requests SET status = 'Completed' WHERE id = ?", (rid,))
+            msg = f"Discharged from recovery to {dest.lower()} at {at.strftime('%H:%M')}: the operation is complete."
+    audit(f"ot_{step}", "ot_request", rid)
+    db.commit()
+    flash(msg, "success")
+    return redirect(back)

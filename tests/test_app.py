@@ -7825,3 +7825,64 @@ def test_ot_scheduling_and_preop_checklist(client, app):
     with app.app_context():
         x = get_db().execute("SELECT status, scheduled_start, postpone_reason FROM ot_requests WHERE id = ?", (rid2,)).fetchone()
     assert (x["status"], x["scheduled_start"], x["postpone_reason"]) == ("Postponed", None, "Patient had breakfast")
+
+
+def test_ot_theatre_case_who_checklist_anaesthesia_note_recovery(client, app):
+    login(client)
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        ot1 = get_db().execute("SELECT id FROM ot_theatres WHERE name = 'OT 1'").fetchone()[0]
+        svc = {r["code"]: r["id"] for r in get_db().execute("SELECT id, code FROM services WHERE code LIKE 'S00%'")}
+        ga = get_db().execute("SELECT id FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()[0]
+    start = (datetime.now() + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M")
+    bt = token(client, f"/ot/schedule/request/{rid}")
+    client.post(f"/ot/schedule/request/{rid}", data={"_csrf": bt, "theatre_id": ot1, "start": start, "minutes": "90",
+                                                    "anaesthetist_id": "2"})
+    ct = token(client, f"/ot/case/{rid}")
+    step = lambda s, **d: client.post(f"/ot/case/{rid}/{s}", data={"_csrf": ct, **d}, follow_redirects=True).get_data(as_text=True)
+    sign_in = {k: "1" for k in ("identity", "site", "machine", "oximeter", "allergy", "airway", "blood_loss")}
+    # the ward must send the patient first
+    assert "hasn" in step("sign_in", **sign_in) and "sent the patient yet" in step("sign_in", **sign_in)
+    pt = token(client, f"/nursing/preop/request/{rid}")
+    ticks = {k: "1" for k in ("id_band", "site_marked", "npo", "jewellery", "investigations", "premedication", "bladder", "gown")}
+    client.post(f"/nursing/preop/request/{rid}", data={"_csrf": pt, **ticks, "vitals": "BP 120/80", "send": "1"})
+    # times are charted in order, an hour back from now
+    base = datetime.now().replace(second=0, microsecond=0) - timedelta(minutes=150)
+    at = lambda m: (base + timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M")
+    assert "Sign in: confirm every item" in step("sign_in", identity="1")
+    assert "Signed in at" in step("sign_in", **sign_in, in_room_at=at(0))
+    assert "sign in is done once" in step("sign_in", **sign_in)
+    assert "Do the time out before the operation note" in step("op_note", service_id=[svc["S001"]], side=["N/A"], details="x")
+    to = {"team": "1", "confirm": "1", "critical": "1", "imaging": "1"}
+    assert "Antibiotic prophylaxis" in step("time_out", **to, incision_at=at(20))
+    assert "Enter the antibiotic" in step("time_out", **to, antibiotic="given", incision_at=at(20))
+    assert "Time out done; incision at" in step("time_out", **to, antibiotic="given", antibiotic_detail="Cefazolin 2 g 09:10",
+                                                incision_at=at(20))
+    assert "Anaesthesia record saved" in step("anaesthesia", anaesthesia_type_id=ga, airway="Endotracheal tube",
+                                              agents="Propofol, fentanyl", anaesthesia_start=at(5), blood_loss_ml="150")
+    assert "Intra-op vitals" in step("vitals", at=at(30), bp="118/76", pulse="82", spo2="99", etco2="35")
+    # the operation note records what was actually done (an extra procedure here)
+    assert "end of surgery can" in step("op_note", service_id=[svc["S001"]], side=["N/A"], details="Open appendicectomy", surgery_end_at=at(10))
+    r = step("op_note", service_id=[svc["S001"], svc["S002"]], side=["N/A", "Right"], details="Appendicectomy; right hernia repaired",
+             findings="Inflamed appendix; right inguinal hernia", specimens="Appendix", surgery_end_at=at(100))
+    assert "Operation note saved (2 procedures)" in r
+    so = {"recorded": "1", "specimens": "1", "equipment": "1", "recovery": "1"}
+    assert "counts: correct, or record the discrepancy" in step("sign_out", **so, out_of_room_at=at(110))
+    assert "Signed out at" in step("sign_out", **so, counts="correct", out_of_room_at=at(110))
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0] == "Recovery"
+        c = db.execute("SELECT * FROM ot_cases WHERE request_id = ?", (rid,)).fetchone()
+        done = [x["code"] for x in db.execute("SELECT code FROM ot_case_procedures WHERE case_id = ? ORDER BY id", (c["id"],))]
+    assert done == ["S001", "S002"] and c["anaesthesia_end"] == c["out_of_room_at"]
+    page = client.get(f"/ot/case/{rid}").get_data(as_text=True)
+    assert "110 min in theatre" in page
+    # recovery: Aldrete with each entry, ≥ 9 to go to the ward
+    assert "score the Aldrete" in step("vitals", at=at(115), bp="120/80")
+    step("vitals", at=at(115), bp="120/80", pulse="88", spo2="96", pain="4", aldrete="7")
+    assert "last Aldrete score is 7" in step("recovery", destination="Ward", recovery_out_at=at(140))
+    step("vitals", at=at(135), bp="122/78", pulse="80", spo2="98", pain="2", aldrete="9")
+    assert "Discharged from recovery to ward" in step("recovery", destination="Ward", recovery_out_at=at(140))
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0] == "Completed"
+    assert "Completed" in client.get("/ot/case/").get_data(as_text=True)

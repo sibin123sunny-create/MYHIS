@@ -167,17 +167,18 @@ def create_app(test_config=None):
                                  er_unacknowledged=er_unacknowledged, surgery_requests_for=surgery_requests_for,
                                  soon_date=lambda days=30: (date.today() + timedelta(days=days)).isoformat())
     app.jinja_env.filters["nice_date"] = nice_date
+    app.jinja_env.filters["fromjson"] = lambda t: __import__("json").loads(t) if t else None
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
     from . import (auth, dashboard, patients, doctors, appointments, encounters, billing, emr, nursing, nursing_shift, mar, assessments, employees, users,
                    settings, master, vitals_master, form_templates, clinical_notes, clinical_master, services, orders, drugs, pharmacy, lab, imaging, diag_master, diagnostics, recycle,
-                   inv_master, purchase, receiving, payables, stock, vendors, allergies, critical, interactions, ipd, modules, price_lists, consignment, intake_output, verbal_orders, indents, encounter_types, ivf, ivf_cycles, ivf_billing, ivf_donors, ivf_consents, dental, dental_lab, ivf_lab, er, merge, ot, ot_tariff, ot_pac, ot_schedule)
+                   inv_master, purchase, receiving, payables, stock, vendors, allergies, critical, interactions, ipd, modules, price_lists, consignment, intake_output, verbal_orders, indents, encounter_types, ivf, ivf_cycles, ivf_billing, ivf_donors, ivf_consents, dental, dental_lab, ivf_lab, er, merge, ot, ot_tariff, ot_pac, ot_schedule, ot_case)
     for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, encounters.bp, billing.bp, emr.bp, nursing.bp, nursing_shift.bp, mar.bp, mar.times_bp, assessments.bp,
                employees.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
                services.bp, orders.bp, drugs.bp, drugs.emr_bp, pharmacy.bp, lab.bp, imaging.radiology, imaging.cardiology, diag_master.bp, diagnostics.bp,
                recycle.bp, inv_master.bp, purchase.api, purchase.pr, purchase.rfq, purchase.po, receiving.grn,
                receiving.preturn, payables.sinvoice, payables.spay, stock.stock, stock.transfers, stock.adjust, stock.entry, stock.sreq, vendors.bp,
-               pharmacy.ip, allergies.bp, critical.bp, interactions.bp, price_lists.bp, consignment.bp, intake_output.bp, verbal_orders.bp, verbal_orders.verify_bp, indents.bp, encounter_types.bp, ivf.bp, ivf_cycles.bp, ivf_cycles.lab, ivf_billing.bp, ivf_donors.bp, ivf_consents.bp, ivf_consents.master, dental.bp, dental.master, dental_lab.lab, dental_lab.doc, ivf_lab.bp, er.bp, merge.bp, ot.doc, ot.bp, ot_tariff.bp, ot_pac.bp, ot_schedule.bp, ot_schedule.ward,
+               pharmacy.ip, allergies.bp, critical.bp, interactions.bp, price_lists.bp, consignment.bp, intake_output.bp, verbal_orders.bp, verbal_orders.verify_bp, indents.bp, encounter_types.bp, ivf.bp, ivf_cycles.bp, ivf_cycles.lab, ivf_billing.bp, ivf_donors.bp, ivf_consents.bp, ivf_consents.master, dental.bp, dental.master, dental_lab.lab, dental_lab.doc, ivf_lab.bp, er.bp, merge.bp, ot.doc, ot.bp, ot_tariff.bp, ot_pac.bp, ot_schedule.bp, ot_schedule.ward, ot_case.bp,
                ipd.ipsetup, ipd.adt, ipd.ipemr, ipd.ipbill, ipd.housekeeping.bp):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded

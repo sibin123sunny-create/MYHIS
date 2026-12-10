@@ -63,6 +63,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 37 | OT: tariff, surgery request, estimate | 9 |
 | 38 | OT: pre-anaesthesia check-up, consents | 37 |
 | 39 | OT: scheduling, OT list, ward pre-op checklist | 38 |
+| 40 | OT: WHO checklist, anaesthesia record, operation note, recovery | 39 |
 
 ---
 
@@ -965,6 +966,29 @@ continue on the IP account.
   page, emergency booking with reason, checklist save / missing items / send / already sent / emergency note,
   postpone.
 - **Done when:** the OT list for tomorrow is clash-free and every patient arrives checked.
+
+---
+
+## Phase 40 — OT: WHO checklist, anaesthesia record, operation note, recovery — done
+
+**Goal:** the operation itself is recorded step by step, safely, with the times the charge will use.
+
+- **Tasks:** Operation Theatre → *Theatre Cases* (`ot_case` view / edit, blueprint `otcase`, granted by hand): list of
+  booked / in-theatre / recovery / today's completed operations; one page per operation with five steps in order –
+  *Sign in* (WHO: identity, site, machine and drugs, oximeter, allergies, airway, blood-loss risk; needs the ward to
+  have sent the patient, or an emergency booking) → request *In OT*; *Time out* (team, confirmation, critical events,
+  imaging, antibiotic given with detail or not applicable, incision time); *Anaesthesia record* (type actually given,
+  airway, agents and drugs, start / end, crystalloid, colloid, blood, blood loss, urine) and a timed vitals chart
+  (BP, pulse, SpO2, EtCO2); *Operation note* (the procedures actually done with side – used by the final charge –
+  findings, details, complications, implants, specimens, drains, end of surgery); *Sign out* (procedure recorded,
+  specimens, equipment, recovery concerns, counts correct or the discrepancy, time out of theatre) → *Recovery*;
+  *Recovery* (vitals with pain and Aldrete, discharge to ward / ICU / home / day-care ward, Aldrete ≥ 9 except ICU)
+  → *Completed*. Times may be charted afterwards but must follow each other; minutes in theatre = out − in.
+- **Files:** `hms/ot_case.py`, templates `ot/cases.html`, `ot/case.html`; Jinja filter `fromjson`.
+- **DB:** `ot_cases`, `ot_case_procedures`, `ot_case_vitals`.
+- **Tests:** ward first, every step in order with its checks, antibiotic, anaesthesia record, intra-op vitals, times in
+  order, procedures done differing from the plan, counts, recovery Aldrete gate, statuses In OT → Recovery → Completed.
+- **Done when:** every operation has a complete WHO checklist, anaesthesia record and operation note.
 
 ---
 

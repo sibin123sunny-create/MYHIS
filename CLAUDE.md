@@ -125,7 +125,10 @@ The module list further down is the full target roadmap; this section records wh
   print `otdoc.print_consent` shared); `ot_pac.readiness(db, r)` = what is missing before scheduling. Scheduling
   (`ot_schedule.py`, `otsched` /ot/schedule, menu `ot_schedule`): booking columns on `ot_requests`, clash checks
   (`clashes`: theatre, surgeon, `ivf_room_bookings` of the same room name), Emergency override reason; ward checklist
-  `ot_preop` (`otpreop` /nursing/preop, menu `ot_preop` in Nursing) sends the patient to OT. Surgery services are
+  `ot_preop` (`otpreop` /nursing/preop, menu `ot_preop` in Nursing) sends the patient to OT. Theatre case
+  (`ot_case.py`, `otcase` /ot/case, menu `ot_case`): `ot_cases` (WHO sign in / time out / sign out as JSON, times,
+  anaesthesia record, operation note, recovery), `ot_case_procedures` (done – for the charge), `ot_case_vitals`;
+  steps in order via `otcase.save(step)`; `ot_case.actual_minutes(c)` = out − in. Surgery services are
   still ordered / billed as plain services until phase 41.
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
@@ -333,10 +336,10 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. OT phases 40–41 (in progress), then roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. OT phase 41 (in progress), then roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
-`ot_pac`, `ot_schedule`, `ot_preop`.
+`ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`.
 
 ---
 

@@ -124,6 +124,8 @@ MODULES = {
              "actions": ["view", "create"]},
             {"key": "ot_schedule", "label": "OT Schedule", "endpoint": "otsched.index", "blueprints": ["otsched"],
              "actions": ["view", "edit"]},
+            {"key": "ot_case", "label": "Theatre Cases", "endpoint": "otcase.index", "blueprints": ["otcase"],
+             "actions": ["view", "edit"]},
         ],
     },
     "nursing": {

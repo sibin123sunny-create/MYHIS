@@ -350,6 +350,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/ot/schedule/request/<int:rid>/postpone` | `otsched.postpone` | ot_schedule | Postpone with a reason (edit); the booking is cleared. |
 | GET | `/nursing/preop/` | `otpreop.index` | ot_preop | Scheduled operations of `?date=` and the next day with the ward checklist status. |
 | GET,POST | `/nursing/preop/request/<int:rid>` | `otpreop.checklist` | ot_preop | Ward pre-op checklist (edit): ticks id_band … gown, vitals, note, send=1 sends the patient to OT (all ticks, vitals and signed consents, or an emergency booking with a note). |
+| GET | `/ot/case/` | `otcase.index` | ot_case | Theatre cases: booked, in theatre, in recovery and today's completed operations with their stage. |
+| GET | `/ot/case/<int:rid>` | `otcase.case` | ot_case | The operation's page: sign in, time out, anaesthesia record, vitals chart, operation note, sign out, recovery. |
+| POST | `/ot/case/<int:rid>/<step>` | `otcase.save` | ot_case | Record a step (edit), in order: `sign_in` (WHO checks, in_room_at; ward sent or emergency), `time_out` (checks, antibiotic given + detail / na, incision_at), `anaesthesia` (anaesthesia_type_id, airway, airway_detail, agents, start / end, fluids, blood, losses, urine), `vitals` (at, bp, pulse, spo2, etco2 / pain + aldrete in recovery), `op_note` (service_id[] / side[] done, findings, details, complications, implants, specimens, drains, surgery_end_at), `sign_out` (checks, counts correct / discrepancy + note, out_of_room_at), `recovery` (destination, recovery_out_at, note; last Aldrete ≥ 9 unless ICU). |
 | GET | `/ot/` | `ot.index` | ot_requests | Surgery requests: `?status=` (open / a status / all), `?date=` planned date. |
 | GET,POST | `/master/ot-tariff/` | `ottariff.index` | ot_tariff | OT Tariff (POST edit, `what` = settings / rooms / anaesthesia / theatre / procedures / consent texts). |
 | GET | `/emr/` | `emr.index` | emr_patients | Index |
