@@ -174,6 +174,13 @@ def doctors(db):
     return db.execute("SELECT id, full_name FROM doctors WHERE active = 1 ORDER BY full_name").fetchall()
 
 
+def _charge(db, cid):
+    """Post the package charges the step made due; the text to add to the message."""
+    from .ivf_billing import post_due
+    amount = post_due(db, cid)
+    return f" {amount:.2f} charged on the IVF bill." if amount else ""
+
+
 # ---------------------------------------------------------------- cycles
 
 @bp.route("/")
@@ -230,11 +237,18 @@ def create():
         cid = db.execute(f"INSERT INTO ivf_cycles ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                          list(cols.values())).lastrowid
         audit("create", "ivf_cycle", cid)
+        charged = 0
+        if f.get("package_id", type=int):
+            from .ivf_billing import set_package
+            charged = set_package(db, get_cycle(cid), f.get("package_id", type=int))
         db.commit()
-        return _done(cid, f"Cycle {cols['cycle_no']} ({ctype}) started for couple {couple['couple_no']}.")
+        return _done(cid, f"Cycle {cols['cycle_no']} ({ctype}) started for couple {couple['couple_no']}." +
+                     (f" {charged:.2f} charged on the IVF bill." if charged else ""))
     frozen = db.execute("SELECT COUNT(*) FROM ivf_embryos WHERE couple_id = ? AND status = 'Frozen'",
                         (couple["id"],)).fetchone()[0]
+    from .ivf_billing import packages
     return render_template("ivf/cycle_new.html", couple=couple, doctors=doctors(db), types=CYCLE_TYPES,
+                           packages=packages(db),
                            protocols=lookups()["ivf_protocol"], frozen=frozen, other=open_cycle(db, couple["id"]))
 
 
@@ -247,7 +261,9 @@ def view(cid):
     frozen = db.execute("""SELECT e.*, x.cycle_no FROM ivf_embryos e JOIN ivf_cycles x ON x.id = e.cycle_id
                            WHERE e.couple_id = ? AND e.status = 'Frozen' ORDER BY e.frozen_at, e.id""",
                         (c["couple_id"],)).fetchall() if c["cycle_type"] == "FET" else []
+    from .ivf_billing import billing_summary, packages
     return render_template("ivf/cycle.html", c=c, scans=scan_rows(db, cid), embryos=embryos(db, cid),
+                           billing=billing_summary(db, c), packages=packages(db, c["cycle_type"]),
                            culture=in_culture(db, cid), frozen=frozen, doctors=doctors(db), labels=STATUS_LABEL,
                            protocols=lookups()["ivf_protocol"], retrieval=c["cycle_type"] in RETRIEVAL_TYPES,
                            sperm_sources=SPERM_SOURCES, difficulty=DIFFICULTY, day1=DAY1, types=CYCLE_TYPES,
@@ -271,6 +287,20 @@ def plan(cid):
     audit("plan", "ivf_cycle", cid)
     db.commit()
     return _done(cid, "Cycle plan saved.")
+
+
+@bp.route("/<int:cid>/package", methods=("POST",))
+@requires("ivf_cycles", "edit")
+def package(cid):
+    """Put a billing package on the cycle, or change it while nothing is charged."""
+    from .ivf_billing import set_package
+    db = get_db()
+    c = get_cycle(cid)
+    _need(c, *OPEN, what="its package can no longer be changed")
+    charged = set_package(db, c, request.form.get("package_id", type=int))
+    audit("package", "ivf_cycle", cid)
+    db.commit()
+    return _done(cid, "Package saved." + (f" {charged:.2f} charged on the IVF bill." if charged else ""), "#billing")
 
 
 @bp.route("/<int:cid>/scan", methods=("POST",))
@@ -363,8 +393,10 @@ def retrieval(cid):
            sperm_motility=_num(f, "sperm_motility", 0, 100, label="Motility"),
            opu_notes=f.get("opu_notes", "").strip()[:500] or None, **grades)
     audit("retrieval", "ivf_cycle", cid)
+    charged = _charge(db, cid)
     db.commit()
-    return _done(cid, f"Egg retrieval recorded: {oocytes} eggs. The embryology lab can add the embryos.", "#embryology")
+    return _done(cid, f"Egg retrieval recorded: {oocytes} eggs. The embryology lab can add the embryos." + charged,
+                 "#embryology")
 
 
 @bp.route("/<int:cid>/transfer", methods=("POST",))
@@ -399,10 +431,11 @@ def transfer(cid):
     _touch(db, cid, status="Transferred", et_at=at, et_doctor_id=_doctor(db, f.get("et_doctor_id", type=int)),
            et_count=len(ids), et_difficulty=difficulty, et_notes=f.get("et_notes", "").strip()[:500] or None)
     audit("transfer", "ivf_cycle", cid)
+    charged = _charge(db, cid)
     db.commit()
     left = in_culture(db, cid)
     return _done(cid, ("Insemination recorded." if c["cycle_type"] == "IUI" else f"Transfer of {len(ids)} embryo(s) recorded.")
-                 + (f" {left} embryo(s) still in culture: freeze or discard them." if left else ""), "#transfer")
+                 + (f" {left} embryo(s) still in culture: freeze or discard them." if left else "") + charged, "#transfer")
 
 
 @bp.route("/<int:cid>/outcome", methods=("POST",))
@@ -602,6 +635,8 @@ def save_embryo(eid):
     db.execute(f"""UPDATE ivf_embryos SET {', '.join(k + ' = ?' for k in cols)}, updated_by = ?,
                    updated_at = datetime('now', 'localtime') WHERE id = ?""", [*cols.values(), g.user["id"], eid])
     audit(end.lower() or "update", "ivf_embryo", eid)
+    if end == "Frozen":
+        msg += _charge(db, c["id"])
     db.commit()
     return _done(c["id"], msg, "#embryology")
 
@@ -627,5 +662,6 @@ def thaw(cid):
                       updated_by = ?, updated_at = datetime('now', 'localtime') WHERE id = ?""", (cid, g.user["id"], eid))
         audit("thaw", "ivf_embryo", eid)
     _touch(db, cid, status="Culture")
+    charged = _charge(db, cid)
     db.commit()
-    return _done(cid, f"{len(ids)} embryo(s) thawed. Mark any that did not survive as discarded.", "#embryology")
+    return _done(cid, f"{len(ids)} embryo(s) thawed. Mark any that did not survive as discarded." + charged, "#embryology")

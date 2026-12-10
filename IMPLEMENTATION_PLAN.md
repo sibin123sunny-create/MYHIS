@@ -43,6 +43,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 17 | Encounter types with fees per doctor | 0 |
 | 18 | IVF couples and couple visits | 17 |
 | 19 | IVF treatment cycles, embryology and cryo storage | 18 |
+| 20 | IVF billing packages | 19 |
 
 ---
 
@@ -491,6 +492,25 @@ a couple record links them, and the clinic sees one visit for the couple.
   cancel rules, unlink guard, embryology privileges.
 - **Done when:** a cycle runs to an outcome and every embryo ends transferred, frozen (with location), discarded or
   arrested.
+
+---
+
+## Phase 20 — IVF billing packages — done
+
+**Goal:** bill a treatment cycle the way fertility centres do: a package per cycle type charged in stages.
+
+- **Tasks:** IVF Management → Packages (name, cycle type, amount per stage: Start, Retrieval, Transfer, Freezing,
+  Thaw; Freezing / Thaw once or per embryo; active); package chosen when the cycle starts or later on the cycle page
+  (must match the cycle type; locked once charged); each cycle step posts its due charges on the cycle's IVF bill
+  (bill_type IVF, IVB numbers, female partner, self pay) exactly once; Billing lists / collects / cancels it like any
+  bill; cancelling it frees the charges, which the next step (or setting the package again) posts on a new bill; the
+  cycle page shows package, stages charged and the bill.
+- **Files:** `hms/ivf_billing.py` (blueprint `ivfpkg` /ivf/packages, menu `ivf_packages` view / create / edit),
+  `hms/ivf_cycles.py` (`_charge` after retrieval, freeze, thaw, transfer; `/package`), `hms/billing.py` (type IVF).
+- **DB:** `ivf_packages`, `ivf_package_items`, `ivf_charges`, `ivf_cycles.package_id` / `bill_id`.
+- **Tests:** validation, type match, start / retrieval / per-embryo freezing / transfer charges, totals, lock once
+  charged, cancel bill and repost on a new bill.
+- **Done when:** a cycle's package charges reach one bill, each once.
 
 ---
 

@@ -6237,3 +6237,74 @@ def test_ivf_embryology_privileges(client, app):
     t = token(c2, f"/ivf/cycles/{cid}")
     assert c2.post(f"/ivf/embryology/cycle/{cid}/embryos", data={"_csrf": t, "count": "1"}).status_code == 403
     assert c2.post(f"/ivf/cycles/{cid}/cancel", data={"_csrf": t, "reason": "x"}).status_code == 403
+
+
+def ivf_package(client, name="ICSI standard", ctype="ICSI", **amounts):
+    t = token(client, "/ivf/packages/")
+    data = {"_csrf": t, "name": name, "cycle_type": ctype, "active": "1"}
+    for st, amt in (amounts or {"Start": 50000, "Retrieval": 30000, "Transfer": 20000, "Freezing": 5000}).items():
+        data[f"amount_{st}"] = str(amt)
+    data["per_Freezing"] = "1"
+    return client.post("/ivf/packages/", data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def test_ivf_package_billing(client, app):
+    login(client)
+    couple = ivf_couple(client, app)
+    t = token(client, "/ivf/packages/")
+    assert "at least one stage" in client.post("/ivf/packages/", data={"_csrf": t, "name": "X", "cycle_type": "ICSI"},
+                                               follow_redirects=True).get_data(as_text=True)
+    assert "Package saved" in ivf_package(client)
+    assert "Package saved" in ivf_package(client, "IUI basic", "IUI", Start=8000, Transfer=4000)
+    with app.app_context():
+        db = get_db()
+        pk = db.execute("SELECT id FROM ivf_packages WHERE name = 'ICSI standard'").fetchone()[0]
+        iui_pk = db.execute("SELECT id FROM ivf_packages WHERE name = 'IUI basic'").fetchone()[0]
+    # a package must match the cycle type; the start charge goes on a new IVB bill for the female partner
+    r = start_cycle(client, couple, "ICSI", package_id=str(iui_pk))
+    assert "Choose an active ICSI package" in client.get(r.headers["Location"]).get_data(as_text=True)
+    r = start_cycle(client, couple, "ICSI", package_id=str(pk))
+    cid = int(r.headers["Location"].split("#")[0].rsplit("/", 1)[1])
+    year = date.today().year
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (c["bill_id"],)).fetchone()
+    assert b["bill_no"] == f"IVB{year}000001" and b["bill_type"] == "IVF" and b["net"] == 50000
+    assert b["patient_id"] == c["female_id"]
+    # each step posts its charge once; freezing per embryo
+    today = date.today().isoformat()
+    cyc_post(client, f"/ivf/cycles/{cid}/scan", cid, scan_date=today, follicles_right="18")
+    opu = (datetime.now() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+    assert "30000.00 charged" in cyc_post(client, f"/ivf/cycles/{cid}/retrieval", cid, opu_at=opu, opu_doctor_id="1",
+                                          oocytes="4", mii="4", sperm_source="Partner – fresh")
+    cyc_post(client, f"/ivf/embryology/cycle/{cid}/embryos", cid, count="3", insemination="ICSI")
+    with app.app_context():
+        ids = [r[0] for r in get_db().execute("SELECT id FROM ivf_embryos WHERE cycle_id = ? ORDER BY embryo_no", (cid,))]
+    for i, eid in enumerate(ids[1:], 1):
+        assert "5000.00 charged" in cyc_post(client, f"/ivf/embryology/embryo/{eid}", cid, end="Frozen", device_label=f"D{i}",
+                                             tank="T1", canister="C1", position=f"P{i}")
+    et = (datetime.now() - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M")
+    assert "20000.00 charged" in cyc_post(client, f"/ivf/cycles/{cid}/transfer", cid, embryo_id=[str(ids[0])], et_at=et,
+                                          et_doctor_id="1")
+    page = client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    assert "ICSI standard" in page and "110000.00" in page and "5000.00 per embryo" in page
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (c["bill_id"],)).fetchone()
+        n = db.execute("SELECT COUNT(*) FROM ivf_charges WHERE cycle_id = ?", (cid,)).fetchone()[0]
+        lines = [r[0] for r in db.execute("SELECT description FROM bill_items WHERE bill_id = ? ORDER BY id", (b["id"],))]
+    assert b["net"] == 110000 and n == 5 and f"IVF{year}000001-E2" in lines[2]
+    assert "Embryo freezing" in client.get(f"/billing/{b['id']}").get_data(as_text=True)
+    assert "IVB" in client.get(f"/billing/?type=IVF&q=IVB").get_data(as_text=True)
+    # the package can't change once charged; cancelling the IVF bill frees the charges, which are posted again
+    assert "already on the bill" in cyc_post(client, f"/ivf/cycles/{cid}/package", cid, package_id=str(pk))
+    t = token(client, f"/billing/{b['id']}")
+    r = client.post(f"/billing/{b['id']}/cancel", data={"_csrf": t, "reason": "Wrong package"}, follow_redirects=True)
+    assert "go on a new bill" in r.get_data(as_text=True)
+    assert "110000.00 charged" in cyc_post(client, f"/ivf/cycles/{cid}/package", cid, package_id=str(pk))
+    with app.app_context():
+        db = get_db()
+        c2 = db.execute("SELECT * FROM ivf_cycles WHERE id = ?", (cid,)).fetchone()
+        b2 = db.execute("SELECT * FROM bills WHERE id = ?", (c2["bill_id"],)).fetchone()
+    assert b2["bill_no"] == f"IVB{year}000002" and b2["net"] == 110000

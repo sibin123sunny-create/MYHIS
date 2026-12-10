@@ -52,7 +52,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 |---|---|---|---|
 | Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
-| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos | `ivf.py`, `ivf_cycles.py` | IVF Management |
+| IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py` | IVF Management |
 | Patients | patients, patient_documents, patient_insurance, patient_photos | `patients.py`, `fields.py` | Front Office |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
@@ -598,9 +598,20 @@ Retrieval (`opu_*`, egg counts, sperm), transfer (`et_*`; IUI: insemination), ou
 | beta_date, beta_value, beta_result, clinical_pregnancy, sacs, outcome_notes | | yes |  |  |
 | no_transfer_reason, completed_at, cancel_reason, cancelled_at | TEXT | yes |  |  |
 | created_at, created_by, updated_at, updated_by | | | | → users |
+| package_id | INTEGER | yes |  | → ivf_packages |
+| bill_id | INTEGER | yes |  | → bills (the cycle's IVF bill) |
 
 - Checks: cycle_type, status, beta_result (Positive / Negative), clinical_pregnancy (Yes / No)
 - Indexes: ix_ivf_cycles_couple_id (couple_id)
+
+#### `ivf_packages`, `ivf_package_items`, `ivf_charges`
+
+IVF Management → Packages. `ivf_packages` (name unique, cycle_type, notes, active) prices a cycle by stage in
+`ivf_package_items` (package_id, stage Start / Retrieval / Transfer / Freezing / Thaw, description, amount, per_embryo;
+unique (package_id, stage)). `ivf_charges` records each charge posted on the cycle's IVF bill (cycle_id,
+package_item_id, embryo_id for per-embryo stages, bill_id, bill_item_id, stage, amount, posted_at / by); unique
+ux_ivf_charges_once (cycle_id, package_item_id, COALESCE(embryo_id, 0)) so a stage is charged once; rows are deleted
+when the IVF bill is cancelled, so the next cycle step posts them again.
 
 #### `ivf_scans`
 
@@ -926,7 +937,8 @@ ICD-10 diagnoses of an encounter (code and text copied; primary / secondary, pro
 
 #### `bills`
 
-Invoices: per encounter (OP), pharmacy (PHM) or the running IP account (IPB). Gross, discount, net, paid, status.
+Invoices: per encounter (OP), pharmacy (PHM), the running IP account (IPB) or an IVF cycle's package charges (bill_type IVF,
+IVB). Gross, discount, net, paid, status.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|

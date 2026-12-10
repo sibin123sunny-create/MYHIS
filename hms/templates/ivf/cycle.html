@@ -246,6 +246,31 @@
   {% else %}<p class="muted">{% if c.status in ('Completed', 'Cancelled') %}Not done.{% elif c.cycle_type == 'IUI' %}After monitoring.{% else %}When embryos are in culture.{% endif %}</p>{% endif %}
 </section>
 
+<section class="card" id="billing">
+  <h2>Billing</h2>
+  {% if billing %}
+  <p>Package <strong>{{ billing.package.name }}</strong>{% if billing.bill %} · bill {% if can('billing') %}<a class="mono" href="{{ url_for('billing.view', bid=billing.bill.id) }}">{{ billing.bill.bill_no }}</a>{% else %}<span class="mono">{{ billing.bill.bill_no }}</span>{% endif %}
+    · net {{ '%.2f'|format(billing.bill.net) }} · paid {{ '%.2f'|format(billing.bill.paid) }}
+    <span class="badge bill-{{ billing.bill.status|lower|replace(' ', '') }}">{{ billing.bill.status }}</span>{% endif %}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Stage</th><th>Package price</th><th>Charged</th></tr></thead>
+    <tbody>{% for s in billing.stages %}
+      <tr><td>{{ s.item.description }}</td><td>{{ '%.2f'|format(s.item.amount) }}{% if s.item.per_embryo %} per embryo{% endif %}</td>
+        <td>{% if s.posted %}{{ '%.2f'|format(s.amount) }}{% if s.posted|length > 1 %} ({{ s.posted|length }}×){% endif %}{% else %}<span class="muted">not yet</span>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><th>Charged so far</th><th></th><th>{{ '%.2f'|format(billing.total) }}</th></tr></tfoot>
+  </table></div>
+  {% else %}<p class="muted">No billing package on this cycle.</p>{% endif %}
+  {% if open and edit and packages and not (billing and billing.total) %}
+  <form class="toolbar" method="post" action="{{ url_for('ivfcycle.package', cid=c.id) }}">{{ back() }}
+    <select name="package_id" required aria-label="Billing package"><option value="">Choose package…</option>
+      {% for p in packages %}<option value="{{ p.id }}" {{ 'selected' if p.id == c.package_id }}>{{ p.name }}</option>{% endfor %}</select>
+    <button class="btn">{{ 'Change package' if billing else 'Set package' }}</button>
+    <span class="small muted">Charges already due are posted at once.</span>
+  </form>
+  {% endif %}
+</section>
+
 {% if open and (edit or can('ivf_cycles', 'cancel')) and c.status in ('Planned', 'Stimulation', 'Culture') %}
 <section class="card">
   <h2>End the cycle early</h2>

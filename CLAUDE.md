@@ -60,7 +60,9 @@ The module list further down is the full target roadmap; this section records wh
   pregnancy) / Cancelled / closed without transfer; can't finish with embryos in culture. Embryology (blueprint
   `embryology` /ivf/embryology): `ivf_embryos` per cycle (≤ eggs, ICSI ≤ MII), Day 1 / 3 / 5 grades, Frozen with device
   / tank / canister / position (Cryo Storage list), Discarded / Arrested; FET moves a frozen embryo's
-  `current_cycle_id` to the FET cycle.
+  `current_cycle_id` to the FET cycle. Packages (`ivf_billing.py`, blueprint `ivfpkg` /ivf/packages, menu
+  `ivf_packages`): stage prices per cycle type; `post_due()` after each cycle step posts due charges once
+  (`ivf_charges`) on the cycle's IVF bill (bill_type 'IVF', IVB…); cancelling that bill releases them (`release`).
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
   Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to

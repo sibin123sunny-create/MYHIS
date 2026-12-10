@@ -6,6 +6,7 @@ Bill types:
   (Billing → New invoice: pick the patient, tick the unbilled services). INV numbers, like
   consultation bills.
 - *Pharmacy* – made in Pharmacy → OP Panel for dispensed medicines (PHM numbers).
+- *IVF* – a treatment cycle's package charges (IVB numbers, `ivf_billing.py`).
 
 Payments are recorded against a bill (status Unpaid → Partly paid → Paid). Cancelling a bill that
 has money on it records the refund; its services and medicines go back to "to be billed".
@@ -23,10 +24,10 @@ from .modules import requires
 bp = Blueprint("billing", __name__, url_prefix="/billing")
 
 STATUSES = ["Unpaid", "Partly paid", "Paid", "Cancelled"]
-BILL_TYPES = ["Consultation", "Services", "Pharmacy", "IP"]
+BILL_TYPES = ["Consultation", "Services", "Pharmacy", "IP", "IVF"]
 
 
-PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM", "IP": "IPB"}
+PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM", "IP": "IPB", "IVF": "IVB"}
 
 
 def next_bill_no(db, year=None, bill_type="Consultation"):
@@ -337,10 +338,15 @@ def cancel_bill_view(b, back):
     else:
         db = get_db()
         cancel(db, b, reason, mode)
+        if b["bill_type"] == "IVF":
+            from .ivf_billing import release
+            release(db, b["id"])
         db.commit()
         flash(f"Bill {b['bill_no']} cancelled." + (f" Refund {b['paid']:.2f} to the patient." if b["paid"] > 0 else "") +
               (" Its services can be billed again." if b["bill_type"] == "Services" else "") +
-              (" Its medicines are back to pending." if b["bill_type"] == "Pharmacy" else ""), "success")
+              (" Its medicines are back to pending." if b["bill_type"] == "Pharmacy" else "") +
+              (" Its IVF package charges go on a new bill at the next cycle step." if b["bill_type"] == "IVF" else ""),
+              "success")
     return redirect(back)
 
 

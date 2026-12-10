@@ -182,6 +182,41 @@ CREATE INDEX IF NOT EXISTS ix_ivf_embryos_cycle_id ON ivf_embryos(cycle_id);
 CREATE INDEX IF NOT EXISTS ix_ivf_embryos_current_cycle_id ON ivf_embryos(current_cycle_id);
 CREATE INDEX IF NOT EXISTS ix_ivf_embryos_couple_status ON ivf_embryos(couple_id, status);
 
+-- IVF packages: stage prices of a cycle type (IVF Management → Packages)
+CREATE TABLE IF NOT EXISTS ivf_packages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE,
+    cycle_type  TEXT    NOT NULL,
+    notes       TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS ivf_package_items (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    package_id  INTEGER NOT NULL REFERENCES ivf_packages(id),
+    stage       TEXT    NOT NULL CHECK (stage IN ('Start', 'Retrieval', 'Transfer', 'Freezing', 'Thaw')),
+    description TEXT    NOT NULL,
+    amount      REAL    NOT NULL DEFAULT 0,
+    per_embryo  INTEGER NOT NULL DEFAULT 0,               -- Freezing / Thaw: charged per embryo
+    UNIQUE (package_id, stage)
+);
+-- Package charges posted on a cycle's IVF bill (one per stage, or per embryo)
+CREATE TABLE IF NOT EXISTS ivf_charges (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id        INTEGER NOT NULL REFERENCES ivf_cycles(id),
+    package_item_id INTEGER NOT NULL REFERENCES ivf_package_items(id),
+    embryo_id       INTEGER REFERENCES ivf_embryos(id),
+    bill_id         INTEGER NOT NULL REFERENCES bills(id),
+    bill_item_id    INTEGER NOT NULL REFERENCES bill_items(id),
+    stage           TEXT    NOT NULL,
+    amount          REAL    NOT NULL,
+    posted_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    posted_by       INTEGER REFERENCES users(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_charges_once ON ivf_charges(cycle_id, package_item_id, COALESCE(embryo_id, 0));
+CREATE INDEX IF NOT EXISTS ix_ivf_charges_bill_id ON ivf_charges(bill_id);
+CREATE INDEX IF NOT EXISTS ix_ivf_package_items_package_id ON ivf_package_items(package_id);
+
 -- Which encounter types a doctor sees, and the consultation fee for each
 CREATE TABLE IF NOT EXISTS doctor_fees (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

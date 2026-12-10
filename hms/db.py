@@ -50,6 +50,8 @@ EXTRA_COLUMNS = [
     ("encounters", "encounter_type_id", "INTEGER REFERENCES encounter_types(id)"),  # Normal / Emergency / Dental ...
     ("encounters", "encounter_type_name", "TEXT"),  # the type's name when the visit was opened
     ("encounter_types", "couple_visit", "INTEGER NOT NULL DEFAULT 0"),  # IVF: one encounter per partner
+    ("ivf_cycles", "package_id", "INTEGER REFERENCES ivf_packages(id)"),  # IVF billing package
+    ("ivf_cycles", "bill_id", "INTEGER REFERENCES bills(id)"),  # the cycle's IVF bill (IVB…)
     ("encounters", "couple_id", "INTEGER REFERENCES ivf_couples(id)"),  # couple visit
     ("encounters", "partner_encounter_id", "INTEGER REFERENCES encounters(id)"),  # the other partner's encounter
     ("ip_stations", "floor_id", "INTEGER REFERENCES ip_floors(id)"),  # Bed Master hierarchy

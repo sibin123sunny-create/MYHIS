@@ -17,6 +17,9 @@
   <label><span>Doctor<b class="star">*</b></span>
     <select name="doctor_id" required><option value="">Choose…</option>
       {% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></label>
+  <label>Billing package <select name="package_id"><option value="">None (add later)</option>
+    {% for p in packages %}<option value="{{ p.id }}">{{ p.name }} ({{ p.cycle_type }})</option>{% endfor %}</select>
+    <span class="small muted">The package must be for the cycle type; its start charge goes on the IVF bill at once.</span></label>
   <label>Protocol <select name="protocol"><option value="">—</option>{% for p in protocols %}<option>{{ p }}</option>{% endfor %}</select></label>
   <label>LMP (last menstrual period) <input type="date" name="lmp_date" max="{{ today() }}"></label>
   <label>Stimulation / preparation start <input type="date" name="start_date"></label>
