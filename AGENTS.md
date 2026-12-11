@@ -139,7 +139,9 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 - Don't read, print or copy `instance/secret_key`, `.env` or real patient data. Use a throwaway database
   (`init_db` + `seed_demo`) for any experiment; never point experiments at `instance/hms.sqlite`.
 - Default deny: every endpoint needs a signed-in user (`modules.PUBLIC_ENDPOINTS` = login and static only) and
-  the menu's view privilege; every write route checks its action privilege on the server. Hiding a button is
+  the menu's view privilege, unless `modules.py` classifies it (`SHARED_ENDPOINTS`, `SIGNED_IN_ENDPOINTS`,
+  `SELF_CHECKED_ENDPOINTS` with its own check); an unclassified endpoint outside every menu is refused with 403.
+  Every write route checks its action privilege on the server. Hiding a button is
   never the protection.
 - Every POST form includes `<input type="hidden" name="_csrf" value="{{ csrf_token() }}">`; script POSTs send
   `X-CSRF-Token`.

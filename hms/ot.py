@@ -96,10 +96,12 @@ def _read(db, f, e, back):
         sid = int(sid) if sid.isdigit() else 0
         if sid not in svc:
             raise RuleError("Choose procedures from the Surgery list of the Service Master.", back=back)
+        if side not in tariff.SIDES:
+            raise RuleError(f"Side of {svc[sid]['name']}: choose {', '.join(tariff.SIDES)}.", back=back)
         if (sid, side) in seen:
             raise RuleError(f"{svc[sid]['name']} is listed twice.", back=back)
         seen.add((sid, side))
-        procs.append((svc[sid], side if side in tariff.SIDES else "N/A"))
+        procs.append((svc[sid], side))
     if not procs:
         raise RuleError("Add at least one procedure.", back=back)
     primary = f.get("primary", type=int) or 0

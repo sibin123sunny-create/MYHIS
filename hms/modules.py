@@ -440,8 +440,10 @@ def has_module(module):
     return module in user_modules(g.get("user"))
 
 
-def current_menu():
-    ep, bp = request.endpoint or "", request.blueprint or ""
+def menu_for(ep):
+    """The menu an endpoint belongs to (by endpoint, then by blueprint), or None."""
+    ep = ep or ""
+    bp = ep.rsplit(".", 1)[0] if "." in ep else ""
     for key, item in MENUS.items():
         if ep in item.get("endpoints", []):
             return key
@@ -449,6 +451,10 @@ def current_menu():
         if bp in item.get("blueprints", []):
             return key
     return None
+
+
+def current_menu():
+    return menu_for(request.endpoint)
 
 
 def current_module():
@@ -469,18 +475,45 @@ ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
                     "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent"}
 
+# Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
+SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index"}
+
+# Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
+# is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.
+SELF_CHECKED_ENDPOINTS = {
+    "critical.escalate": "supervisor(): critical-value supervise action",
+    "diag.file": "send_file → may_see(result): section staff, doctors once authorised",
+    "invapi.items": "an inventory menu, pharmacy OP / IP or nursing indent view",
+    "ivfconsent.prepare_cycle": "@requires('ivf_cycles', 'edit')",
+    "ivfconsent.prepare_donor": "@requires('ivf_donors', 'edit')",
+    "ivfconsent.print_consent": "_scope_require(consent, 'print'): ivf_cycles or ivf_donors by the consent's owner",
+    "ivfconsent.scan": "_scope_require(consent, 'view')",
+    "ivfconsent.sign": "_scope_require(consent, 'edit')",
+    "ivfconsent.withdraw": "_scope_require(consent, 'edit')",
+    "lab.sample_label": "@requires('lab_collection', 'print')",
+    "notes.correct": "get_note → can_view_notes; can_correct (author, editable visit, can fill)",
+    "notes.delete": "get_note → can_view_notes; can_delete (nursing_notes delete / emr_patients consult)",
+    "notes.fill": "can_fill(template type) on the visit",
+    "notes.verify": "get_note → can_view_notes; can_verify (verify action of the note's menu)",
+    "notes.view": "get_note → can_view_notes",
+}
+
 
 def enforce_menu_access():
-    """before_request hook. Default deny: every endpoint except PUBLIC_ENDPOINTS needs a signed-in user,
-    and every page of a menu needs that menu's view privilege (actions are checked by @requires)."""
+    """before_request hook. Fail closed: every endpoint except PUBLIC_ENDPOINTS needs a signed-in user; then it must
+    be a shared lookup, a signed-in page or a self-checked view (they check permission themselves), or belong to a
+    menu whose view privilege the user has (actions are checked by @requires). Anything else gets 403."""
     if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
         return None  # unknown URLs fall through to the 404 page
     if g.get("user") is None:
         return signed_out_response()
-    if request.endpoint in SHARED_ENDPOINTS:  # lookups used by more than one menu: the view checks which
-        return None
-    menu = current_menu()
-    if menu and not can(menu, "view"):
+    ep = request.endpoint
+    if ep in SHARED_ENDPOINTS or ep in SIGNED_IN_ENDPOINTS or ep in SELF_CHECKED_ENDPOINTS:
+        return None  # shared lookups and self-checked views check permission themselves
+    menu = menu_for(ep)
+    if menu is None:
+        abort(403)  # fail closed: an endpoint nobody classified is not reachable
+    if not can(menu, "view"):
         abort(403)
     return None
 

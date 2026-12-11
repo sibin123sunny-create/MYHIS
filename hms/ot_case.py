@@ -195,7 +195,7 @@ def save(rid, step):
         elif step == "op_note":
             if not c["time_out"]:
                 raise RuleError("Do the time out before the operation note.", back=back)
-            from .ot_tariff import surgery_services
+            from .ot_tariff import SIDES, surgery_services
             svc = {s["id"]: s for s in surgery_services(db)}
             rows, seen = [], set()
             for sid, side in zip(f.getlist("service_id"), f.getlist("side")):
@@ -204,8 +204,10 @@ def save(rid, step):
                 sid = int(sid) if sid.isdigit() else 0
                 if sid not in svc or (sid, side) in seen:
                     raise RuleError("Choose each procedure done once, from the Surgery list.", back=back)
+                if side not in SIDES:
+                    raise RuleError(f"Side of {svc[sid]['name']}: choose {', '.join(SIDES)}.", back=back)
                 seen.add((sid, side))
-                rows.append((svc[sid], side if side in ("N/A", "Left", "Right", "Bilateral") else "N/A"))
+                rows.append((svc[sid], side))
             if not rows:
                 raise RuleError("Record the procedures done.", back=back)
             details = f.get("details", "").strip()[:4000]

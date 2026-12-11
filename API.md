@@ -47,6 +47,7 @@ is defined here (§8) but is built only when the first integration needs it.
 | Method | Username + password on `/login`; a signed, HTTP-only, SameSite=Lax session cookie identifies the user afterwards (`Secure` and HSTS with `HMS_HTTPS=1`) |
 | Session | 8 hours; ends on `/logout` (POST), on deactivation of the user or of `can_login`, or on expiry |
 | Default deny | Every endpoint except `/login` and `/static/…` requires a signed-in user (`modules.PUBLIC_ENDPOINTS`); anonymous requests are redirected to `/login?next=<path>` (only local paths are honoured for `next`) |
+| Fail closed | A signed-in request is allowed only for a shared lookup (`SHARED_ENDPOINTS`), a signed-in page (`SIGNED_IN_ENDPOINTS`: account, logout, dashboard), a view that checks the record itself (`SELF_CHECKED_ENDPOINTS`), or a menu's endpoint when the user has that menu's view privilege; any other endpoint → 403, also for admin |
 | CSRF | Every POST carries the session's token: form field `_csrf`, or header `X-CSRF-Token` for script calls. Missing / wrong token → 400 |
 | Lockout | 5 failed sign-ins per username (since its last success) or 20 per address within 15 minutes lock sign-in for 15 minutes after the last failure; the message is the same for unknown usernames |
 | Future (machines) | API keys for `/api/v1/` (§8.2); never session cookies |

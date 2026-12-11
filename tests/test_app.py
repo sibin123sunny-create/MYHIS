@@ -4034,7 +4034,7 @@ def test_login_lockout_per_address_and_admin_unlock(app, client):
     assert login(client).status_code == 302
 
 
-def test_server_error_page_and_log_file(tmp_path):
+def test_server_error_page_and_log_file(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "PROPAGATE_EXCEPTIONS": False, "DATABASE": str(tmp_path / "l.sqlite"),
                       "SECRET_KEY": "test", "UPLOAD_DIR": str(tmp_path / "up"), "LOG_DIR": str(tmp_path / "logs")})
     with app.app_context():
@@ -4043,6 +4043,8 @@ def test_server_error_page_and_log_file(tmp_path):
     def boom():
         raise RuntimeError("test failure 42")
     app.add_url_rule("/boom", "boom", boom)
+    from hms import modules  # a test-only route: classified, or the fail-closed check refuses it
+    monkeypatch.setitem(modules.SELF_CHECKED_ENDPOINTS, "boom", "test route")
     c = app.test_client()
     login(c)
     r = c.get("/boom")
@@ -4398,7 +4400,7 @@ def test_json_helpers_answer_errors_with_json(client, app):
     assert app.test_client().get("/patients/").status_code == 302
 
 
-def test_rule_error_rolls_back_and_explains(tmp_path):
+def test_rule_error_rolls_back_and_explains(tmp_path, monkeypatch):
     from flask import Blueprint
     from hms.errors import RuleError, json_endpoint
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "r.sqlite"), "SECRET_KEY": "test",
@@ -4421,6 +4423,9 @@ def test_rule_error_rolls_back_and_explains(tmp_path):
     def boom_json():
         raise RuntimeError("bug")
     app.register_blueprint(bp)
+    from hms import modules  # test-only routes: classified, or the fail-closed check refuses them
+    for ep in ("ruletest.refuse", "ruletest.refuse_json", "ruletest.boom_json"):
+        monkeypatch.setitem(modules.SELF_CHECKED_ENDPOINTS, ep, "test route")
     with app.app_context():
         init_db(admin_password="admin-pass-123")
     c = app.test_client()
@@ -7863,6 +7868,15 @@ def test_ot_theatre_case_who_checklist_anaesthesia_note_recovery(client, app):
     assert "Intra-op vitals" in step("vitals", at=at(30), bp="118/76", pulse="82", spo2="99", etco2="35")
     # the operation note records what was actually done (an extra procedure here)
     assert "end of surgery can" in step("op_note", service_id=[svc["S001"]], side=["N/A"], details="Open appendicectomy", surgery_end_at=at(10))
+    # an unknown side is refused (not turned into N/A) and nothing is saved
+    r = step("op_note", service_id=[svc["S001"], svc["S002"]], side=["N/A", "Rihgt"], details="Appendicectomy",
+             surgery_end_at=at(100))
+    assert "Side of" in r and "choose N/A, Left, Right, Bilateral" in r
+    with app.app_context():
+        db = get_db()
+        cid = db.execute("SELECT id FROM ot_cases WHERE request_id = ?", (rid,)).fetchone()[0]
+        assert db.execute("SELECT COUNT(*) FROM ot_case_procedures WHERE case_id = ?", (cid,)).fetchone()[0] == 0
+        assert db.execute("SELECT op_note_at FROM ot_cases WHERE id = ?", (cid,)).fetchone()[0] is None
     r = step("op_note", service_id=[svc["S001"], svc["S002"]], side=["N/A", "Right"], details="Appendicectomy; right hernia repaired",
              findings="Inflamed appendix; right inguinal hernia", specimens="Appendix", surgery_end_at=at(100))
     assert "Operation note saved (2 procedures)" in r
@@ -8006,3 +8020,36 @@ def test_ot_charge_for_an_inpatient_goes_on_the_ip_account(client, app):
         ch = db.execute("SELECT * FROM ot_charges WHERE request_id = ?", (rid,)).fetchone()
     assert ch["bill_id"] == a["bill_id"]
     assert "Room category General Ward: +10%" in client.get(f"/ip-billing/{a['id']}").get_data(as_text=True)
+
+
+def test_every_route_is_classified_for_access(app):
+    """Each endpoint is public, a shared lookup, a signed-in page, self-checked, or in a menu – exactly one class
+    besides a shared lookup's own menu; no stale names."""
+    from hms import modules
+    eps = {r.endpoint for r in app.url_map.iter_rules()}
+    sets = {"public": modules.PUBLIC_ENDPOINTS, "shared": modules.SHARED_ENDPOINTS,
+            "signed_in": modules.SIGNED_IN_ENDPOINTS, "self_checked": set(modules.SELF_CHECKED_ENDPOINTS)}
+    for name, s in sets.items():
+        assert not (s - eps), f"{name}: no such endpoint {sorted(s - eps)}"
+    names = list(sets)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            assert not (sets[a] & sets[b]), f"{a} and {b} overlap: {sorted(sets[a] & sets[b])}"
+    for ep in modules.SIGNED_IN_ENDPOINTS | set(modules.SELF_CHECKED_ENDPOINTS):
+        assert modules.menu_for(ep) is None, f"{ep} belongs to menu {modules.menu_for(ep)}: don't classify it"
+    classified = set().union(*sets.values())
+    unmapped = sorted(ep for ep in eps if ep not in classified and modules.menu_for(ep) is None)
+    assert not unmapped, f"endpoints with no menu and no access class (refused with 403): {unmapped}"
+    assert all(v.strip() for v in modules.SELF_CHECKED_ENDPOINTS.values())
+
+
+def test_unclassified_route_is_refused_even_for_admin(app):
+    app.add_url_rule("/zz-unmapped", "zz_unmapped", lambda: "wide open")
+    client = app.test_client()
+    r = client.get("/zz-unmapped")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+    login(client)
+    r = client.get("/zz-unmapped")
+    assert r.status_code == 403 and "wide open" not in r.get_data(as_text=True)
+    # the classified ones still work
+    assert client.get("/").status_code == 200 and client.get("/account").status_code == 200
