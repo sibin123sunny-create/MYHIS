@@ -3,8 +3,8 @@
 {% block bare %}
 <div class="login-wrap">
   <form class="card login" method="post">
-    <div class="brand big"><span class="logo">+</span> CareDesk HMS</div>
-    <p class="muted">Hospital management · staff sign-in</p>
+    <div class="brand big"><img class="logo-hero" src="{{ url_for('static', filename='logo.png') }}" alt="ḥayāh HMS"></div>
+    <p class="muted">ḥayāh HMS · staff sign-in</p>
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
     {% endwith %}

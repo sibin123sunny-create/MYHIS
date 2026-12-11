@@ -1,6 +1,6 @@
 # handoff.md — Session handoff
 
-*CareDesk HMS. Covers the whole project, 03 → 11 Dec 2026: about 113 commits, plan phases 0–43.*
+*ḥayāh HMS. Covers the whole project, 03 → 11 Dec 2026: about 113 commits, plan phases 0–43.*
 *Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
 `DATABASE.md`, the git history.*
 

@@ -1,4 +1,4 @@
-# AGENTS.md — Rules for coding agents on CareDesk HMS
+# AGENTS.md — Rules for coding agents on ḥayāh HMS
 
 These rules apply to every change an agent makes in this repository. They sit on top of the project documents,
 which are the source of truth:

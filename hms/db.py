@@ -929,7 +929,7 @@ def backup(dest_dir, keep=14):
         if uploads and os.path.isdir(uploads):
             shutil.copytree(uploads, os.path.join(work, "uploads"))
         with open(os.path.join(work, "manifest.txt"), "w", encoding="utf-8") as f:
-            f.write(f"CareDesk HMS backup {stamp}\nintegrity_check: ok\n\nrows per table\n")
+            f.write(f"ḥayāh HMS backup {stamp}\nintegrity_check: ok\n\nrows per table\n")
             f.writelines(f"{t}\t{c}\n" for t, c in counts.items())
         os.rename(work, final)
     except BaseException:

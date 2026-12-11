@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="refresh" content="8">
-  <title>Now calling · CareDesk HMS</title>
+  <title>Now calling · ḥayāh HMS</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="token-screen">
-  <header><span class="logo">+</span> Now calling <span class="clock">{{ today()|nice_date }}</span></header>
+  <header><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""> Now calling <span class="clock">{{ today()|nice_date }}</span></header>
   {% if rows %}
   <div class="token-board">
     {% for r in rows %}

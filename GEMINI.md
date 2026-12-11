@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-This is **CareDesk HMS**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
+This is **ḥayāh HMS**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
 documents are named for Claude, but they apply to every agent working on this repository.
 
 ## Read before doing anything

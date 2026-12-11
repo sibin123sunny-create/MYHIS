@@ -1,4 +1,4 @@
-# CareDesk HMS – project guide
+# ḥayāh HMS – project guide
 
 ## Current state (updated 10 Dec 2026)
 

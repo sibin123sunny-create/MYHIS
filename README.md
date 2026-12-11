@@ -1,4 +1,4 @@
-# CareDesk HMS — Hospital Management Information System
+# ḥayāh HMS — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), EMR, laboratory /
 radiology / cardiology, pharmacy, purchase & inventory, and IVF management.

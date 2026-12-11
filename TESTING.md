@@ -1,4 +1,4 @@
-# CareDesk HMS – test strategy
+# ḥayāh HMS – test strategy
 
 How the system is tested, what each layer protects, and what to add with each feature.
 Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep it passing).

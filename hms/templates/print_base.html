@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>{% block title %}{% endblock %} · CareDesk HMS</title>
+  <title>{% block title %}{% endblock %} · ḥayāh HMS</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='common.js') }}"></script>
   <style>
@@ -21,7 +22,7 @@
   <div class="noprint"><button class="btn primary" type="button" data-print>Print</button><button class="btn ghost" type="button" data-close>Close</button></div>
   <div class="sheet">
     <div class="sheet-head">
-      <div><strong>CareDesk HMS</strong><div class="muted small">{% block subtitle %}{% endblock %}</div></div>
+      <div class="sheet-brand"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""><div><strong>ḥayāh HMS</strong><div class="muted small">{% block subtitle %}{% endblock %}</div></div></div>
       <div class="small muted right">Printed {{ today()|nice_date }} by {{ g.user.full_name }}</div>
     </div>
     {% block sheet %}{% endblock %}

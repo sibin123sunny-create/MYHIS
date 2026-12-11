@@ -1,6 +1,6 @@
-# CareDesk HMS — Database
+# ḥayāh HMS — Database
 
-The complete data model of CareDesk HMS. Product scope comes from `CLAUDE.md`; layering, security and
+The complete data model of ḥayāh HMS. Product scope comes from `CLAUDE.md`; layering, security and
 operations come from `ARCHITECTURE.md`. The data dictionary in §13 is generated from a freshly initialised
 database (`init_db`), so it matches `hms/schema.sql`, `EXTRA_COLUMNS` in `hms/db.py` and the registration
 fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
