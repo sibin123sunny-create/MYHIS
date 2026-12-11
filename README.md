@@ -26,6 +26,7 @@ and the side menu shows that module's pages.
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees |
+| **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **User Management** | Users |
 
 **Employees** are staff records with a type: *Doctor*, *Non MD* (social workers, dietitians,
@@ -47,6 +48,9 @@ A doctor-linked login sees only their own appointments.
 
 ## Features
 
+- **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
+  Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
+  flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
 - **Logins with per-menu, per-action privileges** (User Management), administrator accounts,
   printable patient registration sheet and appointment slip
 - **Insurance & Claims** – *Pre-authorisation* requests prior payer approval from OT surgery estimates, IVF

@@ -66,6 +66,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 40 | OT: WHO checklist, anaesthesia record, operation note, recovery | 39 |
 | 41 | OT: final charge, implants and consumables, reports | 40 |
 | 42 | Insurance & Claims: pre-authorisation (OT / IVF estimates), claim submission and reconciliation | 9, 28, 37 |
+| 43 | Reports & BI: occupancy, ALOS, ER waiting times, revenue & collections, IVF outcomes | 1, 19, 31, 42 |
 
 ---
 
@@ -1055,6 +1056,32 @@ insurance bills are submitted in claims and reconciled to final settlement.
   and upgrade grants.
 - **Done when:** pre-authorisation uses OT / IVF estimates, and claims reconcile insurer remittances directly into
   the hospital's bill ledger.
+
+---
+
+## Phase 43 — Reports & BI
+
+**Goal:** hospital leadership and department managers see operational, clinical and financial KPIs in one module.
+
+- **Tasks:** new module *Reports & BI* (`hms/reports.py`, blueprint `reports` /reports, five menus granted by hand:
+  `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
+  Revenue & Collections, `bi_ivf` IVF Outcomes; each with `view` and `print`, plus CSV download).
+  1. *Executive Summary* (`/reports/`): period KPIs across OP / ER / IP activity, bed occupancy %, ALOS, ER wait to
+     doctor, revenue billed vs collected, insurance claims, OT cases and IVF pregnancy rate.
+  2. *Occupancy & ALOS* (`/reports/occupancy`): patient-days vs available bed-days from `bed_stays` (excluding Held /
+     Temporary stays) by nursing station and bed category, daily / monthly trend, ALOS on discharges, 30-day
+     readmission rate and in-hospital mortality rate.
+  3. *ER Waiting Times* (`/reports/er`): wait to triage, wait to doctor / EMR completion and total ER stay by triage
+     level against `er.WAIT_WARN_MIN` targets, disposition split, trauma / MLC / Code Blue counts.
+  4. *Revenue & Collections* (`/reports/revenue`): bills by bill type, payer type, insurance company and department;
+     actual cash collected and refunds by payment mode from `payments`; insurance claim activity.
+  5. *IVF Outcomes* (`/reports/ivf`): cycles by type and female age group (`< 30`, `30–34`, `35–37`, `38–40`, `> 40`),
+     transfers, positive beta hCG rate, clinical pregnancy rate, freeze-all, donor use and embryology yield.
+- **Files:** `hms/reports.py`, `templates/reports/*.html`, `hms/modules.py`, `hms/__init__.py`.
+- **Tests:** occupancy / ALOS / 30-day readmission / mortality math; ER wait times and target compliance; revenue
+  totals by type / payer / payment mode; IVF outcome rates by cycle type and age group; CSV exports, print audit, and
+  access control.
+- **Done when:** all five BI reports compute accurate metrics from live clinical/billing data and export/print cleanly.
 
 ---
 

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Executive Summary · Reports &amp; BI{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Executive Summary</h1>
+    <p class="muted">Hospital performance across visits, beds, emergency, revenue, surgery and IVF ({{ frm|nice_date }} – {{ to|nice_date }}).</p>
+  </div>
+  <div class="actions">
+    {% if can('bi_overview', 'print') %}<a class="btn" href="{{ url_for('reports.overview_print', **{'from': frm, 'to': to}) }}" target="_blank">Print</a>{% endif %}
+  </div>
+</div>
+{% include "reports/_period.html" %}
+
+<div class="stats">
+  <div class="stat"><div class="n">{{ visits.get('OP', 0) }}</div><div class="l">OP visits</div></div>
+  <div class="stat"><div class="n">{{ visits.get('ER', 0) }}</div><div class="l">ER visits</div></div>
+  <div class="stat"><div class="n">{{ occ.admitted }}</div><div class="l">Admissions</div></div>
+  <div class="stat"><div class="n">{{ ot_done }}</div><div class="l">Operations completed</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(occ.occupancy) }}%</div><div class="l">Bed occupancy ({{ occ.beds }} beds)</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(occ.alos) }} d</div><div class="l">ALOS ({{ occ.discharged }} discharges)</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(er.avg_doc_wait) }} min</div><div class="l">Avg ER wait to doctor</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(rev.totals.net) }}</div><div class="l">Net billed ({{ '%.1f'|format(rev.collection_pct) }}% collected)</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(rev.cash_collected) }}</div><div class="l">Net cash collected</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(ivf.totals.preg_pct) }}%</div><div class="l">IVF clinical pregnancy ({{ ivf.totals.cycles }} cycles)</div></div>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <div class="head"><h2>Occupancy &amp; ALOS</h2>{% if can('bi_occupancy') %}<a class="btn small ghost" href="{{ url_for('reports.occupancy', **{'from': frm, 'to': to}) }}">Open report →</a>{% endif %}</div>
+    <dl class="kv">
+      <dt>Occupied patient-days</dt><dd>{{ '%.2f'|format(occ.patient_days) }} / {{ occ.avail_days }}</dd>
+      <dt>30-day readmissions</dt><dd>{{ occ.readmissions }} ({{ '%.1f'|format(occ.readmission_rate) }}%)</dd>
+      <dt>In-hospital mortality</dt><dd>{{ occ.deaths }} ({{ '%.1f'|format(occ.mortality_rate) }}%)</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <div class="head"><h2>Emergency waiting times</h2>{% if can('bi_er') %}<a class="btn small ghost" href="{{ url_for('reports.er', **{'from': frm, 'to': to}) }}">Open report →</a>{% endif %}</div>
+    <dl class="kv">
+      <dt>Avg wait to triage</dt><dd>{{ '%.1f'|format(er.avg_triage_wait) }} min</dd>
+      <dt>Median wait to doctor</dt><dd>{{ '%.1f'|format(er.median_doc_wait) }} min</dd>
+      <dt>Within triage target</dt><dd>{{ '%.1f'|format(er.within_target_pct) }}%</dd>
+      <dt>ER → admission</dt><dd>{{ er.admitted }} ({{ '%.1f'|format(er.admission_rate) }}%)</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <div class="head"><h2>Revenue &amp; claims</h2>{% if can('bi_revenue') %}<a class="btn small ghost" href="{{ url_for('reports.revenue', **{'from': frm, 'to': to}) }}">Open report →</a>{% endif %}</div>
+    <dl class="kv">
+      <dt>Bills net</dt><dd>{{ '%.2f'|format(rev.totals.net) }} ({{ rev.totals.count }} bills)</dd>
+      <dt>Outstanding on bills</dt><dd>{{ '%.2f'|format(rev.totals.due) }}</dd>
+      <dt>Claims submitted</dt><dd>{{ rev.claims.cnt }} · claimed {{ '%.2f'|format(rev.claims.claimed) }} · settled {{ '%.2f'|format(rev.claims.paid) }}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <div class="head"><h2>IVF outcomes</h2>{% if can('bi_ivf') %}<a class="btn small ghost" href="{{ url_for('reports.ivf', **{'from': frm, 'to': to}) }}">Open report →</a>{% endif %}</div>
+    <dl class="kv">
+      <dt>Cycles started</dt><dd>{{ ivf.totals.cycles }} ({{ ivf.totals.completed }} completed)</dd>
+      <dt>Transfers / IUI</dt><dd>{{ ivf.totals.transferred }}</dd>
+      <dt>Positive hCG</dt><dd>{{ ivf.totals.beta_pos }} ({{ '%.1f'|format(ivf.totals.beta_pct) }}%)</dd>
+      <dt>Clinical pregnancy</dt><dd>{{ ivf.totals.clinical_preg }} ({{ '%.1f'|format(ivf.totals.preg_pct) }}%)</dd>
+    </dl>
+  </section>
+</div>
+{% endblock %}

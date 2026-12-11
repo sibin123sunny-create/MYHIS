@@ -331,6 +331,12 @@ The module list further down is the full target roadmap; this section records wh
   shown on bill view / print and the IP account. Consultation fees and bed charges are not in lists. Copy a list
   with ± % adjustment; prices on existing orders and bills never change.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
+- **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
+  `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
+  Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
+  (excluding Held / Temporary stays), ALOS, 30-day readmissions and mortality on discharges; ER wait to triage /
+  doctor against `er.WAIT_WARN_MIN`; billed revenue and cash / refunds from `payments`; IVF clinical pregnancy rates
+  by cycle type and age band.
 - **Insurance & Claims** (phase 42; `insurance.py`, blueprints `preauth` /insurance/preauth, menu `ins_preauth` view /
   create / edit / approve / cancel; `claims` /insurance/claims, menu `ins_claims` view / create / edit / approve /
   cancel / print; granted on upgrade to `billing` / `ip_billing` holders): *Pre-authorisation* (`insurance_preauths`,
@@ -357,10 +363,11 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. Roadmap modules below: reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. Roadmap modules below: blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
-`ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`.
+`ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
+`bi_revenue`, `bi_ivf`.
 
 ---
 

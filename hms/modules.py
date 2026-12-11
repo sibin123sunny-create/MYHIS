@@ -106,6 +106,23 @@ MODULES = {
              "actions": ["view", "create", "edit", "approve", "cancel", "print"]},
         ],
     },
+    "reports": {
+        "title": "Reports & BI",
+        "desc": "Hospital analytics: bed occupancy, ALOS, ER waiting times, revenue and IVF outcomes",
+        "icon": "📊",
+        "menu": [
+            {"key": "bi_overview", "label": "Executive Summary", "endpoint": "reports.overview",
+             "endpoints": ["reports.overview", "reports.overview_print"], "actions": ["view", "print"]},
+            {"key": "bi_occupancy", "label": "Occupancy & ALOS", "endpoint": "reports.occupancy",
+             "endpoints": ["reports.occupancy", "reports.occupancy_print"], "actions": ["view", "print"]},
+            {"key": "bi_er", "label": "ER Waiting Times", "endpoint": "reports.er",
+             "endpoints": ["reports.er", "reports.er_print"], "actions": ["view", "print"]},
+            {"key": "bi_revenue", "label": "Revenue & Collections", "endpoint": "reports.revenue",
+             "endpoints": ["reports.revenue", "reports.revenue_print"], "actions": ["view", "print"]},
+            {"key": "bi_ivf", "label": "IVF Outcomes", "endpoint": "reports.ivf",
+             "endpoints": ["reports.ivf", "reports.ivf_print"], "actions": ["view", "print"]},
+        ],
+    },
     "housekeeping": {
         "title": "Housekeeping",
         "desc": "Cleaning of beds left by patients before they are used again",

@@ -816,6 +816,21 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |
 | GET,POST | `/pharmacy/store` | `pharmacy.store` | pharmacy_op | Store |
 
+#### Reports & BI
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/reports/` | `reports.overview` | bi_overview | Executive summary KPIs across visits, occupancy, ALOS, ER waits, revenue and IVF outcomes (`from`, `to`). |
+| GET | `/reports/print` | `reports.overview_print` | bi_overview | Printable A4 executive summary brief (print, audited). |
+| GET | `/reports/occupancy` | `reports.occupancy` | bi_occupancy | Bed occupancy, ALOS, 30-day readmissions and in-hospital mortality (`format=csv` export). |
+| GET | `/reports/occupancy/print` | `reports.occupancy_print` | bi_occupancy | Printable bed occupancy & ALOS report (print, audited). |
+| GET | `/reports/er` | `reports.er` | bi_er | ER waiting times to triage and doctor vs triage targets, ER stay and dispositions (`format=csv` export). |
+| GET | `/reports/er/print` | `reports.er_print` | bi_er | Printable ER waiting times report (print, audited). |
+| GET | `/reports/revenue` | `reports.revenue` | bi_revenue | Revenue by bill type, payer, insurer and department, cash & refunds by payment mode (`format=csv` export). |
+| GET | `/reports/revenue/print` | `reports.revenue_print` | bi_revenue | Printable revenue & collections report (print, audited). |
+| GET | `/reports/ivf` | `reports.ivf` | bi_ivf | IVF outcomes by cycle type and female age group, embryo disposition (`format=csv` export). |
+| GET | `/reports/ivf/print` | `reports.ivf_print` | bi_ivf | Printable IVF outcomes report (print, audited). |
+
 #### Service Management
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |

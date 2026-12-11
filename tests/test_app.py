@@ -8330,3 +8330,128 @@ def test_insurance_access_and_upgrade(client, app):
             "SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))}
     assert ("ins_preauth", "view") in granted and ("ins_claims", "view") in granted
 
+
+def test_reports_occupancy_alos_readmission_and_mortality(client, app):
+    from hms.reports import occupancy_metrics
+    login(client)
+    d0 = date.today() - timedelta(days=20)
+    d1 = d0 + timedelta(days=1)
+    d2 = d0 + timedelta(days=2)
+    d3 = d0 + timedelta(days=3)
+    with app.app_context():
+        db = get_db()
+        beds = {r["bed_no"]: r["id"] for r in db.execute("SELECT id, bed_no FROM ip_beds")}
+        # Two discharged admissions inside [d0..d3] (4 days):
+        # 1) Patient 1 admitted d0 00:00, discharged d2 00:00 (2.0 days, Normal), then readmitted d0+7 (within 30d!)
+        #    also give admission 1 a Held stay (must NOT double-count bed days)
+        e1 = db.execute("INSERT INTO encounters (encounter_no, patient_id, doctor_id, encounter_type, status, encounter_at) VALUES ('IP2026900001', 1, 1, 'IP', 'Closed', ?)", (f"{d0} 00:00:00",)).lastrowid
+        b1 = db.execute("INSERT INTO bills (bill_no, patient_id, encounter_id, bill_type) VALUES ('IPB2026900001', 1, ?, 'IP')", (e1,)).lastrowid
+        a1 = db.execute("""INSERT INTO admissions (encounter_id, patient_id, bill_id, status, admitted_at, discharged_at, discharge_type)
+                           VALUES (?, 1, ?, 'Discharged', ?, ?, 'Normal')""",
+                        (e1, b1, f"{d0} 00:00:00", f"{d2} 00:00:00")).lastrowid
+        db.execute("INSERT INTO bed_stays (admission_id, bed_id, category, charge_basis, rate, from_at, to_at) VALUES (?, ?, 'General Ward', 'Per day', 1000, ?, ?)",
+                   (a1, beds["M-01"], f"{d0} 00:00:00", f"{d2} 00:00:00"))
+        db.execute("INSERT INTO bed_stays (admission_id, bed_id, category, charge_basis, rate, from_at, to_at, transfer_type) VALUES (?, ?, 'General Ward', 'Per day', 1000, ?, ?, 'Held')",
+                   (a1, beds["M-02"], f"{d0} 00:00:00", f"{d2} 00:00:00"))
+        # Readmission 5 days after d2 discharge
+        d_readm = d2 + timedelta(days=5)
+        e1b = db.execute("INSERT INTO encounters (encounter_no, patient_id, doctor_id, encounter_type, status, encounter_at) VALUES ('IP2026900002', 1, 1, 'IP', 'Open', ?)", (f"{d_readm} 10:00:00",)).lastrowid
+        b1b = db.execute("INSERT INTO bills (bill_no, patient_id, encounter_id, bill_type) VALUES ('IPB2026900002', 1, ?, 'IP')", (e1b,)).lastrowid
+        db.execute("""INSERT INTO admissions (encounter_id, patient_id, bill_id, status, admitted_at)
+                      VALUES (?, 1, ?, 'Admitted', ?)""", (e1b, b1b, f"{d_readm} 10:00:00"))
+        # 2) Patient 2 admitted d1 00:00, discharged d2 00:00 (1.0 day, Death)
+        e2 = db.execute("INSERT INTO encounters (encounter_no, patient_id, doctor_id, encounter_type, status, encounter_at) VALUES ('IP2026900003', 2, 1, 'IP', 'Closed', ?)", (f"{d1} 00:00:00",)).lastrowid
+        b2 = db.execute("INSERT INTO bills (bill_no, patient_id, encounter_id, bill_type) VALUES ('IPB2026900003', 2, ?, 'IP')", (e2,)).lastrowid
+        a2 = db.execute("""INSERT INTO admissions (encounter_id, patient_id, bill_id, status, admitted_at, discharged_at, discharge_type)
+                           VALUES (?, 2, ?, 'Discharged', ?, ?, 'Death')""",
+                        (e2, b2, f"{d1} 00:00:00", f"{d2} 00:00:00")).lastrowid
+        db.execute("INSERT INTO bed_stays (admission_id, bed_id, category, charge_basis, rate, from_at, to_at) VALUES (?, ?, 'General Ward', 'Per day', 1000, ?, ?)",
+                   (a2, beds["F-01"], f"{d1} 00:00:00", f"{d2} 00:00:00"))
+        db.commit()
+        m = occupancy_metrics(db, d0, d3)
+    # 2.0 + 1.0 = 3.0 patient-days; ALOS = (2 + 1) / 2 = 1.5; 1 readmission (50%); 1 death (50%)
+    assert abs(m["patient_days"] - 3.0) < 0.01
+    assert abs(m["alos"] - 1.5) < 0.01
+    assert (m["discharged"], m["readmissions"], m["readmission_rate"]) == (2, 1, 50.0)
+    assert (m["deaths"], m["mortality_rate"]) == (1, 50.0)
+    assert m["avail_days"] == m["beds"] * 4
+    page = client.get(f"/reports/occupancy?from={d0}&to={d3}").get_data(as_text=True)
+    assert "1.50 d" in page and "50.0%" in page
+    csv_r = client.get(f"/reports/occupancy?from={d0}&to={d3}&format=csv")
+    assert csv_r.status_code == 200 and "Station,Beds,Available bed-days" in csv_r.get_data(as_text=True)
+    pr = client.get(f"/reports/occupancy/print?from={d0}&to={d3}")
+    assert pr.status_code == 200 and "ALOS 1.50 days" in pr.get_data(as_text=True)
+
+
+def test_reports_er_wait_revenue_ivf_and_overview(client, app):
+    from hms.reports import er_metrics, ivf_metrics, revenue_metrics
+    login(client)
+    d = date.today() - timedelta(days=10)
+    with app.app_context():
+        db = get_db()
+        # ER visits: 1) Level 2, vitals +5m, EMR done +8m (within 10m target)
+        #            2) Level 3, vitals +10m, EMR done +45m (misses 30m target), disposition Admitted
+        e1 = db.execute("""INSERT INTO encounters (encounter_no, patient_id, doctor_id, encounter_type, status, encounter_at, emr_completed_at, er_disposition, er_disposition_at)
+                           VALUES ('ER2026900001', 1, 1, 'ER', 'Closed', ?, ?, 'Discharged', ?)""",
+                        (f"{d} 10:00:00", f"{d} 10:08:00", f"{d} 10:40:00")).lastrowid
+        db.execute("INSERT INTO vitals (patient_id, encounter_id, triage_level, recorded_at) VALUES (1, ?, 2, ?)",
+                   (e1, f"{d} 10:05:00"))
+        e2 = db.execute("""INSERT INTO encounters (encounter_no, patient_id, doctor_id, encounter_type, status, encounter_at, emr_completed_at, er_disposition, er_disposition_at, er_trauma)
+                           VALUES ('ER2026900002', 2, 1, 'ER', 'Closed', ?, ?, 'Admitted', ?, 1)""",
+                        (f"{d} 11:00:00", f"{d} 11:45:00", f"{d} 12:00:00")).lastrowid
+        db.execute("INSERT INTO vitals (patient_id, encounter_id, triage_level, recorded_at) VALUES (2, ?, 3, ?)",
+                   (e2, f"{d} 11:10:00"))
+        # Revenue: one Paid bill 500 + one Partly paid 1000 (paid 400 after 100 refund -> net cash 800)
+        b1 = db.execute("""INSERT INTO bills (bill_no, patient_id, encounter_id, bill_type, payer_type, gross, discount, net, paid, status, bill_at)
+                           VALUES ('INV2026900001', 1, ?, 'Consultation', 'Self pay', 500, 0, 500, 500, 'Paid', ?)""",
+                        (e1, f"{d} 10:00:00")).lastrowid
+        db.execute("INSERT INTO payments (bill_id, amount, mode, paid_at) VALUES (?, 500, 'Cash', ?)", (b1, f"{d} 10:02:00"))
+        b2 = db.execute("""INSERT INTO bills (bill_no, patient_id, encounter_id, bill_type, payer_type, gross, discount, net, paid, status, bill_at)
+                           VALUES ('INV2026900002', 2, ?, 'Services', 'Corporate', 1100, 100, 1000, 300, 'Partly paid', ?)""",
+                        (e2, f"{d} 11:05:00")).lastrowid
+        db.execute("INSERT INTO payments (bill_id, amount, mode, paid_at) VALUES (?, 400, 'Card', ?)", (b2, f"{d} 11:10:00"))
+        db.execute("INSERT INTO payments (bill_id, amount, mode, paid_at) VALUES (?, -100, 'Card', ?)", (b2, f"{d} 11:20:00"))
+        db.commit()
+        er_m = er_metrics(db, d, d)
+        rev_m = revenue_metrics(db, d, d)
+
+    assert (er_m["visits"], er_m["triaged"], er_m["admitted"], er_m["admission_rate"], er_m["trauma"]) == (2, 2, 1, 50.0, 1)
+    assert (er_m["avg_triage_wait"], er_m["avg_doc_wait"], er_m["within_target_pct"]) == (7.5, 26.5, 50.0)
+    assert (rev_m["totals"]["gross"], rev_m["totals"]["discount"], rev_m["totals"]["net"], rev_m["totals"]["paid"]) == (1600.0, 100.0, 1500.0, 800.0)
+    assert (rev_m["cash_receipts"], rev_m["cash_refunds"], rev_m["cash_collected"]) == (900.0, 100.0, 800.0)
+
+    # IVF outcomes: 2 ICSI cycles in the window, both transferred, 1 positive & clinical pregnancy
+    couple = ivf_couple(client, app)
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO ivf_cycles (cycle_no, couple_id, female_id, male_id, doctor_id, cycle_type, start_date, status, oocytes, et_at, beta_result, clinical_pregnancy)
+                      VALUES ('IVF2026900001', ?, 1, 2, 1, 'ICSI', ?, 'Completed', 10, ?, 'Positive', 'Yes')""",
+                   (couple, d.isoformat(), f"{d} 10:00:00"))
+        db.execute("""INSERT INTO ivf_cycles (cycle_no, couple_id, female_id, male_id, doctor_id, cycle_type, start_date, status, oocytes, et_at, beta_result, clinical_pregnancy)
+                      VALUES ('IVF2026900002', ?, 1, 2, 1, 'ICSI', ?, 'Completed', 8, ?, 'Negative', 'No')""",
+                   (couple, d.isoformat(), f"{d} 10:00:00"))
+        db.commit()
+        ivf_m = ivf_metrics(db, d, d)
+    assert (ivf_m["totals"]["cycles"], ivf_m["totals"]["transferred"], ivf_m["totals"]["beta_pct"], ivf_m["totals"]["preg_pct"]) == (2, 2, 50.0, 50.0)
+    assert ivf_m["totals"]["avg_oocytes"] == 9.0
+
+    # All BI pages, CSVs and print views render cleanly
+    for path in (f"/reports/?from={d}&to={d}", f"/reports/print?from={d}&to={d}",
+                 f"/reports/er?from={d}&to={d}", f"/reports/er/print?from={d}&to={d}",
+                 f"/reports/revenue?from={d}&to={d}", f"/reports/revenue/print?from={d}&to={d}",
+                 f"/reports/ivf?from={d}&to={d}", f"/reports/ivf/print?from={d}&to={d}"):
+        assert client.get(path).status_code == 200
+    assert "Triage level,Visits" in client.get(f"/reports/er?from={d}&to={d}&format=csv").get_data(as_text=True)
+    assert "Bill type,Bills" in client.get(f"/reports/revenue?from={d}&to={d}&format=csv").get_data(as_text=True)
+    assert "Cycle type,Cycles" in client.get(f"/reports/ivf?from={d}&to={d}&format=csv").get_data(as_text=True)
+
+    # Access control: granted by hand; view-only user on bi_occupancy cannot print or open other BI pages
+    lab_login(app, "occviewer", [("bi_occupancy", "view")])
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    login(client, "occviewer")
+    assert client.get("/reports/occupancy").status_code == 200
+    assert client.get("/reports/occupancy/print").status_code == 403
+    assert client.get("/reports/").status_code == 403
+    assert client.get("/reports/revenue").status_code == 403
+
+
