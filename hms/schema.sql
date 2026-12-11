@@ -2341,3 +2341,134 @@ CREATE TABLE IF NOT EXISTS price_list_packages (
     price           REAL    NOT NULL CHECK (price >= 0),
     UNIQUE (list_id, package_item_id)
 );
+
+-- Insurance & Claims: pre-authorisations (from OT estimates, IVF package estimates, admissions or encounters)
+CREATE TABLE IF NOT EXISTS insurance_preauths (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    preauth_no        TEXT    NOT NULL UNIQUE,             -- PA2026000001
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    insurance_id      INTEGER NOT NULL REFERENCES patient_insurance(id),
+    ins_company       TEXT    NOT NULL,
+    ins_policy_number TEXT    NOT NULL,
+    ins_plan          TEXT,
+    ins_membership_no TEXT,
+    source_type       TEXT    NOT NULL DEFAULT 'Manual'
+                      CHECK (source_type IN ('OT', 'IVF', 'Admission', 'Encounter', 'Manual')),
+    ot_request_id     INTEGER REFERENCES ot_requests(id),
+    ivf_cycle_id      INTEGER REFERENCES ivf_cycles(id),
+    admission_id      INTEGER REFERENCES admissions(id),
+    encounter_id      INTEGER REFERENCES encounters(id),
+    diagnosis         TEXT    NOT NULL,
+    clinical_summary  TEXT,
+    items_json        TEXT,                                -- JSON breakdown of estimated lines
+    requested_amount  REAL    NOT NULL DEFAULT 0,
+    status            TEXT    NOT NULL DEFAULT 'Draft'
+                      CHECK (status IN ('Draft', 'Submitted', 'Info requested', 'Approved',
+                                        'Partly approved', 'Rejected', 'Cancelled')),
+    payer_ref         TEXT,
+    submitted_at      TEXT,
+    submitted_by      INTEGER REFERENCES users(id),
+    approval_no       TEXT,
+    approved_amount   REAL,
+    valid_from        TEXT,
+    valid_to          TEXT,
+    decision_note     TEXT,
+    decision_at       TEXT,
+    decision_by       INTEGER REFERENCES users(id),
+    cancel_reason     TEXT,
+    cancelled_at      TEXT,
+    cancelled_by      INTEGER REFERENCES users(id),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by        INTEGER REFERENCES users(id),
+    updated_at        TEXT,
+    updated_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_insurance_preauths_patient_id ON insurance_preauths(patient_id);
+CREATE INDEX IF NOT EXISTS ix_insurance_preauths_status ON insurance_preauths(status);
+CREATE INDEX IF NOT EXISTS ix_insurance_preauths_ot_request_id ON insurance_preauths(ot_request_id);
+CREATE INDEX IF NOT EXISTS ix_insurance_preauths_ivf_cycle_id ON insurance_preauths(ivf_cycle_id);
+
+-- Insurance claims submitted to payers (each groups one or more Insurance bills)
+CREATE TABLE IF NOT EXISTS insurance_claims (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_no          TEXT    NOT NULL UNIQUE,             -- CLM2026000001
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    insurance_id      INTEGER NOT NULL REFERENCES patient_insurance(id),
+    ins_company       TEXT    NOT NULL,
+    ins_policy_number TEXT    NOT NULL,
+    ins_plan          TEXT,
+    ins_membership_no TEXT,
+    preauth_id        INTEGER REFERENCES insurance_preauths(id),
+    approval_no       TEXT,
+    diagnosis_codes   TEXT,
+    clinical_notes    TEXT,
+    total_bill_net    REAL    NOT NULL DEFAULT 0,
+    total_claimed     REAL    NOT NULL DEFAULT 0,
+    total_approved    REAL    NOT NULL DEFAULT 0,
+    total_disallowed  REAL    NOT NULL DEFAULT 0,
+    total_paid        REAL    NOT NULL DEFAULT 0,
+    status            TEXT    NOT NULL DEFAULT 'Draft'
+                      CHECK (status IN ('Draft', 'Submitted', 'Partly settled', 'Settled', 'Denied', 'Cancelled')),
+    submission_ref    TEXT,
+    submitted_on      TEXT,
+    submitted_at      TEXT,
+    submitted_by      INTEGER REFERENCES users(id),
+    settled_at        TEXT,
+    settled_by        INTEGER REFERENCES users(id),
+    denial_reason     TEXT,
+    denied_at         TEXT,
+    denied_by         INTEGER REFERENCES users(id),
+    cancel_reason     TEXT,
+    cancelled_at      TEXT,
+    cancelled_by      INTEGER REFERENCES users(id),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_insurance_claims_patient_id ON insurance_claims(patient_id);
+CREATE INDEX IF NOT EXISTS ix_insurance_claims_status ON insurance_claims(status);
+CREATE INDEX IF NOT EXISTS ix_insurance_claims_ins_company ON insurance_claims(ins_company, status);
+
+CREATE TABLE IF NOT EXISTS insurance_claim_bills (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id           INTEGER NOT NULL REFERENCES insurance_claims(id),
+    bill_id            INTEGER NOT NULL REFERENCES bills(id),
+    bill_no            TEXT    NOT NULL,
+    bill_type          TEXT    NOT NULL,
+    bill_net           REAL    NOT NULL DEFAULT 0,
+    patient_paid       REAL    NOT NULL DEFAULT 0,
+    claimed_amount     REAL    NOT NULL DEFAULT 0,
+    approved_amount    REAL    NOT NULL DEFAULT 0,
+    disallowed_amount  REAL    NOT NULL DEFAULT 0,
+    paid_amount        REAL    NOT NULL DEFAULT 0,
+    written_off_amount REAL    NOT NULL DEFAULT 0,
+    denial_reason      TEXT,
+    UNIQUE (claim_id, bill_id)
+);
+CREATE INDEX IF NOT EXISTS ix_insurance_claim_bills_bill_id ON insurance_claim_bills(bill_id);
+
+CREATE TABLE IF NOT EXISTS insurance_remittances (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id         INTEGER NOT NULL REFERENCES insurance_claims(id),
+    remittance_no    TEXT    NOT NULL,
+    received_on      TEXT    NOT NULL,
+    mode             TEXT    NOT NULL,
+    total_paid       REAL    NOT NULL DEFAULT 0,
+    total_disallowed REAL    NOT NULL DEFAULT 0,
+    notes            TEXT,
+    is_final         INTEGER NOT NULL DEFAULT 0,
+    recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_insurance_remittances_claim_id ON insurance_remittances(claim_id);
+
+CREATE TABLE IF NOT EXISTS insurance_remittance_lines (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    remittance_id     INTEGER NOT NULL REFERENCES insurance_remittances(id),
+    claim_bill_id     INTEGER NOT NULL REFERENCES insurance_claim_bills(id),
+    bill_id           INTEGER NOT NULL REFERENCES bills(id),
+    payment_id        INTEGER REFERENCES payments(id),
+    paid_amount       REAL    NOT NULL DEFAULT 0,
+    disallowed_amount REAL    NOT NULL DEFAULT 0,
+    denial_reason     TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_insurance_remittance_lines_remittance_id ON insurance_remittance_lines(remittance_id);

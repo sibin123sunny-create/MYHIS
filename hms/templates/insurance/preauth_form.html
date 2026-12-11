@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit ' ~ pa.preauth_no if pa else 'New pre-authorisation' }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ 'Edit pre-authorisation ' ~ pa.preauth_no if pa else 'New pre-authorisation' }}</h1>
+    <p class="muted">Request prior insurance approval from an OT surgery estimate, IVF cycle package, admission or visit.</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('preauth.view', paid=pa.id) if pa else url_for('preauth.index') }}">← Back</a></div>
+</div>
+
+{% if not patient %}
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone" autofocus>
+  <button class="btn">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('preauth.new') }}">Clear</a>{% endif %}
+</form>
+<section class="card">
+  <h2>Patients with insurance policies</h2>
+  {% if patients %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Patient</th><th>MRN</th><th>Phone</th><th>Insurance</th><th></th></tr></thead>
+    <tbody>
+    {% for r in patients %}
+      <tr>
+        <td><strong>{{ r.full_name }}</strong><div class="muted small">{{ age(r.date_of_birth) or '—' }} yrs{% if r.gender %} / {{ r.gender }}{% endif %}</div></td>
+        <td class="mono">{{ r.mrn }}</td>
+        <td>{{ r.phone or '—' }}</td>
+        <td>{{ r.companies }}</td>
+        <td class="right"><a class="btn small primary" href="{{ url_for('preauth.new', pid=r.id) }}">Select</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No patient with an active insurance policy matches.</p>{% endif %}
+</section>
+
+{% else %}
+<div class="pt-banner slim-banner">
+  <div class="pt-banner-main">
+    <h2 style="margin:0">{{ patient.full_name }}</h2>
+    <div class="muted"><span class="mono">{{ patient.mrn }}</span> · {{ age(patient.date_of_birth) or '—' }} yrs{% if patient.gender %} / {{ patient.gender }}{% endif %}{% if patient.phone %} · {{ patient.phone }}{% endif %}</div>
+  </div>
+  {% if not pa %}<div class="actions"><a class="btn ghost" href="{{ url_for('preauth.new') }}">Change patient</a></div>{% endif %}
+</div>
+
+{% if not policies %}
+<div class="flash error">This patient has no insurance policy on file. Add one under Patient Registration before creating a pre-authorisation.</div>
+{% else %}
+<div class="two-col">
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if ot_id %}<input type="hidden" name="ot_id" value="{{ ot_id }}">{% endif %}
+  {% if ivf_id %}<input type="hidden" name="ivf_id" value="{{ ivf_id }}">{% endif %}
+  {% if aid %}<input type="hidden" name="aid" value="{{ aid }}">{% endif %}
+  {% if eid %}<input type="hidden" name="eid" value="{{ eid }}">{% endif %}
+  <h2>Request details ({{ ctx.source_type }})</h2>
+  <div class="fgrid">
+    <div class="fld span2">
+      <label>Insurance policy <span class="star">*</span></label>
+      <select name="insurance_id" required>
+        {% for pol in policies %}
+          <option value="{{ pol.id }}" {{ 'selected' if pol.id == ctx.default_ins }}>{{ pol.ins_company }} · {{ pol.ins_policy_number }}{% if pol.ins_plan %} ({{ pol.ins_plan }}){% endif %}{% if pol.expired %} [Expired {{ pol.ins_valid_to|nice_date }}]{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fld span2">
+      <label>Diagnosis / indication <span class="star">*</span></label>
+      <input name="diagnosis" value="{{ ctx.diagnosis }}" maxlength="300" required>
+    </div>
+    <div class="fld">
+      <label>Requested amount <span class="star">*</span></label>
+      <input type="number" name="requested_amount" step="0.01" min="0" value="{{ '%.2f'|format(ctx.total) }}" required>
+    </div>
+    {% if not pa %}
+    <div class="fld">
+      <label>Insurer reference (if submitting now)</label>
+      <input name="payer_ref" maxlength="80" placeholder="Optional portal ref.">
+    </div>
+    {% endif %}
+    <div class="fld span2">
+      <label>Clinical summary / notes</label>
+      <textarea name="clinical_summary" rows="3" maxlength="500">{{ ctx.summary }}</textarea>
+    </div>
+  </div>
+  <div class="form-actions">
+    {% if pa %}
+      <button class="btn primary">Save changes</button>
+    {% else %}
+      <button class="btn" name="action" value="draft">Save as draft</button>
+      <button class="btn primary" name="action" value="submit">Save &amp; submit to insurer</button>
+    {% endif %}
+  </div>
+</form>
+
+<section class="card">
+  <h2>Estimate breakdown</h2>
+  {% if ctx['items'] %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Item / stage</th><th class="right">Estimated</th></tr></thead>
+    <tbody>
+    {% for it in ctx['items'] %}
+      <tr><td>{{ it.description }}</td><td class="right nowrap">{{ '%.2f'|format(it.amount) }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th>Total</th><th class="right">{{ '%.2f'|format(ctx.total) }}</th></tr></tfoot>
+  </table>
+  </div>
+  {% else %}<p class="muted">No breakdown lines (enter the requested amount directly).</p>{% endif %}
+</section>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -618,6 +618,29 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ip-billing/<int:aid>/print` | `ipbilling.print_bill` | ip_billing | Print bill |
 | POST | `/ip-billing/<int:aid>/reopen` | `ipbilling.reopen` | ip_billing | Reopen |
 
+#### Insurance & Claims
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/insurance/preauth/` | `preauth.index` | ins_preauth | Pre-authorisation list with status tabs, insurer filter and search. |
+| GET,POST | `/insurance/preauth/new` | `preauth.new` | ins_preauth | Create pre-authorisation from OT estimate, IVF package estimate, admission, visit or patient (create). |
+| GET | `/insurance/preauth/<int:paid>` | `preauth.view` | ins_preauth | View pre-authorisation, breakdown and decision actions. |
+| GET,POST | `/insurance/preauth/<int:paid>/edit` | `preauth.edit` | ins_preauth | Edit Draft / Info requested pre-authorisation (edit). |
+| POST | `/insurance/preauth/<int:paid>/refresh` | `preauth.refresh_estimate` | ins_preauth | Refresh Draft / Info requested pre-authorisation from current OT or IVF estimate (edit). |
+| POST | `/insurance/preauth/<int:paid>/submit` | `preauth.submit` | ins_preauth | Submit pre-authorisation to insurer (edit). |
+| POST | `/insurance/preauth/<int:paid>/decide` | `preauth.decide` | ins_preauth | Record insurer decision: Approved, Partly approved, Info requested or Rejected (approve). |
+| POST | `/insurance/preauth/<int:paid>/cancel` | `preauth.cancel` | ins_preauth | Cancel pre-authorisation with reason (cancel). |
+| GET | `/insurance/claims/` | `claims.index` | ins_claims | Claims list with status tabs, insurer filter, date range and totals. |
+| GET,POST | `/insurance/claims/new` | `claims.new` | ins_claims | Create insurance claim grouping claimable Insurance bills of a patient (create). |
+| GET | `/insurance/claims/<int:cid>` | `claims.view` | ins_claims | View claim, included bills, remittances and reconciliation form. |
+| POST | `/insurance/claims/<int:cid>/submit` | `claims.submit` | ins_claims | Submit Draft claim to insurer (edit). |
+| POST | `/insurance/claims/<int:cid>/reconcile` | `claims.reconcile` | ins_claims | Post insurer remittance (paid amounts into `payments` + disallowances) and update claim status (approve). |
+| POST | `/insurance/claims/<int:cid>/writeoff/<int:cbid>` | `claims.writeoff` | ins_claims | Write off disallowed balance onto the bill's discount (approve). |
+| POST | `/insurance/claims/<int:cid>/deny` | `claims.deny` | ins_claims | Mark Submitted claim Denied and release its bills (approve). |
+| POST | `/insurance/claims/<int:cid>/cancel` | `claims.cancel` | ins_claims | Cancel claim when no payments have been posted (cancel). |
+| GET | `/insurance/claims/<int:cid>/print` | `claims.print_claim` | ins_claims | Printable A4 insurance claim statement (print, audited). |
+| GET | `/insurance/claims/reconciliation` | `claims.reconciliation` | ins_claims | Payer reconciliation summary and open-claim ageing (`0-30`, `31-60`, `61-90`, `90+` days). |
+
 #### Housekeeping
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |

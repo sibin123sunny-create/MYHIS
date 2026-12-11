@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Pre-authorisation{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Pre-authorisation</h1>
+    <p class="muted">Prior insurer approval for OT surgery requests, IVF cycles, admissions and planned procedures.</p>
+  </div>
+  <div class="actions">
+    {% if can('ins_preauth', 'create') %}<a class="btn primary" href="{{ url_for('preauth.new') }}">+ New pre-authorisation</a>{% endif %}
+  </div>
+</div>
+
+<div class="pills toolbar">
+  {% set tabs = [('open', 'Open'), ('approved', 'Approved'), ('all', 'All')] %}
+  {% for key, label in tabs %}
+    <a class="pill {{ 'on' if status == key }}" href="{{ url_for('preauth.index', status=key, company=company, q=q) }}">{{ label }}</a>
+  {% endfor %}
+  {% for st in statuses %}
+    {% if counts.get(st) %}<a class="pill {{ 'on' if status == st }}" href="{{ url_for('preauth.index', status=st, company=company, q=q) }}">{{ st }} ({{ counts[st] }})</a>{% endif %}
+  {% endfor %}
+</div>
+
+<form class="toolbar" method="get">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="PA no., MRN, name, policy or approval no.">
+  <select name="company" data-autosubmit>
+    <option value="">All insurers</option>
+    {% for co in companies %}<option {{ 'selected' if company == co }}>{{ co }}</option>{% endfor %}
+  </select>
+  <button class="btn">Filter</button>
+  {% if q or company %}<a class="btn ghost" href="{{ url_for('preauth.index', status=status) }}">Clear</a>{% endif %}
+</form>
+
+<div class="stats">
+  <div class="stat"><div class="n">{{ counts.get('Draft', 0) }}</div><div class="l">Draft</div></div>
+  <div class="stat"><div class="n">{{ counts.get('Submitted', 0) + counts.get('Info requested', 0) }}</div><div class="l">Awaiting decision</div></div>
+  <div class="stat"><div class="n">{{ counts.get('Approved', 0) + counts.get('Partly approved', 0) }}</div><div class="l">Approved</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(approved_total) }}</div><div class="l">Approved value</div></div>
+</div>
+
+<section class="card">
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Pre-auth</th><th>Patient</th><th>Insurer &amp; policy</th><th>Source</th><th>Diagnosis</th><th class="right">Requested</th><th class="right">Approved</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="{{ 'inactive' if r.status in ('Cancelled', 'Rejected') }}">
+      <td class="nowrap"><a class="mono" href="{{ url_for('preauth.view', paid=r.id) }}">{{ r.preauth_no }}</a><div class="muted small">{{ r.created_at|nice_date }}</div></td>
+      <td>{{ r.patient_name }}<div class="muted small mono">{{ r.mrn }}</div></td>
+      <td>{{ r.ins_company }}<div class="muted small mono">{{ r.ins_policy_number }}</div></td>
+      <td class="nowrap">{{ r.source_type }}{% if r.ot_request_no %}<div class="muted small mono">{{ r.ot_request_no }}</div>{% elif r.ivf_cycle_no %}<div class="muted small mono">{{ r.ivf_cycle_no }}</div>{% elif r.encounter_no %}<div class="muted small mono">{{ r.encounter_no }}</div>{% endif %}</td>
+      <td class="small">{{ r.diagnosis }}</td>
+      <td class="right nowrap">{{ '%.2f'|format(r.requested_amount) }}</td>
+      <td class="right nowrap">{% if r.approved_amount is not none %}{{ '%.2f'|format(r.approved_amount) }}{% if r.approval_no %}<div class="muted small mono">{{ r.approval_no }}</div>{% endif %}{% else %}—{% endif %}</td>
+      <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ r.status }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">No pre-authorisations match.</p>{% endif %}
+</section>
+{% endblock %}

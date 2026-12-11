@@ -23,7 +23,14 @@
       <dt>Payer</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
   <dt>Price list</dt><dd>{{ b.price_list or 'Standard prices' }}</dd>
       <dt>Created by</dt><dd>{{ b.created_by_name or '—' }}</dd>
+      {% set bill_claims = claims_for_bill(b.id) %}
+      {% if bill_claims %}
+      <dt>Insurance claims</dt><dd>{% for cl in bill_claims %}{% if can('ins_claims') %}<a class="mono" href="{{ url_for('claims.view', cid=cl.id) }}">{{ cl.claim_no }}</a>{% else %}<span class="mono">{{ cl.claim_no }}</span>{% endif %} <span class="badge {{ STATUS_CLASS.get(cl.status, '') }}">{{ cl.status }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</dd>
+      {% endif %}
     </dl>
+    {% if b.payer_type == 'Insurance' and b.status != 'Cancelled' and balance > 0.005 and can('ins_claims', 'create') and not bill_claims %}
+      <p><a class="btn small" href="{{ url_for('claims.new', pid=b.patient_id, bill_id=b.id) }}">Create insurance claim</a></p>
+    {% endif %}
     {% include "billing/_lines.html" %}
     {% if b.status != 'Cancelled' and can(menu, 'edit') and not b.paid %}
     <details class="cancel-box">

@@ -321,6 +321,8 @@ def stock_levels(db, store_id=None, item_type=None, q=None, only_low=False):
 # ---------------- document forms (shared by the purchase and stock views) ----------------
 
 STATUS_CLASS = {"Draft": "", "Pending": "note-pending", "Open": "note-pending", "Approved": "note-verified",
+                "Submitted": "appt", "Info requested": "note-pending", "Partly approved": "note-pending",
+                "Partly settled": "note-pending", "Settled": "note-verified", "Denied": "allergy",
                 "Partly received": "appt", "Received": "note-verified", "Ordered": "note-verified",
                 "Closed": "enc-closed", "Partly paid": "appt", "Paid": "note-verified", "Rejected": "allergy",
                 "Cancelled": "enc-cancelled"}

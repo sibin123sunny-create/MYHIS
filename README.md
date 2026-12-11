@@ -16,6 +16,7 @@ and the side menu shows that module's pages.
 | **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule, Theatre Cases, OT Charges, OT Reports |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
+| **Insurance & Claims** | Pre-authorisation, Claims |
 | **Housekeeping** | Bed Cleaning |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results |
@@ -48,6 +49,12 @@ A doctor-linked login sees only their own appointments.
 
 - **Logins with per-menu, per-action privileges** (User Management), administrator accounts,
   printable patient registration sheet and appointment slip
+- **Insurance & Claims** – *Pre-authorisation* requests prior payer approval from OT surgery estimates, IVF
+  cycle package estimates (using the payer's price list), inpatient accounts or visits (Draft → Submitted → Approved /
+  Partly approved / Info requested / Rejected). *Claims* group unpaid Insurance bills (finalised IP accounts, OP
+  invoices, IVF bills) with ICD-10 diagnoses and an approved pre-authorisation, track submission, print A4 claim
+  statements, and reconcile insurer remittances directly into bill payments (with partial settlement, disallowances,
+  write-offs and payer ageing `0–30`, `31–60`, `61–90`, `90+` days).
 - **Operation Theatre** – the surgeon requests surgery from the EMR chart (procedures with side, team,
   urgency, planned date and duration, anaesthesia, theatre, expected room, blood / implants / equipment) and gets an
   estimate worked out by the *OT Tariff* (Master): surgeon fee per procedure (payer prices apply), several procedures

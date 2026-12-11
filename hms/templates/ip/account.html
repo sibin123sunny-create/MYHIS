@@ -32,6 +32,13 @@
   {% if a.status != 'Cancelled' %}
   <section class="card">
     <h2>Final bill and clearance</h2>
+    {% if a.payer_type == 'Insurance' %}
+      {% set adm_pas = preauths_for(admission_id=a.id) %}
+      {% set adm_claims = claims_for_bill(a.bill_id) %}
+      {% if adm_pas %}<p class="small">Pre-auth: {% for pa in adm_pas %}{% if can('ins_preauth') %}<a class="mono" href="{{ url_for('preauth.view', paid=pa.id) }}">{{ pa.preauth_no }}</a>{% else %}<span class="mono">{{ pa.preauth_no }}</span>{% endif %} <span class="badge {{ STATUS_CLASS.get(pa.status, '') }}">{{ pa.status }}</span>{% if pa.approval_no %} ({{ pa.approval_no }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      {% if adm_claims %}<p class="small">Claims: {% for cl in adm_claims %}{% if can('ins_claims') %}<a class="mono" href="{{ url_for('claims.view', cid=cl.id) }}">{{ cl.claim_no }}</a>{% else %}<span class="mono">{{ cl.claim_no }}</span>{% endif %} <span class="badge {{ STATUS_CLASS.get(cl.status, '') }}">{{ cl.status }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      {% if can('ins_preauth', 'create') %}<p><a class="btn small" href="{{ url_for('preauth.new', aid=a.id) }}">Request pre-authorisation</a></p>{% endif %}
+    {% endif %}
     {% if a.status == 'Admitted' %}
       <p class="muted small">The final bill is prepared after the doctor or ADT advises discharge. Deposits can be taken any time.</p>
     {% elif not a.final_at %}
@@ -40,6 +47,9 @@
         <p class="muted small">Posts the bed charges up to now; no more services can be charged until it is reopened.</p></form>{% endif %}
     {% else %}
       <p class="small">Final bill prepared {{ a.final_at|nice_date }} {{ a.final_at[11:16]|time12 }}.</p>
+      {% if a.payer_type == 'Insurance' and can('ins_claims', 'create') and acct.balance > 0.005 %}
+        <p><a class="btn small" href="{{ url_for('claims.new', pid=a.patient_id, bill_id=a.bill_id) }}">Create insurance claim</a></p>
+      {% endif %}
       {% if not a.cleared_at %}
         {% if can('ip_billing', 'edit') %}
         <details><summary class="link small">Discount</summary>

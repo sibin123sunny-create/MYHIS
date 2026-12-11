@@ -8053,3 +8053,280 @@ def test_unclassified_route_is_refused_even_for_admin(app):
     assert r.status_code == 403 and "wide open" not in r.get_data(as_text=True)
     # the classified ones still work
     assert client.get("/").status_code == 200 and client.get("/account").status_code == 200
+
+
+def ins_policy(app, pid, company="Bupa", policy_no="POL-1001", plan="Gold"):
+    """Add an active insurance policy to a patient for testing."""
+    with app.app_context():
+        db = get_db()
+        ins_id = db.execute(
+            """INSERT INTO patient_insurance (patient_id, ins_company, ins_policy_number, ins_plan, ins_valid_to)
+               VALUES (?, ?, ?, ?, '2030-12-31')""",
+            (pid, company, policy_no, plan)).lastrowid
+        db.commit()
+        return ins_id
+
+
+def test_insurance_preauth_from_ot_and_ivf_estimates(client, app):
+    login(client)
+    ins_id = ins_policy(app, 1, "Bupa", "BUP-9001", "Gold")
+    req, eid = ot_make_request(client, app)
+    rid = req["id"]
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET payer_type = 'Insurance', insurance_id = ? WHERE id = ?", (ins_id, eid))
+        db.commit()
+    # OT estimate is 72500 (Appendectomy 45000 + GA 18000 + OT 8000 + recovery 1500)
+    page = client.get(f"/insurance/preauth/new?ot_id={rid}").get_data(as_text=True)
+    assert "72500.00" in page and "Bupa" in page and "Appendicitis" in page
+    pt = token(client, f"/insurance/preauth/new?ot_id={rid}")
+    r = client.post(f"/insurance/preauth/new?ot_id={rid}",
+                    data={"_csrf": pt, "insurance_id": str(ins_id), "diagnosis": "Acute appendicitis",
+                          "requested_amount": "72500.00", "action": "draft"},
+                    follow_redirects=True)
+    assert "Pre-authorisation saved as draft" in r.get_data(as_text=True)
+    with app.app_context():
+        pa = get_db().execute("SELECT * FROM insurance_preauths ORDER BY id DESC LIMIT 1").fetchone()
+    assert pa["source_type"] == "OT" and pa["ot_request_id"] == rid and pa["requested_amount"] == 72500
+    assert pa["ins_company"] == "Bupa" and pa["ins_policy_number"] == "BUP-9001"
+    # OT request shows the pre-auth
+    assert pa["preauth_no"] in client.get(f"/emr/ot/request/{rid}").get_data(as_text=True)
+    # cannot decide before submitting
+    vt = token(client, f"/insurance/preauth/{pa['id']}")
+    assert "after submitting" in client.post(f"/insurance/preauth/{pa['id']}/decide",
+                                             data={"_csrf": vt, "decision": "Approved", "approval_no": "AP1"},
+                                             follow_redirects=True).get_data(as_text=True)
+    # submit -> insurer asks for info -> refresh estimate after tariff change -> resubmit -> partly approve
+    assert "submitted to Bupa" in client.post(f"/insurance/preauth/{pa['id']}/submit",
+                                               data={"_csrf": vt, "payer_ref": "PORTAL-11"},
+                                               follow_redirects=True).get_data(as_text=True)
+    assert "Specify what information" in client.post(f"/insurance/preauth/{pa['id']}/decide",
+                                                     data={"_csrf": vt, "decision": "Info requested"},
+                                                     follow_redirects=True).get_data(as_text=True)
+    client.post(f"/insurance/preauth/{pa['id']}/decide",
+                data={"_csrf": vt, "decision": "Info requested", "decision_note": "Send USG report"})
+    # change OT tariff recovery rate and recalculate OT estimate, then refresh pre-auth
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE ot_tariff SET recovery_rate = 2500")
+        db.commit()
+    client.post(f"/emr/ot/request/{rid}/estimate", data={"_csrf": token(client, f"/emr/ot/request/{rid}")})
+    r = client.post(f"/insurance/preauth/{pa['id']}/refresh", data={"_csrf": vt}, follow_redirects=True).get_data(as_text=True)
+    assert "Estimate refreshed: 73500.00" in r
+    client.post(f"/insurance/preauth/{pa['id']}/submit", data={"_csrf": vt, "payer_ref": "PORTAL-12"})
+    assert "approval number" in client.post(f"/insurance/preauth/{pa['id']}/decide",
+                                             data={"_csrf": vt, "decision": "Approved"},
+                                             follow_redirects=True).get_data(as_text=True)
+    assert "reason for partial approval" in client.post(f"/insurance/preauth/{pa['id']}/decide",
+                                                        data={"_csrf": vt, "decision": "Partly approved", "approval_no": "AP-77",
+                                                              "approved_amount": "65000"},
+                                                        follow_redirects=True).get_data(as_text=True)
+    res = client.post(f"/insurance/preauth/{pa['id']}/decide",
+                      data={"_csrf": vt, "decision": "Partly approved", "approval_no": "AP-77",
+                            "approved_amount": "65000", "valid_from": date.today().isoformat(),
+                            "valid_to": "2030-12-31", "decision_note": "Room capped at semi-private"},
+                      follow_redirects=True).get_data(as_text=True)
+    assert "marked Partly approved" in res and "AP-77" in res and "65000.00" in res
+
+    # IVF cycle package estimate -> pre-authorisation using payer price list
+    couple = ivf_couple(client, app)
+    assert "Package saved" in ivf_package(client)  # Start 50000 + Retrieval 30000 + Transfer 20000 + Freezing 5000 = 105000
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO lookups (category, value) VALUES ('insurance_company', 'AXA')")
+        f_id = db.execute("SELECT female_id FROM ivf_couples WHERE id = ?", (couple,)).fetchone()[0]
+        pk = db.execute("SELECT id FROM ivf_packages WHERE name = 'ICSI standard'").fetchone()[0]
+        start_item = db.execute("SELECT id FROM ivf_package_items WHERE package_id = ? AND stage = 'Start'", (pk,)).fetchone()[0]
+        db.commit()
+    f_ins = ins_policy(app, f_id, "AXA", "AXA-55", "Silver")
+    r_pl = new_price_list(client, name="AXA IVF", payer_type="Insurance", insurance_company="AXA")
+    lid = int(r_pl.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    set_prices(client, lid, "packages", {start_item: "40000"})  # total for AXA: 40000+30000+20000+5000 = 95000
+    start_cycle(client, couple, "ICSI", payer_type="Insurance", insurance_id=str(f_ins), package_id=str(pk))
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM ivf_cycles ORDER BY id DESC LIMIT 1").fetchone()[0]
+    ivf_page = client.get(f"/insurance/preauth/new?ivf_id={cid}").get_data(as_text=True)
+    assert "95000.00" in ivf_page and "ICSI standard" in ivf_page
+    it = token(client, f"/insurance/preauth/new?ivf_id={cid}")
+    r_ivf = client.post(f"/insurance/preauth/new?ivf_id={cid}",
+                        data={"_csrf": it, "insurance_id": str(f_ins), "diagnosis": "Primary infertility – ICSI",
+                              "requested_amount": "95000.00", "action": "submit", "payer_ref": "AXA-PR1"},
+                        follow_redirects=True).get_data(as_text=True)
+    assert "Pre-authorisation submitted" in r_ivf and "95000.00" in r_ivf
+    assert "Submitted" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+
+
+def test_insurance_claims_submission_reconciliation_and_guards(client, app):
+    login(client)
+    ins_id = ins_policy(app, 1, "Bupa", "BUP-2002", "Platinum")
+    # create an Insurance encounter (consultation bill) + an ordered service bill
+    t = token(client, "/encounters/new?patient_id=1")
+    r = client.post("/encounters/new", data={"_csrf": t, "patient_id": "1", "doctor_id": "1", "encounter_type": "OP",
+                                             "visit_type": "New", "payer_type": "Insurance", "insurance_id": str(ins_id)})
+    eid = enc_id(r)
+    with app.app_context():
+        db = get_db()
+        svc = db.execute("SELECT id, price FROM services WHERE code = 'LAB001'").fetchone()
+        if svc is None:
+            svc = db.execute("SELECT id, price FROM services WHERE category_id IN (SELECT id FROM service_categories WHERE name != 'Surgery') LIMIT 1").fetchone()
+        b_cons = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Consultation'", (eid,)).fetchone()
+        # patient pays 100 co-pay on consultation bill
+        db.execute("INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, 100, 'Cash', 'Co-pay', 1)",
+                   (b_cons["id"],))
+        from hms.billing import recalc
+        recalc(db, b_cons["id"])
+        db.commit()
+    order_services(client, 1, eid, [svc["id"]])
+    bt = token(client, f"/billing/new?pid=1")
+    client.post("/billing/new?pid=1", data={"_csrf": bt, "pid": "1",
+                                            "order_id": str(get_db_val(app, "SELECT id FROM service_orders WHERE encounter_id = ? ORDER BY id DESC LIMIT 1", (eid,)))})
+    with app.app_context():
+        db = get_db()
+        b_cons = db.execute("SELECT * FROM bills WHERE id = ?", (b_cons["id"],)).fetchone()
+        b_svc = db.execute("SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Services'", (eid,)).fetchone()
+        # also create an unfinalised IP admission for patient 1: unfinalised IP bill cannot be claimed yet
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+    at = token(client, "/adt/admit?pid=1")
+    client.post("/adt/admit", data={"_csrf": at, "pid": "1", "doctor_id": "1", "admission_type": "Planned",
+                                    "reason": "Observation", "payer_type": "Insurance", "insurance_id": str(ins_id),
+                                    "bed_id": bed, "deposit": "0", "mode": "Cash"})
+    with app.app_context():
+        ip_bill_id = get_db().execute("SELECT bill_id FROM admissions WHERE patient_id = 1 ORDER BY id DESC LIMIT 1").fetchone()[0]
+    # unfinalised IP bill is not in claimable list and rejected if posted directly
+    claim_page = client.get("/insurance/claims/new?pid=1").get_data(as_text=True)
+    assert b_cons["bill_no"] in claim_page and b_svc["bill_no"] in claim_page
+    ct = token(client, "/insurance/claims/new?pid=1")
+    assert "Prepare the final bill" in client.post("/insurance/claims/new?pid=1",
+                                                   data={"_csrf": ct, "insurance_id": str(ins_id), "bill_id": str(ip_bill_id)},
+                                                   follow_redirects=True).get_data(as_text=True)
+
+    # create pre-auth and approve it, then create & submit claim for Consultation (remaining net-100) + Services
+    pa_t = token(client, f"/insurance/preauth/new?eid={eid}")
+    client.post(f"/insurance/preauth/new?eid={eid}",
+                data={"_csrf": pa_t, "insurance_id": str(ins_id), "diagnosis": "E11.9 Diabetes",
+                      "requested_amount": "1000", "action": "submit"})
+    with app.app_context():
+        pa_id = get_db().execute("SELECT id FROM insurance_preauths ORDER BY id DESC LIMIT 1").fetchone()[0]
+    client.post(f"/insurance/preauth/{pa_id}/decide",
+                data={"_csrf": token(client, f"/insurance/preauth/{pa_id}"), "decision": "Approved",
+                      "approval_no": "APP-500", "approved_amount": "1000"})
+
+    cons_rem = round(b_cons["net"] - 100, 2)
+    svc_rem = round(b_svc["net"], 2)
+    r_clm = client.post("/insurance/claims/new?pid=1",
+                        data={"_csrf": ct, "insurance_id": str(ins_id), "preauth_id": str(pa_id),
+                              "diagnosis_codes": "E11.9 Type 2 diabetes", "bill_id": [str(b_cons["id"]), str(b_svc["id"])],
+                              f"claimed_{b_cons['id']}": f"{cons_rem:.2f}",
+                              f"claimed_{b_svc['id']}": f"{svc_rem:.2f}",
+                              "action": "submit", "submission_ref": "BATCH-01",
+                              "submitted_on": date.today().isoformat()},
+                        follow_redirects=True)
+    assert "Claim submitted with 2 bill(s)" in r_clm.get_data(as_text=True)
+    with app.app_context():
+        clm = get_db().execute("SELECT * FROM insurance_claims ORDER BY id DESC LIMIT 1").fetchone()
+        cb_map = {x["bill_id"]: x for x in get_db().execute("SELECT * FROM insurance_claim_bills WHERE claim_id = ?", (clm["id"],))}
+    assert clm["status"] == "Submitted" and clm["approval_no"] == "APP-500"
+    assert abs(clm["total_claimed"] - (cons_rem + svc_rem)) < 0.01
+
+    # guard: cannot put the same bill on a second active claim, and cannot cancel a claimed bill
+    assert "already on active claim" in client.post("/insurance/claims/new?pid=1",
+                                                    data={"_csrf": ct, "insurance_id": str(ins_id), "bill_id": str(b_svc["id"])},
+                                                    follow_redirects=True).get_data(as_text=True)
+    assert "on insurance claim" in client.post(f"/billing/{b_svc['id']}/cancel",
+                                               data={"_csrf": token(client, f"/billing/{b_svc['id']}"), "reason": "Test"},
+                                               follow_redirects=True).get_data(as_text=True)
+
+    # partial remittance: pay Consultation in full, pay half of Services and disallow the other half
+    svc_paid = round(svc_rem / 2, 2)
+    svc_dis = round(svc_rem - svc_paid, 2)
+    vt = token(client, f"/insurance/claims/{clm['id']}")
+    r_rec = client.post(f"/insurance/claims/{clm['id']}/reconcile",
+                        data={"_csrf": vt, "remittance_no": "ERA-901", "received_on": date.today().isoformat(),
+                              "mode": "Bank transfer", "is_final": "1",
+                              f"paid_{cb_map[b_cons['id']]['id']}": f"{cons_rem:.2f}",
+                              f"disallowed_{cb_map[b_cons['id']]['id']}": "0",
+                              f"paid_{cb_map[b_svc['id']]['id']}": f"{svc_paid:.2f}",
+                              f"disallowed_{cb_map[b_svc['id']]['id']}": f"{svc_dis:.2f}",
+                              f"reason_{cb_map[b_svc['id']]['id']}": "Non-covered lab panel"},
+                        follow_redirects=True).get_data(as_text=True)
+    assert "Claim is Settled" in r_rec and "ERA-901" in r_rec
+    assert_bill_invariants(app)
+    with app.app_context():
+        db = get_db()
+        b_cons_after = db.execute("SELECT * FROM bills WHERE id = ?", (b_cons["id"],)).fetchone()
+        b_svc_after = db.execute("SELECT * FROM bills WHERE id = ?", (b_svc["id"],)).fetchone()
+        clm_after = db.execute("SELECT * FROM insurance_claims WHERE id = ?", (clm["id"],)).fetchone()
+    assert b_cons_after["status"] == "Paid"
+    assert b_svc_after["status"] == "Partly paid" and abs(b_svc_after["paid"] - svc_paid) < 0.01
+    assert clm_after["status"] == "Settled" and abs(clm_after["total_disallowed"] - svc_dis) < 0.01
+
+    # write off disallowed amount on Services bill -> becomes Paid via discount
+    r_wo = client.post(f"/insurance/claims/{clm['id']}/writeoff/{cb_map[b_svc['id']]['id']}",
+                       data={"_csrf": vt}, follow_redirects=True).get_data(as_text=True)
+    assert "Wrote off" in r_wo
+    assert_bill_invariants(app)
+    with app.app_context():
+        b_svc_wo = get_db().execute("SELECT * FROM bills WHERE id = ?", (b_svc["id"],)).fetchone()
+    assert b_svc_wo["status"] == "Paid" and abs(b_svc_wo["discount"] - svc_dis) < 0.01
+
+    # print claim and check reconciliation page
+    pr = client.get(f"/insurance/claims/{clm['id']}/print").get_data(as_text=True)
+    assert clm["claim_no"] in pr and "ERA-901" in pr
+    rec_page = client.get("/insurance/claims/reconciliation").get_data(as_text=True)
+    assert "Bupa" in rec_page
+
+    # denied claim releases its bill so it can be claimed again
+    t2 = token(client, "/encounters/new?patient_id=1")
+    r2 = client.post("/encounters/new", data={"_csrf": t2, "patient_id": "1", "doctor_id": "1", "encounter_type": "OP",
+                                              "visit_type": "Follow-up", "payer_type": "Insurance", "insurance_id": str(ins_id),
+                                              "confirm_open": "1"})
+    eid2 = enc_id(r2)
+    with app.app_context():
+        b2 = get_db().execute("SELECT * FROM bills WHERE encounter_id = ?", (eid2,)).fetchone()
+    ct2 = token(client, "/insurance/claims/new?pid=1")
+    client.post("/insurance/claims/new?pid=1",
+                data={"_csrf": ct2, "insurance_id": str(ins_id), "bill_id": str(b2["id"]), "action": "submit"})
+    with app.app_context():
+        clm2 = get_db().execute("SELECT * FROM insurance_claims ORDER BY id DESC LIMIT 1").fetchone()
+    client.post(f"/insurance/claims/{clm2['id']}/deny",
+                data={"_csrf": token(client, f"/insurance/claims/{clm2['id']}"), "denial_reason": "Missing referral"})
+    assert b2["bill_no"] in client.get("/insurance/claims/new?pid=1").get_data(as_text=True)
+
+
+def get_db_val(app, sql, params=()):
+    with app.app_context():
+        return get_db().execute(sql, params).fetchone()[0]
+
+
+def test_insurance_access_and_upgrade(client, app):
+    # user without insurance privileges is refused
+    lab_login(app, "noinsuser", [("billing", "view")])
+    login(client, "noinsuser")
+    assert client.get("/insurance/preauth/").status_code == 403
+    assert client.get("/insurance/claims/").status_code == 403
+    # view-only insurance user cannot approve or reconcile
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    lab_login(app, "insviewer", [("ins_preauth", "view"), ("ins_claims", "view")])
+    login(client, "insviewer")
+    assert client.get("/insurance/preauth/").status_code == 200
+    assert client.get("/insurance/claims/").status_code == 200
+    assert client.get("/insurance/preauth/new").status_code == 403
+    assert client.get("/insurance/claims/new").status_code == 403
+
+    # upgrade grant: an older database without insurance_claims grants ins_preauth / ins_claims to billing holders
+    import sqlite3
+    from hms.db import migrate
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = 'noinsuser'").fetchone()[0]
+        db.execute("DELETE FROM user_privileges WHERE user_id = ? AND menu IN ('ins_preauth', 'ins_claims')", (uid,))
+        db.execute("DROP TABLE insurance_remittance_lines")
+        db.execute("DROP TABLE insurance_remittances")
+        db.execute("DROP TABLE insurance_claim_bills")
+        db.execute("DROP TABLE insurance_claims")
+        db.commit()
+        migrate()
+        granted = {(r["menu"], r["action"]) for r in db.execute(
+            "SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))}
+    assert ("ins_preauth", "view") in granted and ("ins_claims", "view") in granted
+

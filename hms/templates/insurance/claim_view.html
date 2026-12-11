@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}{{ c.claim_no }} · {{ c.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono">{{ c.claim_no }}</span> <span class="badge {{ STATUS_CLASS.get(c.status, '') }}">{{ c.status }}</span></h1>
+    <p class="muted">{{ c.patient_name }} · <span class="mono">{{ c.mrn }}</span>{% if c.gender %} · {{ c.gender }}{% endif %}{% if c.date_of_birth %} · {{ age(c.date_of_birth) }} y{% endif %} · {{ c.ins_company }}</p>
+  </div>
+  <div class="actions">
+    {% if c.preauth_id %}<a class="btn ghost" href="{{ url_for('preauth.view', paid=c.preauth_id) }}">Pre-auth {{ c.preauth_no }}</a>{% endif %}
+    {% if can('ins_claims', 'print') %}<a class="btn" href="{{ url_for('claims.print_claim', cid=c.id) }}" target="_blank">Print claim</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('claims.index') }}">← Claims</a>
+  </div>
+</div>
+
+{% if c.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ c.cancel_reason }}</div>{% endif %}
+{% if c.status == 'Denied' %}<div class="flash error">Denied by insurer: {{ c.denial_reason }}</div>{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="n">{{ '%.2f'|format(c.total_claimed) }}</div><div class="l">Claimed</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(c.total_paid) }}</div><div class="l">Paid by insurer</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(c.total_disallowed) }}</div><div class="l">Disallowed</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(outstanding) }}</div><div class="l">Pending settlement</div></div>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Claim summary</h2>
+    <dl class="kv">
+      <dt>Insurer</dt><dd>{{ c.ins_company }}</dd>
+      <dt>Policy</dt><dd class="mono">{{ c.ins_policy_number }}{% if c.ins_plan %} · {{ c.ins_plan }}{% endif %}</dd>
+      {% if c.ins_membership_no %}<dt>Member no.</dt><dd class="mono">{{ c.ins_membership_no }}</dd>{% endif %}
+      {% if c.preauth_no %}<dt>Pre-authorisation</dt><dd><a class="mono" href="{{ url_for('preauth.view', paid=c.preauth_id) }}">{{ c.preauth_no }}</a>{% if c.preauth_approved is not none %} (approved {{ '%.2f'|format(c.preauth_approved) }}){% endif %}</dd>{% endif %}
+      {% if c.approval_no %}<dt>Approval no.</dt><dd class="mono">{{ c.approval_no }}</dd>{% endif %}
+      {% if c.diagnosis_codes %}<dt>Diagnoses</dt><dd>{{ c.diagnosis_codes }}</dd>{% endif %}
+      {% if c.clinical_notes %}<dt>Notes</dt><dd>{{ c.clinical_notes }}</dd>{% endif %}
+      {% if c.submitted_at %}<dt>Submitted</dt><dd>{{ (c.submitted_on or c.submitted_at)|nice_date }}{% if c.submission_ref %} · ref <span class="mono">{{ c.submission_ref }}</span>{% endif %}{% if c.submitted_by_name %} · {{ c.submitted_by_name }}{% endif %}</dd>{% endif %}
+      {% if c.settled_at %}<dt>Settled</dt><dd>{{ c.settled_at|nice_date }}{% if c.settled_by_name %} · {{ c.settled_by_name }}{% endif %}</dd>{% endif %}
+    </dl>
+
+    <h3>Included bills</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Bill</th><th>Type</th><th class="right">Net</th><th class="right">Claimed</th><th class="right">Paid</th><th class="right">Disallowed</th><th>Bill status</th><th></th></tr></thead>
+      <tbody>
+      {% for cb in cbills %}
+        <tr>
+          <td class="nowrap"><a class="mono" href="{{ url_for('billing.view', bid=cb.bill_id) }}">{{ cb.bill_no }}</a></td>
+          <td>{{ cb.bill_type }}</td>
+          <td class="right nowrap">{{ '%.2f'|format(cb.current_net) }}</td>
+          <td class="right nowrap">{{ '%.2f'|format(cb.claimed_amount) }}</td>
+          <td class="right nowrap">{{ '%.2f'|format(cb.paid_amount) }}</td>
+          <td class="right nowrap">{{ '%.2f'|format(cb.disallowed_amount) }}{% if cb.written_off_amount > 0 %}<div class="muted small">written off {{ '%.2f'|format(cb.written_off_amount) }}</div>{% endif %}{% if cb.denial_reason %}<div class="muted small">{{ cb.denial_reason }}</div>{% endif %}</td>
+          <td><span class="badge bill-{{ cb.bill_status|lower|replace(' ', '') }}">{{ cb.bill_status }}</span></td>
+          <td class="right">
+            {% if c.status in ('Partly settled', 'Settled') and cb.disallowed_amount > cb.written_off_amount + 0.005 and (cb.current_net - cb.current_paid) > 0.005 and can('ins_claims', 'approve') %}
+            <form method="post" action="{{ url_for('claims.writeoff', cid=c.id, cbid=cb.id) }}" data-confirm="Write off disallowed amount as discount on {{ cb.bill_no }}?">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <button class="btn small">Write off</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Remittance history</h3>
+    {% if rems %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Reference</th><th>Date</th><th>Mode</th><th class="right">Paid</th><th class="right">Disallowed</th><th>By</th></tr></thead>
+      <tbody>
+      {% for r in rems %}
+        <tr>
+          <td><strong class="mono">{{ r.remittance_no }}</strong>{% if r.is_final %} <span class="badge">Final</span>{% endif %}{% if r.notes %}<div class="muted small">{{ r.notes }}</div>{% endif %}
+            {% for ln in rem_lines.get(r.id, []) %}<div class="muted small">{{ ln.bill_no }}: paid {{ '%.2f'|format(ln.paid_amount) }}{% if ln.disallowed_amount > 0 %}, disallowed {{ '%.2f'|format(ln.disallowed_amount) }}{% if ln.denial_reason %} ({{ ln.denial_reason }}){% endif %}{% endif %}</div>{% endfor %}
+          </td>
+          <td class="nowrap">{{ r.received_on|nice_date }}</td>
+          <td>{{ r.mode }}</td>
+          <td class="right nowrap">{{ '%.2f'|format(r.total_paid) }}</td>
+          <td class="right nowrap">{{ '%.2f'|format(r.total_disallowed) }}</td>
+          <td class="small">{{ r.recorded_by_name or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted small">No remittances recorded yet.</p>{% endif %}
+  </section>
+
+  <div>
+    {% if c.status == 'Draft' and can('ins_claims', 'edit') %}
+    <section class="card">
+      <h2>Submit claim</h2>
+      <form class="form" method="post" action="{{ url_for('claims.submit', cid=c.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="fgrid">
+          <div class="fld"><label>Submission date <span class="star">*</span></label><input type="date" name="submitted_on" value="{{ today }}" required></div>
+          <div class="fld"><label>Batch / portal reference</label><input name="submission_ref" maxlength="80"></div>
+          <div class="fld span2"><label>Approval number</label><input name="approval_no" value="{{ c.approval_no or '' }}" maxlength="80"></div>
+        </div>
+        <div class="form-actions"><button class="btn primary">Submit claim</button></div>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if c.status in ('Submitted', 'Partly settled') and can('ins_claims', 'approve') %}
+    <section class="card">
+      <h2>Record remittance / reconciliation</h2>
+      <form class="form" method="post" action="{{ url_for('claims.reconcile', cid=c.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="fgrid">
+          <div class="fld"><label>Remittance ref. <span class="star">*</span></label><input name="remittance_no" maxlength="80" required placeholder="ERA / EFT / Cheque no."></div>
+          <div class="fld"><label>Received on <span class="star">*</span></label><input type="date" name="received_on" value="{{ today }}" required></div>
+          <div class="fld"><label>Mode <span class="star">*</span></label><select name="mode" required>{% for m in modes %}<option {{ 'selected' if m == 'Bank transfer' }}>{{ m }}</option>{% endfor %}</select></div>
+          <div class="fld"><label class="check"><input type="checkbox" name="is_final" value="1"> Final settlement</label></div>
+          <div class="fld span2"><label>Notes</label><input name="notes" maxlength="300"></div>
+        </div>
+        <h3>Per-bill allocation</h3>
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th>Bill</th><th class="right">Remaining</th><th class="right">Paid</th><th class="right">Disallowed</th><th>Denial reason</th></tr></thead>
+          <tbody>
+          {% for cb in cbills %}
+            {% set rem = cb.claimed_amount - cb.paid_amount - cb.disallowed_amount %}
+            <tr>
+              <td class="mono">{{ cb.bill_no }}</td>
+              <td class="right nowrap">{{ '%.2f'|format(rem) }}</td>
+              <td><input type="number" name="paid_{{ cb.id }}" step="0.01" min="0" max="{{ '%.2f'|format(rem) }}" value="{{ '%.2f'|format(rem) if rem > 0 else '0.00' }}" style="width:95px"></td>
+              <td><input type="number" name="disallowed_{{ cb.id }}" step="0.01" min="0" max="{{ '%.2f'|format(rem) }}" value="0.00" style="width:95px"></td>
+              <td><input name="reason_{{ cb.id }}" maxlength="200" placeholder="If disallowed"></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="form-actions"><button class="btn primary">Post remittance to bills</button></div>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if c.status == 'Submitted' and c.total_paid <= 0.005 and can('ins_claims', 'approve') %}
+    <section class="card">
+      <details class="cancel-box">
+        <summary class="small">Deny entire claim</summary>
+        <form method="post" action="{{ url_for('claims.deny', cid=c.id) }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input name="denial_reason" required maxlength="300" placeholder="Insurer denial reason">
+          <button class="btn danger small">Mark denied</button>
+        </form>
+      </details>
+    </section>
+    {% endif %}
+
+    {% if c.status != 'Cancelled' and c.total_paid <= 0.005 and can('ins_claims', 'cancel') %}
+    <section class="card">
+      <details class="cancel-box">
+        <summary class="small">Cancel claim</summary>
+        <form method="post" action="{{ url_for('claims.cancel', cid=c.id) }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input name="reason" required maxlength="200" placeholder="Reason">
+          <button class="btn danger small">Cancel claim</button>
+        </form>
+      </details>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

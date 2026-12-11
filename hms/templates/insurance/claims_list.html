@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Insurance Claims{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Insurance Claims</h1>
+    <p class="muted">Submit insurance bills to payers and reconcile remittances back into hospital bill balances.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('claims.reconciliation') }}">Payer reconciliation &amp; ageing</a>
+    {% if can('ins_claims', 'create') %}<a class="btn primary" href="{{ url_for('claims.new') }}">+ New claim</a>{% endif %}
+  </div>
+</div>
+
+<div class="pills toolbar">
+  {% for key, label in [('open', 'Active'), ('all', 'All')] %}
+    <a class="pill {{ 'on' if status == key }}" href="{{ url_for('claims.index', status=key, company=company, q=q, **{'from': frm, 'to': to}) }}">{{ label }}</a>
+  {% endfor %}
+  {% for st in statuses %}
+    {% if counts.get(st) %}<a class="pill {{ 'on' if status == st }}" href="{{ url_for('claims.index', status=st, company=company, q=q, **{'from': frm, 'to': to}) }}">{{ st }} ({{ counts[st] }})</a>{% endif %}
+  {% endfor %}
+</div>
+
+<form class="toolbar" method="get">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Claim no., MRN, name, policy or submission ref.">
+  <select name="company" data-autosubmit>
+    <option value="">All insurers</option>
+    {% for co in companies %}<option {{ 'selected' if company == co }}>{{ co }}</option>{% endfor %}
+  </select>
+  <input type="date" name="from" value="{{ frm }}" aria-label="From date">
+  <input type="date" name="to" value="{{ to }}" aria-label="To date">
+  <button class="btn">Filter</button>
+  {% if q or company or frm or to %}<a class="btn ghost" href="{{ url_for('claims.index', status=status) }}">Clear</a>{% endif %}
+</form>
+
+<div class="stats">
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.claimed) }}</div><div class="l">Claimed</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.paid) }}</div><div class="l">Settled / Paid</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.disallowed) }}</div><div class="l">Disallowed</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.outstanding) }}</div><div class="l">Outstanding</div></div>
+</div>
+
+<section class="card">
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Claim</th><th>Patient</th><th>Insurer &amp; policy</th><th>Pre-auth</th><th class="right">Claimed</th><th class="right">Paid</th><th class="right">Disallowed</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="{{ 'inactive' if r.status in ('Cancelled', 'Denied') }}">
+      <td class="nowrap"><a class="mono" href="{{ url_for('claims.view', cid=r.id) }}">{{ r.claim_no }}</a><div class="muted small">{{ (r.submitted_on or r.created_at)|nice_date }}</div></td>
+      <td>{{ r.patient_name }}<div class="muted small mono">{{ r.mrn }}</div></td>
+      <td>{{ r.ins_company }}<div class="muted small mono">{{ r.ins_policy_number }}</div></td>
+      <td class="nowrap small">{% if r.preauth_no %}<span class="mono">{{ r.preauth_no }}</span>{% elif r.approval_no %}<span class="mono">{{ r.approval_no }}</span>{% else %}—{% endif %}</td>
+      <td class="right nowrap">{{ '%.2f'|format(r.total_claimed) }}</td>
+      <td class="right nowrap">{{ '%.2f'|format(r.total_paid) }}</td>
+      <td class="right nowrap">{{ '%.2f'|format(r.total_disallowed) }}</td>
+      <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ r.status }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">No claims found.</p>{% endif %}
+</section>
+{% endblock %}

@@ -425,6 +425,7 @@ def migrate():
     had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
+    had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
     had_ot = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ot_tariff'").fetchone() is not None
     had_ward_gender = "gender" in {r["name"] for r in db.execute("PRAGMA table_info(ip_wards)")}
     had_req_ack = "acknowledged_at" in {r["name"] for r in db.execute("PRAGMA table_info(admission_requests)")}
@@ -767,6 +768,14 @@ def migrate():
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT user_id, 'ivf_couples', action FROM user_privileges
                           WHERE menu = 'patients' AND action IN ('view', 'create', 'edit')""")
+    if had_users and not had_insurance:
+        # whoever handles Billing or IP Billing gets Pre-authorisation and Claims
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'ins_preauth', action FROM user_privileges
+                      WHERE menu IN ('billing', 'ip_billing') AND action IN ('view', 'create', 'edit', 'approve', 'cancel')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'ins_claims', action FROM user_privileges
+                      WHERE menu IN ('billing', 'ip_billing') AND action IN ('view', 'create', 'edit', 'approve', 'cancel', 'print')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

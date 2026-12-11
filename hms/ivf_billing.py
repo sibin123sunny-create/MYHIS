@@ -144,6 +144,26 @@ def billing_summary(db, c):
     return {"package": pkg, "stages": stages, "bill": bill, "total": sum(p["amount"] for p in posted), "price_list": pl}
 
 
+def package_estimate(db, c):
+    """Estimated package total and stage lines for a cycle under its payer's price list (for pre-authorisation)."""
+    if not c["package_id"]:
+        return None
+    pkg = db.execute("SELECT * FROM ivf_packages WHERE id = ?", (c["package_id"],)).fetchone()
+    if pkg is None:
+        return None
+    from .price_lists import package_price
+    pl = cycle_price_list(db, c)
+    items = package_items(db, c["package_id"])
+    lines = []
+    for st in STAGES:
+        if st in items:
+            it = items[st]
+            price, _ = package_price(db, pl, it)
+            label = f"{it['description']} (per embryo)" if it["per_embryo"] else it["description"]
+            lines.append({"stage": st, "description": label, "amount": round(price, 2)})
+    return {"package": pkg, "lines": lines, "total": round(sum(x["amount"] for x in lines), 2), "price_list": pl}
+
+
 # ---------------------------------------------------------------- package master
 
 def read_package(f, db, pid=None):

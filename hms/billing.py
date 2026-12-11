@@ -342,6 +342,11 @@ def cancel_bill_view(b, back):
         flash(started_message(started_services(get_db(), "o.bill_id = ?", b["id"])), "error")
     else:
         db = get_db()
+        from .insurance import active_claim_for_bill
+        cl = active_claim_for_bill(db, b["id"])
+        if cl:
+            flash(f"This bill is on insurance claim {cl['claim_no']} ({cl['status']}): cancel the claim first.", "error")
+            return redirect(back)
         cancel(db, b, reason, mode)
         if b["bill_type"] == "IVF":
             from .ivf_billing import release

@@ -331,6 +331,20 @@ The module list further down is the full target roadmap; this section records wh
   shown on bill view / print and the IP account. Consultation fees and bed charges are not in lists. Copy a list
   with ± % adjustment; prices on existing orders and bills never change.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
+- **Insurance & Claims** (phase 42; `insurance.py`, blueprints `preauth` /insurance/preauth, menu `ins_preauth` view /
+  create / edit / approve / cancel; `claims` /insurance/claims, menu `ins_claims` view / create / edit / approve /
+  cancel / print; granted on upgrade to `billing` / `ip_billing` holders): *Pre-authorisation* (`insurance_preauths`,
+  `PA…`) pulls OT estimates (`ot_requests.estimate_total` / `estimate_json`), IVF cycle package estimates
+  (`ivf_billing.package_estimate` under the payer price list), IP accounts or encounter orders; Draft → Submitted →
+  Approved / Partly approved (`approval_no`, `approved_amount`, validity dates) / Info requested / Rejected / Cancelled;
+  linked from OT request, IVF cycle and IP account. *Claims* (`insurance_claims`, `insurance_claim_bills`, `CLM…`)
+  group unpaid / partly paid Insurance bills of a patient and policy (IP bills once the final bill is prepared; no bill
+  on two active claims; `billing.cancel_bill_view` blocks cancelling a claimed bill), optionally linked to an approved
+  pre-auth, with ICD-10 diagnoses; Draft → Submitted → Partly settled / Settled / Denied / Cancelled; printable A4
+  claim statement (`print`). *Reconciliation* (`insurance_remittances`, `insurance_remittance_lines`): records insurer
+  remittances (paid + disallowed per bill), posts real `payments` rows via `billing.recalc`, allows writing off
+  disallowed balances onto `bills.discount`, and provides payer reconciliation & ageing (`0–30`, `31–60`, `61–90`,
+  `90+` days). Merge moves `insurance_preauths` and `insurance_claims`.
 - **Hardening**: SQLite WAL + 10 s busy timeout; security headers (CSP, nosniff, frame DENY, no-store on HTML;
   HSTS and Secure cookie with env `HMS_HTTPS=1`); sign-in lockout (`login_attempts`, `auth.locked_minutes`,
   5 per username / 20 per address in 15 min, cleared by an admin password reset, failures audited
@@ -343,7 +357,7 @@ The module list further down is the full target roadmap; this section records wh
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. Roadmap modules below: insurance / claims, reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
+2. Roadmap modules below: reports / BI, blood bank, CSSD, maternity / ICU, HR, finance.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`.

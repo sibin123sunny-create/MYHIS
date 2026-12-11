@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 100 tables, 13 domains |
+| Size today | 105 tables, 14 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -59,6 +59,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
+| Insurance & Claims | insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines | `insurance.py` | Insurance & Claims |
 | Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
 | Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes, drug_interactions | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
@@ -2915,3 +2916,96 @@ sections copied as text from the chart (later chart changes don't alter it); Ver
 | verified_by | INTEGER | yes |  | → users |
 | verified_at | TEXT | yes |  |  |
 | reopen_reason | TEXT | yes |  | why a verified summary was reopened |
+
+#### `insurance_preauths`
+
+Prior insurer approval requests (`PA…`) built from OT estimates, IVF package estimates, IP accounts, encounters or
+manually; tracks submission and insurer decision (`approval_no`, `approved_amount`, validity).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| preauth_no | TEXT | no |  | UNIQUE (`PA…`) |
+| patient_id | INTEGER | no |  | → patients |
+| insurance_id | INTEGER | no |  | → patient_insurance |
+| ins_company, ins_policy_number, ins_plan, ins_membership_no | TEXT |  |  | policy snapshot |
+| source_type | TEXT | no | 'Manual' | CHECK OT / IVF / Admission / Encounter / Manual |
+| ot_request_id, ivf_cycle_id, admission_id, encounter_id | INTEGER | yes |  | source links |
+| diagnosis, clinical_summary, items_json | TEXT |  |  | clinical info & estimate lines JSON |
+| requested_amount | REAL | no | 0 |  |
+| status | TEXT | no | 'Draft' | CHECK Draft / Submitted / Info requested / Approved / Partly approved / Rejected / Cancelled |
+| payer_ref, submitted_at, submitted_by | | yes |  | submission tracking |
+| approval_no, approved_amount, valid_from, valid_to, decision_note, decision_at, decision_by | | yes |  | insurer decision |
+| cancel_reason, cancelled_at, cancelled_by | | yes |  | cancellation |
+| created_at, created_by, updated_at, updated_by | | | | audit columns |
+
+- Indexes: ix_insurance_preauths_patient_id (patient_id); ix_insurance_preauths_status (status); ix_insurance_preauths_ot_request_id (ot_request_id); ix_insurance_preauths_ivf_cycle_id (ivf_cycle_id)
+
+#### `insurance_claims`
+
+Claims (`CLM…`) submitted to insurers grouping one or more Insurance bills of a patient and policy, optionally linked
+to an approved pre-authorisation.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| claim_no | TEXT | no |  | UNIQUE (`CLM…`) |
+| patient_id | INTEGER | no |  | → patients |
+| insurance_id | INTEGER | no |  | → patient_insurance |
+| ins_company, ins_policy_number, ins_plan, ins_membership_no | TEXT |  |  | policy snapshot |
+| preauth_id | INTEGER | yes |  | → insurance_preauths |
+| approval_no, diagnosis_codes, clinical_notes | TEXT | yes |  |  |
+| total_bill_net, total_claimed, total_approved, total_disallowed, total_paid | REAL | no | 0 | rolled-up totals |
+| status | TEXT | no | 'Draft' | CHECK Draft / Submitted / Partly settled / Settled / Denied / Cancelled |
+| submission_ref, submitted_on, submitted_at, submitted_by | | yes |  | submission |
+| settled_at, settled_by, denial_reason, denied_at, denied_by, cancel_reason, cancelled_at, cancelled_by | | yes |  | lifecycle |
+| created_at, created_by | | | | creation |
+
+- Indexes: ix_insurance_claims_patient_id (patient_id); ix_insurance_claims_status (status); ix_insurance_claims_ins_company (ins_company, status)
+
+#### `insurance_claim_bills`
+
+Bills included in a claim and per-bill reconciliation totals.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| claim_id | INTEGER | no |  | → insurance_claims |
+| bill_id | INTEGER | no |  | → bills |
+| bill_no, bill_type | TEXT | no |  | snapshot |
+| bill_net, patient_paid, claimed_amount, approved_amount, disallowed_amount, paid_amount, written_off_amount | REAL | no | 0 | reconciliation amounts |
+| denial_reason | TEXT | yes |  |  |
+
+- Indexes: UNIQUE (claim_id, bill_id); ix_insurance_claim_bills_bill_id (bill_id)
+
+#### `insurance_remittances`
+
+Insurer remittance / settlement batches posted against a claim.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| claim_id | INTEGER | no |  | → insurance_claims |
+| remittance_no, received_on, mode | TEXT | no |  | remittance reference, date and payment mode |
+| total_paid, total_disallowed | REAL | no | 0 |  |
+| notes | TEXT | yes |  |  |
+| is_final | INTEGER | no | 0 |  |
+| recorded_at, recorded_by | | | | audit columns |
+
+- Indexes: ix_insurance_remittances_claim_id (claim_id)
+
+#### `insurance_remittance_lines`
+
+Per-bill breakdown of each remittance; links each settled amount to the `payments` row created on the bill.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| remittance_id | INTEGER | no |  | → insurance_remittances |
+| claim_bill_id | INTEGER | no |  | → insurance_claim_bills |
+| bill_id | INTEGER | no |  | → bills |
+| payment_id | INTEGER | yes |  | → payments |
+| paid_amount, disallowed_amount | REAL | no | 0 |  |
+| denial_reason | TEXT | yes |  |  |
+
+- Indexes: ix_insurance_remittance_lines_remittance_id (remittance_id)

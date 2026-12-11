@@ -65,6 +65,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 39 | OT: scheduling, OT list, ward pre-op checklist | 38 |
 | 40 | OT: WHO checklist, anaesthesia record, operation note, recovery | 39 |
 | 41 | OT: final charge, implants and consumables, reports | 40 |
+| 42 | Insurance & Claims: pre-authorisation (OT / IVF estimates), claim submission and reconciliation | 9, 28, 37 |
 
 ---
 
@@ -1018,6 +1019,42 @@ continue on the IP account.
   type / net / visit, no second posting, implant short / issued and stock, report; an inpatient's charge on the IP
   account with the room-category line; plain surgery orders refused and hidden from the picker.
 - **Done when:** a surgery's bill follows its operation record, not a fixed price.
+
+---
+
+## Phase 42 — Insurance & Claims
+
+**Goal:** insurers approve planned high-value care (OT surgery, IVF cycles, admissions) before treatment, and
+insurance bills are submitted in claims and reconciled to final settlement.
+
+- **Tasks:** new module *Insurance & Claims* (`hms/insurance.py`, blueprints `preauth` /insurance/preauth, menu
+  `ins_preauth` view / create / edit / approve / cancel; `claims` /insurance/claims, menu `ins_claims` view / create /
+  edit / approve / cancel / print).
+  1. *Pre-authorisation* (`insurance_preauths`, `PA…`): created from an OT surgery request (pulls `estimate_total` and
+     `estimate_json` lines), an IVF cycle (pulls `ivf_billing.package_estimate` under the cycle's payer price list), an
+     admission, an encounter, or manually; Draft → Submitted → Approved / Partly approved / Info requested / Rejected /
+     Cancelled; approval records `approval_no`, `approved_amount` and validity dates; OT request, IVF cycle and IP account
+     link directly to pre-auth.
+  2. *Claims* (`insurance_claims`, `insurance_claim_bills`, `CLM…`): groups one or more unpaid / partly paid Insurance
+     bills of a patient and policy (IP bills only after the final bill is prepared; a bill cannot sit on two active
+     claims; `billing.cancel_bill_view` refuses cancelling a claimed bill), optionally linked to an approved pre-auth;
+     ICD-10 diagnoses auto-filled from the bills' encounters; Draft → Submitted → Partly settled / Settled / Denied /
+     Cancelled; A4 printable claim statement (`print`).
+  3. *Reconciliation* (`insurance_remittances`, `insurance_remittance_lines`): records insurer remittances (mode,
+     reference, date, per-bill paid and disallowed amounts with denial reason); each paid line posts a real row in
+     `payments` and runs `billing.recalc` so bill totals and statuses stay exact; disallowed balances can be written off
+     onto `bills.discount` (`writeoff`) or left for patient / appeal; payer reconciliation and ageing report
+     (`0–30`, `31–60`, `61–90`, `90+` days) per insurance company.
+- **Upgrade:** `ins_preauth` and `ins_claims` granted to existing `billing` / `ip_billing` holders; `merge.MOVE` moves
+  `insurance_preauths` and `insurance_claims`.
+- **Files:** `hms/insurance.py`, `templates/insurance/*.html`, `hms/ivf_billing.py`, `hms/billing.py`, `hms/merge.py`,
+  `hms/modules.py`, `hms/inventory.py`, `hms/schema.sql`, `hms/db.py`, `hms/__init__.py`.
+- **Tests:** OT estimate → pre-auth → submit → partly approve; IVF cycle package estimate → pre-auth; claim creation,
+  double-claim guard, IP unfinalised guard, bill cancel guard; remittance posts real payments + recalc + bill
+  invariants, partial settlement + write-off, denied claim releases bills, reconciliation ageing, patient merge, access
+  and upgrade grants.
+- **Done when:** pre-authorisation uses OT / IVF estimates, and claims reconcile insurer remittances directly into
+  the hospital's bill ledger.
 
 ---
 

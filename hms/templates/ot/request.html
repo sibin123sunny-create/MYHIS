@@ -50,6 +50,12 @@
   <p class="small muted">Worked out {{ r.estimated_at|nice_date if r.estimated_at else '' }} with the OT Tariff of that day{% if est.snapshot.price_list_id %} and the payer's price list{% endif %}.
     The final charge follows what is done in theatre.</p>
   {% if can_write and open_ %}<form method="post" action="{{ url_for('otdoc.recalc', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">Recalculate with today's tariff</button></form>{% endif %}
+  {% set ot_pas = preauths_for(ot_request_id=r.id) %}
+  {% if ot_pas or (open_ and can('ins_preauth', 'create')) %}
+  <h3>Pre-authorisation</h3>
+  {% if ot_pas %}<ul class="small">{% for pa in ot_pas %}<li>{% if can('ins_preauth') %}<a class="mono" href="{{ url_for('preauth.view', paid=pa.id) }}">{{ pa.preauth_no }}</a>{% else %}<span class="mono">{{ pa.preauth_no }}</span>{% endif %} · {{ pa.ins_company }} · <span class="badge {{ STATUS_CLASS.get(pa.status, '') }}">{{ pa.status }}</span>{% if pa.approved_amount is not none %} · approved {{ '%.2f'|format(pa.approved_amount) }}{% endif %}{% if pa.approval_no %} ({{ pa.approval_no }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if open_ and can('ins_preauth', 'create') %}<p><a class="btn small" href="{{ url_for('preauth.new', ot_id=r.id) }}">Request pre-authorisation</a></p>{% endif %}
+  {% endif %}
 </section>
 </div>
 {% endblock %}

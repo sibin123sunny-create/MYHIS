@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}New insurance claim{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>New insurance claim</h1>
+    <p class="muted">Group unpaid or partly paid Insurance bills of a patient into a claim for payer submission.</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('claims.index') }}">← Claims</a></div>
+</div>
+
+{% if not patient %}
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone" autofocus>
+  <button class="btn">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('claims.new') }}">Clear</a>{% endif %}
+</form>
+<section class="card">
+  <h2>Patients with claimable Insurance bills</h2>
+  {% if patients %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Patient</th><th>MRN</th><th>Phone</th><th class="right">Bills</th><th class="right">Unpaid</th><th>Last bill</th><th></th></tr></thead>
+    <tbody>
+    {% for r in patients %}
+      <tr>
+        <td><strong>{{ r.full_name }}</strong></td>
+        <td class="mono">{{ r.mrn }}</td>
+        <td>{{ r.phone or '—' }}</td>
+        <td class="right">{{ r.bill_count }}</td>
+        <td class="right nowrap">{{ '%.2f'|format(r.due_total) }}</td>
+        <td class="nowrap">{{ r.last_at|nice_date }}</td>
+        <td class="right"><a class="btn small primary" href="{{ url_for('claims.new', pid=r.id) }}">Create claim</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No patients with claimable Insurance bills match.</p>{% endif %}
+</section>
+
+{% else %}
+<div class="pt-banner slim-banner">
+  <div class="pt-banner-main">
+    <h2 style="margin:0">{{ patient.full_name }}</h2>
+    <div class="muted"><span class="mono">{{ patient.mrn }}</span> · {{ age(patient.date_of_birth) or '—' }} yrs{% if patient.gender %} / {{ patient.gender }}{% endif %}{% if patient.phone %} · {{ patient.phone }}{% endif %}</div>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('claims.new') }}">Change patient</a></div>
+</div>
+
+{% if not policies %}
+<div class="flash error">This patient has no insurance policy on file.</div>
+{% elif not bills %}
+<div class="flash warning">No claimable Insurance bills for {{ patient.full_name }} (unpaid / finalised Insurance bills not already on an active claim).</div>
+{% else %}
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Claim details</h2>
+  <div class="fgrid">
+    <div class="fld span2">
+      <label>Insurance policy <span class="star">*</span></label>
+      <select name="insurance_id" required>
+        {% for pol in policies %}
+          <option value="{{ pol.id }}" {{ 'selected' if pol.id == default_ins }}>{{ pol.ins_company }} · {{ pol.ins_policy_number }}{% if pol.ins_plan %} ({{ pol.ins_plan }}){% endif %}{% if pol.expired %} [Expired]{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fld">
+      <label>Pre-authorisation (optional)</label>
+      <select name="preauth_id">
+        <option value="">None</option>
+        {% for pa in preauths %}
+          <option value="{{ pa.id }}" {{ 'selected' if chosen_pa and pa.id == chosen_pa.id }}>{{ pa.preauth_no }} · {{ pa.ins_company }} · {{ '%.2f'|format(pa.approved_amount or 0) }}{% if pa.approval_no %} ({{ pa.approval_no }}){% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fld">
+      <label>Approval number</label>
+      <input name="approval_no" value="{{ chosen_pa.approval_no if chosen_pa and chosen_pa.approval_no else '' }}" maxlength="80" placeholder="Auto from pre-auth if blank">
+    </div>
+    <div class="fld span2">
+      <label>Diagnosis / ICD-10 codes</label>
+      <input name="diagnosis_codes" value="{{ default_dx }}" maxlength="300" placeholder="e.g. K35.8 Acute appendicitis">
+    </div>
+    <div class="fld">
+      <label>Submission date (if submitting now)</label>
+      <input type="date" name="submitted_on" value="{{ today }}">
+    </div>
+    <div class="fld">
+      <label>Submission / batch reference</label>
+      <input name="submission_ref" maxlength="80" placeholder="Optional portal / batch ref.">
+    </div>
+    <div class="fld span2">
+      <label>Clinical / billing notes</label>
+      <input name="clinical_notes" maxlength="500">
+    </div>
+  </div>
+
+  <h3>Bills to include</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th><input type="checkbox" data-check-all aria-label="Select all"></th><th>Bill</th><th>Type</th><th>Visit / Doctor</th><th>Policy</th><th class="right">Net</th><th class="right">Paid</th><th class="right">Balance</th><th class="right">Claimed</th></tr></thead>
+    <tbody>
+    {% for b in bills %}
+      {% set rem = b.net - b.paid %}
+      {% set tick = (not bill_id) or (bill_id == b.id) %}
+      <tr>
+        <td><input type="checkbox" name="bill_id" value="{{ b.id }}" {{ 'checked' if tick }}></td>
+        <td class="nowrap"><a class="mono" href="{{ url_for('billing.view', bid=b.id) }}" target="_blank">{{ b.bill_no }}</a><div class="muted small">{{ b.bill_at|nice_date }}</div></td>
+        <td>{{ b.bill_type }}</td>
+        <td class="small">{{ b.encounter_no or '—' }}{% if b.doctor_name %}<div class="muted">{{ b.doctor_name }}</div>{% endif %}</td>
+        <td class="small">{{ b.ins_company or 'Any' }}{% if b.ins_policy_number %} <span class="mono">{{ b.ins_policy_number }}</span>{% endif %}</td>
+        <td class="right nowrap">{{ '%.2f'|format(b.net) }}</td>
+        <td class="right nowrap">{{ '%.2f'|format(b.paid) }}</td>
+        <td class="right nowrap">{{ '%.2f'|format(rem) }}</td>
+        <td class="right"><input type="number" name="claimed_{{ b.id }}" step="0.01" min="0.01" max="{{ '%.2f'|format(rem) }}" value="{{ '%.2f'|format(rem) }}" style="width:110px"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn" name="action" value="draft">Save as draft</button>
+    <button class="btn primary" name="action" value="submit">Create &amp; submit claim</button>
+  </div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

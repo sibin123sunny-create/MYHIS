@@ -95,6 +95,17 @@ MODULES = {
              "actions": ["view", "create", "edit", "approve", "print"]},
         ],
     },
+    "insurance": {
+        "title": "Insurance & Claims",
+        "desc": "Pre-authorisation from OT and IVF estimates, claim submission and reconciliation",
+        "icon": "📑",
+        "menu": [
+            {"key": "ins_preauth", "label": "Pre-authorisation", "endpoint": "preauth.index", "blueprints": ["preauth"],
+             "actions": ["view", "create", "edit", "approve", "cancel"]},
+            {"key": "ins_claims", "label": "Claims", "endpoint": "claims.index", "blueprints": ["claims"],
+             "actions": ["view", "create", "edit", "approve", "cancel", "print"]},
+        ],
+    },
     "housekeeping": {
         "title": "Housekeeping",
         "desc": "Cleaning of beds left by patients before they are used again",
