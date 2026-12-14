@@ -2789,3 +2789,45 @@ CREATE TABLE IF NOT EXISTS hai_cases (
 );
 CREATE INDEX IF NOT EXISTS idx_hai_cases_onset ON hai_cases(onset_date, status);
 CREATE INDEX IF NOT EXISTS idx_hai_cases_patient ON hai_cases(patient_id);
+
+-- PDPL (plan phase 56a): the patient privacy notice (versioned, English + Arabic), the purposes data is used for and
+-- each patient's record of being informed / consenting per purpose.
+CREATE TABLE IF NOT EXISTS privacy_notices (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    version     INTEGER NOT NULL UNIQUE,
+    title       TEXT    NOT NULL,
+    body        TEXT    NOT NULL,
+    body_ar     TEXT,
+    active      INTEGER NOT NULL DEFAULT 0,                -- exactly one: the notice given to patients now
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS privacy_purposes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    code        TEXT    NOT NULL UNIQUE,
+    name        TEXT    NOT NULL,
+    name_ar     TEXT,
+    legal_basis TEXT    NOT NULL,                          -- Healthcare provision, Legal obligation, Contract, Consent
+    optional    INTEGER NOT NULL DEFAULT 0,                -- 1: needs the patient's consent and may be declined / withdrawn
+    sort        INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS patient_privacy_consents (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    notice_id       INTEGER NOT NULL REFERENCES privacy_notices(id),
+    notice_version  INTEGER NOT NULL,                      -- copied
+    purpose_id      INTEGER NOT NULL REFERENCES privacy_purposes(id),
+    purpose_name    TEXT    NOT NULL,                      -- copied
+    decision        TEXT    NOT NULL CHECK (decision IN ('Informed', 'Given', 'Declined')),
+    method          TEXT    NOT NULL,                      -- Signed form, Verbal, Electronic
+    given_by        TEXT    NOT NULL DEFAULT 'Patient',    -- Patient, Guardian
+    guardian_name   TEXT,
+    recorded_by     INTEGER REFERENCES users(id),
+    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    withdrawn_at    TEXT,
+    withdrawn_by    INTEGER REFERENCES users(id),
+    withdraw_reason TEXT,
+    superseded_at   TEXT                                   -- a later record for the same purpose replaced it
+);
+CREATE INDEX IF NOT EXISTS idx_patient_privacy_consents_patient ON patient_privacy_consents(patient_id, purpose_id);

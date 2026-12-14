@@ -467,6 +467,7 @@ def migrate():
     had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
     had_order_sets = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'order_sets'").fetchone() is not None
+    had_privacy = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'privacy_notices'").fetchone() is not None
     had_ews = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ews_alerts'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
@@ -872,6 +873,14 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'ins_eligibility', action FROM user_privileges
                       WHERE menu = 'encounters' AND action IN ('view', 'create')""")
+    from .privacy import seed as seed_privacy
+    seed_privacy(db)  # PDPL: the draft privacy notice and the starter purposes (when empty)
+    if had_users and not had_privacy:
+        # whoever registers patients gives them the privacy notice and records their choices
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT p.user_id, 'privacy_consents', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'record' UNION SELECT 'print') a
+                      WHERE p.menu = 'patients' AND p.action = 'create'""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

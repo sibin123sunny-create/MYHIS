@@ -128,6 +128,20 @@ MODULES = {
              "actions": ["view", "print"]},
         ],
     },
+    "privacy": {
+        "title": "Privacy (PDPL)",
+        "desc": "Patient privacy notice and consents, data access requests",
+        "icon": "🔒",
+        "menu": [
+            {"key": "privacy_consents", "label": "Privacy Consents", "endpoint": "privacy.index",
+             "endpoints": ["privacy.index", "privacy.patient", "privacy.record", "privacy.withdraw", "privacy.print_form",
+                           "privacy.export"],
+             "actions": ["view", "record", "print", "export"]},
+            {"key": "privacy_notice", "label": "Privacy Notice", "endpoint": "privacy.notice_view",
+             "endpoints": ["privacy.notice_view", "privacy.publish", "privacy.save_purposes"],
+             "actions": ["view", "edit"]},
+        ],
+    },
     "reports": {
         "title": "Reports & BI",
         "desc": "Hospital analytics: bed occupancy, ALOS, ER waiting times, revenue and IVF outcomes",

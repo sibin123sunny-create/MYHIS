@@ -67,6 +67,11 @@ A doctor-linked login sees only their own appointments.
   formula: incidents and near-miss share, sentinel events and RCA within 45 days, overdue actions, falls and
   medication incidents of inpatients and confirmed HAI per 1000 patient-days, isolation days, critical results and early warning
   alerts acknowledged in time, 30-day readmissions, ALOS, occupancy, ER door-to-triage. Printable.
+- **Privacy (PDPL)** – a versioned privacy notice in English and Arabic with the purposes patient data is used for
+  and their legal basis; the front desk records that the patient received it and their choices for optional uses
+  (reminders, research, marketing), which can later be withdrawn; the patient record shows when the notice is
+  missing or out of date; a bilingual form prints with the choices; a patient's own data can be exported as one file
+  (audited). The starter notice text is a draft for the hospital's data protection officer.
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account and print headers are in Arabic (other page text
   stays English for now). The invoice, discharge summary, prescription, OT and IVF consents and wristband print in

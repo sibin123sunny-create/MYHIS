@@ -874,6 +874,15 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/quality/infection/hai/new` | `infection.hai_new` | infection_control | Log a suspected HAI (hai): mrn, kind, onset_date, organism, device, notes; the admission covering the onset (or 30 days after discharge); ward copied. |
 | POST | `/quality/infection/hai/<int:hid>/status` | `infection.hai_status` | infection_control | Confirm / rule out a suspected case with the basis (hai). |
 | GET | `/quality/kpis/` | `kpis.index` | quality_kpis | Quality KPIs for `from` – `to`: safety, infection, timely response, outcomes; numerator, denominator, formula. |
+| GET | `/privacy/` | `privacy.index` | privacy_consents | Privacy Consents: counts (informed under the notice in use / an older version / never), recently recorded, withdrawals in 90 days; `mrn` opens a patient. |
+| GET | `/privacy/patient/<int:pid>` | `privacy.patient` | privacy_consents | The patient's decisions in force per purpose, the record form (record), earlier records. |
+| POST | `/privacy/patient/<int:pid>/record` | `privacy.record` | privacy_consents | Record the active notice (record): `decision_<purpose_id>` Given / Declined for each optional purpose, method, given_by (+ guardian_name), confirm; supersedes the rows in force. |
+| POST | `/privacy/consent/<int:cid>/withdraw` | `privacy.withdraw` | privacy_consents | Withdraw a Given optional consent in force (record): reason. |
+| GET | `/privacy/patient/<int:pid>/print` | `privacy.print_form` | privacy_consents | Bilingual notice and consent form with the choices on record (print; audited). |
+| GET | `/privacy/patient/<int:pid>/export` | `privacy.export` | privacy_consents | The patient's data as a JSON download – every `merge.MOVE` table except incidents (export; audited `privacy_export`). |
+| GET | `/privacy/notice` | `privacy.notice_view` | privacy_notice | The notice in use (English / Arabic), purposes with legal basis, versions with patients recorded. |
+| POST | `/privacy/notice/publish` | `privacy.publish` | privacy_notice | Publish title, body, body_ar as a new version (edit); unchanged text is refused. |
+| POST | `/privacy/purposes` | `privacy.save_purposes` | privacy_notice | Save purposes (`name_<id>`, `name_ar_<id>`, `basis_<id>`, `active_<id>`) and add `new_name` / `new_basis` (edit); basis Consent = optional. |
 | GET | `/quality/kpis/print` | `kpis.print_view` | quality_kpis | Print of the KPIs (print; audited). |
 
 #### Reports & BI

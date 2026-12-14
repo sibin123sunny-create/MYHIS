@@ -393,6 +393,14 @@ The module list further down is the full target roadmap; this section records wh
   after; hospital day ≤ 2 flagged POA; Suspected → Confirmed / Ruled out). Quality KPIs (`kpis.py`, `kpis` /quality/kpis,
   menu `quality_kpis` view / print, granted by hand): `kpis.compute(db, from, to)` with patient-days from
   `reports.occupancy_metrics`; per-patient-day rates count only incidents that happened during an admission.
+- **Privacy (PDPL)** (phase 56a, `privacy.py`, blueprint `privacy` /privacy, module `privacy`): menu `privacy_notice`
+  view / edit (versioned `privacy_notices` English / Arabic, `privacy_purposes` with legal basis; basis Consent =
+  optional; seeded draft); menu `privacy_consents` view / record / print / export (view / record / print granted on
+  upgrade to `patients:create` holders, export by hand): `patient_privacy_consents` one row per purpose (Informed /
+  Given / Declined), re-recording supersedes, Given optional consents withdrawn with a reason; banner
+  `privacy/_banner.html` on the patient record (Jinja `privacy_status(pid)`); never blocks registration.
+  `privacy.consented(db, pid, code)` for features that need consent (reminders, research). Export = patient row +
+  every `merge.MOVE` table except `incidents` (`EXPORT_SKIP`), JSON, audited `privacy_export`.
 - **Arabic / RTL** (phase 55, `i18n.py`, no library): catalogue `hms/translations/ar.json` keyed by the English text
   (a draft for the hospital to review); Jinja `tr("…", name=…)` (user's language, `%(name)s`), `bi("…")` (Arabic ·
   English, patient prints), `ar()`, `lang()`, `text_dir()`, `name_ar(mrn)`; `nice_date` / `time12` localised. Wrap new
@@ -466,15 +474,15 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b Arabic for page bodies, messages and JS
-  strings · 56 PDPL consent / retention, downtime view · 57 platform (PostgreSQL option, DR, job worker, integration engine).
-  Recommended next: **56**, then 57.
+  strings · 56b retention / anonymise job, downtime view (56a privacy notice, consents and export built) · 57 platform (PostgreSQL option, DR, job worker, integration engine).
+  Recommended next: **56b** (retention / anonymise, downtime view), then 57.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`.
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice` (and `privacy_consents:export`).
 
 ---
 

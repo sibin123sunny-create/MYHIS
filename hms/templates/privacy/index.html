@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Privacy Consents{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Privacy Consents</h1>
+  <p class="muted">Patients informed of the privacy notice (PDPL), their choices for optional uses of their data, and
+    withdrawals. Record the notice from the patient's page; registration is never blocked.</p></div></div>
+{% include "privacy/_tabs.html" %}
+<form class="card toolbar" method="get" action="{{ url_for('privacy.index') }}">
+  <input name="mrn" maxlength="30" required placeholder="Patient MRN" aria-label="Patient MRN">
+  <button class="btn small">Open patient</button>
+</form>
+<div class="stats">
+  <div class="stat"><div class="n">{{ n.version if n else '–' }}</div><div class="l">Notice version in use</div></div>
+  <div class="stat"><div class="n">{{ counts.current or 0 }}</div><div class="l">Patients informed (this version)</div></div>
+  <div class="stat"><div class="n">{{ (counts.patients or 0) - (counts.current or 0) - (counts.never or 0) }}</div><div class="l">Informed under an older version</div></div>
+  <div class="stat"><div class="n">{{ counts.never or 0 }}</div><div class="l">Never recorded</div></div>
+</div>
+<section class="card"><h2>Recently recorded</h2><div class="table-wrap"><table>
+  <thead><tr><th>Patient</th><th>Notice</th><th>How</th><th>Declined</th><th>Recorded</th></tr></thead>
+  <tbody>{% for r in recent %}
+  <tr><td><a href="{{ url_for('privacy.patient', pid=r.patient_id) }}">{{ r.full_name }}</a> <span class="muted small mono">{{ r.mrn }}</span></td>
+    <td>v{{ r.notice_version }}</td><td class="small">{{ r.method }} · {{ r.given_by }}</td>
+    <td>{{ r.declined or '' }}</td>
+    <td class="small nowrap">{{ r.recorded_at|nice_date }}<div class="muted">{{ r.recorded_by_name or '' }}</div></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+<section class="card"><h2>Consents withdrawn in the last 90 days</h2><div class="table-wrap"><table>
+  <thead><tr><th>Patient</th><th>Purpose</th><th>Withdrawn</th><th>How asked</th></tr></thead>
+  <tbody>{% for c in withdrawn %}
+  <tr><td><a href="{{ url_for('privacy.patient', pid=c.patient_id) }}">{{ c.full_name }}</a> <span class="muted small mono">{{ c.mrn }}</span></td>
+    <td>{{ c.purpose_name }}</td><td class="small nowrap">{{ c.withdrawn_at|nice_date }}<div class="muted">{{ c.withdrawn_by_name or '' }}</div></td>
+    <td class="small">{{ c.withdraw_reason }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

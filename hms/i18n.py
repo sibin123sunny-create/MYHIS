@@ -195,7 +195,8 @@ def module_texts():
 def variable_texts():
     """Texts passed to tr() / bi() through a variable (not seen by template_texts)."""
     from .ipd.summary import SECTIONS
-    return {label for _k, label, *_ in SECTIONS}
+    from .privacy import LEGAL_BASES
+    return {label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES)
 
 
 def missing(code="ar"):

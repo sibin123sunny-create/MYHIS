@@ -1,0 +1,29 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}{# bilingual, English layout, whoever prints it #}
+{% block title %}{{ n.title }}{% endblock %}
+{% block subtitle %}{{ bi('Privacy notice') }} · {{ bi('Version') }} {{ n.version }}{% endblock %}
+{% block sheet %}
+<h1>{{ n.title }}</h1>
+<p><strong>{{ p.full_name }}</strong>{% if p.full_name_ar %} · <bdi dir="rtl">{{ p.full_name_ar }}</bdi>{% endif %} · <span class="mono">{{ p.mrn }}</span></p>
+<p class="pre" style="line-height:1.6" dir="ltr" lang="en">{{ n.body }}</p>
+{% if n.body_ar %}<p class="pre ar-text" style="line-height:1.8" dir="rtl" lang="ar">{{ n.body_ar }}</p>{% endif %}
+<h2>{{ bi('How your data is used') }}</h2>
+<table>
+  <thead><tr><th>{{ bi('Purpose') }}</th><th>{{ bi('Legal basis') }}</th><th>{{ bi('Your choice') }}</th></tr></thead>
+  <tbody>{% for pu in purposes %}{% set r = rows.get(pu.id) %}
+  <tr><td>{{ pu.name }}{% if pu.name_ar %}<div dir="rtl" lang="ar">{{ pu.name_ar }}</div>{% endif %}</td>
+    <td class="small">{{ bi(pu.legal_basis) }}</td>
+    <td>{% if not pu.optional %}{{ bi('No consent needed') }}
+      {% elif r and r.withdrawn_at %}{{ bi('Withdrawn') }} <bdi>{{ r.withdrawn_at|nice_date }}</bdi>
+      {% elif r %}{{ '☑' if r.decision == 'Given' else '☐' }} {{ bi('I agree') }} &nbsp; {{ '☑' if r.decision == 'Declined' else '☐' }} {{ bi('I do not agree') }}
+      {% else %}☐ {{ bi('I agree') }} &nbsp; ☐ {{ bi('I do not agree') }}{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<table style="margin-top:28px">
+  <tbody>
+  <tr><td style="width:40%">{{ bi('Patient or guardian') }}</td><td>{{ bi('Signature') }}: ______________________</td><td>{{ bi('Date') }}: __________</td></tr>
+  <tr><td>{{ bi('Staff member') }}</td><td>{{ bi('Signature') }}: ______________________</td><td>{{ bi('Name') }}: ______________________</td></tr>
+  </tbody>
+</table>
+<div class="foot">{{ bi('Privacy notice') }} {{ bi('Version') }} {{ n.version }} · {{ bi("Keep the signed original in the patient's file.") }}</div>
+{% endblock %}

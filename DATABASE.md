@@ -3287,3 +3287,54 @@ Hospital-acquired infections (phase 54b), each tied to the admission covering th
 | confirmed_at | TEXT | yes |  |  |
 
 - Indexes: idx_hai_cases_onset (onset_date, status); idx_hai_cases_patient (patient_id)
+
+#### `privacy_notices`
+
+The patient privacy notice (phase 56a), versioned; one `active` = the version given to patients now.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| version | INTEGER | no |  | UNIQUE |
+| title, body | TEXT | no |  | English |
+| body_ar | TEXT | yes |  | Arabic |
+| active | INTEGER | no | 0 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+#### `privacy_purposes`
+
+What patient data is used for (phase 56a). `optional` = 1 when the legal basis is Consent (the patient may decline / withdraw).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| code | TEXT | no |  | UNIQUE (care, insurance, reporting, reminders, research, marketing, p<n>) |
+| name | TEXT | no |  |  |
+| name_ar | TEXT | yes |  |  |
+| legal_basis | TEXT | no |  | Healthcare provision / Legal obligation / Contract / Consent |
+| optional, sort, active | INTEGER | no | 0, 0, 1 |  |
+
+#### `patient_privacy_consents`
+
+A patient's record of the notice, one row per purpose (phase 56a); the rows in force have `superseded_at` NULL.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients (`merge.MOVE`) |
+| notice_id | INTEGER | no |  | → privacy_notices |
+| notice_version | INTEGER | no |  | copied |
+| purpose_id | INTEGER | no |  | → privacy_purposes |
+| purpose_name | TEXT | no |  | copied |
+| decision | TEXT | no |  | CHECK Informed / Given / Declined |
+| method | TEXT | no |  | Signed form / Verbal / Electronic |
+| given_by | TEXT | no | 'Patient' | Patient / Guardian |
+| guardian_name | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| withdrawn_at, withdraw_reason | TEXT | yes |  | optional Given consents only |
+| withdrawn_by | INTEGER | yes |  | → users |
+| superseded_at | TEXT | yes |  | a later record replaced it |
+
+- Indexes: idx_patient_privacy_consents_patient (patient_id, purpose_id)

@@ -10622,15 +10622,15 @@ def test_hai_log_and_quality_kpis(client, app):
     client.post(f"/quality/infection/hai/{hai[0]['id']}/status", data={"_csrf": t, "status": "Ruled out", "note": "POA"})
     lst = client.get(f"/quality/infection/hai?from={(today - timedelta(days=10)).isoformat()}").get_data(as_text=True)
     assert "Confirmed" in lst and "Ruled out" in lst and "Hospital day 5" in lst
-    # incidents and an isolation for the KPIs
-    inc_report(client, category="Patient fall", mrn=mrn, occurred_at=f"{today.isoformat()}T08:00", harm="Moderate",
+    # incidents (yesterday: a time later today would be refused as in the future) and an isolation for the KPIs
+    inc_report(client, category="Patient fall", mrn=mrn, occurred_at=f"{(today - timedelta(days=1)).isoformat()}T08:00", harm="Moderate",
                description="Patient slipped getting out of bed, bruised hip.")
-    inc_report(client, kind="Near miss", category="Medication error", occurred_at=f"{today.isoformat()}T09:00",
+    inc_report(client, kind="Near miss", category="Medication error", occurred_at=f"{(today - timedelta(days=1)).isoformat()}T09:00",
                description="Double dose of insulin prepared, stopped by the second nurse.")
     with app.app_context():
         op_mrn = get_db().execute("SELECT mrn FROM patients WHERE id != ? AND deleted = 0 ORDER BY id LIMIT 1",
                                   (pid,)).fetchone()[0]
-    inc_report(client, category="Patient fall", mrn=op_mrn, occurred_at=f"{today.isoformat()}T10:00",
+    inc_report(client, category="Patient fall", mrn=op_mrn, occurred_at=f"{(today - timedelta(days=1)).isoformat()}T10:00",
                description="Outpatient slipped in the clinic waiting area.")  # not an inpatient: not in the rate
     client.post(f"/quality/infection/patient/{pid}/isolate", data={"_csrf": t, "kind": "Contact", "reason": "ESBL"})
     with app.app_context():
@@ -10820,3 +10820,117 @@ def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     _pid, _ipe, a = admit_for_test(client, app, appt=2)
     band = client.get(f"/adt/admission/{a['id']}/band").get_data(as_text=True)
     assert '<html lang="en" dir="ltr">' in band and "مريضة التنويم" in band
+
+
+# ---------------- Privacy notice, consents and data export (phase 56a) ----------------
+
+def priv_purposes(app):
+    with app.app_context():
+        return {r["code"]: r["id"] for r in get_db().execute("SELECT code, id FROM privacy_purposes")}
+
+
+def priv_record(client, app, pid=1, **over):
+    ids = priv_purposes(app)
+    data = {"_csrf": token(client, f"/privacy/patient/{pid}"), "method": "Verbal", "given_by": "Patient", "confirm": "1",
+            f"decision_{ids['reminders']}": "Given", f"decision_{ids['research']}": "Declined",
+            f"decision_{ids['marketing']}": "Given", **over}
+    return client.post(f"/privacy/patient/{pid}/record", data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def test_privacy_notice_record_withdraw_print_and_new_version(client, app):
+    from hms import privacy
+    login(client)
+    assert "Privacy notice not recorded" in client.get("/patients/1").get_data(as_text=True)
+    ids = priv_purposes(app)
+    # every optional purpose needs a choice, the notice must be confirmed, a guardian needs a name
+    page = priv_record(client, app, **{f"decision_{ids['research']}": ""})
+    assert "Choose Given or Declined" in page
+    assert "Tick that the patient" in priv_record(client, app, confirm="")
+    assert "Enter the guardian" in priv_record(client, app, given_by="Guardian")
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM patient_privacy_consents").fetchone()[0] == 0
+    page = priv_record(client, app)
+    assert "Privacy notice v1 recorded" in page
+    with app.app_context():
+        db = get_db()
+        rows = {r["purpose_id"]: r["decision"] for r in db.execute("SELECT * FROM patient_privacy_consents")}
+        assert rows[ids["care"]] == "Informed" and rows[ids["research"]] == "Declined" and len(rows) == 6
+        assert privacy.consented(db, 1, "reminders") and not privacy.consented(db, 1, "research")
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'privacy_record' AND entity_id = 1").fetchone()
+        cid = db.execute("SELECT id FROM patient_privacy_consents WHERE purpose_id = ?", (ids["reminders"],)).fetchone()[0]
+        care = db.execute("SELECT id FROM patient_privacy_consents WHERE purpose_id = ?", (ids["care"],)).fetchone()[0]
+    view = client.get("/patients/1").get_data(as_text=True)
+    assert "Privacy notice v1 recorded" in view and "Declined or withdrawn: Use of de-identified data" in view
+    t = token(client, "/privacy/patient/1")
+    assert "Enter how the patient asked" in client.post(f"/privacy/consent/{cid}/withdraw", data={"_csrf": t},
+                                                       follow_redirects=True).get_data(as_text=True)
+    assert "Only a consent the patient gave" in client.post(f"/privacy/consent/{care}/withdraw",
+                                                            data={"_csrf": t, "reason": "x"}, follow_redirects=True).get_data(as_text=True)
+    page = client.post(f"/privacy/consent/{cid}/withdraw", data={"_csrf": t, "reason": "Asked at the front desk"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "Consent withdrawn" in page
+    with app.app_context():
+        assert not privacy.consented(get_db(), 1, "reminders")
+    # the printed form is bilingual and carries the choices
+    pr = client.get("/privacy/patient/1/print").get_data(as_text=True)
+    assert '<html lang="en" dir="ltr">' in pr and "أوافق · I agree" in pr and "☑" in pr and "مسودة" in pr
+    # a new version: the patient needs updating; unchanged text makes no version
+    nt = token(client, "/privacy/notice")
+    r = client.post("/privacy/notice/publish", data={"_csrf": nt, "title": "Patient privacy notice", "body": "New text.",
+                                                     "body_ar": "نص جديد"}, follow_redirects=True).get_data(as_text=True)
+    assert "Version 2 is now the notice" in r
+    assert "unchanged" in client.post("/privacy/notice/publish", data={"_csrf": nt, "title": "Patient privacy notice",
+                                                                       "body": "New text.", "body_ar": "نص جديد"},
+                                      follow_redirects=True).get_data(as_text=True)
+    assert "Privacy notice needs updating" in client.get("/patients/1").get_data(as_text=True)
+    priv_record(client, app)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM patient_privacy_consents WHERE superseded_at IS NOT NULL").fetchone()[0] == 6
+        assert {r[0] for r in db.execute("SELECT notice_version FROM patient_privacy_consents WHERE superseded_at IS NULL")} == {2}
+        assert privacy.status(db, 1)["state"] == "current"
+    # a new purpose (consent) makes every recorded patient need an update
+    client.post("/privacy/purposes", data={"_csrf": nt, "new_name": "Photos for teaching", "new_basis": "Consent"})
+    with app.app_context():
+        assert privacy.status(get_db(), 1)["state"] == "old"
+
+
+def test_privacy_export_privileges_and_upgrade_grant(client, app):
+    import json as _json
+    import sqlite3
+    from hms.db import migrate
+    login(client)
+    check_in(client, 1)
+    inc_report(client, mrn=get_db_val(app, "SELECT mrn FROM patients WHERE id = 1"))
+    r = client.get("/privacy/patient/1/export")
+    assert r.status_code == 200 and "attachment" in r.headers["Content-Disposition"]
+    data = _json.loads(r.get_data(as_text=True))
+    assert data["patient"]["id"] == 1 and data["sections"]["Visits"]
+    assert not any("incident" in k.lower() for k in data["sections"])
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM audit_log WHERE action = 'privacy_export' AND entity_id = 1").fetchone()
+    make_user(client, app, "regclerk", ["patients:view", "patients:create"])
+    make_user(client, app, "plainfo", ["patients:view"])
+    relogin(client, "regclerk")
+    assert client.get("/privacy/").status_code == 403
+    con = sqlite3.connect(app.config["DATABASE"])
+    con.executescript("PRAGMA foreign_keys = OFF; DROP TABLE patient_privacy_consents; DROP TABLE privacy_purposes; "
+                      "DROP TABLE privacy_notices;")
+    con.commit()
+    con.close()
+    with app.app_context():
+        migrate()
+        migrate()
+        db = get_db()
+        privs = {r[0] for r in db.execute("""SELECT p.action FROM user_privileges p JOIN users u ON u.id = p.user_id
+                                             WHERE u.username = 'regclerk' AND p.menu = 'privacy_consents'""")}
+        assert db.execute("SELECT COUNT(*) FROM privacy_notices").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM privacy_purposes").fetchone()[0] == 6
+    assert privs == {"view", "record", "print"}
+    assert client.get("/privacy/").status_code == 200
+    assert "Privacy notice not recorded" in client.get("/patients/1").get_data(as_text=True)
+    assert client.get("/privacy/patient/1/export").status_code == 403  # export is granted by hand
+    assert client.get("/privacy/notice").status_code == 403
+    relogin(client, "plainfo")
+    assert "Privacy notice" not in client.get("/patients/1").get_data(as_text=True)
+    assert client.get("/privacy/patient/1").status_code == 403

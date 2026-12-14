@@ -1445,6 +1445,32 @@ the data the system already holds.
 - **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
   page gives the quality team its accreditation evidence for any period.
 
+## Phase 56a — Patient privacy notice, consents and data export (PDPL) — done
+
+**Goal:** every patient is told what the hospital does with their data, their choices for optional uses are recorded
+and can be withdrawn, and a patient's own data can be handed over on request.
+
+- **Privacy notice** (`privacy.py`, blueprint `privacy` /privacy; module *Privacy (PDPL)*, menu `privacy_notice`
+  view / edit): `privacy_notices` – title, English and Arabic text, versioned (publishing changed text makes a new
+  version in use; patients informed under an older one show as *needs updating*). Seeded with a **draft** text the
+  hospital must review with its data protection officer.
+- **Purposes** (`privacy_purposes`): what data is used for and on what legal basis (Healthcare provision, Legal
+  obligation, Contract, Consent). Seeded: care, insurance / NPHIES, reporting required by law (informed, no choice);
+  SMS / WhatsApp reminders, research with de-identified data, marketing (basis Consent = optional).
+  `privacy.consented(db, pid, code)` is what a later reminder / research feature must check.
+- **Consent record** (menu `privacy_consents` view / record / print / export; view / record / print granted on upgrade
+  to whoever registers patients – `patients:create`): `patient_privacy_consents`, one row per purpose (Informed /
+  Given / Declined, method Signed form / Verbal / Electronic, patient or guardian, notice version copied); recording
+  again supersedes the rows in force (`superseded_at`); a Given optional consent can be withdrawn with how it was asked
+  (`withdrawn_at` / `_by` / `withdraw_reason`). Registration is **not** blocked (ER, unknown patients): the patient
+  record shows *Privacy notice not recorded* / *needs updating* / what was declined (`privacy/_banner.html`). The form
+  prints bilingual (`patient_print`) with the choices on record. Audited `privacy_record`, `privacy_withdraw`.
+- **Data export** (`export` action, granted by hand): `privacy.export_data` – the patient row plus every table in
+  `merge.MOVE` (kept complete by a test), soft-deleted rows left out, incident reports left out (quality-review
+  records naming staff) – as a JSON download; audited `privacy_export`. Hand it over only after checking identity.
+- **Merge:** `patient_privacy_consents` is in `merge.MOVE`.
+- **Left for 56b:** retention schedule with a dry-run / apply anonymise job, downtime view and downtime export.
+
 ## Phase 55 — Arabic / right-to-left interface — done
 
 **Goal:** a user can work in Arabic with the layout mirrored, and the documents handed to patients print in both
@@ -1512,7 +1538,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 53 | Clinical decision support (EMRAM 5–6): *53a built* – NEWS2 computed from vitals with escalation alerts and a ward / ER board, sepsis screen (paediatric score left for later); *53b built* – order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
 | 55 | Arabic / RTL *(built — see Phase 55 above; page bodies, messages and JS strings follow as 55b)*: own translation layer, `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
-| 56 | PDPL and continuity: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
+| 56 | PDPL and continuity *(56a built – privacy notice, consents, data export; see Phase 56a above)*: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
 | 57 | Platform: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
 
 **National platforms** (one phase each, once the agreement and credentials exist): Yaqeen / Absher identity check from
@@ -1547,7 +1573,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 56 (PDPL consent / retention, downtime view), then 57; 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
+2. **Next development:** phase 56b (retention / anonymise job, downtime view and export), then 57; 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

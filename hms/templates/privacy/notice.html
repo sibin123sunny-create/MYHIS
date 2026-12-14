@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Privacy Notice{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Privacy Notice</h1>
+  <p class="muted">The notice given to patients under the PDPL and the purposes their data is used for. Publishing new text makes
+    a new version; patients informed under an older version show as needing an update. The starter text is a draft:
+    review it with the hospital's data protection officer.</p></div></div>
+{% include "privacy/_tabs.html" %}
+{% if can('privacy_notice', 'edit') %}
+<form class="card" method="post" action="{{ url_for('privacy.publish') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Notice in use{% if n %} – version {{ n.version }}{% endif %}</h2>
+  <label>Title<input name="title" maxlength="150" required value="{{ n.title if n else 'Patient privacy notice' }}"></label>
+  <label>English text<textarea name="body" rows="12" required dir="ltr">{{ n.body if n else '' }}</textarea></label>
+  <label>Arabic text<textarea name="body_ar" rows="12" dir="rtl" lang="ar">{{ (n.body_ar or '') if n else '' }}</textarea></label>
+  <div class="actions"><button class="btn primary" data-confirm="Publish this text as a new version? Every patient will need the new version recorded.">Publish as new version</button></div>
+</form>
+{% elif n %}
+<section class="card"><h2>Notice in use – version {{ n.version }}</h2><h3>{{ n.title }}</h3>
+  <p class="pre" dir="ltr">{{ n.body }}</p>{% if n.body_ar %}<p class="pre" dir="rtl" lang="ar">{{ n.body_ar }}</p>{% endif %}</section>
+{% endif %}
+<form class="card" method="post" action="{{ url_for('privacy.save_purposes') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Purposes</h2>
+  <p class="muted small">A purpose on the legal basis <em>Consent</em> is optional: the patient gives or declines consent and may withdraw it.
+    The others are explained to the patient (informed) without a choice.</p>
+  {% set ro = not can('privacy_notice', 'edit') %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Purpose</th><th>Arabic</th><th>Legal basis</th><th>Active</th></tr></thead>
+    <tbody>{% for pu in purposes %}
+    <tr><td><input name="name_{{ pu.id }}" value="{{ pu.name }}" maxlength="150" required {{ 'disabled' if ro }} aria-label="Purpose"></td>
+      <td><input name="name_ar_{{ pu.id }}" value="{{ pu.name_ar or '' }}" maxlength="150" dir="rtl" {{ 'disabled' if ro }} aria-label="Arabic name"></td>
+      <td><select name="basis_{{ pu.id }}" {{ 'disabled' if ro }} aria-label="Legal basis">{% for b in LEGAL_BASES %}<option {{ 'selected' if b == pu.legal_basis }}>{{ b }}</option>{% endfor %}</select></td>
+      <td><input type="checkbox" name="active_{{ pu.id }}" value="1" {{ 'checked' if pu.active }} {{ 'disabled' if ro }} aria-label="Active"></td></tr>
+    {% endfor %}
+    {% if not ro %}<tr><td><input name="new_name" maxlength="150" placeholder="New purpose" aria-label="New purpose"></td>
+      <td><input name="new_name_ar" maxlength="150" dir="rtl" aria-label="Arabic name of the new purpose"></td>
+      <td><select name="new_basis" aria-label="Legal basis of the new purpose">{% for b in LEGAL_BASES %}<option>{{ b }}</option>{% endfor %}</select></td><td></td></tr>{% endif %}
+    </tbody></table></div>
+  {% if not ro %}<div class="actions"><button class="btn primary">Save purposes</button></div>{% endif %}
+</form>
+<section class="card"><h2>Versions</h2><div class="table-wrap"><table>
+  <thead><tr><th>Version</th><th>Title</th><th>Published</th><th>Patients recorded</th></tr></thead>
+  <tbody>{% for v in versions %}
+  <tr><td>v{{ v.version }}{% if v.active %} <span class="badge s-completed">In use</span>{% endif %}</td><td>{{ v.title }}</td>
+    <td class="small nowrap">{{ v.created_at|nice_date }}{% if v.created_by_name %} · {{ v.created_by_name }}{% endif %}</td><td>{{ v.patients }}</td></tr>
+  {% endfor %}</tbody></table></div></section>
+{% endblock %}
