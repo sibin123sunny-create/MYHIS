@@ -12,6 +12,7 @@
 <section class="card"><h2>Charged on <span class="mono">{{ posted.bill_no }}</span> · {{ '%.2f'|format(posted.total) }}</h2>
   <table class="compact"><thead><tr><th>Charge</th><th class="right">Tariff</th><th class="right">Charged</th></tr></thead>
     <tbody>{% for l in posted_lines %}<tr><td>{{ l.description }}</td><td class="right">{{ '%.2f'|format(l.computed) }}</td><td class="right">{{ '%.2f'|format(l.amount) }}</td></tr>{% endfor %}</tbody></table>
+  {% set psnap = posted.snapshot|fromjson %}{% if psnap and psnap.package %}<p class="small">Flat package of {{ psnap.package.price_list }} (itemised tariff {{ '%.2f'|format(psnap.tariff_total) }}).</p>{% endif %}
   {% if posted.adjust_reason %}<p class="small">Changed: {{ posted.adjust_reason }} (tariff total {{ '%.2f'|format(posted.computed_total) }})</p>{% endif %}
 </section>
 <section class="card" id="items"><h2>Implants and consumables</h2>
@@ -35,6 +36,8 @@
       <td class="right">{% if can('ot_billing', 'edit') %}<input type="number" step="0.01" min="0" name="amount_{{ loop.index0 }}" value="{{ '%.2f'|format(l.amount) }}" class="w-md" aria-label="Amount">{% else %}{{ '%.2f'|format(l.amount) }}{% endif %}</td></tr>{% endfor %}</tbody>
     <tfoot><tr><th>Total from the tariff</th><th class="right">{{ '%.2f'|format(est.total) }}</th><th></th></tr>
       {% if estimate %}<tr><td class="small muted">Estimate given</td><td class="right small muted">{{ '%.2f'|format(r.estimate_total or 0) }}</td><td></td></tr>{% endif %}</tfoot></table>
+  {% if est.snapshot.package %}<p class="small">Flat package of {{ est.snapshot.package.price_list }}; the itemised tariff would be {{ '%.2f'|format(est.snapshot.tariff_total) }}.</p>{% endif %}
+  {% if est.snapshot.package_note %}<p class="small warn-text">{{ est.snapshot.package_note }}</p>{% endif %}
   {% if can('ot_billing', 'edit') %}
   <label>Reason for any change <input name="reason" maxlength="300" placeholder="e.g. Package agreed with the patient, surgeon waived assistant fee"></label>
   <div class="form-actions"><button class="btn primary" data-confirm="Post these charges to {{ 'the IP account' if a else 'a day-case bill' }}?">Post to {{ 'IP account ' ~ a.bill_no if a else 'a day-case bill' }}</button></div>{% endif %}

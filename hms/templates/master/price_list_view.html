@@ -17,6 +17,7 @@
   <a class="tab{{ ' on' if tab == 'services' }}" href="{{ url_for('pricelists.view', lid=pl.id) }}">Services ({{ counts[0] or 0 }})</a>
   <a class="tab{{ ' on' if tab == 'items' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='items') }}">Items ({{ counts[1] or 0 }})</a>
   <a class="tab{{ ' on' if tab == 'packages' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='packages') }}">IVF packages ({{ counts[2] or 0 }})</a>
+  <a class="tab{{ ' on' if tab == 'surgery' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='surgery') }}">Surgery packages ({{ counts[3] or 0 }})</a>
 </div>
 <form method="get" class="toolbar pl-filter">
   {% if tab != 'services' %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
@@ -35,12 +36,16 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="q" value="{{ q }}">
   <input type="hidden" name="category_id" value="{{ cat or '' }}"><input type="hidden" name="only" value="{{ '1' if only }}">
+  {% if tab == 'surgery' %}<p class="small">A flat price for the whole operation when it is the only procedure (not bilateral): it
+    replaces the surgeon, assistant, anaesthesia, OT time and recovery charges and their room / emergency surcharges.
+    Implants, consumables, medicines, investigations and the stay are charged as usual. Empty = no package (the
+    itemised OT tariff applies).</p>{% endif %}
   <p class="muted small">Empty = not in this list (the master price applies).{% if rows|length >= (300 if tab == 'items' else 500) %}
     Showing the first {{ rows|length }}: search to narrow.{% endif %}</p>
   <div class="table-wrap">
   <table class="pl-table">
-    <thead><tr><th>{{ 'Cycle type' if tab == 'packages' else 'Code' }}</th><th>{{ {'items': 'Item', 'packages': 'Package stage'}.get(tab, 'Service') }}</th><th>{{ {'items': 'Type', 'packages': 'Stage'}.get(tab, 'Category') }}</th>
-      <th class="right">Master price</th><th class="right">List price</th><th class="right">Difference</th></tr></thead>
+    <thead><tr><th>{{ 'Cycle type' if tab == 'packages' else 'Code' }}</th><th>{{ {'items': 'Item', 'packages': 'Package stage'}.get(tab, 'Service') }}</th><th>{{ {'items': 'Type', 'packages': 'Stage', 'surgery': 'Sub-category'}.get(tab, 'Category') }}</th>
+      <th class="right">{{ 'Surgeon fee (master)' if tab == 'surgery' else 'Master price' }}</th><th class="right">{{ 'Package price' if tab == 'surgery' else 'List price' }}</th><th class="right">{{ '' if tab == 'surgery' else 'Difference' }}</th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>
@@ -49,7 +54,7 @@
         <td class="muted small">{{ r.category or '' }}</td>
         <td class="right">{{ '%.2f'|format(r.master or 0) }}</td>
         <td class="right">{% if editable %}<input class="pl-price" name="price_{{ r.id }}" inputmode="decimal" value="{{ '%.2f'|format(r.price) if r.price is not none else '' }}" data-master="{{ r.master or 0 }}">{% else %}{{ '%.2f'|format(r.price) if r.price is not none else '—' }}{% endif %}</td>
-        <td class="right small pl-diff">{% if r.price is not none and r.master %}{{ '%+.1f'|format(100 * (r.price - r.master) / r.master) }} %{% endif %}</td>
+        <td class="right small{{ '' if tab == 'surgery' else ' pl-diff' }}">{% if tab != 'surgery' and r.price is not none and r.master %}{{ '%+.1f'|format(100 * (r.price - r.master) / r.master) }} %{% endif %}</td>
       </tr>
     {% else %}
       <tr><td colspan="6" class="muted">Nothing found.</td></tr>

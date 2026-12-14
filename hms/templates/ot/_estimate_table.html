@@ -4,3 +4,6 @@
   {% else %}<tr><td colspan="2" class="muted">No estimate.</td></tr>{% endfor %}</tbody>
   {% if est.lines %}<tfoot><tr><th>Estimated total (implants, consumables and medicines extra)</th><th class="right">{{ '%.2f'|format(r.estimate_total or 0) }}</th></tr></tfoot>{% endif %}
 </table>
+{% set _snap = (est.snapshot if est.snapshot is defined else none) %}
+{% if _snap and _snap.package %}<p class="small muted">Package price of {{ _snap.package.price_list }} (the itemised tariff would be {{ '%.2f'|format(_snap.tariff_total) }}).</p>{% endif %}
+{% if _snap and _snap.package_note %}<p class="small warn-text">{{ _snap.package_note }}</p>{% endif %}

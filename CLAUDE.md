@@ -329,7 +329,10 @@ The module list further down is the full target roadmap; this section records wh
   copy the order's rate), the order picker shows the visit's price (`?eid=`), `pharmacy.issue_line` / `price_now` use
   the list's item price, else the batch selling price; `bills.price_list_id` = list in force when the bill was made,
   shown on bill view / print and the IP account. Consultation fees and bed charges are not in lists. Copy a list
-  with ± % adjustment; prices on existing orders and bills never change.
+  with ± % adjustment; prices on existing orders and bills never change. Surgery packages (phase 44, tab *Surgery
+  packages*, `price_list_surgery_packages`): `ot_tariff.compute` → `package_for` gives one flat *package* line for a
+  single, not bilateral procedure of the payer's list (covers surgeon … recovery and surcharges); otherwise the
+  itemised tariff with `snapshot.package_note`.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`

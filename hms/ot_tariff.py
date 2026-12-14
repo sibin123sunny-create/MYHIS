@@ -133,7 +133,40 @@ def compute(db, procedures, anaesthesia=None, theatre=None, minutes=None, assist
     if room_category:
         snap["room_category"] = {"name": room_category["name"], "surgery_pct": room_category["surgery_pct"]}
     snap.update(minutes=minutes, assistant=bool(assistant), recovery=bool(recovery), emergency=bool(emergency), asa=asa)
-    return {"lines": lines, "total": money(sum(x["amount"] for x in lines)), "snapshot": snap}
+    total = money(sum(x["amount"] for x in lines))
+    pkg, note = package_for(db, price_list, procedures)
+    if note:
+        snap["package_note"] = note
+    if pkg is not None:
+        s, side, price = pkg
+        side_txt = f" – {side}" if side not in (None, "", "N/A") else ""
+        snap.update(package={"service_id": s["id"], "code": s["code"], "name": s["name"], "side": side, "price": price,
+                             "price_list_id": price_list["id"], "price_list": price_list["name"]},
+                    tariff_lines=lines, tariff_total=total)
+        return {"lines": [{"part": "package", "amount": money(price),
+                           "description": f"Surgery package – {s['name']} ({s['code']}){side_txt}, {price_list['name']}: "
+                                          "surgeon, assistant, anaesthesia, OT time and recovery"}],
+                "total": money(price), "snapshot": snap}
+    return {"lines": lines, "total": total, "snapshot": snap}
+
+
+def package_for(db, price_list, procedures):
+    """((service, side, price) or None, note or None): the payer's flat package applies to one procedure, not
+    bilateral; otherwise the itemised tariff, with the reason when a package exists but can't be used."""
+    from .price_lists import surgery_package
+    if price_list is None or not procedures:
+        return None, None
+    found = [(s, side, surgery_package(db, price_list, s["id"])) for s, side in procedures]
+    with_pkg = [x for x in found if x[2] is not None]
+    if not with_pkg:
+        return None, None
+    if len(procedures) > 1:
+        return None, (f"Surgery package for {', '.join(x[0]['name'] for x in with_pkg)} not used: {len(procedures)} "
+                      "procedures – the itemised tariff applies.")
+    s, side, price = found[0]
+    if side == "Bilateral":
+        return None, f"Surgery package for {s['name']} not used: bilateral – the itemised tariff applies."
+    return (s, side, price), None
 
 
 def anaesthesia_types(db, active=True):

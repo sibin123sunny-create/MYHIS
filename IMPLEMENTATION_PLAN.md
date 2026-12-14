@@ -67,6 +67,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 41 | OT: final charge, implants and consumables, reports | 40 |
 | 42 | Insurance & Claims: pre-authorisation (OT / IVF estimates), claim submission and reconciliation | 9, 28, 37 |
 | 43 | Reports & BI: occupancy, ALOS, ER waiting times, revenue & collections, IVF outcomes | 1, 19, 31, 42 |
+| 44 | Surgery packages per payer | 9, 41 |
 
 ---
 
@@ -1082,6 +1083,32 @@ insurance bills are submitted in claims and reconciled to final settlement.
   totals by type / payer / payment mode; IVF outcome rates by cycle type and age group; CSV exports, print audit, and
   access control.
 - **Done when:** all five BI reports compute accurate metrics from live clinical/billing data and export/print cleanly.
+
+---
+
+## Phase 44 — Surgery packages per payer — done
+
+**Goal:** an insurer or corporate client that pays a flat price per operation is billed that price, not the itemised
+tariff.
+
+- **Tasks:** Master → *Price Lists* → tab *Surgery packages*: a package price per Surgery service in the payer's list
+  (empty = no package; other services are ignored; copying a list with ± % copies them). `ot_tariff.compute` – so the
+  estimate, recalculation, insurance pre-authorisation and the final charge alike – uses the package when the payer's
+  list in force has one for the procedure and the operation is that single procedure, Left / Right / not sided: one
+  line *Surgery package – …* that replaces the surgeon, assistant, anaesthesia, OT time, recovery and room / emergency
+  surcharges, whatever the minutes, ASA or urgency. With several procedures or bilateral, the itemised tariff applies and
+  the estimate / charge page shows why (`package_note`). The snapshot keeps the itemised lines and total for
+  comparison. Implants, consumables, medicines, investigations and bed charges stay extra; billing can still change
+  the line with a reason; a later change of the package doesn't touch posted charges.
+- **Not covered:** packages that include days of stay (bed charges come from the IP account), multi-procedure or
+  bilateral package prices, a package per room category.
+- **Files:** `hms/ot_tariff.py` (`package_for`), `hms/price_lists.py` (`surgery_package`, tab, copy),
+  templates `master/price_list_view.html`, `ot/_estimate_table.html`, `ot/charge.html`.
+- **DB:** `price_list_surgery_packages`.
+- **Tests:** tab and save (Surgery services only), Corporate estimate = package with the itemised comparison, final
+  charge = package after 170 min, implant on top, price change after posting, copy + 10 %; two procedures and
+  bilateral fall back with the reason, a sided package applies.
+- **Done when:** a Corporate appendectomy is estimated and billed at the agreed package.
 
 ---
 

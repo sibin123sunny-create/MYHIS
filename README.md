@@ -352,7 +352,9 @@ A doctor-linked login sees only their own appointments.
   The encounter form offers only the chosen doctor's types (follow-up type first when the patient saw the doctor in
   the last 14 days) and bills "Consultation (Dental) – Dr …" at that fee.
 - **Price lists per payer** – Master → *Price Lists*: service and item prices per payer type or insurance company,
-  with validity; the list in force prices orders, pharmacy issues and bills (copy a list with ± %).
+  with validity; the list in force prices orders, pharmacy issues and bills (copy a list with ± %). The *Surgery
+  packages* tab sets a payer's flat price per operation: the OT estimate and the final charge use it for that single
+  procedure instead of the itemised tariff (implants, medicines and the stay are still charged).
 - **ADT extras** – Dashboard and *Daily Census* per nursing station; *Transfer Requests* from the doctor or nurse
   (permanent, hold or temporary transfers); admission slip and patient wristband (barcode) prints; *Housekeeping →
   Bed Cleaning* (a discharged or transferred bed is not offered until cleaning is done); discharge summary drafted

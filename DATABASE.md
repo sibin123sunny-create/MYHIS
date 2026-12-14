@@ -623,6 +623,10 @@ ux_ivf_charges_once (cycle_id, package_item_id, COALESCE(embryo_id, 0)) so a sta
 when the IVF bill is cancelled, so the next cycle step posts them again. `price_list_packages` (list_id,
 package_item_id, price; unique per list and stage) holds a price list's IVF package prices: the cycle's payer selects
 the list (`price_lists.resolve`), `package_price` falls back to the package amount; copying a list copies them.
+`price_list_surgery_packages` (list_id, service_id of a Surgery service, price; unique per list and service) holds a
+payer's flat price for an operation: `ot_tariff.compute` uses it instead of the itemised tariff when the surgery is
+that one procedure and not bilateral (`package_for`); the estimate / charge snapshot keeps `package`, `tariff_lines`,
+`tariff_total` or the `package_note` saying why it wasn't used; copying a list copies them.
 
 #### `ivf_donors`, `ivf_donor_tests`, `ivf_donor_samples`
 

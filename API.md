@@ -701,9 +701,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/ip/wards/<int:wid>` | `ipsetup.wards` | ip_setup | Units / wards (ICU, general wards): beds straight in the unit, no rooms. |
 | GET | `/master/price-lists/` | `pricelists.index` | price_lists | Price lists |
 | GET,POST | `/master/price-lists/new` | `pricelists.new` | price_lists | New list (copy from another, ± %) |
-| GET | `/master/price-lists/<int:lid>` | `pricelists.view` | price_lists | Service / item prices of a list |
+| GET | `/master/price-lists/<int:lid>` | `pricelists.view` | price_lists | Service / item prices of a list; `?tab=` services / items / packages (IVF) / surgery (flat operation packages) |
 | GET,POST | `/master/price-lists/<int:lid>/edit` | `pricelists.edit` | price_lists | Edit list details |
-| POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) `tab=packages`: IVF package stage prices (`price_list_packages`). |
+| POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) `tab=packages`: IVF package stage prices (`price_list_packages`); `tab=surgery`: flat operation prices of Surgery services (`price_list_surgery_packages`, other services ignored). |
 | GET,POST | `/master/services/` | `services.index` | services | Index |
 | GET,POST | `/master/services/<int:sid>` | `services.index` | services | Index |
 | GET,POST | `/master/services/categories` | `services.categories` | services | Categories |

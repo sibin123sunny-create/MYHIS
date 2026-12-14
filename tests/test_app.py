@@ -8455,3 +8455,104 @@ def test_reports_er_wait_revenue_ivf_and_overview(client, app):
     assert client.get("/reports/revenue").status_code == 403
 
 
+
+
+# ---------------- surgery packages per payer (plan phase 44) ----------------
+def ot_corporate_request(client, app, lid_name="ACME Corporate 2026"):
+    """A ready surgery request (appendectomy) whose visit is paid by Corporate; returns rid. The Corporate list named
+    `lid_name` must exist."""
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET payer_type = 'Corporate' WHERE id = (SELECT encounter_id FROM ot_requests WHERE id = ?)",
+                   (rid,))
+        db.commit()
+    t = token(client, f"/emr/ot/request/{rid}")
+    client.post(f"/emr/ot/request/{rid}/estimate", data={"_csrf": t})
+    return rid
+
+
+def test_ot_surgery_package_per_payer(client, app):
+    import json
+    login(client)
+    with app.app_context():
+        db = get_db()
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services WHERE code IN ('S001', 'S002', 'L001')")}
+    r = new_price_list(client, name="ACME Corporate 2026", payer_type="Corporate")
+    lid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    page = client.get(f"/master/price-lists/{lid}?tab=surgery").get_data(as_text=True)
+    assert "Surgery packages (0)" in page and "Appendectomy" in page and "Inguinal Hernia Repair" in page
+    # only Surgery services take a package price (a lab test id is ignored)
+    set_prices(client, lid, "surgery", {svc["S001"]: "55000", svc["L001"]: "10"})
+    with app.app_context():
+        rows = get_db().execute("SELECT service_id, price FROM price_list_surgery_packages WHERE list_id = ?", (lid,)).fetchall()
+    assert [tuple(x) for x in rows] == [(svc["S001"], 55000)]
+    assert "Surgery packages (1)" in client.get(f"/master/price-lists/{lid}?tab=surgery").get_data(as_text=True)
+    # the estimate of a Corporate patient's appendectomy is the flat package
+    rid = ot_corporate_request(client, app)
+    with app.app_context():
+        q = get_db().execute("SELECT estimate_total, estimate_json FROM ot_requests WHERE id = ?", (rid,)).fetchone()
+    est = json.loads(q["estimate_json"])
+    assert q["estimate_total"] == 55000 and len(est["lines"]) == 1 and est["lines"][0]["part"] == "package"
+    assert est["snapshot"]["tariff_total"] == 72500  # itemised: 45000 + GA 18000 + OT 90 min 8000 + recovery 1500
+    view = client.get(f"/emr/ot/request/{rid}").get_data(as_text=True)
+    assert "Surgery package – Appendectomy (S001)" in view and "itemised tariff would be 72500.00" in view
+    # the final charge: the package, whatever the minutes in theatre; an implant still goes on top
+    ot_through_theatre(client, app, rid, [("S001", "N/A")], minutes=170)
+    page = client.get(f"/ot/billing/{rid}").get_data(as_text=True)
+    assert "Flat package of ACME Corporate 2026" in page and "55000.00" in page
+    bt = token(client, f"/ot/billing/{rid}")
+    assert "Surgery charged 55000.00 on day-case bill" in client.post(f"/ot/billing/{rid}", data={"_csrf": bt},
+                                                                       follow_redirects=True).get_data(as_text=True)
+    st, tx, dolo = inv_ids(app)
+    with app.app_context():
+        db = get_db()
+        ch = db.execute("SELECT * FROM ot_charges WHERE request_id = ?", (rid,)).fetchone()
+        imp = db.execute("INSERT INTO drug_items (brand_name, item_type, price, active) VALUES ('Clip applier', 'Surgical', 900, 1)").lastrowid
+        store = list(st.values())[0]
+        db.execute("INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate) VALUES (?, ?, 'C1', '2030-12-31', 2, 500)",
+                   (store, imp))
+        db.commit()
+    client.post(f"/ot/billing/{rid}/item", data={"_csrf": bt, "store_id": store, "item_id": imp, "qty": "1"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (ch["bill_id"],)).fetchone()[0] == 55900
+    assert json.loads(ch["snapshot"])["package"]["price"] == 55000
+    # changing the package afterwards leaves the posted charge as it was
+    set_prices(client, lid, "surgery", {svc["S001"]: "60000"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT total FROM ot_charges WHERE request_id = ?", (rid,)).fetchone()[0] == 55000
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (ch["bill_id"],)).fetchone()[0] == 55900
+    # copying the list with +10 % copies the package
+    r = new_price_list(client, name="ACME Corporate 2027", payer_type="Corporate", copy_from=lid, adjust="10",
+                       active="")  # a draft for next year (one active list per payer)
+    lid2 = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    with app.app_context():
+        assert get_db().execute("SELECT price FROM price_list_surgery_packages WHERE list_id = ?", (lid2,)).fetchone()[0] == 66000
+
+
+def test_ot_surgery_package_not_used_for_several_or_bilateral(client, app):
+    import json
+    login(client)
+    with app.app_context():
+        svc = {r["code"]: r["id"] for r in get_db().execute("SELECT id, code FROM services WHERE code IN ('S001', 'S002')")}
+    r = new_price_list(client, name="ACME Corporate 2026", payer_type="Corporate")
+    lid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    set_prices(client, lid, "surgery", {svc["S001"]: "55000", svc["S002"]: "48000"})
+    rid = ot_corporate_request(client, app)
+    # two procedures done: the itemised tariff, with the reason shown
+    ot_through_theatre(client, app, rid, [("S001", "N/A"), ("S002", "Right")], minutes=110)
+    page = client.get(f"/ot/billing/{rid}").get_data(as_text=True)
+    assert "not used: 2 procedures" in page and "102500.00" in page
+    # bilateral: the itemised tariff
+    from hms.ot_tariff import compute
+    from hms.price_lists import surgery_package  # noqa: F401 (the rule lives in compute)
+    with app.app_context():
+        db = get_db()
+        pl = db.execute("SELECT * FROM price_lists WHERE id = ?", (lid,)).fetchone()
+        s2 = db.execute("SELECT * FROM services WHERE id = ?", (svc["S002"],)).fetchone()
+        res = compute(db, [(s2, "Bilateral")], price_list=pl)
+        one = compute(db, [(s2, "Left")], price_list=pl)
+    assert "bilateral" in res["snapshot"]["package_note"] and res["lines"][0]["part"] == "surgeon"
+    assert one["total"] == 48000 and one["lines"][0]["part"] == "package" and "Left" in one["lines"][0]["description"]
