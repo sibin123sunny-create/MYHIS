@@ -1,0 +1,5 @@
+<div class="tabs">
+  <a class="tab{{ ' on' if request.endpoint == 'infection.index' }}" href="{{ url_for('infection.index') }}">Isolation</a>
+  <a class="tab{{ ' on' if request.endpoint == 'infection.hai' }}" href="{{ url_for('infection.hai') }}">HAI log</a>
+  {% if can('quality_kpis') %}<a class="tab" href="{{ url_for('kpis.index') }}">Quality KPIs</a>{% endif %}
+</div>

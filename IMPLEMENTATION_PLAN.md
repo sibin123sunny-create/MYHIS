@@ -1420,7 +1420,7 @@ actions and closes each report with its lessons (CBAHI patient-safety standards,
 - **Done when:** any user can report (also anonymously, untraceable), and the quality team can take every report
   through investigation to a closure that meets the CBAHI evidence (RCA for sentinel events, actions followed up).
 
-## Phase 54b — Infection control and quality KPIs
+## Phase 54b — Infection control and quality KPIs — done
 
 **Goal:** flag and display isolation precautions wherever the patient appears, log hospital-acquired infections
 (HAI) with rates per 1000 patient-days, and give the quality team one page of accreditation KPIs computed from
@@ -1449,7 +1449,7 @@ the data the system already holds.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–53 and 54a are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
+Phases 0–54 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1514,7 +1514,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 54b (infection control, KPIs), then 55 (Arabic / RTL).
+2. **Next development:** phase 55 (Arabic / RTL), then 56–57.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

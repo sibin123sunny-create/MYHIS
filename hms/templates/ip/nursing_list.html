@@ -27,7 +27,7 @@
     <tbody>{% for a in rows %}{% set v = vit.get(a.encounter_id) %}
       <tr>
         <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
-        <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}
+        <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}{% for iso in isolations_of(a.patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}
           {% if a.status == 'Discharge advised' %}<span class="badge ip-advised">Discharge advised</span>{% endif %}
           {% if not a.arrived_at %}<span class="badge s-checkedin">Awaiting arrival</span>{% endif %}
           {% set t = transfer_reqs.get(a.id) %}{% if t %}<div>{{ trq.status(t, url_for('nursing.cancel_transfer', tid=t.id), can('nursing_triage', 'create')) }}</div>{% endif %}

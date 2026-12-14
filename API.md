@@ -868,6 +868,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/quality/incidents/<int:iid>/close` | `incidents.close` | incidents | Close (close): closure_summary, lessons; needs the investigation, no open actions, and for sentinel / moderate+ harm the factors and root cause. |
 | POST | `/quality/incidents/<int:iid>/reject` | `incidents.reject` | incidents | Reject with a reason (close). |
 | GET | `/quality/incidents/<int:iid>/print` | `incidents.print_view` | incidents | A4 print of the report (print; audited). |
+| GET | `/quality/infection/` | `infection.index` | infection_control | Active isolations (where the patient is now) and those ended in the last 30 days. |
+| GET | `/quality/infection/hai` | `infection.hai` | infection_control | HAI log by onset date: `from`, `to`, `status`; hospital day of onset (present on admission when day ≤ 2). |
+| POST | `/quality/infection/hai/new` | `infection.hai_new` | infection_control | Log a suspected HAI (hai): mrn, kind, onset_date, organism, device, notes; the admission covering the onset (or 30 days after discharge); ward copied. |
+| POST | `/quality/infection/hai/<int:hid>/status` | `infection.hai_status` | infection_control | Confirm / rule out a suspected case with the basis (hai). |
+| GET | `/quality/kpis/` | `kpis.index` | quality_kpis | Quality KPIs for `from` – `to`: safety, infection, timely response, outcomes; numerator, denominator, formula. |
+| GET | `/quality/kpis/print` | `kpis.print_view` | quality_kpis | Print of the KPIs (print; audited). |
 
 #### Reports & BI
 
@@ -946,6 +952,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/keepalive` | `auth.keepalive` | any signed-in user | 204; keeps the session from timing out while the user types (`common.js`) |
 | GET,POST | `/quality/incidents/report` | `incidents.report` | any signed-in user | Report an incident / near miss / unsafe condition: kind, category, occurred_at, department_id, location, mrn, harm, description, immediate_action, people_involved, anonymous (no reporter, audit row without user / address). |
 | GET | `/quality/incidents/mine` | `incidents.mine` | any signed-in user | The user's named reports with status and closure summary. |
+| POST | `/quality/infection/patient/<int:pid>/isolate` | `infection.isolate` | checked in the view (by context) | Start isolation precautions from the chart: kind (Contact / Droplet / Airborne / Contact + Droplet / Protective), reason; `infection.may_isolate()` (infection_control isolate, EMR consult or Vitals create). |
+| POST | `/quality/infection/isolation/<int:iid>/end` | `infection.end_isolation` | checked in the view (by context) | End an isolation with end_reason (same check). |
 | GET | `/notes/<int:nid>` | `notes.view` | checked in the view (by context) | View |
 | POST | `/notes/<int:nid>/delete` | `notes.delete` | checked in the view (by context) | Delete |
 | GET,POST | `/notes/<int:nid>/edit` | `notes.correct` | checked in the view (by context) | Correct |

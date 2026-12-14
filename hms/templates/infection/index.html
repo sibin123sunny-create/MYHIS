@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Infection Control{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Infection Control</h1>
+  <p class="muted">Patients under isolation precautions now. Isolation is started and ended from the patient's chart by doctors,
+    nurses or the infection control team; a bed left by an isolated patient gets a terminal clean.</p></div></div>
+{% include "infection/_tabs.html" %}
+<div class="stats">
+  <div class="stat"><div class="n">{{ active|length }}</div><div class="l">In isolation</div></div>
+  {% for t, n in counts.items() if n %}<div class="stat"><div class="n">{{ n }}</div><div class="l">{{ ISO_ICON[t] }} {{ t }}</div></div>{% endfor %}
+</div>
+<section class="card"><h2>Active isolations</h2><div class="table-wrap"><table>
+  <thead><tr><th>Patient</th><th>Precautions</th><th>Reason / organism</th><th>Where now</th><th>Since</th><th></th></tr></thead>
+  <tbody>{% for i in active %}
+  <tr><td><strong>{{ i.patient_name }}</strong><div class="muted small mono">{{ i.mrn }}</div></td>
+    <td><span class="badge iso">{{ ISO_ICON[i.kind] }} {{ i.kind }}</span></td><td>{{ i.reason }}</td>
+    <td class="small">{{ where.get(i.patient_id, 'Not in a bed / ER') }}</td>
+    <td class="small nowrap">{{ i.started_at|nice_date }}<div class="muted">{{ i.started_by_name or '' }}</div></td>
+    <td>{% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=i.patient_id) }}">Chart</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No patient is in isolation.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+<section class="card"><h2>Ended in the last 30 days</h2><div class="table-wrap"><table>
+  <thead><tr><th>Patient</th><th>Precautions</th><th>Reason</th><th>From – to</th><th>Why ended</th></tr></thead>
+  <tbody>{% for i in ended %}
+  <tr><td>{{ i.patient_name }} <span class="muted small mono">{{ i.mrn }}</span></td><td>{{ i.kind }}</td><td>{{ i.reason }}</td>
+    <td class="small nowrap">{{ i.started_at|nice_date }} – {{ i.ended_at|nice_date }}</td><td class="small">{{ i.end_reason }}{% if i.ended_by_name %} · {{ i.ended_by_name }}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

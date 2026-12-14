@@ -2755,3 +2755,37 @@ CREATE TABLE IF NOT EXISTS incident_actions (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_incident_actions_incident ON incident_actions(incident_id);
+
+-- Infection control (plan phase 54b): isolation precautions (one active per patient and type) and the HAI log.
+CREATE TABLE IF NOT EXISTS patient_isolations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    kind        TEXT    NOT NULL CHECK (kind IN ('Contact', 'Droplet', 'Airborne', 'Contact + Droplet', 'Protective')),
+    reason      TEXT    NOT NULL,                      -- organism or reason, e.g. MRSA, suspected TB
+    started_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    started_by  INTEGER REFERENCES users(id),
+    ended_at    TEXT,
+    ended_by    INTEGER REFERENCES users(id),
+    end_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_patient_isolations_patient ON patient_isolations(patient_id, ended_at);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_patient_isolations_active ON patient_isolations(patient_id, kind) WHERE ended_at IS NULL;
+CREATE TABLE IF NOT EXISTS hai_cases (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id   INTEGER NOT NULL REFERENCES patients(id),
+    admission_id INTEGER NOT NULL REFERENCES admissions(id),
+    kind         TEXT    NOT NULL,                     -- CLABSI, CAUTI, VAP, SSI, C. difficile, MRSA bacteraemia, Other
+    organism     TEXT,
+    onset_date   TEXT    NOT NULL,
+    device       TEXT,
+    ward         TEXT,                                 -- station · ward at onset (copied)
+    notes        TEXT,
+    status       TEXT    NOT NULL DEFAULT 'Suspected' CHECK (status IN ('Suspected', 'Confirmed', 'Ruled out')),
+    status_note  TEXT,
+    reported_by  INTEGER REFERENCES users(id),
+    reported_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    confirmed_by INTEGER REFERENCES users(id),
+    confirmed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_hai_cases_onset ON hai_cases(onset_date, status);
+CREATE INDEX IF NOT EXISTS idx_hai_cases_patient ON hai_cases(patient_id);

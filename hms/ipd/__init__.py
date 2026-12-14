@@ -150,7 +150,7 @@ BED_ORDER = "bl.name, fl.sort_order, s.name, w.id IS NULL, COALESCE(w.name, rm.r
 BED_SQL = f"""SELECT b.*, {LOC_COLS}, s.id AS station_id, COALESCE(w.active, rm.active) AS ward_active,
                     s.active AS station_active, s.name AS station, c.name AS category,
                     c.charge_basis, c.rate, c.min_hours, c.deposit_required, c.deposit_amount,
-                    st.admission_id, a.status AS occ_status, p.full_name AS occ_patient, p.mrn AS occ_mrn,
+                    st.admission_id, a.status AS occ_status, p.full_name AS occ_patient, p.mrn AS occ_mrn, p.id AS occ_patient_id,
                     p.gender AS occ_gender, en.encounter_no AS occ_ip_no, st.from_at AS occ_from, st.transfer_type AS occ_type,
                     cl.id AS cleaning_id, cl.status AS cleaning_status, cl.reason AS cleaning_reason,
                     cl.requested_at AS cleaning_requested_at, cl.started_at AS cleaning_started_at
@@ -178,9 +178,11 @@ def bed_state(b):
 def open_cleaning(db, bed_id, admission_id, reason):
     """A patient left the bed: housekeeping must clean it before it is offered again. One open job per bed
     (a second request for the same bed keeps the first). Part of the caller's transaction."""
-    db.execute("""INSERT INTO bed_cleaning (bed_id, admission_id, reason) SELECT ?, ?, ?
+    from ..infection import terminal_note
+    iso = terminal_note(db, admission_id)  # a patient in isolation: terminal clean (phase 54b)
+    db.execute("""INSERT INTO bed_cleaning (bed_id, admission_id, reason, terminal, note) SELECT ?, ?, ?, ?, ?
                   WHERE NOT EXISTS (SELECT 1 FROM bed_cleaning WHERE bed_id = ? AND status != 'Done')""",
-               (bed_id, admission_id, reason, bed_id))
+               (bed_id, admission_id, reason, 1 if iso else 0, f"Terminal clean – isolation: {iso}" if iso else None, bed_id))
 
 
 def available_beds(db):

@@ -1,0 +1,7 @@
+{% extends "print_base.html" %}
+{% block title %}Quality KPIs{% endblock %}
+{% block subtitle %}Quality KPIs {{ dfrom.isoformat()|nice_date }} – {{ dto.isoformat()|nice_date }} · {{ pdays }} patient-days{% endblock %}
+{% block sheet %}
+<h1>Quality KPIs</h1>
+{% include "kpis/_table.html" %}
+{% endblock %}

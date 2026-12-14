@@ -1140,3 +1140,13 @@ tr.inc-sentinel td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .badge.harm-mild { background: var(--info-soft); color: var(--info); }
 .badge.harm-moderate { background: var(--warn-soft); color: var(--warn); }
 .badge.harm-severe, .badge.harm-death { background: var(--danger); color: #fff; }
+
+/* Infection control (plan phase 54b) */
+.badge.iso { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+.iso-banner { border-color: #d97706; background: #fffbeb; }
+.iso-banner .cb-title { color: #b45309; }
+.iso-start { margin: 0 0 1rem; }
+.badge.hai-suspected { background: var(--warn-soft); color: var(--warn); }
+.badge.hai-confirmed { background: var(--danger); color: #fff; }
+.badge.hai-ruled-out { background: var(--bg); color: var(--muted); }
+@media (prefers-color-scheme: dark) { .badge.iso { background: #3a2e12; color: #fbbf24; } .iso-banner { background: #2a2210; } }

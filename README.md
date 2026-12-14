@@ -26,7 +26,7 @@ and the side menu shows that module's pages.
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
-| **Quality & Safety** | Incidents |
+| **Quality & Safety** | Incidents, Infection Control, Quality KPIs |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **User Management** | Users |
 
@@ -56,6 +56,17 @@ A doctor-linked login sees only their own appointments.
   sentinel event with a root cause analysis due in 45 days), record contributing factors and root cause, follow up
   corrective / preventive actions, then close with the summary and lessons learned (or reject a duplicate). Print
   per report.
+- **Infection control** – doctors, nurses and the infection control team start *isolation precautions* from the
+  chart (Contact, Droplet, Airborne, Contact + Droplet, Protective, with the organism or reason) and end them with a
+  reason. An isolated patient is flagged on the chart, Nursing IP list, ADT bed board, ER board and Early Warning
+  board, and the bed they leave gets a *terminal clean* in Housekeeping. **Quality & Safety → Infection Control**
+  lists who is in isolation and where, and keeps the **HAI log** (hospital-acquired infections by type, organism,
+  onset date and ward; onset before hospital day 3 is flagged as present on admission; Suspected → Confirmed /
+  Ruled out).
+- **Quality KPIs** – one page of accreditation indicators for any period, each with numerator, denominator and
+  formula: incidents and near-miss share, sentinel events and RCA within 45 days, overdue actions, falls and
+  medication incidents and confirmed HAI per 1000 patient-days, isolation days, critical results and early warning
+  alerts acknowledged in time, 30-day readmissions, ALOS, occupancy, ER door-to-triage. Printable.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.

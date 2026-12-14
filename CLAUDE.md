@@ -382,6 +382,15 @@ The module list further down is the full target roadmap; this section records wh
   (granted by hand): Reported → Under investigation → Closed (summary + lessons; no open `incident_actions`; sentinel
   or Moderate+ needs factors + root cause) / Rejected; Severe / Death → `sentinel`, `rca_due` = report + 45 days.
   Lookup `incident_category`; `incidents.view` in `security.VIEW_LOG`; `merge.MOVE` covers `incidents`.
+  Infection control (phase 54b, `infection.py`, blueprint `infection` /quality/infection, menu `infection_control`
+  view / isolate / hai, granted by hand): `patient_isolations` (one active per patient and kind); `infection.isolate` /
+  `end_isolation` are `SELF_CHECKED_ENDPOINTS` (`may_isolate()`: isolate, EMR consult or Vitals create; banner
+  `infection/_banner.html` on the chart); Jinja `isolations_of(pid)` (one query per request) badges the Nursing IP
+  list, bed board (`BED_SQL.occ_patient_id`), ER board and Early Warning board; `ipd.open_cleaning` →
+  `infection.terminal_note` sets `bed_cleaning.terminal` + note. `hai_cases` (admission covering the onset or 30 days
+  after; hospital day ≤ 2 flagged POA; Suspected → Confirmed / Ruled out). Quality KPIs (`kpis.py`, `kpis` /quality/kpis,
+  menu `quality_kpis` view / print, granted by hand): `kpis.compute(db, from, to)` with patient-days from
+  `reports.occupancy_metrics`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -442,16 +451,15 @@ The module list further down is the full target roadmap; this section records wh
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
-  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 54b infection control and
-  quality KPIs · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **54b**, then 55.
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **55** (Arabic / RTL), then 56–57.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`.
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`.
 
 ---
 

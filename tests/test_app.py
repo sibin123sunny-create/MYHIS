@@ -10511,3 +10511,129 @@ def test_incident_privileges(client, app):
                                                                    "category": "Medication error", "harm": "Mild"},
                     follow_redirects=True).get_data(as_text=True)
     assert "is under investigation" in r
+
+
+# ---------------- Infection control and quality KPIs (phase 54b) ----------------
+
+def iso_station(app, aid):
+    with app.app_context():
+        from hms.ipd import inpatients
+        return [r["station_id"] for r in inpatients(get_db()) if r["id"] == aid][0]
+
+
+def test_isolation_shown_everywhere_and_terminal_clean(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    sid = iso_station(app, a["id"])
+    chart = f"/emr/patient/{pid}?eid={ipe}"
+    t = token(client, chart)
+    page = client.get(chart).get_data(as_text=True)
+    assert "Start isolation precautions" in page and "Isolation precautions</div>" not in page
+    r = client.post(f"/quality/infection/patient/{pid}/isolate", data={"_csrf": t, "kind": "Contact", "reason": "",
+                                                                       "next": chart}, follow_redirects=True).get_data(as_text=True)
+    assert "Choose the isolation type and enter the reason" in r
+    r = client.post(f"/quality/infection/patient/{pid}/isolate", data={"_csrf": t, "kind": "Contact", "reason": "MRSA",
+                                                                       "next": chart}, follow_redirects=True).get_data(as_text=True)
+    assert "Contact isolation started" in r and "☣ Isolation precautions" in r and "MRSA" in r
+    r = client.post(f"/quality/infection/patient/{pid}/isolate", data={"_csrf": t, "kind": "Contact", "reason": "again"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "already in contact isolation" in r
+    badge = 'class="badge iso"'
+    assert badge in client.get(f"/nursing/?view=ip&station_id={sid}").get_data(as_text=True)
+    assert badge in client.get(f"/adt/beds?station_id={sid}").get_data(as_text=True)
+    assert badge in client.get(f"/nursing/ews/?station_id={sid}").get_data(as_text=True)
+    lst = client.get("/quality/infection/").get_data(as_text=True)
+    assert "MRSA" in lst and "bed M-01" in lst
+    # the bed left by an isolated patient gets a terminal clean
+    with app.app_context():
+        from hms.ipd import open_cleaning
+        db = get_db()
+        bed = db.execute("SELECT bed_id FROM bed_stays WHERE admission_id = ? ORDER BY id DESC", (a["id"],)).fetchone()[0]
+        open_cleaning(db, bed, a["id"], "Discharge")
+        job = db.execute("SELECT * FROM bed_cleaning ORDER BY id DESC").fetchone()
+        db.commit()
+    assert job["terminal"] == 1 and "Contact – MRSA" in job["note"]
+    assert "Terminal clean" in client.get(f"/housekeeping/?station_id={sid}").get_data(as_text=True)
+    # ending needs a reason
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM patient_isolations").fetchone()[0]
+    assert "Enter why isolation ends" in client.post(f"/quality/infection/isolation/{iid}/end",
+                                                     data={"_csrf": t, "end_reason": ""}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/quality/infection/isolation/{iid}/end", data={"_csrf": t, "end_reason": "3 negative screens"})
+    assert badge not in client.get(f"/nursing/?view=ip&station_id={sid}").get_data(as_text=True)
+    assert "3 negative screens" in client.get("/quality/infection/").get_data(as_text=True)
+
+
+def test_isolation_privileges(client, app):
+    login(client)
+    make_user(client, app, "nursiso", ["nursing_triage:view", "nursing_triage:create"], "Nurse")
+    make_user(client, app, "frontiso", ["fo_dashboard:view"])
+    relogin(client, "frontiso")
+    t = token(client, "/quality/incidents/report")
+    assert client.post("/quality/infection/patient/1/isolate", data={"_csrf": t, "kind": "Droplet",
+                                                                     "reason": "Influenza"}).status_code == 403
+    assert client.get("/quality/infection/").status_code == 403
+    relogin(client, "nursiso")
+    t = token(client, "/quality/incidents/report")
+    r = client.post("/quality/infection/patient/1/isolate", data={"_csrf": t, "kind": "Droplet", "reason": "Influenza",
+                                                                  "next": "/nursing/"}, follow_redirects=True)
+    assert "Droplet isolation started" in r.get_data(as_text=True)
+    assert client.get("/quality/infection/").status_code == 403  # the list is the infection control team's
+
+
+def test_hai_log_and_quality_kpis(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    with app.app_context():
+        db = get_db()
+        mrn = db.execute("SELECT mrn FROM patients WHERE id = ?", (pid,)).fetchone()[0]
+        db.execute("UPDATE admissions SET admitted_at = datetime('now', 'localtime', '-6 days') WHERE id = ?", (a["id"],))
+        db.execute("UPDATE bed_stays SET from_at = datetime('now', 'localtime', '-6 days') WHERE admission_id = ?", (a["id"],))
+        db.commit()
+    t = token(client, "/quality/infection/hai")
+    new = lambda **d: client.post("/quality/infection/hai/new", data={"_csrf": t, "mrn": mrn, "kind": "CAUTI (catheter urinary tract)",
+                                                                       **d}, follow_redirects=True).get_data(as_text=True)
+    today = date.today()
+    assert "Enter the MRN of an inpatient" in new(mrn="NOPE", onset_date=today.isoformat())
+    assert "has no admission covering" in new(onset_date=(today - timedelta(days=30)).isoformat())
+    assert "Choose the type of infection" in new(onset_date=today.isoformat(), kind="Flu")
+    r = new(onset_date=(today - timedelta(days=6)).isoformat())
+    assert "present on admission" in r  # hospital day 1
+    r = new(onset_date=(today - timedelta(days=2)).isoformat(), organism="E. coli", device="Foley catheter")
+    assert "onset hospital day 5" in r
+    with app.app_context():
+        db = get_db()
+        hai = db.execute("SELECT * FROM hai_cases ORDER BY id").fetchall()
+    assert hai[1]["ward"] and " · " in hai[1]["ward"] and hai[1]["status"] == "Suspected"  # station · ward copied
+    r = client.post(f"/quality/infection/hai/{hai[1]['id']}/status", data={"_csrf": t, "status": "Confirmed", "note": ""},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Enter the basis" in r
+    client.post(f"/quality/infection/hai/{hai[1]['id']}/status", data={"_csrf": t, "status": "Confirmed",
+                                                                       "note": "Urine culture > 10^5 E. coli, catheter > 2 days"})
+    client.post(f"/quality/infection/hai/{hai[0]['id']}/status", data={"_csrf": t, "status": "Ruled out", "note": "POA"})
+    lst = client.get(f"/quality/infection/hai?from={(today - timedelta(days=10)).isoformat()}").get_data(as_text=True)
+    assert "Confirmed" in lst and "Ruled out" in lst and "Hospital day 5" in lst
+    # incidents and an isolation for the KPIs
+    inc_report(client, category="Patient fall", mrn=mrn, occurred_at=f"{today.isoformat()}T08:00", harm="Moderate",
+               description="Patient slipped getting out of bed, bruised hip.")
+    inc_report(client, kind="Near miss", category="Medication error", occurred_at=f"{today.isoformat()}T09:00",
+               description="Double dose of insulin prepared, stopped by the second nurse.")
+    client.post(f"/quality/infection/patient/{pid}/isolate", data={"_csrf": t, "kind": "Contact", "reason": "ESBL"})
+    with app.app_context():
+        from hms.kpis import compute
+        groups, pdays = compute(get_db(), today - timedelta(days=10), today)
+    k = {x["name"]: x for _g, rows in groups for x in rows}
+    assert pdays > 0
+    assert k["Incidents reported"]["value"] == 2 and k["Near-miss share"]["value"] == 50.0
+    assert k["Patient falls per 1000 patient-days"]["num"] == 1
+    assert k["Medication incidents per 1000 patient-days"]["num"] == 0  # a near miss isn't an incident
+    assert k["Confirmed HAI per 1000 patient-days"]["num"] == 1
+    assert k["Confirmed HAI per 1000 patient-days"]["value"] == round(1000 / pdays, 2)
+    assert k["Isolation days"]["formula"].startswith("Days of isolation") and k["Isolation days"]["value"] < 1
+    page = client.get(f"/quality/kpis/?from={(today - timedelta(days=10)).isoformat()}").get_data(as_text=True)
+    assert "Patient falls per 1000 patient-days" in page and "Confirmed HAI per 1000 patient-days" in page
+    assert "Quality KPIs" in client.get("/quality/kpis/print").get_data(as_text=True)
+    make_user(client, app, "nokpi", ["incidents:view"])
+    relogin(client, "nokpi")
+    assert client.get("/quality/kpis/").status_code == 403
+    assert client.get("/quality/infection/hai").status_code == 403

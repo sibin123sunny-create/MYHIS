@@ -30,7 +30,7 @@
   <tbody>{% for p in rows %}{% set s = p.ews %}{% set pts = (s.detail.points if s else {}) or {} %}
   <tr class="ews-row {{ EWS_RISK_CLASS[s.ews_risk] if s }}">
     <td class="small">{{ p.place or '—' }}</td>
-    <td><strong>{{ p.patient_name }}</strong><div class="muted small">{{ p.mrn }} · <span class="mono">{{ p.encounter_no }}</span> · {{ p.doctor_name }}</div></td>
+    <td><strong>{{ p.patient_name }}</strong>{% for iso in isolations_of(p.patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}<div class="muted small">{{ p.mrn }} · <span class="mono">{{ p.encounter_no }}</span> · {{ p.doctor_name }}</div></td>
     <td class="nowrap">{% if s %}{{ ews.badge(s) }}<div class="muted small">{{ s.recorded_at|nice_date }} {{ s.recorded_at[11:16]|time12 }}</div>{% else %}<span class="muted">No vitals</span>{% endif %}</td>
     {% for code, label in inputs %}<td class="small ews-pts p{{ pts.get(code, '') }}">{{ pts.get(code, '—') }}</td>{% endfor %}
     <td class="small nowrap">{% if s and s.due_at %}<span class="{{ 'warn-text' if s.overdue }}">{{ 'Overdue since' if s.overdue else 'Due' }} {{ s.due_at.strftime('%d %b %H:%M') }}</span>{% else %}—{% endif %}</td>

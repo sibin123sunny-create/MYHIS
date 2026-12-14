@@ -2744,6 +2744,7 @@ until its job is Done. At most one open job per bed.
 | done_at | TEXT | yes |  |  |
 | done_by | INTEGER | yes |  | → users |
 | note | TEXT | yes |  |  |
+| terminal | INTEGER | no | 0 | the patient was in isolation: terminal clean (phase 54b; reason in `note`) |
 
 - Indexes: idx_bed_cleaning_status (status, bed_id); uq_bed_cleaning_open (bed_id) WHERE status != 'Done'
 
@@ -3248,3 +3249,41 @@ Corrective / preventive actions of an incident.
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 
 - Indexes: idx_incident_actions_incident (incident_id)
+
+#### `patient_isolations`
+
+Isolation precautions (phase 54b). One active (ended_at NULL) per patient and kind: `uq_patient_isolations_active`.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients (`merge.MOVE`) |
+| kind | TEXT | no |  | CHECK Contact / Droplet / Airborne / Contact + Droplet / Protective |
+| reason | TEXT | no |  | organism or reason |
+| started_at | TEXT | no | datetime('now', 'localtime') |  |
+| started_by | INTEGER | yes |  | → users |
+| ended_at, end_reason | TEXT | yes |  |  |
+| ended_by | INTEGER | yes |  | → users |
+
+- Indexes: idx_patient_isolations_patient (patient_id, ended_at); uq_patient_isolations_active (patient_id, kind) WHERE ended_at IS NULL
+
+#### `hai_cases`
+
+Hospital-acquired infections (phase 54b), each tied to the admission covering the onset (or the 30 days after it).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients (`merge.MOVE`) |
+| admission_id | INTEGER | no |  | → admissions |
+| kind | TEXT | no |  | CLABSI, CAUTI, VAP, SSI, C. difficile, MRSA bacteraemia, Other |
+| organism, device, notes | TEXT | yes |  |  |
+| onset_date | TEXT | no |  | hospital day ≤ 2: present on admission (flagged) |
+| ward | TEXT | yes |  | station · ward at onset (copied) |
+| status | TEXT | no | 'Suspected' | CHECK Suspected / Confirmed / Ruled out |
+| status_note | TEXT | yes |  | basis of the decision |
+| reported_by, confirmed_by | INTEGER | yes |  | → users |
+| reported_at | TEXT | no | datetime('now', 'localtime') |  |
+| confirmed_at | TEXT | yes |  |  |
+
+- Indexes: idx_hai_cases_onset (onset_date, status); idx_hai_cases_patient (patient_id)

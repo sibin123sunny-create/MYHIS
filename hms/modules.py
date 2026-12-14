@@ -120,6 +120,11 @@ MODULES = {
                            "incidents.add_action", "incidents.action_status", "incidents.close", "incidents.reject",
                            "incidents.print_view"],
              "actions": ["view", "investigate", "close", "print"]},
+            {"key": "infection_control", "label": "Infection Control", "endpoint": "infection.index",
+             "endpoints": ["infection.index", "infection.hai", "infection.hai_new", "infection.hai_status"],
+             "actions": ["view", "isolate", "hai"]},
+            {"key": "quality_kpis", "label": "Quality KPIs", "endpoint": "kpis.index", "blueprints": ["kpis"],
+             "actions": ["view", "print"]},
         ],
     },
     "reports": {
@@ -542,6 +547,8 @@ SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.m
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.
 SELF_CHECKED_ENDPOINTS = {
+    "infection.isolate": "infection.may_isolate(): infection_control isolate, emr_patients consult or nursing_triage create",
+    "infection.end_isolation": "infection.may_isolate(): infection_control isolate, emr_patients consult or nursing_triage create",
     "critical.escalate": "supervisor(): critical-value supervise action",
     "diag.file": "send_file → may_see(result): section staff, doctors once authorised",
     "invapi.items": "an inventory menu, pharmacy OP / IP or nursing indent view",

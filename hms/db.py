@@ -263,6 +263,8 @@ EXTRA_COLUMNS = [
     # Order sets (plan phase 53b): the set an order / prescription was placed from
     ("service_orders", "order_set_id", "INTEGER REFERENCES order_sets(id)"),
     ("medications", "order_set_id", "INTEGER REFERENCES order_sets(id)"),
+    # Infection control (plan phase 54b): the bed was left by a patient in isolation
+    ("bed_cleaning", "terminal", "INTEGER NOT NULL DEFAULT 0"),
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
     ("inv_stores", "main_store_id", "INTEGER REFERENCES inv_stores(id)"),
     ("inv_stores", "pharmacy_panel", "TEXT"),          # OP | IP: the panel dispenses from this store

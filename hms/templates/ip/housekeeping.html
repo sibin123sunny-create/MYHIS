@@ -16,7 +16,7 @@
     <tbody>{% for j in jobs %}
       <tr>
         <td class="nowrap"><strong>{{ j.bed_no }}</strong><div class="muted small">{{ j.ward }}</div></td>
-        <td>{{ j.reason }}{% if j.patient_name %}<div class="muted small">{{ j.patient_name }} · <span class="mono">{{ j.mrn }}</span></div>{% endif %}</td>
+        <td>{{ j.reason }}{% if j.terminal %} <span class="badge iso" title="{{ j.note }}">☣ Terminal clean</span>{% endif %}{% if j.patient_name %}<div class="muted small">{{ j.patient_name }} · <span class="mono">{{ j.mrn }}</span></div>{% endif %}</td>
         <td class="nowrap">{{ j.requested_at|nice_date }} {{ j.requested_at[11:16]|time12 }}</td>
         <td><span class="badge {{ 'bed-cleaning' if j.status == 'Pending' else 'cl-progress' }}">{{ j.status }}</span>
           {% if j.started_by_name %}<div class="muted small">{{ j.started_by_name }} · {{ j.started_at[11:16]|time12 }}</div>{% endif %}</td>
