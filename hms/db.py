@@ -104,6 +104,10 @@ EXTRA_COLUMNS = [
     ("patients", "merged_by", "INTEGER REFERENCES users(id)"),
     ("patients", "merge_reason", "TEXT"),  # ER: registered as unknown, identified later
     ("patients", "estimated_age", "INTEGER NOT NULL DEFAULT 0"),  # date of birth estimated from the age
+    # phase 56b (PDPL retention): anonymised by the retention job; a hold keeps the record (legal case …)
+    ("patients", "anonymised_at", "TEXT"), ("patients", "anonymised_by", "INTEGER REFERENCES users(id)"),
+    ("patients", "retention_hold", "TEXT"), ("patients", "retention_hold_by", "INTEGER REFERENCES users(id)"),
+    ("patients", "retention_hold_at", "TEXT"),
     ("encounters", "er_bay", "TEXT"),  # ER bay (dropdown list er_bay), one open ER visit per bay
     ("encounters", "er_arrival_mode", "TEXT"),
     ("admission_requests", "acknowledged_at", "TEXT"),  # ADT has seen the request (information only)
@@ -468,6 +472,7 @@ def migrate():
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
     had_order_sets = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'order_sets'").fetchone() is not None
     had_privacy = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'privacy_notices'").fetchone() is not None
+    had_retention = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'retention_rules'").fetchone() is not None
     had_ews = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ews_alerts'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
@@ -881,6 +886,14 @@ def migrate():
                       SELECT DISTINCT p.user_id, 'privacy_consents', a.action FROM user_privileges p
                       JOIN (SELECT 'view' AS action UNION SELECT 'record' UNION SELECT 'print') a
                       WHERE p.menu = 'patients' AND p.action = 'create'""")
+    from .retention import seed as seed_retention
+    seed_retention(db)  # PDPL retention rules, off, with placeholder periods
+    if had_users and not had_retention:
+        # whoever records vitals or sees the EMR gets the downtime view (print / snapshot too)
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT p.user_id, 'downtime', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                      WHERE p.menu IN ('nursing_triage', 'emr_patients') AND p.action = 'view'""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

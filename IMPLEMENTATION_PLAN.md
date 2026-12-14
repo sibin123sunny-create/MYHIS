@@ -1445,6 +1445,43 @@ the data the system already holds.
 - **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
   page gives the quality team its accreditation evidence for any period.
 
+## Phase 56b — Data retention and the downtime view — done
+
+**Goal:** personal data is not kept longer than the hospital's schedule says, and the wards can keep working from a
+copy of the essentials when the system is down.
+
+- **Retention schedule** (`retention.py`, blueprint `retention` /privacy/retention, menu `privacy_retention` view /
+  edit / run, granted by hand): `retention_rules` – one rule per kind of data the job handles: inactive **patients**
+  (anonymise), **NPHIES message** bodies (clear), **sign-in attempts** (delete), **downtime snapshots** (delete).
+  Every rule starts **off** with a placeholder period (10 years / 10 years / 365 days / 7 days); switching one on
+  needs the basis (regulation or policy). **The real periods are the hospital's to set.**
+- **Anonymising a patient** (no visit, appointment, bill or registration change for the period): every text column
+  of `patients` not in `retention.KEEP` cleared (names, contact, address, next of kin, IDs, notes), `full_name`
+  "Anonymised patient", date of birth → year only; identification documents and photos removed, insurance member /
+  policy numbers cleared, guardian names on privacy consents and the patient's NPHIES message bodies cleared. The
+  clinical record stays under the MRN (gender, blood group, allergies kept). Never anonymised: a retention hold
+  (`patients.retention_hold`, placed / released on the page with a reason), an open visit, an admission, an unpaid
+  bill, an open claim, an active IVF couple, frozen embryos, an active isolation; merged duplicates are skipped.
+- **Running:** the page is a dry run (what is due, which patients are kept and why); *Apply retention now* (run,
+  confirmed) and `flask --app hms retention-run [--apply]` (for a scheduled task) apply the rules switched on;
+  `retention_runs` keeps each run; audited `retention_run` and `anonymise` per patient.
+- **Also cleared:** booking guest name / phone, policy / member numbers on eligibility checks, pre-authorisations
+  and claims. **Never changed:** the audit trail and e-invoices (buyer name in the XML; both refuse changes by
+  design), signed consent records (OT signer / witness, IVF signers, consent text naming the patient – evidence of
+  consent), free text written by staff (notes, discharge summaries, incident descriptions). A merge refuses an
+  anonymised record and never copies the anonymised stamp; a retention hold carries over to the kept record.
+- **Downtime View** (`downtime.py`, blueprint `downtime` /downtime, menu `downtime` view / print in Nursing, granted
+  on upgrade to Vitals and EMR users): every inpatient (by station) and open ER visit with location, allergies
+  (reactions), isolation, active medicines, the visit's diagnoses (there is no separate problem list), last vitals
+  and authorised results of 72 h (flagged values first). *Print* and *Download snapshot* (one self-contained HTML
+  file, no scripts) are audited.
+- **Scheduled snapshot:** `flask --app hms downtime-export [--to <folder>]` writes `downtime-YYYYMMDD-HHMM.html`
+  (default `DOWNTIME_DIR` / `instance/downtime`, cleaned by the `downtime_files` rule; a `--to` folder is not); run
+  it hourly and copy the folder to a ward PC. The file holds patient data. Opening the Downtime View is audited
+  (`view`, entity downtime).
+- **DB:** `retention_rules`, `retention_runs`; `EXTRA_COLUMNS` `patients.anonymised_at` / `_by`, `retention_hold` /
+  `_by` / `_at`.
+
 ## Phase 56a — Patient privacy notice, consents and data export (PDPL) — done
 
 **Goal:** every patient is told what the hospital does with their data, their choices for optional uses are recorded
@@ -1469,7 +1506,6 @@ and can be withdrawn, and a patient's own data can be handed over on request.
   `merge.MOVE` (kept complete by a test), soft-deleted rows left out, incident reports left out (quality-review
   records naming staff) – as a JSON download; audited `privacy_export`. Hand it over only after checking identity.
 - **Merge:** `patient_privacy_consents` is in `merge.MOVE`.
-- **Left for 56b:** retention schedule with a dry-run / apply anonymise job, downtime view and downtime export.
 
 ## Phase 55 — Arabic / right-to-left interface — done
 
@@ -1538,7 +1574,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 53 | Clinical decision support (EMRAM 5–6): *53a built* – NEWS2 computed from vitals with escalation alerts and a ward / ER board, sepsis screen (paediatric score left for later); *53b built* – order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
 | 55 | Arabic / RTL *(built — see Phase 55 above; page bodies, messages and JS strings follow as 55b)*: own translation layer, `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
-| 56 | PDPL and continuity *(56a built – privacy notice, consents, data export; see Phase 56a above)*: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
+| 56 | PDPL and continuity *(built – 56a privacy notice, consents, data export; 56b retention, downtime view; see above)*: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
 | 57 | Platform: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
 
 **National platforms** (one phase each, once the agreement and credentials exist): Yaqeen / Absher identity check from
@@ -1573,7 +1609,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 56b (retention / anonymise job, downtime view and export), then 57; 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
+2. **Next development:** phase 57 (platform); 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

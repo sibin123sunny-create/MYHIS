@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Data Retention{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Data Retention</h1>
+  <p class="muted">How long each kind of data is kept, and the job that anonymises or removes what is past it. Every rule starts
+    <strong>off</strong> with a placeholder period: enter the hospital's periods and the regulation or policy behind them, then switch
+    the rule on. Below is a dry run – nothing changes until you apply it. The audit trail and e-invoices are never changed.</p></div></div>
+{% include "privacy/_tabs.html" %}
+<form class="card" method="post" action="{{ url_for('retention.save_rules') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Schedule</h2>
+  {% set ro = not can('privacy_retention', 'edit') %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Data</th><th>What the job does</th><th>Keep for</th><th>Basis (regulation / policy)</th><th>On</th><th>Due now</th></tr></thead>
+    <tbody>{% for r in rules %}{% set row = r.row %}
+    <tr><td><strong>{{ r.label }}</strong>{% if row.updated_by_name %}<div class="muted small">{{ row.updated_at|nice_date }} · {{ row.updated_by_name }}</div>{% else %}<div class="muted small">Placeholder period</div>{% endif %}</td>
+      <td class="small">{{ r.what }}</td>
+      <td class="nowrap"><input type="number" min="1" name="period_{{ r.key }}" value="{{ row.period }}" style="width:5.5rem" {{ 'disabled' if ro }} aria-label="Period">
+        <select name="unit_{{ r.key }}" style="width:auto" {{ 'disabled' if ro }} aria-label="Unit">{% for u in UNITS if not (r.key == 'patients' and u == 'days') %}<option {{ 'selected' if u == row.unit }}>{{ u }}</option>{% endfor %}</select></td>
+      <td style="min-width:12rem"><input name="basis_{{ r.key }}" maxlength="200" value="{{ row.basis or '' }}" {{ 'disabled' if ro }} aria-label="Basis"></td>
+      <td><input type="checkbox" name="active_{{ r.key }}" value="1" {{ 'checked' if row.active }} {{ 'disabled' if ro }} aria-label="Switched on"></td>
+      <td class="nowrap">{% set pv = preview[r.key] %}{{ pv.due }}{% if pv.kept %} <span class="muted small">({{ pv.kept }} kept)</span>{% endif %}
+        {% if not row.active %}<div class="muted small">rule off</div>{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% if not ro %}<div class="actions"><button class="btn primary">Save schedule</button></div>{% endif %}
+</form>
+{% if can('privacy_retention', 'run') %}
+<form class="card toolbar" method="post" action="{{ url_for('retention.apply_run') }}"
+      data-confirm="Apply the rules that are switched on now? Anonymised patients and deleted rows cannot be brought back.">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <span class="grow">Applies only the rules switched on. The same run can be scheduled: <span class="mono">flask --app hms retention-run --apply</span>.</span>
+  <button class="btn danger">Apply retention now</button>
+</form>
+{% endif %}
+<section class="card"><h2>Inactive patients past the period{% if candidates|length >= SHOWN %} (first {{ SHOWN }}){% endif %}</h2>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Patient</th><th>Last activity</th><th>Outcome</th></tr></thead>
+  <tbody>{% for c, why in candidates %}
+  <tr><td>{{ c.full_name }} <span class="muted small mono">{{ c.mrn }}</span>{% if c.deleted %} <span class="badge">Deleted</span>{% endif %}</td>
+    <td class="small nowrap">{{ c.last_activity|nice_date }}</td>
+    <td>{% if why %}<span class="badge s-cancelled">Kept</span> <span class="small">{{ why|join(', ') }}</span>{% else %}<span class="badge">To anonymise</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">None.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card"><h2>Retention holds</h2>
+  <p class="muted small">A patient on hold is never anonymised (a legal case, a complaint, a research agreement…).</p>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Patient</th><th>Why</th><th>Since</th><th></th></tr></thead>
+  <tbody>{% for h in holds %}
+  <tr><td>{{ h.full_name }} <span class="muted small mono">{{ h.mrn }}</span></td><td class="small">{{ h.retention_hold }}</td>
+    <td class="small nowrap">{{ h.retention_hold_at|nice_date }}{% if h.hold_by %} · {{ h.hold_by }}{% endif %}</td>
+    <td>{% if can('privacy_retention', 'edit') %}<form method="post" action="{{ url_for('retention.release', pid=h.id) }}" class="inline"
+        data-confirm="Release the hold? The patient can then be anonymised by the next run."><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small ghost">Release</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('privacy_retention', 'edit') %}
+  <form class="toolbar" method="post" action="{{ url_for('retention.hold') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="mrn" maxlength="30" required placeholder="Patient MRN" aria-label="Patient MRN">
+    <input name="reason" maxlength="200" required placeholder="Why it must be kept" aria-label="Why it must be kept" class="grow">
+    <button class="btn small">Place hold</button>
+  </form>{% endif %}
+</section>
+<section class="card"><h2>Runs</h2><div class="table-wrap"><table>
+  <thead><tr><th>When</th><th>Run</th><th>By</th><th>Result</th></tr></thead>
+  <tbody>{% for r in runs %}{% set res = r.results|fromjson %}
+  <tr><td class="small nowrap">{{ r.run_at|nice_date }} {{ r.run_at[11:16] }}</td><td>{{ r.mode }}</td>
+    <td class="small">{{ r.run_by_name or r.source }}</td>
+    <td class="small">{% for k, v in res.items() %}{{ k }}: {{ v.due }}{% if not loop.last %} · {% endif %}{% else %}no rule on{% endfor %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No run yet.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

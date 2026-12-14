@@ -1,4 +1,5 @@
 <div class="tabs">
   {% if can('privacy_consents') %}<a class="tab{{ ' on' if request.endpoint in ('privacy.index', 'privacy.patient') }}" href="{{ url_for('privacy.index') }}">Patient consents</a>{% endif %}
   {% if can('privacy_notice') %}<a class="tab{{ ' on' if request.endpoint == 'privacy.notice_view' }}" href="{{ url_for('privacy.notice_view') }}">Notice &amp; purposes</a>{% endif %}
+  {% if can('privacy_retention') %}<a class="tab{{ ' on' if request.endpoint == 'retention.index' }}" href="{{ url_for('retention.index') }}">Retention</a>{% endif %}
 </div>

@@ -316,7 +316,6 @@
  "Legal basis": "الأساس النظامي",
  "No consent needed": "لا يلزم الموافقة",
  "Patient or guardian": "المريض أو ولي الأمر",
- "Patient privacy notice and consents, data access requests": "إشعار خصوصية المريض والموافقات وطلبات الاطلاع على البيانات",
  "Privacy (PDPL)": "الخصوصية (نظام حماية البيانات الشخصية)",
  "Privacy Consents": "موافقات الخصوصية",
  "Privacy Notice": "إشعار الخصوصية",
@@ -328,5 +327,8 @@
  "Healthcare provision": "تقديم الرعاية الصحية",
  "Legal obligation": "التزام نظامي",
  "Contract": "عقد",
- "Consent": "موافقة"
+ "Consent": "موافقة",
+ "Data Retention": "الاحتفاظ بالبيانات",
+ "Downtime View": "عرض فترة التوقف",
+ "Patient privacy notice and consents, data access requests, data retention": "إشعار خصوصية المريض والموافقات وطلبات الاطلاع على البيانات والاحتفاظ بالبيانات"
 }

@@ -883,6 +883,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/privacy/notice` | `privacy.notice_view` | privacy_notice | The notice in use (English / Arabic), purposes with legal basis, versions with patients recorded. |
 | POST | `/privacy/notice/publish` | `privacy.publish` | privacy_notice | Publish title, body, body_ar as a new version (edit); unchanged text is refused. |
 | POST | `/privacy/purposes` | `privacy.save_purposes` | privacy_notice | Save purposes (`name_<id>`, `name_ar_<id>`, `basis_<id>`, `active_<id>`) and add `new_name` / `new_basis` (edit); basis Consent = optional. |
+| GET | `/privacy/retention/` | `retention.index` | privacy_retention | Retention schedule (period, unit, basis, on) with what is due now (dry run), inactive patients past the period with why each is kept, holds, runs. |
+| POST | `/privacy/retention/rules` | `retention.save_rules` | privacy_retention | Save `period_<key>`, `unit_<key>`, `basis_<key>`, `active_<key>` (edit); switching on needs a basis. |
+| POST | `/privacy/retention/run` | `retention.apply_run` | privacy_retention | Apply the rules switched on (run): anonymise inactive patients, clear old NPHIES bodies, delete old sign-in attempts and downtime files; audited `retention_run`. |
+| POST | `/privacy/retention/hold` | `retention.hold` | privacy_retention | Place a retention hold on mrn with reason (edit). |
+| POST | `/privacy/retention/hold/<int:pid>/release` | `retention.release` | privacy_retention | Release a retention hold (edit). |
+| GET | `/downtime/` | `downtime.index` | downtime | Downtime View: inpatients (by `station`) and open ER visits (`station=ER`) with location, allergies, isolation, active medicines, diagnoses, last vitals, results of 72 h. |
+| GET | `/downtime/print` | `downtime.print_view` | downtime | The same sheet to print (print; audited). |
+| GET | `/downtime/snapshot` | `downtime.download` | downtime | The sheet as one self-contained HTML download (print; audited `downtime_snapshot`). |
 | GET | `/quality/kpis/print` | `kpis.print_view` | quality_kpis | Print of the KPIs (print; audited). |
 
 #### Reports & BI

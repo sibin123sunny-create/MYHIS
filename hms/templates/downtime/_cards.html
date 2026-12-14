@@ -1,0 +1,20 @@
+{# one block per patient; used by the screen and by the self-contained sheet #}
+{% for it in items %}{% set p = it.p %}
+<section class="dt-patient">
+  <div class="dt-head">
+    <div><strong>{{ p.full_name }}</strong>{% if p.full_name_ar %} · <bdi dir="rtl">{{ p.full_name_ar }}</bdi>{% endif %}
+      <span class="mono">{{ p.mrn }}</span>{% if p.date_of_birth %} · {{ age(p.date_of_birth) }} yrs{% endif %}{% if p.gender %} · {{ p.gender }}{% endif %}{% if p.blood_group %} · {{ p.blood_group }}{% endif %}</div>
+    <div class="dt-where">{{ it.where }} · <span class="mono">{{ it.encounter_no }}</span> · since {{ it.since|nice_date }} · {{ it.doctor }}</div>
+  </div>
+  {% if it.isolation %}<div class="dt-flag">☣ Isolation: {% for i in it.isolation %}{{ i.kind }} – {{ i.reason }}{% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+  <div class="dt-flag {{ 'dt-ok' if not it.allergies }}">⚠ Allergies:
+    {% for a in it.allergies %}<strong>{{ a.allergen }}</strong> ({{ a.severity }}{% if a.reactions %}: {{ a.reactions }}{% endif %}){% if not loop.last %}; {% endif %}
+    {% else %}{{ 'No known allergies' if it.nka else 'Not recorded' }}{% endfor %}</div>
+  <div class="dt-grid">
+    <div><h3>Active medicines</h3>{% if it.meds %}<ul>{% for m in it.meds %}<li>{{ m.drug }} {{ m.dose or '' }} {{ m.route or '' }} {{ m.frequency or '' }}{% if m.instructions %} – {{ m.instructions }}{% endif %}</li>{% endfor %}</ul>{% else %}<p class="dt-none">None</p>{% endif %}</div>
+    <div><h3>Diagnoses</h3>{% if it.dx %}<ul>{% for d in it.dx %}<li><span class="mono">{{ d.code }}</span> {{ d.description }} <span class="dt-none">({{ d.dx_type }}, {{ d.certainty }})</span></li>{% endfor %}</ul>{% else %}<p class="dt-none">None recorded</p>{% endif %}</div>
+    <div><h3>Last vitals</h3>{% if it.vitals %}<p>{{ it.vitals.text }} <span class="dt-none">({{ it.vitals.at|nice_date }} {{ it.vitals.at[11:16] }})</span></p>{% else %}<p class="dt-none">None</p>{% endif %}
+      <h3>Results, last {{ RESULT_HOURS }} h</h3>{% if it.results %}<ul>{% for r in it.results %}<li>{% if r.flagged %}<strong>{% endif %}{{ r.name }}: {{ r.text }}{% if r.flagged %}</strong>{% endif %} <span class="dt-none">({{ r.at[11:16] }})</span></li>{% endfor %}</ul>{% else %}<p class="dt-none">None</p>{% endif %}</div>
+  </div>
+</section>
+{% else %}<p class="dt-none">No inpatient or ER patient{{ ' here' if station else '' }} now.</p>{% endfor %}

@@ -1,0 +1,29 @@
+<!doctype html>
+{{- pin_lang("en") }}
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Downtime snapshot {{ now.strftime('%Y-%m-%d %H:%M') }} · Ḥayāh</title>
+{% if live %}<script src="{{ url_for('static', filename='common.js') }}"></script>{% endif %}
+<style>
+  body { font: 13px/1.4 "Segoe UI", Arial, sans-serif; color: #111; margin: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h3 { font-size: 12px; margin: 6px 0 2px; text-transform: uppercase; color: #444; }
+  .meta { color: #555; margin-bottom: 12px; } .warn { border: 1px solid #b00; color: #b00; padding: 6px 8px; margin-bottom: 12px; }
+  .dt-patient { border: 1px solid #999; padding: 8px 10px; margin-bottom: 10px; break-inside: avoid; }
+  .dt-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+  .dt-where { color: #333; } .mono { font-family: Consolas, monospace; }
+  .dt-flag { font-weight: 600; color: #a00; margin-top: 4px; } .dt-flag.dt-ok { color: #333; font-weight: 400; }
+  .dt-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; } ul { margin: 0; padding-inline-start: 18px; }
+  .dt-none { color: #666; margin: 0; } p { margin: 0; } .noprint { margin-bottom: 10px; }
+  @media print { .noprint { display: none; } body { margin: 0; } }
+</style>
+</head>
+<body{% if live %} data-autoprint{% endif %}>
+{% if live %}<div class="noprint"><button type="button" data-print>Print</button> <button type="button" data-close>Close</button></div>{% endif %}
+<h1>Downtime snapshot – {{ scope }}</h1>
+<div class="meta">Ḥayāh · as of {{ now.strftime('%Y-%m-%d %H:%M') }} · {{ items|length }} patient(s) · results of the last {{ RESULT_HOURS }} hours</div>
+<div class="warn">Read-only copy for system downtime. Check anything changed since the time above with the team. Confidential patient
+  information: keep on hospital machines and destroy printed copies after use.</div>
+{% include "downtime/_cards.html" %}
+</body>
+</html>

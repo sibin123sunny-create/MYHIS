@@ -130,7 +130,7 @@ MODULES = {
     },
     "privacy": {
         "title": "Privacy (PDPL)",
-        "desc": "Patient privacy notice and consents, data access requests",
+        "desc": "Patient privacy notice and consents, data access requests, data retention",
         "icon": "🔒",
         "menu": [
             {"key": "privacy_consents", "label": "Privacy Consents", "endpoint": "privacy.index",
@@ -140,6 +140,8 @@ MODULES = {
             {"key": "privacy_notice", "label": "Privacy Notice", "endpoint": "privacy.notice_view",
              "endpoints": ["privacy.notice_view", "privacy.publish", "privacy.save_purposes"],
              "actions": ["view", "edit"]},
+            {"key": "privacy_retention", "label": "Data Retention", "endpoint": "retention.index", "blueprints": ["retention"],
+             "actions": ["view", "edit", "run"]},
         ],
     },
     "reports": {
@@ -203,6 +205,8 @@ MODULES = {
         "menu": [
             {"key": "nursing_triage", "label": "Vitals", "endpoint": "nursing.index",
              "blueprints": ["nursing"], "actions": ["view", "create", "delete"]},
+            {"key": "downtime", "label": "Downtime View", "endpoint": "downtime.index", "blueprints": ["downtime"],
+             "actions": ["view", "print"]},
             {"key": "nursing_ews", "label": "Early Warning", "endpoint": "ews.board", "endpoints": ["ews.board"],
              "actions": ["view"]},
             {"key": "nursing_assessments", "label": "Vital Templates", "endpoint": "assessments.index",

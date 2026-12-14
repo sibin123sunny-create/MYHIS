@@ -3338,3 +3338,33 @@ A patient's record of the notice, one row per purpose (phase 56a); the rows in f
 | superseded_at | TEXT | yes |  | a later record replaced it |
 
 - Indexes: idx_patient_privacy_consents_patient (patient_id, purpose_id)
+
+#### `retention_rules`
+
+The data retention schedule (phase 56b); one row per rule the job knows. Seeded off with placeholder periods.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| key | TEXT | no |  | PK: patients, nphies_messages, login_attempts, downtime_files |
+| period | INTEGER | no |  |  |
+| unit | TEXT | no |  | CHECK years / days |
+| active | INTEGER | no | 0 |  |
+| basis | TEXT | yes |  | regulation or policy (required to switch on) |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+
+#### `retention_runs`
+
+Each run of the retention job (phase 56b).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| run_at | TEXT | no | datetime('now', 'localtime') |  |
+| run_by | INTEGER | yes |  | → users (NULL from the CLI) |
+| mode | TEXT | no |  | Dry run / Applied |
+| source | TEXT | no | 'Screen' | Screen / CLI |
+| results | TEXT | yes |  | JSON {rule: {due, kept}} |
+
+`patients` (phase 56b): `anonymised_at`, `anonymised_by` (→ users) – set by the retention job; `retention_hold` (why
+the record must be kept), `retention_hold_by` (→ users), `retention_hold_at`.

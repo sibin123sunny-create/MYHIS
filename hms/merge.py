@@ -56,7 +56,8 @@ NOT_COPIED = {"id", "mrn", "full_name", "full_name_ar", "first_name", "middle_na
               "first_name_ar", "middle_name_ar", "last_name_ar", "family_name_ar", "created_at", "created_by",
               "deleted", "deleted_at", "deleted_by", "unidentified", "estimated_age", "date_of_birth",
               "merged_into_id", "merged_at", "merged_by", "merge_reason", "vip", "priority", "patient_status",
-              "allergy_status"}
+              "allergy_status", "anonymised_at", "anonymised_by"}
+# retention_hold / _by / _at are copied when the kept record has none: a legal hold on either record keeps both.
 
 
 def _patient(db, pid):
@@ -81,6 +82,8 @@ def problems(db, keep, dup):
         return ["Choose two different records."]
     out = []
     for p in (keep, dup):
+        if p["anonymised_at"]:
+            out.append(f"{p['mrn']} was anonymised by the retention job: its identity can't be checked any more.")
         if p["deleted"]:
             out.append(f"{p['mrn']} is " + ("already merged into another record." if p["merged_into_id"] else "deleted."))
     if keep["unidentified"] and not dup["unidentified"]:

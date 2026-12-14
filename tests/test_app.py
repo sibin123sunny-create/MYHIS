@@ -15,7 +15,7 @@ BASIC = {"first_name": "Test", "last_name": "Person", "date_of_birth": "1990-05-
 @pytest.fixture
 def app(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.sqlite"), "SECRET_KEY": "test",
-                      "UPLOAD_DIR": str(tmp_path / "up")})
+                      "UPLOAD_DIR": str(tmp_path / "up"), "DOWNTIME_DIR": str(tmp_path / "downtime")})
     with app.app_context():
         init_db(admin_password="admin-pass-123")
         seed_demo()
@@ -10934,3 +10934,174 @@ def test_privacy_export_privileges_and_upgrade_grant(client, app):
     relogin(client, "plainfo")
     assert "Privacy notice" not in client.get("/patients/1").get_data(as_text=True)
     assert client.get("/privacy/patient/1").status_code == 403
+
+
+# ---------------- Downtime view and data retention (phase 56b) ----------------
+
+def dt_chart(app, pid, eid):
+    """An allergy, a medicine, a diagnosis and a flagged authorised result on the visit."""
+    with app.app_context():
+        db = get_db()
+        aid = db.execute("""INSERT INTO patient_allergies (patient_id, allergen_type, allergen, severity)
+                            VALUES (?, 'Drug', 'Penicillin', 'Severe')""", (pid,)).lastrowid
+        db.execute("INSERT INTO allergy_reactions (allergy_id, reaction, severity) VALUES (?, 'Anaphylaxis', 'Severe')", (aid,))
+        db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency)
+                      VALUES (?, ?, 'Ceftriaxone 1 g', '1 g', 'IV', 'Once daily')""", (pid, eid))
+        db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, code, description)
+                      VALUES (?, ?, 'L03.1', 'Cellulitis of limb')""", (eid, pid))
+        oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_code, service_name,
+                               category_name) VALUES ('ORDDT1', ?, ?, 'L001', 'Serum potassium', 'Lab')""", (eid, pid)).lastrowid
+        rid = db.execute("""INSERT INTO diag_results (order_id, section, status, authorised_at)
+                            VALUES (?, 'Laboratory', 'Authorised', datetime('now', 'localtime', '-2 hours'))""", (oid,)).lastrowid
+        db.execute("""INSERT INTO diag_result_values (result_id, name, unit, value, flag)
+                      VALUES (?, 'Potassium', 'mmol/L', '6.4', 'HH')""", (rid,))
+        db.commit()
+
+
+def test_downtime_view_print_snapshot_and_export(client, app, tmp_path):
+    import sqlite3
+    from hms.db import migrate
+    login(client)
+    pid, ipe, _adm = admit_for_test(client, app)
+    dt_chart(app, pid, ipe)
+    t = token(client, "/er/quick")
+    client.post("/er/quick", data={"_csrf": t, "arrival_mode": "Ambulance", "doctor_id": "1", "gender": "Male", "age": "30"})
+    name = get_db_val(app, "SELECT full_name FROM patients WHERE id = ?", (pid,))
+    page = client.get("/downtime/").get_data(as_text=True)
+    for text in (name, "Penicillin", "Anaphylaxis", "Ceftriaxone 1 g", "Cellulitis of limb", "Potassium 6.4 mmol/L HH",
+                 "Unknown Male", "ER"):
+        assert text in page, text
+    er = client.get("/downtime/?station=ER").get_data(as_text=True)
+    assert "Unknown Male" in er and name not in er
+    pr = client.get("/downtime/print").get_data(as_text=True)
+    assert '<html lang="en" dir="ltr">' in pr and "Penicillin" in pr and "data-autoprint" in pr
+    r = client.get("/downtime/snapshot")
+    snap = r.get_data(as_text=True)
+    assert "attachment" in r.headers["Content-Disposition"] and "Penicillin" in snap and "<script" not in snap
+    with app.app_context():
+        assert {a[0] for a in get_db().execute("SELECT action FROM audit_log WHERE entity = 'downtime'")} >= {"print", "downtime_snapshot"}
+    out = app.test_cli_runner().invoke(args=["downtime-export", "--to", str(tmp_path / "snap")])
+    assert "Downtime snapshot written" in out.output
+    files = list((tmp_path / "snap").glob("downtime-*.html"))
+    assert len(files) == 1 and "Penicillin" in files[0].read_text(encoding="utf-8")
+    # granted on upgrade to Vitals / EMR users; others don't see it
+    make_user(client, app, "dtnurse", ["nursing_triage:view"], "Nurse")
+    make_user(client, app, "dtclerk", ["patients:view"])
+    con = sqlite3.connect(app.config["DATABASE"])
+    con.executescript("DROP TABLE retention_runs; DROP TABLE retention_rules;")
+    con.commit()
+    con.close()
+    with app.app_context():
+        migrate()
+        migrate()
+        privs = {r[0] for r in get_db().execute("""SELECT p.action FROM user_privileges p JOIN users u ON u.id = p.user_id
+                                                   WHERE u.username = 'dtnurse' AND p.menu = 'downtime'""")}
+        assert get_db().execute("SELECT COUNT(*) FROM retention_rules WHERE active = 0").fetchone()[0] == 4
+    assert privs == {"view", "print"}
+    relogin(client, "dtnurse")
+    assert "Penicillin" in client.get("/downtime/").get_data(as_text=True)
+    relogin(client, "dtclerk")
+    assert client.get("/downtime/").status_code == 403
+
+
+def rt_old_patient(app, mrn, **extra):
+    with app.app_context():
+        db = get_db()
+        cols = {"mrn": mrn, "full_name": f"Old {mrn}", "first_name": "Old", "last_name": mrn, "phone": "0500000000",
+                "email": "old@example.com", "date_of_birth": "1950-06-15", "gender": "Female", "home_address1": "12 Palm St",
+                "kin_first_name": "Kin", "created_at": "2010-03-01 10:00:00", **extra}
+        pid = db.execute(f"INSERT INTO patients ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                         list(cols.values())).lastrowid
+        db.commit()
+        return pid
+
+
+def rt_rules(client, **over):
+    data = {"_csrf": token(client, "/privacy/retention/")}
+    for key, period, unit in (("patients", 10, "years"), ("nphies_messages", 10, "years"), ("login_attempts", 365, "days"),
+                              ("downtime_files", 7, "days")):
+        data.update({f"period_{key}": period, f"unit_{key}": unit, f"basis_{key}": ""})
+    data.update(over)
+    return client.post("/privacy/retention/rules", data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def test_retention_dry_run_holds_and_anonymise(client, app):
+    import os
+    import time
+    login(client)
+    a = rt_old_patient(app, "OLD-A")
+    b = rt_old_patient(app, "OLD-B")
+    c = rt_old_patient(app, "OLD-C")
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO patient_documents (patient_id, sort, doc_type, doc_value) VALUES (?, 1, 'Passport', 'P1234567')""", (a,))
+        db.execute("""INSERT INTO patient_insurance (patient_id, sort, ins_company, ins_policy_number, ins_membership_no)
+                      VALUES (?, 1, 'Bupa', 'POL-9', 'MEM-9')""", (a,))
+        db.execute("""INSERT INTO bills (bill_no, patient_id, net, paid, status, bill_at)
+                      VALUES ('INVOLD1', ?, 100, 0, 'Unpaid', '2010-03-01 10:00:00')""", (c,))
+        db.execute("INSERT INTO login_attempts (username, ok, at) VALUES ('ghost', 0, '2020-01-01 00:00:00')")
+        db.execute("INSERT INTO login_attempts (username, ok) VALUES ('recent', 0)")
+        db.commit()
+    page = client.get("/privacy/retention/").get_data(as_text=True)
+    assert "rule off" in page and "Placeholder period" in page
+    t = token(client, "/privacy/retention/")
+    assert "No rule is switched on" in client.post("/privacy/retention/run", data={"_csrf": t},
+                                                   follow_redirects=True).get_data(as_text=True)
+    assert "Enter the basis" in rt_rules(client, active_patients="1")
+    assert "Retention schedule saved" in rt_rules(client, active_patients="1", basis_patients="Hospital policy (test)",
+                                                  active_login_attempts="1", basis_login_attempts="NCA ECC (test)",
+                                                  period_login_attempts="30")
+    hold = client.post("/privacy/retention/hold", data={"_csrf": t, "mrn": "OLD-B", "reason": "Court case 12/2026"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "Retention hold placed on OLD-B" in hold
+    page = client.get("/privacy/retention/").get_data(as_text=True)
+    assert "To anonymise" in page and "Retention hold" in page and "Unpaid bill" in page
+    # dry run from the command line changes nothing
+    out = app.test_cli_runner().invoke(args=["retention-run"])
+    assert "Inactive patients: 1 due (2 kept" in out.output and "Sign-in attempts: 1 due" in out.output
+    assert get_db_val(app, "SELECT full_name FROM patients WHERE id = ?", (a,)) == "Old OLD-A"
+    r = client.post("/privacy/retention/run", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "Retention applied" in r
+    with app.app_context():
+        db = get_db()
+        p = db.execute("SELECT * FROM patients WHERE id = ?", (a,)).fetchone()
+        assert p["full_name"] == "Anonymised patient" and p["mrn"] == "OLD-A" and p["gender"] == "Female"
+        assert p["phone"] is None and p["email"] is None and p["first_name"] is None and p["home_address1"] is None
+        assert p["kin_first_name"] is None and p["date_of_birth"] == "1950-01-01" and p["anonymised_at"]
+        assert db.execute("SELECT COUNT(*) FROM patient_documents WHERE patient_id = ?", (a,)).fetchone()[0] == 0
+        ins = db.execute("SELECT * FROM patient_insurance WHERE patient_id = ?", (a,)).fetchone()
+        assert ins["ins_company"] == "Bupa" and ins["ins_policy_number"] is None and ins["ins_membership_no"] is None
+        for kept in (b, c):
+            assert db.execute("SELECT full_name FROM patients WHERE id = ?", (kept,)).fetchone()[0].startswith("Old")
+        assert [r[0] for r in db.execute("SELECT username FROM login_attempts WHERE username IN ('ghost', 'recent')")] == ["recent"]
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'anonymise' AND entity_id = ?", (a,)).fetchone()
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'retention_run'").fetchone()
+        assert db.execute("SELECT COUNT(*) FROM retention_runs WHERE mode = 'Applied'").fetchone()[0] == 1
+    # the anonymised record still opens; a merge refuses it (its identity can't be checked)
+    assert client.get(f"/patients/{a}").status_code == 200
+    assert client.get(f"/emr/patient/{a}").status_code == 200
+    with app.app_context():
+        from hms.merge import _patient, problems
+        db = get_db()
+        assert any("anonymised" in x for x in problems(db, _patient(db, c), _patient(db, a)))
+    # released hold: B goes on the next run; A isn't picked again
+    rel = client.post(f"/privacy/retention/hold/{b}/release", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "Retention hold released" in rel
+    out = app.test_cli_runner().invoke(args=["retention-run", "--apply"])
+    assert "Inactive patients: 1 done (1 kept" in out.output
+    assert get_db_val(app, "SELECT full_name FROM patients WHERE id = ?", (b,)) == "Anonymised patient"
+    # old downtime snapshots are deleted by their rule
+    folder = app.config["DOWNTIME_DIR"]
+    os.makedirs(folder, exist_ok=True)
+    old, new = os.path.join(folder, "downtime-20200101-0000.html"), os.path.join(folder, "downtime-new.html")
+    for f in (old, new):
+        open(f, "w").write("x")
+    os.utime(old, (time.time() - 30 * 86400, time.time() - 30 * 86400))
+    rt_rules(client, active_patients="1", basis_patients="Hospital policy (test)", active_downtime_files="1",
+             basis_downtime_files="Policy (test)")
+    client.post("/privacy/retention/run", data={"_csrf": token(client, "/privacy/retention/")})
+    assert not os.path.exists(old) and os.path.exists(new)
+    # privileges: the menu is granted by hand
+    make_user(client, app, "rtclerk", ["patients:view", "patients:create"])
+    relogin(client, "rtclerk")
+    assert client.get("/privacy/retention/").status_code == 403

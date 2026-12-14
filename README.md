@@ -72,6 +72,14 @@ A doctor-linked login sees only their own appointments.
   (reminders, research, marketing), which can later be withdrawn; the patient record shows when the notice is
   missing or out of date; a bilingual form prints with the choices; a patient's own data can be exported as one file
   (audited). The starter notice text is a draft for the hospital's data protection officer.
+- **Data retention** – a schedule of how long patient records, NPHIES message bodies, sign-in attempts and downtime
+  snapshots are kept (every rule off until the hospital enters its periods and their basis); a dry run shows what is
+  due and which patients are kept and why (hold for a legal case, open visit, unpaid bill, open claim, frozen
+  embryos, isolation); applying anonymises inactive patients (identity cleared, clinical record kept under the MRN),
+  from the screen or a scheduled `flask --app hms retention-run --apply`.
+- **Downtime View** – for every inpatient and ER patient: location, allergies, isolation, active medicines,
+  diagnoses, last vitals and results of the last 72 hours, to print or download as one file that opens without the
+  system; `flask --app hms downtime-export` writes it on a schedule.
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account and print headers are in Arabic (other page text
   stays English for now). The invoice, discharge summary, prescription, OT and IVF consents and wristband print in

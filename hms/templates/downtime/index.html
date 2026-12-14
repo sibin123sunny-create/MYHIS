@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Downtime View{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Downtime View</h1>
+  <p class="muted">Everything needed to keep caring for inpatients and ER patients if the system goes down: allergies, isolation,
+    active medicines, diagnoses, last vitals and recent results. Print it, or download the snapshot to keep on a ward PC (it opens without
+    the system). The IT team can also write it every hour with <span class="mono">flask --app hms downtime-export</span>.
+    It holds patient data: keep it on hospital machines.</p></div>
+  <div class="actions">{% if can('downtime', 'print') %}
+    <a class="btn" href="{{ url_for('downtime.print_view', station=station) }}" target="_blank">Print</a>
+    <a class="btn primary" href="{{ url_for('downtime.download', station=station) }}">Download snapshot</a>{% endif %}</div></div>
+<form class="card toolbar" method="get" data-autosubmit>
+  <label>Where <select name="station" aria-label="Station"><option value="">Whole hospital</option>
+    {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station == s.id|string }}>{{ s.name }}</option>{% endfor %}
+    <option value="ER" {{ 'selected' if station == 'ER' }}>Emergency (ER)</option></select></label>
+  <span class="muted small grow">{{ items|length }} patient(s) · as of {{ now.strftime('%Y-%m-%d %H:%M') }}</span>
+</form>
+<div class="card downtime">{% include "downtime/_cards.html" %}</div>
+{% endblock %}

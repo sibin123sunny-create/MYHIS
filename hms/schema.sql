@@ -2831,3 +2831,23 @@ CREATE TABLE IF NOT EXISTS patient_privacy_consents (
     superseded_at   TEXT                                   -- a later record for the same purpose replaced it
 );
 CREATE INDEX IF NOT EXISTS idx_patient_privacy_consents_patient ON patient_privacy_consents(patient_id, purpose_id);
+
+-- PDPL retention (plan phase 56b): how long each kind of data is kept (every rule starts off, placeholder period)
+-- and each run of the retention job (dry run or applied).
+CREATE TABLE IF NOT EXISTS retention_rules (
+    key         TEXT    PRIMARY KEY,                       -- patients, nphies_messages, login_attempts, downtime_files
+    period      INTEGER NOT NULL,
+    unit        TEXT    NOT NULL CHECK (unit IN ('years', 'days')),
+    active      INTEGER NOT NULL DEFAULT 0,
+    basis       TEXT,                                      -- the regulation or policy behind the period
+    updated_at  TEXT,
+    updated_by  INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS retention_runs (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    run_by  INTEGER REFERENCES users(id),
+    mode    TEXT    NOT NULL,                              -- Dry run, Applied
+    source  TEXT    NOT NULL DEFAULT 'Screen',             -- Screen, CLI
+    results TEXT                                           -- JSON {rule: {due, kept}}
+);
