@@ -110,6 +110,18 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
         ],
     },
+    "quality": {
+        "title": "Quality & Safety",
+        "desc": "Incident reporting and investigation, infection control and accreditation KPIs (CBAHI / JCI)",
+        "icon": "🛡",
+        "menu": [
+            {"key": "incidents", "label": "Incidents", "endpoint": "incidents.index",
+             "endpoints": ["incidents.index", "incidents.view", "incidents.investigate", "incidents.analysis",
+                           "incidents.add_action", "incidents.action_status", "incidents.close", "incidents.reject",
+                           "incidents.print_view"],
+             "actions": ["view", "investigate", "close", "print"]},
+        ],
+    },
     "reports": {
         "title": "Reports & BI",
         "desc": "Hospital analytics: bed occupancy, ALOS, ER waiting times, revenue and IVF outcomes",
@@ -525,7 +537,7 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
-                       "auth.keepalive"}
+                       "auth.keepalive", "incidents.report", "incidents.mine"}  # every staff member reports incidents
 
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.

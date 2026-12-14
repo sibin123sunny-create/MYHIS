@@ -14,7 +14,7 @@ Read these in order at the start of every conversation:
 2. `AGENTS.md`: the rules for coding agents in this repository.
 3. `CLAUDE.md`: what exists, conventions, run / test commands. Despite its name, it is the project guide for
    every agent.
-4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–53), how a new phase is written up, and at the end the
+4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–53, 54a), how a new phase is written up, and at the end the
    **Future development plan** (decisions the hospital owns, planned phases 49–57, national platforms, follow-ups,
    roadmap modules, recommended order). The next step is in `handoff.md` → 06.
 
@@ -37,7 +37,7 @@ Look things up in these as needed:
      (sections 02 and 06).
   5. Run the full suite.
   6. Commit and push.
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 242; they take about 9–11 minutes, and all must pass.
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 245; they take about 9–11 minutes, and all must pass.
 - Windows sandbox gotchas: `rg` is unavailable in Windows PowerShell 5.1 (use `Select-String`); `git add` / `git commit` fail on `.git/index.lock` inside the sandbox and `git push` has no DNS, so run pytest sandboxed and re-run git write/push commands with `BypassSandbox: true` using the same `toolSummary`.
 - Adding a `@json_endpoint` requires updating `test_json_helpers_answer_errors_with_json` in `tests/test_app.py`; `page.emulateMedia()` is unsupported by `webview_browser` (verify dark-mode tokens in `hms/static/style.css`).
 - A test (`test_merge_covers_every_patient_column`) fails when a new table links to `patients` without being handled

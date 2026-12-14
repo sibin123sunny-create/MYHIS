@@ -3194,3 +3194,57 @@ High) or whose sepsis screen is positive. Read through `vitals.deleted = 0` (a r
 | superseded_by | INTEGER | yes |  | → ews_alerts (a newer alerting set of the same visit) |
 
 - Indexes: idx_ews_alerts_status (status, doctor_id); idx_ews_alerts_encounter (encounter_id); idx_ews_alerts_patient (patient_id)
+
+#### `incidents`
+
+Incident / near-miss / unsafe-condition reports (phase 54a). An anonymous report has `reported_by` NULL and its
+`audit_log` row has no user and no address.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| incident_no | TEXT | no |  | UNIQUE, INC<year><seq> |
+| kind | TEXT | no |  | CHECK Incident / Near miss / Unsafe condition |
+| category | TEXT | no |  | dropdown list `incident_category` |
+| occurred_at | TEXT | no |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| location | TEXT | yes |  |  |
+| patient_id | INTEGER | yes |  | → patients (`merge.MOVE`) |
+| encounter_id | INTEGER | yes |  | → encounters (the patient's open visit when reported) |
+| harm | TEXT | no |  | CHECK No harm / Mild / Moderate / Severe / Death |
+| description | TEXT | no |  |  |
+| immediate_action, people_involved | TEXT | yes |  |  |
+| anonymous | INTEGER | no | 0 |  |
+| reported_by | INTEGER | yes |  | → users (NULL when anonymous) |
+| reported_at | TEXT | no | datetime('now', 'localtime') |  |
+| status | TEXT | no | 'Reported' | CHECK Reported / Under investigation / Closed / Rejected |
+| sentinel | INTEGER | no | 0 | severe harm / death, or set by the investigator |
+| rca_due | TEXT | yes |  | sentinel: report date + 45 days |
+| investigator_id | INTEGER | yes |  | → users |
+| investigation_at | TEXT | yes |  |  |
+| contributing_factors, root_cause | TEXT | yes |  | analysis |
+| closure_summary, lessons, reject_reason | TEXT | yes |  |  |
+| closed_by | INTEGER | yes |  | → users |
+| closed_at | TEXT | yes |  |  |
+
+- Indexes: idx_incidents_status (status, reported_at); idx_incidents_patient (patient_id); idx_incidents_reporter (reported_by)
+
+#### `incident_actions`
+
+Corrective / preventive actions of an incident.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| incident_id | INTEGER | no |  | → incidents |
+| kind | TEXT | no |  | CHECK Corrective / Preventive |
+| action, owner | TEXT | no |  |  |
+| due_date | TEXT | no |  | overdue while Open past it |
+| status | TEXT | no | 'Open' | CHECK Open / Done / Cancelled |
+| note | TEXT | yes |  | what was done / why cancelled |
+| done_by | INTEGER | yes |  | → users |
+| done_at | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Indexes: idx_incident_actions_incident (incident_id)

@@ -376,6 +376,12 @@ The module list further down is the full target roadmap; this section records wh
   ADT admit. Patient identifiers: Saudi document types (`identity.RULES`: Saudi National ID, Iqama – Luhn check –,
   Border Number, GCC ID) are normalised and unique across patients (`check_documents` in registration create / edit
   via `patients.id_checks`, and ER Identify); other types ask for 'Register anyway'.
+- **Quality & Safety** (phase 54a, `incidents.py`, blueprint `incidents` /quality/incidents): `incidents.report` /
+  `incidents.mine` are `SIGNED_IN_ENDPOINTS` (user menu); anonymous reports keep `reported_by` NULL and audit with
+  `audit(..., anonymous=True)` (no user / address in the chain row). Menu `incidents` view / investigate / close / print
+  (granted by hand): Reported → Under investigation → Closed (summary + lessons; no open `incident_actions`; sentinel
+  or Moderate+ needs factors + root cause) / Rejected; Severe / Death → `sentinel`, `rca_due` = report + 45 days.
+  Lookup `incident_category`; `incidents.view` in `security.VIEW_LOG`; `merge.MOVE` covers `incidents`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -436,16 +442,16 @@ The module list further down is the full target roadmap; this section records wh
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
-  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 54 incident
-  reporting, infection control · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **54** (CBAHI), then 55.
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 54b infection control and
+  quality KPIs · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **54b**, then 55.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`.
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`.
 
 ---
 

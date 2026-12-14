@@ -80,7 +80,8 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 52 | Closed-loop medication administration (barcode MAR & five-rights check) | 5, 47 |
 | 53a | Early warning: NEWS2 from vitals, escalation alerts, sepsis screen, deterioration board | 5, 31 |
 | 53b | Order sets for CPOE (named bundles of services + medicines, applied from the EMR with the usual checks) | 15, 53a |
-| 54 | *Planned:* incident reporting, infection control (CBAHI) | — |
+| 54a | Incident reporting (any staff, anonymous option, investigation, RCA for sentinel events, actions, closure) | 46 |
+| 54b | Infection control (isolation precautions, HAI log) and quality KPIs for accreditation | 1, 43, 53a, 54a |
 | 55 | *Planned:* Arabic / RTL | 11 |
 | 56 | *Planned:* PDPL consent / retention, downtime view | 46 |
 | 57 | *Planned:* platform (PostgreSQL option, DR, job worker, integration engine) | — |
@@ -1392,9 +1393,63 @@ day 1* – in one step, with every service and medicine going through exactly th
 
 ---
 
+## Phase 54a — Incident reporting (CBAHI / JCI patient safety) — done
+
+**Goal:** every member of staff can report an incident, near miss or unsafe condition in a minute, anonymously if they
+choose, and the quality team investigates, analyses the root cause of sentinel events, tracks corrective / preventive
+actions and closes each report with its lessons (CBAHI patient-safety standards, JCI IPSG / QPS).
+
+- **Reporting** (`incidents.py`, blueprint `incidents` /quality/incidents; `incidents.report` and `incidents.mine` are
+  `SIGNED_IN_ENDPOINTS`, linked from the user menu): kind (Incident / Near miss / Unsafe condition), category
+  (dropdown list `incident_category`: medication, fall, patient identification, pressure injury, …), date / time
+  occurred (not in the future), department and exact location, optional patient (MRN) and their open visit, harm
+  (No harm / Mild / Moderate / Severe / Death), what happened (required), immediate action, people involved,
+  *Report anonymously*. Number INC<year><seq>. An anonymous report stores no reporter and its audit row carries no
+  user or address (`audit(..., anonymous=True)`); *My reports* lists the user's named reports with their status
+  and closure summary (never the investigation).
+- **Quality & Safety → Incidents** (menu `incidents` view / investigate / close, granted by hand): list with filters
+  (status, category, harm, kind, sentinel, text) and counts; Reported → Under investigation (investigator, harm and
+  category confirmed, *sentinel event* flag – set automatically for Severe / Death; RCA due 45 days after the report)
+  → Closed (closure summary and lessons required; a sentinel or Moderate+ event needs contributing factors and the
+  root cause; every action Done or Cancelled) or Rejected (not an incident / duplicate, reason). Actions
+  (`incident_actions`: corrective / preventive, owner, due date, Open → Done / Cancelled with note), overdue when
+  past due. Viewing a report is logged (`security.VIEW_LOG`). Printable report (audited).
+- **DB:** `incidents` (+ `merge.MOVE` for `patient_id`), `incident_actions`; lookup `incident_category`.
+- **Tests:** report (named, anonymous, validation, patient by MRN), audit without the user for anonymous, my reports,
+  workflow and closing rules, sentinel RCA due / overdue, actions, reject, privileges.
+- **Done when:** any user can report (also anonymously, untraceable), and the quality team can take every report
+  through investigation to a closure that meets the CBAHI evidence (RCA for sentinel events, actions followed up).
+
+## Phase 54b — Infection control and quality KPIs
+
+**Goal:** flag and display isolation precautions wherever the patient appears, log hospital-acquired infections
+(HAI) with rates per 1000 patient-days, and give the quality team one page of accreditation KPIs computed from
+the data the system already holds.
+
+- **Isolation precautions** (`infection.py`, blueprint `infection` /quality/infection; menu `infection_control`
+  view / isolate / hai, granted by hand; starting / ending isolation also allowed to doctors with EMR consult and nurses
+  with Vitals create – `SELF_CHECKED_ENDPOINTS`): `patient_isolations` – type (Contact / Droplet / Airborne /
+  Contact + Droplet / Protective), reason or organism (e.g. MRSA, suspected TB), started / ended (reason); one active
+  per patient and type. Shown as a banner on the chart, a badge on the Nursing IP list, ADT bed board tile, ER board
+  and Early Warning board; discharging or transferring an isolated patient marks the bed's cleaning job *terminal
+  clean* (`bed_cleaning.terminal`, shown in Housekeeping).
+- **HAI log** (`hai_cases`): patient, admission, type (CLABSI, CAUTI, VAP, SSI, C. difficile, MRSA bacteraemia,
+  Other), organism, onset date (a warning when before hospital day 3: present on admission), device, ward at onset
+  (copied), Suspected → Confirmed / Ruled out; list per period and ward.
+- **Quality KPIs** (`kpis.py`, menu `quality_kpis` view / print, granted by hand): for a period – incidents reported
+  (near-miss share, by harm), sentinel events and RCA closed within 45 days, overdue actions, falls and medication
+  incidents per 1000 patient-days, confirmed HAI per 1000 patient-days (by type), isolation days, critical results
+  acknowledged within the escalation time, early warning alerts acknowledged within 60 min, 30-day readmissions and
+  ER door-to-triage (from Reports & BI); each with its formula. Patient-days from `bed_stays` (Reports & BI rule).
+- **DB:** `patient_isolations`, `hai_cases` (+ `merge.MOVE`); `EXTRA_COLUMNS` `bed_cleaning.terminal`.
+- **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
+  page gives the quality team its accreditation evidence for any period.
+
+---
+
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–53 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
+Phases 0–53 and 54a are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1459,7 +1514,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 54 (CBAHI, fully in-house), then 55 (Arabic / RTL).
+2. **Next development:** phase 54b (infection control, KPIs), then 55 (Arabic / RTL).
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

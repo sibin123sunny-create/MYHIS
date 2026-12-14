@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Report an incident{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Report an incident</h1>
+  <p class="muted">Report anything that harmed or could have harmed a patient, visitor or member of staff – also near misses and
+    unsafe conditions. Reporting is about learning, not blame. You may report anonymously.</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('incidents.mine') }}">My incident reports</a></div>
+</div>
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld span2"><label>What are you reporting?<span class="star">*</span></label>
+      <div class="chips">{% for k in kinds %}<label class="check"><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if form.kind == k }}> {{ k }}</label>{% endfor %}</div></div>
+    <div class="fld"><label for="ir-cat">Category<span class="star">*</span></label>
+      <select id="ir-cat" name="category" required><option value="">Choose…</option>
+        {% for c in cats %}<option {{ 'selected' if form.category == c }}>{{ c }}</option>{% endfor %}</select></div>
+    <div class="fld"><label for="ir-when">When did it happen?<span class="star">*</span></label>
+      <input id="ir-when" type="datetime-local" name="occurred_at" required value="{{ form.occurred_at }}"></div>
+    <div class="fld"><label for="ir-dept">Department</label>
+      <select id="ir-dept" name="department_id"><option value="">—</option>
+        {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if (form.department_id|string) == (d.id|string) }}>{{ d.name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label for="ir-loc">Exact location</label>
+      <input id="ir-loc" name="location" maxlength="150" value="{{ form.location or '' }}" placeholder="e.g. Male Ward, bed M-04 / corridor near lift 2"></div>
+    <div class="fld"><label for="ir-mrn">Patient MRN (if a patient was involved)</label>
+      <input id="ir-mrn" name="mrn" maxlength="30" value="{{ form.mrn or '' }}" placeholder="e.g. MRN202600012"></div>
+    <div class="fld"><label for="ir-harm">Harm<span class="star">*</span></label>
+      <select id="ir-harm" name="harm" required>{% for h in harms %}<option {{ 'selected' if form.harm == h }}>{{ h }}</option>{% endfor %}</select>
+      <p class="small muted">Severe harm or death is a sentinel event: the quality team is alerted.</p></div>
+    <div class="fld span2"><label for="ir-desc">What happened?<span class="star">*</span></label>
+      <textarea id="ir-desc" name="description" rows="5" maxlength="4000" required placeholder="Facts only: what, how it was found, who was affected">{{ form.description or '' }}</textarea></div>
+    <div class="fld span2"><label for="ir-act">Immediate action taken</label>
+      <textarea id="ir-act" name="immediate_action" rows="2" maxlength="2000">{{ form.immediate_action or '' }}</textarea></div>
+    <div class="fld span2"><label for="ir-ppl">People involved / witnesses</label>
+      <input id="ir-ppl" name="people_involved" maxlength="500" value="{{ form.people_involved or '' }}" placeholder="Roles or names"></div>
+    <div class="fld span2"><label class="check"><input type="checkbox" name="anonymous" value="1" {{ 'checked' if form.anonymous }}> Report anonymously</label>
+      <p class="small muted">Your name is not stored with an anonymous report and it can't be followed in My incident reports.</p></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">Submit report</button></div>
+</form>
+{% endblock %}

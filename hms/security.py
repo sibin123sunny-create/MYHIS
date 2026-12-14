@@ -62,9 +62,10 @@ def row_hash(key, prev, user_id, action, entity, entity_id, at, ip, detail):
     return hmac.new(key, msg.encode(), hashlib.sha256).hexdigest()
 
 
-def chain_insert(db, action, entity, entity_id=None, detail=None):
-    user = g.get("user")
-    ip = request.remote_addr if has_request_context() else None
+def chain_insert(db, action, entity, entity_id=None, detail=None, anonymous=False):
+    """`anonymous`: an anonymous incident report – the row keeps no user and no address."""
+    user = None if anonymous else g.get("user")
+    ip = request.remote_addr if has_request_context() and not anonymous else None
     own = not db.in_transaction
     if own:
         db.execute("BEGIN IMMEDIATE")  # read the last hash and append under the write lock
@@ -141,7 +142,7 @@ VIEW_LOG = {
     "notes.view": ("clinical_note", "nid"), "ivf.view": ("ivf_couple", "cid"), "ivfcycle.view": ("ivf_cycle", "cid"),
     "ivfconsent.scan": ("ivf_consent", "xid"), "ivfdonor.view": ("ivf_donor", "did"),
     "otdoc.view": ("ot_request", "rid"), "otcase.case": ("ot_request", "rid"), "claims.view": ("insurance_claim", "cid"),
-    "nphies_msg.view": ("nphies_message", "mid"),
+    "nphies_msg.view": ("nphies_message", "mid"), "incidents.view": ("incident", "iid"),
     "lab.entry": ("service_order", "oid"), "radiology.report": ("service_order", "oid"),
     "cardiology.report": ("service_order", "oid"),
 }

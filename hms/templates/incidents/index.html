@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Incidents{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Incidents</h1>
+  <p class="muted">Incident, near-miss and unsafe-condition reports from staff. Sentinel events (severe harm or death) need a root
+    cause analysis within 45 days.</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('incidents.report') }}">Report an incident</a></div>
+</div>
+<div class="stats">
+  <a class="stat{{ ' on' if show == 'open' }}" href="{{ url_for('incidents.index') }}"><div class="n">{{ stats.open }}</div><div class="l">Open</div></a>
+  <a class="stat{{ ' on' if show == 'Reported' }}" href="{{ url_for('incidents.index', status='Reported') }}"><div class="n">{{ stats.new }}</div><div class="l">New, not investigated</div></a>
+  <a class="stat" href="{{ url_for('incidents.index', sentinel=1) }}"><div class="n">{{ stats.sentinel_open }}</div><div class="l">Open sentinel events</div></a>
+  <div class="stat"><div class="n {{ 'warn-text' if stats.rca_overdue }}">{{ stats.rca_overdue }}</div><div class="l">RCA overdue</div></div>
+  <div class="stat"><div class="n {{ 'warn-text' if stats.actions_overdue }}">{{ stats.actions_overdue }}</div><div class="l">Actions overdue</div></div>
+</div>
+<form class="toolbar" method="get">
+  <select name="status" data-autosubmit aria-label="Status">
+    <option value="open" {{ 'selected' if show == 'open' }}>Open</option>
+    {% for s in statuses %}<option {{ 'selected' if show == s }}>{{ s }}</option>{% endfor %}
+    <option value="all" {{ 'selected' if show == 'all' }}>All</option></select>
+  <select name="category" data-autosubmit aria-label="Category"><option value="">All categories</option>
+    {% for c in cats %}<option {{ 'selected' if f.category == c }}>{{ c }}</option>{% endfor %}</select>
+  <select name="harm" data-autosubmit aria-label="Harm"><option value="">Any harm</option>
+    {% for h in harms %}<option {{ 'selected' if f.harm == h }}>{{ h }}</option>{% endfor %}</select>
+  <select name="kind" data-autosubmit aria-label="Kind"><option value="">Any kind</option>
+    {% for k in kinds %}<option {{ 'selected' if f.kind == k }}>{{ k }}</option>{% endfor %}</select>
+  <label class="check small"><input type="checkbox" name="sentinel" value="1" data-autosubmit {{ 'checked' if f.sentinel }}> Sentinel only</label>
+  <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Number, text, location, MRN" aria-label="Search">
+  <button class="btn">Search</button>
+</form>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>Number</th><th>Occurred</th><th>What</th><th>Harm</th><th>Where / who</th><th>Status</th><th></th></tr></thead>
+  <tbody>{% for i in rows %}
+  <tr class="{{ 'inc-sentinel' if i.sentinel }}">
+    <td class="mono nowrap">{{ i.incident_no }}{% if i.sentinel %}<div><span class="badge inc-sentinel-b">Sentinel</span></div>{% endif %}</td>
+    <td class="nowrap small">{{ i.occurred_at|nice_date }} {{ i.occurred_at[11:16] }}</td>
+    <td>{{ i.kind }} · <strong>{{ i.category }}</strong><div class="muted small">{{ i.description[:110] }}{{ '…' if i.description|length > 110 }}</div></td>
+    <td><span class="badge harm-{{ i.harm|lower|replace(' ', '-') }}">{{ i.harm }}</span></td>
+    <td class="small">{{ i.department or '' }}{% if i.location %}{{ ' · ' if i.department }}{{ i.location }}{% endif %}{% if i.mrn %}<div>{{ i.patient_name }} <span class="mono">{{ i.mrn }}</span></div>{% endif %}</td>
+    <td class="small"><span class="badge inc-{{ i.status|lower|replace(' ', '-') }}">{{ i.status }}</span>
+      {% if incident_rca_overdue(i) %}<div class="warn-text">RCA overdue (due {{ i.rca_due|nice_date }})</div>{% elif i.rca_due and i.status in ('Reported', 'Under investigation') %}<div>RCA due {{ i.rca_due|nice_date }}</div>{% endif %}
+      {% if i.overdue_actions %}<div class="warn-text">{{ i.overdue_actions }} action{{ 's' if i.overdue_actions > 1 }} overdue</div>{% endif %}</td>
+    <td><a class="btn small ghost" href="{{ url_for('incidents.view', iid=i.id) }}">Open</a></td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">No reports.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

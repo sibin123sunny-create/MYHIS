@@ -855,6 +855,20 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |
 | GET,POST | `/pharmacy/store` | `pharmacy.store` | pharmacy_op | Store |
 
+#### Quality & Safety
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/quality/incidents/` | `incidents.index` | incidents | Incident reports: `status` (open / Reported / Under investigation / Closed / Rejected / all), `category`, `harm`, `kind`, `sentinel`, `q`; counts, RCA and actions overdue. |
+| GET | `/quality/incidents/<int:iid>` | `incidents.view` | incidents | One report: details, investigation, analysis, actions, closure (viewing is logged). |
+| POST | `/quality/incidents/<int:iid>/investigate` | `incidents.investigate` | incidents | Start / update the investigation (investigate): investigator_id, kind, category, harm, sentinel; RCA due 45 days after the report for sentinel events. |
+| POST | `/quality/incidents/<int:iid>/analysis` | `incidents.analysis` | incidents | Contributing factors and root cause (investigate). |
+| POST | `/quality/incidents/<int:iid>/actions` | `incidents.add_action` | incidents | Add a corrective / preventive action (investigate): kind, action, owner, due_date. |
+| POST | `/quality/incidents/action/<int:aid>/status` | `incidents.action_status` | incidents | Mark an open action Done / Cancelled with a note (investigate). |
+| POST | `/quality/incidents/<int:iid>/close` | `incidents.close` | incidents | Close (close): closure_summary, lessons; needs the investigation, no open actions, and for sentinel / moderate+ harm the factors and root cause. |
+| POST | `/quality/incidents/<int:iid>/reject` | `incidents.reject` | incidents | Reject with a reason (close). |
+| GET | `/quality/incidents/<int:iid>/print` | `incidents.print_view` | incidents | A4 print of the report (print; audited). |
+
 #### Reports & BI
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
@@ -930,6 +944,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/account/two-step` | `auth.mfa_setup` | any signed-in user | Turn on / replace two-step sign-in: shows the setup key, `code` confirms |
 | POST | `/account/two-step/off` | `auth.mfa_disable` | any signed-in user | Turn it off (`current_password`; refused when the policy requires it) |
 | GET | `/keepalive` | `auth.keepalive` | any signed-in user | 204; keeps the session from timing out while the user types (`common.js`) |
+| GET,POST | `/quality/incidents/report` | `incidents.report` | any signed-in user | Report an incident / near miss / unsafe condition: kind, category, occurred_at, department_id, location, mrn, harm, description, immediate_action, people_involved, anonymous (no reporter, audit row without user / address). |
+| GET | `/quality/incidents/mine` | `incidents.mine` | any signed-in user | The user's named reports with status and closure summary. |
 | GET | `/notes/<int:nid>` | `notes.view` | checked in the view (by context) | View |
 | POST | `/notes/<int:nid>/delete` | `notes.delete` | checked in the view (by context) | Delete |
 | GET,POST | `/notes/<int:nid>/edit` | `notes.correct` | checked in the view (by context) | Correct |

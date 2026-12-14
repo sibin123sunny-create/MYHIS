@@ -29,10 +29,11 @@ def close_db(_exc=None):
         db.close()
 
 
-def audit(action, entity, entity_id=None, detail=None):
-    """Append to the tamper-evident audit trail (`security.chain_insert`: user, time, address, chained hash)."""
+def audit(action, entity, entity_id=None, detail=None, anonymous=False):
+    """Append to the tamper-evident audit trail (`security.chain_insert`: user, time, address, chained hash).
+    `anonymous` (anonymous incident reports only): no user and no address are kept."""
     from .security import chain_insert
-    chain_insert(get_db(), action, entity, entity_id, detail)
+    chain_insert(get_db(), action, entity, entity_id, detail, anonymous=anonymous)
 
 
 DEFAULT_DEPARTMENTS = [

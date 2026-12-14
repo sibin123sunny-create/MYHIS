@@ -2702,3 +2702,56 @@ CREATE TABLE IF NOT EXISTS order_set_lines (
     sort_order   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_order_set_lines_set ON order_set_lines(set_id, sort_order);
+
+
+-- Incident reporting (plan phase 54a): any staff member reports (anonymously if chosen: no reporter kept);
+-- the quality team investigates and closes. Reported → Under investigation → Closed | Rejected.
+CREATE TABLE IF NOT EXISTS incidents (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_no          TEXT    NOT NULL UNIQUE,
+    kind                 TEXT    NOT NULL CHECK (kind IN ('Incident', 'Near miss', 'Unsafe condition')),
+    category             TEXT    NOT NULL,
+    occurred_at          TEXT    NOT NULL,
+    department_id        INTEGER REFERENCES departments(id),
+    location             TEXT,
+    patient_id           INTEGER REFERENCES patients(id),
+    encounter_id         INTEGER REFERENCES encounters(id),
+    harm                 TEXT    NOT NULL CHECK (harm IN ('No harm', 'Mild', 'Moderate', 'Severe', 'Death')),
+    description          TEXT    NOT NULL,
+    immediate_action     TEXT,
+    people_involved      TEXT,
+    anonymous            INTEGER NOT NULL DEFAULT 0,
+    reported_by          INTEGER REFERENCES users(id),       -- NULL when anonymous
+    reported_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    status               TEXT    NOT NULL DEFAULT 'Reported'
+                         CHECK (status IN ('Reported', 'Under investigation', 'Closed', 'Rejected')),
+    sentinel             INTEGER NOT NULL DEFAULT 0,
+    rca_due              TEXT,                               -- sentinel events: 45 days after the report
+    investigator_id      INTEGER REFERENCES users(id),
+    investigation_at     TEXT,
+    contributing_factors TEXT,
+    root_cause           TEXT,
+    closure_summary      TEXT,
+    lessons              TEXT,
+    reject_reason        TEXT,
+    closed_by            INTEGER REFERENCES users(id),
+    closed_at            TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status, reported_at);
+CREATE INDEX IF NOT EXISTS idx_incidents_patient ON incidents(patient_id);
+CREATE INDEX IF NOT EXISTS idx_incidents_reporter ON incidents(reported_by);
+CREATE TABLE IF NOT EXISTS incident_actions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id INTEGER NOT NULL REFERENCES incidents(id),
+    kind        TEXT    NOT NULL CHECK (kind IN ('Corrective', 'Preventive')),
+    action      TEXT    NOT NULL,
+    owner       TEXT    NOT NULL,
+    due_date    TEXT    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Done', 'Cancelled')),
+    note        TEXT,
+    done_by     INTEGER REFERENCES users(id),
+    done_at     TEXT,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_incident_actions_incident ON incident_actions(incident_id);

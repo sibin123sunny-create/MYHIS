@@ -29,6 +29,8 @@
     <div class="um-pop">
       <div class="muted small">{{ g.user.user_type }}{% if g.user.role == 'admin' %} · Administrator{% endif %}</div>
       <a href="{{ url_for('auth.account') }}">My account</a>
+      <a href="{{ url_for('incidents.report') }}">Report an incident</a>
+      <a href="{{ url_for('incidents.mine') }}">My incident reports</a>
       <form method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <button class="link">Sign out</button>

@@ -10381,3 +10381,133 @@ def test_order_set_privileges_and_upgrade_grant(client, app):
     with app.app_context():
         pid = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
     assert client.get(f"/emr/allergies/patient/{pid}/check?drug=Aspirin").status_code == 403  # no patient data
+
+
+# ---------------- Incident reporting (phase 54a) ----------------
+
+def inc_report(client, **extra):
+    """Report an incident as the signed-in user; returns the page after the redirect."""
+    t = token(client, "/quality/incidents/report")
+    data = {"_csrf": t, "kind": "Incident", "category": "Medication error", "occurred_at": "2026-12-01T10:30",
+            "harm": "Mild", "description": "Wrong dose of paracetamol given at 10:00, noticed at handover.",
+            "location": "Male Ward", **extra}
+    return client.post("/quality/incidents/report", data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def test_incident_reported_by_any_user_named_and_anonymous(client, app):
+    login(client)
+    make_user(client, app, "rita", ["fo_dashboard:view"])  # any member of staff
+    with app.app_context():
+        mrn = get_db().execute("SELECT mrn FROM patients WHERE id = 1").fetchone()[0]
+    relogin(client, "rita")
+    assert "Report an incident" in client.get("/").get_data(as_text=True)  # user menu
+    page = inc_report(client)
+    assert "Choose what is reported" not in page and "reported. You can follow it" in page
+    assert "Medication error" in client.get("/quality/incidents/mine").get_data(as_text=True)
+    # validation
+    bad = inc_report(client, kind="", category="Nope", harm="", occurred_at="2099-01-01T10:00", description="short",
+                     mrn="NOPE1")
+    for m in ("Choose what is reported", "Choose the category", "Choose the harm", "can't be in the future",
+              "Describe what happened", "No patient with MRN NOPE1"):
+        assert m in bad.replace("&#39;", "'"), m
+    # anonymous: no reporter, audit row without user and address, not in My reports
+    page = inc_report(client, anonymous="1", harm="Severe", category="Patient fall", mrn=mrn,
+                      description="Patient found on the floor beside the bed, head injury.")
+    assert "anonymously – it can" in page.replace("&#39;", "'")
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT * FROM incidents ORDER BY id").fetchall()
+        anon = rows[-1]
+        a = db.execute("SELECT * FROM audit_log WHERE entity = 'incident' AND entity_id = ? AND action = 'report'",
+                       (anon["id"],)).fetchone()
+        named = db.execute("SELECT * FROM audit_log WHERE entity = 'incident' AND entity_id = ? AND action = 'report'",
+                           (rows[0]["id"],)).fetchone()
+        from hms.security import verify
+        assert verify(db)["ok"]  # the chain still verifies with the anonymous row
+    assert len(rows) == 2 and rows[0]["reported_by"] is not None and rows[0]["incident_no"].startswith("INC")
+    assert anon["anonymous"] == 1 and anon["reported_by"] is None and a["user_id"] is None and a["ip"] is None
+    assert named["user_id"] == rows[0]["reported_by"]
+    assert anon["patient_id"] == 1 and anon["sentinel"] == 1 and anon["rca_due"]
+    assert "Patient fall" not in client.get("/quality/incidents/mine").get_data(as_text=True)
+    assert client.get("/quality/incidents/").status_code == 403  # the quality list is not for every user
+
+
+def test_incident_investigation_actions_and_closing_rules(client, app):
+    login(client)
+    inc_report(client, harm="Severe", category="Patient fall", description="Patient fell in the bathroom; hip fracture.")
+    inc_report(client, kind="Near miss", harm="No harm", description="Insulin almost given to the wrong patient.")
+    with app.app_context():
+        db = get_db()
+        sev, near = [r["id"] for r in db.execute("SELECT id FROM incidents ORDER BY id")]
+        admin_id = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+        db.execute("UPDATE incidents SET rca_due = '2026-01-01' WHERE id = ?", (sev,))
+        db.commit()
+    lst = client.get("/quality/incidents/").get_data(as_text=True)
+    assert "RCA overdue" in lst and "Sentinel" in lst
+    assert client.get("/quality/incidents/?sentinel=1").get_data(as_text=True).count("Patient fall") >= 1
+    t = token(client, f"/quality/incidents/{sev}")
+    close = lambda iid, **d: client.post(f"/quality/incidents/{iid}/close", data={"_csrf": t, **d},
+                                         follow_redirects=True).get_data(as_text=True)
+    assert "Investigate the report before closing it" in close(sev, closure_summary="x", lessons="y")
+    client.post(f"/quality/incidents/{sev}/investigate", data={"_csrf": t, "investigator_id": admin_id, "kind": "Incident",
+                                                               "category": "Patient fall", "harm": "Severe"})
+    client.post(f"/quality/incidents/{sev}/actions", data={"_csrf": t, "kind": "Preventive", "action": "Grab rails in bathrooms",
+                                                           "owner": "Facilities", "due_date": "2026-01-15"})
+    r = close(sev, closure_summary="Done", lessons="Rails")
+    assert "needs its contributing factors and root cause" in r and "1 action is still open" in r
+    assert "1 action" in client.get("/quality/incidents/").get_data(as_text=True)  # overdue action shown
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM incident_actions WHERE incident_id = ?", (sev,)).fetchone()[0]
+    r = client.post(f"/quality/incidents/action/{aid}/status", data={"_csrf": t, "status": "Done", "note": ""},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Add a note" in r
+    client.post(f"/quality/incidents/action/{aid}/status", data={"_csrf": t, "status": "Done", "note": "Fitted 10 Jan"})
+    client.post(f"/quality/incidents/{sev}/analysis", data={"_csrf": t, "contributing_factors": "Wet floor, no rails",
+                                                            "root_cause": "No fall-risk review of bathrooms"})
+    assert "Enter the closure summary" in close(sev, closure_summary="", lessons="")
+    assert "closed" in close(sev, closure_summary="Rails fitted, audit planned", lessons="Assess bathroom risk")
+    with app.app_context():
+        i = get_db().execute("SELECT * FROM incidents WHERE id = ?", (sev,)).fetchone()
+    assert i["status"] == "Closed" and i["sentinel"] == 1 and i["closed_by"] == admin_id
+    r = client.post(f"/quality/incidents/{sev}/analysis", data={"_csrf": t, "root_cause": "changed"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "can no longer be changed" in r
+    # a near miss: investigated, upgraded to sentinel by hand, then rejected as a duplicate
+    client.post(f"/quality/incidents/{near}/investigate", data={"_csrf": t, "investigator_id": admin_id, "kind": "Near miss",
+                                                                "category": "Patient identification", "harm": "No harm",
+                                                                "sentinel": "1"})
+    with app.app_context():
+        i = get_db().execute("SELECT * FROM incidents WHERE id = ?", (near,)).fetchone()
+    assert i["sentinel"] == 1 and i["rca_due"] and i["category"] == "Patient identification"
+    assert "Enter why the report is rejected" in client.post(f"/quality/incidents/{near}/reject", data={"_csrf": t, "reason": ""},
+                                                             follow_redirects=True).get_data(as_text=True)
+    client.post(f"/quality/incidents/{near}/reject", data={"_csrf": t, "reason": "Duplicate of an earlier report"})
+    assert "Rejected" in client.get(f"/quality/incidents/{near}").get_data(as_text=True)
+    assert "Root cause" in client.get(f"/quality/incidents/{sev}/print").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'view' AND entity = 'incident'").fetchone()
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'print' AND entity = 'incident'").fetchone()
+
+
+def test_incident_privileges(client, app):
+    login(client)
+    inc_report(client)
+    make_user(client, app, "qview", ["incidents:view"])
+    make_user(client, app, "qinv", ["incidents:view", "incidents:investigate"])
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM incidents").fetchone()[0]
+    relogin(client, "qview")
+    assert client.get(f"/quality/incidents/{iid}").status_code == 200
+    t = token(client, "/quality/incidents/report")
+    assert client.post(f"/quality/incidents/{iid}/investigate", data={"_csrf": t}).status_code == 403
+    assert client.get(f"/quality/incidents/{iid}/print").status_code == 403
+    relogin(client, "qinv")
+    t = token(client, "/quality/incidents/report")
+    assert client.post(f"/quality/incidents/{iid}/close", data={"_csrf": t}).status_code == 403
+    with app.app_context():
+        me = get_db().execute("SELECT id FROM users WHERE username = 'qinv'").fetchone()[0]
+    r = client.post(f"/quality/incidents/{iid}/investigate", data={"_csrf": t, "investigator_id": me, "kind": "Incident",
+                                                                   "category": "Medication error", "harm": "Mild"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "is under investigation" in r

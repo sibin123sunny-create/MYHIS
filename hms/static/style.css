@@ -1128,3 +1128,15 @@ tr.ews-row.ews-lowmed td:first-child { box-shadow: inset 4px 0 0 var(--warn); }
 .list-row:hover { background: var(--bg); }
 .list-row.selected { border-color: var(--brand); box-shadow: inset 3px 0 0 var(--brand); }
 .os-link { margin-left: .5rem; vertical-align: middle; }
+
+/* Incident reporting (plan phase 54a) */
+.badge.inc-reported { background: var(--info-soft); color: var(--info); }
+.badge.inc-under-investigation { background: var(--warn-soft); color: var(--warn); }
+.badge.inc-closed { background: var(--ok-soft); color: var(--ok); }
+.badge.inc-rejected { background: var(--bg); color: var(--muted); }
+.badge.inc-sentinel-b { background: var(--danger); color: #fff; }
+tr.inc-sentinel td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+.badge.harm-no-harm { background: var(--ok-soft); color: var(--ok); }
+.badge.harm-mild { background: var(--info-soft); color: var(--info); }
+.badge.harm-moderate { background: var(--warn-soft); color: var(--warn); }
+.badge.harm-severe, .badge.harm-death { background: var(--danger); color: #fff; }

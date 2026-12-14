@@ -278,6 +278,12 @@ LOOKUP_CATEGORIES = {
                                                              "Wrong container / tube", "Unlabelled / mislabelled",
                                                              "Leaked / broken", "Delayed transport", "Lipaemic",
                                                              "Contaminated", "Other"]),
+    "incident_category": ("Incident category", ["Medication error", "Patient fall", "Patient identification",
+                                                 "Pressure injury", "Infection control", "Blood / transfusion",
+                                                 "Surgery / procedure", "Diagnostic / lab", "Equipment / device",
+                                                 "Documentation", "Communication / handover", "Delay in care",
+                                                 "Violence / aggression", "Security", "Facility / environment",
+                                                 "Needle-stick / staff injury", "Other"]),
     "report_type": ("Clinical report type", ["Laboratory", "Radiology", "Cardiology (ECG / Echo)", "Pathology",
                                              "Discharge summary", "Other"]),
 }
