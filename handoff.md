@@ -77,7 +77,7 @@ User Management. The full menu list is in the `README.md` modules table.
 - **Plan phases 12–13:** integration foundation, then real LIS / PACS interfaces (HL7, DICOM). Only when an
   integration is confirmed.
 - **Roadmap gaps:**
-  - OT, oncology, maternity / NICU / ICU, mortuary, CSSD, blood bank.
+  - Oncology, maternity / NICU / ICU, mortuary, CSSD, blood bank.
   - NPHIES / FHIR insurer integration, finance / GL, HR / payroll.
   - Quality, patient portal, telemedicine, SMS / WhatsApp reminders, MFA.
 - **Known follow-ups from the recent phases:**

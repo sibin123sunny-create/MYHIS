@@ -99,7 +99,7 @@ The module list further down is the full target roadmap; this section records wh
   visit via `create_encounter` (doctor's ER type, self pay); *ER board* (`er.board`): open ER visits ordered not
   triaged → triage level (latest `vitals.triage_level`) → arrival, waiting / late (`WAIT_WARN_MIN`), bay
   (`encounters.er_bay`, list `er_bay`, one open visit per bay), reload every minute (`#erBoard`); *Identify*
-  (`er.identify`) fills in an unknown patient's details. Merging records is not built. *Disposition* (`er.disposition`):
+  (`er.identify`) fills in an unknown patient's details (a duplicate is joined with *Merge Records*). *Disposition* (`er.disposition`):
   Discharged / Transferred out / LAMA / Absconded / Deceased (note required) closes the visit (`encounters.close`);
   Admitted is set by ADT admitting the visit's request (`er.admitted_from_request`). ER → IP (phase 33): header badge
   for unacknowledged ER admission requests (`er_unacknowledged()`, action `adt_requests:acknowledge`, information

@@ -458,10 +458,14 @@
       if (ins) ins.hidden = payer.value !== 'Insurance';
       if (!b) return;
       var amt = parseFloat(b.closest('.bed-opt').dataset.dep), name = b.closest('.bed-opt').dataset.cname;
+      // the deposit follows the chosen bed until staff type their own amount (a filled-in value is not kept)
+      var auto = !dep.value || dep.value === dep.dataset.auto;
       if (amt > 0 && payer.value === 'Self pay') {
         note.textContent = name + ': a deposit of at least ' + amt.toFixed(2) + ' is required for self-pay patients.';
-        note.classList.remove('muted'); dep.min = amt; dep.required = true; if (!dep.value) dep.value = amt.toFixed(2);
+        note.classList.remove('muted'); dep.min = amt; dep.required = true;
+        if (auto) { dep.value = amt.toFixed(2); dep.dataset.auto = dep.value; }
       } else {
+        if (auto && dep.value) { dep.value = ''; dep.dataset.auto = ''; }
         note.textContent = amt > 0 ? name + ': no deposit needed for ' + payer.value.toLowerCase() + ' (optional).' : name + ': deposit optional.';
         note.classList.add('muted'); dep.min = 0; dep.required = false;
       }
