@@ -1846,7 +1846,7 @@ def test_chief_complaint_and_icd10_masters(client, app):
     post = lambda **d: client.post("/master/icd10", data={"_csrf": t, "active": "1", **d},
                                    follow_redirects=True).get_data(as_text=True)
     assert "an ICD-10 code such as" in post(code="hello", description="X")
-    assert "J06.9 is already in the list" in post(code="j069", description="Dup")
+    assert "J06.9 is already in the ICD-10 list" in post(code="j069", description="Dup")
     assert "A15.0 saved" in post(code="a150", description="Tuberculosis of lung")
     csv_data = "Code,Description\nB05.9,Measles without complication\nI10,Hypertension (renamed)\nnot a code,x\n"
     import io
@@ -8909,3 +8909,122 @@ def test_two_step_policy_enrolment_and_admin_reset(client, app):
     assert other.get("/patients/").status_code == 302
     with app.app_context():
         assert get_db().execute("SELECT mfa_secret FROM users WHERE id = ?", (uid,)).fetchone()[0] is None
+
+
+# ---------------- national code sets: SBS, SFDA, LOINC, ICD-10-AM (plan phase 47) ----------------
+def cs_import(client, system, text, **flags):
+    import io
+    t = token(client, "/master/code-sets/")
+    return client.post(f"/master/code-sets/{system}/import", data={"_csrf": t, **flags,
+                                                                   "file": (io.BytesIO(text.encode()), f"{system}.csv")},
+                       content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+
+
+def test_code_sets_catalogues_and_master_codes(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        l001 = db.execute("SELECT * FROM services WHERE code = 'L001'").fetchone()
+        dolo = db.execute("SELECT * FROM drug_items WHERE brand_name = 'Dolo 500 Tablet'").fetchone()
+        param = db.execute("SELECT * FROM lab_parameters WHERE service_id = ? ORDER BY id", (l001["id"],)).fetchone()
+    page = client.get("/master/code-sets/").get_data(as_text=True)
+    assert "not imported: codes are not checked" in page and "0 of" in page
+    svc_form = lambda **x: {"_csrf": token(client, f"/master/services/{l001['id']}"), "code": l001["code"], "name": l001["name"],
+                            "category_id": l001["category_id"], "price": l001["price"], "active": "1", **x}
+    # before the list is imported any code is kept (unverified)
+    r = client.post(f"/master/services/{l001['id']}", data=svc_form(sbs_code="99999-00-00"), follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT sbs_code FROM services WHERE id = ?", (l001["id"],)).fetchone()[0] == "99999-00-00"
+    # import: a header picks the columns; duplicates and blank lines skipped; re-import adds nothing twice
+    r = cs_import(client, "SBS", "Description,SBS Code\nComplete blood count,66500-00-00\nLiver panel,66512-00-00\n"
+                                 "Complete blood count,66500-00-00\n\n")
+    assert "SBS import: 2 added, 0 updated, 1 lines skipped" in r
+    assert "SBS import: 0 added, 1 updated" in cs_import(client, "SBS", "code,display\n66500-00-00,Full blood count\n"
+                                                                     "66512-00-00,Liver panel\n", update="1")
+    assert "1 no longer in the list" in cs_import(client, "SBS", "code,display\n66500-00-00,Full blood count\n", replace="1")
+    # now the code must be in the list
+    r = client.post(f"/master/services/{l001['id']}", data=svc_form(sbs_code="66512-00-00"), follow_redirects=True).get_data(as_text=True)
+    assert "SBS code 66512-00-00 is not in the imported SBS list" in r
+    page = client.get("/master/code-sets/").get_data(as_text=True)
+    assert "Codes not in the list" in page and "99999-00-00" in page
+    client.post(f"/master/services/{l001['id']}", data=svc_form(sbs_code=" 66500-00-00 "))
+    with app.app_context():
+        assert get_db().execute("SELECT sbs_code FROM services WHERE id = ?", (l001["id"],)).fetchone()[0] == "66500-00-00"
+    assert "1 of" in client.get("/master/code-sets/").get_data(as_text=True)
+    # SFDA on a medicine, LOINC on a lab parameter (tab-separated file)
+    cs_import(client, "SFDA", "code\tdisplay\n1234567890\tParacetamol 500 mg tablet\n")
+    it = token(client, f"/master/drugs/items/{dolo['id']}")
+    item = {"_csrf": it, "item_type": "Medicine", "dose_id": dolo["dose_id"], "brand_name": dolo["brand_name"],
+            "price": dolo["price"], "active": "1"}
+    assert "SFDA code 111 is not in" in client.post(f"/master/drugs/items/{dolo['id']}", data={**item, "sfda_code": "111"},
+                                                   follow_redirects=True).get_data(as_text=True)
+    client.post(f"/master/drugs/items/{dolo['id']}", data={**item, "sfda_code": "1234567890"})
+    cs_import(client, "LOINC", "LOINC_NUM,LONG_COMMON_NAME\n718-7,Hemoglobin [Mass/volume] in Blood\n")
+    pt = token(client, f"/master/diagnostics/lab-tests/{l001['id']}/param/{param['id']}")
+    client.post(f"/master/diagnostics/lab-tests/{l001['id']}/param/{param['id']}",
+                data={"_csrf": pt, "name": param["name"], "unit": param["unit"] or "", "value_type": param["value_type"],
+                      "ref_low": param["ref_low"] if param["ref_low"] is not None else "",
+                      "ref_high": param["ref_high"] if param["ref_high"] is not None else "",
+                      "options": param["options"] or "", "active": "1", "loinc_code": "718-7"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT sfda_code FROM drug_items WHERE id = ?", (dolo["id"],)).fetchone()[0] == "1234567890"
+        assert db.execute("SELECT loinc_code FROM lab_parameters WHERE id = ?", (param["id"],)).fetchone()[0] == "718-7"
+        assert db.execute("SELECT COUNT(*) FROM code_catalogue").fetchone()[0] == 4
+
+
+def test_icd10_am_code_system(client, app):
+    import io
+    from hms.db import migrate
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        who = db.execute("SELECT id FROM icd10_codes WHERE code = 'J06.9'").fetchone()[0]
+    t = token(client, f"/emr/patient/{pid}?eid={eid}")
+    entry = lambda ids: client.post(f"/emr/encounter/{eid}/notes", data={
+        "_csrf": t, "entry": "1", "notes": "Seen.", "dx_id": ids, "dx_type": ["Primary"] * len(ids),
+        "dx_cert": ["Final"] * len(ids), "dx_remark": [""] * len(ids)}, follow_redirects=True)
+    entry([who])
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT code_system FROM encounter_diagnoses WHERE encounter_id = ?", (eid,)).fetchone()[0] == "ICD-10"
+        # an older database (code unique on its own, no system column) is rebuilt: ids and diagnosis links are kept
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.executescript("""CREATE TABLE icd_old (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                                description TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+                            INSERT INTO icd_old (id, code, description, active) SELECT id, code, description, active FROM icd10_codes;
+                            DROP TABLE icd10_codes; ALTER TABLE icd_old RENAME TO icd10_codes;""")
+        db.commit()
+    with app.app_context():
+        migrate()
+        db = get_db()
+        assert "UNIQUE (code_system, code)" in db.execute("SELECT sql FROM sqlite_master WHERE name = 'icd10_codes'").fetchone()[0]
+        assert tuple(db.execute("SELECT code, code_system FROM icd10_codes WHERE id = ?", (who,)).fetchone()) == ("J06.9", "ICD-10")
+        assert db.execute("SELECT icd_id FROM encounter_diagnoses WHERE encounter_id = ?", (eid,)).fetchone()[0] == who
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    st = token(client, "/master/code-sets/")
+    r = client.post("/master/code-sets/settings", data={"_csrf": st, "diagnosis_code_system": "ICD-10-AM"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Import the ICD-10-AM codes first" in r
+    # an AM import: J06.9 exists in WHO ICD-10 too, so a second row
+    it = token(client, "/master/icd10")
+    r = client.post("/master/icd10/import", data={"_csrf": it, "code_system": "ICD-10-AM",
+                                                  "file": (io.BytesIO(b"code,description\nJ06.9,Acute upper respiratory infection, unspecified (AM)\n"
+                                                                      b"U07.1,COVID-19, virus identified\n"), "am.csv")},
+                    content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "ICD-10-AM import: 2 added" in r
+    with app.app_context():
+        db = get_db()
+        am = db.execute("SELECT id FROM icd10_codes WHERE code = 'J06.9' AND code_system = 'ICD-10-AM'").fetchone()[0]
+    assert am != who
+    assert "Diagnoses are now coded in ICD-10-AM" in client.post("/master/code-sets/settings", data={
+        "_csrf": st, "diagnosis_code_system": "ICD-10-AM"}, follow_redirects=True).get_data(as_text=True)
+    found = client.get("/emr/icd10?q=j069").get_json()["results"]
+    assert [x["id"] for x in found] == [am]
+    assert client.get("/emr/icd10?q=U07").get_json()["results"][0]["code"] == "U07.1"
+    entry([am])
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT code_system FROM encounter_diagnoses WHERE encounter_id = ?", (eid,)).fetchone()[0] == "ICD-10-AM"

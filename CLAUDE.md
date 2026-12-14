@@ -251,7 +251,10 @@ The module list further down is the full target roadmap; this section records wh
   Sample rejection reasons are the `sample_reject_reason` dropdown list; `lab.reject_accepted` rejects an
   accepted sample from result entry (drafts cleared); `service_orders.work_note` shows on the EMR Orders tab.
 - **Master**: Settings (registration fields, dropdown lists), Department, Clinics, Vitals, Vital Category,
-  Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import),
+  Vital Templates, Templates (form builder), Chief Complaints, ICD-10 Codes (with CSV import; `code_system` ICD-10 /
+  ICD-10-AM, unique per system – `_rebuild_for` needle `UNIQUE (code_system, code)`; the EMR picker offers
+  `codesets.diagnosis_system`), Code Sets (phase 47, `codesets.py`: `code_catalogue` SBS / SFDA / LOINC; `services.sbs_code`,
+  `drug_items.sfda_code`, `lab_parameters.loinc_code` checked by `codesets.check`),
   Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master
   (categories, sub-categories, department mapping, worklist section), Price Lists, Encounter Types, Dental Setup,
   Diagnostics Setup (lab parameters, rooms, workflow & PACS), Deleted Records.

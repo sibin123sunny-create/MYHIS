@@ -48,6 +48,7 @@
       <p class="muted small span2">A value beyond a critical limit is a panic value: the result is flagged and, once authorised, the doctor gets a critical result alert.</p>
     </div>
     <label>Reference text <span class="muted small">(shown instead of low–high, e.g. “&lt; 200” or “Negative”)</span><input name="ref_text" value="{{ current.ref_text or '' }}" maxlength="80"></label>
+    <label>LOINC code <input name="loinc_code" value="{{ current.loinc_code or '' }}" maxlength="40" class="mono" placeholder="e.g. 718-7"></label>
     <label class="vt-option">Choices <span class="muted small">(one per line)</span><textarea name="options" rows="3">{{ (current.options or '')|replace('|', '\n') }}</textarea></label>
     {% if current.value_type == 'Option' and current.options %}
     <div class="vt-option label">Critical choices <span class="muted small">(raise a critical result alert)</span>

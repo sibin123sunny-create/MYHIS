@@ -70,6 +70,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 44 | Surgery packages per payer | 9, 41 |
 | 45 | Patient identifiers (Saudi ID / Iqama matching) and practitioner licences | 36 |
 | 46 | NCA ECC: tamper-evident audit trail, record-view logging, idle timeout, two-step sign-in | 0 |
+| 47 | National code sets: SBS, SFDA, LOINC, ICD-10-AM | 9 |
 
 ---
 
@@ -1181,6 +1182,31 @@ sessions that end when unattended, and a second sign-in factor.
   sign-in, can't turn off when required, admin reset ends the session; the UTC migration rebuilds the chain.
 - **Done when:** an edited or deleted audit row is reported, an idle screen signs out and an administrator can require a
   second factor.
+
+---
+
+## Phase 47 — National code sets: SBS, SFDA, LOINC, ICD-10-AM — done
+
+**Goal:** the codes NPHIES claims and data exchange need are on the masters, checked against the licensed lists.
+
+- **Tasks:** Master → *Code Sets* (`hms/codesets.py`, menu `code_sets` view / create / edit, granted on upgrade to
+  holders of ICD-10 Codes / Service Master): import the SBS, SFDA and LOINC lists (`code_catalogue`; CSV or tab, header
+  picks the columns, update / retire options, up to 64 MB); codes on the Service Master (`sbs_code`), Item Master
+  (`sfda_code`) and lab parameters (`loinc_code`), checked against the imported list (accepted unchecked while it is
+  empty); coverage per list (coded / total, those without a code, codes not in the list). Diagnoses: `icd10_codes`
+  gains `code_system` (rebuilt to unique per system and code, ids kept); the ICD-10 import and form pick the system;
+  `compliance_settings.diagnosis_code_system` limits the EMR picker (switching to ICD-10-AM needs its codes);
+  `encounter_diagnoses.code_system` is copied at save.
+- **Not covered (NPHIES phase):** copying codes onto bill lines for claims; SBS codes for consultation fees and bed
+  charges (no service row); LOINC on whole lab tests / panels; SNOMED CT; AR-DRG grouping.
+- **Files:** `hms/codesets.py`, `hms/clinical_master.py`, `hms/services.py`, `hms/drugs.py`, `hms/diag_master.py`,
+  templates `master/code_sets.html`, `master/icd10.html`, `master/services.html`, `master/drug_items.html`,
+  `diag/master_lab_test.html`.
+- **DB:** `code_catalogue`; columns above; `icd10_codes` rebuild (`_rebuild_for` needle `UNIQUE (code_system, code)`).
+- **Tests:** unverified code before import, header detection (also `LOINC_NUM`), duplicates, update, retire, unknown code
+  refused, coverage, SFDA / LOINC on their forms; ICD-10-AM: switch refused without codes, AM import beside WHO codes,
+  picker per system, diagnosis keeps its system, old table rebuilt with ids and links kept.
+- **Done when:** a service, medicine and lab result can carry its national code and the doctor codes in ICD-10-AM.
 
 ---
 

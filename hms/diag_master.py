@@ -76,6 +76,10 @@ def lab_test(sid, pid=None):
              "options": "|".join(o.strip() for o in f.get("options", "").replace("\n", "|").split("|") if o.strip())[:500] or None,
              "sort_order": f.get("sort_order", type=int) or 0, "active": 1 if f.get("active") else 0}
         errors = []
+        from .codesets import check as code_check
+        d["loinc_code"], err = code_check(db, "LOINC", f.get("loinc_code"))
+        if err:
+            errors.append(err)
         if not d["name"]:
             errors.append("Enter the parameter name.")
         if d["value_type"] not in VALUE_TYPES:

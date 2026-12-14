@@ -793,6 +793,16 @@ CREATE TABLE IF NOT EXISTS compliance_settings (
     licence_warn_days      INTEGER NOT NULL DEFAULT 60
 );
 
+-- National code lists imported from the licensed files (SBS, SFDA, LOINC); masters keep the code as text
+CREATE TABLE IF NOT EXISTS code_catalogue (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    system  TEXT    NOT NULL,                  -- SBS | SFDA | LOINC
+    code    TEXT    NOT NULL,
+    display TEXT    NOT NULL,
+    active  INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (system, code)
+);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1232,9 +1242,11 @@ CREATE TABLE IF NOT EXISTS chief_complaints (
 -- Master → ICD-10: diagnosis codes (a common OPD subset is seeded; the full list can be imported).
 CREATE TABLE IF NOT EXISTS icd10_codes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    code        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    code        TEXT    NOT NULL COLLATE NOCASE,
     description TEXT    NOT NULL,
-    active      INTEGER NOT NULL DEFAULT 1
+    active      INTEGER NOT NULL DEFAULT 1,
+    code_system TEXT    NOT NULL DEFAULT 'ICD-10',     -- ICD-10 (WHO) | ICD-10-AM (Saudi NPHIES)
+    UNIQUE (code_system, code)
 );
 -- Complaints chosen for an encounter (name copied, so master changes don't alter the record).
 CREATE TABLE IF NOT EXISTS encounter_complaints (

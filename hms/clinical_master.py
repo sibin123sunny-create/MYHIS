@@ -179,26 +179,29 @@ def icd10(iid=None):
         code = norm_code(f.get("code"))
         description = " ".join(f.get("description", "").split())[:250]
         active = 1 if f.get("active") else 0
+        from .codesets import DX_SYSTEMS
+        system = f.get("code_system") if f.get("code_system") in DX_SYSTEMS else "ICD-10"
         errors = []
         if not code:
             errors.append("Code: an ICD-10 code such as J06.9 or I10.")
         if not description:
             errors.append("Description is required.")
-        if code and db.execute("SELECT 1 FROM icd10_codes WHERE code = ? AND id != ?", (code, iid or -1)).fetchone():
-            errors.append(f"{code} is already in the list.")
+        if code and db.execute("SELECT 1 FROM icd10_codes WHERE code = ? AND code_system = ? AND id != ?",
+                               (code, system, iid or -1)).fetchone():
+            errors.append(f"{code} is already in the {system} list.")
         if errors:
             for e in errors:
                 flash(e, "error")
             current = {**(dict(current) if current else {}), "code": f.get("code", "").strip(),
-                       "description": description, "active": active}
+                       "description": description, "active": active, "code_system": system}
         else:
             if iid:
-                db.execute("UPDATE icd10_codes SET code = ?, description = ?, active = ? WHERE id = ?",
-                           (code, description, active, iid))
+                db.execute("UPDATE icd10_codes SET code = ?, description = ?, active = ?, code_system = ? WHERE id = ?",
+                           (code, description, active, system, iid))
                 audit("update", "icd10_code", iid)
             else:
-                iid = db.execute("INSERT INTO icd10_codes (code, description, active) VALUES (?, ?, ?)",
-                                 (code, description, active)).lastrowid
+                iid = db.execute("INSERT INTO icd10_codes (code, description, active, code_system) VALUES (?, ?, ?, ?)",
+                                 (code, description, active, system)).lastrowid
                 audit("create", "icd10_code", iid)
             db.commit()
             flash(f"{code} saved.", "success")
@@ -213,12 +216,19 @@ def icd10(iid=None):
     if status in ("1", "0"):
         where.append("active = ?")
         params.append(int(status))
+    from .codesets import DX_SYSTEMS, diagnosis_system
+    system = request.args.get("system", "")
+    if system in DX_SYSTEMS:
+        where.append("code_system = ?")
+        params.append(system)
     total = db.execute(f"SELECT COUNT(*) FROM icd10_codes WHERE {' AND '.join(where)}", params).fetchone()[0]
     rows = db.execute(f"""SELECT i.*, (SELECT COUNT(*) FROM encounter_diagnoses d WHERE d.icd_id = i.id) AS used
                           FROM icd10_codes i WHERE {' AND '.join(where)} ORDER BY code LIMIT ? OFFSET ?""",
                       params + [PAGE, (page - 1) * PAGE]).fetchall()
-    return render_template("master/icd10.html", rows=rows, current=current or {"active": 1}, iid=iid, q=q,
-                           status=status, page=page, pages=max((total + PAGE - 1) // PAGE, 1), total=total)
+    in_use = diagnosis_system(db)
+    return render_template("master/icd10.html", rows=rows, current=current or {"active": 1, "code_system": in_use}, iid=iid,
+                           q=q, status=status, page=page, pages=max((total + PAGE - 1) // PAGE, 1), total=total,
+                           system=system, systems=DX_SYSTEMS, in_use=in_use)
 
 
 @bp.route("/icd10/import", methods=("POST",))
@@ -239,6 +249,8 @@ def icd10_import():
     sample = text[:4096]
     delim = "\t" if sample.count("\t") > sample.count(",") else ","
     update = bool(request.form.get("update"))
+    from .codesets import DX_SYSTEMS
+    system = request.form.get("code_system") if request.form.get("code_system") in DX_SYSTEMS else "ICD-10"
     db = get_db()
     added = updated = skipped = 0
     for row in csv.reader(io.StringIO(text), delimiter=delim):
@@ -249,16 +261,17 @@ def icd10_import():
         if not code or not desc:
             skipped += 1  # header or a line that isn't a code
             continue
-        have = db.execute("SELECT id, description FROM icd10_codes WHERE code = ?", (code,)).fetchone()
+        have = db.execute("SELECT id, description FROM icd10_codes WHERE code = ? AND code_system = ?",
+                          (code, system)).fetchone()
         if have is None:
-            db.execute("INSERT INTO icd10_codes (code, description) VALUES (?, ?)", (code, desc))
+            db.execute("INSERT INTO icd10_codes (code, description, code_system) VALUES (?, ?, ?)", (code, desc, system))
             added += 1
         elif update and have["description"] != desc:
             db.execute("UPDATE icd10_codes SET description = ? WHERE id = ?", (desc, have["id"]))
             updated += 1
-    audit("import", "icd10_code", None)
+    audit("import", "icd10_code", None, system)
     db.commit()
-    flash(f"ICD-10 import: {added} added, {updated} updated, {skipped} lines skipped.", "success")
+    flash(f"{system} import: {added} added, {updated} updated, {skipped} lines skipped.", "success")
     return redirect(url_for("clinicalmaster.icd10"))
 
 
@@ -277,19 +290,21 @@ def search_icd(db, q, limit=20):
     code_q = q.upper().replace(" ", "")
     words = q.split()
     where = " AND ".join("description LIKE ?" for _ in words)
-    return db.execute(f"""SELECT id, code, description FROM icd10_codes WHERE active = 1
+    from .codesets import diagnosis_system
+    return db.execute(f"""SELECT id, code, description FROM icd10_codes WHERE active = 1 AND code_system = ?
                           AND (code LIKE ? OR replace(code, '.', '') LIKE ? OR ({where}))
                           ORDER BY CASE WHEN code LIKE ? THEN 0 ELSE 1 END, code LIMIT ?""",
-                      [code_q + "%", code_q.replace(".", "") + "%"] + [f"%{w}%" for w in words] +
+                      [diagnosis_system(db), code_q + "%", code_q.replace(".", "") + "%"] + [f"%{w}%" for w in words] +
                       [code_q + "%", limit]).fetchall()
 
 
 def frequent_icd(db, user_id, limit=10):
     """The codes this user used most often: offered before anything is typed."""
+    from .codesets import diagnosis_system
     return db.execute("""SELECT i.id, i.code, i.description FROM encounter_diagnoses d
-                         JOIN icd10_codes i ON i.id = d.icd_id AND i.active = 1
+                         JOIN icd10_codes i ON i.id = d.icd_id AND i.active = 1 AND i.code_system = ?
                          WHERE d.created_by = ? GROUP BY i.id ORDER BY COUNT(*) DESC, MAX(d.id) DESC LIMIT ?""",
-                      (user_id, limit)).fetchall()
+                      (diagnosis_system(db), user_id, limit)).fetchall()
 
 
 def encounter_complaints(db, eid):
@@ -338,11 +353,12 @@ def read_diagnoses(db, f):
                                       f.getlist("dx_remark")):
         if not iid.isdigit() or int(iid) in seen:
             continue
-        icd = db.execute("SELECT id, code, description FROM icd10_codes WHERE id = ?", (int(iid),)).fetchone()
+        icd = db.execute("SELECT id, code, description, code_system FROM icd10_codes WHERE id = ?", (int(iid),)).fetchone()
         if icd is None:
             continue
         seen.add(icd["id"])
         rows.append({"icd_id": icd["id"], "code": icd["code"], "description": icd["description"],
+                     "code_system": icd["code_system"],
                      "dx_type": typ if typ in DX_TYPES else "Secondary",
                      "certainty": cert if cert in CERTAINTY else "Provisional",
                      "remark": remark.strip()[:200] or None})
@@ -373,8 +389,9 @@ def save_entry(db, e, f):
     for i, r in enumerate(read_diagnoses(db, f)):
         prev = old.get(r["icd_id"])  # keep who first entered it, and when
         db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, icd_id, code, description, dx_type,
-                      certainty, remark, sort_order, created_by, created_at)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')))""",
+                      certainty, remark, sort_order, created_by, created_at, code_system)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')), ?)""",
                    (e["id"], e["patient_id"], r["icd_id"], r["code"], r["description"], r["dx_type"], r["certainty"],
-                    r["remark"], i, prev["created_by"] if prev else g.user["id"], prev["created_at"] if prev else None))
+                    r["remark"], i, prev["created_by"] if prev else g.user["id"], prev["created_at"] if prev else None,
+                    r["code_system"]))
     return summary

@@ -680,7 +680,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/drugs/items/<int:iid>` | `drugs.items` | drug_items | Items |
 | GET,POST | `/master/icd10` | `clinicalmaster.icd10` | icd10 | Icd10 |
 | GET,POST | `/master/icd10/<int:iid>` | `clinicalmaster.icd10` | icd10 | Icd10 |
-| POST | `/master/icd10/import` | `clinicalmaster.icd10_import` | icd10 | Add codes from an uploaded CSV / text file: code, description per line (a header line is skipped). |
+| POST | `/master/icd10/import` | `clinicalmaster.icd10_import` | icd10 | Add codes from an uploaded CSV / text file: code, description per line (a header line is skipped); `code_system` ICD-10 / ICD-10-AM. |
+| GET | `/master/code-sets/` | `codesets.index` | code_sets | Code sets: diagnosis coding system, SBS / SFDA / LOINC list sizes, coverage of services / medicines / lab parameters, codes not in the list (`?show=SBS` opens the missing list) |
+| POST | `/master/code-sets/<system>/import` | `codesets.import_catalogue` | code_sets | Import a code list (create): `system` SBS / SFDA / LOINC, `file` (CSV or tab: code, display; a header picks the columns), `update`, `replace` (retire codes missing from the file); up to 64 MB |
+| POST | `/master/code-sets/settings` | `codesets.save_settings` | code_sets | `diagnosis_code_system` ICD-10 / ICD-10-AM (edit); refused while the system has no active codes |
 | GET,POST | `/master/inventory/stores` | `invmaster.stores` | inv_setup | Stores |
 | GET,POST | `/master/inventory/stores/<int:sid>` | `invmaster.stores` | inv_setup | Stores |
 | GET,POST | `/master/inventory/taxes` | `invmaster.taxes` | inv_setup | Taxes |

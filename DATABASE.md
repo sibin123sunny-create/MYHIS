@@ -62,7 +62,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Billing | bills, bill_items, payments | `billing.py` | Billing, IP Billing, Pharmacy |
 | Insurance & Claims | insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines | `insurance.py` | Insurance & Claims |
 | Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
-| Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes, drug_interactions | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
+| Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
@@ -220,7 +220,7 @@ erDiagram
 | Primary keys | Every table |
 | Foreign keys | Every `_id` reference (§13 Key column); enforced with `foreign_keys = ON`. No cascading deletes: rows are never hard-deleted |
 | NOT NULL | Identity columns, document numbers, statuses, required clinical fields, amounts |
-| UNIQUE | Business numbers (`mrn`, `bill_no`, …); natural keys of masters (`services.code`, `icd10_codes.code`, `drug_items.code`, `lookups(category, value)`); one-to-one links (`encounters.appointment_id`, `admissions.encounter_id`, `diag_results.order_id`, `critical_alerts.result_id`); no double booking (`appointments(doctor_id, appt_date, appt_time)`) |
+| UNIQUE | Business numbers (`mrn`, `bill_no`, …); natural keys of masters (`services.code`, `icd10_codes(code_system, code)`, `drug_items.code`, `lookups(category, value)`); one-to-one links (`encounters.appointment_id`, `admissions.encounter_id`, `diag_results.order_id`, `critical_alerts.result_id`); no double booking (`appointments(doctor_id, appt_date, appt_time)`) |
 | CHECK | Closed value sets (statuses, encounter type, roles, charge basis, occupancy, severities) — listed per table in §13 |
 | DEFAULTs | Status starting values, flags, creation time |
 

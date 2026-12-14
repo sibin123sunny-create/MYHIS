@@ -10,26 +10,28 @@
       <option value="1" {{ 'selected' if status == '1' }}>Active</option>
       <option value="0" {{ 'selected' if status == '0' }}>Inactive</option>
     </select>
+    <select name="system" data-autosubmit aria-label="Code system"><option value="">All systems</option>{% for s in systems %}<option {{ 'selected' if system == s }}>{{ s }}</option>{% endfor %}</select>
     <button class="btn">Search</button>
   </form>
 </div>
-<p class="muted small">Diagnosis codes the doctor searches in the EMR entry. {{ total }} code{{ 's' if total != 1 }}{{ ' found' if q or status }}. An inactive code is no longer offered; visits keep the code they were saved with.</p>
+<p class="muted small">Diagnosis codes the doctor searches in the EMR entry. {{ total }} code{{ 's' if total != 1 }}{{ ' found' if q or status }}. An inactive code is no longer offered; visits keep the code they were saved with. The EMR offers <strong>{{ in_use }}</strong> codes (Master → Code Sets).</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Code</th><th>Description</th><th>Used</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Code</th><th>System</th><th>Description</th><th>Used</th><th>Status</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == iid }}">
           <td class="mono nowrap">{{ r.code }}</td>
+          <td class="small nowrap">{{ r.code_system }}</td>
           <td>{{ r.description }}</td>
           <td>{{ r.used }}</td>
           <td>{{ 'Active' if r.active else 'Inactive' }}</td>
           <td class="right">{% if can('icd10', 'edit') %}<a class="btn small ghost" href="{{ url_for('clinicalmaster.icd10', iid=r.id, q=q or None, page=page if page > 1 else None) }}">Edit</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="5" class="muted">No codes found.</td></tr>
+        <tr><td colspan="6" class="muted">No codes found.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -49,6 +51,7 @@
       <h2>{{ 'Edit code' if iid else 'Add code' }}</h2>
       <label><span>Code<b class="star">*</b></span><input name="code" value="{{ current.code or '' }}" required maxlength="10" placeholder="e.g. J06.9" class="mono"></label>
       <label><span>Description<b class="star">*</b></span><textarea name="description" rows="3" required maxlength="250">{{ current.description or '' }}</textarea></label>
+      <label>System <select name="code_system">{% for s in systems %}<option {{ 'selected' if current.code_system == s }}>{{ s }}</option>{% endfor %}</select></label>
       <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
       <div class="form-actions">
         {% if iid %}<a class="btn ghost" href="{{ url_for('clinicalmaster.icd10', q=q or None) }}">Cancel</a>{% endif %}
@@ -62,6 +65,7 @@
       <h2>Import codes</h2>
       <p class="muted small">A CSV or tab-separated text file with the code in the first column and the description in the second. A header line and lines that aren't codes are skipped.</p>
       <label>File <input type="file" name="file" accept=".csv,.txt,.tsv" required></label>
+      <label>Code system <select name="code_system">{% for s in systems %}<option {{ 'selected' if s == in_use }}>{{ s }}</option>{% endfor %}</select></label>
       <label class="check"><input type="checkbox" name="update" value="1"> Update descriptions of codes already in the list</label>
       <div class="form-actions"><button class="btn">Import</button></div>
     </form>

@@ -262,6 +262,10 @@ def items(iid=None):
              "tax_group_id": f.get("tax_group_id", type=int), "hsn_code": f.get("hsn_code", "").strip()[:20] or None,
              "track_expiry": 1 if f.get("track_expiry") else 0, "active": 1 if f.get("active") else 0}
         errors = []
+        from .codesets import check as code_check
+        d["sfda_code"], err = code_check(db, "SFDA", f.get("sfda_code"))
+        if err:
+            errors.append(err)
         if d["item_type"] not in ITEM_TYPES:
             errors.append("Choose the item type.")
         if d["item_type"] != "Medicine":

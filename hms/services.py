@@ -170,6 +170,10 @@ def index(sid=None):
         except ValueError:
             errors.append("Price: a number of 0 or more.")
             d["price"] = 0
+        from .codesets import check as code_check
+        d["sbs_code"], err = code_check(db, "SBS", f.get("sbs_code"))
+        if err:
+            errors.append(err)
         if not CODE_RE.fullmatch(d["code"]):
             errors.append("Code: up to 20 letters, digits, dash or underscore.")
         elif db.execute("SELECT 1 FROM services WHERE code = ? AND id != ?", (d["code"], sid or -1)).fetchone():

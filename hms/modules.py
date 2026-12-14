@@ -341,6 +341,8 @@ MODULES = {
              "endpoints": ["clinicalmaster.complaints"], "actions": ["view", "create", "edit"]},
             {"key": "icd10", "label": "ICD-10 Codes", "endpoint": "clinicalmaster.icd10",
              "endpoints": ["clinicalmaster.icd10", "clinicalmaster.icd10_import"], "actions": ["view", "create", "edit"]},
+            {"key": "code_sets", "label": "Code Sets", "endpoint": "codesets.index", "blueprints": ["codesets"],
+             "actions": ["view", "create", "edit"]},
             {"key": "drug_generics", "label": "Generic Master", "group": "Pharmacy", "endpoint": "drugs.generics",
              "endpoints": ["drugs.generics"], "actions": ["view", "create", "edit"]},
             {"key": "drug_doses", "label": "Recommended Dose", "group": "Pharmacy", "endpoint": "drugs.doses",

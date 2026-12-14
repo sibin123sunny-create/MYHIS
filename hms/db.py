@@ -45,6 +45,10 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    # phase 47: national code sets on the masters; the diagnosis system copied with each diagnosis
+    ("services", "sbs_code", "TEXT"), ("drug_items", "sfda_code", "TEXT"), ("lab_parameters", "loinc_code", "TEXT"),
+    ("encounter_diagnoses", "code_system", "TEXT NOT NULL DEFAULT 'ICD-10'"),
+    ("compliance_settings", "diagnosis_code_system", "TEXT NOT NULL DEFAULT 'ICD-10'"),
     # phase 46 (NCA ECC): tamper-evident audit trail, two-step sign-in, idle timeout
     ("audit_log", "ip", "TEXT"), ("audit_log", "detail", "TEXT"), ("audit_log", "prev_hash", "TEXT"),
     ("audit_log", "hash", "TEXT"),
@@ -411,6 +415,7 @@ def migrate():
     had_assessments = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'assessments'").fetchone() is not None
     had_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'clinical_notes'").fetchone() is not None
     had_icd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'icd10_codes'").fetchone() is not None
+    had_code_sets = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'code_catalogue'").fetchone() is not None
     had_services = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'services'").fetchone() is not None
     had_drugs = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_generics'").fetchone() is not None
     had_diag = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'diag_results'").fetchone() is not None
@@ -459,6 +464,7 @@ def migrate():
     rebuilt |= _drop_not_null(db, "drug_items", "dose_id")  # items that are not medicines
     rebuilt |= _drop_not_null(db, "verbal_orders", "admission_id")  # ER verbal orders (no admission)
     rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
+    rebuilt |= _rebuild_for(db, "icd10_codes", "UNIQUE (code_system, code)")  # ICD-10-AM beside WHO ICD-10 (ids kept)
     if had_ipd:
         rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward
     if rebuilt:
@@ -786,6 +792,11 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'ins_claims', action FROM user_privileges
                       WHERE menu IN ('billing', 'ip_billing') AND action IN ('view', 'create', 'edit', 'approve', 'cancel', 'print')""")
+    if had_users and not had_code_sets:
+        # whoever maintains ICD-10 codes or the Service Master maintains the national code sets
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'code_sets', action FROM user_privileges
+                      WHERE menu IN ('icd10', 'services') AND action IN ('view', 'create', 'edit')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")
