@@ -2544,3 +2544,54 @@ CREATE TABLE IF NOT EXISTS insurance_remittance_lines (
     denial_reason     TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_remittance_lines_remittance_id ON insurance_remittance_lines(remittance_id);
+
+-- ---------------- NPHIES foundation (plan phase 50) ----------------
+CREATE TABLE IF NOT EXISTS nphies_settings (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled       INTEGER NOT NULL DEFAULT 0,
+    mode          TEXT    NOT NULL DEFAULT 'Mock' CHECK (mode IN ('Mock', 'Sandbox', 'Production')),
+    provider_name TEXT,
+    provider_id   TEXT,       -- NPHIES / CHI Facility Licence or Organization ID
+    chi_id        TEXT,       -- CHI facility identifier
+    endpoint_url  TEXT,       -- CHI sandbox or production endpoint URL
+    timeout_sec   INTEGER NOT NULL DEFAULT 20,
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS nphies_payers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    company     TEXT    NOT NULL UNIQUE,    -- matches ins_company / insurance_company dropdown
+    payer_id    TEXT    NOT NULL,           -- NPHIES Payer Organization ID
+    payer_name  TEXT,
+    vat_number  TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS nphies_messages (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_no    TEXT    NOT NULL UNIQUE,  -- NPH2026000001
+    bundle_id     TEXT    NOT NULL UNIQUE,  -- UUID of outbound FHIR Bundle
+    msg_type      TEXT    NOT NULL CHECK (msg_type IN ('Eligibility', 'Preauth', 'Claim', 'Communication', 'Reconciliation', 'Poll')),
+    direction     TEXT    NOT NULL DEFAULT 'Outbound' CHECK (direction IN ('Outbound', 'Inbound')),
+    patient_id    INTEGER REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    preauth_id    INTEGER REFERENCES insurance_preauths(id),
+    claim_id      INTEGER REFERENCES insurance_claims(id),
+    payer_id      TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Validated' CHECK (status IN ('Draft', 'Validated', 'Sent', 'Acknowledged', 'Error')),
+    http_status   INTEGER,
+    outcome_code  TEXT,
+    outcome_text  TEXT,
+    request_json  TEXT    NOT NULL,
+    response_json TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id),
+    sent_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_nphies_messages_patient_id ON nphies_messages(patient_id);
+CREATE INDEX IF NOT EXISTS ix_nphies_messages_preauth_id ON nphies_messages(preauth_id);
+CREATE INDEX IF NOT EXISTS ix_nphies_messages_claim_id ON nphies_messages(claim_id);
+CREATE INDEX IF NOT EXISTS ix_nphies_messages_created_at ON nphies_messages(created_at);

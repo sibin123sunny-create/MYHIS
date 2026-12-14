@@ -12,7 +12,7 @@ Read these in order at the start of every conversation:
 2. `AGENTS.md`: the rules for coding agents in this repository.
 3. `CLAUDE.md`: what exists, conventions, run / test commands. Despite its name, it is the project guide for
    every agent.
-4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–48), how a new phase is written up, and at the end the
+4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–50), how a new phase is written up, and at the end the
    **Future development plan** (decisions the hospital owns, planned phases 49–57, national platforms, follow-ups,
    roadmap modules, recommended order). The next step is in `handoff.md` → 06.
 
@@ -35,7 +35,7 @@ Look things up in these as needed:
      (sections 02 and 06).
   5. Run the full suite.
   6. Commit and push.
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 223; they take about 9–11 minutes, and all must pass.
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 226; they take about 9–11 minutes, and all must pass.
 - A test (`test_merge_covers_every_patient_column`) fails when a new table links to `patients` without being handled
   by the patient merge: add the column to `merge.MOVE` (or `NOT_MOVED`).
 - Surgery is priced by the OT tariff engine (`ot_tariff.compute`), used for both the estimate and the final charge;

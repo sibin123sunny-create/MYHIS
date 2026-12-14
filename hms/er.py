@@ -400,12 +400,13 @@ def transfer_charges(db, a, er_eid):
     ip_bill = a["bill_id"]
     ip_no = db.execute("SELECT bill_no FROM bills WHERE id = ?", (ip_bill,)).fetchone()[0]
     posted = 0
-    for o in db.execute("""SELECT * FROM service_orders WHERE encounter_id = ? AND bill_id IS NULL
-                           AND status != 'Cancelled'""", (er_eid,)).fetchall():
-        db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id, er_encounter_id)
-                      VALUES (?, 'order', ?, ?, ?, ?, ?, ?)""",
+    for o in db.execute("""SELECT o.*, s.sbs_code FROM service_orders o LEFT JOIN services s ON s.id = o.service_id
+                           WHERE o.encounter_id = ? AND o.bill_id IS NULL AND o.status != 'Cancelled'""", (er_eid,)).fetchall():
+        sbs = o["sbs_code"]
+        db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id, er_encounter_id, code_system, item_code)
+                      VALUES (?, 'order', ?, ?, ?, ?, ?, ?, ?, ?)""",
                    (ip_bill, f"{o['category_name']} – {o['service_name']} ({o['service_code']})", o["qty"], o["rate"],
-                    o["amount"], o["id"], er_eid))
+                    o["amount"], o["id"], er_eid, "SBS" if sbs else None, sbs))
         db.execute("UPDATE service_orders SET bill_id = ? WHERE id = ?", (ip_bill, o["id"]))
         posted += 1
     moved = kept = 0

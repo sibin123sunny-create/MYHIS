@@ -87,7 +87,7 @@ def compute(db, procedures, anaesthesia=None, theatre=None, minutes=None, assist
               (f" × {pct:g}% ({'2nd' if i == 1 else 'further'} procedure)" if i else "")
         side_txt = f" – {side}" if side not in (None, "", "N/A") else ""
         lines.append({"part": "surgeon", "description": f"Surgeon – {s['name']} ({s['code']}){side_txt}: {how}",
-                      "amount": amt})
+                      "amount": amt, "sbs_code": s["sbs_code"]})
         snap["procedures"].append({"service_id": s["id"], "code": s["code"], "name": s["name"], "side": side,
                                    "price": base, "price_list_id": list_id, "pct": pct})
     surgeon = money(surgeon)
@@ -143,7 +143,7 @@ def compute(db, procedures, anaesthesia=None, theatre=None, minutes=None, assist
         snap.update(package={"service_id": s["id"], "code": s["code"], "name": s["name"], "side": side, "price": price,
                              "price_list_id": price_list["id"], "price_list": price_list["name"]},
                     tariff_lines=lines, tariff_total=total)
-        return {"lines": [{"part": "package", "amount": money(price),
+        return {"lines": [{"part": "package", "amount": money(price), "sbs_code": s["sbs_code"],
                            "description": f"Surgery package – {s['name']} ({s['code']}){side_txt}, {price_list['name']}: "
                                           "surgeon, assistant, anaesthesia, OT time and recovery"}],
                 "total": money(price), "snapshot": snap}

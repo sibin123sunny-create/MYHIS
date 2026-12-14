@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 105 tables, 14 domains |
+| Size today | 108 tables, 14 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -60,7 +60,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days) | `identity.py` | Personnel |
 | Billing | bills, bill_items, payments; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py` | Billing, IP Billing, Pharmacy, Master |
-| Insurance & Claims | insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines | `insurance.py` | Insurance & Claims |
+| Insurance & Claims | insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines, nphies_settings, nphies_payers, nphies_messages | `insurance.py`, `nphies.py` | Insurance & Claims, Master (NPHIES) |
 | Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
 | Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
@@ -536,6 +536,7 @@ Master → Encounter Types (Normal, Emergency, Follow Up, Dental, Ophthalmology,
 | active | INTEGER | no | 1 |  |
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | couple_visit | INTEGER | no | 0 |  |
+| sbs_code | TEXT | yes |  | Saudi Billing System code |
 
 - `couple_visit` (starter type "IVF"): opens an encounter for both partners of the patient's couple.
 - Checks: `CHECK (base_type IN ('OP', 'ER'))`
@@ -1067,6 +1068,8 @@ Invoice lines; service, medication or stock item with copied name, quantity and 
 | order_id | INTEGER | yes |  | → service_orders |
 | medication_id | INTEGER | yes |  | → medications |
 | item_id | INTEGER | yes |  | → drug_items |
+| code_system | TEXT | yes |  | SBS / SFDA snapshot |
+| item_code | TEXT | yes |  | snapshotted code |
 
 - Indexes: idx_bill_items (bill_id); ix_bill_items_medication_id (medication_id); ix_bill_items_order_id (order_id)
 
@@ -2467,6 +2470,7 @@ Bed categories: charge basis (per day / per hour), rate, minimum hours, deposit.
 | deposit_required | INTEGER | no | 0 |  |
 | deposit_amount | REAL | no | 0 |  |
 | active | INTEGER | no | 1 |  |
+| sbs_code | TEXT | yes |  | Saudi Billing System code |
 
 - Checks: `CHECK (charge_basis IN ('Per day', 'Per hour'))`
 
@@ -3014,3 +3018,54 @@ Per-bill breakdown of each remittance; links each settled amount to the `payment
 | denial_reason | TEXT | yes |  |  |
 
 - Indexes: ix_insurance_remittance_lines_remittance_id (remittance_id)
+
+#### `nphies_settings`
+
+Facility NPHIES / CHI configuration (single row `id = 1`).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK (`CHECK (id = 1)`) |
+| enabled | INTEGER | no | 0 |  |
+| mode | TEXT | no | 'Mock' | CHECK Mock / Sandbox / Production |
+| provider_name, provider_id, chi_id, endpoint_url | TEXT | yes |  | facility NPHIES licence and endpoint |
+| timeout_sec | INTEGER | no | 20 | HTTP timeout seconds |
+| updated_at, updated_by | | yes |  | → users |
+
+#### `nphies_payers`
+
+Maps insurance company names (`ins_company`) to NPHIES payer IDs and VAT numbers.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| company | TEXT | no |  | unique |
+| payer_id | TEXT | no |  | NPHIES payer organisation identifier |
+| payer_name, vat_number | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_at, created_by | | | | creation |
+
+#### `nphies_messages`
+
+Outbound and inbound NPHIES FHIR message log with CHI validation outcome and payloads.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| message_no | TEXT | no |  | unique (`NPH…`) |
+| bundle_id | TEXT | no |  | unique (UUID) |
+| msg_type | TEXT | no |  | CHECK Eligibility / Preauth / Claim / Communication / Reconciliation / Poll |
+| direction | TEXT | no | 'Outbound' | CHECK Outbound / Inbound |
+| patient_id | INTEGER | yes |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| preauth_id | INTEGER | yes |  | → insurance_preauths |
+| claim_id | INTEGER | yes |  | → insurance_claims |
+| payer_id | TEXT | yes |  |  |
+| status | TEXT | no | 'Validated' | CHECK Draft / Validated / Sent / Acknowledged / Error |
+| http_status | INTEGER | yes |  |  |
+| outcome_code, outcome_text | TEXT | yes |  | validation / CHI outcome |
+| request_json | TEXT | no |  | outbound FHIR Bundle JSON |
+| response_json | TEXT | yes |  | transport response JSON |
+| created_at, created_by, sent_at | | | | audit columns |
+
+- Indexes: ix_nphies_messages_patient_id (patient_id); ix_nphies_messages_preauth_id (preauth_id); ix_nphies_messages_claim_id (claim_id); ix_nphies_messages_created_at (created_at)

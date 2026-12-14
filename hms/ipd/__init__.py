@@ -269,9 +269,10 @@ def stay_days(a):
 
 def stays(db, aid):
     """Bed stays of an admission; a transfer done for a ward request shows who asked (`asked_by`)."""
-    return db.execute(f"""SELECT st.*, b.bed_no, {LOC_COLS}, u.full_name AS by_name, ru.full_name AS asked_by,
-                                 tr.requested_at AS asked_at FROM bed_stays st
+    return db.execute(f"""SELECT st.*, b.bed_no, {LOC_COLS}, bc.sbs_code AS sbs_code, u.full_name AS by_name,
+                                 ru.full_name AS asked_by, tr.requested_at AS asked_at FROM bed_stays st
                          JOIN ip_beds b ON b.id = st.bed_id {loc_join()}
+                         LEFT JOIN ip_bed_categories bc ON bc.name = st.category
                          LEFT JOIN users u ON u.id = st.created_by
                          LEFT JOIN transfer_requests tr ON tr.bed_stay_id = st.id LEFT JOIN users ru ON ru.id = tr.requested_by
                          WHERE st.admission_id = ? ORDER BY st.id""", (aid,)).fetchall()
@@ -335,6 +336,7 @@ def bed_charges(db, a, until=None):
         if n:
             unit = "hour" if r["charge_basis"] == "Per hour" else "day"
             out.append({"stay_id": r["id"], "qty": n, "unit": unit, "rate": r["rate"], "amount": round(n * r["rate"], 2),
+                        "sbs_code": r["sbs_code"],
                         "description": f"Bed charges{' (held)' if r['transfer_type'] == 'Held' else ''} – "
                                        f"{r['category']}, {r['ward']} {r['bed_no']} "
                                        f"({n} {unit}{'s' if n != 1 else ''} × {r['rate']:.2f})"})
@@ -370,11 +372,13 @@ def post_orders(db, e, order_ids):
     from ..billing import recalc
     a = admission_of(db, e["id"])
     for oid in order_ids:
-        o = db.execute("SELECT * FROM service_orders WHERE id = ?", (oid,)).fetchone()
-        db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id)
-                      VALUES (?, 'order', ?, ?, ?, ?, ?)""",
+        o = db.execute("""SELECT o.*, s.sbs_code FROM service_orders o LEFT JOIN services s ON s.id = o.service_id
+                          WHERE o.id = ?""", (oid,)).fetchone()
+        sbs = o["sbs_code"]
+        db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id, code_system, item_code)
+                      VALUES (?, 'order', ?, ?, ?, ?, ?, ?, ?)""",
                    (a["bill_id"], f"{o['category_name']} – {o['service_name']} ({o['service_code']})",
-                    o["qty"], o["rate"], o["amount"], oid))
+                    o["qty"], o["rate"], o["amount"], oid, "SBS" if sbs else None, sbs))
         db.execute("UPDATE service_orders SET bill_id = ? WHERE id = ?", (a["bill_id"], oid))
     recalc(db, a["bill_id"])
 

@@ -2,9 +2,9 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest. Phases 0–48 are written up below as built; **what comes next is in
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–50 are written up below as built; **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phases
-49–57, national platforms, follow-ups, roadmap modules, recommended order).
+49 and 51–57, national platforms, follow-ups, roadmap modules, recommended order).
 
 Every task below is meant to be one change: implemented, tested, documented and (on request) committed on its
 own. Each phase lists its prerequisites; phases without a dependency between them may be swapped.
@@ -75,7 +75,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 47 | National code sets: SBS, SFDA, LOINC, ICD-10-AM | 9 |
 | 48 | ZATCA e-invoices (generation): XML, counter / hash chain, QR, credit notes, VAT split | 45 |
 | 49 | *Planned:* ZATCA completion (stamp, Fatoora clearance / reporting, QR image) | 48 + onboarding |
-| 50 | *Planned:* NPHIES foundation (codes on bill lines, FHIR builders, message log) | 42, 45, 47 |
+| 50 | NPHIES foundation (codes on bill lines, SBS on fees/beds, FHIR R4 builders, validation, message log) | 42, 45, 47 |
 | 51 | *Planned:* NPHIES transactions (eligibility, prior auth, claims, reconciliation) | 50 + onboarding |
 | 52 | *Planned:* closed-loop medication administration (barcode MAR) | 5, 47 |
 | 53 | *Planned:* NEWS2 / sepsis alerts, order sets | 5, 15 |
@@ -1256,11 +1256,28 @@ sessions that end when unattended, and a second sign-in factor.
 
 ---
 
+## Phase 50 — NPHIES foundation — done
+
+**Goal:** prepare every clinical and financial record for CHI/NPHIES FHIR R4 messaging before sandbox onboarding, using a local mock transport so builders and validation can be exercised end-to-end offline.
+
+- **Tasks:**
+  1. SBS code mapping on Master → *Encounter Types* (`encounter_types.sbs_code`) and Master → *Bed Master → Bed Categories* (`ip_bed_categories.sbs_code`), checked with `codesets.check(db, "SBS", ...)` and surfaced in Master → *Code Sets*.
+  2. Snapshot `bill_items.code_system` (`SBS` / `SFDA`) and `bill_items.item_code` across all billing entry points: consultations (`billing.consultation_code`), ordered services (`billing.new`, `ipd.post_orders`, `er.transfer_charges`), bed charges (`ipd.bed_charges`, `ipbilling.finalise`), medicines (`pharmacy.issue_line`), and OT surgery lines (`ot_tariff`, `ot_billing`); display code badges on `billing/_lines.html`.
+  3. Master → *NPHIES* (`hms/nphies.py`, menu `nphies_setup`, granted on upgrade to `code_sets` holders): `nphies_settings` (provider NPHIES licence, CHI ID, mode `Mock` / `Sandbox` / `Production`, endpoint URL, timeout) and `nphies_payers` (insurance company → NPHIES payer ID and VAT number).
+  4. Pure-Python FHIR R4 Bundle builders & CHI profile validator (`hms/nphies_fhir.py`): `MessageHeader`, provider/payer `Organization`, `Patient` (MRN + Saudi ID / Iqama / Border / GCC / Passport), `Practitioner` (SCFHS licence), `Coverage`, `Encounter`, `CoverageEligibilityRequest`, `Claim` (`use="preauthorization"` and `"claim"`), `Communication`, and `validate_bundle()` + `parse_response()`.
+  5. Insurance & Claims → *NPHIES Messages* (`nphies_msg` /insurance/nphies, menu `nphies_messages`, granted on upgrade to `ins_claims` / `ins_preauth` holders; view logged in `security.VIEW_LOG`; `merge.MOVE` updated): `nphies_messages` log (`NPH…`), *Build & validate NPHIES bundle* on pre-authorisations and claims, JSON download, and pluggable dispatch (`MockTransport` simulator for offline/tests + `HttpTransport` via stdlib `urllib.request` for CHI Sandbox/Production).
+- **Files:** `hms/nphies_fhir.py`, `hms/nphies.py`, `hms/encounter_types.py`, `hms/ipd/setup.py`, `hms/ipd/__init__.py`, `hms/ipd/billing.py`, `hms/billing.py`, `hms/er.py`, `hms/pharmacy.py`, `hms/ot_tariff.py`, `hms/ot_billing.py`, `hms/codesets.py`, `hms/insurance.py`, `hms/merge.py`, `hms/modules.py`, `hms/security.py`, `hms/inventory.py`, `hms/static/style.css`, templates `master/nphies.html`, `insurance/nphies_messages.html`, `insurance/nphies_view.html`, `billing/_lines.html`, `insurance/preauth_view.html`, `insurance/claim_view.html`, `master/encounter_types.html`, `ip/setup.html`, `master/code_sets.html`.
+- **DB:** `nphies_settings`, `nphies_payers`, `nphies_messages` (+ indexes); `EXTRA_COLUMNS`: `encounter_types.sbs_code`, `ip_bed_categories.sbs_code`, `bill_items.code_system`, `bill_items.item_code`.
+- **Tests:** `test_nphies_sbs_mappings_and_bill_line_snapshots`, `test_nphies_setup_payers_fhir_validation_and_mock_transport`, `test_nphies_migration_old_db`.
+- **Done when:** bills snapshot SBS/SFDA codes, NPHIES payers and provider settings save cleanly, FHIR Bundles build and CHI-validate for pre-authorisations, claims, and eligibility, and `MockTransport` returns parsed `ClaimResponse` / `CoverageEligibilityResponse` payloads.
+
+---
+
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–48 are built (phases 12–13 wait for a confirmed LIS / PACS vendor). The plan below continues from the Saudi
+Phases 0–50 are built (phases 12–13 wait for a confirmed LIS / PACS vendor). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
-ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48. Numbers are planned, not promised:
+ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
 
 ### Decisions and outside work the hospital owns (they block go-live, not development)
@@ -1282,8 +1299,8 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | Phase | Theme | Depends on | Outside prerequisite |
 |---|---|---|---|
 | 49 | ZATCA completion: QR image, ECDSA stamp (XAdES) with the CSID, QR tags 7–9, Fatoora clearance / reporting API with retries and a status per invoice, compliance-check run, partial credit / debit notes, deposit invoices; VAT-exclusive option if chosen | 48 | ZATCA onboarding, libraries |
-| 50 | NPHIES foundation: codes snapshotted on bill lines (SBS / SFDA, ICD-10-AM diagnoses), SBS for consultation fees and bed charges (service rows or a mapping), FHIR R4 resource builders (Patient, Coverage, Practitioner, Organization, Encounter, Claim, …) with validation against the CHI profiles, a message log, a pluggable transport with a test double | 42, 45, 47 | — (builders can be done before onboarding) |
-| 51 | NPHIES transactions: eligibility (`CoverageEligibilityRequest`) from registration / encounter, prior authorisation from `insurance_preauths` (attachments: notes, results), claims from `insurance_claims`, `Communication` for insurer questions, `PaymentReconciliation` into the remittance screens, denial reasons with correct-and-resubmit | 50 | CHI onboarding, sandbox |
+| 50 | NPHIES foundation *(built — see Phase 50 above)*: bill-line code snapshots, SBS on encounter types & bed categories, FHIR R4 builders & validator, message log, `MockTransport` + `HttpTransport` | 42, 45, 47 | — (built) |
+| 51 | NPHIES transactions: eligibility (`CoverageEligibilityRequest`) from registration / encounter, prior authorisation dispatch/poll/communication from `insurance_preauths`, claims from `insurance_claims`, `PaymentReconciliation` into remittance screens, denial reasons with correct-and-resubmit | 50 | `MockTransport` first; CHI onboarding & sandbox when ready |
 | 52 | Closed-loop medication administration (EMRAM 5): scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GTIN on Item Master) in the MAR; five-rights check; warnings logged | 5, 47 | Barcode scanners |
 | 53 | Clinical decision support (EMRAM 5–6): NEWS2 (and paediatric score) computed from vitals with escalation alerts and a ward board, sepsis screen; order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
@@ -1323,8 +1340,8 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 50 (NPHIES foundation – needs no onboarding), then 52–54 (EMRAM 5 and CBAHI, fully
+2. **Next development:** phase 51 (NPHIES transactions against `MockTransport` until CHI onboarding completes), then 52–54 (EMRAM 5 and CBAHI, fully
    in-house), then 55 (Arabic).
-3. **When onboarding completes:** phase 49 (ZATCA) and 51 (NPHIES transactions).
+3. **When onboarding completes:** phase 49 (ZATCA) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

@@ -354,6 +354,15 @@ The module list further down is the full target roadmap; this section records wh
   (excluding Held / Temporary stays), ALOS, 30-day readmissions and mortality on discharges; ER wait to triage /
   doctor against `er.WAIT_WARN_MIN`; billed revenue and cash / refunds from `payments`; IVF clinical pregnancy rates
   by cycle type and age band.
+- **NPHIES foundation** (phase 50; `nphies.py`, `nphies_fhir.py`; blueprints `nphies` /master/nphies, menu
+  `nphies_setup` granted on upgrade to `code_sets` holders; `nphies_msg` /insurance/nphies, menu `nphies_messages`
+  granted on upgrade to `ins_claims` / `ins_preauth` holders): SBS codes added on `encounter_types` and
+  `ip_bed_categories` (`codesets.check`); `bill_items.code_system` / `item_code` snapshot SBS (consultations, bed
+  charges, services, surgery) and SFDA (medicines) at bill creation across all billing entry points.
+  `nphies_settings` (facility NPHIES ID, `Mock` / `Sandbox` / `Production`, endpoint URL), `nphies_payers` (company →
+  payer NPHIES ID + VAT number), pure-Python FHIR R4 Bundle builders (`build_eligibility_bundle`, `build_claim_bundle`,
+  `build_communication_bundle`) + `validate_bundle` (CHI rules), `nphies_messages` log (`merge.MOVE` updated) and
+  pluggable transport (`MockTransport` simulator for offline/testing + `HttpTransport` ready for CHI onboarding).
 - **Insurance & Claims** (phase 42; `insurance.py`, blueprints `preauth` /insurance/preauth, menu `ins_preauth` view /
   create / edit / approve / cancel; `claims` /insurance/claims, menu `ins_claims` view / create / edit / approve /
   cancel / print; granted on upgrade to `billing` / `ip_billing` holders): *Pre-authorisation* (`insurance_preauths`,
@@ -388,10 +397,11 @@ The module list further down is the full target roadmap; this section records wh
 - **Decisions / outside work first (block go-live):** VAT-inclusive vs exclusive prices (phase 48 assumes inclusive),
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
-- **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 50 NPHIES foundation (codes on bill lines, FHIR builders)
-  · 51 NPHIES transactions · 52 barcode MAR (closed loop) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
+- **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 NPHIES transactions (eligibility, prior auth,
+  claims, communication, remittance sync) · 52 barcode MAR (closed loop) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
   reporting, infection control · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **50**, then 52–54, then 55.
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **51** (against `MockTransport` until CHI
+  onboarding), then 52–54, then 55.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.

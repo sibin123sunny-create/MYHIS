@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ m.message_no }} · NPHIES{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono">{{ m.message_no }}</span> <span class="badge {{ STATUS_CLASS.get(m.status, '') }}">{{ m.status }}</span> <span class="badge">{{ m.msg_type }}</span></h1>
+    <p class="muted">{% if m.patient_name %}{{ m.patient_name }} · <span class="mono">{{ m.mrn }}</span> · {% endif %}{{ m.created_at|nice_date }} {{ m.created_at[11:16]|time12 }}{% if m.created_by_name %} · {{ m.created_by_name }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if m.preauth_id %}<a class="btn ghost" href="{{ url_for('preauth.view', paid=m.preauth_id) }}">Pre-auth {{ m.preauth_no }}</a>{% endif %}
+    {% if m.claim_id %}<a class="btn ghost" href="{{ url_for('claims.view', cid=m.claim_id) }}">Claim {{ m.claim_no }}</a>{% endif %}
+    <a class="btn" href="{{ url_for('nphies_msg.download_json', mid=m.id) }}">Download JSON</a>
+    <a class="btn ghost" href="{{ url_for('nphies_msg.index') }}">← NPHIES Messages</a>
+  </div>
+</div>
+
+{% if ok_val %}
+<div class="flash success">CHI profile validation passed.</div>
+{% else %}
+<div class="flash error">CHI profile validation found {{ issues|length }} issue(s):<ul>{% for iss in issues %}<li>{{ iss }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<section class="card">
+  <h2>Message details</h2>
+  <dl class="kv">
+    <dt>Bundle UUID</dt><dd class="mono">{{ m.bundle_id }}</dd>
+    <dt>Transport mode</dt><dd>{{ st.mode or 'Mock' }}{% if not st.enabled %} <span class="warn-text">(dispatch off)</span>{% endif %}</dd>
+    <dt>Payer ID</dt><dd class="mono">{{ m.payer_id or 'Not mapped' }}</dd>
+    <dt>HTTP status</dt><dd class="mono">{{ m.http_status or '—' }}</dd>
+    <dt>Outcome</dt><dd>{{ m.outcome_text or '—' }}</dd>
+    {% if m.sent_at %}<dt>Sent at</dt><dd>{{ m.sent_at|nice_date }} {{ m.sent_at[11:16]|time12 }}</dd>{% endif %}
+  </dl>
+  {% if ok_val and st.enabled and can('nphies_messages', 'edit') %}
+  <form class="inline" method="post" action="{{ url_for('nphies_msg.send', mid=m.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn primary">Send via {{ st.mode or 'Mock' }} transport</button>
+  </form>
+  {% endif %}
+</section>
+
+<div class="two-col even">
+  <section class="card">
+    <h2>Outbound FHIR Bundle</h2>
+    <pre class="mono small">{{ m.request_json }}</pre>
+  </section>
+  <section class="card">
+    <h2>Response payload</h2>
+    {% if m.response_json %}
+    <pre class="mono small">{{ m.response_json }}</pre>
+    {% else %}
+    <p class="muted small">Not dispatched yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

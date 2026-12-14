@@ -21,7 +21,7 @@
 <section class="card" id="{{ system|lower }}">
   <h2>{{ c.label }}</h2>
   <p>{{ c.catalogue }} code{{ 's' if c.catalogue != 1 }} in the list{% if not c.catalogue %} <span class="warn-text">(not imported: codes are not checked)</span>{% endif %}
-    · {{ c.on }}: <strong>{{ c.mapped }} of {{ c.total }}</strong> coded{% if c.total %} ({{ (100 * c.mapped / c.total)|round|int }} %){% endif %}.</p>
+    · {{ c.on }}: <strong>{{ c.mapped }} of {{ c.total }}</strong> coded{% if c.total %} ({{ (100 * c.mapped / c.total)|round|int }} %){% endif %}{% for ex in c.get('extras', []) %} · {{ ex.label }}: <strong>{{ ex.mapped }} of {{ ex.total }}</strong>{% endfor %}.</p>
   {% if c.missing %}<details {{ 'open' if show == system }}><summary class="small">Without a code ({{ c.total - c.mapped }}{{ ', first 50' if c.total - c.mapped > 50 }})</summary>
     <ul class="small cols">{% for m in c.missing %}<li>{{ m.label }}</li>{% endfor %}</ul></details>{% endif %}
   {% if c.catalogue and c.unknown %}<details open><summary class="small warn-text">Codes not in the list ({{ c.unknown|length }})</summary>

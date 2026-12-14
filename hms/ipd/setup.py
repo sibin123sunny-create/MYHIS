@@ -98,7 +98,11 @@ def categories_view(cid=None):
              "rate": money(f.get("rate")), "min_hours": f.get("min_hours", type=int) or 1,
              "deposit_required": 1 if f.get("deposit_required") else 0, "deposit_amount": money(f.get("deposit_amount")) or 0,
              "active": 1 if f.get("active") else 0}
+        from ..codesets import check as code_check
         errors = []
+        d["sbs_code"], err = code_check(db, "SBS", f.get("sbs_code"))
+        if err:
+            errors.append(err)
         if not d["name"]:
             errors.append("Name is required.")
         elif db.execute("SELECT 1 FROM ip_bed_categories WHERE name = ? COLLATE NOCASE AND id != ?", (d["name"], cid or 0)).fetchone():

@@ -51,6 +51,15 @@ def consultation_line(db, e):
     return f"{kind} – {d['full_name']} ({e['visit_type']} visit)", float(d["consultation_fee"] or 0)
 
 
+def consultation_code(db, e):
+    """(code_system, item_code) snapshotted from the encounter type's SBS code, if set."""
+    if e["encounter_type_id"]:
+        r = db.execute("SELECT sbs_code FROM encounter_types WHERE id = ?", (e["encounter_type_id"],)).fetchone()
+        if r and r["sbs_code"]:
+            return "SBS", r["sbs_code"]
+    return None, None
+
+
 def recalc(db, bid):
     """Totals and status from the bill's items and payments."""
     b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
@@ -79,8 +88,9 @@ def create_for_encounter(db, eid):
         (next_bill_no(db), e["patient_id"], eid, e["payer_type"], e["insurance_id"],
          g.user["id"] if g.get("user") else None, pl["id"] if pl else None)).lastrowid
     desc, fee = consultation_line(db, e)
-    db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
-                  VALUES (?, 'consultation', ?, 1, ?, ?)""", (bid, desc, fee, fee))
+    cs, ic = consultation_code(db, e)
+    db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, code_system, item_code)
+                  VALUES (?, 'consultation', ?, 1, ?, ?, ?, ?)""", (bid, desc, fee, fee, cs, ic))
     recalc(db, bid)
     audit("create", "bill", bid)
     return bid
@@ -103,8 +113,10 @@ def encounter_changed(db, eid):
                (e["payer_type"], e["insurance_id"], pl["id"] if pl else None, b["id"]))
     if not db.execute("SELECT 1 FROM payments WHERE bill_id = ?", (b["id"],)).fetchone():
         desc, fee = consultation_line(db, e)
-        db.execute("""UPDATE bill_items SET description = ?, rate = ?, amount = qty * ?
-                      WHERE bill_id = ? AND service = 'consultation'""", (desc, fee, fee, b["id"]))
+        cs, ic = consultation_code(db, e)
+        db.execute("""UPDATE bill_items SET description = ?, rate = ?, amount = qty * ?,
+                                            code_system = ?, item_code = ?
+                      WHERE bill_id = ? AND service = 'consultation'""", (desc, fee, fee, cs, ic, b["id"]))
         recalc(db, b["id"])
 
 
@@ -212,9 +224,10 @@ def index():
 
 
 UNBILLED_SQL = """SELECT o.*, e.encounter_no, e.encounter_at, e.payer_type, e.status AS enc_status,
-                         d.full_name AS doctor_name, u.full_name AS ordered_by_name, dep.name AS department
+                         d.full_name AS doctor_name, u.full_name AS ordered_by_name, dep.name AS department,
+                         s.sbs_code AS sbs_code
                   FROM service_orders o JOIN encounters e ON e.id = o.encounter_id
-                  JOIN doctors d ON d.id = e.doctor_id
+                  JOIN doctors d ON d.id = e.doctor_id LEFT JOIN services s ON s.id = o.service_id
                   LEFT JOIN users u ON u.id = o.ordered_by LEFT JOIN departments dep ON dep.id = o.department_id
                   LEFT JOIN bills b ON b.id = o.bill_id
                   WHERE o.status = 'Ordered' AND (o.bill_id IS NULL OR b.status = 'Cancelled')
@@ -250,10 +263,11 @@ def new():
                 e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
                 bid = new_bill(db, pid, e, "Services")
                 for o in (o for o in rows if o["encounter_id"] == eid):
-                    db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id)
-                                  VALUES (?, 'order', ?, ?, ?, ?, ?)""",
+                    sbs = o["sbs_code"]
+                    db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id, code_system, item_code)
+                                  VALUES (?, 'order', ?, ?, ?, ?, ?, ?, ?)""",
                                (bid, f"{o['category_name']} – {o['service_name']} ({o['service_code']})",
-                                o["qty"], o["rate"], o["amount"], o["id"]))
+                                o["qty"], o["rate"], o["amount"], o["id"], "SBS" if sbs else None, sbs))
                     db.execute("UPDATE service_orders SET bill_id = ? WHERE id = ?", (bid, o["id"]))
                 recalc(db, bid)
                 audit("create", "bill", bid)

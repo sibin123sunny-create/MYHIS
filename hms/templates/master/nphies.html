@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}NPHIES setup{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>NPHIES (CHI)</h1>
+    <p class="muted small">Configure the facility's NPHIES provider identity, transport mode and payer identifiers for FHIR R4 exchange.</p>
+  </div>
+  {% if can('nphies_messages') %}<div class="actions"><a class="btn ghost" href="{{ url_for('nphies_msg.index') }}">NPHIES Messages →</a></div>{% endif %}
+</div>
+
+<p class="small"><span class="warn-text">Mock mode simulates CHI responses locally using the built-in test double. Switch to Sandbox or Production with CHI onboarding URL and credentials when ready.</span></p>
+
+<div class="two-col">
+  <form class="card form" method="post" action="{{ url_for('nphies.settings_view') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>Facility &amp; transport</h2>
+    <label><span>Provider name<b class="star">*</b></span><input name="provider_name" value="{{ st.provider_name or '' }}" maxlength="150" placeholder="e.g. Hayah Specialist Hospital"></label>
+    <div class="row2">
+      <label><span>NPHIES provider licence ID<b class="star">*</b></span><input name="provider_id" value="{{ st.provider_id or '' }}" maxlength="60" class="mono" placeholder="e.g. NPH-PROV-1001"></label>
+      <label>CHI facility ID <input name="chi_id" value="{{ st.chi_id or '' }}" maxlength="60" class="mono"></label>
+    </div>
+    <div class="row2">
+      <label>Mode
+        <select name="mode">
+          {% for m in modes %}<option {{ 'selected' if st.mode == m }}>{{ m }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>HTTP timeout (seconds) <input type="number" name="timeout_sec" min="5" max="120" value="{{ st.timeout_sec or 20 }}"></label>
+    </div>
+    <label>CHI endpoint URL <span class="muted small">(required in Sandbox / Production)</span><input name="endpoint_url" value="{{ st.endpoint_url or '' }}" maxlength="250" class="mono" placeholder="https://hsb.nphies.sa/$process-message"></label>
+    <label class="check"><input type="checkbox" name="enabled" value="1" {{ 'checked' if st.enabled }}> Enable NPHIES message dispatch</label>
+    {% if can('nphies_setup', 'edit') %}<div class="form-actions"><button class="btn primary">Save settings</button></div>{% endif %}
+  </form>
+
+  <div>
+    {% if can('nphies_setup', 'edit') %}
+    <form class="card form" method="post" action="{{ url_for('nphies.payer_save', pid=pid) if pid else url_for('nphies.payer_save') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h2>{{ 'Edit payer mapping' if pid else 'Map insurance payer' }}</h2>
+      <label><span>Insurance company<b class="star">*</b></span>
+        <input name="company" value="{{ current_payer.company or '' }}" list="ins-company-list" required maxlength="120" placeholder="e.g. Bupa Arabia">
+        <datalist id="ins-company-list">{% for co in companies %}<option value="{{ co }}">{% endfor %}</datalist>
+      </label>
+      <div class="row2">
+        <label><span>NPHIES payer ID<b class="star">*</b></span><input name="payer_id" value="{{ current_payer.payer_id or '' }}" required maxlength="60" class="mono" placeholder="e.g. NPH-PAY-001"></label>
+        <label>VAT number <input name="vat_number" value="{{ current_payer.vat_number or '' }}" maxlength="15" class="mono" placeholder="3xxxxxxxxxxxxx3"></label>
+      </div>
+      <label>Official payer name <input name="payer_name" value="{{ current_payer.payer_name or '' }}" maxlength="150"></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current_payer.active }}> Active</label>
+      <div class="form-actions">
+        {% if pid %}<a class="btn ghost" href="{{ url_for('nphies.settings_view') }}">Cancel</a>{% endif %}
+        <button class="btn primary">{{ 'Save mapping' if pid else 'Add payer mapping' }}</button>
+      </div>
+    </form>
+    {% endif %}
+
+    <section class="card">
+      <h2>Mapped payers</h2>
+      {% if unmapped %}<p class="small warn-text">Unmapped insurance companies in Settings: {{ unmapped|join(', ') }}</p>{% endif %}
+      <div class="table-wrap">
+      <table class="compact">
+        <thead><tr><th>Company</th><th>Payer ID</th><th>VAT</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {% for p in payers %}
+          <tr class="{{ 'inactive' if not p.active }}{{ ' selected' if p.id == pid }}">
+            <td><strong>{{ p.company }}</strong>{% if p.payer_name %}<div class="muted small">{{ p.payer_name }}</div>{% endif %}</td>
+            <td class="mono">{{ p.payer_id }}</td>
+            <td class="mono small">{{ p.vat_number or '—' }}</td>
+            <td>{{ 'Active' if p.active else 'Inactive' }}</td>
+            <td class="right">{% if can('nphies_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('nphies.settings_view', pid=p.id) }}">Edit</a>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="muted">No NPHIES payers mapped yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

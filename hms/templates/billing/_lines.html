@@ -2,7 +2,7 @@
   <thead><tr><th>#</th><th>Description</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
   <tbody>
   {% for it in items %}
-    <tr><td>{{ loop.index }}</td><td>{{ it.description }}</td><td class="right">{{ '%g'|format(it.qty) }}</td>
+    <tr><td>{{ loop.index }}</td><td>{{ it.description }}{% if it.code_system and it.item_code %} <span class="mono small muted">{{ it.code_system }} {{ it.item_code }}</span>{% endif %}</td><td class="right">{{ '%g'|format(it.qty) }}</td>
       <td class="right">{{ '%.2f'|format(it.rate) }}</td><td class="right">{{ '%.2f'|format(it.amount) }}</td></tr>
   {% endfor %}
   </tbody>

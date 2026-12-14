@@ -9211,3 +9211,299 @@ def test_einvoice_running_bills_ip_final_and_reopen(client, app):
     client.post(f"/ip-billing/{a['id']}/clear", data={"_csrf": t})
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM einvoices WHERE bill_id = ? AND doc_type = '388'", (a["bill_id"],)).fetchone()[0] == 2
+
+
+# ---------------- NPHIES foundation (plan phase 50) ----------------
+
+def nph_setup(client, enabled=True, mode="Mock", provider_name="Hayah Hospital", provider_id="NPH-PROV-1001", **extra):
+    t = token(client, "/master/nphies/")
+    data = {"_csrf": t, "mode": mode, "provider_name": provider_name, "provider_id": provider_id,
+            "chi_id": "CHI-1001", "timeout_sec": "20", **extra}
+    if enabled:
+        data["enabled"] = "1"
+    return client.post("/master/nphies/", data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def nph_map_payer(client, company="Bupa", payer_id="NPH-PAY-001", vat_number="300000000000003", payer_name="Bupa Arabia"):
+    t = token(client, "/master/nphies/")
+    return client.post("/master/nphies/payers",
+                       data={"_csrf": t, "company": company, "payer_id": payer_id, "payer_name": payer_name,
+                             "vat_number": vat_number, "active": "1"},
+                       follow_redirects=True).get_data(as_text=True)
+
+
+def test_nphies_sbs_mappings_and_bill_line_snapshots(client, app):
+    login(client)
+    cs_import(client, "SBS", "code,display\n90001-00-00,OP Consultation\n80001-00-00,General Bed Day\n66500-00-00,CBC\n30571-00-00,Appendectomy\n")
+    cs_import(client, "SFDA", "code,display\nSFDA-001,Dolo 500 Tablet\n")
+    with app.app_context():
+        db = get_db()
+        et = db.execute("SELECT * FROM encounter_types WHERE name = 'Normal'").fetchone()
+        bc = db.execute("SELECT * FROM ip_bed_categories WHERE name = 'General Ward'").fetchone()
+        l001 = db.execute("SELECT * FROM services WHERE code = 'L001'").fetchone()
+        s001 = db.execute("SELECT * FROM services WHERE code = 'S001'").fetchone()
+        dolo = db.execute("SELECT * FROM drug_items WHERE brand_name = 'Dolo 500 Tablet'").fetchone()
+
+    # SBS code on Encounter Type (checked against imported SBS list)
+    t_et = token(client, f"/master/encounter-types/{et['id']}")
+    bad = client.post(f"/master/encounter-types/{et['id']}",
+                      data={"_csrf": t_et, "name": et["name"], "base_type": et["base_type"],
+                            "sort_order": et["sort_order"], "active": "1", "sbs_code": "BAD-999"},
+                      follow_redirects=True).get_data(as_text=True)
+    assert "is not in the imported SBS list" in bad
+    client.post(f"/master/encounter-types/{et['id']}",
+                data={"_csrf": t_et, "name": et["name"], "base_type": et["base_type"],
+                      "sort_order": et["sort_order"], "active": "1", "sbs_code": "90001-00-00"})
+
+    # SBS code on Bed Category (checked against imported SBS list)
+    t_bc = token(client, f"/master/ip/categories/{bc['id']}")
+    assert "is not in the imported SBS list" in client.post(
+        f"/master/ip/categories/{bc['id']}",
+        data={"_csrf": t_bc, "name": bc["name"], "charge_basis": bc["charge_basis"], "rate": bc["rate"],
+              "min_hours": bc["min_hours"], "active": "1", "sbs_code": "NOPE-1"},
+        follow_redirects=True).get_data(as_text=True)
+    client.post(f"/master/ip/categories/{bc['id']}",
+                data={"_csrf": t_bc, "name": bc["name"], "charge_basis": bc["charge_basis"], "rate": bc["rate"],
+                      "min_hours": bc["min_hours"], "active": "1", "sbs_code": "80001-00-00"})
+
+    # SBS on Service Master (L001, S001) and SFDA on Medicine (Dolo 500)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE services SET sbs_code = '66500-00-00' WHERE id = ?", (l001["id"],))
+        db.execute("UPDATE services SET sbs_code = '30571-00-00' WHERE id = ?", (s001["id"],))
+        db.execute("UPDATE drug_items SET sfda_code = 'SFDA-001' WHERE id = ?", (dolo["id"],))
+        db.commit()
+
+    # Code Sets shows Encounter Types & Bed Categories coverage
+    cs_page = client.get("/master/code-sets/").get_data(as_text=True)
+    assert "Encounter types: <strong>1 of" in cs_page and "Bed categories: <strong>1 of" in cs_page
+
+    # 1. Consultation bill line snapshots SBS code (and survives later master changes)
+    bid_con = zat_bill_of_appt(client, app, 1)
+    client.post(f"/master/encounter-types/{et['id']}",
+                data={"_csrf": t_et, "name": et["name"], "base_type": et["base_type"],
+                      "sort_order": et["sort_order"], "active": "1", "sbs_code": ""})
+    with app.app_context():
+        con_line = get_db().execute("SELECT code_system, item_code FROM bill_items WHERE bill_id = ?", (bid_con,)).fetchone()
+    assert (con_line["code_system"], con_line["item_code"]) == ("SBS", "90001-00-00")
+    assert "SBS 90001-00-00" in client.get(f"/billing/{bid_con}").get_data(as_text=True)
+
+    # 2. Ordered service bill line snapshots SBS code; pharmacy dispense snapshots SFDA code
+    with app.app_context():
+        e = get_db().execute("SELECT * FROM encounters ORDER BY id DESC LIMIT 1").fetchone()
+    t_ord = token(client, f"/emr/patient/{e['patient_id']}?eid={e['id']}&tab=orders")
+    client.post(f"/emr/orders/encounter/{e['id']}",
+                data={"_csrf": t_ord, "svc_id": l001["id"], "svc_qty": "1", "svc_priority": "Routine", "svc_note": ""})
+    with app.app_context():
+        oid = get_db().execute("SELECT id FROM service_orders WHERE encounter_id = ?", (e["id"],)).fetchone()[0]
+    t_bnew = token(client, f"/billing/new?pid={e['patient_id']}")
+    client.post(f"/billing/new?pid={e['patient_id']}", data={"_csrf": t_bnew, "order_id": str(oid)})
+    with app.app_context():
+        db = get_db()
+        svc_line = db.execute("SELECT code_system, item_code FROM bill_items WHERE order_id = ?", (oid,)).fetchone()
+    st, tx, _ = inv_ids(app)
+    t_stk = token(client, "/stock/entries/new")
+    client.post("/stock/entries/new", data={"_csrf": t_stk, "store_id": st["Inpatient Pharmacy Store"],
+                                            "item_id": [dolo["id"]], "batch_no": ["NPH1"],
+                                            "expiry_date": ["2031-01-31"], "qty": ["20"], "cost": ["0.5"],
+                                            "sale_price": ["0.8"], "tax_group_id": [list(tx.values())[0]]})
+    t_phm = token(client, f"/pharmacy/ip/patient/{e['patient_id']}")
+    r_phm = client.post(f"/pharmacy/ip/patient/{e['patient_id']}",
+                        data={"_csrf": t_phm, "item_id": [dolo["id"]], "qty": ["2"]},
+                        follow_redirects=True).get_data(as_text=True)
+    assert "Pharmacy invoice PHM" in r_phm
+    with app.app_context():
+        phm_line = get_db().execute("SELECT code_system, item_code FROM bill_items WHERE item_id = ? ORDER BY id DESC LIMIT 1",
+                                    (dolo["id"],)).fetchone()
+    assert (svc_line["code_system"], svc_line["item_code"]) == ("SBS", "66500-00-00")
+    assert (phm_line["code_system"], phm_line["item_code"]) == ("SFDA", "SFDA-001")
+
+    # 3. IP account service order + finalise bed charge snapshot SBS codes
+    pid, ipe, a = admit_for_test(client, app, appt=2)
+    t_ip = token(client, f"/emr/patient/{pid}?eid={ipe}")
+    client.post(f"/emr/orders/encounter/{ipe}",
+                data={"_csrf": t_ip, "svc_id": l001["id"], "svc_qty": "1", "svc_priority": "Routine", "svc_note": ""})
+    client.post(f"/emr/ip/admission/{a['id']}/advise", data={"_csrf": t_ip, "discharge_type": "Normal"})
+    t_ipb = token(client, f"/ip-billing/{a['id']}")
+    client.post(f"/ip-billing/{a['id']}/finalise", data={"_csrf": t_ipb})
+    with app.app_context():
+        db = get_db()
+        ip_svc = db.execute("SELECT code_system, item_code FROM bill_items WHERE bill_id = ? AND service = 'order'",
+                            (a["bill_id"],)).fetchone()
+        ip_bed = db.execute("SELECT code_system, item_code FROM bill_items WHERE bill_id = ? AND service = 'bed'",
+                            (a["bill_id"],)).fetchone()
+    assert (ip_svc["code_system"], ip_svc["item_code"]) == ("SBS", "66500-00-00")
+    assert (ip_bed["code_system"], ip_bed["item_code"]) == ("SBS", "80001-00-00")
+
+
+def test_nphies_setup_payers_fhir_validation_and_mock_transport(client, app):
+    import json
+    from hms.nphies import MockTransport
+    from hms.nphies_fhir import build_eligibility_bundle, parse_response, validate_bundle
+
+    login(client)
+    # Settings & payer validation
+    assert "Provider name and NPHIES provider licence ID" in nph_setup(client, enabled=True, provider_id="")
+    assert "CHI endpoint URL" in nph_setup(client, enabled=True, mode="Sandbox", endpoint_url="")
+    assert "NPHIES settings saved" in nph_setup(client, enabled=True, mode="Mock")
+    assert "starts and ends with 3" in nph_map_payer(client, vat_number="123")
+    assert "NPHIES payer mapping saved for Bupa" in nph_map_payer(client, company="Bupa", payer_id="NPH-PAY-001")
+    assert "already has a NPHIES payer mapping" in nph_map_payer(client, company="Bupa", payer_id="NPH-PAY-999")
+
+    # Create a patient with Iqama, Bupa insurance, consultation + service bill, and OT pre-authorisation
+    mpi_register(client, "0551112233", [{"doc_type": "Iqama", "doc_value": mpi_iqama("55551111")}],
+                 first="Noura", last_name="Alharbi")
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM patients WHERE first_name = 'Noura' ORDER BY id DESC LIMIT 1").fetchone()[0]
+    pol_id = ins_policy(app, pid, company="Bupa", policy_no="POL-900", plan="Gold")
+    with app.app_context():
+        db = get_db()
+        doc = db.execute("SELECT id FROM doctors ORDER BY id LIMIT 1").fetchone()
+        et_id = db.execute("SELECT id FROM encounter_types WHERE name = 'Normal'").fetchone()[0]
+        db.execute("UPDATE encounter_types SET sbs_code = '90001-00-00' WHERE id = ?", (et_id,))
+        l001 = db.execute("SELECT * FROM services WHERE code = 'L001'").fetchone()
+        db.execute("UPDATE services SET sbs_code = '66500-00-00' WHERE id = ?", (l001["id"],))
+        s001 = db.execute("SELECT * FROM services WHERE code = 'S001'").fetchone()
+        db.execute("UPDATE services SET sbs_code = '30571-00-00' WHERE id = ?", (s001["id"],))
+        u_doc = db.execute("SELECT id FROM users WHERE doctor_id = ? LIMIT 1", (doc["id"],)).fetchone()
+        if not u_doc:
+            uid_doc = db.execute("""INSERT INTO users (doctor_id, full_name, password_hash, role, user_type, can_login)
+                                    VALUES (?, 'Dr. Asha Menon', 'x', 'doctor', 'Doctor', 0)""",
+                                 (doc["id"],)).lastrowid
+        else:
+            uid_doc = u_doc["id"]
+        db.execute("""INSERT INTO practitioner_licences (user_id, authority, licence_no, valid_from, valid_to)
+                      VALUES (?, 'SCFHS', '11-R-998877', '2025-01-01', '2030-12-31')""", (uid_doc,))
+        icd = db.execute("SELECT id FROM icd10_codes WHERE active = 1 ORDER BY id LIMIT 1").fetchone()[0]
+        db.commit()
+
+    # Open Insurance visit, record diagnosis, create OT pre-auth
+    t_enc = token(client, "/encounters/new")
+    client.post("/encounters/new", data={
+        "_csrf": t_enc, "patient_id": pid, "doctor_id": doc["id"], "encounter_type_id": et_id,
+        "payer_type": "Insurance", "insurance_id": pol_id,
+    })
+    with app.app_context():
+        db = get_db()
+        enc = db.execute("SELECT * FROM encounters WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        con_bill = db.execute("SELECT id FROM bills WHERE encounter_id = ?", (enc["id"],)).fetchone()[0]
+        db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, icd_id, code, description, code_system)
+                      VALUES (?, ?, ?, 'J06.9', 'Acute upper respiratory infection', 'ICD-10-AM')""",
+                   (enc["id"], pid, icd))
+        db.commit()
+
+    # Create preauth for an OT request on this visit
+    with app.app_context():
+        db = get_db()
+        ga = db.execute("SELECT id FROM ot_anaesthesia_types WHERE name = 'General anaesthesia'").fetchone()[0]
+        ot1 = db.execute("SELECT id FROM ot_theatres WHERE name = 'OT 1'").fetchone()[0]
+    t_ot = token(client, f"/emr/ot/request/new?eid={enc['id']}")
+    client.post("/emr/ot/request/new", data={
+        "_csrf": t_ot, "eid": enc["id"], "service_id": [s001["id"]], "side": ["N/A"], "primary": "0",
+        "diagnosis": "K35.8 Acute appendicitis", "surgeon_id": doc["id"], "urgency": "Elective",
+        "planned_date": "2026-12-20", "planned_minutes": "60", "anaesthesia_type_id": ga, "theatre_id": ot1,
+    })
+    with app.app_context():
+        ot_id = get_db().execute("SELECT id FROM ot_requests WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+    t_pa = token(client, f"/insurance/preauth/new?ot_id={ot_id}")
+    client.post(f"/insurance/preauth/new?ot_id={ot_id}", data={
+        "_csrf": t_pa, "insurance_id": pol_id, "diagnosis": "K35.8 Acute appendicitis",
+        "requested_amount": "45000", "action": "submit",
+    })
+    with app.app_context():
+        pa_id = get_db().execute("SELECT id FROM insurance_preauths WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+
+    # Build & validate Preauth FHIR Bundle -> should fail cleanly if missing SBS on a line, or succeed when coded
+    t_pav = token(client, f"/insurance/preauth/{pa_id}")
+    r_pa = client.post(f"/insurance/nphies/preauth/{pa_id}/build", data={"_csrf": t_pav}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        msg_pa = get_db().execute("SELECT * FROM nphies_messages WHERE preauth_id = ? ORDER BY id DESC LIMIT 1", (pa_id,)).fetchone()
+    # Itemised OT lines include assistant/OT time without SBS codes -> validator surfaces exact missing SBS issues
+    assert msg_pa["status"] == "Error" and "Missing SBS / SFDA code" in r_pa
+
+    # Approve preauth, create Claim on consultation bill (which has SBS 90001-00-00!) -> Build & Send via MockTransport
+    client.post(f"/insurance/preauth/{pa_id}/decide", data={
+        "_csrf": t_pav, "decision": "Approved", "approval_no": "APR-NPH-77", "approved_amount": "45000",
+    })
+    t_clm = token(client, f"/insurance/claims/new?pid={pid}&preauth_id={pa_id}")
+    client.post(f"/insurance/claims/new?pid={pid}&preauth_id={pa_id}", data={
+        "_csrf": t_clm, "insurance_id": pol_id, "preauth_id": pa_id, "bill_id": str(con_bill),
+        f"claimed_{con_bill}": "300", "action": "save",
+    })
+    with app.app_context():
+        clm_id = get_db().execute("SELECT id FROM insurance_claims WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+    t_cv = token(client, f"/insurance/claims/{clm_id}")
+    r_build = client.post(f"/insurance/nphies/claim/{clm_id}/build", data={"_csrf": t_cv}, follow_redirects=True).get_data(as_text=True)
+    assert "CHI profile validation passed" in r_build
+    with app.app_context():
+        msg_clm = get_db().execute("SELECT * FROM nphies_messages WHERE claim_id = ? ORDER BY id DESC LIMIT 1", (clm_id,)).fetchone()
+    assert msg_clm["status"] == "Validated" and msg_clm["payer_id"] == "NPH-PAY-001"
+    bundle = json.loads(msg_clm["request_json"])
+    clm_res = next(e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Claim")
+    assert clm_res["diagnosis"][0]["diagnosisCodeableConcept"]["coding"][0]["code"] == "J06.9"
+    assert clm_res["item"][0]["productOrService"]["coding"][0]["code"] == "90001-00-00"
+    assert clm_res["insurance"][0]["preAuthRef"] == ["APR-NPH-77"]
+
+    # Download FHIR JSON + record view logged + send via MockTransport
+    dl = client.get(f"/insurance/nphies/{msg_clm['id']}/json")
+    assert dl.status_code == 200 and dl.mimetype == "application/fhir+json"
+    t_mv = token(client, f"/insurance/nphies/{msg_clm['id']}")
+    r_send = client.post(f"/insurance/nphies/{msg_clm['id']}/send", data={"_csrf": t_mv}, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES message acknowledged" in r_send
+    with app.app_context():
+        db = get_db()
+        sent = db.execute("SELECT * FROM nphies_messages WHERE id = ?", (msg_clm["id"],)).fetchone()
+        view_audit = db.execute("SELECT 1 FROM audit_log WHERE action = 'view' AND entity = 'nphies_message' AND entity_id = ?",
+                                (msg_clm["id"],)).fetchone()
+    assert sent["status"] == "Acknowledged" and sent["http_status"] == 200 and view_audit is not None
+    parsed = parse_response(json.loads(sent["response_json"]))
+    assert parsed["resource_type"] == "ClaimResponse" and parsed["outcome"] == "complete"
+
+    # Eligibility bundle builder + MockTransport check
+    with app.app_context():
+        db = get_db()
+        pat = db.execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
+        pol = db.execute("SELECT * FROM patient_insurance WHERE id = ?", (pol_id,)).fetchone()
+        payer_row = db.execute("SELECT * FROM nphies_payers WHERE company = 'Bupa'").fetchone()
+        st = db.execute("SELECT * FROM nphies_settings WHERE id = 1").fetchone()
+        _, e_bundle = build_eligibility_bundle(db, dict(st), payer_row, pat, pol, encounter=enc)
+    ok_e, errs_e = validate_bundle(e_bundle)
+    assert ok_e and errs_e == []
+    res_e = MockTransport().send(e_bundle, dict(st))
+    assert res_e["ok"] and parse_response(res_e["response"])["inforce"] is True
+
+    # Access check: user without nphies privileges gets 403
+    make_user(client, app, "nophies1", privs=["billing:view"])
+    relogin(client, "nophies1")
+    assert client.get("/master/nphies/").status_code == 403
+    assert client.get("/insurance/nphies/").status_code == 403
+
+
+def test_nphies_migration_old_db(app, tmp_path):
+    import sqlite3
+    from hms.db import migrate
+    path = app.config["DATABASE"]
+    con = sqlite3.connect(path)
+    con.executescript("""
+        PRAGMA foreign_keys = OFF;
+        DROP TABLE IF EXISTS nphies_messages;
+        DROP TABLE IF EXISTS nphies_payers;
+        DROP TABLE IF EXISTS nphies_settings;
+    """)
+    con.commit()
+    con.close()
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("""INSERT INTO users (username, full_name, password_hash, role, user_type)
+                            VALUES ('clm_mgr', 'Claims Manager', 'x', 'receptionist', 'Normal User')""").lastrowid
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'ins_claims', 'view')", (uid,))
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'ins_claims', 'create')", (uid,))
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'code_sets', 'view')", (uid,))
+        db.commit()
+        migrate()
+        migrate()  # idempotent
+        privs = {(r[0], r[1]) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))}
+        assert ("nphies_messages", "view") in privs and ("nphies_messages", "create") in privs
+        assert ("nphies_setup", "view") in privs
+        assert db.execute("SELECT id FROM nphies_settings WHERE id = 1").fetchone()[0] == 1
+

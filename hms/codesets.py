@@ -117,6 +117,13 @@ def coverage(db):
                                                  AND c.active = 1) ORDER BY label LIMIT 50""", (system,)).fetchall()
         out[system] = {**s, "total": total, "mapped": mapped, "missing": missing, "unknown": unknown,
                        "catalogue": catalogue_size(db, system)}
+    extra = []
+    for title, table, order in (("Encounter types", "encounter_types", "sort_order, name"),
+                                ("Bed categories", "ip_bed_categories", "rate, name")):
+        tot = db.execute(f"SELECT COUNT(*) FROM {table} WHERE active = 1").fetchone()[0]
+        mp = db.execute(f"SELECT COUNT(*) FROM {table} WHERE active = 1 AND sbs_code IS NOT NULL").fetchone()[0]
+        extra.append({"label": title, "total": tot, "mapped": mp})
+    out["SBS"]["extras"] = extra
     return out
 
 

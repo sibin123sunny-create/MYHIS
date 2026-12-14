@@ -115,10 +115,11 @@ def charge(rid):
             e = db.execute("SELECT * FROM encounters WHERE id = ?", (r["encounter_id"],)).fetchone()
             bid = new_bill(db, r["patient_id"], e, "Services")
         for line in lines:
-            line["bill_item_id"] = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
-                                                  VALUES (?, 'surgery', ?, 1, ?, ?)""",
+            sbs = line.get("sbs_code")
+            line["bill_item_id"] = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, code_system, item_code)
+                                                  VALUES (?, 'surgery', ?, 1, ?, ?, ?, ?)""",
                                                (bid, f"{r['request_no']} · {line['description']}", line["amount"],
-                                                line["amount"])).lastrowid
+                                                line["amount"], "SBS" if sbs else None, sbs)).lastrowid
         recalc(db, bid)
         total = round(sum(x["amount"] for x in lines), 2)
         db.execute("""INSERT INTO ot_charges (request_id, bill_id, total, computed_total, lines, snapshot, adjust_reason, posted_by)

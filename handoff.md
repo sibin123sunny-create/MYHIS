@@ -1,6 +1,6 @@
 # handoff.md — Session handoff
 
-*Ḥayāh. Covers the whole project, 03 → 14 Dec 2026: plan phases 0–48, rebranded to Ḥayāh.*
+*Ḥayāh. Covers the whole project, 03 → 14 Dec 2026: plan phases 0–50, rebranded to Ḥayāh.*
 *Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
 `DATABASE.md`, the git history.*
 
@@ -47,8 +47,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` is clean and pushed. The last feature commit is phase 43 (Reports & BI), followed by the **Ḥayāh** rebrand and logo/login polish.
-- **223 tests pass:** `.venv/Scripts/python -m pytest -q`, about 9–11 minutes, all in `tests/test_app.py`.
+- `main` is clean and pushed. The last feature commit is phase 50 (NPHIES foundation).
+- **226 tests pass:** `.venv/Scripts/python -m pytest -q`, about 9–11 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`.
@@ -64,7 +64,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 | **09 Dec** | Documentation set: `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `AGENTS.md`, `TESTING.md`, `IMPLEMENTATION_PLAN.md`. Security hardening (CSP, headers, sign-in lockout, password rules, safe redirects, default-deny routes). Then plan phases: **0** backup, indexes, error conventions, local time · **1** `hms/ipd/` package · **2** housekeeping (bed cleaning, later its own module) · **3** transfer requests (permanent / hold / temporary) · **4** IP ward nursing (assignment, shift notes, handover) · **5** MAR · **6** discharge summary · **7** lab barcode labels · **8** rejection statistics · **9** price lists per payer · **11** strict CSP, no inline JS · **10** consignment stock · **14** intake / output · **15** verbal orders (nurse orders, doctor verifies) · **16** patient indents (station sub-store, automatic replacement request). |
 | **10 Dec** | **17** encounter types with a fee per doctor · **18** IVF couples and couple visits · **19** IVF treatment cycles, embryology, cryo storage · README and daily-log catch-up · **20** IVF billing packages · **21** IVF donors (screening, vials) · **22** IVF consent forms gating each step · **23** dental chart (FDI odontogram) · **24** Dental Lab workflow · **25** IVF Lab in Service Management (witnessed steps) · `handoff.md`, `GEMINI.md` · **26** witness on embryo freezing / thawing, procedure-room booking · **27** donor-sperm quarantine and retest, IVF expiry reminders · **28** IVF package prices per payer · **29** periodontal chart · **30** dental images, external dental labs, lab costs · **31** ER board, quick registration (unknown patients), bays · **32** ER disposition, ER → admission · **33** ER → IP: ADT notification, bed move, ER charges on the IP account · **34** ER verbal orders, trauma / MLC flags, Code Blue log · **35** ward / room gender check in ADT (shared rooms set to Any: same gender preferred, not required) · **36** merging patient records · **37–41** Operation Theatre: OT tariff and surgery request with estimate, pre-anaesthesia check-up and consents, theatre scheduling and ward pre-op checklist, WHO checklist / anaesthesia record / operation note / recovery, final charge from the operation record, implants and reports. |
 | **11 Dec** | Fail-closed route access (`test_every_route_is_classified_for_access`) · **42** Insurance & Claims: pre-authorisation from OT and IVF estimates (`insurance_preauths`), claim submission (`insurance_claims`, `insurance_claim_bills`), remittance reconciliation into `payments` (`insurance_remittances`), disallowance write-offs and payer ageing (`0–30`, `31–60`, `61–90`, `90+`) · **43** Reports & BI: Executive Summary, Bed Occupancy & ALOS (30-day readmissions, mortality), ER Waiting Times vs triage targets, Revenue & Collections and IVF Outcomes (with CSV export and print). |
-| **14 Dec** | Rebranded the product to **Ḥayāh** (removed `HMS` suffix across templates, backup manifests and docs), updated `static/logo.png` and `static/logo-mark.png`, and changed the login page subtitle to *Ḥayāh Hospital Information System*. Full workflow check (all pages crawled after every test, browser walk-through); fixed the admission deposit not following the chosen bed. **44** surgery packages per payer (price list tab, flat package in the OT estimate and final charge). Saudi requirements gap analysis (NPHIES, EMRAM, national platforms, CBAHI, PDPL / NCA / ZATCA, Arabic) → **45** patient identifiers (Saudi ID / Iqama check digit, unique matching) and practitioner licences (expiry blocks bookings, visits, admissions) · **46** NCA ECC: tamper-evident audit trail with record-view logging, idle timeout, two-step sign-in (TOTP) · **47** national code sets (SBS, SFDA, LOINC lists and codes on the masters; ICD-10-AM as the diagnosis system) · **48** ZATCA e-invoices, generation side (XML, counter / hash chain, QR data, credit notes, VAT split; signing and Fatoora need onboarding). Future development plan written (`IMPLEMENTATION_PLAN.md`: decisions, phases 49–57, platforms, follow-ups, modules). |
+| **14 Dec** | Rebranded the product to **Ḥayāh** (removed `HMS` suffix across templates, backup manifests and docs), updated `static/logo.png` and `static/logo-mark.png`, and changed the login page subtitle to *Ḥayāh Hospital Information System*. Full workflow check (all pages crawled after every test, browser walk-through); fixed the admission deposit not following the chosen bed. **44** surgery packages per payer (price list tab, flat package in the OT estimate and final charge). Saudi requirements gap analysis (NPHIES, EMRAM, national platforms, CBAHI, PDPL / NCA / ZATCA, Arabic) → **45** patient identifiers (Saudi ID / Iqama check digit, unique matching) and practitioner licences (expiry blocks bookings, visits, admissions) · **46** NCA ECC: tamper-evident audit trail with record-view logging, idle timeout, two-step sign-in (TOTP) · **47** national code sets (SBS, SFDA, LOINC lists and codes on the masters; ICD-10-AM as the diagnosis system) · **48** ZATCA e-invoices, generation side (XML, counter / hash chain, QR data, credit notes, VAT split; signing and Fatoora need onboarding). Future development plan written (`IMPLEMENTATION_PLAN.md`: decisions, phases 49–57, platforms, follow-ups, modules). **50** NPHIES foundation (`nphies.py`, `nphies_fhir.py`): SBS codes on Encounter Types & Bed Categories, `bill_items` SBS/SFDA snapshots, Master → NPHIES setup + payer mapping (`nphies_payers`), FHIR R4 Bundle builders + CHI validator, `nphies_messages` log (`merge.MOVE` updated), and `MockTransport` / `HttpTransport` pluggable dispatch. |
 
 ### Modules in the app today
 
@@ -118,7 +118,7 @@ hms/
   dental.py · dental_lab.py · recycle.py · master.py
   er.py (Emergency: board, quick registration, disposition, ER → IP, flags, Code Blue) · merge.py (merging records)
   ot.py · ot_tariff.py · ot_pac.py · ot_schedule.py · ot_case.py · ot_billing.py (Operation Theatre)
-  insurance.py (Insurance & Claims: pre-authorisation, claim submission and reconciliation) · reports.py (Reports & BI)
+  insurance.py (Insurance & Claims: pre-authorisation, claim submission and reconciliation) · nphies.py · nphies_fhir.py (NPHIES settings, payers, FHIR builders, message log) · reports.py (Reports & BI)
   templates/ (one folder per area) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js)
 tests/test_app.py     every test (the IVF / dental tests and their helpers are at the end)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
@@ -219,14 +219,9 @@ instance/             dev database, uploads, logs (never committed)
 2. **Open decisions (asked on 14 Dec, not yet answered):** are prices VAT-inclusive (phase 48's assumption)? May we add
    `segno` (QR image) and later `cryptography` (ZATCA signing)? The tax adviser should confirm the zero-rating rules;
    ZATCA and CHI onboarding and the licensed code lists are the hospital's to start.
-3. **Next phase:** follow `IMPLEMENTATION_PLAN.md` → *Future development plan* → *Recommended order*:
-   - **Phase 50 – NPHIES foundation** (recommended next; no onboarding needed): codes snapshotted on bill lines, SBS
-     for consultation fees and bed charges, FHIR R4 builders validated against the CHI profiles, message log,
-     pluggable transport with a test double.
-   - Then **52–54** (barcode MAR, NEWS2 / sepsis alerts and order sets, incident reporting / infection control), then
-     **55** (Arabic / RTL), then **56–57**.
-   - **49** (ZATCA completion) and **51** (NPHIES transactions) when onboarding is done.
-   - Ask the user before starting if they prefer Track B follow-ups or a Track C module (e.g. blood bank, CSSD).
+3. **Next phase:**
+   - **Phase 51 – NPHIES transactions** (user requested next, built on Phase 50 against `MockTransport` until CHI sandbox credentials are ready): eligibility (`CoverageEligibilityRequest`), prior authorisation dispatch/poll/communication, claim submission, `PaymentReconciliation` remittance sync, and denial resubmit.
+   - Then **52–54** (barcode MAR, NEWS2 / sepsis alerts and order sets, incident reporting / infection control), then **55** (Arabic / RTL), then **56–57**, and **49** (ZATCA completion) + live CHI sandbox checks for **51** once onboarding completes.
 4. **Starting a phase:**
    1. Read `CLAUDE.md` and the closest existing feature; check the plan entry and write the phase up in full in
       `IMPLEMENTATION_PLAN.md` (replace the *Planned* row).

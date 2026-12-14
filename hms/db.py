@@ -45,6 +45,9 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    # phase 50 (NPHIES foundation): SBS on encounter types / bed categories; code snapshots on bill items
+    ("encounter_types", "sbs_code", "TEXT"), ("ip_bed_categories", "sbs_code", "TEXT"),
+    ("bill_items", "code_system", "TEXT"), ("bill_items", "item_code", "TEXT"),
     # phase 47: national code sets on the masters; the diagnosis system copied with each diagnosis
     ("services", "sbs_code", "TEXT"), ("drug_items", "sfda_code", "TEXT"), ("lab_parameters", "loinc_code", "TEXT"),
     ("encounter_diagnoses", "code_system", "TEXT NOT NULL DEFAULT 'ICD-10'"),
@@ -440,6 +443,7 @@ def migrate():
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
+    had_nphies = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nphies_settings'").fetchone() is not None
     had_ot = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ot_tariff'").fetchone() is not None
     had_ward_gender = "gender" in {r["name"] for r in db.execute("PRAGMA table_info(ip_wards)")}
     had_req_ack = "acknowledged_at" in {r["name"] for r in db.execute("PRAGMA table_info(admission_requests)")}
@@ -797,6 +801,17 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'code_sets', action FROM user_privileges
                       WHERE menu IN ('icd10', 'services') AND action IN ('view', 'create', 'edit')""")
+    if had_users and not had_nphies:
+        # whoever manages claims sees NPHIES messages; whoever manages code sets sees NPHIES setup
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'nphies_messages', action FROM user_privileges
+                      WHERE menu = 'ins_claims' AND action IN ('view', 'create', 'edit')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'nphies_messages', 'view' FROM user_privileges
+                      WHERE menu = 'ins_preauth' AND action = 'view'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'nphies_setup', action FROM user_privileges
+                      WHERE menu = 'code_sets' AND action IN ('view', 'create', 'edit')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")
@@ -806,6 +821,7 @@ def migrate():
     ensure_chain(db)  # hash audit rows written before the chain, then the no-update / no-delete triggers
     from .einvoice import TRIGGERS as EINVOICE_TRIGGERS
     db.execute("INSERT OR IGNORE INTO einvoice_settings (id) VALUES (1)")
+    db.execute("INSERT OR IGNORE INTO nphies_settings (id) VALUES (1)")
     for t in EINVOICE_TRIGGERS:
         db.execute(t)
     db.commit()

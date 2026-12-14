@@ -642,6 +642,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/insurance/claims/<int:cid>/cancel` | `claims.cancel` | ins_claims | Cancel claim when no payments have been posted (cancel). |
 | GET | `/insurance/claims/<int:cid>/print` | `claims.print_claim` | ins_claims | Printable A4 insurance claim statement (print, audited). |
 | GET | `/insurance/claims/reconciliation` | `claims.reconciliation` | ins_claims | Payer reconciliation summary and open-claim ageing (`0-30`, `31-60`, `61-90`, `90+` days). |
+| GET | `/insurance/nphies/` | `nphies_msg.index` | nphies_messages | NPHIES messages log (filter by type, status and search). |
+| GET | `/insurance/nphies/<int:mid>` | `nphies_msg.view` | nphies_messages | Inspect NPHIES message, live CHI profile validation issues, outbound FHIR Bundle and response JSON (view audited). |
+| GET | `/insurance/nphies/<int:mid>/json` | `nphies_msg.download_json` | nphies_messages | Download outbound FHIR Bundle JSON (`application/fhir+json`). |
+| POST | `/insurance/nphies/<int:mid>/send` | `nphies_msg.send` | nphies_messages | Dispatch validated FHIR Bundle via active transport (`MockTransport` or configured CHI HTTP endpoint) (edit). |
+| POST | `/insurance/nphies/claim/<int:cid>/build` | `nphies_msg.claim_build` | nphies_messages | Build and CHI-validate FHIR `Claim` bundle for an insurance claim (create). |
+| POST | `/insurance/nphies/preauth/<int:paid>/build` | `nphies_msg.preauth_build` | nphies_messages | Build and CHI-validate FHIR `Claim` (`preauthorization`) bundle for a pre-authorisation (create). |
 
 #### Housekeeping
 
@@ -687,6 +693,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/master/code-sets/<system>/import` | `codesets.import_catalogue` | code_sets | Import a code list (create): `system` SBS / SFDA / LOINC, `file` (CSV or tab: code, display; a header picks the columns), `update`, `replace` (retire codes missing from the file); up to 64 MB |
 | POST | `/master/code-sets/settings` | `codesets.save_settings` | code_sets | `diagnosis_code_system` ICD-10 / ICD-10-AM (edit); refused while the system has no active codes |
 | GET,POST | `/master/e-invoicing/` | `einvoice.index` | einvoicing | Seller details, VAT rate, on / off (POST edit; switching on needs every seller field; VAT number 15 digits starting and ending with 3; postal code 5 digits); issued documents; `?verify=1` checks the invoice chain |
+| GET,POST | `/master/nphies/` | `nphies.settings_view` | nphies_setup | Facility NPHIES licence ID, mode (`Mock` / `Sandbox` / `Production`), endpoint URL and payer mapping table (`POST edit`) |
+| POST | `/master/nphies/payers` | `nphies.payer_save` | nphies_setup | Add an insurance company to NPHIES payer ID / VAT number mapping (`edit`) |
+| POST | `/master/nphies/payers/<int:pid>` | `nphies.payer_save` | nphies_setup | Update an insurance company's NPHIES payer ID / VAT number mapping (`edit`) |
 | GET,POST | `/master/inventory/stores` | `invmaster.stores` | inv_setup | Stores |
 | GET,POST | `/master/inventory/stores/<int:sid>` | `invmaster.stores` | inv_setup | Stores |
 | GET,POST | `/master/inventory/taxes` | `invmaster.taxes` | inv_setup | Taxes |

@@ -104,6 +104,8 @@ MODULES = {
              "actions": ["view", "create", "edit", "approve", "cancel"]},
             {"key": "ins_claims", "label": "Claims", "endpoint": "claims.index", "blueprints": ["claims"],
              "actions": ["view", "create", "edit", "approve", "cancel", "print"]},
+            {"key": "nphies_messages", "label": "NPHIES Messages", "endpoint": "nphies_msg.index", "blueprints": ["nphies_msg"],
+             "actions": ["view", "create", "edit"]},
         ],
     },
     "reports": {
@@ -345,6 +347,8 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
             {"key": "einvoicing", "label": "E-invoicing (ZATCA)", "endpoint": "einvoice.index", "blueprints": ["einvoice"],
              "actions": ["view", "edit"]},
+            {"key": "nphies_setup", "label": "NPHIES", "endpoint": "nphies.settings_view", "blueprints": ["nphies"],
+             "actions": ["view", "create", "edit"]},
             {"key": "drug_generics", "label": "Generic Master", "group": "Pharmacy", "endpoint": "drugs.generics",
              "endpoints": ["drugs.generics"], "actions": ["view", "create", "edit"]},
             {"key": "drug_doses", "label": "Recommended Dose", "group": "Pharmacy", "endpoint": "drugs.doses",

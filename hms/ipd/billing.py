@@ -98,9 +98,10 @@ def finalise(aid):
         at = now()
         db.execute("DELETE FROM bill_items WHERE bill_id = ? AND service = 'bed'", (a["bill_id"],))
         for line in bed_charges(db, a, at):
-            db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
-                          VALUES (?, 'bed', ?, ?, ?, ?)""", (a["bill_id"], line["description"], line["qty"], line["rate"],
-                                                           line["amount"]))
+            sbs = line.get("sbs_code")
+            db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, code_system, item_code)
+                          VALUES (?, 'bed', ?, ?, ?, ?, ?, ?)""", (a["bill_id"], line["description"], line["qty"], line["rate"],
+                                                                line["amount"], "SBS" if sbs else None, sbs))
         db.execute("UPDATE admissions SET final_at = ?, final_by = ? WHERE id = ?", (at, g.user["id"], aid))
         recalc(db, a["bill_id"])
         audit("finalise", "admission", aid)

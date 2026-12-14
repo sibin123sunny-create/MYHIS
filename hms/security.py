@@ -141,6 +141,7 @@ VIEW_LOG = {
     "notes.view": ("clinical_note", "nid"), "ivf.view": ("ivf_couple", "cid"), "ivfcycle.view": ("ivf_cycle", "cid"),
     "ivfconsent.scan": ("ivf_consent", "xid"), "ivfdonor.view": ("ivf_donor", "did"),
     "otdoc.view": ("ot_request", "rid"), "otcase.case": ("ot_request", "rid"), "claims.view": ("insurance_claim", "cid"),
+    "nphies_msg.view": ("nphies_message", "mid"),
     "lab.entry": ("service_order", "oid"), "radiology.report": ("service_order", "oid"),
     "cardiology.report": ("service_order", "oid"),
 }

@@ -16,7 +16,7 @@ and the side menu shows that module's pages.
 | **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule, Theatre Cases, OT Charges, OT Reports |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
-| **Insurance & Claims** | Pre-authorisation, Claims |
+| **Insurance & Claims** | Pre-authorisation, Claims, NPHIES Messages |
 | **Housekeeping** | Bed Cleaning |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results |
@@ -24,7 +24,7 @@ and the side menu shows that module's pages.
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
+| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **User Management** | Users |
@@ -58,7 +58,10 @@ A doctor-linked login sees only their own appointments.
   Partly approved / Info requested / Rejected). *Claims* group unpaid Insurance bills (finalised IP accounts, OP
   invoices, IVF bills) with ICD-10 diagnoses and an approved pre-authorisation, track submission, print A4 claim
   statements, and reconcile insurer remittances directly into bill payments (with partial settlement, disallowances,
-  write-offs and payer ageing `0–30`, `31–60`, `61–90`, `90+` days).
+  write-offs and payer ageing `0–30`, `31–60`, `61–90`, `90+` days). **NPHIES foundation**: consultation fees
+  (Encounter Types) and bed charges (Bed Categories) map to SBS codes, every bill line snapshots its SBS / SFDA code,
+  Master → *NPHIES* maps insurers to NPHIES payer IDs, and pre-authorisations / claims generate and CHI-validate
+  FHIR R4 bundles logged in *NPHIES Messages* (dispatched via `MockTransport` locally or CHI HTTP once onboarded).
 - **Operation Theatre** – the surgeon requests surgery from the EMR chart (procedures with side, team,
   urgency, planned date and duration, anaesthesia, theatre, expected room, blood / implants / equipment) and gets an
   estimate worked out by the *OT Tariff* (Master): surgeon fee per procedure (payer prices apply), several procedures
@@ -530,6 +533,7 @@ hms/
   settings.py      registration field rules and dropdown lists
   ot.py, ot_tariff.py, ot_pac.py, ot_schedule.py, ot_case.py, ot_billing.py  Operation Theatre workflow, tariff & billing
   insurance.py     pre-authorisation, claims, remittance reconciliation and payer ageing
+  nphies.py, nphies_fhir.py  NPHIES setup, payer mapping, FHIR R4 bundle builders, validator and message log
   reports.py       Reports & BI (executive summary, occupancy, ER wait times, revenue, IVF outcomes)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py

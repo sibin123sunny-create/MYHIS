@@ -101,7 +101,8 @@ def _ot_estimate_data(db, ot_id):
     r = get_request(ot_id)
     procs = procedures(db, ot_id)
     est = json.loads(r["estimate_json"]) if r["estimate_json"] else estimate(db, r, procs)
-    lines = [{"description": x["description"], "amount": round(float(x["amount"]), 2)} for x in est.get("lines", [])]
+    lines = [{"description": x["description"], "amount": round(float(x["amount"]), 2),
+              **({"sbs_code": x["sbs_code"]} if x.get("sbs_code") else {})} for x in est.get("lines", [])]
     total = round(float(r["estimate_total"] if r["estimate_total"] is not None else est.get("total", 0)), 2)
     return r, procs, lines, total
 
@@ -317,8 +318,10 @@ def view(paid):
     items = json.loads(r["items_json"] or "[]")
     linked_claims = db.execute("""SELECT id, claim_no, status, total_claimed, total_paid FROM insurance_claims
                                   WHERE preauth_id = ? AND status != 'Cancelled' ORDER BY id DESC""", (paid,)).fetchall()
+    nphies_msgs = db.execute("""SELECT id, message_no, msg_type, status, outcome_text, created_at FROM nphies_messages
+                                WHERE preauth_id = ? ORDER BY id DESC""", (paid,)).fetchall()
     return render_template("insurance/preauth_view.html", r=r, items=items, linked_claims=linked_claims,
-                           open_=r["status"] in PREAUTH_OPEN, usable=r["status"] in PREAUTH_USABLE)
+                           nphies_msgs=nphies_msgs, open_=r["status"] in PREAUTH_OPEN, usable=r["status"] in PREAUTH_USABLE)
 
 
 @preauth.route("/<int:paid>/edit", methods=("GET", "POST"))
@@ -751,8 +754,10 @@ def view(cid):
                WHERE r.claim_id = ? ORDER BY l.id""", (cid,)):
         rem_lines.setdefault(ln["remittance_id"], []).append(ln)
     outstanding = round(max(c["total_claimed"] - c["total_paid"] - c["total_disallowed"], 0), 2)
+    nphies_msgs = db.execute("""SELECT id, message_no, msg_type, status, outcome_text, created_at FROM nphies_messages
+                                WHERE claim_id = ? ORDER BY id DESC""", (cid,)).fetchall()
     return render_template("insurance/claim_view.html", c=c, cbills=cbills, rems=rems, rem_lines=rem_lines,
-                           outstanding=outstanding, modes=lookups()["payment_mode"], today=date.today().isoformat())
+                           outstanding=outstanding, nphies_msgs=nphies_msgs, modes=lookups()["payment_mode"], today=date.today().isoformat())
 
 
 @claims.route("/<int:cid>/submit", methods=("POST",))

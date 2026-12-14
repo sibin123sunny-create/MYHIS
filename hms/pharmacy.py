@@ -151,9 +151,11 @@ def issue_line(db, bid, bill_no, store_id, item, qty, description, mrn, medicati
     pl = price_lists.for_bill(db, bid)
     special = price_lists.item_price(db, pl["id"] if pl else None, item["id"])
     amount = r2(qty * special) if special is not None else r2(sum(take * sale_rate(b, item["price"]) for b, take in picks))
-    line_id = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, medication_id, item_id)
-                            VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?)""",
-                         (bid, description, qty, round(amount / qty, 2), amount, medication_id, item["id"])).lastrowid
+    sfda = item["sfda_code"] if "sfda_code" in item.keys() and item["sfda_code"] else None
+    line_id = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, medication_id, item_id, code_system, item_code)
+                            VALUES (?, 'medicine', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                         (bid, description, qty, round(amount / qty, 2), amount, medication_id, item["id"],
+                          "SFDA" if sfda else None, sfda)).lastrowid
     taken = issue_fefo(db, store_id, item["id"], qty, "Dispense", bill_no, bid, mrn)
     db.executemany("INSERT INTO dispense_batches (bill_item_id, batch_id, qty) VALUES (?, ?, ?)",
                    [(line_id, b, q) for b, q in taken])

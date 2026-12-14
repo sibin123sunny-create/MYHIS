@@ -139,7 +139,11 @@ def index(tid=None):
                 "follow_up": 1 if f.get("follow_up") else 0, "active": 1 if f.get("active") else 0,
                 "couple_visit": 1 if f.get("couple_visit") else 0,
                 "sort_order": f.get("sort_order", 0, type=int) or 0}
+        from .codesets import check as code_check
         errors = []
+        data["sbs_code"], err = code_check(db, "SBS", f.get("sbs_code"))
+        if err:
+            errors.append(err)
         if not data["name"]:
             errors.append("Name is required.")
         elif db.execute("SELECT 1 FROM encounter_types WHERE lower(name) = lower(?) AND id != ?",

@@ -65,6 +65,21 @@
       <li><a class="mono" href="{{ url_for('claims.view', cid=cl.id) }}">{{ cl.claim_no }}</a> · <span class="badge {{ STATUS_CLASS.get(cl.status, '') }}">{{ cl.status }}</span> · claimed {{ '%.2f'|format(cl.total_claimed) }} · paid {{ '%.2f'|format(cl.total_paid) }}</li>
     {% endfor %}</ul>
     {% endif %}
+
+    {% if can('nphies_messages') %}
+    <h3>NPHIES FHIR</h3>
+    {% if can('nphies_messages', 'create') %}
+    <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_build', paid=r.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="btn small">Build &amp; validate NPHIES bundle</button>
+    </form>
+    {% endif %}
+    {% if nphies_msgs %}
+    <ul class="small">{% for nm in nphies_msgs %}
+      <li><a class="mono" href="{{ url_for('nphies_msg.view', mid=nm.id) }}">{{ nm.message_no }}</a> · <span class="badge {{ STATUS_CLASS.get(nm.status, '') }}">{{ nm.status }}</span>{% if nm.outcome_text %} · {{ nm.outcome_text }}{% endif %}</li>
+    {% endfor %}</ul>
+    {% endif %}
+    {% endif %}
   </section>
 
   <div>
