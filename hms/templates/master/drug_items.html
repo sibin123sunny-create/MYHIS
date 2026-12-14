@@ -4,7 +4,7 @@
 <div class="head">
   <h1>Item Master</h1>
   <form method="get" class="toolbar">
-    <input type="search" name="q" value="{{ q }}" placeholder="Name, code, generic, manufacturer">
+    <input type="search" name="q" value="{{ q }}" placeholder="Name, code, barcode, generic, manufacturer">
     <select name="type" data-autosubmit>
       <option value="">All item types</option>
       {% for t in item_types %}<option {{ 'selected' if t == type_filter }}>{{ t }}</option>{% endfor %}
@@ -26,7 +26,7 @@
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == iid }}">
-          <td><strong>{{ r.brand_name }}</strong>{% if r.code %} <span class="mono muted small">{{ r.code }}</span>{% endif %}</td>
+          <td><strong>{{ r.brand_name }}</strong>{% if r.code %} <span class="mono muted small">{{ r.code }}</span>{% endif %}{% if r.barcode %}<div class="mono muted small">GTIN / barcode: {{ r.barcode }}</div>{% endif %}</td>
           <td>{% if r.item_type == 'Medicine' %}{{ r.dose_label or '' }}{% else %}<span class="badge">{{ r.item_type }}</span>{% endif %}</td>
           <td>{{ r.manufacturer or '' }}</td>
           <td>{{ r.pack or '' }}{% if r.uom %}<span class="muted small">{{ ' · ' if r.pack }}{{ r.uom }}</span>{% endif %}</td>
@@ -65,6 +65,7 @@
       </select></label>
     <label><span>Item / brand name<b class="star">*</b></span><input name="brand_name" value="{{ current.brand_name or '' }}" required maxlength="120" placeholder="e.g. Adol 500 Tablet, Surgical gloves 7.0"></label>
     <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="20" class="mono"></label>
+    <label>Barcode / GTIN <span class="muted small">(closed-loop MAR)</span><input name="barcode" value="{{ current.barcode or '' }}" maxlength="80" class="mono" placeholder="EAN-13, GTIN-14 or item barcode"></label>
     <label>Manufacturer <input name="manufacturer" value="{{ current.manufacturer or '' }}" maxlength="100"></label>
     <label>Pack <input name="pack" value="{{ current.pack or '' }}" maxlength="60" placeholder="e.g. Strip of 10"></label>
     <label>Unit of stock / issue <input name="uom" value="{{ current.uom or '' }}" maxlength="30" list="uom-list" placeholder="e.g. Tablet, Piece">

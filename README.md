@@ -289,7 +289,7 @@ A doctor-linked login sees only their own appointments.
   the generic (Paracetamol, with drug class); its recommended doses (Paracetamol 500 MG Tablet,
   650 MG Tablet, 1000 MG IV Infusion, …, each with default route, dose, frequency and duration);
   and the brands for each dose in the Item Master (Adol 500 Tablet, Dolo 500 Tablet, with
-  manufacturer, pack and unit price). Dosage forms are a dropdown list in Settings. About 11 sample
+  manufacturer, pack, unit price and item barcode / GTIN for closed-loop MAR). Dosage forms are a dropdown list in Settings. About 11 sample
   generics with doses and brands are included. On upgrade, users with Master → Templates privileges
   get the three drug masters.
 - **Master → Service Master** – *Categories* (Laboratory, Radiology, Cardiology, OP Procedures,
@@ -372,7 +372,9 @@ A doctor-linked login sees only their own appointments.
   from the chart and verified by the doctor before discharge.
 - **Inpatient nursing** – *Patient Assignment* (patients of a station to staff nurses), *My Patients* (a nurse's shift
   notes and *Hand over* to the next nurse, who acknowledges), *Shift Handover* report; *Medication Chart (MAR)* with
-  doses computed from the frequency (Master → *Dose Times*), Given / Held / Refused / Missed with an allergy re-check;
+  doses computed from the frequency (Master → *Dose Times*), Given / Held / Refused / Missed with an allergy re-check
+  and closed-loop barcode verification (scan the patient wristband MRN and medicine barcode / GS1 GTIN for Five-Rights
+  checks with warning and override logging);
   *Intake / Output* with shift and day totals and the balance since admission; *Verbal Orders* taken by the nurse
   (services and medicines take effect at once) and verified by the named doctor in EMR → Verbal Orders; *Patient
   Indent* issues consumables from the station's sub-store to the IP account and asks the main store for the same

@@ -77,7 +77,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 49 | *Planned:* ZATCA completion (stamp, Fatoora clearance / reporting, QR image) | 48 + onboarding |
 | 50 | NPHIES foundation (codes on bill lines, SBS on fees/beds, FHIR R4 builders, validation, message log) | 42, 45, 47 |
 | 51 | NPHIES transactions (eligibility, prior auth dispatch/poll/communication, claims, `PaymentReconciliation` sync, denial resubmit; simulated via `MockTransport`, live CHI sandbox awaits onboarding) | 50 |
-| 52 | *Planned:* closed-loop medication administration (barcode MAR) | 5, 47 |
+| 52 | Closed-loop medication administration (barcode MAR & five-rights check) | 5, 47 |
 | 53 | *Planned:* NEWS2 / sepsis alerts, order sets | 5, 15 |
 | 54 | *Planned:* incident reporting, infection control (CBAHI) | — |
 | 55 | *Planned:* Arabic / RTL | 11 |
@@ -1288,9 +1288,24 @@ sessions that end when unattended, and a second sign-in factor.
 
 ---
 
+## Phase 52 — Closed-loop medication administration (barcode MAR) — done
+
+**Goal:** verify the Five Rights (Right Patient, Right Drug, Right Dose, Right Route, Right Time) at bedside by scanning the ADT patient wristband (MRN barcode) and the medicine package (Item Master barcode / GS1 GTIN), blocking mismatches and logging every warning and override.
+
+- **Tasks:**
+  1. Item Master barcodes (`hms/drugs.py`, `templates/master/drug_items.html`): add `barcode` (EAN-13, GTIN-14, or item barcode) with uniqueness (`uq_drug_items_barcode` including leading-zero GTIN-14 / EAN-13 normalisation), barcode search, and shared `parse_barcode()` extracting `(01)` GTIN-14, `(17)` expiry date, and `(10)` batch/lot from GS1 DataMatrix / GS1-128 labels.
+  2. Closed-loop MAR five-rights check & logging (`hms/mar.py`): `five_rights_check()` evaluates Right Patient (wristband MRN), Right Drug (prescribed `item_id` / pharmacy dispensed `bill_items.item_id` / `dose_id` / `generic_id` and GS1 expiry), Right Dose, Right Route, and Right Time (grace / overdue windows); `POST /nursing/mar/<int:aid>/scan-check` verifies wristband and medicine scans interactively and logs every scan/warning/block in `mar_scan_logs`.
+  3. Administration gating & audit (`hms/mar.py`, `templates/mar/patient.html`, `templates/mar/_dose.html`, `templates/mar/print.html`, `hms/static/mar_scan.js`): wrong patient wristband scans are hard-blocked even with an override reason; medicine, dose, route, or time warnings require an override reason recorded onto `med_administrations` and `mar_scan_logs` (`audit` actions `mar_scan_block`, `mar_scan_warn`, `mar_override`). Patient MAR shows the barcode verification panel, live Five-Rights pills, auto-opened matching dose form, verification badges, and the Barcode Scan & Warning Log.
+- **Files:** `hms/drugs.py`, `hms/mar.py`, `hms/db.py`, `hms/schema.sql`, `hms/merge.py`, `hms/static/mar_scan.js`, `hms/static/style.css`, `hms/templates/master/drug_items.html`, `hms/templates/mar/patient.html`, `hms/templates/mar/_dose.html`, `hms/templates/mar/print.html`.
+- **DB:** `mar_scan_logs` (+ `merge.MOVE`); `EXTRA_COLUMNS`: `drug_items.barcode`, `med_administrations.patient_scanned`, `med_administrations.patient_scan_code`, `med_administrations.med_scanned`, `med_administrations.med_scan_code`, `med_administrations.scanned_item_id`, `med_administrations.five_rights`, `med_administrations.barcode_warnings`, `med_administrations.override_reason`; unique index `uq_drug_items_barcode`.
+- **Tests:** `test_item_master_barcode_and_gs1_parsing`, `test_closed_loop_mar_barcode_and_five_rights`, `test_closed_loop_mar_migration_old_db`.
+- **Done when:** scanning a patient wristband and medicine barcode / GS1 GTIN verifies the Five Rights in the MAR, wrong-patient scans are blocked, warnings and overrides are logged and visible on the MAR and audit trail, and all existing non-scan MAR workflows stay working.
+
+---
+
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–51 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
+Phases 0–52 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1316,7 +1331,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 49 | ZATCA completion: QR image, ECDSA stamp (XAdES) with the CSID, QR tags 7–9, Fatoora clearance / reporting API with retries and a status per invoice, compliance-check run, partial credit / debit notes, deposit invoices; VAT-exclusive option if chosen | 48 | ZATCA onboarding, libraries |
 | 50 | NPHIES foundation *(built — see Phase 50 above)*: bill-line code snapshots, SBS on encounter types & bed categories, FHIR R4 builders & validator, message log, `MockTransport` + `HttpTransport` | 42, 45, 47 | — (built) |
 | 51 | NPHIES transactions *(built against `MockTransport` — see Phase 51 above; live CHI sandbox testing awaits onboarding)*: eligibility, prior auth, claims, `Communication`, `PaymentReconciliation`, denial resubmit | 50 | CHI onboarding & sandbox credentials for live run |
-| 52 | Closed-loop medication administration (EMRAM 5): scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GTIN on Item Master) in the MAR; five-rights check; warnings logged | 5, 47 | Barcode scanners |
+| 52 | Closed-loop medication administration *(built — see Phase 52 above)*: scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GS1 GTIN on Item Master) in the MAR; five-rights check; warnings and overrides logged | 5, 47 | Barcode scanners |
 | 53 | Clinical decision support (EMRAM 5–6): NEWS2 (and paediatric score) computed from vitals with escalation alerts and a ward board, sepsis screen; order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
 | 55 | Arabic / RTL: translation layer for the UI (no new dependency, or Flask-Babel if agreed), `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |

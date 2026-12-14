@@ -783,8 +783,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/nursing/io/<int:aid>/print` | `io.print_day` | nursing_io | Printable intake / output chart for the fluid day (print, audited). |
 | POST | `/nursing/io/entry/<int:xid>/delete` | `io.delete` | nursing_io | Remove an entry made in error (soft delete; delete). |
 | GET | `/nursing/mar/` | `mar.station` | nursing_mar | MAR station view: each inpatient's doses due now and overdue (last 12 h), the nurse's patients first. |
-| GET | `/nursing/mar/<int:aid>` | `mar.patient` | nursing_mar | A patient's medication chart for a day (`?date=`): scheduled doses with their outcome or due / overdue, PRN doses. |
-| POST | `/nursing/mar/<int:aid>/record` | `mar.record` | nursing_mar | Record a dose: Given (time, dose, route; allergy re-check, reason to override) / Held / Refused (reason) / Missed; PRN when given (create). |
+| GET | `/nursing/mar/<int:aid>` | `mar.patient` | nursing_mar | A patient's medication chart for a day (`?date=`): scheduled doses with their outcome or due / overdue, PRN doses, closed-loop barcode scanner and scan warning log. |
+| POST | `/nursing/mar/<int:aid>/scan-check` | `mar.scan_check` | nursing_mar | Verify patient wristband MRN or medicine barcode / GTIN (including GS1 DataMatrix) against the admission's MAR (Five-Rights check), logging every scan and warning (JSON, create). |
+| POST | `/nursing/mar/<int:aid>/record` | `mar.record` | nursing_mar | Record a dose: Given (time, dose, route; allergy re-check, five-rights barcode verification / override, reason to override) / Held / Refused (reason) / Missed; PRN when given (create). |
 | GET | `/nursing/mar/<int:aid>/print` | `mar.print_day` | nursing_mar | Printable MAR for the day (print, audited). |
 | POST | `/nursing/mar/entry/<int:xid>/delete` | `mar.delete` | nursing_mar | Remove a dose entry entered in error (soft delete; delete). |
 | GET | `/nursing/verbal/` | `verbal.station` | nursing_verbal | Verbal orders per inpatient of the station: how many wait for the doctor's verification, the last one. |

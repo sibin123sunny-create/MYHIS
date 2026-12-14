@@ -20,7 +20,7 @@
       <td>{{ x.given_at[11:16] if x and x.given_at else '' }}</td>
       <td class="small">{{ x.dose or '' if x else '' }}{% if x and x.route %} / {{ x.route }}{% endif %}</td>
       <td class="small">{{ x.by_name if x else '' }}</td>
-      <td class="small">{{ x.reason or '' if x else '' }}{% if x and x.allergy_note %} {{ x.allergy_note }}{% endif %}</td>
+      <td class="small">{{ x.reason or '' if x else '' }}{% if x and x.allergy_note %} {{ x.allergy_note }}{% endif %}{% if x and x.patient_scanned and x.med_scanned and not x.barcode_warnings %} ✓ Barcode verified{% endif %}{% if x and x.barcode_warnings %} ⚠ {{ x.barcode_warnings }}{% if x.override_reason %} ({{ x.override_reason }}){% endif %}{% endif %}</td>
       {% endif %}
     </tr>{% endfor %}
   {% else %}<tr><td colspan="7">No medicines prescribed on this admission.</td></tr>{% endfor %}</tbody>

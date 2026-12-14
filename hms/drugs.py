@@ -10,6 +10,8 @@
 In the EMR the doctor searches a generic (or a brand name), picks the recommended dose and,
 optionally, a brand. Dosage forms are a dropdown list in Settings → Dropdown lists. Nothing is
 deleted: inactive entries are no longer offered, and prescriptions keep the text they were saved with."""
+import calendar
+from datetime import date
 import re
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
@@ -23,7 +25,46 @@ from .modules import ORDER_LOOKUP_MENUS, require, requires
 bp = Blueprint("drugs", __name__, url_prefix="/master/drugs")
 emr_bp = Blueprint("drugsearch", __name__, url_prefix="/emr/drugs")
 CODE_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,19}")
+BARCODE_RE = re.compile(r"[A-Z0-9._/+()-]{3,80}")
+_GS1_B_GTIN = re.compile(r"\(01\)(\d{14})")
+_GS1_R_GTIN = re.compile(r"^01(\d{14})(?=(?:17\d{6}|10[^\x1d]{1,20}|21[^\x1d]{1,20}|\x1d|$))")
+_GS1_B_EXP = re.compile(r"\(17\)(\d{6})")
+_GS1_R_EXP = re.compile(r"(?:^01\d{14}|\x1d)17(\d{6})")
+_GS1_B_LOT = re.compile(r"\(10\)([^(]+)")
+_GS1_R_LOT = re.compile(r"(?:^01\d{14}(?:17\d{6})?|\x1d)10([^\x1d]+)")
 PAGE = 50
+
+
+def _gs1_expiry(yymmdd):
+    try:
+        yy, mm, dd = int(yymmdd[:2]), int(yymmdd[2:4]), int(yymmdd[4:6])
+        year = 2000 + yy
+        if dd == 0:
+            dd = calendar.monthrange(year, mm)[1]
+        return date(year, mm, dd).isoformat()
+    except ValueError:
+        return None
+
+
+def parse_barcode(raw):
+    """Parse a medicine barcode or GS1 DataMatrix/128 string into lookup keys and metadata."""
+    cleaned = "".join(ch for ch in (raw or "").strip() if ch == "\x1d" or ord(ch) >= 32).upper()
+    if not cleaned:
+        return None
+    no_gs = cleaned.replace("\x1d", "")
+    m_gtin = _GS1_B_GTIN.search(no_gs) or _GS1_R_GTIN.search(cleaned)
+    gtin = m_gtin.group(1) if m_gtin else None
+    m_exp = _GS1_B_EXP.search(no_gs) or _GS1_R_EXP.search(cleaned)
+    expiry = _gs1_expiry(m_exp.group(1)) if m_exp else None
+    m_lot = _GS1_B_LOT.search(no_gs) or _GS1_R_LOT.search(cleaned)
+    lot = m_lot.group(1).strip()[:40] if m_lot else None
+    code = (gtin or no_gs)[:80]
+    variants = [code]
+    if code.isdigit() and len(code) == 14 and code.startswith("0"):
+        variants.append(code[1:])
+    elif code.isdigit() and len(code) == 13:
+        variants.append("0" + code)
+    return {"raw": no_gs[:120], "code": code, "gtin": gtin, "lot": lot, "expiry": expiry, "variants": variants}
 
 # generic, class, [(strength, form, route, dose, frequency, duration, [(brand, manufacturer, pack, price)])]
 SEED = [
@@ -256,12 +297,28 @@ def items(iid=None):
         f = request.form
         d = {"item_type": f.get("item_type", "Medicine"), "dose_id": f.get("dose_id", type=int),
              "code": f.get("code", "").strip().upper()[:20] or None,
+             "barcode": f.get("barcode", "").strip().upper()[:80] or None,
              "brand_name": " ".join(f.get("brand_name", "").split())[:120],
              "manufacturer": f.get("manufacturer", "").strip()[:100] or None,
              "pack": f.get("pack", "").strip()[:60] or None, "uom": f.get("uom", "").strip()[:30] or None,
              "tax_group_id": f.get("tax_group_id", type=int), "hsn_code": f.get("hsn_code", "").strip()[:20] or None,
              "track_expiry": 1 if f.get("track_expiry") else 0, "active": 1 if f.get("active") else 0}
         errors = []
+        if d["barcode"]:
+            parsed = parse_barcode(d["barcode"])
+            if parsed and parsed["gtin"]:
+                d["barcode"] = parsed["gtin"]
+            if not BARCODE_RE.fullmatch(d["barcode"]):
+                errors.append("Barcode / GTIN: 3 to 80 characters, no spaces.")
+            else:
+                variants = (parsed["variants"] if parsed else [d["barcode"]])
+                placeholders = ", ".join("lower(?)" for _ in variants)
+                clash = db.execute(
+                    f"SELECT brand_name FROM drug_items WHERE lower(barcode) IN ({placeholders}) AND id != ?",
+                    [*variants, iid or -1],
+                ).fetchone()
+                if clash:
+                    errors.append(f"Barcode {d['barcode']} is already used by {clash['brand_name']}.")
         from .codesets import check as code_check
         d["sfda_code"], err = code_check(db, "SFDA", f.get("sfda_code"))
         if err:
@@ -311,8 +368,8 @@ def items(iid=None):
     type_filter = request.args.get("type", "")
     where, params = ["1 = 1"], []
     if q:
-        where.append("(i.brand_name LIKE ? OR i.code LIKE ? OR g.name LIKE ? OR i.manufacturer LIKE ?)")
-        params += [f"%{q}%", q + "%", f"%{q}%", f"%{q}%"]
+        where.append("(i.brand_name LIKE ? OR i.code LIKE ? OR i.barcode LIKE ? OR g.name LIKE ? OR i.manufacturer LIKE ?)")
+        params += [f"%{q}%", q + "%", f"%{q}%", f"%{q}%", f"%{q}%"]
     if type_filter in ITEM_TYPES:
         where.append("i.item_type = ?")
         params.append(type_filter)

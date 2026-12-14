@@ -244,6 +244,16 @@ EXTRA_COLUMNS = [
     ("drug_items", "hsn_code", "TEXT"),
     ("drug_items", "reorder_level", "REAL NOT NULL DEFAULT 0"),
     ("drug_items", "track_expiry", "INTEGER NOT NULL DEFAULT 1"),
+    ("drug_items", "barcode", "TEXT"),
+    # Closed-loop MAR (plan phase 52): wristband + medicine barcode five-rights verification
+    ("med_administrations", "patient_scanned", "INTEGER NOT NULL DEFAULT 0"),
+    ("med_administrations", "patient_scan_code", "TEXT"),
+    ("med_administrations", "med_scanned", "INTEGER NOT NULL DEFAULT 0"),
+    ("med_administrations", "med_scan_code", "TEXT"),
+    ("med_administrations", "scanned_item_id", "INTEGER REFERENCES drug_items(id)"),
+    ("med_administrations", "five_rights", "TEXT"),
+    ("med_administrations", "barcode_warnings", "TEXT"),
+    ("med_administrations", "override_reason", "TEXT"),
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
     ("inv_stores", "main_store_id", "INTEGER REFERENCES inv_stores(id)"),
     ("inv_stores", "pharmacy_panel", "TEXT"),          # OP | IP: the panel dispenses from this store
@@ -273,6 +283,7 @@ EXTRA_INDEXES = [
     ("audit_log", "entity, entity_id"), ("audit_log", "at"), ("stock_moves", "batch_id"), ("stock_moves", "invoice_id"),
     # lab reports by collection date (Sample Log, Rejection Statistics)
     ("lab_samples", "collected_at"),
+    ("mar_scan_logs", "med_administration_id"),
 ]
 
 
@@ -484,6 +495,8 @@ def migrate():
             db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
     for table, cols in EXTRA_INDEXES:
         db.execute(f"CREATE INDEX IF NOT EXISTS {index_name(table, cols)} ON {table} ({cols})")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_items_barcode ON drug_items(barcode COLLATE NOCASE) "
+               "WHERE barcode IS NOT NULL")
     # Back-fill users created before user types and modules existed.
     db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
                   WHERE user_type IS NULL""")

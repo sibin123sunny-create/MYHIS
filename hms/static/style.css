@@ -916,7 +916,7 @@ label.cn-pick { max-width: 440px; margin-bottom: .6rem; }
 .mar-dose.mar-due { border-color: var(--warn); background: var(--warn-soft); }
 .mar-time { font-weight: 700; display: flex; gap: .4rem; align-items: center; }
 .mar-st { font-size: .75rem; font-weight: 600; border-radius: 999px; padding: .05rem .45rem; background: var(--bg); }
-.mar-st.mar-given { background: var(--ok-soft); color: var(--ok); }
+.mar-st.mar-given, .badge.mar-given { background: var(--ok-soft); color: var(--ok); }
 .mar-st.mar-held, .mar-st.mar-refused, .mar-st.mar-due, .badge.mar-due { background: var(--warn-soft); color: var(--warn); }
 .mar-st.mar-missed, .mar-st.mar-overdue, .badge.mar-overdue { background: var(--danger-soft); color: var(--danger); }
 .mar-allergy { color: var(--danger); font-weight: 600; }
@@ -1087,3 +1087,17 @@ tr.scanned td { background: var(--ok-soft); }
 .er-code { background: #fef3f2; border: 1px solid #d92d20; color: #7a271a; padding: .5rem .7rem; border-radius: 8px; margin-bottom: .6rem; }
 .bed-opt.bed-off { opacity: .5; cursor: not-allowed; }
 .bed-opt.bed-mixed { border-style: dashed; }
+
+/* Closed-loop barcode MAR */
+.mar-scanner { border-top: 1px solid var(--line); margin-top: .7rem; padding-top: .7rem; display: flex; flex-direction: column; gap: .5rem; }
+.mar-scan-row { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; }
+.mar-scan-step { display: flex; flex-wrap: wrap; gap: .4rem; align-items: flex-end; }
+.mar-scan-step label { display: flex; flex-direction: column; gap: .2rem; }
+.mar-scan-in { display: flex; gap: .3rem; align-items: center; }
+.mar-scan-in input { min-width: 15rem; }
+.mar-five-rights { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.mar-verified { color: var(--ok); font-weight: 600; }
+.mar-form-scan { flex: 1 0 100%; }
+.mar-scan-alert-ok { background: var(--ok-soft); color: var(--ok); padding: .45rem .65rem; border-radius: 6px; font-weight: 600; }
+.mar-scan-alert-warn { background: var(--warn-soft); color: var(--warn); padding: .45rem .65rem; border-radius: 6px; font-weight: 600; }
+.mar-scan-alert-bad { background: var(--danger-soft); color: var(--danger); padding: .45rem .65rem; border-radius: 6px; font-weight: 600; }

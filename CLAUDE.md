@@ -152,7 +152,12 @@ The module list further down is the full target roadmap; this section records wh
   prescribing (30 min grace) until duration / stop / discharge; `med_administrations` (one per medication and time,
   soft-deleted via `recycle`) records Given / Held / Refused (reason) / Missed; PRN recorded when given; due from 2 h
   before, overdue 1 h after. *Given* re-checks `allergies.matches` (reason kept in `allergy_note`); not issued by the
-  IP pharmacy = warning only. Station view (doses due / overdue), patient day chart, print (audited).
+  IP pharmacy = warning only. **Closed-loop barcode MAR** (phase 52; `mar.scan_check`, `static/mar_scan.js`,
+  `drug_items.barcode` on Item Master, `mar_scan_logs`): scan wristband MRN and medicine barcode / GTIN (including
+  GS1 DataMatrix `(01)` GTIN / `(17)` expiry extraction via `drugs.parse_barcode`) for Five-Rights verification
+  (Right Patient, Drug, Dose, Route, Time); wrong patient wristbands are blocked and logged, while medicine/dose/route/time
+  warnings require an override reason and log both `mar_scan_logs` and audit events (`mar_scan_block`, `mar_scan_warn`,
+  `mar_override`). Station view (doses due / overdue), patient day chart, print (audited).
   *Intake / Output* (`intake_output.py`, blueprint `io` /nursing/io, menu `nursing_io` view / create / delete / print):
   `io_entries` (Intake / Output, kind from the `io_intake` / `io_output` lists, mL, time measured; after arrival,
   soft-deleted via `recycle`); totals computed per shift and fluid day (starts at the first timed nursing shift,
@@ -408,9 +413,9 @@ The module list further down is the full target roadmap; this section records wh
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
-  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 52 barcode MAR (closed loop) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
   reporting, infection control · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **52–54** (EMRAM 5 and CBAHI, fully in-house), then 55.
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **53–54** (EMRAM 5–6 and CBAHI, fully in-house), then 55.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.

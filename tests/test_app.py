@@ -4377,16 +4377,24 @@ JSON_HELPERS = [  # (url, privilege it needs) for every @json_endpoint view
 
 def test_json_helpers_answer_errors_with_json(client, app):
     marked = sorted(e for e, f in app.view_functions.items() if getattr(f, "json_endpoint", False))
-    assert len(marked) == len(JSON_HELPERS) + 1  # + emr.note_form (an HTML fragment for a script)
+    assert len(marked) == len(JSON_HELPERS) + 2  # + emr.note_form (fragment), mar.scan_check (POST)
     for url, _ in JSON_HELPERS:  # signed out: 401 JSON, not a redirect to the sign-in page
         r = client.get(url)
         assert r.status_code == 401 and r.is_json and r.json["ok"] is False and "Sign in" in r.json["error"], url
+    t_anon = token(client, "/login")
+    r_mar = client.post("/nursing/mar/1/scan-check", json={"stage": "Wristband", "wristband_code": "X"},
+                        headers={"X-CSRF-Token": t_anon})
+    assert r_mar.status_code == 401 and r_mar.is_json and r_mar.json["ok"] is False
     login(client)
     make_user(client, app, "nobody", privs=("patients:view",))  # none of the helpers accept this one
     relogin(client, "nobody")
     for url, _ in JSON_HELPERS:  # signed in without the privilege: 403 JSON
         r = client.get(url)
         assert r.status_code == 403 and r.is_json and r.json == {"ok": False, "error": "You don't have permission to do that."}, url
+    t_nb = token(client, "/patients/new")
+    r_mar_403 = client.post("/nursing/mar/1/scan-check", json={"stage": "Wristband", "wristband_code": "X"},
+                            headers={"X-CSRF-Token": t_nb})
+    assert r_mar_403.status_code == 403 and r_mar_403.is_json
     relogin(client, "admin", "admin-pass-123")
     for url, _ in JSON_HELPERS:  # allowed: the data as before
         r = client.get(url)
@@ -4395,6 +4403,10 @@ def test_json_helpers_answer_errors_with_json(client, app):
     assert r.status_code == 404 and r.json["error"] == "That page or record doesn't exist."
     r = client.get("/emr/allergies/patient/999999/check?drug=x")
     assert r.status_code == 404 and r.is_json
+    t_adm = token(client, "/patients/new")
+    r_mar_404 = client.post("/nursing/mar/999999/scan-check", json={"stage": "Wristband", "wristband_code": "X"},
+                            headers={"X-CSRF-Token": t_adm})
+    assert r_mar_404.status_code == 404 and r_mar_404.is_json
     # pages keep their HTML error pages and the sign-in redirect
     assert client.get("/patients/999999").status_code == 404 and not client.get("/patients/999999").is_json
     assert app.test_client().get("/patients/").status_code == 302
@@ -9772,5 +9784,205 @@ def test_nphies_transactions_migration_old_db(app, tmp_path):
         migrate()
         privs = {(r[0], r[1]) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))}
         assert ("ins_eligibility", "view") in privs and ("ins_eligibility", "create") in privs
+
+
+def test_item_master_barcode_and_gs1_parsing(client, app):
+    login(client)
+    t = token(client, "/master/drugs/items")
+    with app.app_context():
+        dose_id = get_db().execute("SELECT id FROM drug_doses WHERE strength = '500 MG' LIMIT 1").fetchone()[0]
+    r = client.post("/master/drugs/items", data={
+        "_csrf": t, "item_type": "Medicine", "dose_id": dose_id,
+        "brand_name": "ScanPar 500 Tablet", "code": "SCANPAR500", "barcode": "6281234567890",
+        "price": "2.50", "active": "1",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "ScanPar 500 Tablet saved." in r and "6281234567890" in r
+    # Duplicate barcode using GTIN-14 leading zero form is refused
+    dup = client.post("/master/drugs/items", data={
+        "_csrf": t, "item_type": "Medicine", "dose_id": dose_id,
+        "brand_name": "ScanPar Clone", "code": "SCANPARCLONE", "barcode": "06281234567890",
+        "price": "2.50", "active": "1",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "already used by ScanPar 500 Tablet" in dup
+    # GS1 DataMatrix string saves its extracted GTIN-14 and is searchable by barcode
+    gs1 = client.post("/master/drugs/items", data={
+        "_csrf": t, "item_type": "Medicine", "dose_id": dose_id,
+        "brand_name": "GS1Par 500 Tablet", "code": "GS1PAR",
+        "barcode": "(01)06289876543210(17)281231(10)LOT1", "price": "3.00", "active": "1",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "GS1Par 500 Tablet saved." in gs1
+    searched = client.get("/master/drugs/items?q=06289876543210").get_data(as_text=True)
+    assert "GS1Par 500 Tablet" in searched
+
+
+def test_closed_loop_mar_barcode_and_five_rights(client, app):
+    from datetime import datetime as dt
+    login(client)
+    pid1, ipe1, a1 = admit_for_test(client, app, appt=1)
+    pid2, ipe2, a2 = admit_for_test(client, app, appt=2)
+    y = date.today() - timedelta(days=1)
+    start = f"{date.today() - timedelta(days=2)} 07:00:00"
+    with app.app_context():
+        db = get_db()
+        mrn1 = db.execute("SELECT mrn FROM patients WHERE id = ?", (pid1,)).fetchone()["mrn"]
+        mrn2 = db.execute("SELECT mrn FROM patients WHERE id = ?", (pid2,)).fetchone()["mrn"]
+        p500 = db.execute("""SELECT d.id, d.generic_id FROM drug_doses d
+                             JOIN drug_generics g ON g.id = d.generic_id
+                             WHERE g.name = 'Paracetamol' AND d.strength = '500 MG'""").fetchone()
+        p650 = db.execute("""SELECT d.id, d.generic_id FROM drug_doses d
+                             JOIN drug_generics g ON g.id = d.generic_id
+                             WHERE g.name = 'Paracetamol' AND d.strength = '650 MG'""").fetchone()
+        amox = db.execute("""SELECT d.id, d.generic_id FROM drug_doses d
+                             JOIN drug_generics g ON g.id = d.generic_id
+                             WHERE g.name = 'Amoxicillin' LIMIT 1""").fetchone()
+        adol_id = db.execute("SELECT id FROM drug_items WHERE dose_id = ? LIMIT 1", (p500["id"],)).fetchone()[0]
+        cal650_id = db.execute("SELECT id FROM drug_items WHERE dose_id = ? LIMIT 1", (p650["id"],)).fetchone()[0]
+        amox_id = db.execute("SELECT id FROM drug_items WHERE dose_id = ? LIMIT 1", (amox["id"],)).fetchone()[0]
+        db.execute("UPDATE drug_items SET barcode = '06281111111111' WHERE id = ?", (adol_id,))
+        db.execute("UPDATE drug_items SET barcode = '06282222222222' WHERE id = ?", (cal650_id,))
+        db.execute("UPDATE drug_items SET barcode = '06283333333333' WHERE id = ?", (amox_id,))
+        med_para = db.execute(
+            """INSERT INTO medications (patient_id, encounter_id, drug, generic_id, dose_id, item_id, dose, route,
+                                        frequency, duration, created_at, dispense_status)
+               VALUES (?, ?, 'Paracetamol 500 MG', ?, ?, ?, '1 tablet', 'Oral', 'TDS (three times daily)', '5 days', ?, 'Dispensed')""",
+            (pid1, ipe1, p500["generic_id"], p500["id"], adol_id, start),
+        ).lastrowid
+        db.execute(
+            """INSERT INTO medications (patient_id, encounter_id, drug, generic_id, dose_id, item_id, dose, route,
+                                        frequency, duration, created_at, dispense_status)
+               VALUES (?, ?, 'Amoxicillin 500 MG', ?, ?, ?, '1 capsule', 'Oral', 'BD (twice daily)', '5 days', ?, 'Dispensed')""",
+            (pid1, ipe1, amox["generic_id"], amox["id"], amox_id, start),
+        )
+        db.commit()
+
+    page = client.get(f"/nursing/mar/{a1['id']}?date={y}").get_data(as_text=True)
+    assert "1. Scan wristband (MRN)" in page and "mar_scan.js" in page
+    t = token(client, f"/nursing/mar/{a1['id']}")
+    scan_url = f"/nursing/mar/{a1['id']}/scan-check"
+    rec_url = f"/nursing/mar/{a1['id']}/record"
+    scan = lambda payload: client.post(scan_url, json=payload, headers={"X-CSRF-Token": t})
+
+    # Wrong wristband scan is blocked and logged
+    bad_wb = scan({"stage": "Wristband", "wristband_code": mrn2}).get_json()
+    assert bad_wb["outcome"] == "Blocked" and bad_wb["right_patient"] is False
+    assert mrn2 in bad_wb["message"]
+
+    # Hard block on record POST too, even if an override_reason is supplied
+    resp = client.post(rec_url, data={
+        "_csrf": t, "medication_id": med_para, "scheduled_at": f"{y} 08:00:00",
+        "status": "Given", "given_time": "08:10",
+        "patient_scan_code": mrn2, "med_scan_code": "06281111111111", "override_reason": "Trying to bypass",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Wrong patient wristband" in resp
+
+    # Right patient wristband succeeds
+    good_wb = scan({"stage": "Wristband", "wristband_code": mrn1}).get_json()
+    assert good_wb["outcome"] == "Verified" and good_wb["right_patient"] is True
+
+    # Unknown medicine barcode raises warning
+    unk = scan({"stage": "Medicine", "wristband_code": mrn1, "medicine_code": "9999999999999", "day": str(y)}).get_json()
+    assert unk["outcome"] == "Warning" and "not found in Item Master" in unk["message"]
+
+    # Wrong drug against selected Paracetamol medication raises Right Drug warning
+    wrong_med = scan({
+        "stage": "Medicine", "wristband_code": mrn1, "medicine_code": "06283333333333",
+        "medication_id": med_para, "scheduled_at": f"{y} 08:00:00", "given_time": "08:10", "day": str(y),
+    }).get_json()
+    assert wrong_med["outcome"] == "Warning" and wrong_med["five_rights"]["drug"]["ok"] is False
+    assert "Wrong medicine scanned" in wrong_med["warnings"][0]
+
+    # Wrong strength (Paracetamol 650 instead of 500) raises warning
+    wrong_str = scan({
+        "stage": "Medicine", "wristband_code": mrn1, "medicine_code": "06282222222222",
+        "medication_id": med_para, "scheduled_at": f"{y} 08:00:00", "given_time": "08:10", "day": str(y),
+    }).get_json()
+    assert wrong_str["outcome"] == "Warning" and "Wrong strength or dosage form" in wrong_str["warnings"][0]
+
+    # Expired GS1 pack raises expiry warning
+    exp_scan = scan({
+        "stage": "Medicine", "wristband_code": mrn1,
+        "medicine_code": "(01)06281111111111(17)200101(10)OLD",
+        "medication_id": med_para, "scheduled_at": f"{y} 08:00:00", "given_time": "08:10", "day": str(y),
+    }).get_json()
+    assert exp_scan["outcome"] == "Warning" and any("expired" in w for w in exp_scan["warnings"])
+
+    # Valid GS1 scan auto-matches Paracetamol and passes all five rights (without leading 0 check too!)
+    ok_scan = scan({
+        "stage": "Medicine", "wristband_code": mrn1,
+        "medicine_code": "(01)06281111111111(17)291231(10)B42",
+        "given_time": "08:10", "day": str(y),
+    }).get_json()
+    assert ok_scan["outcome"] == "Verified" and ok_scan["medication_id"] == med_para
+    assert all(ok_scan["five_rights"][k]["ok"] for k in ("patient", "drug", "dose", "route", "time"))
+
+    # Recording verified dose saves five-rights metadata & audit
+    ok_rec = client.post(rec_url, data={
+        "_csrf": t, "medication_id": med_para, "scheduled_at": f"{y} 08:00:00",
+        "status": "Given", "given_time": "08:10", "dose": "1 tablet", "route": "Oral",
+        "patient_scan_code": mrn1, "med_scan_code": "(01)06281111111111(17)291231(10)B42",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Paracetamol 500 MG 08:00: given." in ok_rec and "Barcode verified" in ok_rec
+
+    # Recording with a barcode warning without override_reason is blocked & logged; with override_reason is saved & audited
+    blocked_rec = client.post(rec_url, data={
+        "_csrf": t, "medication_id": med_para, "scheduled_at": f"{y} 14:00:00",
+        "status": "Given", "given_time": "14:15", "dose": "2 tablets", "route": "Oral",
+        "patient_scan_code": mrn1, "med_scan_code": "6281111111111",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Enter a barcode override reason" in blocked_rec
+
+    ov_rec = client.post(rec_url, data={
+        "_csrf": t, "medication_id": med_para, "scheduled_at": f"{y} 14:00:00",
+        "status": "Given", "given_time": "14:15", "dose": "2 tablets", "route": "Oral",
+        "patient_scan_code": mrn1, "med_scan_code": "6281111111111",
+        "override_reason": "Two 500 mg tabs ordered verbally for fever spike",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Barcode warning overridden and logged" in ov_rec and "Barcode Scan &amp; Warning Log" in ov_rec
+
+    with app.app_context():
+        db = get_db()
+        vrow = db.execute("SELECT * FROM med_administrations WHERE medication_id = ? AND scheduled_at = ?",
+                          (med_para, f"{y} 08:00:00")).fetchone()
+        orow = db.execute("SELECT * FROM med_administrations WHERE medication_id = ? AND scheduled_at = ?",
+                          (med_para, f"{y} 14:00:00")).fetchone()
+        logs = db.execute("SELECT outcome FROM mar_scan_logs WHERE admission_id = ?", (a1["id"],)).fetchall()
+        ov_audit = db.execute("SELECT 1 FROM audit_log WHERE action = 'mar_override' AND entity_id = ?",
+                              (orow["id"],)).fetchone()
+    assert vrow["patient_scanned"] == 1 and vrow["med_scanned"] == 1 and vrow["scanned_item_id"] == adol_id
+    assert orow["barcode_warnings"] and "Two 500 mg tabs" in orow["override_reason"] and ov_audit
+    outcomes = {r["outcome"] for r in logs}
+    assert {"Verified", "Warning", "Blocked", "Overridden"} <= outcomes
+
+    # Access enforcement on scan-check JSON endpoint
+    make_user(client, app, "frontdesk_mar")
+    relogin(client, "frontdesk_mar")
+    t2 = token(client, "/patients/new")
+    assert client.post(scan_url, json={"stage": "Wristband", "wristband_code": mrn1},
+                       headers={"X-CSRF-Token": t2}).status_code == 403
+    client.post("/logout", data={"_csrf": t2})
+    t3 = token(client, "/login")
+    assert client.post(scan_url, json={"stage": "Wristband", "wristband_code": mrn1},
+                       headers={"X-CSRF-Token": t3}).status_code == 401
+
+
+def test_closed_loop_mar_migration_old_db(app):
+    import sqlite3
+    from hms.db import migrate
+    path = app.config["DATABASE"]
+    con = sqlite3.connect(path)
+    con.executescript("PRAGMA foreign_keys = OFF; DROP TABLE IF EXISTS mar_scan_logs; DROP INDEX IF EXISTS uq_drug_items_barcode;")
+    con.commit()
+    con.close()
+    with app.app_context():
+        db = get_db()
+        migrate()
+        migrate()
+        assert db.execute("SELECT 1 FROM sqlite_master WHERE name = 'mar_scan_logs'").fetchone()
+        assert db.execute("SELECT 1 FROM sqlite_master WHERE name = 'uq_drug_items_barcode'").fetchone()
+        di_cols = {r["name"] for r in db.execute("PRAGMA table_info(drug_items)")}
+        ma_cols = {r["name"] for r in db.execute("PRAGMA table_info(med_administrations)")}
+        assert "barcode" in di_cols
+        assert {"patient_scanned", "med_scanned", "five_rights", "barcode_warnings", "override_reason"} <= ma_cols
+
 
 

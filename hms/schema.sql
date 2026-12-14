@@ -1406,7 +1406,8 @@ CREATE TABLE IF NOT EXISTS drug_items (
     tax_group_id  INTEGER REFERENCES tax_groups(id),
     hsn_code      TEXT,                      -- tax classification code (HSN / SAC / customs)
     reorder_level REAL    NOT NULL DEFAULT 0,
-    track_expiry  INTEGER NOT NULL DEFAULT 1
+    track_expiry  INTEGER NOT NULL DEFAULT 1,
+    barcode       TEXT                       -- item barcode / GTIN (for closed-loop MAR and receiving)
 );
 CREATE INDEX IF NOT EXISTS idx_drug_items_dose ON drug_items(dose_id);
 
@@ -2267,6 +2268,14 @@ CREATE TABLE IF NOT EXISTS med_administrations (
     route TEXT,
     reason TEXT,                      -- held / refused / missed, or a note
     allergy_note TEXT,                -- given despite a matching allergy: which, and why
+    patient_scanned INTEGER NOT NULL DEFAULT 0,
+    patient_scan_code TEXT,
+    med_scanned INTEGER NOT NULL DEFAULT 0,
+    med_scan_code TEXT,
+    scanned_item_id INTEGER REFERENCES drug_items(id),
+    five_rights TEXT,                 -- JSON summary of five-rights verification
+    barcode_warnings TEXT,            -- closed-loop MAR warnings raised
+    override_reason TEXT,             -- nurse reason for giving despite a barcode warning
     recorded_by INTEGER REFERENCES users(id),
     recorded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted INTEGER NOT NULL DEFAULT 0,
@@ -2616,3 +2625,23 @@ CREATE TABLE IF NOT EXISTS insurance_eligibilities (
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_eligibilities_patient_id ON insurance_eligibilities(patient_id);
 CREATE INDEX IF NOT EXISTS ix_insurance_eligibilities_encounter_id ON insurance_eligibilities(encounter_id);
+
+-- ---------------- Closed-loop MAR barcode scan & five-rights log (plan phase 52) ----------------
+CREATE TABLE IF NOT EXISTS mar_scan_logs (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id          INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id            INTEGER NOT NULL REFERENCES patients(id),
+    medication_id         INTEGER REFERENCES medications(id),
+    med_administration_id INTEGER REFERENCES med_administrations(id),
+    scan_stage            TEXT    NOT NULL CHECK (scan_stage IN ('Wristband', 'Medicine', 'Record')),
+    wristband_code        TEXT,
+    medicine_code         TEXT,
+    matched_item_id       INTEGER REFERENCES drug_items(id),
+    outcome               TEXT    NOT NULL CHECK (outcome IN ('Verified', 'Warning', 'Blocked', 'Overridden')),
+    warnings              TEXT,
+    override_reason       TEXT,
+    scanned_by            INTEGER REFERENCES users(id),
+    scanned_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_mar_scan_logs_adm ON mar_scan_logs(admission_id, scanned_at);
+CREATE INDEX IF NOT EXISTS idx_mar_scan_logs_pat ON mar_scan_logs(patient_id);

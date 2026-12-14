@@ -68,7 +68,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
-| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
+| IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
 
 ---
 
@@ -1917,8 +1917,9 @@ Item Master: medicines (brands of a dose) and every other stocked item; tax grou
 | hsn_code | TEXT | yes |  |  |
 | reorder_level | REAL | no | 0 |  |
 | track_expiry | INTEGER | no | 1 |  |
+| barcode | TEXT | yes |  | item barcode / GTIN |
 
-- Indexes: idx_drug_items_dose (dose_id)
+- Indexes: idx_drug_items_dose (dose_id); uq_drug_items_barcode (barcode COLLATE NOCASE) WHERE barcode IS NOT NULL
 
 ### Inventory and purchasing
 
@@ -2815,6 +2816,14 @@ A recorded dose of an inpatient's medication (MAR); soft-deleted when entered in
 | route | TEXT | yes |  | given doses only |
 | reason | TEXT | yes |  | held / refused / missed |
 | allergy_note | TEXT | yes |  | given despite a matching allergy: which, and why |
+| patient_scanned | INTEGER | no | 0 | 1 if patient wristband MRN matched |
+| patient_scan_code | TEXT | yes |  | scanned wristband barcode |
+| med_scanned | INTEGER | no | 0 | 1 if medicine barcode was scanned |
+| med_scan_code | TEXT | yes |  | scanned medicine barcode / GTIN |
+| scanned_item_id | INTEGER | yes |  | → drug_items |
+| five_rights | TEXT | yes |  | JSON summary of Five-Rights check |
+| barcode_warnings | TEXT | yes |  | closed-loop warnings raised |
+| override_reason | TEXT | yes |  | nurse override reason for barcode warning |
 | recorded_by | INTEGER | yes |  | → users |
 | recorded_at | TEXT | no | datetime('now', 'localtime') |  |
 | deleted, deleted_at, deleted_by | | | | soft delete (`recycle`) |
@@ -3097,3 +3106,24 @@ NPHIES patient insurance eligibility checks (`ELG…`) linked to patients, polic
 | checked_at, checked_by | | | | audit columns |
 
 - Indexes: ix_insurance_eligibilities_patient_id (patient_id); ix_insurance_eligibilities_encounter_id (encounter_id)
+
+#### `mar_scan_logs`
+
+Append-only closed-loop MAR barcode scan & Five-Rights warning log (records every wristband/medicine scan, blocked attempt, and overridden warning).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| admission_id | INTEGER | no |  | → admissions |
+| patient_id | INTEGER | no |  | → patients (`merge.MOVE`) |
+| medication_id | INTEGER | yes |  | → medications |
+| med_administration_id | INTEGER | yes |  | → med_administrations |
+| scan_stage | TEXT | no |  | CHECK Wristband / Medicine / Record |
+| wristband_code, medicine_code | TEXT | yes |  | scanned barcode / GTIN values |
+| matched_item_id | INTEGER | yes |  | → drug_items |
+| outcome | TEXT | no |  | CHECK Verified / Warning / Blocked / Overridden |
+| warnings, override_reason | TEXT | yes |  | five-rights warnings and nurse override |
+| scanned_by | INTEGER | yes |  | → users |
+| scanned_at | TEXT | no | datetime('now', 'localtime') |  |
+
+- Indexes: idx_mar_scan_logs_adm (admission_id, scanned_at); idx_mar_scan_logs_pat (patient_id); ix_mar_scan_logs_med_administration_id (med_administration_id)

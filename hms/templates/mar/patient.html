@@ -17,9 +17,41 @@
     {% if day != today %}<a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">Today</a>{% endif %}
   </form></div>
   {{ al.banner(allergies, a.allergies, check=allergy_nka) }}
+  {% if can('nursing_mar', 'create') and a.status in ('Admitted', 'Discharge advised') %}
+  <div id="mar-scanner" class="mar-scanner" data-scan-url="{{ url_for('mar.scan_check', aid=a.id) }}" data-day="{{ day.isoformat() }}" data-mrn="{{ a.mrn }}">
+    <div class="mar-scan-row">
+      <div class="mar-scan-step">
+        <label class="small">1. Scan wristband (MRN)
+          <div class="mar-scan-in">
+            <input id="mar-wb-input" autocomplete="off" placeholder="Scan patient wristband MRN, Enter">
+            <button type="button" class="btn small" id="mar-wb-btn">Verify</button>
+          </div>
+        </label>
+        <span class="badge" id="mar-wb-status">Wristband not scanned</span>
+      </div>
+      <div class="mar-scan-step">
+        <label class="small">2. Scan medicine (barcode / GTIN)
+          <div class="mar-scan-in">
+            <input id="mar-med-input" autocomplete="off" placeholder="Scan item barcode or GTIN, Enter">
+            <button type="button" class="btn small" id="mar-med-btn">Check</button>
+          </div>
+        </label>
+        <span class="badge" id="mar-med-status">Ready for scan</span>
+      </div>
+    </div>
+    <div id="mar-five-rights" class="mar-five-rights small">
+      <span class="badge" data-right="patient">1. Patient: Not scanned</span>
+      <span class="badge" data-right="drug">2. Drug: Not scanned</span>
+      <span class="badge" data-right="dose">3. Dose: Pending</span>
+      <span class="badge" data-right="route">4. Route: Pending</span>
+      <span class="badge" data-right="time">5. Time: Pending</span>
+    </div>
+    <div id="mar-scan-alert" class="small" aria-live="polite" hidden></div>
+  </div>
+  {% endif %}
 </section>
 
-{% for r in rows %}{% set m = r.med %}{% set allergy = allergy_meds.get(m.id) %}
+{% for r in rows %}{% set m = r.med %}{% set allergy = allergy_meds.get(m.id) %}{% set dlist = dispensed.get(m.id, []) %}
 <section class="card mar-med {{ 'mar-stopped' if not r.active }}">
   <div class="mar-drug">
     <div><strong>{{ m.drug }}</strong> {{ m.dose or '' }} · {{ m.route or '—' }} · {{ m.frequency or 'no frequency' }}
@@ -28,6 +60,7 @@
       {% elif not r.active %}<span class="badge s-cancelled">Course ended</span>{% endif %}
       {% if allergy %}<span class="badge allergy" title="{{ allergy|join('; ') }}">⚠ Allergy match</span>{% endif %}
       {% if m.dispense_status != 'Dispensed' %}<span class="badge s-checkedin" title="Not issued by the IP pharmacy yet">Not issued</span>{% endif %}
+      {% for di in dlist %}<span class="badge" title="Issued brand">{{ di.brand_name }}{% if di.barcode %} · <span class="mono">{{ di.barcode }}</span>{% endif %}</span>{% endfor %}
       <div class="muted small">{{ m.by_name or '' }} · from {{ m.created_at|nice_date }} {{ m.created_at[11:16]|time12 }}{% if m.duration %} · {{ m.duration }}{% endif %}{% if r.ends %} · until {{ r.ends.strftime('%d %b %Y %H:%M') }}{% endif %}{% if m.instructions %} · {{ m.instructions }}{% endif %}</div></div>
   </div>
   <div class="mar-doses">
@@ -36,7 +69,7 @@
       <div class="mar-time">{{ d.at.strftime('%H:%M') }} {% if not d.rec %}{{ md.badge(d.state) }}{% endif %}</div>
       {% if d.rec %}{{ md.recorded(d.rec) }}
       {% elif d.state in ('Due', 'Overdue') and can('nursing_mar', 'create') and a.status in ('Admitted', 'Discharge advised') %}
-      <details><summary class="btn small">Record</summary>{{ md.form(a, m, day, routes, allergy, d.at) }}</details>
+      <details data-mar-med="{{ m.id }}" data-mar-at="{{ d.at.strftime('%Y-%m-%d %H:%M:%S') }}"><summary class="btn small">Record</summary>{{ md.form(a, m, day, routes, allergy, d.at) }}</details>
       {% endif %}
     </div>
     {% endfor %}
@@ -44,10 +77,35 @@
     {% if not r.doses and not r.prn %}<p class="muted small">{% if r.kind == 'PRN' %}No doses given this day.{% else %}No doses this day.{% endif %}</p>{% endif %}
   </div>
   {% if r.kind == 'PRN' and r.active and m.status == 'Active' and can('nursing_mar', 'create') and a.status in ('Admitted', 'Discharge advised') %}
-  <details class="mar-prn"><summary class="btn small">+ Give a dose (as needed)</summary>{{ md.form(a, m, day, routes, allergy) }}</details>
+  <details class="mar-prn" data-mar-prn="{{ m.id }}"><summary class="btn small">+ Give a dose (as needed)</summary>{{ md.form(a, m, day, routes, allergy) }}</details>
   {% endif %}
 </section>
 {% else %}
 <section class="card"><p class="muted">No medicines prescribed on this admission.</p></section>
 {% endfor %}
+
+{% if scan_logs %}
+<section class="card">
+  <h2>Barcode Scan &amp; Warning Log</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Stage</th><th>Medicine / Item</th><th>Scanned codes</th><th>Outcome</th><th>Warnings / override</th><th>By</th></tr></thead>
+      <tbody>
+      {% for l in scan_logs %}
+        <tr>
+          <td class="small nowrap">{{ l.scanned_at|nice_date }} {{ l.scanned_at[11:16]|time12 }}</td>
+          <td class="small">{{ l.scan_stage }}</td>
+          <td class="small">{{ l.med_drug or '—' }}{% if l.item_brand %}<div class="muted">{{ l.item_brand }}</div>{% endif %}</td>
+          <td class="mono small">{% if l.wristband_code %}WB: {{ l.wristband_code }}{% endif %}{% if l.wristband_code and l.medicine_code %}<br>{% endif %}{% if l.medicine_code %}MED: {{ l.medicine_code }}{% endif %}</td>
+          <td><span class="badge {{ 'mar-given' if l.outcome == 'Verified' else ('mar-overdue' if l.outcome == 'Blocked' else 'mar-due') }}">{{ l.outcome }}</span></td>
+          <td class="small">{% if l.warnings %}<span class="{{ 'mar-allergy' if l.outcome in ('Blocked', 'Warning', 'Overridden') }}">{{ l.warnings }}</span>{% else %}—{% endif %}{% if l.override_reason %}<div class="muted">Override: {{ l.override_reason }}</div>{% endif %}</td>
+          <td class="small">{{ l.by_name or '' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='mar_scan.js') }}"></script>{% endblock %}
