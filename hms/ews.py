@@ -187,6 +187,16 @@ def score_set(db, vid):
         summary += " – " + ", ".join(threes) + " scoring 3"
     if sepsis:
         summary += f"; sepsis screen positive ({detail['sepsis']})"
+    # superseding must not hide a worse picture the doctor has not seen: carry the earlier peak forward
+    rank = {r: i for i, r in enumerate(RISKS)}
+    prior = db.execute("""SELECT a.score, a.risk, a.sepsis FROM ews_alerts a JOIN vitals v ON v.id = a.vitals_id
+                          WHERE a.encounter_id = ? AND a.status = 'Open' AND v.deleted = 0""",
+                       (v["encounter_id"] or -1,)).fetchall()
+    worse = [p for p in prior if rank.get(p["risk"], 0) > rank[res["risk"]] or (p["sepsis"] and not sepsis)]
+    if worse:
+        peak = max(worse, key=lambda p: (rank.get(p["risk"], 0), p["score"] or 0))
+        summary += (f"; earlier unacknowledged: NEWS2 {peak['score']} {peak['risk']}" +
+                    (", sepsis screen positive" if any(p["sepsis"] for p in worse) else ""))
     aid = db.execute("""INSERT INTO ews_alerts (vitals_id, patient_id, encounter_id, doctor_id, score, risk, sepsis,
                             summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                      (vid, v["patient_id"], v["encounter_id"], v["doctor_id"], res["score"], res["risk"],

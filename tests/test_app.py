@@ -10065,6 +10065,8 @@ def test_news2_on_save_alerts_doctor_supersede_delete_acknowledge(client, app):
     assert alerts[high_vid]["status"] == "Superseded" and alerts[high_vid]["sepsis"] == 1
     assert alerts[high_vid]["risk"] == "High" and "sepsis screen positive (temperature 38.6 °C)" in alerts[high_vid]["summary"]
     assert alerts[med_vid]["status"] == "Open" and alerts[med_vid]["risk"] == "Medium" and alerts[med_vid]["sepsis"] == 0
+    # the unacknowledged High (with sepsis) stays visible through the newer alert
+    assert "earlier unacknowledged: NEWS2 13 High, sepsis screen positive" in alerts[med_vid]["summary"]
     # a normal set later leaves the open alert waiting for the doctor
     ews_post_set(client, eid, **EWS_NORMAL)
     with app.app_context():
