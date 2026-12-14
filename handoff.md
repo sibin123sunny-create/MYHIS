@@ -1,6 +1,6 @@
 # handoff.md — Session handoff
 
-*Ḥayāh. Covers the whole project, 03 → 14 Dec 2026: plan phases 0–51, rebranded to Ḥayāh.*
+*Ḥayāh. Covers the whole project, 03 → 14 Dec 2026: plan phases 0–52, rebranded to Ḥayāh.*
 *Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
 `DATABASE.md`, the git history.*
 
@@ -47,7 +47,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` is clean and pushed. The last feature commit is phase 52 (closed-loop barcode MAR).
+- `main` is clean and pushed. The last feature commit is `1927489` — phase 52 (closed-loop barcode MAR).
 - **233 tests pass:** `.venv/Scripts/python -m pytest -q`, about 9–11 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
@@ -232,3 +232,60 @@ instance/             dev database, uploads, logs (never committed)
    5. Run the full suite, then commit and push (the user asked for a push after each phase).
 5. **At the end of the day:** if the user asks, add that day's entries to the daily log, and refresh this file's
    sections 02 and 06.
+
+---
+
+## 07 · Session Handover — 2026-12-14 (Antigravity → Claude Code)
+
+### Session Metadata
+- **Date / time:** `2026-12-14 15:35 +05:30`
+- **Outgoing agent:** Antigravity (Gemini)
+- **Incoming agent:** Claude Code
+- **Active git branch:** `main` (pushed to `origin/main`)
+- **Last pushed feature commit:** `1927489` (`Add closed-loop barcode MAR and five-rights checks (phase 52)`)
+- **Earlier commits in this session (`14 Dec`):** `51e43a0` (Phase 51 NPHIES transactions), `24a88d0` (Phase 50 NPHIES foundation)
+
+### Session History & Objective
+Completed the Saudi readiness NPHIES track (Phases 50–51, `MockTransport` simulation ready for CHI sandbox onboarding) and implemented **Phase 52 — Closed-loop medication administration (EMRAM 5 barcode MAR)**: Item Master barcodes/GTINs with GS1 DataMatrix parsing, patient wristband MRN verification, medicine barcode checks, full Five-Rights validation, interactive MAR scanner UI, and persistent warning/override logging.
+
+### What Changed (Phase 52 commit `1927489` + handover sync)
+- **`hms/schema.sql`:** Added `barcode` to `drug_items`; added `patient_scanned`, `patient_scan_code`, `med_scanned`, `med_scan_code`, `scanned_item_id`, `five_rights`, `barcode_warnings`, `override_reason` to `med_administrations`; created `mar_scan_logs` (`idx_mar_scan_logs_adm`, `idx_mar_scan_logs_pat`).
+- **`hms/db.py`:** Added the 9 new columns above to `EXTRA_COLUMNS`, `("mar_scan_logs", "med_administration_id")` to `EXTRA_INDEXES`, and `CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_items_barcode ON drug_items(barcode COLLATE NOCASE) WHERE barcode IS NOT NULL` inside `migrate()` after `EXTRA_COLUMNS`.
+- **`hms/merge.py` (line 45):** Added `("mar_scan_logs", "patient_id", "MAR barcode scans")` to `MOVE`.
+- **`hms/drugs.py` (lines 13–68, 289–366):** Added `BARCODE_RE`, `_gs1_expiry()`, and shared `parse_barcode()` (handles plain barcodes, EAN-13 ↔ GTIN-14 leading-0 normalization, and GS1 `(01)` GTIN / `(17)` expiry / `(10)` batch/lot extraction); added barcode validation/uniqueness enforcement on `drugs.items()` and `i.barcode LIKE ?` search filter.
+- **`hms/mar.py` (lines 12–41, 125–430+):** Added `dispensed_items_map()`, `find_item_by_barcode()`, `_med_matches_item()`, `five_rights_check()` (Patient, Drug, Dose, Route, Time + expired GS1 pack detection), `_log_scan()`, `scan_logs_for()`, `POST /nursing/mar/<int:aid>/scan-check` (`@requires("nursing_mar", "create")`, `@json_endpoint`), hard wristband blocking + `override_reason` gating in `record(aid)`, and audit actions `mar_scan_block`, `mar_scan_warn`, `mar_override`.
+- **`hms/static/mar_scan.js` (new):** Client script for `#mar-wb-input` and `#mar-med-input`, `X-CSRF-Token` POST to `mar.scan_check`, live Five-Rights badge updates, auto-opening matched dose `<details>`, filling hidden scan inputs, and revealing `[data-mar-override-wrap]` when warnings trigger.
+- **`hms/static/style.css`:** Added `.badge.mar-given` and `.mar-scanner` / `.mar-scan-*` / `.mar-five-rights` / `.mar-verified` / `.mar-scan-alert-*` rules using theme tokens.
+- **`hms/templates/master/drug_items.html`, `hms/templates/mar/patient.html`, `hms/templates/mar/_dose.html`, `hms/templates/mar/print.html`:** Added Barcode/GTIN input & display on Item Master, closed-loop scanner panel + Five-Rights bar + Barcode Scan & Warning Log table on MAR patient page, hidden scan inputs & override input on dose form, and verified/warning notes on MAR cells/printouts.
+- **`tests/test_app.py` (lines 4378–4402, 9778–9966):** Updated `test_json_helpers_answer_errors_with_json` for POST `mar.scan_check` (`+ 2` count + 401/403/404 JSON checks); added `test_item_master_barcode_and_gs1_parsing`, `test_closed_loop_mar_barcode_and_five_rights`, and `test_closed_loop_mar_migration_old_db`.
+- **Docs synced:** `API.md`, `DATABASE.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `GEMINI.md`, `handoff.md`.
+
+### Errors Encountered & Root Cause Analysis
+1. **Error:** `AssertionError: assert 11 == (9 + 1)` in `test_json_helpers_answer_errors_with_json` (`tests/test_app.py:4380`).
+   - **Why it happened:** `@json_endpoint` on `mar.scan_check` brought marked views to 11, while `JSON_HELPERS` only counts the 9 GET helpers (+ `emr.note_form`).
+   - **How it was fixed:** Updated `assert len(marked) == len(JSON_HELPERS) + 2` in `tests/test_app.py:4380` and added explicit POST `401`/`403`/`404` JSON checks for `/nursing/mar/.../scan-check` (`tests/test_app.py:4385–4402`). Full suite re-ran and passed (`233 passed in 609.25s`).
+2. **Error:** `TypeError: admit_for_test() got an unexpected keyword argument 'bed'`, `IndexError: No item with that key` (`a2["mrn"]`), `400 BAD REQUEST`, and `AttributeError` on `token(client, "/patients")` / `token(client, "/login")` in `test_closed_loop_mar_barcode_and_five_rights` (`tests/test_app.py:9809–9951`).
+   - **Why it happened:** `admit_for_test` uses `appt=1/2` rather than `bed=`; `admissions` rows don't carry `patients.mrn`; `relogin()` rotates session CSRF tokens; `/patients` is GET search without `_csrf`; `/logout` requires POST with `_csrf`.
+   - **How it was fixed:** Switched to `appt=1`/`appt=2`, queried `patients.mrn`, pulled `_csrf` from `/patients/new`, and POSTed `/logout` with `_csrf` before calling `token(client, "/login")`.
+3. **Error:** `sqlite3.IntegrityError: CHECK constraint failed` (`encounters.status`, `bills.status`) and `sqlite3.OperationalError: table admissions has no column named admission_no` / `no such column: status` (`ip_beds`) in scratch demo prep script.
+   - **Why it happened:** Ad-hoc SQL in throwaway scratch script used incorrect column/status literals instead of `schema.sql` (`Open`, `Unpaid`, `bed_stays`).
+   - **How it was fixed:** Checked `schema.sql` and updated the throwaway scratch script (`scratch/prep_demo.py`); zero impact on repo files.
+4. **Error:** `fatal: Unable to create 'D:/My HIS/.git/index.lock': Permission denied` on `git add`/`commit` and `Could not resolve host: github.com` on `git push` inside the Antigravity Windows sandbox.
+   - **Why it happened:** Windows sandbox blocks `.git` lock creation and outbound network DNS.
+   - **How it was fixed:** Re-ran git write/push commands outside the sandbox (`BypassSandbox: true`).
+
+### Current System State
+- **Tests:** `.venv/Scripts/python -m pytest -q` → **233 passed, 0 failed** (`0:10:09`). Verified UI in live Chromium browser against throwaway scratch DB on port `5009` (`1280x800` and `860x900` responsive check, 0 console errors), then stopped the demo server.
+- **Working features:** Phases 0–48 and 50–52 are complete on `main`.
+- **Blocked / external onboarding:** Phase 49 (ZATCA stamp / Fatoora API) awaits VAT-inclusive vs exclusive decision, `segno`/`cryptography` approval, and ZATCA CSID; Phase 51 live CHI endpoint testing awaits CHI NPHIES onboarding & PKI certs (`MockTransport` passes locally).
+- **Running services / added env vars / dependencies:** None. No new packages or environment variables added.
+
+### Key Decisions & Constraints
+- Kept non-barcode manual dose recording functional in `mar.record` (`patient_scan_code` and `med_scan_code` optional when scanning wasn't used) so urgent/legacy workflows and Phase 10 MAR tests stay intact; whenever scan codes are sent, strict five-rights checks run, wrong-patient wristbands are hard-blocked unconditionally, and drug/dose/route/time/expiry warnings require `override_reason` + log to `mar_scan_logs` and `audit_log`.
+- Indexes on `EXTRA_COLUMNS` (like `uq_drug_items_barcode`) live in `db.migrate()` after `EXTRA_COLUMNS`, never inside `schema.sql`.
+- Continue obeying `AGENTS.md` / `CLAUDE.md` rules: never commit `instance/` or `.env`, never invent external packages, keep `script-src 'self'` (no inline JS), classify every route in `hms/modules.py` + `API.md`, register `patient_id` tables in `merge.MOVE`, and only use `MockTransport` for offline NPHIES tests.
+
+### Future Plan & Immediate Next Steps
+1. **First action for Claude Code:** Read `handoff.md`, `CLAUDE.md`, `AGENTS.md`, and `IMPLEMENTATION_PLAN.md` (*Future development plan*), verify clean workspace with `git status` and `git log -1 --oneline`, and review `hms/vitals_master.py`, `hms/nursing.py`, and `hms/orders.py`.
+2. **Next build target — Phase 53 (Clinical decision support, EMRAM 5–6):** Compute NEWS2 (adult) and PEWS (paediatric) early warning scores automatically when vitals are saved (`vitals` / `vital_values`), add ward deterioration alerts / dashboard board + sepsis screen, and implement CPOE order sets (named diagnosis/specialty bundles of `services` + `medications`). Follow the phase workflow: implement → tests in `tests/test_app.py` → throwaway demo browser check → update `API.md`, `DATABASE.md`, `CLAUDE.md`, `README.md`, `IMPLEMENTATION_PLAN.md`, `handoff.md`, `GEMINI.md` → full pytest → commit & push.
+3. **Subsequent targets:** **Phase 54** (Quality & safety / CBAHI: incident reporting, infection-control isolation flags & HAI log, quality KPIs), then **Phase 55** (Arabic / RTL), or **Phase 49** / **Phase 51 live CHI run** as soon as ZATCA / CHI credentials arrive.

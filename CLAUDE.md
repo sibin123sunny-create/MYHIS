@@ -1,5 +1,7 @@
 # Ḥayāh – project guide
 
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code.
+
 ## Current state (updated 14 Dec 2026)
 
 Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
@@ -45,6 +47,13 @@ The module list further down is the full target roadmap; this section records wh
   `handoff.md`, `AGENTS.md`, this file and `IMPLEMENTATION_PLAN.md`; don't use two agents on this folder at once.
 - Test helpers live at the end of `tests/test_app.py`; grep before naming a new one (a duplicate name silently
   replaces the earlier helper).
+- Adding a `@json_endpoint` route requires updating `test_json_helpers_answer_errors_with_json` in `tests/test_app.py`
+  (`JSON_HELPERS` for GET endpoints, or explicit POST 401/403/404 JSON checks like `mar.scan_check`).
+- Indexes on columns added through `EXTRA_COLUMNS` in `hms/db.py` (e.g. `uq_drug_items_barcode`) must be created inside
+  `db.migrate()` *after* the `EXTRA_COLUMNS` loop, never in `schema.sql` (which executes before `EXTRA_COLUMNS` on
+  existing databases).
+- In tests, `/logout` is POST-only (`_csrf` required), `relogin()` rotates the CSRF token (fetch a new token from a
+  form page like `/patients/new`), and `admit_for_test` admission rows don't join `patients.mrn`.
 
 ### Built so far
 - **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,

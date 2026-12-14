@@ -281,7 +281,7 @@ Needed only when other systems connect (LIS analysers, PACS, insurance, national
 | PACS / DICOM viewer | Future | Store study links / accession numbers; open the vendor's viewer |
 | LIS analysers | Future | HL7 v2 over MLLP via a small interface listener writing to the same result tables |
 | Payment gateway | Future | Hosted payment page; only gateway reference ids stored, never card data |
-| Insurance / NPHIES / national platforms | Future (plan phases 50–51) | FHIR client in a dedicated module, with request / response logs |
+| Insurance / NPHIES / national platforms | Built (phases 50–51, `MockTransport` + `HttpTransport` awaiting CHI onboarding) | FHIR R4 client in `nphies_fhir.py` + `nphies.py`, with request / response logs (`nphies_messages`) |
 | ZATCA Fatoora (e-invoice clearance / reporting) | Partly: invoices generated (phase 48); stamp and API in phase 49 | Signed XML sent per invoice; status and retries per invoice; billing keeps working when Fatoora is down |
 
 Rule: every external call has a timeout, retries with backoff only for idempotent calls, and a visible status
@@ -411,6 +411,6 @@ Not on the path: microservices, Kubernetes, event buses. Each would cost more in
 | Database | SQLite WAL, one file | PostgreSQL |
 | Auth | Password + session, per-menu / action privileges, lockout, optional / required TOTP two-step sign-in, idle timeout, hash-chained audit trail | QR enrolment and recovery codes, LDAP / SSO, named roles |
 | API | Internal JSON for page features | Versioned `/api/v1/`, HL7 v2, FHIR, API keys |
-| Integrations | Browser printing; ZATCA invoice XML / QR data generated (no Fatoora call yet) | ZATCA stamp + Fatoora, NPHIES FHIR, SMS / email, PACS, LIS, payment gateway, national platforms (plan phases 49–57) |
+| Integrations | Browser printing; ZATCA invoice XML / QR data generated (no Fatoora call yet); NPHIES FHIR R4 client built (`MockTransport` active, CHI HTTP ready) | ZATCA stamp + Fatoora, live CHI NPHIES onboarding, SMS / email, PACS, LIS, payment gateway, national platforms (plan phases 49, 53–57) |
 | AI | None (rule-based decision support) | Optional draft-only assistants with audit |
 | Ops | One server, nightly backups, manual release | Multiple processes, reporting copy, job worker |
