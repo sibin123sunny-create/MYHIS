@@ -210,6 +210,9 @@ def create_app(test_config=None):
         app.register_blueprint(bp)
     modules.register(app)  # after blueprints, so the signed-in user is already loaded
 
+    from . import i18n
+    i18n.register(app)  # tr() / bi() / lang(); nice_date and time12 in the user's language
+
     from . import errors
     errors.register(app)  # error pages, and JSON errors for @json_endpoint views
 

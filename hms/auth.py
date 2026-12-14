@@ -31,8 +31,10 @@ def load_user():
             if last and now - last > limit:  # idle timeout (NCA ECC): sign out, come back to this page after
                 audit("idle_logout", "user", g.user["id"])
                 get_db().commit()
+                code = g.user["language"]
                 g.user = None
                 session.clear()
+                session["lang"] = code
                 flash(f"You were signed out after {limit // 60} minutes without activity. Sign in again.", "warning")
             elif not request.args.get("auto"):  # automatic reloads (ER board) are not activity
                 session["last_seen"] = now
@@ -170,9 +172,12 @@ def login():
 
 def start_session(db, user, nxt=""):
     """Sign the user in (after the password, and the code when two-step sign-in applies)."""
+    from .i18n import adopt_session_language
+    code = adopt_session_language(db, user)
     csrf = session.get("_csrf")
     session.clear()
     session.permanent = True
+    session["lang"] = code
     session["user_id"] = user["id"]
     session["pw"] = user_stamp(user)
     session["last_seen"] = time.time()
@@ -288,7 +293,10 @@ def logout():
     if g.get("user") is not None:
         audit("logout", "user", g.user["id"])
         get_db().commit()
+    code = session.get("lang") or (g.user["language"] if g.get("user") is not None else None)
     session.clear()
+    if code:
+        session["lang"] = code  # the sign-in page stays in the user's language
     return redirect(url_for("auth.login"))
 
 

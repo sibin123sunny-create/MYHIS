@@ -393,6 +393,17 @@ The module list further down is the full target roadmap; this section records wh
   after; hospital day ≤ 2 flagged POA; Suspected → Confirmed / Ruled out). Quality KPIs (`kpis.py`, `kpis` /quality/kpis,
   menu `quality_kpis` view / print, granted by hand): `kpis.compute(db, from, to)` with patient-days from
   `reports.occupancy_metrics`; per-patient-day rates count only incidents that happened during an admission.
+- **Arabic / RTL** (phase 55, `i18n.py`, no library): catalogue `hms/translations/ar.json` keyed by the English text
+  (a draft for the hospital to review); Jinja `tr("…", name=…)` (user's language, `%(name)s`), `bi("…")` (Arabic ·
+  English, patient prints), `ar()`, `lang()`, `text_dir()`, `name_ar(mrn)`; `nice_date` / `time12` localised. Wrap new
+  UI text in `tr()` – test `test_i18n_catalogue_covers_templates_menus_and_helpers` requires an Arabic entry for every
+  `tr` / `bi` / `L` literal, MODULES title / desc / label / group and `ipd.summary.SECTIONS` (`flask --app hms
+  i18n-missing`); text passed through a variable needs `i18n.variable_texts()`. `users.language`; `POST /language`
+  (`i18n.set_language`, public; before sign-in it sets the session and `lang_chosen`, adopted at sign-in). Every
+  `<html>` carries `lang` / `dir` (`test_every_page_renders_in_arabic`); `style.css` uses logical properties only
+  (no `margin-left`, `left:`, `text-align: left` …); band / sample labels / dental charts stay LTR. Patient prints
+  (invoice, discharge summary, prescription, OT / IVF consents with `body_ar`, band) are bilingual. Translated so far:
+  shell, menus, sign-in, account, error, print header. Don't name a template variable `tr`, `bi`, `ar` or `L`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -453,8 +464,9 @@ The module list further down is the full target roadmap; this section records wh
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
-  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **55** (Arabic / RTL), then 56–57.
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b Arabic for page bodies, messages and JS
+  strings · 56 PDPL consent / retention, downtime view · 57 platform (PostgreSQL option, DR, job worker, integration engine).
+  Recommended next: **56**, then 57.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.

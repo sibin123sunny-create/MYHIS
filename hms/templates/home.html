@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Home{% endblock %}
+{% block title %}{{ tr("Home") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Welcome, {{ g.user.full_name }}</h1>
-    <p class="muted">{{ today()|nice_date }} · choose a module</p>
+    <h1>{{ tr("Welcome, %(name)s", name=g.user.full_name) }}</h1>
+    <p class="muted">{{ today()|nice_date }} · {{ tr("choose a module") }}</p>
   </div>
 </div>
 
@@ -13,11 +13,11 @@
   <div class="tile">
     <a class="tile-main" href="{{ url_for(m.menu[0].endpoint) }}">
       <span class="tile-icon">{{ m.icon }}</span>
-      <span><strong>{{ m.title }}</strong><span class="muted small">{{ m.desc }}</span></span>
+      <span><strong>{{ tr(m.title) }}</strong><span class="muted small">{{ tr(m.desc) }}</span></span>
     </a>
   </div>
   {% else %}
-  <p class="muted">You don't have access to any module yet. Ask an administrator to assign one.</p>
+  <p class="muted">{{ tr("You don't have access to any module yet. Ask an administrator to assign one.") }}</p>
   {% endfor %}
 </div>
 {% endblock %}

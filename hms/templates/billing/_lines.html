@@ -1,5 +1,6 @@
+{% set L = bi if bilingual else tr %}
 <table class="bill-table">
-  <thead><tr><th>#</th><th>Description</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
+  <thead><tr><th>#</th><th>{{ L('Description') }}</th><th class="right">{{ L('Qty') }}</th><th class="right">{{ L('Rate') }}</th><th class="right">{{ L('Amount') }}</th></tr></thead>
   <tbody>
   {% for it in items %}
     <tr><td>{{ loop.index }}</td><td>{{ it.description }}{% if it.code_system and it.item_code %} <span class="mono small muted">{{ it.code_system }} {{ it.item_code }}</span>{% endif %}</td><td class="right">{{ '%g'|format(it.qty) }}</td>
@@ -7,10 +8,10 @@
   {% endfor %}
   </tbody>
   <tfoot>
-    <tr><td colspan="4" class="right">Total</td><td class="right">{{ '%.2f'|format(b.gross) }}</td></tr>
-    {% if b.discount %}<tr><td colspan="4" class="right">Discount</td><td class="right">− {{ '%.2f'|format(b.discount) }}</td></tr>{% endif %}
-    <tr class="strong"><td colspan="4" class="right">Net payable</td><td class="right">{{ '%.2f'|format(b.net) }}</td></tr>
-    <tr><td colspan="4" class="right">Paid</td><td class="right">{{ '%.2f'|format(b.paid) }}</td></tr>
-    {% if b.status != 'Cancelled' %}<tr class="strong"><td colspan="4" class="right">Balance</td><td class="right">{{ '%.2f'|format(b.net - b.paid) }}</td></tr>{% endif %}
+    <tr><td colspan="4" class="right">{{ L('Total') }}</td><td class="right">{{ '%.2f'|format(b.gross) }}</td></tr>
+    {% if b.discount %}<tr><td colspan="4" class="right">{{ L('Discount') }}</td><td class="right">− {{ '%.2f'|format(b.discount) }}</td></tr>{% endif %}
+    <tr class="strong"><td colspan="4" class="right">{{ L('Net payable') }}</td><td class="right">{{ '%.2f'|format(b.net) }}</td></tr>
+    <tr><td colspan="4" class="right">{{ L('Paid') }}</td><td class="right">{{ '%.2f'|format(b.paid) }}</td></tr>
+    {% if b.status != 'Cancelled' %}<tr class="strong"><td colspan="4" class="right">{{ L('Balance') }}</td><td class="right">{{ '%.2f'|format(b.net - b.paid) }}</td></tr>{% endif %}
   </tfoot>
 </table>

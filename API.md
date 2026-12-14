@@ -948,6 +948,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/login` | `auth.login` | public | Login |
 | POST | `/logout` | `auth.logout` | any signed-in user | Logout (audited) |
 | GET,POST | `/login/verify` | `auth.mfa` | public (a pending sign-in) | Second sign-in step: `code` (6-digit TOTP), or enrolment when the policy requires it; expires 5 minutes after the password; wrong codes count towards the lockout |
+| POST | `/language` | `i18n.set_language` | public | Interface language: `language` (`en` / `ar`), `next` (safe path). Signed in: saved as `users.language` (audited `set_language`); before sign-in: this browser's session, kept as the user's language at sign-in |
 | GET,POST | `/account/two-step` | `auth.mfa_setup` | any signed-in user | Turn on / replace two-step sign-in: shows the setup key, `code` confirms |
 | POST | `/account/two-step/off` | `auth.mfa_disable` | any signed-in user | Turn it off (`current_password`; refused when the policy requires it) |
 | GET | `/keepalive` | `auth.keepalive` | any signed-in user | 204; keeps the session from timing out while the user types (`common.js`) |

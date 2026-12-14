@@ -257,11 +257,13 @@ def index():
             kind = f.get("kind")
             t = db.execute("SELECT * FROM ot_consent_templates WHERE kind = ?", (kind,)).fetchone()
             title, body = f.get("title", "").strip()[:150], f.get("body", "").strip()[:8000]
+            body_ar = f.get("body_ar", "").strip()[:8000] or None
             if t is None or not title or not body:
                 raise RuleError("Enter the consent title and text.", back=url_for("ottariff.index", consent=kind) + "#consent")
-            version = t["version"] + (1 if (title, body) != (t["title"], t["body"]) else 0)
-            db.execute("""UPDATE ot_consent_templates SET title = ?, body = ?, version = ?, updated_at = datetime('now', 'localtime'),
-                          updated_by = ? WHERE id = ?""", (title, body, version, g.user["id"], t["id"]))
+            version = t["version"] + (1 if (title, body, body_ar) != (t["title"], t["body"], t["body_ar"]) else 0)
+            db.execute("""UPDATE ot_consent_templates SET title = ?, body = ?, body_ar = ?, version = ?,
+                          updated_at = datetime('now', 'localtime'), updated_by = ? WHERE id = ?""",
+                       (title, body, body_ar, version, g.user["id"], t["id"]))
             audit("update", "ot_consent_template", t["id"])
             msg = f"Consent text saved (version {version}). Consents already prepared keep their own text."
         elif what == "procedures":

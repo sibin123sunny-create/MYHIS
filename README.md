@@ -67,6 +67,11 @@ A doctor-linked login sees only their own appointments.
   formula: incidents and near-miss share, sentinel events and RCA within 45 days, overdue actions, falls and
   medication incidents of inpatients and confirmed HAI per 1000 patient-days, isolation days, critical results and early warning
   alerts acknowledged in time, 30-day readmissions, ALOS, occupancy, ER door-to-triage. Printable.
+- **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
+  in Arabic the layout mirrors and the menus, sign-in, account and print headers are in Arabic (other page text
+  stays English for now). The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
+  both languages with the patient's Arabic name; consent forms take an Arabic text. The Arabic wording is a draft
+  for the hospital to review (`flask --app hms i18n-missing` lists untranslated texts).
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.

@@ -1,21 +1,23 @@
 {% extends "print_base.html" %}
 {% block title %}{{ b.bill_no }}{% endblock %}
-{% block subtitle %}{{ 'Cancelled bill' if b.status == 'Cancelled' else ('Pharmacy invoice' if b.bill_type == 'Pharmacy' else 'Bill / invoice') }}{% endblock %}
+{% block subtitle %}{{ bi('Cancelled bill') if b.status == 'Cancelled' else (bi('Pharmacy invoice') if b.bill_type == 'Pharmacy' else bi('Bill / invoice')) }}{% endblock %}
 {% block sheet %}
-<h1>{{ b.patient_name }}</h1>
-<dl class="kv">
-  <dt>Bill no.</dt><dd class="mono"><strong>{{ b.bill_no }}</strong></dd>
-  <dt>Date</dt><dd>{{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</dd>
-  <dt>MRN</dt><dd class="mono">{{ b.mrn }}</dd>
-  {% if b.encounter_no %}<dt>Encounter</dt><dd class="mono">{{ b.encounter_no }}{% if b.token_no %} · token {{ b.token_no }}{% endif %}</dd>{% endif %}
-  {% if b.doctor_name %}<dt>Doctor</dt><dd>{{ b.doctor_name }}</dd>{% endif %}
-  <dt>Payer</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
-  <dt>Price list</dt><dd>{{ b.price_list or 'Standard prices' }}</dd>
+{% set pname_ar = name_ar(b.mrn) %}
+<h1>{{ b.patient_name }}{% if pname_ar %} <span class="pt-name-ar" lang="ar" dir="rtl">· {{ pname_ar }}</span>{% endif %}</h1>
+<dl class="kv bi">
+  <dt>{{ bi('Bill no.') }}</dt><dd class="mono"><strong>{{ b.bill_no }}</strong></dd>
+  <dt>{{ bi('Date') }}</dt><dd><bdi>{{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</bdi></dd>
+  <dt>{{ bi('MRN') }}</dt><dd class="mono">{{ b.mrn }}</dd>
+  {% if b.encounter_no %}<dt>{{ bi('Encounter') }}</dt><dd><span class="mono">{{ b.encounter_no }}</span>{% if b.token_no %} · {{ bi('Token') }} {{ b.token_no }}{% endif %}</dd>{% endif %}
+  {% if b.doctor_name %}<dt>{{ bi('Doctor') }}</dt><dd>{{ b.doctor_name }}</dd>{% endif %}
+  <dt>{{ bi('Payer') }}</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
+  <dt>{{ bi('Price list') }}</dt><dd>{{ b.price_list or bi('Standard prices') }}</dd>
 </dl>
+{% set bilingual = true %}
 <section>{% include "billing/_lines.html" %}</section>
 {% if pays %}
-<section><h2>Payments</h2>
-  {% for p in pays %}<div class="small">{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }} · {{ p.mode }}{% if p.reference %} ({{ p.reference }}){% endif %} · {{ '%.2f'|format(p.amount) }}</div>{% endfor %}
+<section><h2>{{ bi('Payments') }}</h2>
+  {% for p in pays %}<div class="small"><bdi>{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }}</bdi> · {{ p.mode }}{% if p.reference %} ({{ p.reference }}){% endif %} · <bdi>{{ '%.2f'|format(p.amount) }}</bdi></div>{% endfor %}
 </section>
 {% endif %}
 {% set ei = einvoices_for(b.id) %}{% set s = ei.settings %}
@@ -37,5 +39,5 @@
   <p class="small mono qr-payload">QR: {{ r.qr }}</p>
 </section>
 {% endfor %}
-<div class="foot">Status: {{ b.status }}. This is a computer-generated bill.</div>
+<div class="foot">{{ bi("Status") }}: {{ b.status }}. {{ bi("This is a computer-generated bill.") }}</div>
 {% endblock %}

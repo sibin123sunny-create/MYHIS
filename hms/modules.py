@@ -530,7 +530,7 @@ def menu_item_active(item):
     return current_menu() == item["key"]
 
 
-PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa"}  # auth.mfa checks the pending sign-in itself
+PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa", "i18n.set_language"}  # auth.mfa checks the pending sign-in itself
 
 
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself

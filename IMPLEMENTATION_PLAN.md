@@ -82,7 +82,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 53b | Order sets for CPOE (named bundles of services + medicines, applied from the EMR with the usual checks) | 15, 53a |
 | 54a | Incident reporting (any staff, anonymous option, investigation, RCA for sentinel events, actions, closure) | 46 |
 | 54b | Infection control (isolation precautions, HAI log) and quality KPIs for accreditation | 1, 43, 53a, 54a |
-| 55 | *Planned:* Arabic / RTL | 11 |
+| 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints (55b: page bodies) | 11 |
 | 56 | *Planned:* PDPL consent / retention, downtime view | 46 |
 | 57 | *Planned:* platform (PostgreSQL option, DR, job worker, integration engine) | — |
 
@@ -1445,11 +1445,43 @@ the data the system already holds.
 - **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
   page gives the quality team its accreditation evidence for any period.
 
+## Phase 55 — Arabic / right-to-left interface — done
+
+**Goal:** a user can work in Arabic with the layout mirrored, and the documents handed to patients print in both
+languages – without a new library.
+
+- **Translation layer** (`i18n.py`, no dependency; Flask-Babel was declined): catalogue `hms/translations/ar.json`
+  keyed by the English text; Jinja `tr("…")` (user's language, `%(name)s` values), `bi("…")` (Arabic · English, for
+  patient prints), `ar("…")`, `lang()`, `text_dir()`, `name_ar(mrn)`; a missing text shows in English.
+  `nice_date` / `time12` give Arabic month names and ص / م (Western digits, Gregorian). `flask --app hms i18n-missing`
+  lists texts without Arabic; a test requires none (template literals, menu titles / labels / descriptions,
+  discharge summary sections). **The Arabic text is a draft for the hospital to review.**
+- **Language per user:** `users.language` (`en` / `ar`), set on My account or from the user menu; the sign-in page
+  has its own switch (`POST /language`, public, CSRF; session only) and that choice becomes the user's language at
+  sign-in (audited `set_language`); signing out keeps the sign-in page in the user's language without passing it to
+  the next user.
+- **Right-to-left:** `<html lang dir>` on every page; `style.css` uses logical properties (inline-start / end), so
+  the layout mirrors; codes (`.mono`), numbers and dates are isolated; untranslated English text keeps its own reading
+  order (`unicode-bidi: plaintext`); the odontogram / perio chart, wristband and sample labels stay left-to-right.
+- **Translated now:** top bar and alerts, user menu, sidebar / module tiles (all menu titles and labels), sign-in,
+  two-step sign-in, My account, error page, print header.
+- **Bilingual patient prints** (whatever the printing user's language): invoice (with the existing ZATCA block),
+  discharge summary, prescription, OT and IVF consents, wristband (Arabic name, allergy flag); the patient's Arabic
+  name (`patients.full_name_ar`) where registered. Consent forms have an **Arabic text** (`body_ar` on
+  `ot_consent_templates` / `ivf_consent_templates`, same `{placeholders}`), copied at preparation and printed under the
+  English.
+- **DB:** `EXTRA_COLUMNS` `users.language`, `ot_consent_templates.body_ar`, `ot_consents.body_ar`,
+  `ivf_consent_templates.body_ar`, `ivf_consents.body_ar`.
+- **Left for 55b and later:** the bodies of module pages, flash / `RuleError` messages, JavaScript strings, Arabic
+  plural forms, Hijri dates, Arabic for other prints (lab report, admission slip, estimates).
+- **Done when:** an Arabic user sees the shell and menus in Arabic, mirrored, every page still renders, and the
+  patient documents carry both languages.
+
 ---
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–54 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
+Phases 0–55 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1478,7 +1510,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 52 | Closed-loop medication administration *(built — see Phase 52 above)*: scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GS1 GTIN on Item Master) in the MAR; five-rights check; warnings and overrides logged | 5, 47 | Barcode scanners |
 | 53 | Clinical decision support (EMRAM 5–6): *53a built* – NEWS2 computed from vitals with escalation alerts and a ward / ER board, sepsis screen (paediatric score left for later); *53b built* – order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
-| 55 | Arabic / RTL: translation layer for the UI (no new dependency, or Flask-Babel if agreed), `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
+| 55 | Arabic / RTL *(built — see Phase 55 above; page bodies, messages and JS strings follow as 55b)*: own translation layer, `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
 | 56 | PDPL and continuity: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
 | 57 | Platform: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
 
@@ -1514,7 +1546,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 55 (Arabic / RTL), then 56–57.
+2. **Next development:** phase 56 (PDPL consent / retention, downtime view), then 57; 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

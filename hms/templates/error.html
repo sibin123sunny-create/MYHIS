@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Error {{ code }}{% endblock %}
+{% block title %}{{ tr("Error") }} {{ code }}{% endblock %}
 {% macro body() %}
 <div class="card narrow center">
   <h1>{{ code }}</h1>
   <p>{{ message }}</p>
-  <a class="btn" href="{{ url_for('dashboard.index') }}">Back to dashboard</a>
+  <a class="btn" href="{{ url_for('dashboard.index') }}">{{ tr("Back to dashboard") }}</a>
 </div>
 {% endmacro %}
 {% block content %}{{ body() }}{% endblock %}

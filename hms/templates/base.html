@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ lang() }}" dir="{{ text_dir() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,26 +14,30 @@
 {% if g.user %}
 <header class="topbar">
   <a class="brand" href="{{ url_for('dashboard.index') }}"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png', v=2) }}" alt=""> Ḥayāh</a>
-  {% if cur_module %}<span class="crumb">/ {{ MODULES[cur_module].title }}</span>{% endif %}
+  {% if cur_module %}<span class="crumb">/ {{ tr(MODULES[cur_module].title) }}</span>{% endif %}
   {% set er_ack = er_unacknowledged() %}
-  {% if er_ack %}<a class="crit-alert er-alert" href="{{ url_for('adt.requests') }}" title="Admission requests from the ER that ADT hasn't acknowledged">🚑 {{ er_ack }} ER admission{{ 's' if er_ack > 1 }} to acknowledge</a>{% endif %}
+  {% if er_ack %}<a class="crit-alert er-alert" href="{{ url_for('adt.requests') }}" title="{{ tr("Admission requests from the ER that ADT hasn't acknowledged") }}">🚑 {{ tr("ER admissions to acknowledge: %(n)s", n=er_ack) }}</a>{% endif %}
   {% set ews_n, ews_url = ews_header() %}
-  {% if ews_n %}<a class="crit-alert ews-alert" href="{{ ews_url }}" title="Early warning alerts (NEWS2 / sepsis screen) to acknowledge">⚠ {{ ews_n }} early warning{{ 's' if ews_n > 1 }}</a>{% endif %}
+  {% if ews_n %}<a class="crit-alert ews-alert" href="{{ ews_url }}" title="{{ tr("Early warning alerts (NEWS2 / sepsis screen) to acknowledge") }}">⚠ {{ tr("Early warnings: %(n)s", n=ews_n) }}</a>{% endif %}
   {% set crit_n, crit_url, crit_over, crit_over_url = critical_header() %}
   {% if crit_n or crit_over %}<span class="crit-alerts">
-    {% if crit_over %}<a class="crit-alert overdue" href="{{ crit_over_url }}" title="Critical results not acknowledged in time">⏰ {{ crit_over }} overdue</a>{% endif %}
-    {% if crit_n %}<a class="crit-alert" href="{{ crit_url }}" title="Critical lab results waiting">‼ {{ crit_n }} critical result{{ 's' if crit_n > 1 }}</a>{% endif %}
+    {% if crit_over %}<a class="crit-alert overdue" href="{{ crit_over_url }}" title="{{ tr("Critical results not acknowledged in time") }}">⏰ {{ tr("Overdue: %(n)s", n=crit_over) }}</a>{% endif %}
+    {% if crit_n %}<a class="crit-alert" href="{{ crit_url }}" title="{{ tr("Critical lab results waiting") }}">‼ {{ tr("Critical results: %(n)s", n=crit_n) }}</a>{% endif %}
   </span>{% endif %}
   <details class="usermenu">
     <summary><span class="avatar-sm">{{ g.user.full_name[:1] }}</span><span class="um-name">{{ g.user.full_name }}</span></summary>
     <div class="um-pop">
-      <div class="muted small">{{ g.user.user_type }}{% if g.user.role == 'admin' %} · Administrator{% endif %}</div>
-      <a href="{{ url_for('auth.account') }}">My account</a>
-      <a href="{{ url_for('incidents.report') }}">Report an incident</a>
-      <a href="{{ url_for('incidents.mine') }}">My incident reports</a>
+      <div class="muted small">{{ g.user.user_type }}{% if g.user.role == 'admin' %} · {{ tr("Administrator") }}{% endif %}</div>
+      <a href="{{ url_for('auth.account') }}">{{ tr("My account") }}</a>
+      <a href="{{ url_for('incidents.report') }}">{{ tr("Report an incident") }}</a>
+      <a href="{{ url_for('incidents.mine') }}">{{ tr("My incident reports") }}</a>
+      <form method="post" action="{{ url_for('i18n.set_language') }}" class="um-lang">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+        {% for code, name in LANGUAGES.items() if code != lang() %}<button class="link" name="language" value="{{ code }}" lang="{{ code }}">{{ name }}</button>{% endfor %}
+      </form>
       <form method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button class="link">Sign out</button>
+        <button class="link">{{ tr("Sign out") }}</button>
       </form>
     </div>
   </details>
@@ -42,18 +46,18 @@
   {% if cur_module %}
   <aside class="sidebar">
       {% set mod = MODULES[cur_module] %}
-      <a class="back-home" href="{{ url_for('dashboard.index') }}">← Home</a>
-      <div class="side-title">{{ mod.icon }} {{ mod.title }}</div>
+      <a class="back-home" href="{{ url_for('dashboard.index') }}"><span class="flip-arrow">←</span> {{ tr("Home") }}</a>
+      <div class="side-title">{{ mod.icon }} {{ tr(mod.title) }}</div>
       <nav>
         {% set ns = namespace(group=None) %}
         {% for item in mod.menu if can(item.key) %}
           {% set active = menu_item_active(item) %}
-          {% if item.group and item.group != ns.group %}<div class="nav-group">{{ item.group }}</div>{% set ns.group = item.group %}
+          {% if item.group and item.group != ns.group %}<div class="nav-group">{{ tr(item.group) }}</div>{% set ns.group = item.group %}
           {% elif not item.group and ns.group %}<div class="nav-group nav-end"></div>{% set ns.group = None %}{% endif %}
-          <a href="{{ url_for(item.endpoint) }}" class="{{ 'on' if active }}">{{ item.label }}</a>
+          <a href="{{ url_for(item.endpoint) }}" class="{{ 'on' if active }}">{{ tr(item.label) }}</a>
           {% if item.children and active %}
             {% for ch in item.children %}
-              <a href="{{ url_for(ch.endpoint) }}" class="sub {{ 'on-sub' if request.endpoint == ch.endpoint }}">{{ ch.label }}</a>
+              <a href="{{ url_for(ch.endpoint) }}" class="sub {{ 'on-sub' if request.endpoint == ch.endpoint }}">{{ tr(ch.label) }}</a>
             {% endfor %}
           {% endif %}
         {% endfor %}

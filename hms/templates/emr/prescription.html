@@ -1,21 +1,22 @@
 {% extends "print_base.html" %}
 {% block title %}Prescription {{ e.encounter_no }}{% endblock %}
-{% block subtitle %}Prescription · {{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}{% endblock %}
+{% block subtitle %}{{ bi('Prescription') }} · {{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}{% endblock %}
 {% block sheet %}
-<h1>{{ e.patient_name }}</h1>
-<dl class="kv">
-  <dt>MRN</dt><dd class="mono">{{ e.mrn }}</dd>
-  <dt>Age / Sex</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
-  <dt>Date</dt><dd>{{ e.encounter_at|nice_date }} · {{ e.encounter_no }}</dd>
-  {% if e.allergies %}<dt>Allergies</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
-  {% if e.chief_complaint %}<dt>Complaint</dt><dd>{{ e.chief_complaint }}</dd>{% endif %}
-  {% if diagnoses %}<dt>Diagnosis</dt><dd>{% for d in diagnoses %}<div>{{ d.code }} – {{ d.description }}{% if d.certainty == 'Provisional' %} (provisional){% endif %}</div>{% endfor %}</dd>{% endif %}
+{% set pname_ar = name_ar(e.mrn) %}
+<h1>{{ e.patient_name }}{% if pname_ar %} <span lang="ar" dir="rtl">· {{ pname_ar }}</span>{% endif %}</h1>
+<dl class="kv bi">
+  <dt>{{ bi('MRN') }}</dt><dd class="mono">{{ e.mrn }}</dd>
+  <dt>{{ bi('Age / Sex') }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
+  <dt>{{ bi('Date') }}</dt><dd><bdi>{{ e.encounter_at|nice_date }}</bdi> · <span class="mono">{{ e.encounter_no }}</span></dd>
+  {% if e.allergies %}<dt>{{ bi('Allergies') }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
+  {% if e.chief_complaint %}<dt>{{ bi('Complaint') }}</dt><dd>{{ e.chief_complaint }}</dd>{% endif %}
+  {% if diagnoses %}<dt>{{ bi('Diagnosis') }}</dt><dd>{% for d in diagnoses %}<div><span class="mono">{{ d.code }}</span> – {{ d.description }}{% if d.certainty == 'Provisional' %} ({{ bi('provisional') }}){% endif %}</div>{% endfor %}</dd>{% endif %}
 </dl>
 <section>
   <h2>℞</h2>
   {% if meds %}
   <table class="bill-table">
-    <thead><tr><th>#</th><th>Medicine</th><th>Dose</th><th>Route</th><th>Frequency</th><th>Duration</th></tr></thead>
+    <thead><tr><th>#</th><th>{{ bi('Medicine') }}</th><th>{{ bi('Dose') }}</th><th>{{ bi('Route') }}</th><th>{{ bi('Frequency') }}</th><th>{{ bi('Duration') }}</th></tr></thead>
     <tbody>
     {% for m in meds %}
       <tr><td>{{ loop.index }}</td><td><strong>{{ m.drug }}</strong>{% if m.instructions %}<div class="small">{{ m.instructions }}</div>{% endif %}</td>
@@ -23,7 +24,7 @@
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="muted">No medicines prescribed in this visit.</p>{% endif %}
+  {% else %}<p class="muted">{{ bi('No medicines prescribed in this visit.') }}</p>{% endif %}
 </section>
-<div class="foot">{{ e.doctor_name }} · Signature: ______________________</div>
+<div class="foot">{{ e.doctor_name }} · {{ bi('Signature') }}: ______________________</div>
 {% endblock %}

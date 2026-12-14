@@ -1,28 +1,37 @@
 {% extends "base.html" %}
-{% block title %}My account{% endblock %}
+{% block title %}{{ tr("My account") }}{% endblock %}
 {% block content %}
-<h1>My account</h1>
+<h1>{{ tr("My account") }}</h1>
+<section class="card narrow">
+  <p><strong>{{ g.user.full_name }}</strong> · <span class="mono">{{ g.user.username }}</span> · {{ g.user.user_type }}{% if g.user.role == 'admin' %} · {{ tr("Administrator") }}{% endif %}</p>
+  <form class="form" method="post" action="{{ url_for('i18n.set_language') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('auth.account') }}">
+    <label>{{ tr("Language") }}
+      <select name="language" data-autosubmit>{% for code, name in LANGUAGES.items() %}<option value="{{ code }}" lang="{{ code }}" {{ 'selected' if code == lang() }}>{{ name }}</option>{% endfor %}</select>
+      <span class="small muted">{{ tr("Menus and screens that are translated show in this language; the rest stays in English. Patient prints show both.") }}</span></label>
+    <noscript><button class="btn">{{ tr("Save") }}</button></noscript>
+  </form>
+</section>
 <form class="card narrow" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <p><strong>{{ g.user.full_name }}</strong> · {{ g.user.username }} · {{ g.user.user_type }}{% if g.user.role == 'admin' %} · Administrator{% endif %}</p>
-  <h2>Change password</h2>
-  <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
-  <label>New password <input type="password" name="new_password" minlength="10" required autocomplete="new-password">
-    <span class="small muted">At least 10 characters, not containing your username. Other signed-in sessions end.</span></label>
-  <label>Confirm new password <input type="password" name="confirm_password" minlength="10" required autocomplete="new-password"></label>
-  <button class="btn primary">Update password</button>
+  <h2>{{ tr("Change password") }}</h2>
+  <label>{{ tr("Current password") }} <input type="password" name="current_password" required autocomplete="current-password"></label>
+  <label>{{ tr("New password") }} <input type="password" name="new_password" minlength="10" required autocomplete="new-password">
+    <span class="small muted">{{ tr("At least 10 characters, not containing your username. Other signed-in sessions end.") }}</span></label>
+  <label>{{ tr("Confirm new password") }} <input type="password" name="confirm_password" minlength="10" required autocomplete="new-password"></label>
+  <button class="btn primary">{{ tr("Update password") }}</button>
 </form>
 <section class="card narrow">
-  <h2>Two-step sign-in</h2>
+  <h2>{{ tr("Two-step sign-in") }}</h2>
   {% if g.user.mfa_secret %}
-  <p>On since {{ g.user.mfa_enabled_at|nice_date if g.user.mfa_enabled_at }}: sign-in asks for a code from your authenticator app.</p>
-  <div class="actions"><a class="btn" href="{{ url_for('auth.mfa_setup') }}">Replace authenticator</a></div>
+  <p>{{ tr("On since %(date)s: sign-in asks for a code from your authenticator app.", date=(g.user.mfa_enabled_at|nice_date if g.user.mfa_enabled_at else '—')) }}</p>
+  <div class="actions"><a class="btn" href="{{ url_for('auth.mfa_setup') }}">{{ tr("Replace authenticator") }}</a></div>
   <form class="form" method="post" action="{{ url_for('auth.mfa_disable') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
-    <button class="btn ghost">Turn off</button></form>
+    <label>{{ tr("Current password") }} <input type="password" name="current_password" required autocomplete="current-password"></label>
+    <button class="btn ghost">{{ tr("Turn off") }}</button></form>
   {% else %}
-  <p>Off. Add a code from an authenticator app to your password for a safer sign-in.</p>
-  <a class="btn primary" href="{{ url_for('auth.mfa_setup') }}">Turn on</a>
+  <p>{{ tr("Off. Add a code from an authenticator app to your password for a safer sign-in.") }}</p>
+  <a class="btn primary" href="{{ url_for('auth.mfa_setup') }}">{{ tr("Turn on") }}</a>
   {% endif %}
 </section>
 {% endblock %}

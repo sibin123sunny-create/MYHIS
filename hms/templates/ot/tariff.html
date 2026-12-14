@@ -83,6 +83,8 @@
   <form class="form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="consent"><input type="hidden" name="kind" value="{{ cur.kind }}">
     <label>Title <input name="title" maxlength="150" required value="{{ cur.title }}"></label>
     <label>Text <textarea name="body" rows="8" maxlength="8000" required>{{ cur.body }}</textarea></label>
+    <label>Arabic text <span class="small muted">(printed under the English; same {placeholders})</span>
+      <textarea name="body_ar" rows="8" maxlength="8000" dir="rtl" lang="ar">{{ cur.body_ar or '' }}</textarea></label>
     <div class="form-actions"><a class="btn ghost" href="{{ url_for('ottariff.index') }}#consent">Cancel</a><button class="btn">Save consent text</button></div></form>{% endif %}{% endif %}
 </section>
 {% endblock %}

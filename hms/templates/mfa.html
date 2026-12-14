@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Verify sign-in{% endblock %}
+{% block title %}{{ tr("Verify sign-in") }}{% endblock %}
 {% block bare %}
 <div class="login-wrap">
   <form class="card login" method="post" autocomplete="off">
@@ -9,18 +9,17 @@
     {% endwith %}
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     {% if enrolling %}
-    <h2>Set up two-step sign-in</h2>
-    <p class="small">The hospital requires a code from an authenticator app (Microsoft Authenticator, Google Authenticator, …) at sign-in.
-      In the app choose <em>Add account → Enter a setup key</em> (time-based) and type this key:</p>
+    <h2>{{ tr("Set up two-step sign-in") }}</h2>
+    <p class="small">{{ tr("The hospital requires a code from an authenticator app (Microsoft Authenticator, Google Authenticator, …) at sign-in. In the app choose Add account → Enter a setup key (time-based) and type this key:") }}</p>
     <p class="mono setup-key">{{ key }}</p>
-    <p class="small muted">Account name: your username. Then enter the 6-digit code the app shows.</p>
+    <p class="small muted">{{ tr("Account name: your username. Then enter the 6-digit code the app shows.") }}</p>
     {% else %}
-    <h2>Two-step sign-in</h2>
-    <p class="small">Enter the 6-digit code from your authenticator app.</p>
+    <h2>{{ tr("Two-step sign-in") }}</h2>
+    <p class="small">{{ tr("Enter the 6-digit code from your authenticator app.") }}</p>
     {% endif %}
-    <label>Code <input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus autocomplete="one-time-code"></label>
-    <button class="btn primary wide">{{ 'Turn on and sign in' if enrolling else 'Verify' }}</button>
-    <p class="small muted">Lost the app? Ask an administrator to reset your two-step sign-in.</p>
+    <label>{{ tr("Code") }} <input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus autocomplete="one-time-code"></label>
+    <button class="btn primary wide">{{ tr("Turn on and sign in") if enrolling else tr("Verify") }}</button>
+    <p class="small muted">{{ tr("Lost the app? Ask an administrator to reset your two-step sign-in.") }}</p>
   </form>
 </div>
 {% endblock %}

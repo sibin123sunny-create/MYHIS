@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <title>Patient band · {{ a.patient_name }} · Ḥayāh</title>
@@ -18,6 +18,7 @@
     .band .wb-who { flex: 1; min-width: 0; display: block; }
     .band .name { font-size: {{ '13pt' if size == 'adult' else '10pt' }}; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .band .line { font-size: {{ '8pt' if size == 'adult' else '6.5pt' }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .band .name-ar { font-size: {{ '10pt' if size == 'adult' else '8pt' }}; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .band .mono { font-family: "Courier New", monospace; font-weight: 700; }
     .band .flags { display: flex; flex-direction: column; gap: 1mm; align-items: stretch; }
     .band .flag { font-size: {{ '7.5pt' if size == 'adult' else '6pt' }}; font-weight: 700; padding: .4mm 1.5mm; border: 1.5px solid #000; text-align: center; white-space: nowrap; }
@@ -34,11 +35,12 @@
   <div class="band">
     <div class="wb-who">
       <div class="name">{{ a.patient_name }}</div>
-      <div class="line"><span class="mono">{{ a.mrn }}</span> · {{ a.encounter_no }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}{% if a.date_of_birth %} · DOB {{ a.date_of_birth|nice_date }}{% endif %}</div>
-      <div class="line">{{ a.doctor_name }} · adm. {{ a.admitted_at|nice_date }} · bed {{ a.bed_no }} ({{ a.ward }})</div>
+      {% set pname_ar = name_ar(a.mrn) %}{% if pname_ar %}<div class="name-ar" lang="ar" dir="rtl">{{ pname_ar }}</div>{% endif %}
+      <div class="line"><span class="mono">{{ a.mrn }}</span> · {{ a.encounter_no }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}{% if a.date_of_birth %} · DOB {{ a.date_of_birth|nice_date('en') }}{% endif %}</div>
+      <div class="line">{{ a.doctor_name }} · adm. {{ a.admitted_at|nice_date('en') }} · bed {{ a.bed_no }} ({{ a.ward }})</div>
     </div>
     <div class="flags">
-      {% if allergy_names %}<div class="flag allergy" title="{{ allergy_list|join('; ') }}">⚠ ALLERGY: {{ allergy_names|join(', ') }}</div>
+      {% if allergy_names %}<div class="flag allergy" title="{{ allergy_list|join('; ') }}">⚠ {{ bi('ALLERGY') }}: {{ allergy_names|join(', ') }}</div>
       {% elif nka %}<div class="flag">NKA</div>{% endif %}
       {% if a.blood_group %}<div class="flag">{{ a.blood_group }}</div>{% endif %}
     </div>

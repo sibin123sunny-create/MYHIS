@@ -158,6 +158,9 @@ EXTRA_COLUMNS = [
     ("users", "phone", "TEXT"),
     ("users", "email", "TEXT"),
     ("users", "can_login", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "language", "TEXT NOT NULL DEFAULT 'en'"),  # interface language (i18n.LANGUAGES)
+    ("ot_consent_templates", "body_ar", "TEXT"), ("ot_consents", "body_ar", "TEXT"),  # Arabic text (phase 55)
+    ("ivf_consent_templates", "body_ar", "TEXT"), ("ivf_consents", "body_ar", "TEXT"),
     ("departments", "code", "TEXT"),
     ("departments", "active", "INTEGER NOT NULL DEFAULT 1"),
     ("doctors", "clinic_id", "INTEGER REFERENCES clinics(id)"),

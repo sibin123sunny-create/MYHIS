@@ -70,14 +70,14 @@
   <h2>Actions</h2>
   <div class="ip-actions">
     {% if can('adt_inpatients', 'edit') and not a.final_at %}
-    <details class="ip-act" id="transfer"{{ ' open' if tr and open_transfer == tr.id }}><summary class="btn{{ ' warn' if tr }}">⇄ Transfer bed{% if tr %} (requested){% endif %}</summary>
+    <details class="ip-act" id="transfer"{{ ' open' if treq and open_transfer == treq.id }}><summary class="btn{{ ' warn' if treq }}">⇄ Transfer bed{% if treq %} (requested){% endif %}</summary>
       <form method="post" action="{{ url_for('adt.transfer', aid=a.id) }}" class="form">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        {% if tr %}<div class="tr-req"><span class="badge prio-{{ tr.priority|lower }}">{{ tr.priority }}</span> <strong>{{ tr.transfer_type }}</strong>
-          Requested by <strong>{{ tr.by_name or '—' }}</strong> {{ tr.requested_at|nice_date }} {{ tr.requested_at[11:16]|time12 }}:
-          {{ tr.reason }}{% if tr.to_category or tr.to_station %} · wants <strong>{{ [tr.to_category, tr.to_station]|select|join(' · ') }}</strong>{% endif %}
+        {% if treq %}<div class="tr-req"><span class="badge prio-{{ treq.priority|lower }}">{{ treq.priority }}</span> <strong>{{ treq.transfer_type }}</strong>
+          Requested by <strong>{{ treq.by_name or '—' }}</strong> {{ treq.requested_at|nice_date }} {{ treq.requested_at[11:16]|time12 }}:
+          {{ treq.reason }}{% if treq.to_category or treq.to_station %} · wants <strong>{{ [treq.to_category, treq.to_station]|select|join(' · ') }}</strong>{% endif %}
           <div class="muted small">Matching beds are listed first (★). Transferring closes the request.</div></div>{% endif %}
-        {% set tt = tr.transfer_type if tr else 'Permanent' %}
+        {% set tt = treq.transfer_type if treq else 'Permanent' %}
         <fieldset class="tr-types"><legend>Transfer type<b class="star">*</b></legend>
           {% for t in transfer_types %}<label><input type="radio" name="transfer_type" value="{{ t }}" {{ 'checked' if t == tt }}> <strong>{{ t }}</strong>
             <span class="muted small">{{ {'Permanent': 'moves bed and charges; the old bed goes to cleaning',
@@ -86,7 +86,7 @@
         </fieldset>
         <label><span>New bed<b class="star">*</b></span><select name="bed_id" required><option value="">Choose…</option>
           {% for b in beds %}<option value="{{ b.id }}" {{ 'disabled' if b.why }}>{{ '★ ' if b.id in matching and not b.why }}{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }}){{ ' – ' ~ b.why if b.why }}{{ ' – other gender in the room' if b.note and not b.why }}</option>{% endfor %}</select></label>
-        <label><span>Reason<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="e.g. Shifted to ICU, patient request" value="{{ tr.reason[:200] if tr else '' }}"></label>
+        <label><span>Reason<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="e.g. Shifted to ICU, patient request" value="{{ treq.reason[:200] if treq else '' }}"></label>
         <button class="btn primary">Transfer</button>
       </form></details>
     <details class="ip-act"><summary class="btn">Change doctor</summary>

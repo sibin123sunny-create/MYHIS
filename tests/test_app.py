@@ -1909,7 +1909,7 @@ def test_emr_entry_complaints_and_icd10_diagnoses(client, app):
     assert [r["code"] for r in client.get("/emr/icd10").get_json()["results"]] == ["J06.9", "R50.9"] or \
         {r["code"] for r in client.get("/emr/icd10").get_json()["results"]} == {"J06.9", "R50.9"}
     rx = client.get(f"/emr/encounter/{eid}/prescription").get_data(as_text=True)
-    assert "J06.9 – Acute upper respiratory infection, unspecified (provisional)" in rx
+    assert "J06.9</span> – Acute upper respiratory infection, unspecified (مبدئي · provisional)" in rx
     assert "R50.9" in client.get(f"/emr/patient/{pid}?eid={eid}&tab=visits").get_data(as_text=True)
     # no primary chosen → the first becomes primary; removing all clears them
     r = client.post(f"/emr/encounter/{eid}/notes", data={
@@ -2531,7 +2531,7 @@ def test_critical_lab_result_alert_notify_and_acknowledge(client, app):
     assert a["status"] == "Open" and a["doctor_id"] == 1 and "Potassium 6.9 mmol/L (critical high)" == a["summary"]
     # the laboratory records whom it informed
     html = client.get("/critical/lab").get_data(as_text=True)
-    assert "Not yet informed" in html and "Potassium 6.9" in html and "critical result" in html  # header badge
+    assert "Not yet informed" in html and "Potassium 6.9" in html and "Critical results: 1" in html  # header badge
     assert "Enter whom you informed" in client.post(f"/critical/{a['id']}/notify", data={"_csrf": t, "notify_method": "Phone"},
                                                     follow_redirects=True).get_data(as_text=True)
     client.post(f"/critical/{a['id']}/notify", data={"_csrf": t, "notified_to": "Dr. Asha Menon", "notify_method": "Phone",
@@ -2548,7 +2548,7 @@ def test_critical_lab_result_alert_notify_and_acknowledge(client, app):
         db.execute("UPDATE critical_alerts SET created_at = datetime('now', 'localtime', '-45 minutes')")
         db.commit()
     html = client.get("/critical/lab?show=overdue").get_data(as_text=True)
-    assert "⏰ 1 overdue" in html and "Overdue · 45 min" in html and "Record escalation" in html
+    assert "⏰ Overdue: 1" in html and "Overdue · 45 min" in html and "Record escalation" in html
     client.post(f"/critical/{a['id']}/escalate", data={"_csrf": t, "escalated_to": "Dr. Head of Medicine",
                                                        "escalate_note": "Phoned, will see the patient"})
     html = client.get("/critical/lab?show=overdue").get_data(as_text=True)
@@ -2563,14 +2563,14 @@ def test_critical_lab_result_alert_notify_and_acknowledge(client, app):
     # the doctor of the visit: header badge, chart banner, acknowledgement with the action taken
     relogin(client, "drasha")
     html = client.get(f"/emr/patient/{pid}").get_data(as_text=True)
-    assert "1 critical result" in html and "Critical result – action needed" in html and "Potassium 6.9" in html
+    assert "Critical results: 1" in html and "Critical result – action needed" in html and "Potassium 6.9" in html
     assert "lab informed Dr. Asha Menon" in html
     t = token(client, "/critical/emr")
     assert "Enter the action taken" in client.post(f"/critical/{a['id']}/acknowledge", data={"_csrf": t},
                                                    follow_redirects=True).get_data(as_text=True)
     client.post(f"/critical/{a['id']}/acknowledge", data={"_csrf": t, "ack_note": "Patient recalled, ECG and repeat K+"})
     html = client.get(f"/emr/patient/{pid}").get_data(as_text=True)
-    assert "action needed" not in html and "critical result" not in html.split("</header>")[0]
+    assert "action needed" not in html and "Critical results:" not in html.split("</header>")[0]
     assert "Patient recalled" in client.get("/critical/emr?show=all").get_data(as_text=True)
     with app.app_context():
         a = get_db().execute("SELECT * FROM critical_alerts").fetchone()
@@ -7280,13 +7280,13 @@ def test_er_to_ip_acknowledge_charges_and_bed_move(client, app):
     ct = token(client, f"/emr/patient/{pid}?eid={eid}")
     client.post(f"/emr/ip/encounter/{eid}/request", data={"_csrf": ct, "doctor_id": "1", "priority": "Emergency",
                                                          "reason": "Stroke"})
-    assert "1 ER admission to acknowledge" in client.get("/adt/requests").get_data(as_text=True)
+    assert "ER admissions to acknowledge: 1" in client.get("/adt/requests").get_data(as_text=True)
     assert "Waiting for ADT" in client.get("/er/").get_data(as_text=True)
     with app.app_context():
         rid = get_db().execute("SELECT id FROM admission_requests").fetchone()[0]
     rt = token(client, "/adt/requests")
     client.post(f"/adt/requests/{rid}/acknowledge", data={"_csrf": rt})
-    assert "ER admission to acknowledge" not in client.get("/adt/requests").get_data(as_text=True)
+    assert "ER admissions to acknowledge" not in client.get("/adt/requests").get_data(as_text=True)
     assert "ADT acknowledged" in client.get("/er/").get_data(as_text=True)
 
     def admit():
@@ -7336,9 +7336,9 @@ def test_er_to_ip_acknowledge_charges_and_bed_move(client, app):
     with app.app_context():
         get_db().execute("UPDATE admission_requests SET acknowledged_at = NULL, acknowledged_by = NULL")
         get_db().commit()
-    assert "1 ER admission to acknowledge" in client.get("/adt/requests").get_data(as_text=True)
+    assert "ER admissions to acknowledge: 1" in client.get("/adt/requests").get_data(as_text=True)
     admit()
-    assert "ER admission to acknowledge" not in client.get("/adt/requests").get_data(as_text=True)
+    assert "ER admissions to acknowledge" not in client.get("/adt/requests").get_data(as_text=True)
     with app.app_context():
         assert get_db().execute("SELECT acknowledged_at FROM admission_requests").fetchone()[0]
     # the OP pharmacy won't dispense on the admitted ER visit
@@ -10074,7 +10074,7 @@ def test_news2_on_save_alerts_doctor_supersede_delete_acknowledge(client, app):
     # the doctor sees it: header badge, chart banner, list
     chart = client.get("/emr/patient/1").get_data(as_text=True)
     assert "Early warning – patient deteriorating" in chart and "NEWS2 5 (Medium)" in chart
-    assert "1 early warning" in chart
+    assert "Early warnings: 1" in chart
     assert "NEWS2 5 (Medium)" in client.get("/emr/ews-alerts").get_data(as_text=True)
     # deleting the Medium set (entered in error) hides its alert and re-opens the High one
     t = token(client, f"/nursing/encounter/{eid}")
@@ -10095,7 +10095,7 @@ def test_news2_on_save_alerts_doctor_supersede_delete_acknowledge(client, app):
         assert db.execute("SELECT 1 FROM audit_log WHERE action = 'acknowledge' AND entity = 'ews_alert'").fetchone()
     r = client.post(f"/emr/ews-alerts/{aid}/acknowledge", data={"_csrf": t, "ack_note": "again"}, follow_redirects=True)
     assert "no longer open" in r.get_data(as_text=True)
-    assert "early warning" not in client.get("/emr/").get_data(as_text=True).split("usermenu")[0]  # badge gone
+    assert "Early warnings:" not in client.get("/emr/").get_data(as_text=True).split("usermenu")[0]  # badge gone
     # score shown with the vitals
     assert "NEWS2 0" in client.get("/emr/patient/1?tab=vitals").get_data(as_text=True)
 
@@ -10673,3 +10673,117 @@ def test_merge_with_the_same_isolation_on_both_records(client, app):
                                 (keep,)).fetchall()
     active = sorted(x["kind"] for x in rows if x["ended_at"] is None)
     assert active == ["Contact", "Droplet"] and any((x["end_reason"] or "").startswith("Merged into") for x in rows)
+
+
+# ---------------- Arabic / right-to-left interface (phase 55) ----------------
+
+def test_i18n_catalogue_covers_templates_menus_and_helpers(app):
+    from hms import i18n
+    with app.app_context():
+        assert i18n.missing() == []  # every tr() / bi() / L() text, menu title, label and description has Arabic
+        cat = i18n.catalogue("ar")
+        assert all(v.strip() for v in cat.values())
+        # placeholders survive translation
+        for k, v in cat.items():
+            assert sorted(re.findall(r"%\((\w+)\)s", k)) == sorted(re.findall(r"%\((\w+)\)s", v)), k
+        assert i18n.translate("Home", "ar") == "الرئيسية" and i18n.translate("Not in the catalogue", "ar") == "Not in the catalogue"
+        assert i18n.translate("Welcome, %(name)s", "ar", name="Asha") == "مرحبًا، Asha"
+        assert i18n.bi("Bill no.") == "رقم الفاتورة · Bill no." and i18n.bi("Not in the catalogue") == "Not in the catalogue"
+        assert i18n.nice_date("2026-12-14", "ar") == "14 ديسمبر 2026" and i18n.nice_date("2026-12-14", "en") == "14 Dec 2026"
+        assert i18n.time12("14:05", "ar") == "02:05 م" and i18n.time12("00:30", "en") == "12:30 AM"
+
+
+def test_language_switch_sign_in_page_account_and_rtl(client, app):
+    t = token(client)
+    assert 'dir="ltr"' in client.get("/login").get_data(as_text=True)
+    assert client.post("/language", data={"language": "ar"}).status_code == 400  # CSRF
+    r = client.post("/language", data={"_csrf": t, "language": "ar", "next": "//evil.example/x"})
+    assert r.headers["Location"].endswith("/login")  # unsafe next → the sign-in page
+    page = client.get("/login").get_data(as_text=True)
+    assert 'lang="ar" dir="rtl"' in page and "تسجيل الدخول" in page and ">English</button>" in page
+    # the language picked on the sign-in page becomes the user's language
+    login(client)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT language FROM users WHERE username = 'admin'").fetchone()[0] == "ar"
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'set_language'").fetchone()[0] == 1
+    home = client.get("/").get_data(as_text=True)
+    assert 'dir="rtl"' in home and "تسجيل الخروج" in home and "حسابي" in home and "مرحبًا" in home
+    side = client.get("/patients/").get_data(as_text=True)
+    assert "تسجيل المرضى" in side and "الاستقبال" in side
+    # after signing out the sign-in page stays Arabic, but another user isn't switched by it
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    assert 'dir="rtl"' in client.get("/login").get_data(as_text=True)
+    login(client, "admin")
+    make_user(client, app, "langtest")
+    relogin(client, "langtest")
+    with app.app_context():
+        assert get_db().execute("SELECT language FROM users WHERE username = 'langtest'").fetchone()[0] == "en"
+    # My account: the user changes it back; unknown languages are refused
+    t = token(client, "/account")
+    assert "Unknown language" in client.post("/language", data={"_csrf": t, "language": "xx", "next": "/account"},
+                                             follow_redirects=True).get_data(as_text=True)
+    client.post("/language", data={"_csrf": t, "language": "ar", "next": "/account"})
+    acc = client.get("/account").get_data(as_text=True)
+    assert 'dir="rtl"' in acc and "اللغة" in acc and '<option value="ar" lang="ar" selected>' in acc
+    client.post("/language", data={"_csrf": t, "language": "en", "next": "/account"})
+    assert 'dir="ltr"' in client.get("/account").get_data(as_text=True)
+
+
+def test_every_page_renders_in_arabic(app, client):
+    """Every GET page without URL parameters renders right-to-left for an Arabic-language admin."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        db.commit()
+    checked = 0
+    for rule in app.url_map.iter_rules():
+        if "GET" not in rule.methods or rule.arguments or rule.endpoint in {"auth.logout", "static"}:
+            continue
+        r = client.get(rule.rule)
+        assert r.status_code < 500, (rule.rule, r.status_code)
+        if r.status_code == 200 and r.mimetype == "text/html" and "<html" in r.get_data(as_text=True):
+            html = r.get_data(as_text=True)
+            assert 'dir="rtl"' in html or 'dir="ltr"' in html, rule.rule
+            checked += 1
+    assert checked > 50
+
+
+def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patients SET full_name_ar = 'أرون كومار' WHERE id = (SELECT patient_id FROM appointments WHERE id = 1)")
+        db.commit()
+    # the invoice: labels in both languages whoever prints it, and the Arabic name
+    eid = enc_id(check_in(client, 1))
+    b = bill_of(app, eid)
+    inv = client.get(f"/billing/{b['id']}/print").get_data(as_text=True)
+    assert 'dir="ltr"' in inv and "رقم الفاتورة · Bill no." in inv and "صافي المستحق · Net payable" in inv and "أرون كومار" in inv
+    # OT consent: an Arabic text on the form is copied with the placeholders filled and printed under the English
+    req, _e = ot_make_request(client, app)
+    tt = token(client, "/master/ot-tariff/")
+    with app.app_context():
+        tpl = get_db().execute("SELECT * FROM ot_consent_templates WHERE kind = 'surgery'").fetchone()
+    client.post("/master/ot-tariff/", data={"_csrf": tt, "what": "consent", "kind": "surgery", "title": tpl["title"],
+                                            "body": tpl["body"], "body_ar": "أوافق على إجراء {procedures} للمريض {patient}."})
+    with app.app_context():
+        t2 = get_db().execute("SELECT * FROM ot_consent_templates WHERE kind = 'surgery'").fetchone()
+    assert t2["version"] == tpl["version"] + 1 and t2["body_ar"].startswith("أوافق")
+    vt = token(client, f"/emr/ot/request/{req['id']}")
+    client.post(f"/emr/ot/request/{req['id']}/consent/surgery", data={"_csrf": vt})
+    with app.app_context():
+        c = get_db().execute("SELECT * FROM ot_consents WHERE request_id = ? AND kind = 'surgery'", (req["id"],)).fetchone()
+    assert "Appendectomy" in c["body_ar"] and "{patient}" not in c["body_ar"]
+    pr = client.get(f"/emr/ot/consent/{c['id']}/print").get_data(as_text=True)
+    assert 'class="ar-text"' in pr and "أوافق على إجراء" in pr and "الشاهد · Witness" in pr and "أرون كومار" in pr
+    # the wristband carries the Arabic name and stays left-to-right even for an Arabic-language user
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        db.execute("UPDATE patients SET full_name_ar = 'مريضة التنويم' WHERE id = (SELECT patient_id FROM appointments WHERE id = 2)")
+        db.commit()
+    _pid, _ipe, a = admit_for_test(client, app, appt=2)
+    band = client.get(f"/adt/admission/{a['id']}/band").get_data(as_text=True)
+    assert '<html lang="en" dir="ltr">' in band and "مريضة التنويم" in band

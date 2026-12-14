@@ -182,6 +182,7 @@ def _prepare(db, kind, scope, values, extra):
         raise RuleError(f"{t['title']} is already prepared or signed: withdraw it before preparing a new one.")
     cols = {"kind": kind, col: val, "title": t["title"], "version": t["version"],
             "body": render_body(t["body"], {**values, **{k: v for k, v in extra.items()}}),
+            "body_ar": render_body(t["body_ar"], {**values, **extra}) if t["body_ar"] else None,
             "created_by": g.user["id"], **extra}
     if col == "cycle_id":
         cols["couple_id"] = values["_couple_id"]
@@ -342,17 +343,18 @@ def forms(kind=None):
         t = template(db, kind)
         f = request.form
         title, body = f.get("title", "").strip()[:150], f.get("body", "").strip()[:8000]
+        body_ar = f.get("body_ar", "").strip()[:8000] or None
         if not title or not body:
             flash("Enter the title and the text.", "error")
             return redirect(url_for("ivfconsentforms.forms", kind=kind))
-        version = t["version"] + (1 if body != t["body"] or title != t["title"] else 0)
+        version = t["version"] + (1 if (title, body, body_ar) != (t["title"], t["body"], t["body_ar"]) else 0)
         days = f.get("valid_days", type=int) if (f.get("valid_days") or "").strip() else None
         if days is not None and not 1 <= days <= 3650:
             flash("Valid for: 1 to 3650 days, or empty for no end.", "error")
             return redirect(url_for("ivfconsentforms.forms", kind=kind))
-        db.execute("""UPDATE ivf_consent_templates SET title = ?, body = ?, version = ?, required = ?, active = ?,
+        db.execute("""UPDATE ivf_consent_templates SET title = ?, body = ?, body_ar = ?, version = ?, required = ?, active = ?,
                       valid_days = ?, updated_at = datetime('now', 'localtime'), updated_by = ? WHERE kind = ?""",
-                   (title, body, version, 1 if f.get("required") else 0, 1 if f.get("active") else 0, days,
+                   (title, body, body_ar, version, 1 if f.get("required") else 0, 1 if f.get("active") else 0, days,
                     g.user["id"], kind))
         audit("update", "ivf_consent_template", t["id"])
         db.commit()

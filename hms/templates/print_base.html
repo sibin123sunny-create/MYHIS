@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ lang() }}" dir="{{ text_dir() }}">
 <head>
   <meta charset="utf-8">
   <title>{% block title %}{% endblock %} · Ḥayāh</title>
@@ -14,16 +14,18 @@
     .sheet section { margin-bottom: 14px; break-inside: avoid; }
     .sheet h2 { font-size: 15px; margin: 12px 0 6px; border-bottom: 1px solid #ccc; }
     .sheet .foot { margin-top: 28px; font-size: 12px; color: #555; border-top: 1px solid #ccc; padding-top: 6px; }
+    .sheet .kv.bi { grid-template-columns: 230px 1fr; }
+    .sheet .ar-text { direction: rtl; text-align: start; unicode-bidi: isolate; border-top: 1px dashed #ccc; padding-top: 8px; }
     .noprint { margin: 12px auto; max-width: 780px; padding: 0 16px; display: flex; gap: 8px; }
     @media print { .noprint { display: none; } .sheet { margin: 0; } }
   </style>
 </head>
 <body data-autoprint>
-  <div class="noprint"><button class="btn primary" type="button" data-print>Print</button><button class="btn ghost" type="button" data-close>Close</button></div>
+  <div class="noprint"><button class="btn primary" type="button" data-print>{{ tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ tr("Close") }}</button></div>
   <div class="sheet">
     <div class="sheet-head">
       <div class="sheet-brand"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""><div><strong>Ḥayāh</strong><div class="muted small">{% block subtitle %}{% endblock %}</div></div></div>
-      <div class="small muted right">Printed {{ today()|nice_date }} by {{ g.user.full_name }}</div>
+      <div class="small muted right">{{ tr("Printed %(date)s by %(name)s", date=today()|nice_date, name=g.user.full_name) }}</div>
     </div>
     {% block sheet %}{% endblock %}
   </div>

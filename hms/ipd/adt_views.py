@@ -227,7 +227,7 @@ def view(aid):
     beds, matching = matching_first(available_beds(db) if a["status"] in CURRENT else [], tr)
     beds = beds_for(db, beds, a["gender"], a["id"])
     return render_template("ip/admission.html", a=a, stays=stays(db, aid), acct=open_account(db, a), days=stay_days(a),
-                           beds=beds, matching=matching, tr=tr, open_transfer=request.args.get("tr", type=int),
+                           beds=beds, matching=matching, treq=tr, open_transfer=request.args.get("tr", type=int),
                            extras=extra_stays(db, aid), transfer_types=TRANSFER_TYPES, dsummary=get_summary(db, aid),
                            doctors=doctors(db),
                            discharge_types=DISCHARGE_TYPES, req=db.execute(f"{REQ_SQL} WHERE r.id = ?",

@@ -114,11 +114,13 @@ def prepare(db, r, kind, back):
     values = {"patient": r["patient_name"], "mrn": r["mrn"], "procedures": procs, "surgeon": r["surgeon_name"],
               "anaesthesia": (an["name"].lower() if an else "the anaesthesia advised"), "request_no": r["request_no"],
               "date": date.today().strftime("%d %b %Y"), "signer": "____________________"}
-    body = t["body"]
+    body, body_ar = t["body"], t["body_ar"] or None
     for k, v in values.items():
         body = body.replace("{" + k + "}", v)
-    cid = db.execute("""INSERT INTO ot_consents (request_id, kind, title, version, body, created_by) VALUES (?, ?, ?, ?, ?, ?)""",
-                     (r["id"], kind, t["title"], t["version"], body, g.user["id"])).lastrowid
+        body_ar = body_ar.replace("{" + k + "}", v) if body_ar else body_ar
+    cid = db.execute("""INSERT INTO ot_consents (request_id, kind, title, version, body, body_ar, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                     (r["id"], kind, t["title"], t["version"], body, body_ar, g.user["id"])).lastrowid
     audit("prepare", "ot_consent", cid)
     return cid
 
