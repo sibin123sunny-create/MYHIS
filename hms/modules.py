@@ -517,7 +517,9 @@ PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa"}  # auth.mfa checks the p
 
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself
 # (@requires with a tuple). Verbal orders by nurses use the EMR's service, drug and allergy lookups.
-ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal", "order_sets")
+ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
+# The service and drug pickers only (no patient data): also the order set master. Never the allergy check.
+PICKER_MENUS = ORDER_LOOKUP_MENUS + ("order_sets",)
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
                     "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent"}
 

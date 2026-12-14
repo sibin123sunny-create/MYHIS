@@ -10319,6 +10319,17 @@ def test_order_set_applied_on_an_op_visit_with_the_usual_checks(client, app):
                     follow_redirects=True).get_data(as_text=True)
     assert "is inactive" in r
     assert client.get(f"/emr/order-sets/encounter/{eid2}?set_id={sid}").status_code == 404
+    # a dose deactivated since the set was made: the skipped line is named
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE order_sets SET active = 1 WHERE id = ?", (sid,))
+        db.execute("UPDATE drug_doses SET active = 0 WHERE id = ?", (para,))
+        db.commit()
+    para_line = [v for k, v in lines.items() if isinstance(k, str) and k.startswith("Paracetamol")]
+    r = client.post(f"/emr/order-sets/encounter/{eid2}/apply",
+                    data={"_csrf": t, "set_id": sid, "line_id": para_line + [lines[svc["L002"]]]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Not ordered: Paracetamol" in r and "Choose the recommended dose again" in r
 
 
 def test_order_set_on_an_inpatient_posts_to_the_ip_account(client, app):
@@ -10366,3 +10377,7 @@ def test_order_set_privileges_and_upgrade_grant(client, app):
     assert privs == {"view", "create", "edit"}
     assert client.get("/master/order-sets/").status_code == 200
     assert client.get("/emr/drugs/search?q=para").status_code == 200  # the master's medicine picker
+    assert client.get("/emr/orders/services?q=cbc").status_code == 200  # and the service picker
+    with app.app_context():
+        pid = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    assert client.get(f"/emr/allergies/patient/{pid}/check?drug=Aspirin").status_code == 403  # no patient data

@@ -309,7 +309,7 @@ def apply(eid):
                 row = (ln["service_id"], ln["qty"], prio, ln["note"])
                 _ok, errors = service_lines(db, [row], already)
                 if errors:
-                    skipped += errors
+                    skipped += [m if (ln["service_name"] or "") in m else f"{ln['service_name']}: {m}" for m in errors]
                 else:
                     rows.append(row)
             if rows:
@@ -330,6 +330,8 @@ def apply(eid):
             if found or rx_alerts:
                 error = (f"{ln['drug']} not prescribed – it raises an {'allergy' if found else 'interaction'} alert. "
                          "Prescribe it from the Medications form if it is still wanted, with the reason.")
+            else:
+                error = f"{ln['drug']}: {error}"
             skipped.append(error)
             continue
         mid = insert_medication(db, e["patient_id"], e, data, order_set_id=s["id"])

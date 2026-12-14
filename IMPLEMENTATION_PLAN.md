@@ -1378,7 +1378,8 @@ day 1* – in one step, with every service and medicine going through exactly th
   - the visit must be editable (open, or closed today and reopened); `service_orders.order_set_id` and
     `medications.order_set_id` record the set used (audit `apply_order_set`).
 - **Access:** on upgrade `order_sets` view / create / edit go to holders of the same `form_templates` actions; the
-  set master uses the shared service and drug lookups (`ORDER_LOOKUP_MENUS` gains `order_sets`).
+  set master uses the shared service and drug pickers (`modules.PICKER_MENUS` = `ORDER_LOOKUP_MENUS` + `order_sets`; the
+  patient allergy check stays on `ORDER_LOOKUP_MENUS`).
 - **Files:** `hms/order_sets.py` (new), `hms/emr.py` (`insert_medication` helper shared with `add_medication`),
   `hms/modules.py`, `hms/db.py`, `hms/schema.sql`, `hms/__init__.py`, templates `order_sets/` (new),
   `emr/_orders.html`, `emr/chart.html`, `emr/_rx_form.html` (no patient check without `rx_pid`).

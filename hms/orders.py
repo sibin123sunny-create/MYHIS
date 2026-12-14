@@ -15,7 +15,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .errors import json_endpoint
 from .db import audit, get_db
 from . import price_lists
-from .modules import ORDER_LOOKUP_MENUS, requires
+from .modules import PICKER_MENUS, requires
 from .services import SERVICE_SQL, categories_list
 
 bp = Blueprint("orders", __name__, url_prefix="/emr/orders")
@@ -68,7 +68,7 @@ def back(e):
 
 
 @bp.route("/services")
-@requires(ORDER_LOOKUP_MENUS, "view")
+@requires(PICKER_MENUS, "view")
 @json_endpoint
 def services_json():
     """Active services for the order picker, priced for the visit's payer when `eid` is given."""

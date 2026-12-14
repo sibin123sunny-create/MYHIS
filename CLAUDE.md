@@ -214,7 +214,7 @@ The module list further down is the full target roadmap; this section records wh
     priority, requisition print; billed by the front office (Billing → New invoice), progress and
     authorised result shown per order;
   - *Order sets* (phase 53b, `order_sets.py`): Master → Order Sets (`ordersets` /master/order-sets, menu `order_sets`
-    view / create / edit, granted on upgrade from `form_templates`; `ORDER_LOOKUP_MENUS` includes it for the pickers;
+    view / create / edit, granted on upgrade from `form_templates`; `modules.PICKER_MENUS` (service / drug pickers only, never the allergy check) includes it;
     `_rx_form.html` without `rx_pid` has no patient check). *Use an order set* on Orders / Medications
     (`ordersetuse.pick` / `apply`, emr_patients consult): sets matching the visit's ICD codes, then department, first;
     services via `orders.service_lines` + `place_services` (one requisition, bad lines skipped and named, IP →
