@@ -804,6 +804,11 @@ def migrate():
     db.commit()
     from .security import ensure_chain
     ensure_chain(db)  # hash audit rows written before the chain, then the no-update / no-delete triggers
+    from .einvoice import TRIGGERS as EINVOICE_TRIGGERS
+    db.execute("INSERT OR IGNORE INTO einvoice_settings (id) VALUES (1)")
+    for t in EINVOICE_TRIGGERS:
+        db.execute(t)
+    db.commit()
 
 
 def admin_exists(db):

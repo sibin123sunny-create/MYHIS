@@ -505,7 +505,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/billing/<int:bid>/cancel` | `billing.cancel_view` | billing | Cancel view |
 | POST | `/billing/<int:bid>/discount` | `billing.discount` | billing | Discount |
 | POST | `/billing/<int:bid>/pay` | `billing.pay` | billing | Pay |
-| GET | `/billing/<int:bid>/print` | `billing.print_bill` | billing | Print bill |
+| GET | `/billing/<int:bid>/print` | `billing.print_bill` | billing | Print bill (with the tax invoice / credit note block, Arabic labels, VAT per category, QR data) |
+| POST | `/billing/<int:bid>/einvoice` | `billing.einvoice_issue` | billing | Issue the bill as a ZATCA tax invoice (edit): `kind` Simplified / Standard (`buyer_name`, `buyer_vat` 15 digits 3…3, `buyer_address`); refused when off, already invoiced, cancelled, an IP account before clearance, an IVF bill of an open cycle, or a Saudi citizen without a Saudi National ID |
+| GET | `/billing/einvoice/<int:eid>.xml` | `billing.einvoice_xml` | billing | The invoice / credit note XML (download, audited) |
 | GET,POST | `/billing/new` | `billing.new` | billing | New invoice for ordered services: pick the patient, tick the unbilled services, save. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
@@ -684,6 +686,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/master/code-sets/` | `codesets.index` | code_sets | Code sets: diagnosis coding system, SBS / SFDA / LOINC list sizes, coverage of services / medicines / lab parameters, codes not in the list (`?show=SBS` opens the missing list) |
 | POST | `/master/code-sets/<system>/import` | `codesets.import_catalogue` | code_sets | Import a code list (create): `system` SBS / SFDA / LOINC, `file` (CSV or tab: code, display; a header picks the columns), `update`, `replace` (retire codes missing from the file); up to 64 MB |
 | POST | `/master/code-sets/settings` | `codesets.save_settings` | code_sets | `diagnosis_code_system` ICD-10 / ICD-10-AM (edit); refused while the system has no active codes |
+| GET,POST | `/master/e-invoicing/` | `einvoice.index` | einvoicing | Seller details, VAT rate, on / off (POST edit; switching on needs every seller field; VAT number 15 digits starting and ending with 3; postal code 5 digits); issued documents; `?verify=1` checks the invoice chain |
 | GET,POST | `/master/inventory/stores` | `invmaster.stores` | inv_setup | Stores |
 | GET,POST | `/master/inventory/stores/<int:sid>` | `invmaster.stores` | inv_setup | Stores |
 | GET,POST | `/master/inventory/taxes` | `invmaster.taxes` | inv_setup | Taxes |

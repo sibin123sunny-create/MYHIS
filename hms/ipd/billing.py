@@ -119,6 +119,9 @@ def reopen(aid):
     if not a["final_at"] or a["status"] == "Discharged":
         flash("Only a final bill of a patient not yet discharged can be reopened.", "error")
     else:
+        from ..einvoice import credit_on_cancel
+        credit_on_cancel(db, db.execute("SELECT * FROM bills WHERE id = ?", (a["bill_id"],)).fetchone(),
+                         "Final bill reopened")  # an invoiced final bill: credit note, re-invoiced when finalised
         db.execute("DELETE FROM bill_items WHERE bill_id = ? AND service = 'bed'", (a["bill_id"],))
         db.execute("UPDATE admissions SET final_at = NULL, final_by = NULL, cleared_at = NULL, cleared_by = NULL, "
                    "clearance_note = NULL WHERE id = ?", (aid,))
@@ -178,6 +181,16 @@ def clear(aid):
         audit("clear", "admission", aid)
         db.commit()
         flash(f"Billing clearance given for {a['patient_name']}: ADT can discharge the patient.", "success")
+        from .. import einvoice  # self-pay: at clearance (after any discount) the account becomes a simplified tax invoice (others: issued by hand)
+        bill = db.execute("SELECT payer_type FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()
+        if einvoice.enabled(db) and (bill["payer_type"] or "Self pay") == "Self pay":
+            from ..errors import RuleError
+            try:
+                einvoice.issue(db, a["bill_id"])
+                db.commit()
+            except RuleError as e:
+                db.rollback()
+                flash(f"The tax invoice was not issued: {e.message}", "warning")
     return _acct_back(aid)
 
 

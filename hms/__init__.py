@@ -183,14 +183,25 @@ def create_app(test_config=None):
         from .security import settings as _sec
         return _sec(_gdb())
     app.jinja_env.globals["security_settings"] = security_settings  # idle timeout for <body data-idle>, policy
+
+    def einvoices_for(bid):
+        """[(einvoice row, totals dict, buyer dict)] of a bill, and the seller settings (ZATCA)."""
+        import json as _json
+        from .db import get_db as _gdb
+        from . import einvoice as _ei
+        db = _gdb()
+        rows = [(r, _json.loads(r["totals"]), _json.loads(r["buyer"])) for r in _ei.for_bill(db, bid)]
+        return {"rows": rows, "settings": _ei.settings(db), "live": _ei.live_invoice(db, bid),
+                "problem": _ei.issuable_problem(db, db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone())}
+    app.jinja_env.globals["einvoices_for"] = einvoices_for
     app.jinja_env.filters["fromjson"] = lambda t: __import__("json").loads(t) if t else None
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
     from . import (auth, dashboard, patients, doctors, appointments, encounters, billing, emr, nursing, nursing_shift, mar, assessments, employees, users,
                    settings, master, vitals_master, form_templates, clinical_notes, clinical_master, services, orders, drugs, pharmacy, lab, imaging, diag_master, diagnostics, recycle,
-                   inv_master, purchase, receiving, payables, stock, vendors, allergies, critical, interactions, ipd, modules, price_lists, consignment, intake_output, verbal_orders, indents, encounter_types, ivf, ivf_cycles, ivf_billing, ivf_donors, ivf_consents, dental, dental_lab, ivf_lab, er, merge, ot, ot_tariff, ot_pac, ot_schedule, ot_case, ot_billing, insurance, reports, identity, security, codesets)
+                   inv_master, purchase, receiving, payables, stock, vendors, allergies, critical, interactions, ipd, modules, price_lists, consignment, intake_output, verbal_orders, indents, encounter_types, ivf, ivf_cycles, ivf_billing, ivf_donors, ivf_consents, dental, dental_lab, ivf_lab, er, merge, ot, ot_tariff, ot_pac, ot_schedule, ot_case, ot_billing, insurance, reports, identity, security, codesets, einvoice)
     for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, encounters.bp, billing.bp, emr.bp, nursing.bp, nursing_shift.bp, mar.bp, mar.times_bp, assessments.bp,
-               employees.bp, identity.bp, security.bp, codesets.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
+               employees.bp, identity.bp, security.bp, codesets.bp, einvoice.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
                services.bp, orders.bp, drugs.bp, drugs.emr_bp, pharmacy.bp, lab.bp, imaging.radiology, imaging.cardiology, diag_master.bp, diagnostics.bp,
                recycle.bp, inv_master.bp, purchase.api, purchase.pr, purchase.rfq, purchase.po, receiving.grn,
                receiving.preturn, payables.sinvoice, payables.spay, stock.stock, stock.transfers, stock.adjust, stock.entry, stock.sreq, vendors.bp,

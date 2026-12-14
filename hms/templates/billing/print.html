@@ -18,5 +18,24 @@
   {% for p in pays %}<div class="small">{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }} · {{ p.mode }}{% if p.reference %} ({{ p.reference }}){% endif %} · {{ '%.2f'|format(p.amount) }}</div>{% endfor %}
 </section>
 {% endif %}
+{% set ei = einvoices_for(b.id) %}{% set s = ei.settings %}
+{% for r, t, buyer in ei.rows %}
+<section class="tax-invoice">
+  <h2>{% if r.doc_type == '381' %}إشعار دائن · Credit note{% elif r.kind == 'Standard' %}فاتورة ضريبية · Tax invoice{% else %}فاتورة ضريبية مبسطة · Simplified tax invoice{% endif %} <span class="mono">{{ r.number }}</span></h2>
+  <dl class="kv">
+    <dt>البائع · Seller</dt><dd>{{ s.seller_name }} · {{ s.seller_name_ar }}</dd>
+    <dt>الرقم الضريبي · VAT no.</dt><dd class="mono">{{ s.vat_number }}</dd>
+    <dt>تاريخ الإصدار · Issued</dt><dd>{{ r.issued_at }}</dd>
+    <dt>المشتري · Buyer</dt><dd>{{ buyer.name }}{% if buyer.vat_number %} · VAT {{ buyer.vat_number }}{% endif %}{% if buyer.id_value %} · {{ buyer.id_value }}{% endif %}</dd>
+    {% if r.reason %}<dt>السبب · Reason</dt><dd>{{ r.reason }}</dd>{% endif %}
+  </dl>
+  <table class="compact"><thead><tr><th>الفئة · VAT category</th><th class="right">الخاضع للضريبة · Taxable</th><th class="right">الضريبة · VAT</th></tr></thead>
+    <tbody>{% for c in t.subtotals %}<tr><td>{{ c.cat }} {{ '%g'|format(c.pct) }} %{% if c.code %} · {{ c.code }}{% endif %}</td><td class="right">{{ '%.2f'|format(c.taxable) }}</td><td class="right">{{ '%.2f'|format(c.vat) }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th>الإجمالي غير شامل الضريبة · Total excl. VAT</th><th class="right">{{ '%.2f'|format(t.tax_excl) }}</th><th></th></tr>
+      <tr><th>إجمالي الضريبة · VAT</th><th></th><th class="right">{{ '%.2f'|format(t.vat) }}</th></tr>
+      <tr><th>الإجمالي شامل الضريبة · Total incl. VAT</th><th class="right" colspan="2">{{ '%.2f'|format(t.payable) }}</th></tr></tfoot></table>
+  <p class="small mono qr-payload">QR: {{ r.qr }}</p>
+</section>
+{% endfor %}
 <div class="foot">Status: {{ b.status }}. This is a computer-generated bill.</div>
 {% endblock %}

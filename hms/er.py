@@ -411,7 +411,8 @@ def transfer_charges(db, a, er_eid):
     moved = kept = 0
     for b in db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND status != 'Cancelled'""", (er_eid,)).fetchall():
         has_pay = db.execute("SELECT 1 FROM payments WHERE bill_id = ?", (b["id"],)).fetchone()
-        if has_pay or b["discount"] > 0.005:
+        from .einvoice import live_invoice
+        if has_pay or b["discount"] > 0.005 or live_invoice(db, b["id"]):  # tax-invoiced bills stay as issued
             kept += 1
             continue
         db.execute("""UPDATE bill_items SET bill_id = ?, from_bill_id = ?, er_encounter_id = ? WHERE bill_id = ?""",

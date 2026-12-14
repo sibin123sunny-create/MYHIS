@@ -323,6 +323,11 @@ The module list further down is the full target roadmap; this section records wh
   Panel (`ippharmacy.dispense`, same screen as OP via `pharmacy.dispense_page`) and are issued onto the running IP
   account (bill lines with `medication_id`, no PHM invoice); `ippharmacy.return_line` returns a line before the final
   bill; items issued by hand to an admitted patient also go onto the IP account. The OP panel skips IP visits.
+- **ZATCA e-invoices** (phase 48, `einvoice.py`, menu `einvoicing` Master → E-invoicing, off by default): VAT-inclusive
+  bills; `einvoice.issue(db, bid, kind, buyer)` (billing route `einvoice_issue`; automatic at IP `clear` for self-pay)
+  writes `einvoices` (388 / 381, ICV, PIH, hash, XML, QR TLV; triggers forbid changes); `billing.recalc` →
+  `einvoice.check_locked` refuses amount changes of an invoiced bill; `billing.cancel` / IP `reopen` →
+  `credit_on_cancel`. VAT rules in `line_category`. No signing / Fatoora calls yet.
 - **Price lists per payer** (`price_lists.py`, blueprint `pricelists` /master/price-lists, menu `price_lists` view /
   create / edit, granted on upgrade to Service Master users): `price_lists` (payer type from the `payer_type` list, optional
   insurance company, validity, active; one active list in force per payer type / company) + `price_list_items` (a service
@@ -385,7 +390,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`.
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`.
 
 ---
 

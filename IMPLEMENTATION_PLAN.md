@@ -71,6 +71,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 45 | Patient identifiers (Saudi ID / Iqama matching) and practitioner licences | 36 |
 | 46 | NCA ECC: tamper-evident audit trail, record-view logging, idle timeout, two-step sign-in | 0 |
 | 47 | National code sets: SBS, SFDA, LOINC, ICD-10-AM | 9 |
+| 48 | ZATCA e-invoices (generation): XML, counter / hash chain, QR, credit notes, VAT split | 45 |
 
 ---
 
@@ -1207,6 +1208,40 @@ sessions that end when unattended, and a second sign-in factor.
   refused, coverage, SFDA / LOINC on their forms; ICD-10-AM: switch refused without codes, AM import beside WHO codes,
   picker per system, diagnosis keeps its system, old table rebuilt with ids and links kept.
 - **Done when:** a service, medicine and lab result can carry its national code and the doctor codes in ICD-10-AM.
+
+---
+
+## Phase 48 — ZATCA e-invoices (generation side) — done
+
+**Goal:** bills become ZATCA Phase 2 tax invoices – the part that doesn't need ZATCA onboarding.
+
+- **Tasks:** Master → *E-invoicing (ZATCA)* (`hms/einvoice.py`, menu `einvoicing` view / edit, granted by hand): seller
+  name EN / AR, VAT number (15 digits, 3…3), CR, national address, VAT rate, on / off (off by default). Prices stay
+  VAT-inclusive: the invoice splits VAT out of the bill's net; totals never change. *Issue tax invoice* on a bill
+  (Simplified to the patient, or Standard to a buyer with a VAT number); automatic at IP billing clearance for self-pay
+  patients (after the final bill and any discount). Refused for a running bill (IP before clearance, IVF bill of an
+  open cycle). Each document: UBL 2.1 XML (ProfileID reporting:1.0, InvoiceTypeCode 388 / 381 with name 0200000 /
+  0100000, ICV, PIH, seller / buyer, VAT subtotals, totals with PayableRoundingAmount, lines), counter without gaps,
+  previous hash (first = ZATCA's published value), own hash (SHA-256 base64 of the canonical XML without QR), QR TLV
+  (seller, VAT number, time, total, VAT, hash). VAT: medicines Z `VATEX-SA-35`; a Saudi citizen (nationality Saudi +
+  Saudi National ID, named as buyer) Z `VATEX-SA-HEA` – refused without the ID; else S 15 %; the bill discount is split
+  per category. Once invoiced, `billing.recalc` refuses any change of gross / discount / net (payments still post);
+  cancelling the bill or reopening the IP final bill issues a full credit note (381) referencing the invoice; an
+  invoiced ER bill stays on ER→IP. Bill print: Arabic / English tax-invoice block; XML download; chain check.
+- **Not covered (needs ZATCA onboarding or a decision):** cryptographic stamp (ECDSA, CSID certificate; QR tags 7–9),
+  clearance / reporting to Fatoora, hash validation with ZATCA's SDK (Python canonicalises C14N 2.0, ZATCA specifies
+  1.1), QR image (needs a QR library), VAT-exclusive pricing, partial credit / debit notes, deposit invoices; the
+  zero-rating rules must be confirmed by the hospital's tax adviser.
+- **Files:** `hms/einvoice.py`, `hms/billing.py`, `hms/ipd/billing.py`, `hms/er.py`, templates `master/einvoicing.html`,
+  `billing/view.html`, `billing/print.html`.
+- **DB:** `einvoice_settings`, `einvoices` (+ triggers).
+- **Tests:** off by default; settings validation; issue → ICV 1 / first PIH / UUID, totals = net, XML parses, QR decodes;
+  lock (discount refused, payment posts); second invoice chains, standard invoice needs a valid buyer VAT number;
+  triggers; XML download; cancel → credit note referencing the invoice; Arabic print; chain check; citizen without /
+  with ID (Z HEA, buyer NAT); medicine Z 35 + service S with the discount split; IP: refused before clearance, discount
+  then clearance issues it, reopen credits it, re-clearance re-issues.
+- **Done when:** a paid bill can be printed as a Simplified tax invoice whose XML, hash chain and QR data follow ZATCA's
+  structure.
 
 ---
 

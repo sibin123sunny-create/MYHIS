@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}E-invoicing (ZATCA){% endblock %}
+{% block content %}
+<div class="head"><h1>E-invoicing (ZATCA)</h1>
+  <div class="actions"><a class="btn" href="{{ url_for('einvoice.index', verify=1) }}">Check invoice chain</a></div></div>
+{% set ok, n, broken = verify %}
+{% if ok is not none %}{% if ok %}<div class="flash success">The invoice chain is intact: {{ n }} document{{ 's' if n != 1 }}, counters without gaps, every hash links to the one before.</div>
+{% else %}<div class="flash error">The invoice chain is broken at {{ broken }} (document {{ n }}).</div>{% endif %}{% endif %}
+<p class="small">Bills are issued as ZATCA tax invoices: UBL XML with the invoice counter, the previous invoice's hash and the QR data.
+  Prices are VAT-inclusive (the invoice splits the VAT out; bill totals don't change). <span class="warn-text">Not yet connected to Fatoora:
+  the cryptographic stamp, clearance / reporting and the QR tags of the stamp need ZATCA onboarding (CSID certificate). Check sample
+  invoices with ZATCA's SDK validator before going live.</span></p>
+<form class="card form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Seller</h2>
+  <div class="row2">
+    <label>Legal name <input name="seller_name" value="{{ st.seller_name or '' }}" maxlength="150"></label>
+    <label>Legal name (Arabic) <input name="seller_name_ar" value="{{ st.seller_name_ar or '' }}" maxlength="150" dir="rtl"></label>
+  </div>
+  <div class="row2">
+    <label>VAT registration number <input name="vat_number" value="{{ st.vat_number or '' }}" maxlength="15" class="mono" placeholder="3xxxxxxxxxxxxx3"></label>
+    <label>Commercial registration (CR) <input name="cr_number" value="{{ st.cr_number or '' }}" maxlength="20" class="mono"></label>
+  </div>
+  <h3>National address</h3>
+  <div class="row2">
+    <label>Building number <input name="building_no" value="{{ st.building_no or '' }}" maxlength="10"></label>
+    <label>Street <input name="street" value="{{ st.street or '' }}" maxlength="100"></label>
+  </div>
+  <div class="row2">
+    <label>District <input name="district" value="{{ st.district or '' }}" maxlength="100"></label>
+    <label>City <input name="city" value="{{ st.city or '' }}" maxlength="100"></label>
+  </div>
+  <div class="row2">
+    <label>Postal code <input name="postal_code" value="{{ st.postal_code or '' }}" maxlength="5" class="mono"></label>
+    <label>Additional number <input name="additional_no" value="{{ st.additional_no or '' }}" maxlength="10"></label>
+  </div>
+  <label>VAT rate (%) <input type="number" step="0.01" min="0" max="100" name="vat_rate" value="{{ '%g'|format(st.vat_rate or 15) }}" class="w-sm"></label>
+  <label class="check"><input type="checkbox" name="enabled" value="1" {{ 'checked' if st.enabled }}> Issue tax invoices (needs every seller field above)</label>
+  <p class="small muted">VAT categories: medicines zero-rated (VATEX-SA-35); healthcare to a Saudi citizen with a Saudi National ID on file zero-rated
+    (VATEX-SA-HEA); everything else at the standard rate. Have the hospital's tax adviser confirm these rules.</p>
+  {% if can('einvoicing', 'edit') %}<div class="form-actions"><button class="btn primary">Save</button></div>{% endif %}
+</form>
+<section class="card"><h2>Issued documents (newest 100)</h2><div class="table-wrap"><table class="compact">
+  <thead><tr><th>Counter</th><th>Number</th><th>Type</th><th>Bill</th><th>Issued</th><th class="right">Total</th><th class="right">VAT</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}{% set t = r.totals|fromjson %}<tr><td>{{ r.icv }}</td><td class="mono">{{ r.number }}</td>
+    <td class="small">{{ 'Credit note' if r.doc_type == '381' else r.kind }}</td><td class="mono small">{{ r.bill_no }}</td><td class="small">{{ r.issued_at }}</td>
+    <td class="right">{{ '%.2f'|format(t.payable) }}</td><td class="right">{{ '%.2f'|format(t.vat) }}</td>
+    <td>{% if can('billing') %}<a class="small" href="{{ url_for('billing.einvoice_xml', eid=r.id) }}">XML</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">No invoices issued yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

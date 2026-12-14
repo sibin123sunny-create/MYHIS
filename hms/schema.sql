@@ -803,6 +803,35 @@ CREATE TABLE IF NOT EXISTS code_catalogue (
     UNIQUE (system, code)
 );
 
+-- ZATCA e-invoicing: seller details (one row) and issued invoices / credit notes (never changed: triggers)
+CREATE TABLE IF NOT EXISTS einvoice_settings (
+    id             INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled        INTEGER NOT NULL DEFAULT 0,
+    seller_name    TEXT, seller_name_ar TEXT, vat_number TEXT, cr_number TEXT,
+    building_no    TEXT, street TEXT, district TEXT, city TEXT, postal_code TEXT, additional_no TEXT,
+    vat_rate       REAL    NOT NULL DEFAULT 15
+);
+CREATE TABLE IF NOT EXISTS einvoices (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id         INTEGER NOT NULL REFERENCES bills(id),
+    doc_type        TEXT    NOT NULL CHECK (doc_type IN ('388', '381')),   -- tax invoice | credit note
+    kind            TEXT    NOT NULL CHECK (kind IN ('Simplified', 'Standard')),
+    number          TEXT    NOT NULL UNIQUE,                               -- TIN… / CRN…
+    uuid            TEXT    NOT NULL UNIQUE,
+    icv             INTEGER NOT NULL UNIQUE,                               -- invoice counter value, no gaps
+    pih             TEXT    NOT NULL,                                      -- previous invoice hash
+    hash            TEXT    NOT NULL,
+    xml             TEXT    NOT NULL,
+    qr              TEXT    NOT NULL,                                      -- TLV base64
+    totals          TEXT    NOT NULL,                                      -- JSON: lines, VAT subtotals, bill totals
+    buyer           TEXT    NOT NULL,                                      -- JSON copy (name, MRN, ID / VAT number)
+    reason          TEXT,
+    ref_einvoice_id INTEGER REFERENCES einvoices(id),
+    issued_at       TEXT    NOT NULL,
+    issued_by       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_einvoices_bill_id ON einvoices(bill_id);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

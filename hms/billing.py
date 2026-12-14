@@ -57,6 +57,8 @@ def recalc(db, bid):
     gross = db.execute("SELECT COALESCE(SUM(amount), 0) FROM bill_items WHERE bill_id = ?", (bid,)).fetchone()[0]
     paid = db.execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ?", (bid,)).fetchone()[0]
     net = max(round(gross - b["discount"], 2), 0)
+    from .einvoice import check_locked
+    check_locked(db, b, round(gross, 2), net)  # a tax invoice fixes the bill's amounts (ZATCA)
     if b["status"] == "Cancelled":
         status = "Cancelled"
     elif paid >= net - 0.005:
@@ -107,7 +109,10 @@ def encounter_changed(db, eid):
 
 
 def cancel(db, b, reason, refund_mode=None):
-    """Cancel a bill; money already collected is refunded (a negative payment)."""
+    """Cancel a bill; money already collected is refunded (a negative payment). An issued tax invoice gets its
+    credit note first (ZATCA)."""
+    from .einvoice import credit_on_cancel
+    credit_on_cancel(db, b, reason)
     if b["paid"] > 0:
         db.execute("""INSERT INTO payments (bill_id, amount, mode, reference, received_by)
                       VALUES (?, ?, ?, 'Refund on cancellation', ?)""",
@@ -390,6 +395,38 @@ def discount(bid):
 @requires("billing", "cancel")
 def cancel_view(bid):
     return cancel_bill_view(get_bill(bid), url_for("billing.view", bid=bid))
+
+
+@bp.route("/<int:bid>/einvoice", methods=("POST",))
+@requires("billing", "edit")
+def einvoice_issue(bid):
+    """Issue the bill as a ZATCA tax invoice (simplified to the patient, or standard to a company with its VAT number)."""
+    from . import einvoice
+    b = get_bill(bid)
+    f = request.form
+    kind = "Standard" if f.get("kind") == "Standard" else "Simplified"
+    buyer = {"name": " ".join(f.get("buyer_name", "").split())[:120], "vat_number": f.get("buyer_vat", "").strip(),
+             "address": f.get("buyer_address", "").strip()[:200]}
+    db = get_db()
+    eid = einvoice.issue(db, bid, kind, buyer)
+    db.commit()
+    no = db.execute("SELECT number FROM einvoices WHERE id = ?", (eid,)).fetchone()[0]
+    flash(f"Tax invoice {no} issued for {b['bill_no']}. Its amounts are now fixed.", "success")
+    return redirect(url_for("billing.view", bid=bid))
+
+
+@bp.route("/einvoice/<int:eid>.xml")
+@requires("billing", "view")
+def einvoice_xml(eid):
+    from flask import Response
+    db = get_db()
+    r = db.execute("SELECT * FROM einvoices WHERE id = ?", (eid,)).fetchone()
+    if r is None:
+        abort(404)
+    audit("download", "einvoice", eid, r["number"])
+    db.commit()
+    return Response(r["xml"], mimetype="application/xml",
+                    headers={"Content-Disposition": f'attachment; filename="{r["number"]}.xml"'})
 
 
 @bp.route("/<int:bid>/print")

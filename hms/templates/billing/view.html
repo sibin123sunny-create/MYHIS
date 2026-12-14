@@ -87,4 +87,26 @@
     {% endif %}
   </section>
 </div>
+{% set ei = einvoices_for(b.id) %}
+{% if ei.settings.enabled or ei.rows %}
+<section class="card" id="einvoice">
+  <h2>Tax invoice (ZATCA)</h2>
+  {% for r, t, buyer in ei.rows %}
+  <p>{{ 'Credit note' if r.doc_type == '381' else (r.kind ~ ' tax invoice') }} <span class="mono">{{ r.number }}</span> · {{ r.issued_at|nice_date }} {{ r.issued_at[11:16] }}
+    · counter {{ r.icv }} · VAT {{ '%.2f'|format(t.vat) }} of {{ '%.2f'|format(t.payable) }}{% if r.reason %} · {{ r.reason }}{% endif %}
+    · <a href="{{ url_for('billing.einvoice_xml', eid=r.id) }}">XML</a></p>
+  {% endfor %}
+  {% if ei.live %}<p class="small muted">The bill's amounts are fixed by the invoice; payments can still be recorded. Cancelling the bill issues a credit note.</p>
+  {% elif ei.settings.enabled and b.status != 'Cancelled' and can('billing', 'edit') %}
+    {% if ei.problem %}<p class="small muted">{{ ei.problem }}</p>{% else %}
+    <form class="form" method="post" action="{{ url_for('billing.einvoice_issue', bid=b.id) }}" data-confirm="Issue the tax invoice? The bill's amounts can't change afterwards."><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>Invoice <select name="kind">
+        <option value="Simplified">Simplified (to the patient)</option><option value="Standard">Standard (to a company / insurer with a VAT number)</option></select></label>
+      <div class="row2"><label>Buyer name (standard) <input name="buyer_name" maxlength="120"></label><label>Buyer VAT number <input name="buyer_vat" maxlength="15" class="mono"></label></div>
+      <label>Buyer address <input name="buyer_address" maxlength="200"></label>
+      <div class="form-actions"><button class="btn primary">Issue tax invoice</button></div>
+    </form>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

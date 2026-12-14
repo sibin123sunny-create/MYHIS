@@ -9028,3 +9028,186 @@ def test_icd10_am_code_system(client, app):
     with app.app_context():
         db = get_db()
         assert db.execute("SELECT code_system FROM encounter_diagnoses WHERE encounter_id = ?", (eid,)).fetchone()[0] == "ICD-10-AM"
+
+
+# ---------------- ZATCA e-invoicing (plan phase 48) ----------------
+ZAT_SELLER = {"seller_name": "Hayah Hospital", "seller_name_ar": "مستشفى حياة", "vat_number": "300000000000003",
+              "cr_number": "1010010000", "building_no": "1234", "street": "King Fahd Road", "district": "Al Olaya",
+              "city": "Riyadh", "postal_code": "12211", "vat_rate": "15"}
+
+
+def zat_enable(client, **extra):
+    t = token(client, "/master/e-invoicing/")
+    return client.post("/master/e-invoicing/", data={"_csrf": t, **ZAT_SELLER, "enabled": "1", **extra},
+                       follow_redirects=True).get_data(as_text=True)
+
+
+def zat_issue(client, bid, **form):
+    t = token(client, f"/billing/{bid}")
+    return client.post(f"/billing/{bid}/einvoice", data={"_csrf": t, **form}, follow_redirects=True).get_data(as_text=True)
+
+
+def zat_bill_of_appt(client, app, appt):
+    eid = enc_id(check_in(client, appt))
+    with app.app_context():
+        return get_db().execute("SELECT id FROM bills WHERE encounter_id = ?", (eid,)).fetchone()[0]
+
+
+def test_einvoice_issue_chain_qr_lock_and_credit_note(client, app):
+    import json, sqlite3
+    import xml.etree.ElementTree as ET
+    from hms.einvoice import FIRST_PIH, NS, chain_ok, read_tlv
+    login(client)
+    bid = zat_bill_of_appt(client, app, 1)
+    assert "E-invoicing is off" in zat_issue(client, bid)
+    assert "fill in" in zat_enable(client, seller_name_ar="")
+    assert "starts and ends with 3" in zat_enable(client, vat_number="123456789012345")
+    assert "Bills can now be issued as tax invoices" in zat_enable(client)
+    # a self-pay patient (not a citizen): standard-rated, VAT split out of the VAT-inclusive net
+    r = zat_issue(client, bid)
+    assert "Tax invoice TIN" in r and "amounts are now fixed" in r
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+        inv = db.execute("SELECT * FROM einvoices WHERE bill_id = ?", (bid,)).fetchone()
+    t = json.loads(inv["totals"])
+    assert (inv["icv"], inv["pih"], inv["doc_type"], inv["kind"]) == (1, FIRST_PIH, "388", "Simplified")
+    assert t["payable"] == b["net"] and round(t["tax_excl"] + t["vat"] + t["rounding"], 2) == b["net"]
+    assert [c["cat"] for c in t["subtotals"]] == ["S"] and abs(t["vat"] - round(b["net"] - b["net"] / 1.15, 2)) <= 0.01
+    root = ET.fromstring(inv["xml"])
+    assert root.find("cbc:InvoiceTypeCode", NS).get("name") == "0200000"
+    assert root.find("cac:LegalMonetaryTotal/cbc:PayableAmount", NS).text == f"{b['net']:.2f}"
+    assert [x.find("cbc:ID", NS).text for x in root.findall("cac:AdditionalDocumentReference", NS)] == ["ICV", "PIH", "QR"]
+    qr = read_tlv(inv["qr"])
+    assert (qr[1], qr[2], qr[4], qr[6]) == ("Hayah Hospital", "300000000000003", f"{b['net']:.2f}", inv["hash"])
+    # the bill is fixed: no discount; a payment still posts
+    t2 = token(client, f"/billing/{bid}")
+    assert "has a tax invoice" in client.post(f"/billing/{bid}/discount", data={"_csrf": t2, "discount": "10"},
+                                              follow_redirects=True).get_data(as_text=True)
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t2, "amount": f"{b['net']:.2f}", "mode": "Cash"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bills WHERE id = ?", (bid,)).fetchone()[0] == "Paid"
+    assert "already has a tax invoice" in zat_issue(client, bid)
+    # the next invoice chains to the first
+    bid2 = zat_bill_of_appt(client, app, 2)
+    zat_issue(client, bid2, kind="Standard", buyer_name="Gulf Insurance", buyer_vat="12")
+    assert "needs the buyer" in zat_issue(client, bid2, kind="Standard", buyer_name="Gulf Insurance", buyer_vat="12")
+    zat_issue(client, bid2, kind="Standard", buyer_name="Gulf Insurance", buyer_vat="310000000000003", buyer_address="Riyadh")
+    with app.app_context():
+        db = get_db()
+        inv2 = db.execute("SELECT * FROM einvoices WHERE bill_id = ?", (bid2,)).fetchone()
+        assert (inv2["icv"], inv2["pih"]) == (2, inv["hash"])
+        assert ET.fromstring(inv2["xml"]).find("cbc:InvoiceTypeCode", NS).get("name") == "0100000"
+        assert chain_ok(db) == (True, 2, None)
+        for sql in ("UPDATE einvoices SET hash = 'x'", "DELETE FROM einvoices"):
+            try:
+                db.execute(sql)
+                assert False
+            except sqlite3.IntegrityError as e:
+                assert "cannot be" in str(e)
+        db.rollback()
+    x = client.get(f"/billing/einvoice/{inv['id']}.xml")
+    assert x.status_code == 200 and x.mimetype == "application/xml" and b"reporting:1.0" in x.data
+    # cancelling an invoiced bill issues a credit note referring to the invoice
+    t3 = token(client, f"/billing/{bid2}")
+    client.post(f"/billing/{bid2}/cancel", data={"_csrf": t3, "reason": "Wrong patient", "refund_mode": "Cash"})
+    with app.app_context():
+        db = get_db()
+        cn = db.execute("SELECT * FROM einvoices WHERE doc_type = '381'").fetchone()
+        assert (cn["bill_id"], cn["ref_einvoice_id"], cn["reason"], cn["icv"]) == (bid2, inv2["id"], "Wrong patient", 3)
+        assert cn["number"].startswith("CRN")
+        croot = ET.fromstring(cn["xml"])
+        assert croot.find("cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID", NS).text == inv2["number"]
+        assert db.execute("SELECT status FROM bills WHERE id = ?", (bid2,)).fetchone()[0] == "Cancelled"
+        assert chain_ok(db)[0]
+    page = client.get(f"/billing/{bid}/print").get_data(as_text=True)
+    assert "فاتورة ضريبية مبسطة" in page and "300000000000003" in page and "QR:" in page
+    assert "intact: 3 documents" in client.get("/master/e-invoicing/?verify=1").get_data(as_text=True)
+
+
+def test_einvoice_vat_categories_citizen_medicine_and_discount(client, app):
+    import json
+    login(client)
+    zat_enable(client)
+    bid = zat_bill_of_appt(client, app, 1)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+        db.execute("UPDATE patients SET nationality = 'Saudi' WHERE id = ?", (pid,))
+        db.commit()
+    assert "Saudi citizen: record the Saudi National ID" in zat_issue(client, bid)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO patient_documents (patient_id, doc_type, doc_value) VALUES (?, 'Saudi National ID', '1058529940')", (pid,))
+        db.commit()
+    zat_issue(client, bid)
+    with app.app_context():
+        inv = get_db().execute("SELECT * FROM einvoices WHERE bill_id = ?", (bid,)).fetchone()
+    t, buyer = json.loads(inv["totals"]), json.loads(inv["buyer"])
+    assert [(c["cat"], c["code"]) for c in t["subtotals"]] == [("Z", "VATEX-SA-HEA")] and t["vat"] == 0
+    assert (buyer["id_scheme"], buyer["id_value"]) == ("NAT", "1058529940") and "VATEX-SA-HEA" in inv["xml"]
+    # a non-citizen's bill with a medicine (zero-rated) and a service (15 %), with a discount split pro rata
+    bid2 = zat_bill_of_appt(client, app, 2)
+    with app.app_context():
+        db = get_db()
+        dolo = db.execute("SELECT id FROM drug_items WHERE brand_name = 'Dolo 500 Tablet'").fetchone()[0]
+        db.execute("DELETE FROM bill_items WHERE bill_id = ?", (bid2,))
+        db.execute("INSERT INTO bill_items (bill_id, service, description, qty, rate, amount) VALUES (?, 'order', 'X-ray chest', 1, 300, 300)", (bid2,))
+        db.execute("INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, item_id) VALUES (?, 'medicine', 'Dolo 500', 10, 10, 100, ?)",
+                   (bid2, dolo))
+        from flask import g
+        from hms.billing import recalc
+        recalc(db, bid2)
+        db.commit()
+    t2 = token(client, f"/billing/{bid2}")
+    client.post(f"/billing/{bid2}/discount", data={"_csrf": t2, "discount": "40"})
+    zat_issue(client, bid2)
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (bid2,)).fetchone()
+        t = json.loads(db.execute("SELECT totals FROM einvoices WHERE bill_id = ?", (bid2,)).fetchone()[0])
+    cats = {c["cat"]: c for c in t["subtotals"]}
+    assert set(cats) == {"S", "Z"} and cats["Z"]["code"] == "VATEX-SA-35"
+    assert cats["S"]["discount_inc"] == 30 and cats["Z"]["discount_inc"] == 10  # 40 split 300 : 100
+    assert cats["S"]["taxable"] == round(300 / 1.15, 2) - round(30 / 1.15, 2) and cats["Z"]["taxable"] == 90
+    assert b["net"] == 360 and t["payable"] == 360 and round(t["tax_excl"] + t["vat"] + t["rounding"], 2) == 360
+    assert abs(t["rounding"]) <= 0.02
+
+
+def test_einvoice_running_bills_ip_final_and_reopen(client, app):
+    login(client)
+    zat_enable(client)
+    pid, ipe, a = admit_for_test(client, app)
+    assert "invoiced at billing clearance" in zat_issue(client, a["bill_id"])
+    t = token(client, f"/emr/patient/{pid}?eid={ipe}")
+    client.post(f"/emr/ip/admission/{a['id']}/advise", data={"_csrf": t, "discharge_type": "Normal"})
+    t = token(client, f"/ip-billing/{a['id']}")
+    client.post(f"/ip-billing/{a['id']}/finalise", data={"_csrf": t})
+    # the discount on the final bill comes before the invoice
+    assert "invoiced at billing clearance" in zat_issue(client, a["bill_id"])
+    client.post(f"/ip-billing/{a['id']}/discount", data={"_csrf": t, "discount": "100", "reason": "Staff family"})
+    with app.app_context():
+        due = get_db().execute("SELECT net - paid FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0]
+    client.post(f"/ip-billing/{a['id']}/payment", data={"_csrf": t, "kind": "Payment", "amount": f"{due:.2f}", "mode": "Cash"})
+    r = client.post(f"/ip-billing/{a['id']}/clear", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "Billing clearance given" in r
+    with app.app_context():
+        db = get_db()
+        inv = db.execute("SELECT * FROM einvoices WHERE bill_id = ?", (a["bill_id"],)).fetchone()
+        assert inv is not None and inv["doc_type"] == "388"  # self-pay: issued at clearance
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()
+        assert __import__("json").loads(inv["totals"])["payable"] == b["net"] and b["discount"] == 100
+    # reopening the final bill credits the invoice; clearing again issues a new one
+    client.post(f"/ip-billing/{a['id']}/reopen", data={"_csrf": t})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM einvoices WHERE bill_id = ? AND doc_type = '381'", (a["bill_id"],)).fetchone()[0] == 1
+        assert db.execute("SELECT final_at FROM admissions WHERE id = ?", (a["id"],)).fetchone()[0] is None
+    client.post(f"/ip-billing/{a['id']}/finalise", data={"_csrf": t})
+    with app.app_context():
+        due = get_db().execute("SELECT net - paid FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0]
+    if due > 0.005:
+        client.post(f"/ip-billing/{a['id']}/payment", data={"_csrf": t, "kind": "Payment", "amount": f"{due:.2f}", "mode": "Cash"})
+    client.post(f"/ip-billing/{a['id']}/clear", data={"_csrf": t})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM einvoices WHERE bill_id = ? AND doc_type = '388'", (a["bill_id"],)).fetchone()[0] == 2
