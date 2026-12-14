@@ -29,6 +29,12 @@ ENCOUNTER_TYPES = {"OP": "Outpatient (OP)", "ER": "Emergency (ER)"}
 # Built-in vitals, seeded once: code, name, short name, unit, type, decimals, accepted (min, max),
 # normal (low, high), critical (low, high), options, abnormal options. Their codes drive the
 # blood-pressure pair, °F entry of temperature and BMI.
+# NEWS2 inputs (plan phase 53a): seeded with the others, added on older databases by add_ews_params.
+EWS_PARAMS = [
+    ("consciousness", "Consciousness (ACVPU)", "ACVPU", "", "select", 0, (None, None), (None, None), (None, None),
+     "Alert|New confusion|Voice|Pain|Unresponsive", "New confusion|Voice|Pain|Unresponsive"),
+    ("oxygen", "Air or oxygen", "O₂", "", "select", 0, (None, None), (None, None), (None, None), "Air|Oxygen", "Oxygen"),
+]
 BUILTIN = [
     ("bp_systolic", "Systolic BP", "SBP", "mmHg", "number", 0, (50, 300), (90, 139), (80, 180)),
     ("bp_diastolic", "Diastolic BP", "DBP", "mmHg", "number", 0, (20, 200), (60, 89), (None, 120)),
@@ -36,6 +42,7 @@ BUILTIN = [
     ("temperature", "Temperature", "T", "°C", "number", 1, (30, 45), (36.1, 37.9), (35, 40)),
     ("resp_rate", "Respiratory rate", "RR", "/min", "number", 0, (4, 80), (12, 20), (8, 30)),
     ("spo2", "SpO₂", "SpO₂", "%", "number", 0, (50, 100), (95, None), (90, None)),
+    *EWS_PARAMS,
     ("blood_sugar", "Blood sugar (random)", "RBS", "mg/dL", "number", 0, (10, 1000), (70, 180), (54, 400)),
     ("pain_score", "Pain score", "Pain", "/10", "number", 0, (0, 10), (None, 6), (None, None)),
     ("weight_kg", "Weight", "Wt", "kg", "number", 1, (0.3, 400), (None, None), (None, None)),
@@ -46,8 +53,10 @@ BUILTIN = [
 DEFAULT_CATEGORIES = [
     # name, triage, encounter type, default, codes
     ("General", 0, "OP", 1, ["bp_systolic", "bp_diastolic", "pulse", "temperature", "resp_rate", "spo2",
+                             "consciousness", "oxygen",
                              "weight_kg", "height_cm", "blood_sugar", "pain_score", "fall_risk"]),
     ("Emergency", 1, "ER", 0, ["bp_systolic", "bp_diastolic", "pulse", "temperature", "resp_rate", "spo2",
+                               "consciousness", "oxygen",
                                "blood_sugar", "pain_score", "weight_kg", "fall_risk"]),
 ]
 
@@ -71,6 +80,30 @@ def seed_vitals_master(db):
         db.executemany("INSERT INTO vital_category_params VALUES (?, ?)", [(cid, ids[c]) for c in codes])
 
 
+def add_ews_params(db):
+    """Databases seeded before phase 53a: add the NEWS2 inputs after SpO₂ and to every category that records both
+    respiration rate and SpO₂. A code already present (built-in or the hospital's own) is left alone."""
+    have = {r["code"] for r in db.execute("SELECT code FROM vital_params")}
+    if not have:
+        return
+    spo2 = db.execute("SELECT sort_order FROM vital_params WHERE code = 'spo2'").fetchone()
+    base = spo2["sort_order"] if spo2 else 60
+    cats = [r[0] for r in db.execute("""SELECT cp.category_id FROM vital_category_params cp
+                                        JOIN vital_params p ON p.id = cp.param_id
+                                        WHERE p.code IN ('resp_rate', 'spo2') GROUP BY cp.category_id
+                                        HAVING COUNT(*) = 2""")]
+    for i, row in enumerate(EWS_PARAMS, 1):
+        code, name, short, unit, typ, dec, (lo, hi), (nlo, nhi), (clo, chi), options, abnormal = row
+        if code in have:
+            continue
+        pid = db.execute("""INSERT INTO vital_params (code, name, short_name, unit, input_type, decimals, min_value,
+                                  max_value, normal_low, normal_high, critical_low, critical_high, options,
+                                  abnormal_options, sort_order, builtin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+                         (code, name, short, unit, typ, dec, lo, hi, nlo, nhi, clo, chi, options, abnormal,
+                          base + i)).lastrowid
+        db.executemany("INSERT OR IGNORE INTO vital_category_params VALUES (?, ?)", [(c, pid) for c in cats])
+
+
 def convert_old_vitals(db):
     """Sets recorded before the Vitals master kept their values in columns of `vitals`."""
     params = db.execute("SELECT id, code, input_type FROM vital_params WHERE builtin = 1").fetchall()
@@ -78,7 +111,7 @@ def convert_old_vitals(db):
     for v in db.execute("""SELECT v.*, e.encounter_type FROM vitals v LEFT JOIN encounters e ON e.id = v.encounter_id
                            WHERE v.category_id IS NULL AND v.id NOT IN (SELECT vitals_id FROM vital_values)""").fetchall():
         for p in params:
-            if v[p["code"]] is not None:
+            if p["code"] in v.keys() and v[p["code"]] is not None:  # NEWS2 inputs never had a column
                 num = p["input_type"] == "number"
                 db.execute("INSERT INTO vital_values VALUES (?, ?, ?, ?)",
                            (v["id"], p["id"], v[p["code"]] if num else None, None if num else v[p["code"]]))
@@ -237,6 +270,7 @@ def helpers():
 
 
 SET_SQL = """SELECT v.id, v.patient_id, v.encounter_id, v.recorded_at, v.triage_level, v.notes, v.recorded_by,
+                    v.ews_score, v.ews_risk, v.ews_sepsis, v.ews_detail,
                     v.category_id, c.name AS category_name, u.full_name AS recorded_by_name, e.encounter_no
              FROM vitals v LEFT JOIN users u ON u.id = v.recorded_by LEFT JOIN encounters e ON e.id = v.encounter_id
              LEFT JOIN vital_categories c ON c.id = v.category_id"""
@@ -398,11 +432,21 @@ def record(eid):
                 db.execute("INSERT INTO vital_values VALUES (?, ?, ?, ?)",
                            (vid, pid, v if num else None, None if num else v))
             audit("create", "vitals", vid)
+            from .ews import score_set
+            alert = score_set(db, vid)  # NEWS2 and sepsis screen; an alert for the doctor when it calls for one
             db.commit()
             saved = enrich(db, [db.execute(f"{SET_SQL} WHERE v.id = ?", (vid,)).fetchone()])[0]
             bad = [name for fl, name in saved["abnormal"] if fl == "critical"]
-            flash(f"Vitals recorded for {e['patient_name']}." +
-                  (f" Critical: {', '.join(bad)} – inform the doctor." if bad else ""), "error" if bad else "success")
+            ews = ""
+            if saved["ews_score"] is not None:
+                ews = f" NEWS2 {saved['ews_score']} ({saved['ews_risk']} risk)."
+            if saved["ews_sepsis"]:
+                ews += " Sepsis screen positive."
+            if alert:
+                ews += " The doctor has been alerted – escalate as per the early-warning response."
+            flash(f"Vitals recorded for {e['patient_name']}." + ews +
+                  (f" Critical: {', '.join(bad)} – inform the doctor." if bad else ""),
+                  "error" if bad or alert else "success")
             return redirect(safe_path(request.form.get("next"), url_for("nursing.index")))
     history = patient_vitals(db, e["patient_id"])
     return render_template("nursing/record.html", e=e, form=form, history=history, cat=cat, params=params,
@@ -449,6 +493,8 @@ def delete(vid):
         abort(404)
     if v["encounter_id"]:
         get_encounter(v["encounter_id"])  # scope check
+    from .ews import set_deleted
+    set_deleted(db, vid)  # its early-warning alert goes; the alerts it superseded re-open
     soft_delete(db, "vitals", vid)
     db.commit()
     flash("Vitals removed (entered in error). They can be restored from Master → Deleted Records.", "success")

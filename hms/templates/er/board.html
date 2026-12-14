@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "ews/_badge.html" as ewsb with context %}
 {% block title %}ER Board{% endblock %}
 {% block content %}
 <div class="head" id="erBoard" data-refresh="60">
@@ -20,7 +21,7 @@
     <thead><tr><th>Triage</th><th>Arrived</th><th>Waiting</th><th>Patient</th><th>Complaint</th><th>Bay</th><th>Doctor</th><th>Status</th><th></th></tr></thead>
     <tbody>{% for r in rows %}
       <tr class="{{ 'late' if r.late }}">
-        <td><span class="er-pill t{{ r.triage or 0 }}">{{ r.triage or '—' }}</span></td>
+        <td><span class="er-pill t{{ r.triage or 0 }}">{{ r.triage or '—' }}</span>{% if ews.get(r.id) %}<div>{{ ewsb.badge(ews[r.id], small=true) }}</div>{% endif %}</td>
         <td class="nowrap">{{ r.encounter_at[11:16] }}{% if r.er_arrival_mode and r.er_arrival_mode != 'Walk-in' %}<br><span class="small muted">{{ r.er_arrival_mode }}</span>{% endif %}</td>
         <td class="nowrap {{ 'error-text' if r.late }}">{% if r.waited >= 60 %}{{ r.waited // 60 }} h {{ r.waited % 60 }} min{% else %}{{ r.waited }} min{% endif %}</td>
         <td><a href="{{ url_for('patients.view', pid=r.patient_id) }}">{{ r.full_name }}</a>{% if r.unidentified %} <span class="badge s-cancelled">Unidentified</span>{% endif %}{% if r.er_trauma %} <span class="badge s-cancelled">Trauma</span>{% endif %}{% if r.er_mlc %} <span class="badge prio-emergency">MLC</span>{% endif %}

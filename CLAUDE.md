@@ -147,7 +147,14 @@ The module list further down is the full target roadmap; this section records wh
   menu `ot_reports`). Surgery services can't be
   ordered as plain services (`orders.service_lines`; pickers hide the category).
 - **Nursing**: Vitals (by category, triage), Vital Templates (scored assessments, e.g. Morse Fall Scale),
-  Nurses Notes from templates. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
+  Nurses Notes from templates. Early warning (phase 53a, `ews.py`, blueprint `ews`): `nursing.record` calls
+  `ews.score_set` → NEWS2 Scale 1 stored on the set (`vitals.ews_score` / `ews_risk` / `ews_sepsis` / `ews_detail`;
+  Incomplete without all seven inputs, Not scored under 16; built-in vitals `consciousness`, `oxygen`); Low-medium /
+  Medium / High or sepsis screen (NEWS2 ≥ 5 + abnormal temperature or infection ICD) → `ews_alerts` Open →
+  Acknowledged (menu `emr_ews` view / acknowledge, `/emr/ews-alerts`) or Superseded by a newer alerting set of the
+  visit; deleting a set (`ews.set_deleted`) re-opens what it superseded. *Early Warning* board (menu `nursing_ews`,
+  `/nursing/ews/`, ward station or `area=er`); header badge `ews_header()`, chart banner `ews/_banner.html`, badge
+  macro `ews/_badge.html` in `nursing/_vitals.html` and the ER board. IP ward nursing (`nursing_shift.py`, blueprint `wardnursing` /nursing):
   *Patient Assignment* (menu `nursing_assign` view / edit, granted by hand) assigns a station's admitted patients to
   staff nurses (users of type Nurse; `nurse_assignments`, one current per admission, ended by ADT discharge / cancel);
   *My Patients* (menu `nursing_my`) is a nurse's landing page at sign-in when she has patients (`auth.landing_page`):
@@ -422,9 +429,9 @@ The module list further down is the full target roadmap; this section records wh
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
-  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 53b order sets (CPOE) · 54 incident
   reporting, infection control · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **53–54** (EMRAM 5–6 and CBAHI, fully in-house), then 55.
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **53b** (order sets), then **54** (CBAHI), then 55.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.

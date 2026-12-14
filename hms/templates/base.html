@@ -17,6 +17,8 @@
   {% if cur_module %}<span class="crumb">/ {{ MODULES[cur_module].title }}</span>{% endif %}
   {% set er_ack = er_unacknowledged() %}
   {% if er_ack %}<a class="crit-alert er-alert" href="{{ url_for('adt.requests') }}" title="Admission requests from the ER that ADT hasn't acknowledged">🚑 {{ er_ack }} ER admission{{ 's' if er_ack > 1 }} to acknowledge</a>{% endif %}
+  {% set ews_n, ews_url = ews_header() %}
+  {% if ews_n %}<a class="crit-alert ews-alert" href="{{ ews_url }}" title="Early warning alerts (NEWS2 / sepsis screen) to acknowledge">⚠ {{ ews_n }} early warning{{ 's' if ews_n > 1 }}</a>{% endif %}
   {% set crit_n, crit_url, crit_over, crit_over_url = critical_header() %}
   {% if crit_n or crit_over %}<span class="crit-alerts">
     {% if crit_over %}<a class="crit-alert overdue" href="{{ crit_over_url }}" title="Critical results not acknowledged in time">⏰ {{ crit_over }} overdue</a>{% endif %}

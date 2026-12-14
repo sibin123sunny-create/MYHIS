@@ -33,6 +33,7 @@ from .orders import chart_context as order_context
 from .drugs import from_master
 from .encounters import EDIT_CLOSED, editable
 from .critical import patient_alerts
+from .ews import patient_alerts as ews_patient_alerts
 from . import interactions as ix
 from .ipd import chart_context as ipd_chart
 
@@ -246,7 +247,8 @@ def chart(pid):
         certainty=CERTAINTY, diag_results=diag_results, allergies=patient_allergies(db, pid, active=False),
         rx_overrides=ix.overrides(db, med_ids=[m["id"] for m in meds]), **ipd_chart(db, p, e),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,
-        critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [], allergy_nka=allergy_check(db, pid),
+        critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [],
+        ews_alerts=ews_patient_alerts(db, pid) if can("emr_ews") else [], allergy_nka=allergy_check(db, pid),
         allergy_reactions=REACTIONS,
         allergy_classes=class_options(db), visit_open=visit_open, visit_editable=editable(e),
         allergy_generics=[r[0] for r in db.execute("SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")],

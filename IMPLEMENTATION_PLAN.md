@@ -78,7 +78,8 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 50 | NPHIES foundation (codes on bill lines, SBS on fees/beds, FHIR R4 builders, validation, message log) | 42, 45, 47 |
 | 51 | NPHIES transactions (eligibility, prior auth dispatch/poll/communication, claims, `PaymentReconciliation` sync, denial resubmit; simulated via `MockTransport`, live CHI sandbox awaits onboarding) | 50 |
 | 52 | Closed-loop medication administration (barcode MAR & five-rights check) | 5, 47 |
-| 53 | *Planned:* NEWS2 / sepsis alerts, order sets | 5, 15 |
+| 53a | Early warning: NEWS2 from vitals, escalation alerts, sepsis screen, deterioration board | 5, 31 |
+| 53b | *Planned:* order sets for CPOE | 15 |
 | 54 | *Planned:* incident reporting, infection control (CBAHI) | — |
 | 55 | *Planned:* Arabic / RTL | 11 |
 | 56 | *Planned:* PDPL consent / retention, downtime view | 46 |
@@ -1303,9 +1304,58 @@ sessions that end when unattended, and a second sign-in factor.
 
 ---
 
+## Phase 53a — Early warning: NEWS2, escalation alerts, sepsis screen — done
+
+**Goal:** score every adult vital-sign set with the National Early Warning Score 2 (Royal College of Physicians, 2017)
+when it is saved, alert the doctor when the score calls for a response, screen for sepsis, and give nurses a board of
+deteriorating patients per ward and in the ER (HIMSS EMRAM 5–6 clinical decision support, CBAHI recognition of the
+deteriorating patient).
+
+- **Scoring** (`hms/ews.py`, pure functions): NEWS2 Scale 1 –
+  respiration rate (≤8 → 3, 9–11 → 1, 12–20 → 0, 21–24 → 2, ≥25 → 3), SpO₂ (≤91 → 3, 92–93 → 2, 94–95 → 1, ≥96 → 0),
+  air or oxygen (oxygen → 2), systolic BP (≤90 → 3, 91–100 → 2, 101–110 → 1, 111–219 → 0, ≥220 → 3), pulse (≤40 → 3,
+  41–50 → 1, 51–90 → 0, 91–110 → 1, 111–130 → 2, ≥131 → 3), consciousness (Alert → 0; new confusion, voice, pain,
+  unresponsive → 3), temperature (≤35.0 → 3, 35.1–36.0 → 1, 36.1–38.0 → 0, 38.1–39.0 → 1, ≥39.1 → 2).
+  Risk: 0–4 *Low*; a single parameter scoring 3 (total < 5) *Low-medium*; 5–6 *Medium*; ≥ 7 *High*. A set missing any
+  of the seven inputs is *Incomplete* (no partial score); patients under 16 are *Not scored* (NEWS2 is not validated
+  for children; no paediatric score in this phase). Observation interval shown from the risk: Low 0 → 12 h, Low 1–4 →
+  4 h, Low-medium / Medium → 1 h, High → 15 min (continuous monitoring); a later set than that is *overdue*.
+- **Sepsis screen:** positive when NEWS2 ≥ 5 and either the temperature is abnormal (≤ 36.0 or ≥ 38.1 °C) or the visit
+  has an infection diagnosis (ICD-10 A00–B99, G00–G04, J09–J22, K65, L03, N10, N30, N39.0, T81.4). Computed when the
+  set is saved.
+- **New built-in vitals:** *Consciousness (ACVPU)* (select: Alert | New confusion | Voice | Pain | Unresponsive) and
+  *Air or oxygen* (select: Air | Oxygen). Fresh databases seed them; existing ones get them in `migrate()` (insert by
+  code if missing) and they are added to every category that already records respiration rate and SpO₂.
+- **Stored with the set** (snapshot, never recomputed): `vitals.ews_score`, `ews_risk`, `ews_sepsis`, `ews_detail`
+  (JSON: points per parameter, missing inputs), in `nursing.record` – the only place vitals are written.
+- **Alerts** (`ews_alerts`, one per alerting set): raised for Low-medium, Medium, High or a positive sepsis screen,
+  for the visit's doctor. Open → Acknowledged (doctor, action taken required). A newer alerting set of the same visit
+  supersedes older open alerts (*Superseded*); a non-alerting newer set leaves them open. A deleted set hides its alert
+  (joined on `vitals.deleted = 0`) and re-opens the alerts it superseded.
+- **Screens:** Nursing → *Early Warning* (`ews.board`, menu `nursing_ews`): the chosen station's inpatients or the open
+  ER visits, highest risk first, with the latest score, parameter points, sepsis flag, next observations due / overdue
+  and open alerts. EMR → *Early Warning Alerts* (`ews.doctor_list`, `ews.acknowledge`, menu `emr_ews` view /
+  acknowledge; a doctor sees their own visits). Header badge for users who acknowledge; chart banner; the score in
+  every vitals line, card and history table (`nursing/_vitals.html`) and on the ER board.
+- **Access:** on upgrade `nursing_ews` view goes to `nursing_triage` view holders; `emr_ews` view / acknowledge to
+  `emr_patients` view / consult holders.
+- **Files:** `hms/ews.py` (new), `hms/nursing.py`, `hms/db.py`, `hms/schema.sql`, `hms/modules.py`, `hms/merge.py`,
+  `hms/__init__.py`, `hms/emr.py`, `hms/er.py`, templates `ews/` (new), `nursing/_vitals.html`, `base.html`,
+  `emr/chart.html`, `er/board.html`, `hms/static/style.css`.
+- **DB:** `ews_alerts` (+ `merge.MOVE`); `EXTRA_COLUMNS` `vitals.ews_score`, `ews_risk`, `ews_sepsis`, `ews_detail`;
+  built-in vitals `consciousness`, `oxygen`.
+- **Tests:** score bands and boundaries, incomplete set, under 16, alert raise / supersede / acknowledge / delete,
+  sepsis rule, board and access, migration of an old database.
+- **Done when:** saving a complete adult set stores its NEWS2 score and risk, alerting sets reach the doctor (header,
+  chart, list) until acknowledged, the board ranks deteriorating patients, and all existing vitals workflows still work.
+- **Not in this phase:** SpO₂ Scale 2 (hypercapnic patients, needs a doctor-set flag), a paediatric score (PEWS),
+  pregnancy (MEOWS), re-scoring a set when a diagnosis is added later, order sets (53b).
+
+---
+
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–52 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
+Phases 0–52 and 53a are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1332,7 +1382,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 50 | NPHIES foundation *(built — see Phase 50 above)*: bill-line code snapshots, SBS on encounter types & bed categories, FHIR R4 builders & validator, message log, `MockTransport` + `HttpTransport` | 42, 45, 47 | — (built) |
 | 51 | NPHIES transactions *(built against `MockTransport` — see Phase 51 above; live CHI sandbox testing awaits onboarding)*: eligibility, prior auth, claims, `Communication`, `PaymentReconciliation`, denial resubmit | 50 | CHI onboarding & sandbox credentials for live run |
 | 52 | Closed-loop medication administration *(built — see Phase 52 above)*: scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GS1 GTIN on Item Master) in the MAR; five-rights check; warnings and overrides logged | 5, 47 | Barcode scanners |
-| 53 | Clinical decision support (EMRAM 5–6): NEWS2 (and paediatric score) computed from vitals with escalation alerts and a ward board, sepsis screen; order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
+| 53 | Clinical decision support (EMRAM 5–6): *53a built* – NEWS2 computed from vitals with escalation alerts and a ward / ER board, sepsis screen (paediatric score left for later); *53b* order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
 | 55 | Arabic / RTL: translation layer for the UI (no new dependency, or Flask-Babel if agreed), `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
 | 56 | PDPL and continuity: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
@@ -1370,7 +1420,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phases 52–54 (EMRAM 5 and CBAHI, fully in-house), then 55 (Arabic / RTL).
+2. **Next development:** phase 53b (order sets), then 54 (CBAHI), fully in-house; then 55 (Arabic / RTL).
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

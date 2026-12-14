@@ -9986,3 +9986,193 @@ def test_closed_loop_mar_migration_old_db(app):
 
 
 
+
+
+# ---------------- Early warning: NEWS2, alerts, sepsis screen (phase 53a) ----------------
+
+EWS_NORMAL = {"resp_rate": "16", "spo2": "97", "oxygen": "Air", "bp_systolic": "120", "bp_diastolic": "80",
+              "pulse": "70", "consciousness": "Alert", "temperature": "37.0"}
+
+
+def ews_post_set(client, eid, **values):
+    t = token(client, f"/nursing/encounter/{eid}")
+    return client.post(f"/nursing/encounter/{eid}", data={"_csrf": t, **values},
+                       follow_redirects=True).get_data(as_text=True)
+
+
+def test_news2_score_bands_and_sepsis_rule():
+    from hms import ews
+    bands = {
+        "resp_rate": [(8, 3), (9, 1), (11, 1), (12, 0), (20, 0), (21, 2), (24, 2), (25, 3)],
+        "spo2": [(91, 3), (92, 2), (93, 2), (94, 1), (95, 1), (96, 0)],
+        "bp_systolic": [(90, 3), (91, 2), (100, 2), (101, 1), (110, 1), (111, 0), (219, 0), (220, 3)],
+        "pulse": [(40, 3), (41, 1), (50, 1), (51, 0), (90, 0), (91, 1), (110, 1), (111, 2), (130, 2), (131, 3)],
+        "temperature": [(35.0, 3), (35.1, 1), (36.0, 1), (36.1, 0), (38.0, 0), (38.1, 1), (39.0, 1), (39.1, 2)],
+    }
+    for code, cases in bands.items():
+        for value, pts in cases:
+            assert ews.points(code, value) == pts, (code, value)
+    assert ews.points("oxygen", "Oxygen") == 2 and ews.points("oxygen", "Air") == 0
+    assert ews.points("consciousness", "Alert") == 0 and ews.points("consciousness", "Voice") == 3
+    assert ews.points("consciousness", "Sleepy") is None and ews.points("pulse", "") is None
+    normal = {"resp_rate": 16, "spo2": 97, "oxygen": "Air", "bp_systolic": 120, "pulse": 70,
+              "consciousness": "Alert", "temperature": 37.0}
+    assert ews.news2(normal) == {"score": 0, "risk": "Low", "points": {k: 0 for k in normal}, "missing": []}
+    assert ews.news2({**normal, "consciousness": "New confusion"})["risk"] == "Low-medium"  # a single 3
+    assert ews.news2({**normal, "pulse": 95, "spo2": 95, "resp_rate": 21})["risk"] == "Low"  # 4, no single 3
+    medium = ews.news2({**normal, "resp_rate": 22, "spo2": 95, "bp_systolic": 105, "pulse": 95})
+    assert medium["score"] == 5 and medium["risk"] == "Medium"
+    high = ews.news2({**normal, "resp_rate": 26, "spo2": 91, "oxygen": "Oxygen"})
+    assert high["score"] == 8 and high["risk"] == "High"
+    part = ews.news2({"pulse": 120})
+    assert part["score"] is None and part["risk"] == "Incomplete" and "consciousness" in part["missing"]
+    assert ews.sepsis_screen(medium, 38.5, []) and ews.sepsis_screen(medium, 35.9, [])
+    assert not ews.sepsis_screen(medium, 37.0, ["I10"])
+    assert ews.sepsis_screen(medium, 37.0, ["J18.9"]) and ews.sepsis_screen(medium, 37.0, ["A41.9"])
+    assert not ews.sepsis_screen(ews.news2({**normal, "temperature": 39.5}), 39.5, ["A41.9"])  # score 2
+    assert ews.interval_min("Low", 0) == 720 and ews.interval_min("Low", 3) == 240
+    assert ews.interval_min("Medium", 5) == 60 and ews.interval_min("High", 9) == 15
+    assert ews.interval_min("Incomplete", None) is None
+
+
+def test_news2_on_save_alerts_doctor_supersede_delete_acknowledge(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patients SET date_of_birth = '1980-05-01' WHERE id = 1")
+        db.commit()
+    form = client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
+    assert "Consciousness (ACVPU)" in form and "Air or oxygen" in form
+    page = ews_post_set(client, eid, **EWS_NORMAL)
+    assert "NEWS2 0 (Low risk)" in page and "doctor has been alerted" not in page
+    v, _vals = latest_set(app, eid)
+    assert v["ews_score"] == 0 and v["ews_risk"] == "Low" and v["ews_sepsis"] == 0
+    # deteriorating: 3 + 3 + 2 + 2 + 2 + 0 + 1 = 13, fever → sepsis screen positive
+    page = ews_post_set(client, eid, **{**EWS_NORMAL, "resp_rate": "26", "spo2": "91", "oxygen": "Oxygen",
+                                         "bp_systolic": "95", "bp_diastolic": "60", "pulse": "115",
+                                         "temperature": "38.6"})
+    assert "NEWS2 13 (High risk)" in page and "Sepsis screen positive" in page and "doctor has been alerted" in page
+    high_vid = latest_set(app, eid)[0]["id"]
+    # Medium (5), normal temperature, no infection diagnosis: no sepsis flag; the High alert is superseded
+    ews_post_set(client, eid, **{**EWS_NORMAL, "resp_rate": "22", "spo2": "95", "bp_systolic": "105",
+                                  "pulse": "95"})
+    med_vid = latest_set(app, eid)[0]["id"]
+    with app.app_context():
+        db = get_db()
+        alerts = {r["vitals_id"]: r for r in db.execute("SELECT * FROM ews_alerts")}
+    assert set(alerts) == {high_vid, med_vid}
+    assert alerts[high_vid]["status"] == "Superseded" and alerts[high_vid]["sepsis"] == 1
+    assert alerts[high_vid]["risk"] == "High" and "sepsis screen positive (temperature 38.6 °C)" in alerts[high_vid]["summary"]
+    assert alerts[med_vid]["status"] == "Open" and alerts[med_vid]["risk"] == "Medium" and alerts[med_vid]["sepsis"] == 0
+    # a normal set later leaves the open alert waiting for the doctor
+    ews_post_set(client, eid, **EWS_NORMAL)
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM ews_alerts WHERE vitals_id = ?", (med_vid,)).fetchone()[0] == "Open"
+    # the doctor sees it: header badge, chart banner, list
+    chart = client.get("/emr/patient/1").get_data(as_text=True)
+    assert "Early warning – patient deteriorating" in chart and "NEWS2 5 (Medium)" in chart
+    assert "1 early warning" in chart
+    assert "NEWS2 5 (Medium)" in client.get("/emr/ews-alerts").get_data(as_text=True)
+    # deleting the Medium set (entered in error) hides its alert and re-opens the High one
+    t = token(client, f"/nursing/encounter/{eid}")
+    client.post(f"/nursing/vitals/{med_vid}/delete", data={"_csrf": t})
+    lst = client.get("/emr/ews-alerts").get_data(as_text=True)
+    assert "NEWS2 13 (High)" in lst and "NEWS2 5 (Medium)" not in lst
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM ews_alerts WHERE vitals_id = ?", (high_vid,)).fetchone()[0]
+    r = client.post(f"/emr/ews-alerts/{aid}/acknowledge", data={"_csrf": t, "ack_note": " "}, follow_redirects=True)
+    assert "Enter the action taken" in r.get_data(as_text=True)
+    r = client.post(f"/emr/ews-alerts/{aid}/acknowledge", data={"_csrf": t, "ack_note": "Reviewed, fluids and cultures"},
+                    follow_redirects=True)
+    assert "acknowledged" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM ews_alerts WHERE id = ?", (aid,)).fetchone()
+        assert a["status"] == "Acknowledged" and a["action_taken"] == "Reviewed, fluids and cultures"
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'acknowledge' AND entity = 'ews_alert'").fetchone()
+    r = client.post(f"/emr/ews-alerts/{aid}/acknowledge", data={"_csrf": t, "ack_note": "again"}, follow_redirects=True)
+    assert "no longer open" in r.get_data(as_text=True)
+    assert "early warning" not in client.get("/emr/").get_data(as_text=True).split("usermenu")[0]  # badge gone
+    # score shown with the vitals
+    assert "NEWS2 0" in client.get("/emr/patient/1?tab=vitals").get_data(as_text=True)
+
+
+def test_news2_incomplete_and_children_not_scored(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    page = ews_post_set(client, eid, pulse="135")
+    assert "Vitals recorded for" in page and "risk)." not in page  # no score in the message
+    v, _ = latest_set(app, eid)
+    assert v["ews_risk"] == "Incomplete" and v["ews_score"] is None
+    assert '"missing"' in v["ews_detail"]
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patients SET date_of_birth = date('now', 'localtime', '-10 years') WHERE id = 1")
+        db.commit()
+    ews_post_set(client, eid, **{**EWS_NORMAL, "resp_rate": "30", "pulse": "140"})
+    v, _ = latest_set(app, eid)
+    assert v["ews_risk"] == "Not scored" and v["ews_score"] is None
+    ews_post_set(client, eid, weight_kg="30")  # no NEWS2 input: not an observation set
+    assert latest_set(app, eid)[0]["ews_risk"] is None
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM ews_alerts").fetchone()[0] == 0
+    assert "NEWS2 incomplete" in client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
+
+
+def test_news2_infection_diagnosis_sepsis_and_ward_board(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patients SET date_of_birth = '1975-01-01' WHERE id = ?", (pid,))
+        db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, code, description)
+                      VALUES (?, ?, 'L03.1', 'Cellulitis of limb')""", (ipe, pid))
+        db.commit()
+        from hms.ipd import inpatients
+        sid = [r["station_id"] for r in inpatients(db) if r["id"] == a["id"]][0]
+    # 2 + 1 + 0 + 1 + 1 + 0 + 0 = 5 with a normal temperature: positive through the infection diagnosis
+    page = ews_post_set(client, ipe, **{**EWS_NORMAL, "resp_rate": "22", "spo2": "95", "bp_systolic": "105",
+                                         "pulse": "95"})
+    assert "Sepsis screen positive" in page
+    board = client.get(f"/nursing/ews/?station_id={sid}").get_data(as_text=True)
+    assert "NEWS2 5 · Medium" in board and "Sepsis?" in board and "infection diagnosis L03.1" in board
+    assert "Due " in board
+    er = client.get("/nursing/ews/?area=er").get_data(as_text=True)
+    assert "No open ER visits." in er
+
+
+def test_news2_privileges_and_upgrade_grants(client, app):
+    import sqlite3
+    from hms.db import migrate
+    login(client)
+    nurse = make_employee(client, app, "Nurse Ewa", "Nurse")
+    make_login(client, nurse, "ewa", ["nursing_triage:view", "nursing_triage:create"])
+    make_user(client, app, "drews", ["emr_patients:view", "emr_patients:consult"], "Doctor")
+    relogin(client, "ewa")
+    assert client.get("/nursing/ews/").status_code == 403
+    assert client.get("/emr/ews-alerts").status_code == 403
+    # an older database: no ews_alerts table, no NEWS2 inputs
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM vital_category_params WHERE param_id IN "
+                   "(SELECT id FROM vital_params WHERE code IN ('consciousness', 'oxygen'))")
+        db.execute("DELETE FROM vital_params WHERE code IN ('consciousness', 'oxygen')")
+        db.commit()
+    con = sqlite3.connect(app.config["DATABASE"])
+    con.executescript("PRAGMA foreign_keys = OFF; DROP TABLE ews_alerts;")
+    con.commit()
+    con.close()
+    with app.app_context():
+        migrate()
+        migrate()
+        db = get_db()
+        codes = {r[0] for r in db.execute("""SELECT p.code FROM vital_category_params cp JOIN vital_params p ON p.id = cp.param_id
+                                             JOIN vital_categories c ON c.id = cp.category_id WHERE c.name = 'General'""")}
+        assert {"consciousness", "oxygen"} <= codes
+        privs = {(r[0], r[1], r[2]) for r in db.execute(
+            """SELECT u.username, p.menu, p.action FROM user_privileges p JOIN users u ON u.id = p.user_id
+               WHERE p.menu IN ('nursing_ews', 'emr_ews')""")}
+        assert ("ewa", "nursing_ews", "view") in privs and ("ewa", "emr_ews", "view") not in privs
+        assert {("drews", "emr_ews", "view"), ("drews", "emr_ews", "acknowledge")} <= privs
+    assert client.get("/nursing/ews/").status_code == 200

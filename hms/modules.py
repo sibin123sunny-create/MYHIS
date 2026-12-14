@@ -171,6 +171,8 @@ MODULES = {
         "menu": [
             {"key": "nursing_triage", "label": "Vitals", "endpoint": "nursing.index",
              "blueprints": ["nursing"], "actions": ["view", "create", "delete"]},
+            {"key": "nursing_ews", "label": "Early Warning", "endpoint": "ews.board", "endpoints": ["ews.board"],
+             "actions": ["view"]},
             {"key": "nursing_assessments", "label": "Vital Templates", "endpoint": "assessments.index",
              "blueprints": ["assessments"], "actions": ["view", "create", "delete"]},
             {"key": "nursing_notes", "label": "Nurses Notes", "endpoint": "notes.nursing",
@@ -205,6 +207,8 @@ MODULES = {
              "actions": ["view", "verify"]},
             {"key": "emr_critical", "label": "Critical Results", "endpoint": "critical.doctor_list",
              "endpoints": ["critical.doctor_list", "critical.acknowledge"], "actions": ["view", "acknowledge", "supervise"]},
+            {"key": "emr_ews", "label": "Early Warning Alerts", "endpoint": "ews.doctor_list",
+             "endpoints": ["ews.doctor_list", "ews.acknowledge"], "actions": ["view", "acknowledge"]},
         ],
     },
     "ivf": {

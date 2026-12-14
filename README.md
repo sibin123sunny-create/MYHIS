@@ -18,8 +18,8 @@ and the side menu shows that module's pages.
 | **IP Billing** | Final Billing |
 | **Insurance & Claims** | Eligibility, Pre-authorisation, Claims, NPHIES Messages |
 | **Housekeeping** | Bed Cleaning |
-| **Nursing** | Vitals, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
-| **EMR** | Patient List, Verbal Orders, Critical Results |
+| **Nursing** | Vitals, Early Warning, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
+| **EMR** | Patient List, Verbal Orders, Critical Results, Early Warning Alerts |
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
@@ -243,6 +243,14 @@ A doctor-linked login sees only their own appointments.
   calculated from weight and height. Vitals can be repeated; the latest set is shown. Values outside
   the normal range are flagged (▲ ▼, critical ‼ in red, and the nurse is told to inform the doctor).
   Sets entered in error are soft-deleted. Nurse logins get this menu on upgrade.
+- **Early warning (NEWS2)** – every adult set with respiration rate, SpO₂, air or oxygen, systolic BP, pulse,
+  consciousness (ACVPU) and temperature gets a NEWS2 score when it is saved: *Low* (0–4), *Low-medium* (a single
+  parameter scoring 3), *Medium* (5–6) or *High* (7+); incomplete sets and patients under 16 are not scored. A sepsis
+  screen is positive at NEWS2 5+ with a temperature ≤ 36.0 or ≥ 38.1 °C or an infection diagnosis on the visit.
+  Low-medium and above, or a positive screen, alerts the visit's doctor (header badge, chart banner, **EMR → Early
+  Warning Alerts**), who acknowledges it with the action taken. **Nursing → Early Warning** ranks a ward's inpatients
+  or the ER's open visits by risk, with points per parameter and when the next observations are due. The score is
+  shown with every vitals set and on the ER board.
 - **Master → Vitals** – the vital signs that can be recorded: name, short name for lists, unit, input
   type (number, dropdown, text), accepted range and normal / critical ranges (dropdowns: values to
   flag). Built-in vitals (BP, pulse, temperature, RR, SpO₂, blood sugar, pain, weight, height, fall

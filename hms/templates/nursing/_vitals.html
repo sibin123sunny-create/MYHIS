@@ -1,4 +1,5 @@
 {# Vital signs display. A set comes from hms/nursing.py enrich(): `shown` items with value and flag. #}
+{% import "ews/_badge.html" as ewsb with context %}
 {% macro mark(fl) -%}
   {%- if fl == 'critical' %} ‼{% elif fl == 'high' %} ▲{% elif fl == 'low' %} ▼{% endif -%}
 {%- endmacro %}
@@ -13,6 +14,7 @@
   {%- for it in v.shown if it.code != 'height_cm' -%}
   <span class="vt {{ it.flag }}" title="{{ it.name }}{{ ' (' ~ it.unit ~ ')' if it.unit }}{{ ': ' ~ it.flag if it.flag }}">{{ it.short }} <b>{{ it.value }}</b>{{ mark(it.flag) }}</span>
   {%- endfor -%}
+  {%- if v.ews_risk %} {{ ewsb.badge(v, small=true) }}{% endif -%}
 </span>
 {%- endmacro %}
 
@@ -23,6 +25,7 @@
   <div class="vt-box {{ it.flag }}"><div class="muted small">{{ it.name }}</div><b>{{ it.value }}</b>{{ mark(it.flag) }} <span class="small muted">{{ it.unit }}</span></div>
   {% endfor %}
 </div>
+{% if v.ews_risk %}<div class="ews-line">{{ ewsb.badge(v) }}</div>{% endif %}
 <div class="small muted">{{ triage(v.triage_level) }}{% if v.category_name %} {{ v.category_name }} ·{% endif %} Recorded {{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} by {{ v.recorded_by_name }}{% endif %}</div>
 {% if v.notes %}<div class="small pre">{{ v.notes }}</div>{% endif %}
 {%- endmacro %}
@@ -32,7 +35,7 @@
 {% set cols = vital_columns(sets) %}
 <div class="table-wrap">
 <table class="vt-table">
-  <thead><tr><th>When</th><th>Category</th>{% for code, short, unit in cols %}<th title="{{ unit }}">{{ short }}{% if unit and code != 'bp' %} <span class="muted small">{{ unit }}</span>{% endif %}</th>{% endfor %}<th>Triage</th></tr></thead>
+  <thead><tr><th>When</th><th>Category</th>{% for code, short, unit in cols %}<th title="{{ unit }}">{{ short }}{% if unit and code != 'bp' %} <span class="muted small">{{ unit }}</span>{% endif %}</th>{% endfor %}<th>Triage</th><th>NEWS2</th></tr></thead>
   <tbody>
   {% for v in sets %}
     <tr>
@@ -42,8 +45,9 @@
       <td class="vt {{ it.flag if it }}">{% if it %}{{ it.value }}{{ mark(it.flag) }}{% else %}—{% endif %}</td>
       {% endfor %}
       <td>{{ triage(v.triage_level) }}</td>
+      <td class="nowrap">{{ ewsb.badge(v, small=true) }}</td>
     </tr>
-    {% if v.notes %}<tr class="sub"><td></td><td colspan="{{ cols|length + 2 }}" class="muted small">{{ v.notes }}</td></tr>{% endif %}
+    {% if v.notes %}<tr class="sub"><td></td><td colspan="{{ cols|length + 3 }}" class="muted small">{{ v.notes }}</td></tr>{% endif %}
   {% endfor %}
   </tbody>
 </table>

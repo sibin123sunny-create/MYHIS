@@ -2645,3 +2645,26 @@ CREATE TABLE IF NOT EXISTS mar_scan_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_mar_scan_logs_adm ON mar_scan_logs(admission_id, scanned_at);
 CREATE INDEX IF NOT EXISTS idx_mar_scan_logs_pat ON mar_scan_logs(patient_id);
+
+-- Early warning (plan phase 53a): one alert per vitals set whose NEWS2 calls for a doctor's response
+-- (Low-medium, Medium, High) or whose sepsis screen is positive. Open → Acknowledged | Superseded.
+CREATE TABLE IF NOT EXISTS ews_alerts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    vitals_id       INTEGER NOT NULL UNIQUE REFERENCES vitals(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id    INTEGER REFERENCES encounters(id),
+    doctor_id       INTEGER REFERENCES doctors(id),          -- the visit's doctor when raised
+    score           INTEGER,
+    risk            TEXT    NOT NULL,                         -- Low | Low-medium | Medium | High
+    sepsis          INTEGER NOT NULL DEFAULT 0,
+    summary         TEXT    NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Acknowledged', 'Superseded')),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    acknowledged_by INTEGER REFERENCES users(id),
+    acknowledged_at TEXT,
+    action_taken    TEXT,
+    superseded_by   INTEGER REFERENCES ews_alerts(id)
+);
+CREATE INDEX IF NOT EXISTS idx_ews_alerts_status ON ews_alerts(status, doctor_id);
+CREATE INDEX IF NOT EXISTS idx_ews_alerts_encounter ON ews_alerts(encounter_id);
+CREATE INDEX IF NOT EXISTS idx_ews_alerts_patient ON ews_alerts(patient_id);

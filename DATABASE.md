@@ -1213,8 +1213,15 @@ A set of vital signs recorded for an encounter.
 | deleted | INTEGER | no | 0 |  |
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
+| ews_score | INTEGER | yes |  | NEWS2 total (phase 53a); NULL when incomplete / not scored |
+| ews_risk | TEXT | yes |  | Low / Low-medium / Medium / High / Incomplete / Not scored (under 16); NULL = no NEWS2 input in the set |
+| ews_sepsis | INTEGER | no | 0 | sepsis screen positive |
+| ews_detail | TEXT | yes |  | JSON: points per parameter, missing inputs, sepsis reason |
 
 - Indexes: idx_vitals_deleted (deleted); idx_vitals_encounter (encounter_id); idx_vitals_patient (patient_id, recorded_at)
+- Built-in vitals `consciousness` (ACVPU) and `oxygen` (Air / Oxygen) are the NEWS2 inputs besides RR, SpO₂, systolic
+  BP, pulse and temperature; `nursing.add_ews_params` adds them to older databases. The score is stored when the set
+  is saved (`ews.score_set`) and never recomputed.
 
 #### `vital_values`
 
@@ -3127,3 +3134,27 @@ Append-only closed-loop MAR barcode scan & Five-Rights warning log (records ever
 | scanned_at | TEXT | no | datetime('now', 'localtime') |  |
 
 - Indexes: idx_mar_scan_logs_adm (admission_id, scanned_at); idx_mar_scan_logs_pat (patient_id); ix_mar_scan_logs_med_administration_id (med_administration_id)
+
+#### `ews_alerts`
+
+Early warning alerts (phase 53a): one per vitals set whose NEWS2 calls for a doctor's response (Low-medium, Medium,
+High) or whose sepsis screen is positive. Read through `vitals.deleted = 0` (a removed set hides its alert).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| vitals_id | INTEGER | no |  | → vitals, UNIQUE |
+| patient_id | INTEGER | no |  | → patients (`merge.MOVE`) |
+| encounter_id | INTEGER | yes |  | → encounters |
+| doctor_id | INTEGER | yes |  | → doctors (the visit's doctor when raised) |
+| score | INTEGER | yes |  | NEWS2 total |
+| risk | TEXT | no |  | Low / Low-medium / Medium / High |
+| sepsis | INTEGER | no | 0 | sepsis screen positive |
+| summary | TEXT | no |  | e.g. "NEWS2 7 (High) – SpO₂ scoring 3; sepsis screen positive (…)" |
+| status | TEXT | no | 'Open' | CHECK Open / Acknowledged / Superseded |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| acknowledged_by | INTEGER | yes |  | → users |
+| acknowledged_at, action_taken | TEXT | yes |  | the doctor's acknowledgement |
+| superseded_by | INTEGER | yes |  | → ews_alerts (a newer alerting set of the same visit) |
+
+- Indexes: idx_ews_alerts_status (status, doctor_id); idx_ews_alerts_encounter (encounter_id); idx_ews_alerts_patient (patient_id)

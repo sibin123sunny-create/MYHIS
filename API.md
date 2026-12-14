@@ -323,6 +323,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 |---|---|---|---|---|
 | POST | `/critical/<int:aid>/acknowledge` | `critical.acknowledge` | emr_critical | Acknowledge |
 | GET | `/critical/emr` | `critical.doctor_list` | emr_critical | Doctor list |
+| GET | `/emr/ews-alerts` | `ews.doctor_list` | emr_ews | Early warning alerts of the doctor's visits (NEWS2 Low-medium / Medium / High or sepsis screen positive); `show` = open / done, `q`. |
+| POST | `/emr/ews-alerts/<int:aid>/acknowledge` | `ews.acknowledge` | emr_ews | Acknowledge an open alert (acknowledge): `ack_note` (action taken, required), `back`. |
 | GET | `/er/` | `er.board` | er_board | ER board: open ER visits (not triaged first, then triage level, arrival), waiting time, bay, doctor; refreshes every minute. |
 | GET,POST | `/er/quick` | `er.quick` | er_board | Quick registration (register): names optional (unknown patient), gender, age or date of birth, phone, doctor (ER type), arrival_mode, er_bay, brought_by, chief_complaint; creates the patient and the ER visit (self pay). |
 | GET,POST | `/er/<int:eid>/disposition` | `er.disposition` | er_board | Record how the patient leaves the ER (edit): disposition Discharged / Transferred out / LAMA / Absconded / Deceased, note required; closes the visit; refused while an admission request is waiting (ADT admitting sets Admitted). |
@@ -759,7 +761,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/nursing/admission/<int:aid>/arrived` | `nursing.arrived` | nursing_triage | Arrived |
 | POST | `/nursing/admission/<int:aid>/orders` | `nursing.execute_orders` | nursing_triage | Execute orders |
 | POST | `/nursing/admission/<int:aid>/transfer-request` | `nursing.transfer_request` | nursing_triage | Nurse asks ADT for a transfer from the Nursing IP list (create). |
-| GET,POST | `/nursing/encounter/<int:eid>` | `nursing.record` | nursing_triage | Record |
+| GET | `/nursing/ews/` | `ews.board` | nursing_ews | Early Warning board: `area` = ward (the session's nursing station, `station_id`) or er; latest NEWS2, points per parameter, sepsis flag, next observations due / overdue, open alerts; highest risk first. |
+| GET,POST | `/nursing/encounter/<int:eid>` | `nursing.record` | nursing_triage | Record a vital-sign set; saving scores NEWS2 and the sepsis screen (`ews.score_set`) and raises an early warning alert when needed. |
 | GET | `/nursing/templates/` | `assessments.index` | nursing_assessments | Index |
 | POST | `/nursing/templates/assessment/<int:aid>/delete` | `assessments.delete` | nursing_assessments | Delete |
 | GET,POST | `/nursing/templates/encounter/<int:eid>` | `assessments.record` | nursing_assessments | Record |

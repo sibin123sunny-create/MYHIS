@@ -173,6 +173,7 @@ def board_rows(db):
 @bp.route("/")
 @requires("er_board", "view")
 def board():
+    from .ews import latest_by_encounter
     from .nursing import TRIAGE_LEVELS
     db = get_db()
     rows = board_rows(db)
@@ -186,7 +187,8 @@ def board():
                        AND date(e.er_disposition_at) = date('now', 'localtime') ORDER BY e.er_disposition_at DESC""").fetchall()
     return render_template("er/board.html", rows=rows, levels=TRIAGE_LEVELS, counts=counts, today_count=today,
                            bays=bays(), now=datetime.now(), left=left, moving=waiting_to_move(db),
-                           active_codes=code_blues(db, active=True), today_codes=code_blues(db, day=date.today().isoformat()))
+                           active_codes=code_blues(db, active=True), today_codes=code_blues(db, day=date.today().isoformat()),
+                           ews=latest_by_encounter(db, [r["id"] for r in rows]))
 
 
 def _er_encounter(db, eid):

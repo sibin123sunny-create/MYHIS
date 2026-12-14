@@ -1,0 +1,20 @@
+{# open early warning alerts of the patient on the chart (ews_alerts) #}
+{% if ews_alerts %}
+<div class="critical-banner ews-banner" role="alert">
+  <div class="cb-title">⚠ Early warning – patient deteriorating</div>
+  {% for a in ews_alerts %}
+  <div class="cb-item">
+    <div><strong>{{ a.summary }}</strong>
+      <div class="small">Vitals {{ a.recorded_at|nice_date }} {{ a.recorded_at[11:16]|time12 }}{% if a.encounter_no %} · visit <span class="mono">{{ a.encounter_no }}</span>{% endif %} · {{ a.age_min }} min ago</div></div>
+    {% if can('emr_ews', 'acknowledge') %}
+    <form method="post" action="{{ url_for('ews.acknowledge', aid=a.id) }}" class="cb-ack">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ request.full_path }}">
+      <input name="ack_note" maxlength="500" required placeholder="Action taken (e.g. reviewed, fluids started, ICU informed)" aria-label="Action taken">
+      <button class="btn small danger-solid">Acknowledge</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}

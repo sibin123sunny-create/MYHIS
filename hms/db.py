@@ -254,6 +254,11 @@ EXTRA_COLUMNS = [
     ("med_administrations", "five_rights", "TEXT"),
     ("med_administrations", "barcode_warnings", "TEXT"),
     ("med_administrations", "override_reason", "TEXT"),
+    # Early warning (plan phase 53a): NEWS2 stored with the vitals set when it is saved
+    ("vitals", "ews_score", "INTEGER"),
+    ("vitals", "ews_risk", "TEXT"),                    # Low | Low-medium | Medium | High | Incomplete | Not scored
+    ("vitals", "ews_sepsis", "INTEGER NOT NULL DEFAULT 0"),
+    ("vitals", "ews_detail", "TEXT"),                  # JSON: points per parameter, missing inputs, sepsis reason
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
     ("inv_stores", "main_store_id", "INTEGER REFERENCES inv_stores(id)"),
     ("inv_stores", "pharmacy_panel", "TEXT"),          # OP | IP: the panel dispenses from this store
@@ -452,6 +457,7 @@ def migrate():
     had_housekeeping = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bed_cleaning'").fetchone() is not None
     had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
+    had_ews = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ews_alerts'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
     had_verbal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'verbal_orders'").fetchone() is not None
@@ -541,6 +547,8 @@ def migrate():
                       WHERE u.user_type = 'Nurse' AND u.username IS NOT NULL AND u.role != 'admin'""")
     from .nursing import convert_old_vitals, seed_vitals_master
     seed_vitals_master(db)  # default vitals and the General / Emergency categories
+    from .nursing import add_ews_params
+    add_ews_params(db)  # NEWS2 inputs (consciousness, air or oxygen) on databases seeded before phase 53a
     convert_old_vitals(db)  # sets recorded before the Vitals master (no category yet)
     from .assessments import seed_templates
     seed_templates(db)  # an example template (Morse Fall Scale) on first start
@@ -612,6 +620,14 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'emr_critical', 'view' FROM user_privileges
                       WHERE menu = 'lab_authorise' AND action IN ('level2', 'level3')""")
+    if had_users and not had_ews:
+        # Early warning: whoever records vitals sees the board; doctors (EMR) see and acknowledge the alerts
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'nursing_ews', 'view' FROM user_privileges WHERE menu = 'nursing_triage' AND action = 'view'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'emr_ews', 'view' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'view'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'emr_ews', 'acknowledge' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'consult'""")
     if had_users and not had_critical:
         # doctors who consult acknowledge critical results; result authorisers record whom they informed
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
