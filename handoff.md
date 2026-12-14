@@ -48,7 +48,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 ## 02 · Current state
 
 - `main` is clean and pushed. The last feature commit is phase 54b (infection control and quality KPIs).
-- **248 tests pass:** `.venv/Scripts/python -m pytest -q`, about 9–11 minutes, all in `tests/test_app.py`.
+- **249 tests pass:** `.venv/Scripts/python -m pytest -q`, about 9–11 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`.
