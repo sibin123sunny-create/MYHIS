@@ -1330,7 +1330,7 @@ deteriorating patient).
   (JSON: points per parameter, missing inputs), in `nursing.record` – the only place vitals are written.
 - **Alerts** (`ews_alerts`, one per alerting set): raised for Low-medium, Medium, High or a positive sepsis screen,
   for the visit's doctor. Open → Acknowledged (doctor, action taken required). A newer alerting set of the same visit
-  supersedes older open alerts (*Superseded*); a non-alerting newer set leaves them open. A deleted set hides its alert
+  supersedes older open alerts (*Superseded*) and its summary names an earlier unacknowledged higher risk or sepsis flag; a non-alerting newer set leaves them open. A deleted set hides its alert
   (joined on `vitals.deleted = 0`) and re-opens the alerts it superseded.
 - **Screens:** Nursing → *Early Warning* (`ews.board`, menu `nursing_ews`): the chosen station's inpatients or the open
   ER visits, highest risk first, with the latest score, parameter points, sepsis flag, next observations due / overdue
