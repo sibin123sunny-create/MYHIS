@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Two-step sign-in{% endblock %}
+{% block content %}
+<h1>Two-step sign-in</h1>
+<form class="card narrow form" method="post" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <p>{{ 'Replace your authenticator: the old one stops working once this is confirmed.' if g.user.mfa_secret else 'After your password, sign-in will ask for a 6-digit code from an authenticator app on your phone.' }}</p>
+  <ol class="small">
+    <li>Install an authenticator app (Microsoft Authenticator, Google Authenticator, …).</li>
+    <li>Choose <em>Add account → Enter a setup key</em> (time-based), account name <span class="mono">{{ g.user.username }}</span>, key:
+      <p class="mono setup-key">{{ key }}</p></li>
+    <li>Enter the code the app shows.</li>
+  </ol>
+  <label>Code <input name="code" inputmode="numeric" maxlength="7" required autofocus autocomplete="one-time-code"></label>
+  <div class="form-actions"><a class="btn ghost" href="{{ url_for('auth.account') }}">Cancel</a><button class="btn primary">Turn on</button></div>
+</form>
+{% endblock %}

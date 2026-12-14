@@ -176,3 +176,21 @@ def edit(uid):
             flash(f"Login '{username}' saved.", "success")
             return redirect(url_for("users.index"))
     return render_form(u, privs, editing=True, uid=uid)
+
+
+@bp.route("/<int:uid>/two-step/reset", methods=("POST",))
+@requires("users", "edit")
+def mfa_reset(uid):
+    """The user lost the authenticator: clear the key; their sessions end and they enrol again at the next sign-in
+    (when the policy requires it) or from My account."""
+    db = get_db()
+    row = db.execute("SELECT * FROM users WHERE id = ? AND username IS NOT NULL", (uid,)).fetchone()
+    if row is None:
+        abort(404)
+    if row["role"] == "admin" and not is_admin():
+        abort(403)
+    db.execute("UPDATE users SET mfa_secret = NULL, mfa_last_step = NULL, mfa_enabled_at = NULL WHERE id = ?", (uid,))
+    audit("mfa_reset", "user", uid)
+    db.commit()
+    flash(f"Two-step sign-in reset for {row['full_name']}: their sessions have ended.", "success")
+    return redirect(url_for("users.edit", uid=uid))

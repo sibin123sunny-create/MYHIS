@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Verify sign-in{% endblock %}
+{% block bare %}
+<div class="login-wrap">
+  <form class="card login" method="post" autocomplete="off">
+    <div class="brand big"><img class="logo-hero" src="{{ url_for('static', filename='logo.png', v=2) }}" alt="Ḥayāh Hospital Information System"></div>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if enrolling %}
+    <h2>Set up two-step sign-in</h2>
+    <p class="small">The hospital requires a code from an authenticator app (Microsoft Authenticator, Google Authenticator, …) at sign-in.
+      In the app choose <em>Add account → Enter a setup key</em> (time-based) and type this key:</p>
+    <p class="mono setup-key">{{ key }}</p>
+    <p class="small muted">Account name: your username. Then enter the 6-digit code the app shows.</p>
+    {% else %}
+    <h2>Two-step sign-in</h2>
+    <p class="small">Enter the 6-digit code from your authenticator app.</p>
+    {% endif %}
+    <label>Code <input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus autocomplete="one-time-code"></label>
+    <button class="btn primary wide">{{ 'Turn on and sign in' if enrolling else 'Verify' }}</button>
+    <p class="small muted">Lost the app? Ask an administrator to reset your two-step sign-in.</p>
+  </form>
+</div>
+{% endblock %}

@@ -215,6 +215,14 @@ user's privilege on the owning record, never as public static files.
   15 minutes lock sign-in until 15 minutes after the last failure (`LOGIN_MAX_FAILURES`, `LOGIN_MAX_IP_FAILURES`,
   `LOGIN_LOCK_MINUTES`). Unknown usernames lock the same way, so the message reveals nothing. Failed sign-ins are
   audited (`login_failed`); an administrator saving a new password lifts the lock; attempts are kept 30 days.
+- Two-step sign-in (phase 46): TOTP codes from an authenticator app after the password (`auth.mfa`), optional or
+  required for administrators / everyone (`compliance_settings.mfa_policy`); used codes are refused, failures count
+  towards the lockout; an administrator resets a lost authenticator.
+- Idle timeout: the session ends after `idle_minutes` (default 30) without activity; unattended pages reload and sign
+  out; the absolute session limit stays 8 hours.
+- Audit trail: HMAC-SHA256 hash chain over every row (who, what, record, time, address, detail), triggers refusing
+  changes, record views logged; `flask --app hms verify-audit` / *Audit Trail → Verify chain* finds the first changed or
+  removed row. Keep the printed last hash outside the database (removing the newest rows isn't visible otherwise).
 - Password rules: minimum length 10, checked against the user's name; users change their own password under
   Account. The first administrator password is entered by the installer at `init-db`; it never appears in files
   or logs.

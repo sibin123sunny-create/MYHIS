@@ -397,6 +397,8 @@ MODULES = {
         "menu": [
             {"key": "users", "label": "Users", "endpoint": "users.index", "blueprints": ["users"],
              "actions": ["view", "create", "edit"]},
+            {"key": "audit_trail", "label": "Audit Trail", "endpoint": "audittrail.index", "blueprints": ["audittrail"],
+             "actions": ["view", "edit"]},
         ],
     },
 }
@@ -494,7 +496,7 @@ def menu_item_active(item):
     return current_menu() == item["key"]
 
 
-PUBLIC_ENDPOINTS = {"auth.login", "static"}
+PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa"}  # auth.mfa checks the pending sign-in itself
 
 
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself
@@ -504,7 +506,8 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
                     "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent"}
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
-SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index"}
+SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
+                       "auth.keepalive"}
 
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.

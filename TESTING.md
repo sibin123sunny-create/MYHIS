@@ -21,7 +21,8 @@ Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep i
 1. **Access control** – every route needs sign-in (`test_every_route_needs_sign_in`); each menu's view privilege;
    write actions need their action privilege; a user manager can't grant or take over more than they hold.
 2. **Authentication** – lockout per username and per address (also behind a proxy), password rules, a password
-   change ends other sessions, redirects after sign-in stay on this site.
+   change ends other sessions, redirects after sign-in stay on this site; two-step sign-in (RFC vectors, replay,
+   expiry, policy, admin reset), idle timeout; the audit chain detects a changed and a removed row.
 3. **Patient identity** – MRN unique, duplicate check, soft delete and restore.
 4. **Money** – bill totals = items, paid = payments, never paid above net; discounts, refunds, cancellation;
    IP running account and final bill; simultaneous payments can't overpay.

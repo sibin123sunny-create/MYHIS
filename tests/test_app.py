@@ -4467,6 +4467,8 @@ def test_timestamps_are_local_and_old_utc_values_are_converted(app):
         db.commit()
         db.execute("UPDATE patients SET created_at = '2026-03-01 20:00:00', updated_at = '2026-03-02 01:00:00', "
                    "deleted = 1, deleted_at = '2026-03-03 23:30:00' WHERE id = 1")
+        from hms.security import drop_triggers
+        drop_triggers(db)  # an old database had no audit triggers (phase 46)
         db.execute("UPDATE audit_log SET at = '2026-03-01 08:00:00'")
         db.commit()
         counts = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t, _ in LOCAL_TIME_COLUMNS}
@@ -4480,6 +4482,8 @@ def test_timestamps_are_local_and_old_utc_values_are_converted(app):
             assert LOCAL_DEFAULT in schema(db, table)
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == counts[table]  # no rows lost
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        from hms.security import verify
+        assert verify(db)["ok"]  # the audit chain was rebuilt over the converted times
         migrate()  # once only: values are not shifted again
         assert db.execute("SELECT created_at FROM patients WHERE id = 1").fetchone()[0] == expect["2026-03-01 20:00:00"]
         db.execute("INSERT INTO login_attempts (username, ok) VALUES ('x', 0)")  # new rows after the upgrade: local
@@ -8729,3 +8733,179 @@ def test_practitioner_licences_gate_visits_bookings_and_admissions(client, app):
                                         "reason": "Fever", "payer_type": "Self pay", "bed_id": bed, "deposit": "0",
                                         "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
     assert "expired on" in r
+
+
+# ---------------- NCA ECC: audit chain, record views, idle timeout, two-step sign-in (plan phase 46) ----------------
+def nca_code(secret, step_offset=0):
+    """The authenticator code for `secret` now (+ offset in 30 s steps)."""
+    from hms.security import _key, hotp, totp_step
+    return hotp(_key(secret), totp_step() + step_offset)
+
+
+def test_audit_chain_is_tamper_evident(client, app):
+    import sqlite3
+    from hms.security import drop_triggers, verify
+    login(client)
+    client.get("/patients/1")
+    t = token(client, "/account")
+    client.post("/account", data={"_csrf": t, "current_password": "wrong", "new_password": "x", "confirm_password": "x"})
+    with app.app_context():
+        db = get_db()
+        assert verify(db)["ok"]
+        last = db.execute("SELECT * FROM audit_log ORDER BY id DESC").fetchone()
+        assert last["hash"] and last["at"] and last["ip"] == "127.0.0.1"
+        # the triggers refuse changes and deletions
+        for sql in ("UPDATE audit_log SET action = 'x' WHERE id = 1", "DELETE FROM audit_log WHERE id = 1"):
+            try:
+                db.execute(sql)
+                assert False, sql
+            except sqlite3.IntegrityError as e:
+                assert "cannot be" in str(e)
+        db.rollback()
+    r = app.test_cli_runner().invoke(args=["verify-audit"])
+    assert "Audit trail intact" in r.output
+    page = client.get("/admin/audit/?verify=1").get_data(as_text=True)
+    assert "The audit trail is intact" in page and "login" in page
+    # someone with the database file drops the triggers: an edited row and a removed row are both found
+    with app.app_context():
+        db = get_db()
+        drop_triggers(db)
+        ids = [r[0] for r in db.execute("SELECT id FROM audit_log ORDER BY id")]
+        original = db.execute("SELECT action FROM audit_log WHERE id = ?", (ids[1],)).fetchone()[0]
+        db.execute("UPDATE audit_log SET action = 'nothing' WHERE id = ?", (ids[1],))
+        db.commit()
+        r = verify(db)
+        assert (r["ok"], r["broken_id"], r["reason"]) == (False, ids[1], "this row was changed")
+        db.execute("UPDATE audit_log SET action = ? WHERE id = ?", (original, ids[1]))
+        db.commit()
+        assert verify(db)["ok"]
+        db.execute("DELETE FROM audit_log WHERE id = ?", (ids[1],))  # a row in the middle
+        db.commit()
+        r = verify(db)
+        assert (r["ok"], r["broken_id"], r["reason"]) == (False, ids[2], "the row before it was removed or changed")
+    assert "broken at row" in app.test_cli_runner().invoke(args=["verify-audit"]).output
+
+
+def test_record_views_are_logged_once_per_window(client, app):
+    from hms.security import VIEW_LOG
+    eps = {r.endpoint for r in app.url_map.iter_rules()}
+    assert not set(VIEW_LOG) - eps, set(VIEW_LOG) - eps
+    login(client)
+    count = lambda: get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'view'").fetchone()[0]
+    with app.app_context():
+        before = count()
+    client.get("/patients/")  # lists are not logged
+    client.get("/patients/1")
+    client.get("/patients/1")  # again within the window: once
+    client.get("/emr/patient/2")
+    client.get("/patients/999")  # 404: not logged
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT entity, entity_id FROM audit_log WHERE action = 'view' ORDER BY id").fetchall()[before:]
+    assert [tuple(r) for r in rows] == [("patient", 1), ("patient", 2)]
+    page = client.get("/admin/audit/?action=view&entity=patient&entity_id=1").get_data(as_text=True)
+    assert "System Administrator" in page and "patient 1" in page
+
+
+def test_idle_timeout_signs_out(client, app):
+    import time
+    login(client)
+    assert client.get("/patients/").status_code == 200
+    with client.session_transaction() as s:
+        s["last_seen"] = time.time() - 31 * 60
+    r = client.get("/patients/")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+    assert "signed out after 30 minutes without activity" in client.get("/login").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'idle_logout'").fetchone()[0] == 1
+    # an automatic reload (ER board) doesn't count as activity; the keep-alive ping does
+    login(client)
+    with client.session_transaction() as s:
+        s["last_seen"] = old = time.time() - 10 * 60
+    assert client.get("/er/?auto=1").status_code == 200
+    with client.session_transaction() as s:
+        assert s["last_seen"] == old
+    assert client.get("/keepalive").status_code == 204
+    with client.session_transaction() as s:
+        assert s["last_seen"] > old
+    # a shorter limit from the security settings
+    t = token(client, "/admin/audit/")
+    assert "sign-out after 5 idle minutes" in client.post("/admin/audit/settings", data={"_csrf": t, "idle_minutes": "5", "mfa_policy": "Off"},
+                                                          follow_redirects=True).get_data(as_text=True)
+    with client.session_transaction() as s:
+        s["last_seen"] = time.time() - 6 * 60
+    assert "/login" in client.get("/patients/").headers.get("Location", "")
+    assert 'data-idle="5"' in (login(client) and client.get("/patients/").get_data(as_text=True))
+
+
+def test_two_step_sign_in(client, app):
+    import time
+    from hms.security import hotp, _key
+    login(client)
+    assert hotp(b"12345678901234567890", 0) == "755224" and hotp(b"12345678901234567890", 1) == "287082"  # RFC 4226
+    # turn it on from My account: the key is saved only after a right code
+    page = client.get("/account/two-step").get_data(as_text=True)
+    with client.session_transaction() as s:
+        secret = s["mfa_new_secret"]
+    assert secret[:4] in page.replace(" ", "")
+    t = token(client, "/account")
+    assert "That code is not right" in client.post("/account/two-step", data={"_csrf": t, "code": "000000"},
+                                                     follow_redirects=True).get_data(as_text=True)
+    with client.session_transaction() as s:
+        secret = s["mfa_new_secret"]
+    r = client.post("/account/two-step", data={"_csrf": t, "code": nca_code(secret)}, follow_redirects=True)
+    assert "Two-step sign-in is on" in r.get_data(as_text=True)
+    assert client.get("/patients/").status_code == 200  # this session continues
+    # sign in: password, then the code
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    lt = token(client)
+    r = client.post("/login", data={"_csrf": lt, "username": "admin", "password": "admin-pass-123"})
+    assert r.headers["Location"].endswith("/login/verify")
+    assert client.get("/patients/").status_code == 302  # not signed in yet
+    vt = token(client, "/login/verify")
+    r = client.post("/login/verify", data={"_csrf": vt, "code": "123456"}, follow_redirects=True).get_data(as_text=True)
+    assert "That code is not right" in r
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM login_attempts WHERE username = 'admin' AND ok = 0").fetchone()[0] >= 1
+    code = nca_code(secret, 1)  # the next step is accepted too (clock drift)
+    r = client.post("/login/verify", data={"_csrf": vt, "code": code})
+    assert r.status_code == 302 and client.get("/patients/").status_code == 200
+    # the same code can't be used twice
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    client.post("/login", data={"_csrf": token(client), "username": "admin", "password": "admin-pass-123"})
+    assert "already used" in client.post("/login/verify", data={"_csrf": token(client, "/login/verify"), "code": code},
+                                         follow_redirects=True).get_data(as_text=True)
+    # the pending step expires
+    with client.session_transaction() as s:
+        s["mfa_pending"]["at"] = time.time() - 600
+        s.modified = True
+    assert "Sign in again" in client.get("/login/verify", follow_redirects=True).get_data(as_text=True)
+
+
+def test_two_step_policy_enrolment_and_admin_reset(client, app):
+    login(client)
+    uid = lab_login(app, "nurse1", [("patients", "view")], "Nurse One")
+    t = token(client, "/admin/audit/")
+    client.post("/admin/audit/settings", data={"_csrf": t, "idle_minutes": "30", "mfa_policy": "Everyone"})
+    other = app.test_client()
+    r = other.post("/login", data={"_csrf": token(other), "username": "nurse1", "password": "admin-pass-123"})
+    assert r.headers["Location"].endswith("/login/verify")
+    page = other.get("/login/verify").get_data(as_text=True)
+    assert "Set up two-step sign-in" in page and "Enter a setup key" in page
+    with other.session_transaction() as s:
+        secret = s["mfa_new_secret"]
+    r = other.post("/login/verify", data={"_csrf": token(other, "/login/verify"), "code": nca_code(secret)})
+    assert r.status_code == 302 and other.get("/patients/").status_code == 200
+    with app.app_context():
+        assert get_db().execute("SELECT mfa_secret FROM users WHERE id = ?", (uid,)).fetchone()[0] == secret
+    # required: the user can't turn it off
+    assert "required for your account" in other.post("/account/two-step/off", data={"_csrf": token(other, "/account"),
+                                                                                   "current_password": "admin-pass-123"},
+                                                     follow_redirects=True).get_data(as_text=True)
+    # the administrator resets it: the user's session ends
+    rt = token(client, f"/users/{uid}/edit")
+    assert "Two-step sign-in reset for Nurse One" in client.post(f"/users/{uid}/two-step/reset", data={"_csrf": rt},
+                                                                 follow_redirects=True).get_data(as_text=True)
+    assert other.get("/patients/").status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT mfa_secret FROM users WHERE id = ?", (uid,)).fetchone()[0] is None

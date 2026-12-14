@@ -369,6 +369,12 @@ The module list further down is the full target roadmap; this section records wh
   open `BEGIN IMMEDIATE` in `get_db()` (read-then-write is safe); form numbers via `db.finite_float`;
   `HMS_PROXY_COUNT` behind a reverse proxy; `init-db` asks for the admin password (never written to a file).
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
+  NCA ECC (phase 46, `security.py`): `audit(action, entity, id, detail)` appends an HMAC-chained row (ip, detail,
+  prev_hash, hash; triggers refuse UPDATE / DELETE – tests that must edit audit rows call `security.drop_triggers`);
+  `security.VIEW_LOG` endpoints log `view` (10 min de-dup); idle timeout `compliance_settings.idle_minutes` (session
+  `last_seen`, `?auto=1` reloads aren't activity, `auth.keepalive`); TOTP two-step sign-in (`auth.mfa` public pending
+  step, `mfa_policy`, `users.mfa_reset`; session stamp = `auth.user_stamp`); *Audit Trail* menu `audit_trail` +
+  `flask --app hms verify-audit`. The audit chain needs a stable SECRET_KEY (`HMS_SECRET_KEY` / `instance/secret_key`).
 
 ### Not built yet (suggested order)
 1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
@@ -376,7 +382,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`.
+`bi_revenue`, `bi_ivf`, `audit_trail`.
 
 ---
 

@@ -1,6 +1,7 @@
 import functools
 import hashlib
 import math
+import time
 from urllib.parse import urlsplit
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
@@ -19,15 +20,33 @@ def load_user():
         g.user = get_db().execute(
             "SELECT * FROM users WHERE id = ? AND active = 1 AND can_login = 1", (uid,)
         ).fetchone()
-        # the session ends when the user is deactivated or the password changes (e.g. reset by an administrator)
-        if g.user is None or session.get("pw") != password_stamp(g.user["password_hash"]):
+        # the session ends when the user is deactivated or the password / two-step key changes (e.g. an admin reset)
+        if g.user is None or session.get("pw") != user_stamp(g.user):
             g.user = None
             session.clear()
+        elif request.endpoint != "static":
+            from .security import idle_minutes
+            now, last = time.time(), session.get("last_seen")
+            limit = idle_minutes(get_db()) * 60
+            if last and now - last > limit:  # idle timeout (NCA ECC): sign out, come back to this page after
+                audit("idle_logout", "user", g.user["id"])
+                get_db().commit()
+                g.user = None
+                session.clear()
+                flash(f"You were signed out after {limit // 60} minutes without activity. Sign in again.", "warning")
+            elif not request.args.get("auto"):  # automatic reloads (ER board) are not activity
+                session["last_seen"] = now
 
 
 def password_stamp(password_hash):
     """A short fingerprint of the stored hash, kept in the session to notice password changes."""
     return hashlib.sha256((password_hash or "").encode()).hexdigest()[:16]
+
+
+def user_stamp(user):
+    """The session stamp: password hash and two-step key (enrolling, or an admin reset, ends the other sessions)."""
+    secret = user["mfa_secret"] if "mfa_secret" in user.keys() else None
+    return password_stamp((user["password_hash"] or "") + "|" + (secret or ""))
 
 
 def safe_path(url, default=""):
@@ -132,23 +151,143 @@ def login():
             db.commit()
             flash("Incorrect username or password.", "error")
         else:
+            from .security import mfa_required
+            nxt = safe_path(request.args.get("next"), "")
+            if user["mfa_secret"] or mfa_required(db, user):
+                # password right: the second step (or enrolment) comes next; no session yet
+                csrf = session.get("_csrf")
+                session.clear()
+                if csrf:
+                    session["_csrf"] = csrf
+                session["mfa_pending"] = {"uid": user["id"], "at": time.time(), "next": nxt}
+                audit("login_password_ok", "user", user["id"])
+                db.commit()
+                return redirect(url_for("auth.mfa"))
             record_attempt(db, username, ip, True)
-            csrf = session.get("_csrf")
-            session.clear()
-            session.permanent = True
-            session["user_id"] = user["id"]
-            session["pw"] = password_stamp(user["password_hash"])
-            if csrf:
-                session["_csrf"] = csrf
-            g.user = user
-            audit("login", "user", user["id"])
-            get_db().commit()
-            return redirect(safe_path(request.args.get("next"), landing_page(user)))
+            return start_session(db, user, nxt)
     return render_template("login.html")
+
+
+def start_session(db, user, nxt=""):
+    """Sign the user in (after the password, and the code when two-step sign-in applies)."""
+    csrf = session.get("_csrf")
+    session.clear()
+    session.permanent = True
+    session["user_id"] = user["id"]
+    session["pw"] = user_stamp(user)
+    session["last_seen"] = time.time()
+    if csrf:
+        session["_csrf"] = csrf
+    g.user = user
+    audit("login", "user", user["id"])
+    db.commit()
+    return redirect(safe_path(nxt, landing_page(user)))
+
+
+MFA_PENDING_SECONDS = 300
+
+
+@bp.route("/login/verify", methods=("GET", "POST"))
+def mfa():
+    """Second step of sign-in: the authenticator code, or enrolment when the policy requires it."""
+    from . import security as S
+    pend = session.get("mfa_pending")
+    db = get_db()
+    user = db.execute("SELECT * FROM users WHERE id = ? AND active = 1 AND can_login = 1",
+                      (pend["uid"],)).fetchone() if pend else None
+    if user is None or time.time() - pend["at"] > MFA_PENDING_SECONDS:
+        session.pop("mfa_pending", None)
+        session.pop("mfa_new_secret", None)
+        flash("Sign in again (the verification step expired).", "error")
+        return redirect(url_for("auth.login"))
+    enrolling = not user["mfa_secret"]
+    if enrolling and not session.get("mfa_new_secret"):
+        session["mfa_new_secret"] = S.new_secret()
+    secret = user["mfa_secret"] or session["mfa_new_secret"]
+    if request.method == "POST":
+        ip = request.remote_addr or ""
+        wait = locked_minutes(db, user["username"], ip)
+        step = None if wait else S.check_code(secret, request.form.get("code"), user["mfa_last_step"])
+        if wait:
+            flash(f"Too many failed sign-in attempts. Try again in {wait} minute{'s' if wait != 1 else ''}.", "error")
+        elif step is None:
+            record_attempt(db, user["username"], ip, False)
+            audit("mfa_failed", "user", user["id"])
+            db.commit()
+            flash("That code is not right (or was already used). Enter the current 6-digit code from the app.", "error")
+        else:
+            record_attempt(db, user["username"], ip, True)
+            if enrolling:
+                db.execute("UPDATE users SET mfa_secret = ?, mfa_enabled_at = datetime('now', 'localtime') WHERE id = ?",
+                           (secret, user["id"]))
+                audit("mfa_enrol", "user", user["id"])
+            db.execute("UPDATE users SET mfa_last_step = ? WHERE id = ?", (step, user["id"]))
+            user = db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+            return start_session(db, user, pend.get("next") or "")
+    return render_template("mfa.html", enrolling=enrolling, key=S.grouped(secret) if enrolling else None,
+                           uri=S.otpauth_uri(secret, user["username"]) if enrolling else None)
+
+
+@bp.route("/account/two-step", methods=("GET", "POST"))
+@login_required
+def mfa_setup():
+    """Turn on two-step sign-in from the account page (or replace the authenticator)."""
+    from . import security as S
+    db = get_db()
+    if request.method == "GET" or not session.get("mfa_new_secret"):
+        session["mfa_new_secret"] = S.new_secret()
+    secret = session["mfa_new_secret"]
+    if request.method == "POST":
+        step = S.check_code(secret, request.form.get("code"))
+        if step is None:
+            audit("mfa_failed", "user", g.user["id"])
+            db.commit()
+            flash("That code is not right. Enter the current 6-digit code shown by the app.", "error")
+        else:
+            db.execute("""UPDATE users SET mfa_secret = ?, mfa_last_step = ?, mfa_enabled_at = datetime('now', 'localtime')
+                          WHERE id = ?""", (secret, step, g.user["id"]))
+            audit("mfa_enrol", "user", g.user["id"])
+            db.commit()
+            session.pop("mfa_new_secret", None)
+            user = db.execute("SELECT * FROM users WHERE id = ?", (g.user["id"],)).fetchone()
+            session["pw"] = user_stamp(user)  # this session continues; others end
+            flash("Two-step sign-in is on: you will be asked for a code from the app each time you sign in.", "success")
+            return redirect(url_for("auth.account"))
+    return render_template("mfa_setup.html", key=S.grouped(secret), uri=S.otpauth_uri(secret, g.user["username"]))
+
+
+@bp.route("/account/two-step/off", methods=("POST",))
+@login_required
+def mfa_disable():
+    from .security import mfa_required
+    db = get_db()
+    if mfa_required(db, g.user):
+        flash("Two-step sign-in is required for your account by the hospital policy.", "error")
+    elif not check_password_hash(g.user["password_hash"], request.form.get("current_password", "")):
+        flash("Current password is incorrect.", "error")
+    else:
+        db.execute("UPDATE users SET mfa_secret = NULL, mfa_last_step = NULL, mfa_enabled_at = NULL WHERE id = ?",
+                   (g.user["id"],))
+        audit("mfa_disable", "user", g.user["id"])
+        db.commit()
+        user = db.execute("SELECT * FROM users WHERE id = ?", (g.user["id"],)).fetchone()
+        session["pw"] = user_stamp(user)
+        flash("Two-step sign-in is off.", "success")
+    return redirect(url_for("auth.account"))
+
+
+@bp.route("/keepalive")
+@login_required
+def keepalive():
+    """Typing or clicking on a page without loading another one: keeps the session from timing out."""
+    return ("", 204)
 
 
 @bp.route("/logout", methods=("POST",))
 def logout():
+    if g.get("user") is not None:
+        audit("logout", "user", g.user["id"])
+        get_db().commit()
     session.clear()
     return redirect(url_for("auth.login"))
 
@@ -170,7 +309,7 @@ def account():
             db = get_db()
             new_hash = generate_password_hash(new)
             db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, g.user["id"]))
-            session["pw"] = password_stamp(new_hash)  # this session continues; others end
+            session["pw"] = user_stamp(db.execute("SELECT * FROM users WHERE id = ?", (g.user["id"],)).fetchone())  # others end
             audit("change_password", "user", g.user["id"])
             db.commit()
             flash("Password updated.", "success")

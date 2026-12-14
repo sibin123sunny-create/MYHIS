@@ -29,12 +29,10 @@ def close_db(_exc=None):
         db.close()
 
 
-def audit(action, entity, entity_id=None):
-    user = g.get("user")
-    get_db().execute(
-        "INSERT INTO audit_log (user_id, action, entity, entity_id) VALUES (?, ?, ?, ?)",
-        (user["id"] if user else None, action, entity, entity_id),
-    )
+def audit(action, entity, entity_id=None, detail=None):
+    """Append to the tamper-evident audit trail (`security.chain_insert`: user, time, address, chained hash)."""
+    from .security import chain_insert
+    chain_insert(get_db(), action, entity, entity_id, detail)
 
 
 DEFAULT_DEPARTMENTS = [
@@ -47,6 +45,13 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    # phase 46 (NCA ECC): tamper-evident audit trail, two-step sign-in, idle timeout
+    ("audit_log", "ip", "TEXT"), ("audit_log", "detail", "TEXT"), ("audit_log", "prev_hash", "TEXT"),
+    ("audit_log", "hash", "TEXT"),
+    ("users", "mfa_secret", "TEXT"), ("users", "mfa_enabled_at", "TEXT"), ("users", "mfa_last_step", "INTEGER"),
+    ("compliance_settings", "idle_minutes", "INTEGER NOT NULL DEFAULT 30"),
+    ("compliance_settings", "mfa_policy", "TEXT NOT NULL DEFAULT 'Off'"),
+    ("compliance_settings", "audit_key_fp", "TEXT"),
     ("encounters", "encounter_type_id", "INTEGER REFERENCES encounter_types(id)"),  # Normal / Emergency / Dental ...
     ("encounters", "encounter_type_name", "TEXT"),  # the type's name when the visit was opened
     ("encounter_types", "couple_visit", "INTEGER NOT NULL DEFAULT 0"),  # IVF: one encounter per partner
@@ -309,8 +314,12 @@ def _localise_timestamps(db, utc_tables):
     if not utc_tables:
         return False
     from .recycle import DELETABLE
+    from .security import drop_triggers
     db.commit()
     db.execute("BEGIN IMMEDIATE")
+    drop_triggers(db)  # the audit times are rewritten once; the chain is rebuilt afterwards (security.ensure_chain)
+    if "audit_log" in utc_tables and "hash" in {r["name"] for r in db.execute("PRAGMA table_info(audit_log)")}:
+        db.execute("UPDATE audit_log SET prev_hash = NULL, hash = NULL")
     for table, col in LOCAL_TIME_COLUMNS:
         if table in utc_tables:
             db.execute(f"UPDATE {table} SET {col} = datetime({col}, 'localtime') WHERE {col} IS NOT NULL")
@@ -782,6 +791,8 @@ def migrate():
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")
     db.execute("DELETE FROM user_privileges WHERE menu = 'adt_housekeeping'")
     db.commit()
+    from .security import ensure_chain
+    ensure_chain(db)  # hash audit rows written before the chain, then the no-update / no-delete triggers
 
 
 def admin_exists(db):
@@ -977,6 +988,17 @@ def register(app):
                 raise click.ClickException(f"Admin password not accepted: {problem}")
         created = init_db(password)
         click.echo("Database initialised." + (" Admin account created: sign in as 'admin'." if created else ""))
+
+    @app.cli.command("verify-audit")
+    def verify_audit_command():
+        """Check the audit trail's hash chain; prints the last hash (keep it outside the database, e.g. with backups)."""
+        from .security import verify
+        r = verify(get_db())
+        if r["key_changed"]:
+            click.echo("Warning: the secret key differs from the one the chain was started with.")
+        if not r["ok"]:
+            raise click.ClickException(f"Audit trail broken at row {r['broken_id']}: {r['reason']} ({r['rows']} rows read).")
+        click.echo(f"Audit trail intact: {r['rows']} rows. Last hash {r['last_hash']}")
 
     @app.cli.command("seed-demo")
     def seed_demo_command():

@@ -69,6 +69,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 43 | Reports & BI: occupancy, ALOS, ER waiting times, revenue & collections, IVF outcomes | 1, 19, 31, 42 |
 | 44 | Surgery packages per payer | 9, 41 |
 | 45 | Patient identifiers (Saudi ID / Iqama matching) and practitioner licences | 36 |
+| 46 | NCA ECC: tamper-evident audit trail, record-view logging, idle timeout, two-step sign-in | 0 |
 
 ---
 
@@ -1143,6 +1144,43 @@ readiness), and no patient booked with a practitioner whose licence has lapsed (
   after expiry, list statuses, duplicate licence number, licence-required setting.
 - **Done when:** a second registration with the same Iqama is impossible and a doctor with a lapsed licence can't be
   booked.
+
+---
+
+## Phase 46 — NCA ECC: audit trail, record views, idle timeout, two-step sign-in — done
+
+**Goal:** the Essential Cybersecurity Controls a Saudi hospital is audited on: who did and saw what (unalterable),
+sessions that end when unattended, and a second sign-in factor.
+
+- **Audit trail** (`hms/security.py`): `audit()` now writes the client address, an optional detail and an HMAC-SHA256
+  hash chained to the previous row (key derived from SECRET_KEY, fingerprint kept); a GET takes the write lock itself
+  so concurrent requests can't fork the chain. Triggers refuse UPDATE / DELETE; rows written before the chain (or
+  reset by the one-time UTC→local migration) are hashed at start. `verify(db)` – User Management → *Audit Trail*
+  (*Verify chain*, menu `audit_trail` view / edit, granted by hand) and `flask --app hms verify-audit` (prints the
+  last hash to keep outside the database) – reports the first changed or removed row.
+- **Record views:** the record pages in `security.VIEW_LOG` (patient record, EMR / dental charts, results and files,
+  visits, admissions, MAR / I-O, bills, notes, IVF, OT, claims, lab / imaging reports) log `view` for the user, once per
+  record within 10 minutes; lists and dashboards are not logged. The Audit Trail page filters by record.
+- **Idle timeout:** `session["last_seen"]`, checked in `auth.load_user`; after `compliance_settings.idle_minutes`
+  (default 30, 5–240) without activity the session ends (audited `idle_logout`). `common.js` reloads an unattended
+  page as an automatic refresh (`?auto=1`, not activity) once the time has passed, and pings `auth.keepalive` while the
+  user types. The ER board's reload is automatic too, so it signs out like any page.
+- **Two-step sign-in:** TOTP (RFC 6238, standard library), enrolment from My account or – when the policy
+  (`mfa_policy` Off / Administrators / Everyone) requires it – during sign-in; the key is shown for manual entry (no
+  QR code); a used step is refused; wrong codes count towards the lockout; the key is part of the session stamp
+  (enrolling or an admin reset ends other sessions); `users.mfa_reset` for a lost phone.
+- **Not covered:** QR enrolment, recovery codes (an administrator resets instead), encrypting the database file (hosting:
+  disk encryption), sending the chain's last hash off-site automatically.
+- **Files:** `hms/security.py`, `hms/auth.py`, `hms/db.py`, `hms/users.py`, `hms/__init__.py`, `hms/modules.py`,
+  `static/common.js`, `static/pages.js`, templates `mfa.html`, `mfa_setup.html`, `account.html`, `admin/audit.html`,
+  `users/form.html`, `base.html`.
+- **DB:** columns on `audit_log`, `users`, `compliance_settings`; triggers on `audit_log`.
+- **Tests:** chain intact / CLI / page, triggers refuse, changed row and removed row found; views logged once, lists and
+  404 not, every VIEW_LOG endpoint exists; idle sign-out, `?auto=1` not activity, keep-alive, shorter limit; RFC vectors,
+  enrol, password → code, wrong code counted, next-step code, replay refused, pending expiry; policy enrolment at
+  sign-in, can't turn off when required, admin reset ends the session; the UTC migration rebuilds the chain.
+- **Done when:** an edited or deleted audit row is reported, an idle screen signs out and an administrator can require a
+  second factor.
 
 ---
 

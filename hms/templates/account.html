@@ -12,4 +12,17 @@
   <label>Confirm new password <input type="password" name="confirm_password" minlength="10" required autocomplete="new-password"></label>
   <button class="btn primary">Update password</button>
 </form>
+<section class="card narrow">
+  <h2>Two-step sign-in</h2>
+  {% if g.user.mfa_secret %}
+  <p>On since {{ g.user.mfa_enabled_at|nice_date if g.user.mfa_enabled_at }}: sign-in asks for a code from your authenticator app.</p>
+  <div class="actions"><a class="btn" href="{{ url_for('auth.mfa_setup') }}">Replace authenticator</a></div>
+  <form class="form" method="post" action="{{ url_for('auth.mfa_disable') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+    <button class="btn ghost">Turn off</button></form>
+  {% else %}
+  <p>Off. Add a code from an authenticator app to your password for a safer sign-in.</p>
+  <a class="btn primary" href="{{ url_for('auth.mfa_setup') }}">Turn on</a>
+  {% endif %}
+</section>
 {% endblock %}

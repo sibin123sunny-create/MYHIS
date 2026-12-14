@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Audit trail{% endblock %}
+{% block content %}
+<div class="head"><h1>Audit trail</h1>
+  {% set args = f.to_dict() %}{% set _ = args.update(verify=1) %}
+  <div class="actions"><a class="btn" href="{{ url_for('audittrail.index', **args) }}">Verify chain</a></div></div>
+{% if check %}
+  {% if check.ok %}<div class="flash success">The audit trail is intact: {{ check.rows }} entries, every hash links to the one before.{% if check.key_changed %} Note: the secret key differs from the one the chain was started with.{% endif %}</div>
+  {% else %}<div class="flash error">The audit trail is broken at entry {{ check.broken_id }}: {{ check.reason }}. Entries after it can't be trusted; investigate who had access to the database file.{% if check.key_changed %} (The secret key has changed since the chain started, which alone breaks every check.){% endif %}</div>{% endif %}
+{% endif %}
+<form class="toolbar" method="get">
+  <select name="user_id" aria-label="User"><option value="">All users</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if f.user_id == u.id|string }}>{{ u.full_name }}</option>{% endfor %}</select>
+  <select name="action" aria-label="Action"><option value="">All actions</option>{% for a in actions %}<option {{ 'selected' if f.action == a }}>{{ a }}</option>{% endfor %}</select>
+  <select name="entity" aria-label="Record type"><option value="">All records</option>{% for e in entities %}<option {{ 'selected' if f.entity == e }}>{{ e }}</option>{% endfor %}</select>
+  <input name="entity_id" value="{{ f.entity_id or '' }}" placeholder="Record id" class="w-sm" aria-label="Record id">
+  <label>From <input type="date" name="from" value="{{ f['from'] or '' }}"></label><label>To <input type="date" name="to" value="{{ f.to or '' }}"></label>
+  <button class="btn">Filter</button>
+</form>
+<p class="small muted">Newest first, up to 300 entries. Opening a patient record, chart, result, file, bill or IVF / OT record is logged as <em>view</em> (once per user and record in {{ 10 }} minutes). Entries can't be changed or deleted.</p>
+<section class="card"><div class="table-wrap"><table class="compact">
+  <thead><tr><th>#</th><th>Time</th><th>User</th><th>Action</th><th>Record</th><th>Address</th><th>Detail</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="mono small">{{ r.id }}</td><td class="nowrap small">{{ r.at }}</td>
+    <td class="small">{{ r.full_name or '—' }}{% if r.username %} <span class="muted mono">{{ r.username }}</span>{% endif %}</td>
+    <td>{{ r.action }}</td><td class="small">{{ r.entity }}{{ ' ' ~ r.entity_id if r.entity_id is not none }}</td>
+    <td class="mono small">{{ r.ip or '' }}</td><td class="small">{{ r.detail or '' }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No entries.</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('audit_trail', 'edit') %}{% set s = security_settings() %}
+<form class="card form" method="post" action="{{ url_for('audittrail.save_settings') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Security settings</h2>
+  <label>Sign out after this many minutes without activity <input type="number" name="idle_minutes" min="5" max="240" value="{{ s.idle_minutes }}" class="w-sm"></label>
+  <label>Two-step sign-in (authenticator app code)
+    <select name="mfa_policy">{% for p, t in [('Off', 'Optional: each user decides on My account'), ('Administrators', 'Required for administrators'), ('Everyone', 'Required for everyone')] %}<option value="{{ p }}" {{ 'selected' if s.mfa_policy == p }}>{{ t }}</option>{% endfor %}</select></label>
+  <p class="small muted">Users the policy covers set up the app at their next sign-in.</p>
+  <div class="form-actions"><button class="btn">Save settings</button></div>
+</form>{% endif %}
+{% endblock %}

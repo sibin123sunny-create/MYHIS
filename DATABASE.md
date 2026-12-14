@@ -50,7 +50,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 
 | Domain | Tables | Owner (code) | Menus that read / write |
 |---|---|---|---|
-| Identity, access, audit | users, user_privileges, audit_log, login_attempts | `auth.py`, `users.py`, `db.audit` | User Management, Account |
+| Identity, access, audit | users (+ mfa_secret, mfa_enabled_at, mfa_last_step), user_privileges, audit_log (+ ip, detail, prev_hash, hash: HMAC-SHA256 chain keyed from SECRET_KEY; triggers `audit_log_no_update` / `audit_log_no_delete` refuse changes; `action = 'view'` rows for record pages), login_attempts, compliance_settings (+ idle_minutes, mfa_policy Off / Administrators / Everyone, audit_key_fp) | `auth.py`, `users.py`, `db.audit`, `security.py` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |

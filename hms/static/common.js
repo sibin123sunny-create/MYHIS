@@ -186,4 +186,31 @@
     if (doc.body && doc.body.hasAttribute('data-autoprint')) setTimeout(function () { window.print(); }, 300);
   });
   window.hmsSyncShows = syncShows;
+
+  /* Idle timeout (NCA ECC): typing or clicking keeps the session alive (a ping at most once a minute); after the
+     hospital's idle minutes without input the page reloads as an automatic refresh, which the server answers by
+     signing out, so an unattended screen stops showing patient data. */
+  function idleWatch() {
+    var b = doc.body, mins = b ? parseInt(b.getAttribute('data-idle'), 10) : 0;
+    if (!mins) return;
+    var last = Date.now(), pinged = Date.now();
+    function active() {
+      last = Date.now();
+      if (last - pinged > 60000) {
+        pinged = last;
+        fetch(b.getAttribute('data-keepalive'), { credentials: 'same-origin' }).catch(function () {});
+      }
+    }
+    ['keydown', 'mousedown', 'touchstart', 'wheel', 'input'].forEach(function (ev) {
+      doc.addEventListener(ev, active, { passive: true, capture: true });
+    });
+    setInterval(function () {
+      if (Date.now() - last > mins * 60000 + 5000) {
+        var u = new URL(window.location.href);
+        u.searchParams.set('auto', '1');
+        window.location.replace(u.toString());
+      }
+    }, 30000);
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', idleWatch); else idleWatch();
 })();

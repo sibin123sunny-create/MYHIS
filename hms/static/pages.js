@@ -171,7 +171,9 @@
     setInterval(function () {
       var a = document.activeElement;
       if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
-      window.location.reload();
+      var u = new URL(window.location.href);
+      u.searchParams.set('auto', '1');  // an automatic refresh: not user activity (idle timeout)
+      window.location.replace(u.toString());
     }, secs * 1000);
   });
 

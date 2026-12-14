@@ -875,6 +875,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 |---|---|---|---|---|
 | GET | `/users/` | `users.index` | users | Index |
 | GET,POST | `/users/<int:uid>/edit` | `users.edit` | users | Edit |
+| POST | `/users/<int:uid>/two-step/reset` | `users.mfa_reset` | users | Reset a user's two-step sign-in (edit): clears the key, ends their sessions |
+| GET | `/admin/audit/` | `audittrail.index` | audit_trail | Audit trail, newest 300: filters user_id, action, entity, entity_id, from, to; `verify=1` checks the hash chain (audited `verify_audit`); security settings |
+| POST | `/admin/audit/settings` | `audittrail.save_settings` | audit_trail | idle_minutes (5–240), mfa_policy Off / Administrators / Everyone (edit) |
 | GET,POST | `/users/new` | `users.create` | users | Create |
 
 #### Shared and cross-module
@@ -887,7 +890,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/diagnostics/file/<int:fid>` | `diag.file` | checked in the view (by context) | An image or report file of a result (staff of the section; doctors once authorised). |
 | GET | `/inventory/api/items` | `invapi.items` | checked in the view (by context) | Items |
 | GET,POST | `/login` | `auth.login` | public | Login |
-| POST | `/logout` | `auth.logout` | any signed-in user | Logout |
+| POST | `/logout` | `auth.logout` | any signed-in user | Logout (audited) |
+| GET,POST | `/login/verify` | `auth.mfa` | public (a pending sign-in) | Second sign-in step: `code` (6-digit TOTP), or enrolment when the policy requires it; expires 5 minutes after the password; wrong codes count towards the lockout |
+| GET,POST | `/account/two-step` | `auth.mfa_setup` | any signed-in user | Turn on / replace two-step sign-in: shows the setup key, `code` confirms |
+| POST | `/account/two-step/off` | `auth.mfa_disable` | any signed-in user | Turn it off (`current_password`; refused when the policy requires it) |
+| GET | `/keepalive` | `auth.keepalive` | any signed-in user | 204; keeps the session from timing out while the user types (`common.js`) |
 | GET | `/notes/<int:nid>` | `notes.view` | checked in the view (by context) | View |
 | POST | `/notes/<int:nid>/delete` | `notes.delete` | checked in the view (by context) | Delete |
 | GET,POST | `/notes/<int:nid>/edit` | `notes.correct` | checked in the view (by context) | Correct |

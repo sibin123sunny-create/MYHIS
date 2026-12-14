@@ -81,6 +81,13 @@
     <button class="btn primary">{{ 'Save' if editing else 'Create login' }}</button>
   </div>
 </form>
+{% if editing and can('users', 'edit') %}
+<section class="card"><h2>Two-step sign-in</h2>
+  {% if u.mfa_secret %}<p>On since {{ u.mfa_enabled_at|nice_date if u.mfa_enabled_at }}.</p>
+  <form method="post" action="{{ url_for('users.mfa_reset', uid=uid) }}" data-confirm="Reset two-step sign-in for {{ u.full_name }}? Their sessions end; they set up the app again."><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn">Reset two-step sign-in</button></form>
+  {% else %}<p class="muted">Not set up.</p>{% endif %}
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script type="application/json" id="privilege-sources">{{ sources|tojson }}</script>

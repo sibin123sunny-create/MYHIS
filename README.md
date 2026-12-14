@@ -440,6 +440,9 @@ Tests: `.venv\Scripts\python -m pytest -q`
 
 ## Going to production
 
+- Keep the secret key stable (`HMS_SECRET_KEY`, or the generated `instance/secret_key`): the audit trail's hash chain
+  is keyed with it, and a new key makes *Verify chain* report every entry. Run `flask --app hms verify-audit` after
+  each backup and keep the hash it prints.
 - Set `HMS_SECRET_KEY` to a long random value and run behind a real WSGI server
   (`pip install waitress` → `waitress-serve --call hms:create_app`) with HTTPS in front. With HTTPS set
   `HMS_HTTPS=1`; behind a reverse proxy set `HMS_PROXY_COUNT=1` (number of proxies) so the sign-in lockout

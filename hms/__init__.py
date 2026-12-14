@@ -111,6 +111,11 @@ def create_app(test_config=None):
             h.setdefault("Cache-Control", "no-store")  # patient pages stay out of the browser cache
         return resp
 
+    @app.after_request
+    def record_views(resp):
+        from .security import log_view
+        return log_view(resp)  # who opened which patient record (security.VIEW_LOG)
+
     # --- CSRF protection for every form POST -------------------------------------------
     def csrf_token():
         if "_csrf" not in session:
@@ -170,14 +175,20 @@ def create_app(test_config=None):
                                  claims_for_bill=lambda bid: claims_for_bill(get_db(), bid),
                                  soon_date=lambda days=30: (date.today() + timedelta(days=days)).isoformat())
     app.jinja_env.filters["nice_date"] = nice_date
+
+    def security_settings():
+        from .db import get_db as _gdb
+        from .security import settings as _sec
+        return _sec(_gdb())
+    app.jinja_env.globals["security_settings"] = security_settings  # idle timeout for <body data-idle>, policy
     app.jinja_env.filters["fromjson"] = lambda t: __import__("json").loads(t) if t else None
     app.jinja_env.filters["time12"] = lambda t: datetime.strptime(t, "%H:%M").strftime("%I:%M %p") if t else ""
 
     from . import (auth, dashboard, patients, doctors, appointments, encounters, billing, emr, nursing, nursing_shift, mar, assessments, employees, users,
                    settings, master, vitals_master, form_templates, clinical_notes, clinical_master, services, orders, drugs, pharmacy, lab, imaging, diag_master, diagnostics, recycle,
-                   inv_master, purchase, receiving, payables, stock, vendors, allergies, critical, interactions, ipd, modules, price_lists, consignment, intake_output, verbal_orders, indents, encounter_types, ivf, ivf_cycles, ivf_billing, ivf_donors, ivf_consents, dental, dental_lab, ivf_lab, er, merge, ot, ot_tariff, ot_pac, ot_schedule, ot_case, ot_billing, insurance, reports, identity)
+                   inv_master, purchase, receiving, payables, stock, vendors, allergies, critical, interactions, ipd, modules, price_lists, consignment, intake_output, verbal_orders, indents, encounter_types, ivf, ivf_cycles, ivf_billing, ivf_donors, ivf_consents, dental, dental_lab, ivf_lab, er, merge, ot, ot_tariff, ot_pac, ot_schedule, ot_case, ot_billing, insurance, reports, identity, security)
     for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, encounters.bp, billing.bp, emr.bp, nursing.bp, nursing_shift.bp, mar.bp, mar.times_bp, assessments.bp,
-               employees.bp, identity.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
+               employees.bp, identity.bp, security.bp, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
                services.bp, orders.bp, drugs.bp, drugs.emr_bp, pharmacy.bp, lab.bp, imaging.radiology, imaging.cardiology, diag_master.bp, diagnostics.bp,
                recycle.bp, inv_master.bp, purchase.api, purchase.pr, purchase.rfq, purchase.po, receiving.grn,
                receiving.preturn, payables.sinvoice, payables.spay, stock.stock, stock.transfers, stock.adjust, stock.entry, stock.sreq, vendors.bp,
