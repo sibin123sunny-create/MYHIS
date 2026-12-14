@@ -869,6 +869,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/quality/incidents/<int:iid>/reject` | `incidents.reject` | incidents | Reject with a reason (close). |
 | GET | `/quality/incidents/<int:iid>/print` | `incidents.print_view` | incidents | A4 print of the report (print; audited). |
 | GET | `/quality/infection/` | `infection.index` | infection_control | Active isolations (where the patient is now) and those ended in the last 30 days. |
+| POST | `/quality/infection/isolate` | `infection.isolate_mrn` | infection_control | Start isolation from the Infection Control list by mrn, kind, reason (isolate). |
 | GET | `/quality/infection/hai` | `infection.hai` | infection_control | HAI log by onset date: `from`, `to`, `status`; hospital day of onset (present on admission when day ≤ 2). |
 | POST | `/quality/infection/hai/new` | `infection.hai_new` | infection_control | Log a suspected HAI (hai): mrn, kind, onset_date, organism, device, notes; the admission covering the onset (or 30 days after discharge); ward copied. |
 | POST | `/quality/infection/hai/<int:hid>/status` | `infection.hai_status` | infection_control | Confirm / rule out a suspected case with the basis (hai). |

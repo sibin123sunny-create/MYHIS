@@ -361,6 +361,7 @@ Secrets never go in git, logs, chat or the database dump shared for support.
 | Data at rest | Server disk encryption (BitLocker / LUKS); encrypted, access-controlled backups |
 | Accountability | Audit log of writes, logins and prints; soft delete with who / when; snapshots of clinical and financial values |
 | Privacy | Minimum necessary data per screen and per endpoint; no patient data in URLs beyond ids; no personal data in logs |
+| Anonymous incident reports | No reporter, user or address stored with the report or its audit row (`audit(..., anonymous=True)`); the report and audit times are exact and the web server / proxy access log still records the request, so the screen promises only that name and address are not stored |
 
 ---
 

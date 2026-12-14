@@ -68,7 +68,14 @@ def terminal_note(db, admission_id):
 # ---------------- isolation: chart (doctors, nurses) and the infection control team ----------------
 
 def _back(pid):
-    return redirect(safe_path(request.form.get("next"), url_for("emr.chart", pid=pid)))
+    """Where the form came from (`next`), else a page this user can open."""
+    if can("emr_patients"):
+        default = url_for("emr.chart", pid=pid)
+    elif can("infection_control"):
+        default = url_for("infection.index")
+    else:
+        default = url_for("nursing.index") if can("nursing_triage") else url_for("dashboard.index")
+    return redirect(safe_path(request.form.get("next"), default))
 
 
 @bp.route("/patient/<int:pid>/isolate", methods=("POST",))
@@ -93,6 +100,19 @@ def isolate(pid):
     db.commit()
     flash(f"{kind} isolation started for {p['full_name']} ({reason}).", "success")
     return _back(pid)
+
+
+@bp.route("/isolate", methods=("POST",))
+@requires("infection_control", "isolate")
+def isolate_mrn():
+    """The infection control team starts isolation from its own list, by MRN."""
+    db = get_db()
+    mrn = request.form.get("mrn", "").strip()
+    p = db.execute("SELECT id FROM patients WHERE mrn = ? COLLATE NOCASE AND deleted = 0", (mrn,)).fetchone() if mrn else None
+    if p is None:
+        flash(f"No patient with MRN {mrn or '(empty)'}.", "error")
+        return redirect(url_for("infection.index"))
+    return isolate(p["id"])
 
 
 @bp.route("/isolation/<int:iid>/end", methods=("POST",))

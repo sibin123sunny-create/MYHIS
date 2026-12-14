@@ -133,7 +133,7 @@ def report():
                   anonymous=bool(v["anonymous"]))
             db.commit()
             flash(f"Thank you. {v['kind']} {v['incident_no']} reported" +
-                  (" anonymously – it can't be traced back to you." if v["anonymous"] else
+                  (" anonymously – your name and computer address are not stored with it." if v["anonymous"] else
                    ". You can follow it in My incident reports."), "success")
             return redirect(url_for("incidents.report" if v["anonymous"] else "incidents.mine"))
     return render_template("incidents/report.html", form=form, kinds=KINDS, harms=HARMS,

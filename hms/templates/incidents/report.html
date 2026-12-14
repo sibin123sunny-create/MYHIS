@@ -33,7 +33,7 @@
     <div class="fld span2"><label for="ir-ppl">People involved / witnesses</label>
       <input id="ir-ppl" name="people_involved" maxlength="500" value="{{ form.people_involved or '' }}" placeholder="Roles or names"></div>
     <div class="fld span2"><label class="check"><input type="checkbox" name="anonymous" value="1" {{ 'checked' if form.anonymous }}> Report anonymously</label>
-      <p class="small muted">Your name is not stored with an anonymous report and it can't be followed in My incident reports.</p></div>
+      <p class="small muted">Your name and computer address are not stored with an anonymous report, and it can't be followed in My incident reports.</p></div>
   </div>
   <div class="form-actions"><button class="btn primary">Submit report</button></div>
 </form>

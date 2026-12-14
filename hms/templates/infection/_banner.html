@@ -1,6 +1,7 @@
-{# Isolation precautions of the patient on the chart (p): active ones as a banner; start / end for doctors, nurses
-   and the infection control team (may_isolate()). #}
-{% set isos = isolations_of(p.id) %}
+{# Isolation precautions of a patient: active ones as a banner; start / end for doctors, nurses and the infection
+   control team (may_isolate()). Set iso_pid before including (the EMR chart passes p.id, Nursing → Vitals e.patient_id). #}
+{% set iso_pid = iso_pid if iso_pid is defined else p.id %}
+{% set isos = isolations_of(iso_pid) %}
 {% if isos %}
 <div class="critical-banner iso-banner" role="alert">
   <div class="cb-title">☣ Isolation precautions</div>
@@ -23,7 +24,7 @@
 {% if may_isolate() %}
 <details class="iso-start">
   <summary class="link small">☣ Start isolation precautions</summary>
-  <form method="post" action="{{ url_for('infection.isolate', pid=p.id) }}" class="toolbar">
+  <form method="post" action="{{ url_for('infection.isolate', pid=iso_pid) }}" class="toolbar">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.full_path }}">
     <select name="kind" required aria-label="Isolation type"><option value="">Type…</option>{% for t in ISO_TYPES %}<option>{{ t }}</option>{% endfor %}</select>

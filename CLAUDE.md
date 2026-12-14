@@ -379,18 +379,20 @@ The module list further down is the full target roadmap; this section records wh
 - **Quality & Safety** (phase 54a, `incidents.py`, blueprint `incidents` /quality/incidents): `incidents.report` /
   `incidents.mine` are `SIGNED_IN_ENDPOINTS` (user menu); anonymous reports keep `reported_by` NULL and audit with
   `audit(..., anonymous=True)` (no user / address in the chain row). Menu `incidents` view / investigate / close / print
-  (granted by hand): Reported → Under investigation → Closed (summary + lessons; no open `incident_actions`; sentinel
+  (granted by hand). Anonymity keeps no reporter, user or address with the report and its audit row, but times are
+  exact and web-server / proxy logs still see the request: the message promises only what is true. Reported → Under investigation → Closed (summary + lessons; no open `incident_actions`; sentinel
   or Moderate+ needs factors + root cause) / Rejected; Severe / Death → `sentinel`, `rca_due` = report + 45 days.
   Lookup `incident_category`; `incidents.view` in `security.VIEW_LOG`; `merge.MOVE` covers `incidents`.
   Infection control (phase 54b, `infection.py`, blueprint `infection` /quality/infection, menu `infection_control`
   view / isolate / hai, granted by hand): `patient_isolations` (one active per patient and kind); `infection.isolate` /
   `end_isolation` are `SELF_CHECKED_ENDPOINTS` (`may_isolate()`: isolate, EMR consult or Vitals create; banner
-  `infection/_banner.html` on the chart); Jinja `isolations_of(pid)` (one query per request) badges the Nursing IP
+  `infection/_banner.html` on the EMR chart and on `nursing/record.html` – set `iso_pid`; the team's list also starts by
+  MRN, `infection.isolate_mrn`); a merge ends the duplicate's isolation of a kind the kept record already has; Jinja `isolations_of(pid)` (one query per request) badges the Nursing IP
   list, bed board (`BED_SQL.occ_patient_id`), ER board and Early Warning board; `ipd.open_cleaning` →
   `infection.terminal_note` sets `bed_cleaning.terminal` + note. `hai_cases` (admission covering the onset or 30 days
   after; hospital day ≤ 2 flagged POA; Suspected → Confirmed / Ruled out). Quality KPIs (`kpis.py`, `kpis` /quality/kpis,
   menu `quality_kpis` view / print, granted by hand): `kpis.compute(db, from, to)` with patient-days from
-  `reports.occupancy_metrics`.
+  `reports.occupancy_metrics`; per-patient-day rates count only incidents that happened during an admission.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`

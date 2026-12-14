@@ -103,6 +103,11 @@ def merge(db, keep, dup, reason):
     if errs:
         raise RuleError(" ".join(errs))
     moved = {}
+    # the same isolation active on both records: keep the kept record's (one active per patient and kind)
+    db.execute("""UPDATE patient_isolations SET ended_at = datetime('now', 'localtime'), end_reason = ?
+                  WHERE patient_id = ? AND ended_at IS NULL AND kind IN
+                      (SELECT kind FROM patient_isolations WHERE patient_id = ? AND ended_at IS NULL)""",
+               (f"Merged into {keep['mrn']}", dup["id"], keep["id"]))
     for t, c, _label in MOVE:
         ids = [r[0] for r in db.execute(f"SELECT id FROM {t} WHERE {c} = ?", (dup["id"],))]
         if ids:

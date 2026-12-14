@@ -10413,7 +10413,7 @@ def test_incident_reported_by_any_user_named_and_anonymous(client, app):
     # anonymous: no reporter, audit row without user and address, not in My reports
     page = inc_report(client, anonymous="1", harm="Severe", category="Patient fall", mrn=mrn,
                       description="Patient found on the floor beside the bed, head injury.")
-    assert "anonymously – it can" in page.replace("&#39;", "'")
+    assert "anonymously – your name and computer address are not stored" in page
     with app.app_context():
         db = get_db()
         rows = db.execute("SELECT * FROM incidents ORDER BY id").fetchall()
@@ -10567,6 +10567,7 @@ def test_isolation_shown_everywhere_and_terminal_clean(client, app):
 def test_isolation_privileges(client, app):
     login(client)
     make_user(client, app, "nursiso", ["nursing_triage:view", "nursing_triage:create"], "Nurse")
+    check_in(client, 1)
     make_user(client, app, "frontiso", ["fo_dashboard:view"])
     relogin(client, "frontiso")
     t = token(client, "/quality/incidents/report")
@@ -10574,10 +10575,18 @@ def test_isolation_privileges(client, app):
                                                                      "reason": "Influenza"}).status_code == 403
     assert client.get("/quality/infection/").status_code == 403
     relogin(client, "nursiso")
+    with app.app_context():
+        eid = get_db().execute("SELECT id FROM encounters WHERE patient_id = 1 AND status = 'Open'").fetchone()[0]
+    assert "Start isolation precautions" in client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
     t = token(client, "/quality/incidents/report")
     r = client.post("/quality/infection/patient/1/isolate", data={"_csrf": t, "kind": "Droplet", "reason": "Influenza",
                                                                   "next": "/nursing/"}, follow_redirects=True)
     assert "Droplet isolation started" in r.get_data(as_text=True)
+    page = client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
+    assert "☣ Isolation precautions" in page and "Influenza" in page
+    # without `next` a nurse lands on a page she can open (not the EMR chart)
+    r = client.post("/quality/infection/patient/1/isolate", data={"_csrf": t, "kind": "Airborne", "reason": "TB?"})
+    assert r.headers["Location"].endswith("/nursing/")
     assert client.get("/quality/infection/").status_code == 403  # the list is the infection control team's
 
 
@@ -10618,13 +10627,18 @@ def test_hai_log_and_quality_kpis(client, app):
                description="Patient slipped getting out of bed, bruised hip.")
     inc_report(client, kind="Near miss", category="Medication error", occurred_at=f"{today.isoformat()}T09:00",
                description="Double dose of insulin prepared, stopped by the second nurse.")
+    with app.app_context():
+        op_mrn = get_db().execute("SELECT mrn FROM patients WHERE id != ? AND deleted = 0 ORDER BY id LIMIT 1",
+                                  (pid,)).fetchone()[0]
+    inc_report(client, category="Patient fall", mrn=op_mrn, occurred_at=f"{today.isoformat()}T10:00",
+               description="Outpatient slipped in the clinic waiting area.")  # not an inpatient: not in the rate
     client.post(f"/quality/infection/patient/{pid}/isolate", data={"_csrf": t, "kind": "Contact", "reason": "ESBL"})
     with app.app_context():
         from hms.kpis import compute
         groups, pdays = compute(get_db(), today - timedelta(days=10), today)
     k = {x["name"]: x for _g, rows in groups for x in rows}
     assert pdays > 0
-    assert k["Incidents reported"]["value"] == 2 and k["Near-miss share"]["value"] == 50.0
+    assert k["Incidents reported"]["value"] == 3 and k["Near-miss share"]["value"] == 33.3
     assert k["Patient falls per 1000 patient-days"]["num"] == 1
     assert k["Medication incidents per 1000 patient-days"]["num"] == 0  # a near miss isn't an incident
     assert k["Confirmed HAI per 1000 patient-days"]["num"] == 1
@@ -10637,3 +10651,25 @@ def test_hai_log_and_quality_kpis(client, app):
     relogin(client, "nokpi")
     assert client.get("/quality/kpis/").status_code == 403
     assert client.get("/quality/infection/hai").status_code == 403
+
+
+def test_merge_with_the_same_isolation_on_both_records(client, app):
+    login(client)
+    t = token(client, "/quality/incidents/report")
+    with app.app_context():
+        db = get_db()
+        g_ = db.execute("SELECT gender FROM patients WHERE deleted = 0 GROUP BY gender HAVING COUNT(*) > 1").fetchone()[0]
+        keep, dup = [r["id"] for r in db.execute("SELECT id FROM patients WHERE deleted = 0 AND gender = ? ORDER BY id LIMIT 2",
+                                                 (g_,))]
+    for pid in (keep, dup):
+        client.post(f"/quality/infection/patient/{pid}/isolate", data={"_csrf": t, "kind": "Contact", "reason": "MRSA"})
+    client.post(f"/quality/infection/patient/{dup}/isolate", data={"_csrf": t, "kind": "Droplet", "reason": "Influenza"})
+    mt = token(client, "/patients/merge/")
+    r = client.post("/patients/merge/", data={"_csrf": mt, "keep": keep, "dup": dup, "reason": "Same ID", "confirm": "1"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "merged into" in r
+    with app.app_context():
+        rows = get_db().execute("SELECT kind, ended_at, end_reason FROM patient_isolations WHERE patient_id = ? ORDER BY id",
+                                (keep,)).fetchall()
+    active = sorted(x["kind"] for x in rows if x["ended_at"] is None)
+    assert active == ["Contact", "Droplet"] and any((x["end_reason"] or "").startswith("Merged into") for x in rows)

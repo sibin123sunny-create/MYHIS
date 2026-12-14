@@ -51,13 +51,13 @@ A doctor-linked login sees only their own appointments.
 
 - **Incident reporting** – every user can *Report an incident* (user menu): an incident, near miss or unsafe
   condition with category, when and where, the patient (MRN) if any, harm and what happened – anonymously if they
-  choose (no name is stored). *My incident reports* shows the status of their named reports. **Quality & Safety →
+  choose (no name and no computer address are stored with it; the time of the report still is). *My incident reports* shows the status of their named reports. **Quality & Safety →
   Incidents** is the quality team's list: investigate (investigator, confirmed harm; severe harm or death is a
   sentinel event with a root cause analysis due in 45 days), record contributing factors and root cause, follow up
   corrective / preventive actions, then close with the summary and lessons learned (or reject a duplicate). Print
   per report.
-- **Infection control** – doctors, nurses and the infection control team start *isolation precautions* from the
-  chart (Contact, Droplet, Airborne, Contact + Droplet, Protective, with the organism or reason) and end them with a
+- **Infection control** – doctors (EMR chart), nurses (Nursing → Vitals page of the visit) and the infection control
+  team (its list, by MRN) start *isolation precautions* (Contact, Droplet, Airborne, Contact + Droplet, Protective, with the organism or reason) and end them with a
   reason. An isolated patient is flagged on the chart, Nursing IP list, ADT bed board, ER board and Early Warning
   board, and the bed they leave gets a *terminal clean* in Housekeeping. **Quality & Safety → Infection Control**
   lists who is in isolation and where, and keeps the **HAI log** (hospital-acquired infections by type, organism,
@@ -65,7 +65,7 @@ A doctor-linked login sees only their own appointments.
   Ruled out).
 - **Quality KPIs** – one page of accreditation indicators for any period, each with numerator, denominator and
   formula: incidents and near-miss share, sentinel events and RCA within 45 days, overdue actions, falls and
-  medication incidents and confirmed HAI per 1000 patient-days, isolation days, critical results and early warning
+  medication incidents of inpatients and confirmed HAI per 1000 patient-days, isolation days, critical results and early warning
   alerts acknowledged in time, 30-day readmissions, ALOS, occupancy, ER door-to-triage. Printable.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash

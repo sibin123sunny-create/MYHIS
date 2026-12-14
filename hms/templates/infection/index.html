@@ -16,9 +16,23 @@
     <td><span class="badge iso">{{ ISO_ICON[i.kind] }} {{ i.kind }}</span></td><td>{{ i.reason }}</td>
     <td class="small">{{ where.get(i.patient_id, 'Not in a bed / ER') }}</td>
     <td class="small nowrap">{{ i.started_at|nice_date }}<div class="muted">{{ i.started_by_name or '' }}</div></td>
-    <td>{% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=i.patient_id) }}">Chart</a>{% endif %}</td></tr>
+    <td class="nowrap">{% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=i.patient_id) }}">Chart</a>{% endif %}
+      {% if may_isolate() %}<form method="post" action="{{ url_for('infection.end_isolation', iid=i.id) }}" class="inline toolbar">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('infection.index') }}">
+        <input name="end_reason" maxlength="200" required placeholder="Why it ends" aria-label="Why isolation ends">
+        <button class="btn small">End</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="6" class="muted">No patient is in isolation.</td></tr>{% endfor %}</tbody>
 </table></div></section>
+{% if can('infection_control', 'isolate') %}
+<form class="card toolbar" method="post" action="{{ url_for('infection.isolate_mrn') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('infection.index') }}">
+  <strong>Start isolation</strong>
+  <input name="mrn" maxlength="30" required placeholder="Patient MRN" aria-label="Patient MRN">
+  <select name="kind" required aria-label="Isolation type"><option value="">Type…</option>{% for t in ISO_TYPES %}<option>{{ t }}</option>{% endfor %}</select>
+  <input name="reason" maxlength="150" required placeholder="Organism or reason" aria-label="Reason or organism" class="grow">
+  <button class="btn small">Start</button>
+</form>
+{% endif %}
 <section class="card"><h2>Ended in the last 30 days</h2><div class="table-wrap"><table>
   <thead><tr><th>Patient</th><th>Precautions</th><th>Reason</th><th>From – to</th><th>Why ended</th></tr></thead>
   <tbody>{% for i in ended %}

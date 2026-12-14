@@ -48,9 +48,13 @@ def compute(db, dfrom, dto):
     harmful = sum(1 for i in inc if i["harm"] in ("Moderate", "Severe", "Death"))
     sentinel = [i for i in inc if i["sentinel"]]
     rca_ok = sum(1 for i in sentinel if i["status"] == "Closed" and i["closed_at"][:10] <= (i["rca_due"] or ""))
-    occurred = lambda cat: db.execute("""SELECT COUNT(*) FROM incidents WHERE category = ? AND status != 'Rejected'
-                                         AND kind = 'Incident' AND patient_id IS NOT NULL
-                                         AND date(occurred_at) BETWEEN ? AND ?""", (cat, start, end)).fetchone()[0]
+    # inpatient rates: only incidents that happened during an admission (the denominator is inpatient patient-days)
+    occurred = lambda cat: db.execute("""SELECT COUNT(*) FROM incidents i WHERE i.category = ? AND i.status != 'Rejected'
+                                         AND i.kind = 'Incident' AND date(i.occurred_at) BETWEEN ? AND ?
+                                         AND EXISTS (SELECT 1 FROM admissions a WHERE a.patient_id = i.patient_id
+                                                     AND a.status != 'Cancelled' AND a.admitted_at <= i.occurred_at
+                                                     AND (a.discharged_at IS NULL OR a.discharged_at >= i.occurred_at))""",
+                                      (cat, start, end)).fetchone()[0]
     falls, meds = occurred("Patient fall"), occurred("Medication error")
     actions_overdue = db.execute("SELECT COUNT(*) FROM incident_actions WHERE status = 'Open' AND due_date < ?",
                                  (date.today().isoformat(),)).fetchone()[0]
@@ -68,9 +72,9 @@ def compute(db, dfrom, dto):
         {"name": "Corrective actions overdue (now)", "value": actions_overdue, "unit": "", "num": actions_overdue,
          "den": None, "formula": "Open incident actions past their due date today"},
         {"name": "Patient falls per 1000 patient-days", "value": _rate(falls, pdays), "unit": "", "num": falls,
-         "den": pdays, "formula": "Fall incidents involving a patient (by date occurred) × 1000 / patient-days"},
+         "den": pdays, "formula": "Falls of inpatients (during an admission, by date occurred) × 1000 / patient-days"},
         {"name": "Medication incidents per 1000 patient-days", "value": _rate(meds, pdays), "unit": "", "num": meds,
-         "den": pdays, "formula": "Medication-error incidents involving a patient × 1000 / patient-days"},
+         "den": pdays, "formula": "Medication-error incidents of inpatients × 1000 / patient-days"},
     ]
 
     hai = db.execute("SELECT kind FROM hai_cases WHERE status = 'Confirmed' AND onset_date BETWEEN ? AND ?",
