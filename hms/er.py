@@ -242,6 +242,19 @@ def identify(pid):
                     errors.append("The date of birth can't be in the future.")
             except ValueError:
                 errors.append("Enter a valid date of birth.")
+        doc_type, doc_no = f.get("doc_type") or None, (f.get("doc_value") or "").strip()[:40] or None
+        doc_row = id_holder = None
+        if doc_type or doc_no:
+            from .identity import RULES, check_documents, holder_of, normalise
+            if doc_type not in lookups()["document_type"] or not doc_no:
+                errors.append("Choose the document type and enter its number (or leave both empty).")
+            else:
+                doc_row = {"doc_type": doc_type, "doc_value": doc_no}
+                errs, confirms, _w = check_documents(db, [doc_row], pid)
+                id_holder = holder_of(db, doc_type, normalise(doc_no), pid)
+                errors += errs
+                if confirms and not f.get("confirm_duplicate"):
+                    errors += [c + " Tick 'Same details anyway' if this is a different person." for c in confirms]
         dup = None
         if first and phone:
             dup = db.execute("""SELECT id, mrn, full_name FROM patients WHERE phone = ? AND lower(first_name) = lower(?)
@@ -252,18 +265,24 @@ def identify(pid):
         if errors:
             for e in errors:
                 flash(e, "error")
-            return render_template("er/identify.html", p=p, form=f.to_dict(), genders=lookups()["gender"], dup=dup)
+            return render_template("er/identify.html", p=p, form=f.to_dict(), genders=lookups()["gender"], dup=dup,
+                                   doc_types=lookups()["document_type"], id_holder=id_holder,
+                                   confirm=bool(dup) or (id_holder is not None and doc_type not in RULES))
         cols = {"first_name": first, "last_name": last, "full_name": f"{first} {last}", "gender": gender, "phone": phone,
                 "unidentified": 0}
         if dob:
             cols.update(date_of_birth=dob, estimated_age=0)
         db.execute(f"UPDATE patients SET {', '.join(k + ' = ?' for k in cols)} WHERE id = ?", [*cols.values(), pid])
+        if doc_row:
+            db.execute("INSERT INTO patient_documents (patient_id, doc_type, doc_value) VALUES (?, ?, ?)",
+                       (pid, doc_row["doc_type"], doc_row["doc_value"]))
         audit("identify", "patient", pid)
         db.commit()
         flash(f"{p['full_name']} identified as {first} {last} (MRN {p['mrn']} kept). Complete the other details on "
               "the patient record.", "success")
         return redirect(request.form.get("back") and url_for("er.board") or url_for("patients.view", pid=pid))
-    return render_template("er/identify.html", p=p, form={"gender": p["gender"]}, genders=lookups()["gender"], dup=False)
+    return render_template("er/identify.html", p=p, form={"gender": p["gender"]}, genders=lookups()["gender"], dup=False,
+                           doc_types=lookups()["document_type"], id_holder=None, confirm=False)
 
 
 # ---------------------------------------------------------------- disposition (how the patient left the ER)

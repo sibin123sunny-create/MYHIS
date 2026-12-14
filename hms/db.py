@@ -538,6 +538,7 @@ def migrate():
     seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
     from .ot_pac import seed as seed_ot_consents
     seed_ot_consents(db)  # OT consent texts
+    db.execute("INSERT OR IGNORE INTO compliance_settings (id) VALUES (1)")
     from .dental import seed as seed_dental
     seed_dental(db)  # Dental service category, diagnoses and treatments when missing
     if had_users and not had_services:

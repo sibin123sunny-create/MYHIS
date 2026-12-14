@@ -784,7 +784,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/doctors/<int:did>/link` | `doctors.link` | doctors | Attach an older, unlinked doctor profile to a Doctor / Non MD employee. |
 | GET,POST | `/doctors/new` | `doctors.create` | doctors | Add a doctor: pick a Doctor / Non MD employee (or enter a new one) and fill in the schedule. |
 | GET | `/employees/` | `employees.index` | employees | Index |
-| GET,POST | `/employees/<int:eid>/edit` | `employees.edit` | employees | Edit |
+| GET,POST | `/employees/<int:eid>/edit` | `employees.edit` | employees | Edit; shows the practising licences (history, status, specialty note) |
+| GET | `/employees/licences/` | `licences.index` | employees | Licensed staff (Doctor, Non MD, Nurse) needing attention (expired, missing, expiring) or `?show=all`; licence settings |
+| POST | `/employees/licences/employee/<int:uid>` | `licences.add` | employees | Record a licence / renewal (edit): authority, licence_no, classification, specialty, valid_from, valid_to (required); a number held by someone else is refused |
+| POST | `/employees/licences/<int:lid>/remove` | `licences.remove` | employees | Remove a licence entered in error (edit; kept inactive) |
+| POST | `/employees/licences/settings` | `licences.save_settings` | employees | require_doctor_licence, licence_warn_days (7–365) (edit) |
 | GET,POST | `/employees/new` | `employees.create` | employees | Create |
 
 #### Pharmacy

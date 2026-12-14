@@ -8556,3 +8556,176 @@ def test_ot_surgery_package_not_used_for_several_or_bilateral(client, app):
         one = compute(db, [(s2, "Left")], price_list=pl)
     assert "bilateral" in res["snapshot"]["package_note"] and res["lines"][0]["part"] == "surgeon"
     assert one["total"] == 48000 and one["lines"][0]["part"] == "package" and "Left" in one["lines"][0]["description"]
+
+
+# ---------------- patient identifiers and practitioner licences (plan phase 45) ----------------
+def mpi_iqama(body8):
+    """A valid Iqama number: 2 + eight digits + the Luhn check digit."""
+    from hms.identity import luhn_ok
+    return next(f"2{body8}{d}" for d in "0123456789" if luhn_ok(f"2{body8}{d}"))
+
+
+def mpi_register(client, phone, docs, first="Test", **extra):
+    import json
+    t = token(client, "/patients/new")
+    return client.post("/patients/new", data={"_csrf": t, **BASIC, "first_name": first, "phone": phone,
+                                               "documents_json": json.dumps(docs), **extra}, follow_redirects=True)
+
+
+def test_patient_identifiers_saudi_rules_and_matching(client, app):
+    import json
+    from hms.identity import format_problem, luhn_ok
+    login(client)
+    # the check digit: the two published examples pass, a changed last digit fails
+    assert luhn_ok("1058529940") and luhn_ok("1001244019") and not luhn_ok("1058529941")
+    assert format_problem("Iqama", "1058529940") and format_problem("Saudi National ID", mpi_iqama("12345678"))
+    assert format_problem("National ID", "12") is None  # generic types carry no Saudi rule
+    r = mpi_register(client, "9811110001", [{"doc_type": "Saudi National ID", "doc_value": "1058529941"}]).get_data(as_text=True)
+    assert "fails its check digit" in r
+    r = mpi_register(client, "9811110001", [{"doc_type": "Iqama", "doc_value": "1058529940"}]).get_data(as_text=True)
+    assert "an Iqama number has 10 digits starting with 2" in r
+    r = mpi_register(client, "9811110001", [{"doc_type": "Saudi National ID", "doc_value": "1058-529-940"}], first="Amal")
+    assert r.status_code == 200 and "Amal" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT p.id, p.mrn, d.doc_value FROM patients p JOIN patient_documents d ON d.patient_id = p.id "
+                       "WHERE p.first_name = 'Amal'").fetchone()
+    assert a["doc_value"] == "1058529940"  # stored normalised
+    # the same Saudi number on a second patient is refused, even when 'register anyway' is ticked
+    r = mpi_register(client, "9811110002", [{"doc_type": "Saudi National ID", "doc_value": "1058529940"}], first="Other",
+                     confirm_duplicate="1").get_data(as_text=True)
+    assert f"is already on" in r and a["mrn"] in r and "Merge Records" in r
+    # a generic document number already on file asks for confirmation
+    iq = mpi_iqama("12345678")
+    mpi_register(client, "9811110003", [{"doc_type": "Passport", "doc_value": "K1234567"}, {"doc_type": "Iqama", "doc_value": iq}],
+                 first="Basma")
+    r = mpi_register(client, "9811110004", [{"doc_type": "Passport", "doc_value": "k 123 4567"}], first="Carla").get_data(as_text=True)
+    assert "Passport K1234567 is already on" in r and "Register anyway" in r
+    r = mpi_register(client, "9811110004", [{"doc_type": "Passport", "doc_value": "k 123 4567"}], first="Carla",
+                     confirm_duplicate="1")
+    with app.app_context():
+        db = get_db()
+        carla = db.execute("SELECT id FROM patients WHERE first_name = 'Carla'").fetchone()
+        basma = db.execute("SELECT id FROM patients WHERE first_name = 'Basma'").fetchone()[0]
+    assert carla is not None
+    # edits: the patient's own numbers are fine; taking someone else's Iqama is refused
+    def docs_of(pid):
+        with app.app_context():
+            return [{k: v for k, v in dict(x).items() if k.startswith("doc_") or k == "id"}
+                    for x in get_db().execute("SELECT * FROM patient_documents WHERE patient_id = ? AND deleted = 0", (pid,))]
+    t = token(client, f"/patients/{basma}/edit")
+    edit = lambda pid, docs, **x: client.post(f"/patients/{pid}/edit", data={"_csrf": t, **BASIC, "phone": "9811110009",
+                                                                             "documents_json": json.dumps(docs), **x},
+                                              follow_redirects=True).get_data(as_text=True)
+    assert "Patient details saved" in edit(basma, docs_of(basma))
+    assert "is already on" in edit(carla["id"], docs_of(carla["id"]) + [{"doc_type": "Iqama", "doc_value": iq}])
+    # an old, badly typed number stays editable while unchanged; an expired document is only a warning
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO patient_documents (patient_id, doc_type, doc_value) VALUES (?, 'Iqama', '123')", (carla["id"],))
+        db.commit()
+    old = docs_of(carla["id"])
+    for d in old:
+        if d["doc_value"] == "123":
+            pass
+    r = edit(carla["id"], old)
+    assert "Patient details saved" in r
+    r = edit(carla["id"], old + [{"doc_type": "Border Number", "doc_value": "3123456789", "doc_valid_to": "2020-01-01"}])
+    assert "Patient details saved" in r and "Border Number 3123456789 expired on 2020-01-01" in r
+    assert "a Border Number has digits only" in edit(carla["id"], old + [{"doc_type": "Border Number", "doc_value": "31A"}])
+    # a merged (deleted) patient's number no longer blocks
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patients SET deleted = 1 WHERE id = ?", (a["id"],))
+        db.commit()
+    r = mpi_register(client, "9811110005", [{"doc_type": "Saudi National ID", "doc_value": "1058529940"}], first="Dana")
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM patients WHERE first_name = 'Dana'").fetchone() is not None
+    # ER Identify: the Iqama of a registered patient is refused with a merge link
+    t = token(client, "/er/quick")
+    client.post("/er/quick", data={"_csrf": t, "arrival_mode": "Walk-in", "doctor_id": "1", "gender": "Female", "age": "30"})
+    with app.app_context():
+        unk = get_db().execute("SELECT id FROM patients WHERE unidentified = 1 ORDER BY id DESC").fetchone()[0]
+    it = token(client, f"/er/patient/{unk}/identify")
+    r = client.post(f"/er/patient/{unk}/identify", data={"_csrf": it, "first_name": "Eman", "last_name": "Saleh",
+                                                         "gender": "Female", "doc_type": "Iqama", "doc_value": iq},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "is already on" in r and "Merge " in r
+    r = client.post(f"/er/patient/{unk}/identify", data={"_csrf": it, "first_name": "Eman", "last_name": "Saleh",
+                                                         "gender": "Female", "doc_type": "Iqama", "doc_value": mpi_iqama("87654321")},
+                    follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT doc_type FROM patient_documents WHERE patient_id = ?", (unk,)).fetchone()[0] == "Iqama"
+
+
+def lic_doctor_login(client, app, doctor_id=1, name="Asha Menon"):
+    """An employee (Doctor) linked to the doctor profile; returns the user id."""
+    uid = make_employee(client, app, name, user_type="Doctor")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET doctor_id = ? WHERE id = ?", (doctor_id, uid))
+        db.commit()
+    return uid
+
+
+def lic_add(client, uid, **d):
+    t = token(client, f"/employees/{uid}/edit")
+    return client.post(f"/employees/licences/employee/{uid}", data={"_csrf": t, "authority": "SCFHS", **d},
+                       follow_redirects=True).get_data(as_text=True)
+
+
+def test_practitioner_licences_gate_visits_bookings_and_admissions(client, app):
+    login(client)
+    uid = lic_doctor_login(client, app)
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    soon = (date.today() + timedelta(days=20)).isoformat()
+    assert "Enter the licensing authority" in lic_add(client, uid, licence_no="", valid_to=soon)
+    assert "recorded for" in lic_add(client, uid, licence_no="12-RA-0001", classification="Consultant",
+                                     specialty="General Surgery", valid_from="2024-01-01", valid_to=yesterday)
+    page = client.get(f"/employees/{uid}/edit").get_data(as_text=True)
+    assert "12RA0001" in page and "Expired" in page and "differs from the doctor" in page
+    # an expired licence refuses the check-in, the booking and the admission
+    r = check_in(client, 1)
+    msg = "licence (SCFHS 12RA0001) expired on " + yesterday
+    assert msg in client.get(r.headers.get("Location", "/encounters/new?appointment_id=1")).get_data(as_text=True) or \
+        msg in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM encounters WHERE appointment_id = 1").fetchone()[0] == 0
+    t = token(client, "/appointments/new")
+    r = client.post("/appointments/new", data={"_csrf": t, "patient_id": 2, "doctor_id": 1, "appt_date": TOMORROW,
+                                               "appt_time": "10:00"}, follow_redirects=True).get_data(as_text=True)
+    assert "expired on" in r
+    # list: expired first; another doctor with a login and no licence shows as missing
+    lic_doctor_login(client, app, doctor_id=2, name="Rahul Varma")
+    lst = client.get("/employees/licences/").get_data(as_text=True)
+    assert "Asha Menon" in lst and "Expired" in lst and "Rahul Varma" in lst and "Missing" in lst
+    # the renewal (valid until soon: expiring) lets the doctor work again; a booking after it ends is refused
+    assert "recorded for" in lic_add(client, uid, licence_no="12-RA-0002", valid_from=yesterday, valid_to=soon)
+    assert "Expiring" in client.get("/employees/licences/").get_data(as_text=True)
+    late = (date.today() + timedelta(days=40)).isoformat()
+    r = client.post("/appointments/new", data={"_csrf": t, "patient_id": 2, "doctor_id": 1, "appt_date": late,
+                                               "appt_time": "10:00"}, follow_redirects=True).get_data(as_text=True)
+    assert "expired on " + soon in r
+    pid, ipe, a = admit_for_test(client, app)
+    assert a is not None
+    # the same licence number can't belong to two people
+    assert "already recorded for" in lic_add(client, uid + 1, licence_no="12RA0002", valid_to=soon)
+    # licence required: a doctor without a licence on record can't be booked (doctor 3 has no login at all)
+    st = token(client, "/employees/licences/")
+    client.post("/employees/licences/settings", data={"_csrf": st, "require_doctor_licence": "1", "licence_warn_days": "60"})
+    r = client.post("/appointments/new", data={"_csrf": t, "patient_id": 2, "doctor_id": 3, "appt_date": TOMORROW,
+                                               "appt_time": "10:00"}, follow_redirects=True).get_data(as_text=True)
+    assert "has no practising licence recorded" in r
+    # an admission under a doctor whose licence lapsed is refused
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE practitioner_licences SET valid_to = ? WHERE user_id = ?", (yesterday, uid))
+        db.commit()
+    pid3 = 3
+    t3 = token(client, f"/adt/admit?pid={pid3}")
+    with app.app_context():
+        bed = get_db().execute("SELECT id FROM ip_beds WHERE bed_no = 'M-02'").fetchone()[0]
+    r = client.post("/adt/admit", data={"_csrf": t3, "pid": pid3, "doctor_id": 1, "admission_type": "Emergency",
+                                        "reason": "Fever", "payer_type": "Self pay", "bed_id": bed, "deposit": "0",
+                                        "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    assert "expired on" in r

@@ -49,6 +49,30 @@
     <button class="btn primary">{{ 'Save' if editing else 'Create employee' }}</button>
   </div>
 </form>
+{% if editing and lic %}
+<section class="card" id="licences">
+  <h2>Practising licence {% set badge = {'Valid': 's-completed', 'Expiring': 'prio-urgent', 'Expired': 'prio-stat', 'Missing': ''}[lic.status] %}<span class="badge {{ badge }}">{{ lic.status }}</span></h2>
+  {% if lic.note %}<p class="small warn-text">{{ lic.note }}</p>{% endif %}
+  {% if lic.status == 'Missing' and lic.licensed %}<p class="small muted">No licence recorded. Doctors, nurses and other licensed staff need a valid licence (e.g. SCFHS) on record.</p>{% endif %}
+  {% if lic.rows %}<div class="table-wrap"><table class="compact"><thead><tr><th>Authority</th><th>Number</th><th>Classification</th><th>Specialty</th><th>Valid</th><th>Recorded by</th><th></th></tr></thead>
+    <tbody>{% for l in lic.rows %}<tr><td>{{ l.authority }}</td><td class="mono">{{ l.licence_no }}</td><td>{{ l.classification or '' }}</td><td>{{ l.specialty or '' }}</td>
+      <td class="nowrap">{{ l.valid_from|nice_date if l.valid_from else '…' }} – {{ l.valid_to|nice_date if l.valid_to else '…' }}</td><td class="small">{{ l.verified_name or '' }}</td>
+      <td>{% if can('employees', 'edit') %}<form method="post" action="{{ url_for('licences.remove', lid=l.id) }}" data-confirm="Remove this licence (entered in error)?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Remove</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if can('employees', 'edit') %}
+  <form class="form" method="post" action="{{ url_for('licences.add', uid=eid) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h3>{{ 'Record renewal' if lic.rows else 'Add licence' }}</h3>
+    <div class="grid">
+      <label><span>Authority<b class="star">*</b></span><select name="authority">{% for a in lic.authorities %}<option>{{ a }}</option>{% endfor %}</select></label>
+      <label><span>Licence number<b class="star">*</b></span><input name="licence_no" maxlength="40" required></label>
+      <label>Classification <select name="classification"><option value="">—</option>{% for c in lic.classes %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <label>Specialty <input name="specialty" maxlength="80" placeholder="e.g. General Surgery"></label>
+      <label>Valid from <input type="date" name="valid_from"></label>
+      <label><span>Valid to<b class="star">*</b></span><input type="date" name="valid_to" required></label>
+    </div>
+    <div class="form-actions"><button class="btn">Save licence</button></div>
+  </form>{% endif %}
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script type="application/json" id="clinician-types">{{ clinician_types|list|tojson }}</script>

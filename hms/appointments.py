@@ -205,6 +205,11 @@ def _save(appt_id=None):
         errors.append("Choose a date.")
     if not time:
         errors.append("Choose a time slot.")
+    if not errors:
+        from .identity import licence_problem
+        lp = licence_problem(db, doctor_id, day)
+        if lp:
+            errors.append(lp)
     if not errors and time not in free_slots(doctor_id, day, ignore_appt_id=appt_id):
         errors.append("That slot is no longer available. Pick another time.")
     if errors:

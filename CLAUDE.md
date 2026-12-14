@@ -334,6 +334,12 @@ The module list further down is the full target roadmap; this section records wh
   single, not bilateral procedure of the payer's list (covers surgeon … recovery and surcharges); otherwise the
   itemised tariff with `snapshot.package_note`.
 - **Personnel**: doctors, employees. **User Management**: logins with per-menu privileges.
+  Practitioner licences (phase 45, `identity.py`, blueprint `licences` /employees/licences on menu `employees`):
+  `practitioner_licences` per employee; `identity.licence_problem(db, doctor_id, day)` (expired / not yet valid, or
+  missing when `compliance_settings.require_doctor_licence`) is checked in `create_encounter`, appointment booking and
+  ADT admit. Patient identifiers: Saudi document types (`identity.RULES`: Saudi National ID, Iqama – Luhn check –,
+  Border Number, GCC ID) are normalised and unique across patients (`check_documents` in registration create / edit
+  via `patients.id_checks`, and ER Identify); other types ask for 'Register anyway'.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`

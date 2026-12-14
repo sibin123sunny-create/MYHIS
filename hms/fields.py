@@ -239,7 +239,9 @@ LOOKUP_CATEGORIES = {
     "relation": ("Relation", ["Self", "Spouse", "Father", "Mother", "Son", "Daughter", "Brother",
                               "Sister", "Guardian", "Friend", "Employer", "Other"]),
     "document_type": ("Document type", ["National ID", "Passport", "Aadhaar", "Iqama / Residence permit",
-                                        "Driving licence", "Voter ID", "Other"]),
+                                        "Driving licence", "Voter ID", "Other",
+                                        # Saudi types: format rules and unique per patient (identity.RULES)
+                                        "Saudi National ID", "Iqama", "Border Number", "GCC ID"]),
     "insurance_company": ("Insurance company", ["Self pay", "Corporate scheme", "Government scheme"]),
     "policy_order": ("Policy order", ["Primary", "Secondary", "Tertiary"]),
     "payer_type": ("Encounter payer", ["Self pay", "Insurance", "Corporate"]),

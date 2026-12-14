@@ -771,6 +771,28 @@ CREATE TABLE IF NOT EXISTS ot_charge_items (
 );
 CREATE INDEX IF NOT EXISTS ix_ot_charge_items_request_id ON ot_charge_items(request_id);
 
+-- Practitioner licences (SCFHS …) per employee; a renewal is a new row (history kept)
+CREATE TABLE IF NOT EXISTS practitioner_licences (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        INTEGER NOT NULL REFERENCES users(id),
+    authority      TEXT    NOT NULL DEFAULT 'SCFHS',
+    licence_no     TEXT    NOT NULL,
+    classification TEXT,
+    specialty      TEXT,
+    valid_from     TEXT,
+    valid_to       TEXT,
+    verified_by    INTEGER REFERENCES users(id),
+    verified_at    TEXT,
+    active         INTEGER NOT NULL DEFAULT 1            -- 0 = removed (entered in error)
+);
+CREATE INDEX IF NOT EXISTS ix_practitioner_licences_user_id ON practitioner_licences(user_id);
+-- Hospital-wide compliance switches (one row)
+CREATE TABLE IF NOT EXISTS compliance_settings (
+    id                     INTEGER PRIMARY KEY CHECK (id = 1),
+    require_doctor_licence INTEGER NOT NULL DEFAULT 0,   -- 1: a doctor without a licence on record can't be booked
+    licence_warn_days      INTEGER NOT NULL DEFAULT 60
+);
+
 -- Patient merges: the duplicate's rows moved to the kept record (ids per table.column as JSON, for a manual reversal)
 CREATE TABLE IF NOT EXISTS patient_merges (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

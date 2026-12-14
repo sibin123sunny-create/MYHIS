@@ -279,7 +279,10 @@ def create():
 
 def create_encounter(db, pid, data, appt=None, bill=True):
     """Insert the encounter (token = data's, else the doctor's next) and its consultation bill (unless bill=False:
-    the male partner of a couple visit, billed on the female partner's encounter)."""
+    the male partner of a couple visit, billed on the female partner's encounter). Refused when the doctor's licence
+    isn't valid on the visit day (`identity.require_licence`)."""
+    from .identity import require_licence
+    require_licence(db, data["doctor_id"], (data.get("encounter_at") or "")[:10] or None)
     cols = {**data, "patient_id": pid, "appointment_id": appt["id"] if appt else None,
             "encounter_no": next_encounter_no(db, data["encounter_type"]), "created_by": g.user["id"],
             "token_no": data.get("token_no") or next_token(db, data["doctor_id"])}

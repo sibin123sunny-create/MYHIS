@@ -3,7 +3,8 @@
 {% block content %}
 <div class="head">
   <h1>Employees</h1>
-  {% if can('employees', 'create') %}<a class="btn primary" href="{{ url_for('employees.create') }}">Add employee</a>{% endif %}
+  <div class="actions"><a class="btn ghost" href="{{ url_for('licences.index') }}">Licences</a>
+  {% if can('employees', 'create') %}<a class="btn primary" href="{{ url_for('employees.create') }}">Add employee</a>{% endif %}</div>
 </div>
 <div class="toolbar pills">
   <a class="pill {{ 'on' if not type_filter }}" href="{{ url_for('employees.index') }}">All</a>

@@ -68,6 +68,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 42 | Insurance & Claims: pre-authorisation (OT / IVF estimates), claim submission and reconciliation | 9, 28, 37 |
 | 43 | Reports & BI: occupancy, ALOS, ER waiting times, revenue & collections, IVF outcomes | 1, 19, 31, 42 |
 | 44 | Surgery packages per payer | 9, 41 |
+| 45 | Patient identifiers (Saudi ID / Iqama matching) and practitioner licences | 36 |
 
 ---
 
@@ -1109,6 +1110,39 @@ tariff.
   charge = package after 170 min, implant on top, price change after posting, copy + 10 %; two procedures and
   bilateral fall back with the reason, a sided package applies.
 - **Done when:** a Corporate appendectomy is estimated and billed at the agreed package.
+
+---
+
+## Phase 45 — Patient identifiers and practitioner licences — done
+
+**Goal:** one record per person, matched on national identifiers (Saudi requirements: MPI, NPHIES / Yaqeen
+readiness), and no patient booked with a practitioner whose licence has lapsed (MOH / SCFHS).
+
+- **Patient identifiers** (`hms/identity.py`): document types *Saudi National ID* (10 digits, starts with 1, Luhn check
+  digit), *Iqama* (starts with 2, check digit), *Border Number* (digits only) and *GCC ID* added to the Document type
+  list; generic types (National ID, Passport, Aadhaar…) keep no format rule, so other countries' setups are unaffected.
+  Saudi-type numbers are stored normalised and unique: registration, edit and ER *Identify* (new optional ID fields)
+  refuse a number already on another patient, naming the MRN and pointing to Merge Records; other types ask for
+  'Register anyway'. Unchanged rows aren't checked again (old data stays editable); an expired document is a warning.
+- **Practitioner licences**: `practitioner_licences` on employees (SCFHS / MOH, number, classification, specialty,
+  validity, recorded by; renewals keep the history; remove = entered in error). `identity.licence_problem(db,
+  doctor_id, day)` refuses, for the doctor's login, a licence expired (or not yet valid) on the appointment / visit /
+  admission day: `encounters.create_encounter` (walk-in, check-in, ER, IVF), appointment booking, ADT admit. A missing
+  licence is allowed unless *Licence required for doctors* is set (`compliance_settings`). Personnel → Employees →
+  *Licences*: expired, missing, expiring within the warning days (60); the employee page shows the licence and a note
+  when its specialty differs from the doctor's specialization.
+- **Not covered:** checking numbers against Yaqeen / Absher or licences against SCFHS (external services); a
+  merge-candidates list for duplicates already on file; secondment limits, medical director roles.
+- **Files:** `hms/identity.py`, `hms/patients.py`, `hms/er.py`, `hms/encounters.py`, `hms/appointments.py`,
+  `hms/ipd/adt_views.py`, `hms/employees.py`, `hms/fields.py`; templates `employees/form.html`,
+  `employees/licences.html`, `employees/index.html`, `er/identify.html`.
+- **DB:** `practitioner_licences`, `compliance_settings`.
+- **Tests:** check digit vectors, format errors, normalised storage, Saudi duplicate refused even with confirm,
+  passport confirm, own numbers on edit, someone else's Iqama refused, old bad number editable, expired warning,
+  deleted patient's number free, ER Identify; licence expired refuses check-in / booking / admission, renewal, booking
+  after expiry, list statuses, duplicate licence number, licence-required setting.
+- **Done when:** a second registration with the same Iqama is impossible and a doctor with a lapsed licence can't be
+  booked.
 
 ---
 

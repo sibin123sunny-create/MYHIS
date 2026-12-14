@@ -96,8 +96,21 @@ def picker_context(candidates, types, selected=None, new=None):
 
 
 def render_form(e, editing, eid=None):
+    from . import identity
+    lic = {}
+    if editing and eid:
+        db = get_db()
+        st = identity.settings(db)
+        rows = db.execute("""SELECT l.*, v.full_name AS verified_name FROM practitioner_licences l
+                             LEFT JOIN users v ON v.id = l.verified_by WHERE l.user_id = ? AND l.active = 1
+                             ORDER BY COALESCE(l.valid_to, '9999') DESC, l.id DESC""", (eid,)).fetchall()
+        cur = identity.current_licence(db, eid)
+        lic = {"rows": rows, "current": cur, "status": identity.licence_status(cur, st["licence_warn_days"]),
+               "authorities": identity.LICENCE_AUTHORITIES, "classes": identity.LICENCE_CLASSES,
+               "note": identity.specialty_note(db, e["doctor_id"]) if e.get("doctor_id") else None,
+               "licensed": e.get("user_type") in identity.LICENSED_TYPES}
     return render_template("employees/form.html", e=e, editing=editing, eid=eid, user_types=USER_TYPES,
-                           clinician_types=CLINICIAN_TYPES)
+                           clinician_types=CLINICIAN_TYPES, lic=lic)
 
 
 def after_save(eid, data, doctor_id):

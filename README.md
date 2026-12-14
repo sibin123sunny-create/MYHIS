@@ -25,7 +25,7 @@ and the side menu shows that module's pages.
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
-| **Personnel** | Doctors, Employees |
+| **Personnel** | Doctors, Employees (with practising licences) |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **User Management** | Users |
 
@@ -79,6 +79,11 @@ A doctor-linked login sees only their own appointments.
 - **Merge Records** – fold a duplicate patient record (e.g. an unknown ER patient later found to be registered) into
   the real one: all visits, bills, results, allergies, documents and IVF links move; the old MRN still finds the
   record; refused when the two can't be the same patient (gender, both admitted, …).
+- **Patient identifiers and practitioner licences** – Saudi National ID, Iqama, Border Number and GCC ID document
+  types: format and check-digit validation, and one patient per number (registration, edit and ER *Identify* refuse a
+  number already on another record and point to Merge Records). Employees carry their practising licences (SCFHS);
+  a lapsed licence stops new appointments, visits and admissions for that doctor; Personnel → Employees → *Licences*
+  lists expired, missing and soon-expiring licences.
 - **Booking before registration** – on *Book appointment* choose *Not registered yet* and enter
   name and mobile (gender and age optional); no MRN is issued and the appointment shows as
   *Unregistered*. If the mobile belongs to a registered patient the form suggests that patient.

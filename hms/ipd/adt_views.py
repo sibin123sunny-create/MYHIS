@@ -131,6 +131,9 @@ def admit():
             errors.append(gender_problem(db, bed, patient["gender"]))
         elif bed["deposit_required"] and d["payer_type"] == "Self pay" and deposit < bed["deposit_amount"] - 0.005:
             errors.append(f"{bed['category']} needs a deposit of at least {bed['deposit_amount']:.2f} for self-pay patients.")
+        from ..identity import licence_problem
+        if d.get("doctor_id") and licence_problem(db, d["doctor_id"]):
+            errors.append(licence_problem(db, d["doctor_id"]))
         if deposit < 0:
             errors.append("The deposit can't be negative.")
         elif deposit and mode not in lk["payment_mode"]:

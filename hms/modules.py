@@ -386,7 +386,7 @@ MODULES = {
         "menu": [
             {"key": "doctors", "label": "Doctors", "endpoint": "doctors.index", "blueprints": ["doctors"],
              "actions": ["view", "create", "edit"]},
-            {"key": "employees", "label": "Employees", "endpoint": "employees.index", "blueprints": ["employees"],
+            {"key": "employees", "label": "Employees", "endpoint": "employees.index", "blueprints": ["employees", "licences"],
              "actions": ["view", "create", "edit"]},
         ],
     },

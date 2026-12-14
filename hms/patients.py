@@ -126,6 +126,20 @@ def read_form(cfg, existing=None):
     return data, lists, errors
 
 
+def id_checks(db, lists, errors, pid=None):
+    """Identity document rules (`identity.check_documents`): errors refuse, a number on another patient's record needs
+    'Register anyway' (Saudi ID types: refused), expired documents are returned as warnings."""
+    from .identity import check_documents
+    if "documents" not in lists or errors.get("documents"):
+        return []
+    errs, confirms, warnings = check_documents(db, lists["documents"], pid)
+    if errs:
+        errors["documents"] = " ".join(errs)
+    elif confirms and not request.form.get("confirm_duplicate"):
+        errors["_dup"] = " ".join(confirms) + " Tick 'Register anyway' if this is a different person."
+    return warnings
+
+
 def save_photo(pid):
     upload = request.files.get("photo")
     if not (upload and upload.filename) or not get_cfg()["photo"].visible:
@@ -213,6 +227,7 @@ def create():
     if request.method == "POST":
         data, lists, errors = read_form(cfg)
         db = get_db()
+        id_warnings = id_checks(db, lists, errors)
         if not errors and data.get("phone") and not request.form.get("confirm_duplicate"):
             dup = db.execute(
                 """SELECT mrn, full_name FROM patients
@@ -223,7 +238,8 @@ def create():
                 errors["_dup"] = (f"A patient with this name and mobile already exists "
                                   f"({dup['mrn']} – {dup['full_name']}).")
         if errors:
-            flash(errors.get("_dup") or f"Please correct {len(errors)} highlighted field(s).", "error")
+            flash(errors.get("_dup") or errors.get("documents") or f"Please correct {len(errors)} highlighted field(s).",
+                  "error")
             p = {**p, **data}
         else:
             full, full_ar = F.full_names(data)
@@ -237,6 +253,8 @@ def create():
                 db.execute("UPDATE patients SET photo = ? WHERE id = ?", (photo, pid))
             save_lists(db, pid, lists)
             audit("create", "patient", pid)
+            for w in id_warnings:
+                flash(w, "warning")
             if appt:
                 from .appointments import link_patient
                 link_patient(db, appt["id"], pid)
@@ -294,8 +312,10 @@ def edit(pid):
     errors = {}
     if request.method == "POST":
         data, new_lists, errors = read_form(cfg, existing=row)
+        id_warnings = id_checks(get_db(), new_lists, errors, pid)
         if errors:
-            flash(f"Please correct {len(errors)} highlighted field(s).", "error")
+            flash(errors.get("_dup") or errors.get("documents") or f"Please correct {len(errors)} highlighted field(s).",
+                  "error")
             p = {**p, **data}
             lists = {**lists, **new_lists}
         else:
@@ -316,6 +336,8 @@ def edit(pid):
             )
             save_lists(db, pid, new_lists)
             audit("update", "patient", pid)
+            for w in id_warnings:
+                flash(w, "warning")
             db.commit()
             flash("Patient details saved.", "success")
             return redirect(url_for("patients.view", pid=pid))
