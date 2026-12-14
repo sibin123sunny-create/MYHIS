@@ -384,9 +384,17 @@ The module list further down is the full target roadmap; this section records wh
   step, `mfa_policy`, `users.mfa_reset`; session stamp = `auth.user_stamp`); *Audit Trail* menu `audit_trail` +
   `flask --app hms verify-audit`. The audit chain needs a stable SECRET_KEY (`HMS_SECRET_KEY` / `instance/secret_key`).
 
-### Not built yet (suggested order)
-1. Real PACS / LIS interfaces (HL7, DICOM) – plan phases 12–13, only once a vendor is confirmed.
-2. Roadmap modules below: blood bank, CSSD, maternity / ICU, HR, finance.
+### Not built yet (the plan: `IMPLEMENTATION_PLAN.md` → *Future development plan*)
+- **Decisions / outside work first (block go-live):** VAT-inclusive vs exclusive prices (phase 48 assumes inclusive),
+  the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
+  code lists, hosting in the Kingdom.
+- **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 50 NPHIES foundation (codes on bill lines, FHIR builders)
+  · 51 NPHIES transactions · 52 barcode MAR (closed loop) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
+  reporting, infection control · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **50**, then 52–54, then 55.
+- **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
+- **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
+- **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,

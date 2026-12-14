@@ -2,7 +2,9 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest.
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–48 are written up below as built; **what comes next is in
+[Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phases
+49–57, national platforms, follow-ups, roadmap modules, recommended order).
 
 Every task below is meant to be one change: implemented, tested, documented and (on request) committed on its
 own. Each phase lists its prerequisites; phases without a dependency between them may be swapped.
@@ -72,6 +74,15 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 46 | NCA ECC: tamper-evident audit trail, record-view logging, idle timeout, two-step sign-in | 0 |
 | 47 | National code sets: SBS, SFDA, LOINC, ICD-10-AM | 9 |
 | 48 | ZATCA e-invoices (generation): XML, counter / hash chain, QR, credit notes, VAT split | 45 |
+| 49 | *Planned:* ZATCA completion (stamp, Fatoora clearance / reporting, QR image) | 48 + onboarding |
+| 50 | *Planned:* NPHIES foundation (codes on bill lines, FHIR builders, message log) | 42, 45, 47 |
+| 51 | *Planned:* NPHIES transactions (eligibility, prior auth, claims, reconciliation) | 50 + onboarding |
+| 52 | *Planned:* closed-loop medication administration (barcode MAR) | 5, 47 |
+| 53 | *Planned:* NEWS2 / sepsis alerts, order sets | 5, 15 |
+| 54 | *Planned:* incident reporting, infection control (CBAHI) | — |
+| 55 | *Planned:* Arabic / RTL | 11 |
+| 56 | *Planned:* PDPL consent / retention, downtime view | 46 |
+| 57 | *Planned:* platform (PostgreSQL option, DR, job worker, integration engine) | — |
 
 ---
 
@@ -1028,7 +1039,7 @@ continue on the IP account.
 
 ---
 
-## Phase 42 — Insurance & Claims
+## Phase 42 — Insurance & Claims — done
 
 **Goal:** insurers approve planned high-value care (OT surgery, IVF cycles, admissions) before treatment, and
 insurance bills are submitted in claims and reconciled to final settlement.
@@ -1064,7 +1075,7 @@ insurance bills are submitted in claims and reconciled to final settlement.
 
 ---
 
-## Phase 43 — Reports & BI
+## Phase 43 — Reports & BI — done
 
 **Goal:** hospital leadership and department managers see operational, clinical and financial KPIs in one module.
 
@@ -1245,9 +1256,75 @@ sessions that end when unattended, and a second sign-in factor.
 
 ---
 
-## Recommended first task
+## Future development plan (from 14 Dec 2026)
 
-**Phase 0.1 — Database backup command.** The production database holds patient and financial records, the
-architecture promises nightly verified backups, and nothing implements them yet. The task is small, touches
-one module (`hms/db.py`) plus documentation, needs no schema change, and protects every later phase (each
-release starts with a backup).
+Phases 0–48 are built (phases 12–13 wait for a confirmed LIS / PACS vendor). The plan below continues from the Saudi
+requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
+ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48. Numbers are planned, not promised:
+renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
+
+### Decisions and outside work the hospital owns (they block go-live, not development)
+
+| Item | Why it matters | Needed for |
+|---|---|---|
+| Prices VAT-inclusive or VAT-exclusive | Phase 48 assumes inclusive (VAT split out of the net, no total changes). Exclusive means VAT added on top for non-citizens: `billing.recalc`, every total, claims and reports change | ZATCA go-live |
+| Tax adviser confirms the zero-rating rules | `einvoice.line_category`: medicines `VATEX-SA-35`, citizens with a Saudi National ID `VATEX-SA-HEA`, else 15 % | ZATCA go-live |
+| New libraries: `segno` (QR image), `cryptography` (ECDSA signing) | The project has added no dependency so far (`requirements.txt`: Flask, pytest) | Phase 49 |
+| ZATCA onboarding (CSID certificate, compliance checks) | Stamp, clearance (standard) and reporting (simplified) | Phase 49 |
+| CHI / NPHIES onboarding (certified system, PKI certificates, sandbox) | Only certified systems may connect | Phase 51 |
+| Licensed code lists: SBS, SFDA, LOINC, ICD-10-AM (+ SNOMED CT if used) | Imported in Master → Code Sets / ICD-10 Codes (phase 47) | Phases 50–51 |
+| Agreements / credentials for Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting | Each is an external service | National platforms below |
+| Hosting in the Kingdom (on-premise or in-country cloud), disk encryption, DR site | PDPL data residency, NCA ECC | Go-live |
+| Choice of LIS / PACS vendors and an integration engine | HL7 v2 / DICOM interfaces | Phases 12–13, 57 |
+
+### Track A — Saudi readiness (continues phases 45–48)
+
+| Phase | Theme | Depends on | Outside prerequisite |
+|---|---|---|---|
+| 49 | ZATCA completion: QR image, ECDSA stamp (XAdES) with the CSID, QR tags 7–9, Fatoora clearance / reporting API with retries and a status per invoice, compliance-check run, partial credit / debit notes, deposit invoices; VAT-exclusive option if chosen | 48 | ZATCA onboarding, libraries |
+| 50 | NPHIES foundation: codes snapshotted on bill lines (SBS / SFDA, ICD-10-AM diagnoses), SBS for consultation fees and bed charges (service rows or a mapping), FHIR R4 resource builders (Patient, Coverage, Practitioner, Organization, Encounter, Claim, …) with validation against the CHI profiles, a message log, a pluggable transport with a test double | 42, 45, 47 | — (builders can be done before onboarding) |
+| 51 | NPHIES transactions: eligibility (`CoverageEligibilityRequest`) from registration / encounter, prior authorisation from `insurance_preauths` (attachments: notes, results), claims from `insurance_claims`, `Communication` for insurer questions, `PaymentReconciliation` into the remittance screens, denial reasons with correct-and-resubmit | 50 | CHI onboarding, sandbox |
+| 52 | Closed-loop medication administration (EMRAM 5): scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GTIN on Item Master) in the MAR; five-rights check; warnings logged | 5, 47 | Barcode scanners |
+| 53 | Clinical decision support (EMRAM 5–6): NEWS2 (and paediatric score) computed from vitals with escalation alerts and a ward board, sepsis screen; order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
+| 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
+| 55 | Arabic / RTL: translation layer for the UI (no new dependency, or Flask-Babel if agreed), `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
+| 56 | PDPL and continuity: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
+| 57 | Platform: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
+
+**National platforms** (one phase each, once the agreement and credentials exist): Yaqeen / Absher identity check from
+registration (phase 45 numbers), SCFHS licence verification and renewal sync (phase 45 licences), Wasfaty
+e-prescriptions from the EMR medications, SeHE record exchange with consent, Sehhaty / SEHA (appointments, sick-leave
+reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnoses.
+
+### Track B — follow-ups of built modules
+
+- **OT:** operation-note print; specimens sent to histopathology as lab orders; CSSD instrument trays (with Track C);
+  surgery packages including stay days, for several / bilateral procedures, or per room category.
+- **Billing / insurance:** price lists for consultation fees and bed charges; insurer master with VAT numbers and
+  addresses (standard tax invoices, NPHIES payer ids).
+- **Security:** QR enrolment and recovery codes for two-step sign-in; sending the audit chain's last hash off-site
+  automatically; LDAP / SSO if the hospital uses a directory.
+- **Code sets:** LOINC on whole lab tests / panels; SNOMED CT for findings and problems; AR-DRG grouping variables for
+  inpatient claims.
+- **Identity / staff:** list of possible duplicate patients already on file (same ID number or name + birth date +
+  phone) feeding Merge Records; undo a merge on screen; medical director / technical supervisor roles and secondment
+  limits (MOH law).
+- **Dental:** external dental-lab charges to Payables; X-ray viewer / PACS link for dental images.
+
+### Track C — roadmap modules (`CLAUDE.md` target roadmap)
+
+Blood bank (donors, collection, components, cross-match, issue, transfusion monitoring – links to OT blood requests and
+ER) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
+partograph, delivery, birth registration, APGAR, growth charts) · ICU (scores, ventilator charting, device data) ·
+Mortuary · Oncology (regimens, cycles, toxicity, tumour board) · Rehabilitation · Dietary · Home care · Patient portal
+and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets).
+
+### Recommended order
+
+1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
+   obtain the licensed code lists.
+2. **Next development:** phase 50 (NPHIES foundation – needs no onboarding), then 52–54 (EMRAM 5 and CBAHI, fully
+   in-house), then 55 (Arabic).
+3. **When onboarding completes:** phase 49 (ZATCA) and 51 (NPHIES transactions).
+4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
+   with OT).

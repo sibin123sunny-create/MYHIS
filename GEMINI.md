@@ -12,7 +12,9 @@ Read these in order at the start of every conversation:
 2. `AGENTS.md`: the rules for coding agents in this repository.
 3. `CLAUDE.md`: what exists, conventions, run / test commands. Despite its name, it is the project guide for
    every agent.
-4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–48) and how a new phase is written up.
+4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–48), how a new phase is written up, and at the end the
+   **Future development plan** (decisions the hospital owns, planned phases 49–57, national platforms, follow-ups,
+   roadmap modules, recommended order). The next step is in `handoff.md` → 06.
 
 Look things up in these as needed:
 - `API.md`: every route. A test checks that it lists every route exactly.

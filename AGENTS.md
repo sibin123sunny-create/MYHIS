@@ -212,6 +212,8 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 
 Update in the same change:
 - `CLAUDE.md` "Built so far" / "Not built yet" when a feature lands or the plan changes.
+- `IMPLEMENTATION_PLAN.md` → *Future development plan*: when a planned phase starts, write it up in full and mark its
+  overview row done when it lands; add new ideas there (Track A / B / C), not in scattered notes.
 - `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md` when their subject changes (new component, layer,
   table / column, endpoint, environment variable).
 - `README.md` when installation or operation changes.

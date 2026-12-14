@@ -535,7 +535,14 @@ hms/
 tests/test_app.py
 ```
 
-## Suggested next modules
+## What comes next
 
-SMS / WhatsApp appointment reminders; real PACS / LIS interfaces (HL7, DICOM) once a vendor is chosen; blood bank,
-CSSD, maternity / ICU, HR, finance. The phase-by-phase plan is in `IMPLEMENTATION_PLAN.md`.
+The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
+
+- **Saudi readiness:** ZATCA signing and Fatoora connection, NPHIES (eligibility, prior authorisation, claims),
+  barcode medication administration, deterioration alerts and order sets, incident reporting, Arabic / RTL, PDPL
+  consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
+- **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
+  lists, hosting in the Kingdom.
+- **Modules:** blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+  SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.
