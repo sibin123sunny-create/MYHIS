@@ -1,4 +1,5 @@
 {% extends "print_base.html" %}
+{% set patient_print = true %}{# bilingual, English layout, whoever prints it #}
 {% block title %}{{ c.title }} {{ r.request_no }}{% endblock %}
 {% block subtitle %}{{ c.title }}{% endblock %}
 {% block sheet %}

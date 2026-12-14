@@ -157,10 +157,14 @@ def login():
             nxt = safe_path(request.args.get("next"), "")
             if user["mfa_secret"] or mfa_required(db, user):
                 # password right: the second step (or enrolment) comes next; no session yet
-                csrf = session.get("_csrf")
+                csrf, chosen = session.get("_csrf"), session.get("lang_chosen")
+                code = session.get("lang") if chosen else user["language"]
                 session.clear()
                 if csrf:
                     session["_csrf"] = csrf
+                session["lang"] = code  # the verify page in the chosen (or the user's) language
+                if chosen:
+                    session["lang_chosen"] = True  # still adopted at start_session
                 session["mfa_pending"] = {"uid": user["id"], "at": time.time(), "next": nxt}
                 audit("login_password_ok", "user", user["id"])
                 db.commit()

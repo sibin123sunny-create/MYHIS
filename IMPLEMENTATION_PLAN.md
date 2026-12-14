@@ -1465,7 +1465,8 @@ languages – without a new library.
   order (`unicode-bidi: plaintext`); the odontogram / perio chart, wristband and sample labels stay left-to-right.
 - **Translated now:** top bar and alerts, user menu, sidebar / module tiles (all menu titles and labels), sign-in,
   two-step sign-in, My account, error page, print header.
-- **Bilingual patient prints** (whatever the printing user's language): invoice (with the existing ZATCA block),
+- **Bilingual patient prints** (the same whatever the printing user's language: English layout and dates, labels in
+  both languages; `patient_print` → `i18n.pin_lang`): invoice (with the existing ZATCA block),
   discharge summary, prescription, OT and IVF consents, wristband (Arabic name, allergy flag); the patient's Arabic
   name (`patients.full_name_ar`) where registered. Consent forms have an **Arabic text** (`body_ar` on
   `ot_consent_templates` / `ivf_consent_templates`, same `{placeholders}`), copied at preparation and printed under the

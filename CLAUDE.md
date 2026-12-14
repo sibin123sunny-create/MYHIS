@@ -402,7 +402,8 @@ The module list further down is the full target roadmap; this section records wh
   (`i18n.set_language`, public; before sign-in it sets the session and `lang_chosen`, adopted at sign-in). Every
   `<html>` carries `lang` / `dir` (`test_every_page_renders_in_arabic`); `style.css` uses logical properties only
   (no `margin-left`, `left:`, `text-align: left` …); band / sample labels / dental charts stay LTR. Patient prints
-  (invoice, discharge summary, prescription, OT / IVF consents with `body_ar`, band) are bilingual. Translated so far:
+  (invoice, discharge summary, prescription, OT / IVF consents with `body_ar`, band) are bilingual and fixed: they set
+  `{% set patient_print = true %}` (print_base calls `pin_lang("en")`: LTR, English dates, whoever prints). Translated so far:
   shell, menus, sign-in, account, error, print header. Don't name a template variable `tr`, `bi`, `ar` or `L`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`

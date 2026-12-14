@@ -204,6 +204,13 @@ def missing(code="ar"):
     return sorted(t for t in texts if t not in cat)
 
 
+def pin_lang(code):
+    """Fix the language for the rest of this request (patient prints: English layout, bilingual labels, English dates,
+    whoever prints them). Returns '' so a template can call it inline."""
+    g.lang = code if code in LANGUAGES else DEFAULT
+    return ""
+
+
 def name_ar(mrn):
     """The patient's Arabic full name (registration fields), for bilingual prints; '' when not recorded."""
     if not mrn:
@@ -216,7 +223,7 @@ def name_ar(mrn):
 def register(app):
     app.register_blueprint(bp)
     app.jinja_env.globals.update(tr=tr, ar=ar, bi=bi, lang=lang, text_dir=text_dir, LANGUAGES=LANGUAGES,
-                                 name_ar=name_ar)
+                                 name_ar=name_ar, pin_lang=pin_lang)
     app.jinja_env.filters["nice_date"] = nice_date
     app.jinja_env.filters["time12"] = time12
 

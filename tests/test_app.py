@@ -10730,6 +10730,25 @@ def test_language_switch_sign_in_page_account_and_rtl(client, app):
     assert 'dir="ltr"' in client.get("/account").get_data(as_text=True)
 
 
+def test_language_kept_through_two_step_sign_in(client, app):
+    login(client)
+    lab_login(app, "nurse2", [("patients", "view")], "Nurse Two")
+    t = token(client, "/admin/audit/")
+    client.post("/admin/audit/settings", data={"_csrf": t, "idle_minutes": "30", "mfa_policy": "Everyone"})
+    other = app.test_client()
+    other.post("/language", data={"_csrf": token(other), "language": "ar", "next": "/login"})
+    r = other.post("/login", data={"_csrf": token(other), "username": "nurse2", "password": "admin-pass-123"})
+    assert r.headers["Location"].endswith("/login/verify")
+    page = other.get("/login/verify").get_data(as_text=True)
+    assert 'dir="rtl"' in page and "إعداد التحقق بخطوتين" in page
+    with other.session_transaction() as s:
+        secret = s["mfa_new_secret"]
+    other.post("/login/verify", data={"_csrf": token(other, "/login/verify"), "code": nca_code(secret)})
+    with app.app_context():
+        assert get_db().execute("SELECT language FROM users WHERE username = 'nurse2'").fetchone()[0] == "ar"
+    assert 'dir="rtl"' in other.get("/patients/").get_data(as_text=True)
+
+
 def test_every_page_renders_in_arabic(app, client):
     """Every GET page without URL parameters renders right-to-left for an Arabic-language admin."""
     login(client)
@@ -10761,6 +10780,20 @@ def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     b = bill_of(app, eid)
     inv = client.get(f"/billing/{b['id']}/print").get_data(as_text=True)
     assert 'dir="ltr"' in inv and "رقم الفاتورة · Bill no." in inv and "صافي المستحق · Net payable" in inv and "أرون كومار" in inv
+    assert "رقم الزيارة · Encounter no." in inv
+    # an Arabic-language clerk prints the same layout: English order and dates, bilingual labels
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        db.commit()
+    inv_ar = client.get(f"/billing/{b['id']}/print").get_data(as_text=True)
+    assert '<html lang="en" dir="ltr">' in inv_ar and "رقم الفاتورة · Bill no." in inv_ar and not any(m in inv_ar for m in __import__("hms.i18n", fromlist=["x"]).AR_MONTHS) \
+        and date.today().strftime("%b") in inv_ar
+    assert 'dir="rtl"' in client.get(f"/billing/{b['id']}").get_data(as_text=True)  # the screen follows the user
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
     # OT consent: an Arabic text on the form is copied with the placeholders filled and printed under the English
     req, _e = ot_make_request(client, app)
     tt = token(client, "/master/ot-tariff/")

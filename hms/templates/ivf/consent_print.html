@@ -1,4 +1,5 @@
 {% extends "print_base.html" %}
+{% set patient_print = true %}{# bilingual, English layout, whoever prints it #}
 {% block title %}{{ x.title }}{% endblock %}
 {% block subtitle %}{{ bi('IVF consent') }} · {{ bi('Form version') }} {{ x.version }}{% endblock %}
 {% block sheet %}

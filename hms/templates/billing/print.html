@@ -1,4 +1,5 @@
 {% extends "print_base.html" %}
+{% set patient_print = true %}{# bilingual, English layout, whoever prints it #}
 {% block title %}{{ b.bill_no }}{% endblock %}
 {% block subtitle %}{{ bi('Cancelled bill') if b.status == 'Cancelled' else (bi('Pharmacy invoice') if b.bill_type == 'Pharmacy' else bi('Bill / invoice')) }}{% endblock %}
 {% block sheet %}
@@ -8,7 +9,7 @@
   <dt>{{ bi('Bill no.') }}</dt><dd class="mono"><strong>{{ b.bill_no }}</strong></dd>
   <dt>{{ bi('Date') }}</dt><dd><bdi>{{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</bdi></dd>
   <dt>{{ bi('MRN') }}</dt><dd class="mono">{{ b.mrn }}</dd>
-  {% if b.encounter_no %}<dt>{{ bi('Encounter') }}</dt><dd><span class="mono">{{ b.encounter_no }}</span>{% if b.token_no %} · {{ bi('Token') }} {{ b.token_no }}{% endif %}</dd>{% endif %}
+  {% if b.encounter_no %}<dt>{{ bi('Encounter no.') }}</dt><dd><span class="mono">{{ b.encounter_no }}</span>{% if b.token_no %} · {{ bi('Token') }} {{ b.token_no }}{% endif %}</dd>{% endif %}
   {% if b.doctor_name %}<dt>{{ bi('Doctor') }}</dt><dd>{{ b.doctor_name }}</dd>{% endif %}
   <dt>{{ bi('Payer') }}</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
   <dt>{{ bi('Price list') }}</dt><dd>{{ b.price_list or bi('Standard prices') }}</dd>

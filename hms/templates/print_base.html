@@ -1,4 +1,5 @@
 <!doctype html>
+{%- if patient_print %}{{ pin_lang("en") }}{% endif %}
 <html lang="{{ lang() }}" dir="{{ text_dir() }}">
 <head>
   <meta charset="utf-8">
@@ -21,11 +22,11 @@
   </style>
 </head>
 <body data-autoprint>
-  <div class="noprint"><button class="btn primary" type="button" data-print>{{ tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ tr("Close") }}</button></div>
+  <div class="noprint"><button class="btn primary" type="button" data-print>{{ bi("Print") if patient_print else tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ bi("Close") if patient_print else tr("Close") }}</button></div>
   <div class="sheet">
     <div class="sheet-head">
       <div class="sheet-brand"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""><div><strong>Ḥayāh</strong><div class="muted small">{% block subtitle %}{% endblock %}</div></div></div>
-      <div class="small muted right">{{ tr("Printed %(date)s by %(name)s", date=today()|nice_date, name=g.user.full_name) }}</div>
+      <div class="small muted right">{{ (bi if patient_print else tr)("Printed %(date)s by %(name)s", date=today()|nice_date, name=g.user.full_name) }}</div>
     </div>
     {% block sheet %}{% endblock %}
   </div>

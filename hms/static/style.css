@@ -1157,7 +1157,7 @@ tr.inc-sentinel td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .mono, .token, input[type="number"], input[type="date"], input[type="time"], input[type="datetime-local"] { unicode-bidi: isolate; }
 [dir="rtl"] .mono { direction: ltr; }
 /* untranslated English text in an Arabic page keeps its own reading order */
-[dir="rtl"] :is(p, li, dd, dt, td, th, h1, h2, h3, label, .flash, .muted, .small) { unicode-bidi: plaintext; }
+[dir="rtl"] :is(p, li, dd, dt, h1, h2, h3, label, .flash) { unicode-bidi: plaintext; }
 [dir="rtl"] .odontogram, [dir="rtl"] .perio-grid { direction: ltr; }
 [dir="rtl"] .flip-arrow, [dir="rtl"] .emr-steps li + li::before { display: inline-block; transform: scaleX(-1); }
 .um-lang { display: flex; gap: .6rem; border-top: 1px solid var(--line); padding-top: .4rem; }
