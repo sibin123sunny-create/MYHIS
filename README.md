@@ -1,4 +1,4 @@
-# ḥayāh HMS — Hospital Management Information System
+# Ḥayāh — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), EMR, laboratory /
 radiology / cardiology, pharmacy, purchase & inventory, and IVF management.
@@ -518,12 +518,14 @@ hms/
   master.py        departments and clinics
   recycle.py       soft delete and Master → Deleted Records (restore)
   settings.py      registration field rules and dropdown lists
-  templates/, static/style.css
+  ot.py, ot_tariff.py, ot_pac.py, ot_schedule.py, ot_case.py, ot_billing.py  Operation Theatre workflow, tariff & billing
+  insurance.py     pre-authorisation, claims, remittance reconciliation and payer ageing
+  reports.py       Reports & BI (executive summary, occupancy, ER wait times, revenue, IVF outcomes)
+  templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```
 
 ## Suggested next modules
 
-Operating theatre (OT); insurance / claims; reports and dashboards (occupancy, length of stay, ER waiting times,
-revenue, IVF outcomes); SMS / WhatsApp appointment reminders; real PACS / LIS interfaces (HL7, DICOM) once a vendor is
-chosen. The phase-by-phase plan is in `IMPLEMENTATION_PLAN.md`.
+SMS / WhatsApp appointment reminders; real PACS / LIS interfaces (HL7, DICOM) once a vendor is chosen; blood bank,
+CSSD, maternity / ICU, HR, finance. The phase-by-phase plan is in `IMPLEMENTATION_PLAN.md`.

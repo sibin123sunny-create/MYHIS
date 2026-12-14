@@ -1,6 +1,6 @@
-# ḥayāh HMS — Architecture
+# Ḥayāh — Architecture
 
-How ḥayāh HMS is built and how it should grow. Product scope and module behaviour come from `CLAUDE.md`.
+How Ḥayāh is built and how it should grow. Product scope and module behaviour come from `CLAUDE.md`.
 Visual and UX rules come from `DESIGN.md`. This document covers everything underneath them.
 
 The guiding rule: **one deployable application, one database, server-rendered pages.** That is enough for a

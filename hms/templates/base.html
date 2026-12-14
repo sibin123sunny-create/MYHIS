@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{% endblock %} · ḥayāh HMS</title>
-  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <title>{% block title %}{% endblock %} · Ḥayāh</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png', v=2) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='api.js') }}"></script>
   <script src="{{ url_for('static', filename='common.js') }}"></script>
@@ -13,7 +13,7 @@
 <body>
 {% if g.user %}
 <header class="topbar">
-  <a class="brand" href="{{ url_for('dashboard.index') }}"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""> ḥayāh</a>
+  <a class="brand" href="{{ url_for('dashboard.index') }}"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png', v=2) }}" alt=""> Ḥayāh</a>
   {% if cur_module %}<span class="crumb">/ {{ MODULES[cur_module].title }}</span>{% endif %}
   {% set er_ack = er_unacknowledged() %}
   {% if er_ack %}<a class="crit-alert er-alert" href="{{ url_for('adt.requests') }}" title="Admission requests from the ER that ADT hasn't acknowledged">🚑 {{ er_ack }} ER admission{{ 's' if er_ack > 1 }} to acknowledge</a>{% endif %}

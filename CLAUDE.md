@@ -1,6 +1,6 @@
-# ḥayāh HMS – project guide
+# Ḥayāh – project guide
 
-## Current state (updated 10 Dec 2026)
+## Current state (updated 14 Dec 2026)
 
 Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
 The module list further down is the full target roadmap; this section records what exists.

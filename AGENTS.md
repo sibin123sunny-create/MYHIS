@@ -1,4 +1,4 @@
-# AGENTS.md — Rules for coding agents on ḥayāh HMS
+# AGENTS.md — Rules for coding agents on Ḥayāh
 
 These rules apply to every change an agent makes in this repository. They sit on top of the project documents,
 which are the source of truth:

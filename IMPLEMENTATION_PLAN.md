@@ -1,4 +1,4 @@
-# ḥayāh HMS — Implementation plan
+# Ḥayāh — Implementation plan
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,

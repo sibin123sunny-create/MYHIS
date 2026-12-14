@@ -1,6 +1,6 @@
-# ḥayāh HMS – development session, 03 Dec 2026
+# Ḥayāh – development session, 03 Dec 2026
 
-Chat between the user and Claude while building ḥayāh HMS (Flask + SQLite) in `D:\My HIS`. Only the conversation is kept; tool calls and command output are left out.
+Chat between the user and Claude while building Ḥayāh (Flask + SQLite) in `D:\My HIS`. Only the conversation is kept; tool calls and command output are left out.
 
 ---
 
@@ -559,7 +559,7 @@ I made both changes, and all 25 tests pass. I checked the home page and the new 
 
 1. **The dashboard is now inside Front Office.** It's the first item in the Front Office side menu (Dashboard, Patient Registration, Appointment), and clicking the Front Office tile opens it. Doctors see their own queue there, and users without Front Office access can't open it.
 2. **The duplicate menus are gone.**
-   - The module tabs across the top are removed from every page. The top bar now shows only the ḥayāh logo (which goes to Home), the current module's name, and your user menu.
+   - The module tabs across the top are removed from every page. The top bar now shows only the Ḥayāh logo (which goes to Home), the current module's name, and your user menu.
    - The home page has no side menu, just a welcome line and the module tiles.
 
 Inside a module, the side menu stays because it's the only way to reach that module's pages. It now has a **← Home** link at the top for getting back to the tiles.
@@ -779,7 +779,7 @@ The search box echoes the number back, so that assertion was matching the box ra
 
 All 32 tests pass. Checking the dev database picked up the new columns, then updating the README.
 
-Deleting a patient is now a soft delete: the record stays in the database and is only hidden in ḥayāh. Changing one column, `deleted`, back to `0` makes it visible again. All 32 tests pass, including a new one that deletes a patient, checks they're hidden, sets `deleted` back to `0` and checks they're back. Your database (`instance\hms.sqlite`) already has the new columns. I didn't click Delete in the browser.
+Deleting a patient is now a soft delete: the record stays in the database and is only hidden in Ḥayāh. Changing one column, `deleted`, back to `0` makes it visible again. All 32 tests pass, including a new one that deletes a patient, checks they're hidden, sets `deleted` back to `0` and checks they're back. Your database (`instance\hms.sqlite`) already has the new columns. I didn't click Delete in the browser.
 
 **What happens on Delete**
 - Nothing is removed. The patient's record, appointments, ID documents, insurance and photo all stay in the database.
@@ -787,7 +787,7 @@ Deleting a patient is now a soft delete: the record stays in the database and is
   - `deleted` = 1
   - `deleted_at` = when it was deleted
   - `deleted_by` = the ID of the user who deleted it
-- A deleted patient no longer appears anywhere in ḥayāh:
+- A deleted patient no longer appears anywhere in Ḥayāh:
   - the patient list and search
   - their patient, edit and print pages
   - the patient search when booking an appointment
@@ -1317,7 +1317,7 @@ I moved the chat log into your existing `Daily Development` folder. It's now at 
 
 ---
 
-# ḥayāh HMS – development session, 04 Dec 2026
+# Ḥayāh – development session, 04 Dec 2026
 
 ---
 
@@ -1744,7 +1744,7 @@ The Daily Development folder isn't committed to git, as before. Everything from 
 
 ---
 
-# ḥayāh HMS – development session, 07 Dec 2026
+# Ḥayāh – development session, 07 Dec 2026
 
 ---
 
@@ -1756,7 +1756,7 @@ The Daily Development folder isn't committed to git, as before. Everything from 
 
 My suggestion for the next step is **Diagnosis (ICD-10) and Allergies in the EMR chart**.
 
-ḥayāh has the front office (registration, appointments, encounters, billing), nursing (vitals, vital templates, nurses notes), the EMR chart (consultation, medications, reports, template notes) and the masters. The biggest gap is a coded diagnosis on each consultation. Several later modules depend on it:
+Ḥayāh has the front office (registration, appointments, encounters, billing), nursing (vitals, vital templates, nurses notes), the EMR chart (consultation, medications, reports, template notes) and the masters. The biggest gap is a coded diagnosis on each consultation. Several later modules depend on it:
 
 - **Insurance claims (NPHIES)** can't be sent without ICD-10 codes on the visit.
 - **Medical coding and BI reports** (top diagnoses, disease trends) need it.
@@ -2450,7 +2450,7 @@ I added messages 66–81 to the 07 Dec 2026 log, then committed it and pushed it
 
 ---
 
-# ḥayāh HMS – development session, 08 Dec 2026
+# Ḥayāh – development session, 08 Dec 2026
 
 ---
 
@@ -3789,7 +3789,7 @@ All 105 tests pass. Next up from the list: medication administration record (MAR
 
 ---
 
-# ḥayāh HMS – development session, 09 Dec 2026
+# Ḥayāh – development session, 09 Dec 2026
 
 ## 147. User  <sub>2026-12-09 04:19 UTC</sub>
 
@@ -4402,7 +4402,7 @@ No: CLAUDE.md, API.md, DATABASE.md and IMPLEMENTATION_PLAN.md are updated by han
 ---
 
 
-# ḥayāh HMS – development session, 10 Dec 2026
+# Ḥayāh – development session, 10 Dec 2026
 
 ## 208. User  <sub>2026-12-10 00:07 UTC</sub>
 

@@ -1,6 +1,6 @@
-# ḥayāh HMS — Design System
+# Ḥayāh — Design System
 
-Single source of truth for the visual design and UX of ḥayāh HMS. Product scope and module behaviour live in
+Single source of truth for the visual design and UX of Ḥayāh. Product scope and module behaviour live in
 `CLAUDE.md` (there is no separate PRD). The tokens below match what `hms/static/style.css` already uses. Where the
 stylesheet has drifted (one-off sizes, radii and colours), this document is the rule, and new work should move
 toward it.

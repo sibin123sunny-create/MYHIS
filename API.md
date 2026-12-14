@@ -1,6 +1,6 @@
-# ḥayāh HMS — API
+# Ḥayāh — API
 
-How ḥayāh HMS talks to browsers and to other systems. Source of truth: `CLAUDE.md` (scope),
+How Ḥayāh talks to browsers and to other systems. Source of truth: `CLAUDE.md` (scope),
 `ARCHITECTURE.md` (layers, security, environments) and `DATABASE.md` (data, ownership, privacy). The route
 catalogue in §15 is generated from the application's URL map, so it lists every endpoint that exists today.
 
@@ -159,7 +159,7 @@ Built only when a real integration starts; until then no machine endpoints exist
     A02 / A03).
   - **FHIR R4 REST** for national platforms, insurance (NPHIES) and a patient portal: `Patient`, `Encounter`,
     `ServiceRequest`, `Observation`, `DiagnosticReport`, `MedicationRequest`, `AllergyIntolerance`, `Coverage`.
-  - **DICOM** stays with the PACS; ḥayāh stores accession numbers and viewer links only.
+  - **DICOM** stays with the PACS; Ḥayāh stores accession numbers and viewer links only.
 
 ### 8.2 Authentication and authorisation
 
@@ -192,7 +192,7 @@ Built only when a real integration starts; until then no machine endpoints exist
 | Service | Purpose | Phase | Approach |
 |---|---|---|---|
 | SMS / WhatsApp / email | Appointment reminders, results-ready notices | Future | `notify` module with one adapter per provider; messages written to an outbox table and sent by a worker; status Pending → Sent / Failed with retries |
-| Payment gateway | Online / card payments | Future | Hosted payment page or terminal; ḥayāh stores only the gateway's reference and amount — never card data |
+| Payment gateway | Online / card payments | Future | Hosted payment page or terminal; Ḥayāh stores only the gateway's reference and amount — never card data |
 | PACS viewer | Open images for an accession | Built (link) | `diag_settings` holds the viewer URL pattern; the browser opens it; no server-to-server call |
 | LIS analysers | Orders out, results in | Future | HL7 v2 listener (§8.1) |
 | Insurance / NPHIES / national platforms | Eligibility, pre-authorisation, claims | Future | FHIR client per platform, outbox + interface log |
