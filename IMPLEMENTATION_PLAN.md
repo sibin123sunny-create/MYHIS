@@ -79,7 +79,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 51 | NPHIES transactions (eligibility, prior auth dispatch/poll/communication, claims, `PaymentReconciliation` sync, denial resubmit; simulated via `MockTransport`, live CHI sandbox awaits onboarding) | 50 |
 | 52 | Closed-loop medication administration (barcode MAR & five-rights check) | 5, 47 |
 | 53a | Early warning: NEWS2 from vitals, escalation alerts, sepsis screen, deterioration board | 5, 31 |
-| 53b | *Planned:* order sets for CPOE | 15 |
+| 53b | Order sets for CPOE (named bundles of services + medicines, applied from the EMR with the usual checks) | 15, 53a |
 | 54 | *Planned:* incident reporting, infection control (CBAHI) | — |
 | 55 | *Planned:* Arabic / RTL | 11 |
 | 56 | *Planned:* PDPL consent / retention, downtime view | 46 |
@@ -1353,9 +1353,47 @@ deteriorating patient).
 
 ---
 
+## Phase 53b — Order sets (CPOE) — done
+
+**Goal:** let a doctor order a standard bundle – e.g. *Community-acquired pneumonia*, *Chest pain workup*, *Post-op
+day 1* – in one step, with every service and medicine going through exactly the same rules as ordering it by hand
+(HIMSS EMRAM 5–6 CPOE with order sets).
+
+- **Master → Order Sets** (`order_sets.py`, blueprint `ordersets` /master/order-sets, menu `order_sets` view / create /
+  edit): name (unique), description, optional department, optional diagnosis codes (ICD-10 prefixes, comma separated,
+  e.g. `J18, J15` – used to suggest the set), active. Lines: services from the Service Master (qty, priority, note;
+  surgery refused, as in ordering) and medicines from the drug masters (generic → recommended dose → optional brand, or
+  typed) with dose, route, frequency, duration, instructions. Lines can be removed; a set used on visits is
+  deactivated, never deleted.
+- **Using a set** (blueprint `ordersetuse` /emr/order-sets on menu `emr_patients`, consult): *Use an order set* on the
+  chart's Orders and Medications steps → the active sets, those matching the visit's diagnoses first (then the visit's
+  department) → the set's lines, all ticked; the doctor unticks what isn't wanted and may change a service's priority.
+  Applying:
+  - services ticked go through `orders.service_lines` / `orders.place_services` as **one requisition**; a service
+    already ordered in the visit or no longer available is skipped and named (the others are still placed); IP visits
+    need `ipd.can_order` and post to the IP account (`ipd.post_orders`), as in `orders.place`;
+  - each medicine goes through `emr.check_prescription`; a medicine that raises an allergy or interaction alert is
+    **not** prescribed from the set – it is named so the doctor prescribes it from the Medications form and records the
+    reason; the others are added like `emr.add_medication` (Pending for the pharmacy / Inpatient Panel);
+  - the visit must be editable (open, or closed today and reopened); `service_orders.order_set_id` and
+    `medications.order_set_id` record the set used (audit `apply_order_set`).
+- **Access:** on upgrade `order_sets` view / create / edit go to holders of the same `form_templates` actions; the
+  set master uses the shared service and drug lookups (`ORDER_LOOKUP_MENUS` gains `order_sets`).
+- **Files:** `hms/order_sets.py` (new), `hms/emr.py` (`insert_medication` helper shared with `add_medication`),
+  `hms/modules.py`, `hms/db.py`, `hms/schema.sql`, `hms/__init__.py`, templates `order_sets/` (new),
+  `emr/_orders.html`, `emr/chart.html`, `emr/_rx_form.html` (no patient check without `rx_pid`).
+- **DB:** `order_sets`, `order_set_lines`; `EXTRA_COLUMNS` `service_orders.order_set_id`, `medications.order_set_id`.
+- **Tests:** master create / lines / surgery refused / deactivate; applying on an OP visit (one requisition, medicines
+  pending, set recorded), skipped duplicates, allergy / interaction medicine left out, unticked lines, closed visit
+  refused, IP visit posting to the IP account, suggestion by diagnosis, privileges and upgrade grant.
+- **Done when:** a doctor applies a set and gets the same orders and prescriptions, with the same prices, checks and
+  billing, as ordering each line by hand, and nothing that needs a reason is ordered without one.
+
+---
+
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–52 and 53a are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
+Phases 0–53 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1382,7 +1420,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 50 | NPHIES foundation *(built — see Phase 50 above)*: bill-line code snapshots, SBS on encounter types & bed categories, FHIR R4 builders & validator, message log, `MockTransport` + `HttpTransport` | 42, 45, 47 | — (built) |
 | 51 | NPHIES transactions *(built against `MockTransport` — see Phase 51 above; live CHI sandbox testing awaits onboarding)*: eligibility, prior auth, claims, `Communication`, `PaymentReconciliation`, denial resubmit | 50 | CHI onboarding & sandbox credentials for live run |
 | 52 | Closed-loop medication administration *(built — see Phase 52 above)*: scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GS1 GTIN on Item Master) in the MAR; five-rights check; warnings and overrides logged | 5, 47 | Barcode scanners |
-| 53 | Clinical decision support (EMRAM 5–6): *53a built* – NEWS2 computed from vitals with escalation alerts and a ward / ER board, sepsis screen (paediatric score left for later); *53b* order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
+| 53 | Clinical decision support (EMRAM 5–6): *53a built* – NEWS2 computed from vitals with escalation alerts and a ward / ER board, sepsis screen (paediatric score left for later); *53b built* – order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
 | 55 | Arabic / RTL: translation layer for the UI (no new dependency, or Flask-Babel if agreed), `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
 | 56 | PDPL and continuity: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
@@ -1420,7 +1458,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 53b (order sets), then 54 (CBAHI), fully in-house; then 55 (Arabic / RTL).
+2. **Next development:** phase 54 (CBAHI, fully in-house), then 55 (Arabic / RTL).
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

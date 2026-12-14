@@ -2668,3 +2668,37 @@ CREATE TABLE IF NOT EXISTS ews_alerts (
 CREATE INDEX IF NOT EXISTS idx_ews_alerts_status ON ews_alerts(status, doctor_id);
 CREATE INDEX IF NOT EXISTS idx_ews_alerts_encounter ON ews_alerts(encounter_id);
 CREATE INDEX IF NOT EXISTS idx_ews_alerts_patient ON ews_alerts(patient_id);
+
+-- Order sets for CPOE (plan phase 53b): named bundles of services and medicines applied from the EMR; each line
+-- goes through the normal ordering / prescribing checks. Never deleted (active flag); lines are definitions.
+CREATE TABLE IF NOT EXISTS order_sets (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    description     TEXT,
+    department_id   INTEGER REFERENCES departments(id),       -- suggested for this department's visits
+    diagnosis_codes TEXT,                                     -- ICD-10 prefixes, comma separated: suggested for them
+    active          INTEGER NOT NULL DEFAULT 1,
+    created_by      INTEGER REFERENCES users(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at      TEXT
+);
+CREATE TABLE IF NOT EXISTS order_set_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    set_id       INTEGER NOT NULL REFERENCES order_sets(id),
+    kind         TEXT    NOT NULL CHECK (kind IN ('service', 'medicine')),
+    service_id   INTEGER REFERENCES services(id),
+    qty          INTEGER NOT NULL DEFAULT 1,
+    priority     TEXT,
+    note         TEXT,
+    generic_id   INTEGER REFERENCES drug_generics(id),
+    dose_id      INTEGER REFERENCES drug_doses(id),
+    item_id      INTEGER REFERENCES drug_items(id),
+    drug         TEXT,
+    dose         TEXT,
+    route        TEXT,
+    frequency    TEXT,
+    duration     TEXT,
+    instructions TEXT,
+    sort_order   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_order_set_lines_set ON order_set_lines(set_id, sort_order);

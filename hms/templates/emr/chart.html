@@ -270,6 +270,7 @@
   </div>
   {% else %}<p class="muted">No medications recorded.</p>{% endif %}
 
+  {% if can_write and e and visit_open %}<p><a class="btn small ghost" href="{{ url_for('ordersetuse.pick', eid=e.id, tab='medications') }}">Use an order set</a></p>{% endif %}
   {% if can_write %}
   {% set rx_action, rx_title, rx_button, rx_pid = url_for('emr.add_medication', pid=p.id), ('Prescribe' if e and visit_open else 'Record home medication'), 'Add medication', p.id %}
   {% set rx_hidden = {'eid': e.id if e and visit_open else ''} %}

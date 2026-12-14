@@ -1,7 +1,7 @@
 {# EMR → Orders tab: order services from the Service Master; the orders of this patient. #}
 {% if e and can_write and visit_open %}
 <section class="card order-panel" data-url="{{ url_for('orders.services_json') }}"{% if e %} data-eid="{{ e.id }}"{% endif %}>
-  <h2>Order services</h2>
+  <h2>Order services <a class="btn small ghost os-link" href="{{ url_for('ordersetuse.pick', eid=e.id, tab='orders') }}">Use an order set</a></h2>
   <div class="chips order-cats">
     <button type="button" class="chip on" data-cat="">All</button>
     {% for c in order_categories %}<button type="button" class="chip" data-cat="{{ c.id }}">{{ c.name }}</button>{% endfor %}

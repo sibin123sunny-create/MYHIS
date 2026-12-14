@@ -500,6 +500,15 @@ def check_prescription(db, pid, f):
     return data, found, rx_alerts, None
 
 
+def insert_medication(db, pid, e, data, order_set_id=None):
+    """Save a checked prescription (`check_prescription` data) on the visit e (None: home medication). A visit's
+    prescription goes to the pharmacy (Pending). Returns the medication id; the caller audits and commits."""
+    cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],
+            "dispense_status": "Pending" if e else None, "order_set_id": order_set_id}
+    return db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                      list(cols.values())).lastrowid
+
+
 @bp.route("/patient/<int:pid>/medications", methods=("POST",))
 @requires("emr_patients", "consult")
 def add_medication(pid):
@@ -516,10 +525,7 @@ def add_medication(pid):
         flash(error, "error")
     else:
         db = get_db()
-        cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],
-                "dispense_status": "Pending" if e else None}  # a visit's prescription goes to the pharmacy
-        mid =db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-                         list(cols.values())).lastrowid
+        mid = insert_medication(db, pid, e, data)
         if found:
             record_overrides(db, pid, found, "Prescribe", data["drug"], f["allergy_reason"].strip(), medication_id=mid)
         if rx_alerts:

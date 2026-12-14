@@ -1122,3 +1122,9 @@ tr.ews-row.ews-lowmed td:first-child { box-shadow: inset 4px 0 0 var(--warn); }
 .ews-pts.p2 { background: color-mix(in srgb, #e8590c 22%, transparent); }
 .ews-pts.p3 { background: color-mix(in srgb, var(--danger) 30%, transparent); font-weight: 700; }
 .toolbar input.grow { flex: 1; min-width: 16rem; }
+
+/* Order sets (plan phase 53b) */
+.list-row { display: block; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; margin-bottom: .4rem; color: var(--ink); text-decoration: none; }
+.list-row:hover { background: var(--bg); }
+.list-row.selected { border-color: var(--brand); box-shadow: inset 3px 0 0 var(--brand); }
+.os-link { margin-left: .5rem; vertical-align: middle; }

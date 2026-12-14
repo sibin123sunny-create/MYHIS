@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if sid else 'New' }} order set{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ 'Edit order set' if sid else 'New order set' }}</h1></div>
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld span2"><label for="os-name">Name<span class="star">*</span></label>
+      <input id="os-name" name="name" maxlength="120" required value="{{ s.name or '' }}" placeholder="e.g. Community-acquired pneumonia"></div>
+    <div class="fld span2"><label for="os-desc">Description</label>
+      <input id="os-desc" name="description" maxlength="500" value="{{ s.description or '' }}" placeholder="When to use it"></div>
+    <div class="fld"><label for="os-dept">Department</label>
+      <select id="os-dept" name="department_id"><option value="">Any</option>
+        {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if (s.department_id|string) == (d.id|string) }}>{{ d.name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label for="os-dx">Diagnosis codes</label>
+      <input id="os-dx" name="diagnosis_codes" maxlength="300" value="{{ s.diagnosis_codes or '' }}" placeholder="ICD-10 prefixes, e.g. J18, J15">
+      <p class="small muted">Suggested first on visits with a matching diagnosis.</p></div>
+    <div class="fld"><label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if s.active }}> Active</label></div>
+  </div>
+  <div class="form-actions">
+    <button class="btn primary">Save</button>
+    <a class="btn ghost" href="{{ url_for('ordersets.view', sid=sid) if sid else url_for('ordersets.index') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

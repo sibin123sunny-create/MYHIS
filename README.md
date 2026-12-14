@@ -24,7 +24,7 @@ and the side menu shows that module's pages.
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
+| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **User Management** | Users |
@@ -287,6 +287,13 @@ A doctor-linked login sees only their own appointments.
   patient's previous note of the same template. Confidential headings are shown only to the author
   and users with the *Confidential* privilege. Notes print from the browser and are soft-deleted.
   On upgrade, Vitals users get Nurses Notes and EMR consult users get Verify and Confidential.
+- **Master → Order Sets** – standard bundles a doctor orders in one step (e.g. *Community-acquired pneumonia*:
+  CBC, ESR, paracetamol, amoxicillin + clavulanic acid): services from the Service Master and medicines from the drug
+  masters, optionally a department and ICD-10 code prefixes that suggest the set. On the chart's Orders and
+  Medications steps the doctor picks **Use an order set** (matching sets first), unticks what isn't wanted and
+  orders the rest: services as one requisition at the visit's price list (inpatients: on the IP account), medicines
+  to the pharmacy. Every line gets the usual checks; a medicine that raises an allergy or interaction alert is left
+  out and named, for the doctor to prescribe with the reason. Sets are deactivated, never deleted.
 - **Master → Chief Complaints** – the complaints the doctor picks at the top of the EMR entry
   (order, active). About 35 common complaints are included.
 - **Master → ICD-10 Codes** – diagnosis codes, searchable by code or words. About 120 common

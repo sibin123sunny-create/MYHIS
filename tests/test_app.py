@@ -10178,3 +10178,191 @@ def test_news2_privileges_and_upgrade_grants(client, app):
         assert ("ewa", "nursing_ews", "view") in privs and ("ewa", "emr_ews", "view") not in privs
         assert {("drews", "emr_ews", "view"), ("drews", "emr_ews", "acknowledge")} <= privs
     assert client.get("/nursing/ews/").status_code == 200
+
+
+# ---------------- Order sets for CPOE (phase 53b) ----------------
+
+def oset_ids(app):
+    """Service ids by code and the drug ids the order set tests use."""
+    with app.app_context():
+        db = get_db()
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services")}
+        g = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM drug_generics")}
+        para = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'",
+                          (g["Paracetamol"],)).fetchone()[0]
+        amox = db.execute("SELECT id FROM drug_doses WHERE generic_id = ?",
+                          (g["Amoxicillin + Clavulanic Acid"],)).fetchone()[0]
+    return svc, g, para, amox
+
+
+def oset_make(client, app, name="Community-acquired pneumonia", codes="j18, J15"):
+    """An order set with CBC (L001), L002, Paracetamol 500 and Amoxicillin + Clavulanic Acid; returns its id."""
+    svc, g, para, amox = oset_ids(app)
+    t = token(client, "/master/order-sets/new")
+    r = client.post("/master/order-sets/new", data={"_csrf": t, "name": name, "description": "Adult, ward",
+                                                    "diagnosis_codes": codes, "active": "1"})
+    sid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    client.post(f"/master/order-sets/{sid}/services", data={"_csrf": t, "svc_id": [svc["L001"], svc["L002"]],
+                                                            "svc_qty": ["1", "1"], "svc_priority": ["Urgent", "Routine"],
+                                                            "svc_note": ["Baseline", ""]})
+    client.post(f"/master/order-sets/{sid}/medicine", data={"_csrf": t, "generic_id": g["Paracetamol"], "dose_id": para,
+                                                            "dose": "1 tablet", "route": "Oral",
+                                                            "frequency": "TDS (three times daily)", "duration": "5 days"})
+    client.post(f"/master/order-sets/{sid}/medicine", data={"_csrf": t, "generic_id": g["Amoxicillin + Clavulanic Acid"],
+                                                            "dose_id": amox, "route": "Oral",
+                                                            "frequency": "BD (twice daily)", "duration": "7 days"})
+    return sid
+
+
+def test_order_set_master_lines_and_rules(client, app):
+    login(client)
+    svc, g, para, amox = oset_ids(app)
+    sid = oset_make(client, app)
+    t = token(client, f"/master/order-sets/{sid}")
+    with app.app_context():
+        db = get_db()
+        s = db.execute("SELECT * FROM order_sets WHERE id = ?", (sid,)).fetchone()
+        lines = db.execute("SELECT * FROM order_set_lines WHERE set_id = ? ORDER BY sort_order", (sid,)).fetchall()
+    assert s["diagnosis_codes"] == "J18, J15" and s["active"] == 1
+    assert [x["kind"] for x in lines] == ["service", "service", "medicine", "medicine"]
+    assert lines[0]["priority"] == "Urgent" and lines[0]["note"] == "Baseline"
+    assert lines[2]["drug"].startswith("Paracetamol") and lines[2]["dose_id"] == para and lines[2]["route"] == "Oral"
+    view = client.get(f"/master/order-sets/{sid}").get_data(as_text=True)
+    assert "Add to order set" in view and "Paracetamol" in view and "data-check-url" not in view  # no patient check
+    # surgery, duplicates, bad route and duplicate names are refused
+    r = client.post(f"/master/order-sets/{sid}/services", data={"_csrf": t, "svc_id": [svc["S001"]], "svc_qty": ["1"],
+                                                                "svc_priority": ["Routine"], "svc_note": [""]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "is a surgery" in r
+    r = client.post(f"/master/order-sets/{sid}/services", data={"_csrf": t, "svc_id": [svc["L001"]], "svc_qty": ["1"],
+                                                                "svc_priority": ["Routine"], "svc_note": [""]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "is already in this order set" in r
+    r = client.post(f"/master/order-sets/{sid}/medicine", data={"_csrf": t, "drug": "Something", "route": "Mouth"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Choose a valid route." in r
+    r = client.post("/master/order-sets/new", data={"_csrf": t, "name": "community-ACQUIRED pneumonia"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "already exists" in r
+    # a line can be removed; the set is deactivated, not deleted
+    client.post(f"/master/order-sets/line/{lines[1]['id']}/remove", data={"_csrf": t})
+    client.post(f"/master/order-sets/{sid}/edit", data={"_csrf": t, "name": "Community-acquired pneumonia",
+                                                        "diagnosis_codes": "J18"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM order_set_lines WHERE set_id = ?", (sid,)).fetchone()[0] == 3
+        assert db.execute("SELECT active FROM order_sets WHERE id = ?", (sid,)).fetchone()[0] == 0
+    assert "Inactive" in client.get("/master/order-sets/").get_data(as_text=True)
+
+
+def test_order_set_applied_on_an_op_visit_with_the_usual_checks(client, app):
+    login(client)
+    svc, g, para, amox = oset_ids(app)
+    oset_make(client, app, "Chest pain workup", codes="I20")
+    sid = oset_make(client, app)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.execute("INSERT INTO encounter_diagnoses (encounter_id, patient_id, code, description) "
+                   "VALUES (?, ?, 'J18.9', 'Pneumonia, unspecified')", (eid, pid))
+        db.commit()
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}&tab=orders").get_data(as_text=True)
+    assert "Use an order set" in chart
+    t = token(client, f"/emr/patient/{pid}?eid={eid}")
+    # CBC already ordered by hand; a penicillin allergy
+    client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": svc["L001"], "svc_qty": "1",
+                                                     "svc_priority": "Routine", "svc_note": ""})
+    client.post(f"/emr/allergies/patient/{pid}", data={"_csrf": t, "eid": eid, "allergen_type": "Drug class",
+                                                      "allergen": "Penicillin", "reaction": "Rash", "severity": "Severe"})
+    pick = client.get(f"/emr/order-sets/encounter/{eid}").get_data(as_text=True)
+    assert pick.index("Community-acquired pneumonia") < pick.index("Chest pain workup")  # suggested first
+    assert "Matches diagnosis J18.9" in pick
+    page = client.get(f"/emr/order-sets/encounter/{eid}?set_id={sid}").get_data(as_text=True)
+    assert "Already ordered in this visit" in page and "Order the ticked lines" in page
+    with app.app_context():
+        lines = {r["service_id"] or r["drug"]: r["id"] for r in
+                 get_db().execute("SELECT * FROM order_set_lines WHERE set_id = ?", (sid,))}
+    r = client.post(f"/emr/order-sets/encounter/{eid}/apply", data={"_csrf": t, "set_id": sid},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Tick at least one line" in r
+    r = client.post(f"/emr/order-sets/encounter/{eid}/apply",
+                    data={"_csrf": t, "set_id": sid, "line_id": list(lines.values()),
+                          f"priority_{lines[svc['L002']]}": "STAT"}, follow_redirects=True).get_data(as_text=True)
+    assert "Order set Community-acquired pneumonia applied" in r and "1 service" in r and "1 medicine prescribed" in r
+    assert "is already ordered in this visit" in r
+    assert "not prescribed – it raises an allergy alert" in r
+    with app.app_context():
+        db = get_db()
+        orders = db.execute("SELECT * FROM service_orders WHERE encounter_id = ? ORDER BY id", (eid,)).fetchall()
+        meds = db.execute("SELECT * FROM medications WHERE encounter_id = ?", (eid,)).fetchall()
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'apply_order_set'").fetchone()
+    assert len(orders) == 2 and orders[1]["service_id"] == svc["L002"] and orders[1]["order_set_id"] == sid
+    assert orders[1]["priority"] == "STAT" and orders[0]["order_set_id"] is None
+    assert len(meds) == 1 and "Paracetamol" in meds[0]["drug"] and meds[0]["order_set_id"] == sid
+    assert meds[0]["dispense_status"] == "Pending" and meds[0]["frequency"] == "TDS (three times daily)"
+    # unticked lines are not ordered; a cancelled visit takes no order set
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET status = 'Cancelled' WHERE id = ?", (eid,))
+        db.commit()
+    r = client.get(f"/emr/order-sets/encounter/{eid}", follow_redirects=True).get_data(as_text=True)
+    assert "only be used while the visit is open" in r
+    # an inactive set can't be applied
+    eid2 = enc_id(check_in(client, 2))
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE order_sets SET active = 0 WHERE id = ?", (sid,))
+        db.commit()
+    r = client.post(f"/emr/order-sets/encounter/{eid2}/apply", data={"_csrf": t, "set_id": sid,
+                                                                     "line_id": list(lines.values())},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "is inactive" in r
+    assert client.get(f"/emr/order-sets/encounter/{eid2}?set_id={sid}").status_code == 404
+
+
+def test_order_set_on_an_inpatient_posts_to_the_ip_account(client, app):
+    login(client)
+    svc, g, para, amox = oset_ids(app)
+    sid = oset_make(client, app)
+    pid, ipe, a = admit_for_test(client, app)
+    with app.app_context():
+        ids = [r[0] for r in get_db().execute("SELECT id FROM order_set_lines WHERE set_id = ? AND (service_id = ? "
+                                              "OR drug LIKE 'Paracetamol%')", (sid, svc["L001"]))]
+    t = token(client, f"/emr/patient/{pid}?eid={ipe}")
+    r = client.post(f"/emr/order-sets/encounter/{ipe}/apply", data={"_csrf": t, "set_id": sid, "line_id": ids},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "charged to the IP account" in r
+    with app.app_context():
+        db = get_db()
+        o = db.execute("SELECT * FROM service_orders WHERE encounter_id = ?", (ipe,)).fetchone()
+        bill = db.execute("SELECT bill_id FROM admissions WHERE id = ?", (a["id"],)).fetchone()[0]
+        m = db.execute("SELECT * FROM medications WHERE encounter_id = ?", (ipe,)).fetchone()
+    assert o["bill_id"] == bill and o["order_set_id"] == sid
+    assert m["dispense_status"] == "Pending" and m["order_set_id"] == sid
+
+
+def test_order_set_privileges_and_upgrade_grant(client, app):
+    import sqlite3
+    from hms.db import migrate
+    login(client)
+    make_user(client, app, "tmpl", ["form_templates:view", "form_templates:create", "form_templates:edit"])
+    make_user(client, app, "viewdoc", ["emr_patients:view"], "Doctor")
+    eid = enc_id(check_in(client, 1))
+    relogin(client, "viewdoc")
+    assert client.get("/master/order-sets/").status_code == 403
+    assert client.get(f"/emr/order-sets/encounter/{eid}").status_code == 403  # consult needed
+    relogin(client, "tmpl")
+    assert client.get("/master/order-sets/").status_code == 403
+    con = sqlite3.connect(app.config["DATABASE"])
+    con.executescript("PRAGMA foreign_keys = OFF; DROP TABLE order_set_lines; DROP TABLE order_sets;")
+    con.commit()
+    con.close()
+    with app.app_context():
+        migrate()
+        migrate()
+        privs = {r[0] for r in get_db().execute("""SELECT p.action FROM user_privileges p JOIN users u ON u.id = p.user_id
+                                                   WHERE u.username = 'tmpl' AND p.menu = 'order_sets'""")}
+    assert privs == {"view", "create", "edit"}
+    assert client.get("/master/order-sets/").status_code == 200
+    assert client.get("/emr/drugs/search?q=para").status_code == 200  # the master's medicine picker

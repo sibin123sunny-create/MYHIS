@@ -1155,6 +1155,7 @@ Prescriptions: generic → dose → optional brand or free text; active until st
 | dispense_status | TEXT | yes |  |  |
 | dispense_note | TEXT | yes |  |  |
 | bill_id | INTEGER | yes |  | → bills |
+| order_set_id | INTEGER | yes |  | → order_sets (prescribed from an order set, phase 53b) |
 | deleted | INTEGER | no | 0 |  |
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
@@ -1667,8 +1668,43 @@ Services ordered for an encounter (name, price copied); requisition number, prio
 | completed_by | INTEGER | yes |  | → users |
 | completed_at | TEXT | yes |  |  |
 | price_list_id | INTEGER | yes |  | → price_lists |
+| order_set_id | INTEGER | yes |  | → order_sets (ordered from an order set, phase 53b) |
 
 - Indexes: idx_orders_encounter (encounter_id); idx_orders_no (order_no); idx_orders_patient (patient_id, ordered_at); ix_service_orders_bill_id (bill_id); ix_service_orders_sample_id (sample_id)
+
+#### `order_sets`
+
+Order sets for CPOE (phase 53b): Master → Order Sets. Never deleted (active flag).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | UNIQUE (NOCASE) |
+| description | TEXT | yes |  |  |
+| department_id | INTEGER | yes |  | → departments (suggested for its visits) |
+| diagnosis_codes | TEXT | yes |  | ICD-10 prefixes, comma separated (suggested for matching diagnoses) |
+| active | INTEGER | no | 1 |  |
+| created_by | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| updated_at | TEXT | yes |  |  |
+
+#### `order_set_lines`
+
+The services and medicines of a set (definitions, not clinical records: removed lines are deleted).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| set_id | INTEGER | no |  | → order_sets |
+| kind | TEXT | no |  | CHECK service / medicine |
+| service_id | INTEGER | yes |  | → services |
+| qty | INTEGER | no | 1 |  |
+| priority, note | TEXT | yes |  | service: Routine / Urgent / STAT, clinical note |
+| generic_id, dose_id, item_id | INTEGER | yes |  | → drug_generics / drug_doses / drug_items |
+| drug, dose, route, frequency, duration, instructions | TEXT | yes |  | medicine |
+| sort_order | INTEGER | no | 0 |  |
+
+- Indexes: idx_order_set_lines_set (set_id, sort_order)
 
 ### Diagnostics (lab, radiology, cardiology)
 

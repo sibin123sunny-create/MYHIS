@@ -213,6 +213,13 @@ The module list further down is the full target roadmap; this section records wh
   - *Orders* – services from the Service Master (Lab, Radiology, Cardiology, OP Procedures, Surgery),
     priority, requisition print; billed by the front office (Billing → New invoice), progress and
     authorised result shown per order;
+  - *Order sets* (phase 53b, `order_sets.py`): Master → Order Sets (`ordersets` /master/order-sets, menu `order_sets`
+    view / create / edit, granted on upgrade from `form_templates`; `ORDER_LOOKUP_MENUS` includes it for the pickers;
+    `_rx_form.html` without `rx_pid` has no patient check). *Use an order set* on Orders / Medications
+    (`ordersetuse.pick` / `apply`, emr_patients consult): sets matching the visit's ICD codes, then department, first;
+    services via `orders.service_lines` + `place_services` (one requisition, bad lines skipped and named, IP →
+    `ipd.post_orders`), medicines via `emr.check_prescription` + `emr.insert_medication` (alerting ones left out);
+    `service_orders.order_set_id`, `medications.order_set_id`, audit `apply_order_set`;
   - *Notes* – template notes with verification and confidential headings;
   - *Medications* – prescribe by generic → recommended dose → optional brand (or free text), stop,
     prescription print;
@@ -429,9 +436,9 @@ The module list further down is the full target roadmap; this section records wh
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
-  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 53b order sets (CPOE) · 54 incident
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 54 incident
   reporting, infection control · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **53b** (order sets), then **54** (CBAHI), then 55.
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **54** (CBAHI), then 55.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.

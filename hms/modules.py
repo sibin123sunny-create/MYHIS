@@ -201,7 +201,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -345,6 +345,8 @@ MODULES = {
              "endpoints": ["vitalmaster.templates"], "actions": ["view", "create", "edit"]},
             {"key": "form_templates", "label": "Templates", "endpoint": "formtemplates.index",
              "blueprints": ["formtemplates"], "actions": ["view", "create", "edit"]},
+            {"key": "order_sets", "label": "Order Sets", "endpoint": "ordersets.index", "blueprints": ["ordersets"],
+             "actions": ["view", "create", "edit"]},
             {"key": "chief_complaints", "label": "Chief Complaints", "endpoint": "clinicalmaster.complaints",
              "endpoints": ["clinicalmaster.complaints"], "actions": ["view", "create", "edit"]},
             {"key": "icd10", "label": "ICD-10 Codes", "endpoint": "clinicalmaster.icd10",
@@ -515,7 +517,7 @@ PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa"}  # auth.mfa checks the p
 
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself
 # (@requires with a tuple). Verbal orders by nurses use the EMR's service, drug and allergy lookups.
-ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
+ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal", "order_sets")
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
                     "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent"}
 

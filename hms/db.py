@@ -259,6 +259,9 @@ EXTRA_COLUMNS = [
     ("vitals", "ews_risk", "TEXT"),                    # Low | Low-medium | Medium | High | Incomplete | Not scored
     ("vitals", "ews_sepsis", "INTEGER NOT NULL DEFAULT 0"),
     ("vitals", "ews_detail", "TEXT"),                  # JSON: points per parameter, missing inputs, sepsis reason
+    # Order sets (plan phase 53b): the set an order / prescription was placed from
+    ("service_orders", "order_set_id", "INTEGER REFERENCES order_sets(id)"),
+    ("medications", "order_set_id", "INTEGER REFERENCES order_sets(id)"),
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
     ("inv_stores", "main_store_id", "INTEGER REFERENCES inv_stores(id)"),
     ("inv_stores", "pharmacy_panel", "TEXT"),          # OP | IP: the panel dispenses from this store
@@ -457,6 +460,7 @@ def migrate():
     had_housekeeping = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bed_cleaning'").fetchone() is not None
     had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
     had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
+    had_order_sets = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'order_sets'").fetchone() is not None
     had_ews = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ews_alerts'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
@@ -620,6 +624,11 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'emr_critical', 'view' FROM user_privileges
                       WHERE menu = 'lab_authorise' AND action IN ('level2', 'level3')""")
+    if had_users and not had_order_sets:
+        # order sets are clinical content: whoever maintains the templates maintains them
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'order_sets', action FROM user_privileges
+                      WHERE menu = 'form_templates' AND action IN ('view', 'create', 'edit')""")
     if had_users and not had_ews:
         # Early warning: whoever records vitals sees the board; doctors (EMR) see and acknowledge the alerts
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

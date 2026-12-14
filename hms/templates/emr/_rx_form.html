@@ -1,7 +1,8 @@
 {# The prescribing form (generic → recommended dose → brand, or typed), with the allergy / interaction check.
    Set before including: rx_action, rx_hidden (dict), rx_title, rx_button, rx_pid, rx_no_start, routes, frequencies;
-   optional rx_extra: a template with more fields at the top of the form. #}
-  <form class="add-box rx-form" method="post" action="{{ rx_action }}" data-check-url="{{ url_for('allergies.check', pid=rx_pid) }}">
+   optional rx_extra: a template with more fields at the top of the form. Without rx_pid (order set master) there is no
+   patient: no allergy / interaction check. #}
+  <form class="add-box rx-form" method="post" action="{{ rx_action }}"{% if rx_pid %} data-check-url="{{ url_for('allergies.check', pid=rx_pid) }}"{% endif %}>
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% for k, v in (rx_hidden or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     {% if rx_extra %}{% include rx_extra %}{% endif %}
     <h3>{{ rx_title }}</h3>

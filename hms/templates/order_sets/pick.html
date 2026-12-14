@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Order sets · {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Use an order set</h1>
+    <p class="muted">{{ e.patient_name }} · <span class="mono">{{ e.encounter_no }}</span>. Untick what isn't wanted. Each line is
+      ordered with the usual checks; a medicine that raises an allergy or interaction alert is left out for you to
+      prescribe with the reason.</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('emr.chart', pid=e.patient_id, eid=e.id, tab=back_tab) }}">Back to the chart</a></div>
+</div>
+<div class="two-col">
+<section class="card">
+  <h2>Order sets</h2>
+  {% for s, why in sets %}
+  <a class="list-row{{ ' selected' if chosen and chosen.id == s.id }}" href="{{ url_for('ordersetuse.pick', eid=e.id, set_id=s.id, tab=back_tab) }}">
+    <strong>{{ s.name }}</strong>{% if why %} <span class="badge s-checkedin">{{ why }}</span>{% endif %}
+    {% if s.description %}<div class="muted small">{{ s.description }}</div>{% endif %}</a>
+  {% else %}<p class="muted">No active order sets. They are set up in Master → Order Sets.</p>{% endfor %}
+</section>
+<section class="card">
+  {% if chosen %}
+  <h2>{{ chosen.name }}</h2>
+  <form method="post" action="{{ url_for('ordersetuse.apply', eid=e.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="set_id" value="{{ chosen.id }}">
+    <input type="hidden" name="back_tab" value="{{ back_tab }}">
+    <div class="table-wrap"><table>
+      <thead><tr><th><input type="checkbox" checked data-check-all="line_id" aria-label="Tick all"></th><th>Service / medicine</th><th>Details</th></tr></thead>
+      <tbody>{% for l in lines %}{% set done = l.kind == 'service' and l.service_id in already %}
+      <tr class="{{ 'inactive' if done or (l.kind == 'service' and not l.service_active) }}">
+        <td><input type="checkbox" name="line_id" value="{{ l.id }}" {{ 'checked' if not done and (l.kind != 'service' or l.service_active) }} aria-label="Order {{ l.service_name or l.drug }}"></td>
+        {% if l.kind == 'service' %}
+        <td><strong>{{ l.service_name }}</strong> <span class="muted small">{{ l.category }}</span>
+          {% if done %}<div class="small warn-text">Already ordered in this visit</div>{% elif not l.service_active %}<div class="small warn-text">No longer active</div>{% endif %}</td>
+        <td class="small">Qty {{ l.qty }} · <select name="priority_{{ l.id }}" aria-label="Priority">{% for x in priorities %}<option {{ 'selected' if x == (l.priority or 'Routine') }}>{{ x }}</option>{% endfor %}</select>{% if l.note %} · {{ l.note }}{% endif %}</td>
+        {% else %}
+        <td><strong>{{ l.drug }}</strong> <span class="badge">Medicine</span></td>
+        <td class="small">{{ [l.dose, l.route, l.frequency, l.duration]|select|join(' · ') }}{% if l.instructions %} · {{ l.instructions }}{% endif %}</td>
+        {% endif %}
+      </tr>
+      {% else %}<tr><td colspan="3" class="muted">This order set has no lines.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if lines %}<div class="form-actions"><button class="btn primary">Order the ticked lines</button></div>{% endif %}
+  </form>
+  {% else %}<p class="muted">Choose an order set to see its lines.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

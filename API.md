@@ -673,6 +673,15 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/clinics` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/clinics/<int:cid>` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/complaints` | `clinicalmaster.complaints` | chief_complaints | Complaints |
+| GET | `/master/order-sets/` | `ordersets.index` | order_sets | Order sets (`q`: name, diagnosis code, department) with service / medicine counts. |
+| GET,POST | `/master/order-sets/new` | `ordersets.new` | order_sets | New order set (create): name, description, department_id, diagnosis_codes (ICD-10 prefixes), active. |
+| GET | `/master/order-sets/<int:sid>` | `ordersets.view` | order_sets | A set's lines, with the service picker and the prescribing form to add lines (edit). |
+| GET,POST | `/master/order-sets/<int:sid>/edit` | `ordersets.edit` | order_sets | Edit the set's details (edit); deactivate instead of deleting. |
+| POST | `/master/order-sets/<int:sid>/services` | `ordersets.add_services` | order_sets | Add services (edit): svc_id / svc_qty / svc_priority / svc_note lists; surgery and duplicates refused. |
+| POST | `/master/order-sets/<int:sid>/medicine` | `ordersets.add_medicine` | order_sets | Add a medicine (edit): generic_id / dose_id / item_id or drug, dose, route, frequency, duration, instructions. |
+| POST | `/master/order-sets/line/<int:lid>/remove` | `ordersets.remove_line` | order_sets | Remove a line (edit). |
+| GET | `/emr/order-sets/encounter/<int:eid>` | `ordersetuse.pick` | emr_patients | Use an order set on an editable visit (consult): active sets, matching diagnoses then department first; `set_id` shows its lines ticked. |
+| POST | `/emr/order-sets/encounter/<int:eid>/apply` | `ordersetuse.apply` | emr_patients | Apply the ticked lines (consult): set_id, line_id list, priority_<line>; services as one requisition via `orders.place_services` (IP: posted to the IP account), medicines via `emr.check_prescription` (alerting ones left out and named). |
 | GET,POST | `/master/complaints/<int:cid>` | `clinicalmaster.complaints` | chief_complaints | Complaints |
 | GET,POST | `/master/encounter-types/` | `enctypes.index` | encounter_types | Encounter types list; POST adds one (create). Name, runs as OP / ER, follow-up flag, order, active. |
 | GET,POST | `/master/encounter-types/<int:tid>` | `enctypes.index` | encounter_types | Edit an encounter type (edit); OP / ER can't change once it has visits. |
