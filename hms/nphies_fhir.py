@@ -350,16 +350,29 @@ def build_claim_bundle(db, settings, payer_row, patient, policy, items, diagnose
         claim_res["supportingInfo"] = [{"sequence": 1,
                                         "category": {"coding": [{"system": "http://nphies.sa/terminology/CodeSystem/claim-information-category", "code": "info"}]},
                                         "valueString": notes[:500]}]
-    ev = ("priorauth-request", "Prior Authorization Request") if use == "preauthorization" else ("claim-request", "Claim Request")
-    hdr = _message_header(ev[0], ev[1], prov, payer, f"Claim/{claim_res['id']}")
+    hdr = _message_header("priorauth-request" if use == "preauthorization" else "claim-request",
+                          "Prior Authorization Request" if use == "preauthorization" else "Claim Request",
+                          prov, payer, f"Claim/{claim_res['id']}")
     return _bundle([hdr, claim_res, pat, cov, prov, payer, prac, enc])
 
 
-def build_communication_bundle(db, settings, payer_row, patient, ref_no, message_text):
-    """Build a NPHIES Communication FHIR message bundle for payer follow-ups."""
+def build_communication_bundle(db, settings, payer_row, patient, ref_no, message_text,
+                               about_type="Claim", attachments=None):
+    """Build a NPHIES Communication FHIR message bundle for payer follow-ups and attachments."""
+    import base64
     prov = build_provider_org(settings)
     payer = build_payer_org((payer_row["company"] if payer_row else None) or "Insurer", payer_row)
     pat = build_patient(db, patient)
+    payloads = [{"contentString": (message_text or "Additional clinical information")[:1000]}]
+    for att in (attachments or []):
+        txt = (att.get("text") or "").encode("utf-8")
+        payloads.append({
+            "contentAttachment": {
+                "contentType": att.get("content_type") or "text/plain",
+                "data": base64.b64encode(txt).decode("ascii"),
+                "title": (att.get("title") or "Clinical attachment")[:120],
+            }
+        })
     comm = {
         "resourceType": "Communication",
         "id": _uuid(),
@@ -369,11 +382,38 @@ def build_communication_bundle(db, settings, payer_row, patient, ref_no, message
         "subject": {"reference": f"Patient/{pat['id']}"},
         "sender": {"reference": f"Organization/{prov['id']}"},
         "recipient": [{"reference": f"Organization/{payer['id']}"}],
-        "payload": [{"contentString": (message_text or "")[:1000]}],
+        "about": [{"identifier": {"system": f"http://hayah.local/{about_type.lower()}", "value": ref_no}}],
+        "payload": payloads,
         "sent": _iso_now(),
     }
     hdr = _message_header("communication-request", "Communication Request", prov, payer, f"Communication/{comm['id']}")
     return _bundle([hdr, comm, pat, prov, payer])
+
+
+def build_poll_bundle(db, settings, payer_row, ref_no, focus_kind="Claim"):
+    """Build a NPHIES Poll FHIR message bundle (`Task`) to retrieve deferred payer responses or remittances."""
+    prov = build_provider_org(settings)
+    payer = build_payer_org((payer_row["company"] if payer_row else None) or "Insurer", payer_row)
+    task = {
+        "resourceType": "Task",
+        "id": _uuid(),
+        "meta": {"profile": ["http://nphies.sa/fhir/ksa/nphies-fs/StructureDefinition/poll-request|1.0.0"]},
+        "status": "requested",
+        "intent": "order",
+        "code": {"coding": [{"system": "http://nphies.sa/terminology/CodeSystem/task-code", "code": "poll"}]},
+        "requester": {"reference": f"Organization/{prov['id']}"},
+        "owner": {"reference": f"Organization/{payer['id']}"},
+        "authoredOn": _iso_now(),
+        "input": [{
+            "type": {"coding": [{"system": "http://nphies.sa/terminology/CodeSystem/task-input-type", "code": "include-message-type"}]},
+            "valueCode": "claim-response" if focus_kind != "PaymentReconciliation" else "payment-reconciliation",
+        }, {
+            "type": {"coding": [{"system": "http://nphies.sa/terminology/CodeSystem/task-input-type", "code": "reference"}]},
+            "valueString": ref_no,
+        }],
+    }
+    hdr = _message_header("poll-request", "Poll Request", prov, payer, f"Task/{task['id']}")
+    return _bundle([hdr, task, prov, payer])
 
 
 def _find_by_ref(by_ref, ref):
@@ -414,9 +454,10 @@ def validate_bundle(bundle):
             issues.append("Payer NPHIES ID is missing for this insurance company (Master → NPHIES).")
 
     pat = next((r for r in resources if r.get("resourceType") == "Patient"), None)
-    if pat is None:
+    task = next((r for r in resources if r.get("resourceType") == "Task"), None)
+    if pat is None and task is None:
         issues.append("Patient resource is missing.")
-    else:
+    elif pat is not None:
         nat_systems = {SYS_NATIONAL_ID, SYS_IQAMA, SYS_BORDER, SYS_GCC_ID, SYS_PASSPORT}
         if not any(i.get("system") in nat_systems and (i.get("value") or "").strip() for i in pat.get("identifier", [])):
             issues.append("Patient has no national ID, Iqama, Border Number, GCC ID or Passport on file.")
@@ -467,28 +508,70 @@ def parse_response(resp):
     if oo:
         return parse_response(oo)
     cr = next((r for r in entries if r.get("resourceType") == "ClaimResponse"), None)
+    pr = next((r for r in entries if r.get("resourceType") == "PaymentReconciliation"), None)
+    if pr:
+        details = []
+        for det in pr.get("detail", []):
+            amt = ((det.get("amount") or {}).get("value")) or 0
+            ext_dis = next((e.get("valueMoney", {}).get("value") for e in det.get("extension", [])
+                            if "disallowed" in (e.get("url") or "")), 0) or 0
+            ext_reason = next((e.get("valueString") for e in det.get("extension", [])
+                               if "denial-reason" in (e.get("url") or "")), None)
+            ext_code = next((e.get("valueString") for e in det.get("extension", [])
+                             if "denial-code" in (e.get("url") or "")), None)
+            details.append({
+                "bill_no": ((det.get("identifier") or {}).get("value")) or "",
+                "paid": round(float(amt), 2),
+                "disallowed": round(float(ext_dis), 2),
+                "denial_code": ext_code,
+                "denial_reason": ext_reason,
+            })
+        return {
+            "resource_type": "PaymentReconciliation",
+            "outcome": pr.get("outcome") or "complete",
+            "disposition": pr.get("disposition") or "Reconciled",
+            "payment_ref": ((pr.get("paymentIdentifier") or {}).get("value")) or pr.get("id"),
+            "payment_date": (pr.get("paymentDate") or datetime.now().strftime("%Y-%m-%d"))[:10],
+            "payment_amount": round(float(((pr.get("paymentAmount") or {}).get("value")) or 0), 2),
+            "details": details,
+            "errors": [],
+        }
     if cr:
         approved = None
         for tot in cr.get("total", []):
             cat = ((tot.get("category") or {}).get("coding") or [{}])[0].get("code")
             if cat in ("benefit", "eligible"):
                 approved = (tot.get("amount") or {}).get("value")
+        errs = []
+        denial_code = None
+        for err in cr.get("error", []):
+            c = ((err.get("code") or {}).get("coding") or [{}])[0]
+            denial_code = denial_code or c.get("code")
+            errs.append(c.get("display") or c.get("code") or "Adjudication error")
         return {
             "resource_type": "ClaimResponse",
             "outcome": cr.get("outcome") or "complete",
             "disposition": cr.get("disposition") or "Processed",
             "preauth_ref": cr.get("preAuthRef"),
             "approved_total": approved,
-            "errors": [],
+            "denial_code": denial_code,
+            "errors": errs,
         }
     er = next((r for r in entries if r.get("resourceType") == "CoverageEligibilityResponse"), None)
     if er:
         inforce = any(bool(ins.get("inforce")) for ins in er.get("insurance", []))
+        benefits = []
+        for ins in er.get("insurance", []):
+            for item in ins.get("item", []):
+                name = item.get("name") or ((item.get("category") or {}).get("coding") or [{}])[0].get("display")
+                if name:
+                    benefits.append(name)
         return {
             "resource_type": "CoverageEligibilityResponse",
             "outcome": er.get("outcome") or "complete",
             "disposition": er.get("disposition") or ("Eligible" if inforce else "Not eligible"),
             "inforce": inforce,
+            "benefit_summary": "; ".join(benefits) or er.get("disposition"),
             "errors": [],
         }
     return {"resource_type": resp.get("resourceType") or "Bundle", "outcome": "complete",

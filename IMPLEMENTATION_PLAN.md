@@ -2,9 +2,9 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest. Phases 0–50 are written up below as built; **what comes next is in
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–51 are written up below as built; **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phases
-49 and 51–57, national platforms, follow-ups, roadmap modules, recommended order).
+49 and 52–57, plus live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order).
 
 Every task below is meant to be one change: implemented, tested, documented and (on request) committed on its
 own. Each phase lists its prerequisites; phases without a dependency between them may be swapped.
@@ -76,7 +76,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 48 | ZATCA e-invoices (generation): XML, counter / hash chain, QR, credit notes, VAT split | 45 |
 | 49 | *Planned:* ZATCA completion (stamp, Fatoora clearance / reporting, QR image) | 48 + onboarding |
 | 50 | NPHIES foundation (codes on bill lines, SBS on fees/beds, FHIR R4 builders, validation, message log) | 42, 45, 47 |
-| 51 | *Planned:* NPHIES transactions (eligibility, prior auth, claims, reconciliation) | 50 + onboarding |
+| 51 | NPHIES transactions (eligibility, prior auth dispatch/poll/communication, claims, `PaymentReconciliation` sync, denial resubmit; simulated via `MockTransport`, live CHI sandbox awaits onboarding) | 50 |
 | 52 | *Planned:* closed-loop medication administration (barcode MAR) | 5, 47 |
 | 53 | *Planned:* NEWS2 / sepsis alerts, order sets | 5, 15 |
 | 54 | *Planned:* incident reporting, infection control (CBAHI) | — |
@@ -1273,9 +1273,24 @@ sessions that end when unattended, and a second sign-in factor.
 
 ---
 
+## Phase 51 — NPHIES transactions — done
+
+**Goal:** connect daily registration, encounter, pre-authorisation, claim, and remittance workflows to NPHIES FHIR messaging (tested end-to-end against `MockTransport` until CHI sandbox credentials are onboarded).
+
+- **Tasks:**
+  1. Eligibility (`hms/nphies.py`, blueprint `elig` `/insurance/eligibility`, menu `ins_eligibility` view / create, granted on upgrade to `ins_preauth` and `encounters` holders; `insurance_eligibilities` `ELG…` in `merge.MOVE`): `check_eligibility` builds `CoverageEligibilityRequest`, sends via active transport (`MockTransport` evaluates policy expiry for `inforce`), stores outcome/benefits, and surfaces inline checks on Patient profile (`patients/view.html`) and Insurance encounters (`encounters/view.html`).
+  2. Prior authorisation (`preauth_view.html`): `send_preauth` dispatches FHIR `Claim(use=preauthorization)` and applies `ClaimResponse` (`Approved` / `Partly approved` / `Info requested` / `Rejected` + `approval_no` / `approved_amount`), `poll_preauth` sends `Task(poll)` for deferred responses, and `communicate_preauth` sends `Communication` carrying clinical follow-up plus attached encounter clinical notes and authorised diagnostic results.
+  3. Claims & reconciliation (`claim_view.html`, `claim_new.html`, `insurance.py`): `send_claim` submits FHIR `Claim(use=claim)`, `sync_claim_remittance` polls `PaymentReconciliation` / `ClaimResponse` and posts settlements/disallowances via shared `insurance.apply_remittance` (`payments` + `billing.recalc`) or marks `Denied` with CHI `denial_code`, and *Correct & resubmit* (`claims.new?resubmit_of=<cid>`) pre-fills denied claims and links `resubmitted_from_id`.
+- **Files:** `hms/nphies_fhir.py`, `hms/nphies.py`, `hms/insurance.py`, `hms/patients.py`, `hms/encounters.py`, `hms/__init__.py`, `hms/modules.py`, `hms/db.py`, `hms/schema.sql`, `hms/merge.py`, `hms/inventory.py`, templates `insurance/eligibility.html`, `patients/view.html`, `encounters/view.html`, `insurance/preauth_view.html`, `insurance/claim_view.html`, `insurance/claim_new.html`.
+- **DB:** `insurance_eligibilities`; `EXTRA_COLUMNS`: `insurance_preauths.nphies_status`, `insurance_preauths.nphies_msg_id`, `insurance_claims.nphies_status`, `insurance_claims.nphies_msg_id`, `insurance_claims.resubmitted_from_id`, `insurance_claim_bills.denial_code`.
+- **Tests:** `test_nphies_eligibility_patient_encounter_and_expired`, `test_nphies_preauth_send_communication_and_poll`, `test_nphies_claim_send_remittance_sync_and_denial_resubmit`, `test_nphies_transactions_migration_old_db`.
+- **Done when:** eligibility checks, prior auth dispatch/poll/communication, claim dispatch, remittance reconciliation into `payments`, and denial resubmission all work cleanly via UI and `MockTransport`.
+
+---
+
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–50 are built (phases 12–13 wait for a confirmed LIS / PACS vendor). The plan below continues from the Saudi
+Phases 0–51 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1300,7 +1315,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 |---|---|---|---|
 | 49 | ZATCA completion: QR image, ECDSA stamp (XAdES) with the CSID, QR tags 7–9, Fatoora clearance / reporting API with retries and a status per invoice, compliance-check run, partial credit / debit notes, deposit invoices; VAT-exclusive option if chosen | 48 | ZATCA onboarding, libraries |
 | 50 | NPHIES foundation *(built — see Phase 50 above)*: bill-line code snapshots, SBS on encounter types & bed categories, FHIR R4 builders & validator, message log, `MockTransport` + `HttpTransport` | 42, 45, 47 | — (built) |
-| 51 | NPHIES transactions: eligibility (`CoverageEligibilityRequest`) from registration / encounter, prior authorisation dispatch/poll/communication from `insurance_preauths`, claims from `insurance_claims`, `PaymentReconciliation` into remittance screens, denial reasons with correct-and-resubmit | 50 | `MockTransport` first; CHI onboarding & sandbox when ready |
+| 51 | NPHIES transactions *(built against `MockTransport` — see Phase 51 above; live CHI sandbox testing awaits onboarding)*: eligibility, prior auth, claims, `Communication`, `PaymentReconciliation`, denial resubmit | 50 | CHI onboarding & sandbox credentials for live run |
 | 52 | Closed-loop medication administration (EMRAM 5): scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GTIN on Item Master) in the MAR; five-rights check; warnings logged | 5, 47 | Barcode scanners |
 | 53 | Clinical decision support (EMRAM 5–6): NEWS2 (and paediatric score) computed from vitals with escalation alerts and a ward board, sepsis screen; order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
@@ -1340,8 +1355,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 51 (NPHIES transactions against `MockTransport` until CHI onboarding completes), then 52–54 (EMRAM 5 and CBAHI, fully
-   in-house), then 55 (Arabic).
-3. **When onboarding completes:** phase 49 (ZATCA) and live CHI sandbox verification for 51.
+2. **Next development:** phases 52–54 (EMRAM 5 and CBAHI, fully in-house), then 55 (Arabic / RTL).
+3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

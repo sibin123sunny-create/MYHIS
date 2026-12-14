@@ -624,6 +624,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
 |---|---|---|---|---|
+| GET | `/insurance/eligibility/` | `elig.index` | ins_eligibility | List NPHIES eligibility checks (`ELG…`) with status/search filters and quick-check form. |
+| POST | `/insurance/eligibility/check` | `elig.check` | ins_eligibility | Run NPHIES `CoverageEligibilityRequest` for a patient policy (optional `encounter_id`, `purpose`) via active transport (create). |
 | GET | `/insurance/preauth/` | `preauth.index` | ins_preauth | Pre-authorisation list with status tabs, insurer filter and search. |
 | GET,POST | `/insurance/preauth/new` | `preauth.new` | ins_preauth | Create pre-authorisation from OT estimate, IVF package estimate, admission, visit or patient (create). |
 | GET | `/insurance/preauth/<int:paid>` | `preauth.view` | ins_preauth | View pre-authorisation, breakdown and decision actions. |
@@ -647,7 +649,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/insurance/nphies/<int:mid>/json` | `nphies_msg.download_json` | nphies_messages | Download outbound FHIR Bundle JSON (`application/fhir+json`). |
 | POST | `/insurance/nphies/<int:mid>/send` | `nphies_msg.send` | nphies_messages | Dispatch validated FHIR Bundle via active transport (`MockTransport` or configured CHI HTTP endpoint) (edit). |
 | POST | `/insurance/nphies/claim/<int:cid>/build` | `nphies_msg.claim_build` | nphies_messages | Build and CHI-validate FHIR `Claim` bundle for an insurance claim (create). |
+| POST | `/insurance/nphies/claim/<int:cid>/send` | `nphies_msg.claim_send` | nphies_messages | Build, validate and dispatch FHIR `Claim` via active transport, updating claim status (create + `ins_claims:edit`). |
+| POST | `/insurance/nphies/claim/<int:cid>/sync` | `nphies_msg.claim_sync` | nphies_messages | Poll NPHIES `PaymentReconciliation` / `ClaimResponse` and apply settlements, disallowances or denials onto claim & bills (edit + `ins_claims:approve`). |
 | POST | `/insurance/nphies/preauth/<int:paid>/build` | `nphies_msg.preauth_build` | nphies_messages | Build and CHI-validate FHIR `Claim` (`preauthorization`) bundle for a pre-authorisation (create). |
+| POST | `/insurance/nphies/preauth/<int:paid>/send` | `nphies_msg.preauth_send` | nphies_messages | Dispatch prior-authorisation FHIR `Claim` via active transport and apply `ClaimResponse` approval/query/rejection (create + `ins_preauth:edit`). |
+| POST | `/insurance/nphies/preauth/<int:paid>/poll` | `nphies_msg.preauth_poll` | nphies_messages | Send NPHIES `Poll` bundle for deferred `ClaimResponse` and update pre-authorisation decision (edit + `ins_preauth:edit`). |
+| POST | `/insurance/nphies/preauth/<int:paid>/communicate` | `nphies_msg.preauth_communicate` | nphies_messages | Send NPHIES `Communication` follow-up with optional clinical notes and authorised result attachments (create + `ins_preauth:edit`). |
 
 #### Housekeeping
 

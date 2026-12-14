@@ -45,6 +45,13 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
+    ("insurance_preauths", "nphies_status", "TEXT"),
+    ("insurance_preauths", "nphies_msg_id", "INTEGER REFERENCES nphies_messages(id)"),
+    ("insurance_claims", "nphies_status", "TEXT"),
+    ("insurance_claims", "nphies_msg_id", "INTEGER REFERENCES nphies_messages(id)"),
+    ("insurance_claims", "resubmitted_from_id", "INTEGER REFERENCES insurance_claims(id)"),
+    ("insurance_claim_bills", "denial_code", "TEXT"),
     # phase 50 (NPHIES foundation): SBS on encounter types / bed categories; code snapshots on bill items
     ("encounter_types", "sbs_code", "TEXT"), ("ip_bed_categories", "sbs_code", "TEXT"),
     ("bill_items", "code_system", "TEXT"), ("bill_items", "item_code", "TEXT"),
@@ -444,6 +451,7 @@ def migrate():
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
     had_nphies = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nphies_settings'").fetchone() is not None
+    had_elig = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_eligibilities'").fetchone() is not None
     had_ot = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ot_tariff'").fetchone() is not None
     had_ward_gender = "gender" in {r["name"] for r in db.execute("PRAGMA table_info(ip_wards)")}
     had_req_ack = "acknowledged_at" in {r["name"] for r in db.execute("PRAGMA table_info(admission_requests)")}
@@ -812,6 +820,14 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'nphies_setup', action FROM user_privileges
                       WHERE menu = 'code_sets' AND action IN ('view', 'create', 'edit')""")
+    if had_users and not had_elig:
+        # whoever creates encounters or manages pre-authorisations can run NPHIES eligibility checks
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'ins_eligibility', action FROM user_privileges
+                      WHERE menu = 'ins_preauth' AND action IN ('view', 'create')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'ins_eligibility', action FROM user_privileges
+                      WHERE menu = 'encounters' AND action IN ('view', 'create')""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                   SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")

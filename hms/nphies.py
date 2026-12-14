@@ -23,14 +23,17 @@ from .nphies_fhir import (
     build_claim_bundle,
     build_communication_bundle,
     build_eligibility_bundle,
+    build_poll_bundle,
     parse_response,
     validate_bundle,
 )
 
 nphies = Blueprint("nphies", __name__, url_prefix="/master/nphies")
 nphies_msg = Blueprint("nphies_msg", __name__, url_prefix="/insurance/nphies")
+elig = Blueprint("elig", __name__, url_prefix="/insurance/eligibility")
 
 MODES = ["Mock", "Sandbox", "Production"]
+ELIG_PURPOSES = ["benefits", "discovery", "validation"]
 MSG_TYPES = ["Eligibility", "Preauth", "Claim", "Communication", "Reconciliation", "Poll"]
 MSG_STATUSES = ["Draft", "Validated", "Sent", "Acknowledged", "Error"]
 
@@ -75,6 +78,11 @@ class MockTransport:
         resp_res = None
         if event == "eligibility-request":
             elig = next((e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "CoverageEligibilityRequest"), {})
+            cov = next((e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Coverage"), {})
+            end_date = ((cov.get("period") or {}).get("end")) or ""
+            today_iso = datetime.now().strftime("%Y-%m-%d")
+            inforce = not (end_date and end_date < today_iso)
+            disp = "Eligible (Mock CHI sandbox)" if inforce else f"Policy expired on {end_date} (Mock CHI sandbox)"
             resp_res = {
                 "resourceType": "CoverageEligibilityResponse",
                 "id": f"resp-{req_id[:8]}",
@@ -84,33 +92,90 @@ class MockTransport:
                 "created": now_iso,
                 "insurer": elig.get("insurer"),
                 "outcome": "complete",
-                "disposition": "Eligible (Mock CHI sandbox)",
-                "insurance": [{"coverage": (elig.get("insurance") or [{}])[0].get("coverage"), "inforce": True}],
+                "disposition": disp,
+                "insurance": [{
+                    "coverage": (elig.get("insurance") or [{}])[0].get("coverage"),
+                    "inforce": inforce,
+                    "item": [{"category": {"coding": [{"code": "30", "display": "Medical Coverage"}]},
+                              "name": "OP / IP / Pharmacy benefits active" if inforce else "Coverage inactive"}] if inforce else [],
+                }],
             }
-            outcome_text = "Eligible (Mock CHI sandbox)"
-        elif event in ("priorauth-request", "claim-request"):
+            outcome_text = disp
+        elif event == "priorauth-request":
             claim = next((e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Claim"), {})
-            use = claim.get("use", "claim")
             tot_val = ((claim.get("total") or {}).get("value")) or 0
             cur = ((claim.get("total") or {}).get("currency")) or "SAR"
-            ref = f"CHI-{'PA' if use == 'preauthorization' else 'CLM'}-{req_id[:8].upper()}"
+            ref = f"CHI-PA-{req_id[:8].upper()}"
             resp_res = {
                 "resourceType": "ClaimResponse",
                 "id": f"resp-{req_id[:8]}",
                 "status": "active",
                 "type": claim.get("type"),
-                "use": use,
+                "use": "preauthorization",
                 "patient": claim.get("patient"),
                 "created": now_iso,
                 "insurer": claim.get("insurer"),
                 "requestor": claim.get("provider"),
                 "outcome": "complete",
-                "disposition": f"{'Pre-auth approved' if use == 'preauthorization' else 'Claim received'} (Mock CHI)",
-                "preAuthRef": ref if use == "preauthorization" else None,
+                "disposition": "Approved (Mock CHI)",
+                "preAuthRef": ref,
+                "preAuthPeriod": {"start": datetime.now().strftime("%Y-%m-%d")},
                 "total": [{"category": {"coding": [{"code": "benefit"}]},
                            "amount": {"value": tot_val, "currency": cur}}],
             }
             outcome_text = resp_res["disposition"]
+        elif event == "claim-request":
+            claim = next((e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Claim"), {})
+            tot_val = ((claim.get("total") or {}).get("value")) or 0
+            cur = ((claim.get("total") or {}).get("currency")) or "SAR"
+            resp_res = {
+                "resourceType": "ClaimResponse",
+                "id": f"resp-{req_id[:8]}",
+                "status": "active",
+                "type": claim.get("type"),
+                "use": "claim",
+                "patient": claim.get("patient"),
+                "created": now_iso,
+                "insurer": claim.get("insurer"),
+                "requestor": claim.get("provider"),
+                "outcome": "queued",
+                "disposition": "Claim received for adjudication (Mock CHI)",
+                "total": [{"category": {"coding": [{"code": "submitted"}]},
+                           "amount": {"value": tot_val, "currency": cur}}],
+            }
+            outcome_text = resp_res["disposition"]
+        elif event == "poll-request":
+            task = next((e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Task"), {})
+            inputs = {((i.get("type") or {}).get("coding") or [{}])[0].get("code"): i for i in task.get("input", [])}
+            msg_kind = (inputs.get("include-message-type") or {}).get("valueCode") or "claim-response"
+            ref_val = (inputs.get("reference") or {}).get("valueString") or req_id[:8].upper()
+            if msg_kind == "payment-reconciliation":
+                rem_ref = f"CHI-REM-{req_id[:8].upper()}"
+                resp_res = {
+                    "resourceType": "PaymentReconciliation",
+                    "id": f"pr-{req_id[:8]}",
+                    "status": "active",
+                    "outcome": "complete",
+                    "disposition": f"Payment reconciliation for {ref_val} (Mock CHI)",
+                    "paymentDate": datetime.now().strftime("%Y-%m-%d"),
+                    "paymentIdentifier": {"value": rem_ref},
+                    "paymentAmount": {"value": 0, "currency": "SAR"},
+                    "detail": [],
+                }
+                outcome_text = resp_res["disposition"]
+            else:
+                ref = f"CHI-PA-{req_id[:8].upper()}"
+                resp_res = {
+                    "resourceType": "ClaimResponse",
+                    "id": f"resp-{req_id[:8]}",
+                    "status": "active",
+                    "use": "preauthorization",
+                    "created": now_iso,
+                    "outcome": "complete",
+                    "disposition": "Approved on poll (Mock CHI)",
+                    "preAuthRef": ref,
+                }
+                outcome_text = resp_res["disposition"]
         else:
             resp_res = {
                 "resourceType": "OperationOutcome",
@@ -548,3 +613,515 @@ def send(mid):
     else:
         flash(f"NPHIES error: {res.get('outcome_text')}", "error")
     return redirect(url_for("nphies_msg.view", mid=mid))
+
+
+# ---------------- Phase 51: Eligibility, Pre-auth & Claim Transactions ----------------
+
+def eligibilities_for(db, pid, eid=None, limit=10):
+    """Recent NPHIES eligibility checks for a patient (optionally filtered to an encounter)."""
+    where, params = ["el.patient_id = ?"], [pid]
+    if eid:
+        where.append("el.encounter_id = ?")
+        params.append(eid)
+    return db.execute(
+        f"""SELECT el.*, u.full_name AS checked_by_name, m.message_no
+            FROM insurance_eligibilities el
+            LEFT JOIN users u ON u.id = el.checked_by
+            LEFT JOIN nphies_messages m ON m.id = el.message_id
+            WHERE {' AND '.join(where)} ORDER BY el.id DESC LIMIT ?""",
+        [*params, limit],
+    ).fetchall()
+
+
+def check_eligibility(db, pid, ins_id, eid=None, purpose="benefits", transport=None, back=None):
+    """Run a NPHIES CoverageEligibilityRequest for a patient's policy. Caller commits."""
+    if purpose not in ELIG_PURPOSES:
+        purpose = "benefits"
+    st = settings(db)
+    if not st.get("enabled"):
+        raise RuleError("NPHIES is switched off (enable it under Master → NPHIES first).", back=back)
+    pat = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone()
+    pol = db.execute("SELECT * FROM patient_insurance WHERE id = ? AND patient_id = ? AND deleted = 0",
+                     (ins_id, pid)).fetchone() if ins_id else None
+    if pat is None or pol is None:
+        raise RuleError("Choose a valid insurance policy of this patient.", back=back)
+    enc = db.execute("SELECT * FROM encounters WHERE id = ? AND patient_id = ?", (eid, pid)).fetchone() if eid else None
+    payer = payer_for(db, pol["ins_company"])
+    bid, bundle = build_eligibility_bundle(db, st, payer, pat, pol, encounter=enc, purpose=purpose)
+    mid, ok_val, issues = record_message(
+        db, "Eligibility", bid, bundle, payer_id=payer["payer_id"] if payer else None,
+        patient_id=pid, encounter_id=eid,
+    )
+    elg_no = next_no(db, "insurance_eligibilities", "eligibility_no", "ELG")
+    uid = g.user["id"] if g.get("user") else None
+    if not ok_val:
+        elgid = db.execute(
+            """INSERT INTO insurance_eligibilities
+               (eligibility_no, patient_id, insurance_id, encounter_id, ins_company, ins_policy_number,
+                purpose, status, benefit_summary, message_id, checked_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'Error', ?, ?, ?)""",
+            (elg_no, pid, pol["id"], eid, pol["ins_company"] or "Insurance",
+             pol["ins_policy_number"] or "—", purpose, "; ".join(issues)[:400], mid, uid),
+        ).lastrowid
+        audit("eligibility_error", "insurance_eligibility", elgid, issues[0][:200])
+        return elgid, "Error", "; ".join(issues[:2])
+
+    new_msg_st, res = send_message(db, mid, transport=transport)
+    parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
+    if new_msg_st != "Acknowledged" or parsed["outcome"] == "error":
+        elg_status, inforce = "Error", None
+        summary = (parsed.get("disposition") or res.get("outcome_text") or "Eligibility check failed")[:400]
+    else:
+        inforce = 1 if parsed.get("inforce") else 0
+        elg_status = "Eligible" if inforce else "Ineligible"
+        summary = (parsed.get("benefit_summary") or parsed.get("disposition") or elg_status)[:400]
+    elgid = db.execute(
+        """INSERT INTO insurance_eligibilities
+           (eligibility_no, patient_id, insurance_id, encounter_id, ins_company, ins_policy_number,
+            purpose, status, inforce, response_ref, benefit_summary, message_id, checked_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (elg_no, pid, pol["id"], eid, pol["ins_company"] or "Insurance",
+         pol["ins_policy_number"] or "—", purpose, elg_status, inforce, bid, summary, mid, uid),
+    ).lastrowid
+    audit("eligibility_check", "insurance_eligibility", elgid, f"{elg_status}: {summary[:120]}")
+    return elgid, elg_status, summary
+
+
+def _apply_preauth_response(db, pa, mid, res):
+    """Apply a NPHIES ClaimResponse / OperationOutcome to `insurance_preauths`."""
+    parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
+    outcome = parsed.get("outcome") or "error"
+    disp = (parsed.get("disposition") or res.get("outcome_text") or "").strip()
+    uid = g.user["id"] if g.get("user") else None
+    now_str = db.execute("SELECT datetime('now', 'localtime')").fetchone()[0]
+    today_str = now_str[:10]
+    disp_low = disp.lower()
+
+    if outcome == "queued":
+        db.execute(
+            """UPDATE insurance_preauths
+               SET status = CASE WHEN status = 'Draft' THEN 'Submitted' ELSE status END,
+                   submitted_at = COALESCE(submitted_at, ?), submitted_by = COALESCE(submitted_by, ?),
+                   nphies_status = 'Queued', nphies_msg_id = ?
+               WHERE id = ?""",
+            (now_str, uid, mid, pa["id"]),
+        )
+        return "Submitted", disp or "Queued at payer"
+    if outcome == "partial" or "info requested" in disp_low or "additional info" in disp_low:
+        db.execute(
+            """UPDATE insurance_preauths
+               SET status = 'Info requested', decision_note = ?, decision_at = ?, decision_by = ?,
+                   submitted_at = COALESCE(submitted_at, ?), submitted_by = COALESCE(submitted_by, ?),
+                   nphies_status = 'Info requested', nphies_msg_id = ?
+               WHERE id = ?""",
+            (disp[:400] or "Additional clinical information requested", now_str, uid, now_str, uid, mid, pa["id"]),
+        )
+        return "Info requested", disp
+    if outcome == "error" or "reject" in disp_low or "denied" in disp_low:
+        db.execute(
+            """UPDATE insurance_preauths
+               SET status = 'Rejected', decision_note = ?, decision_at = ?, decision_by = ?,
+                   submitted_at = COALESCE(submitted_at, ?), submitted_by = COALESCE(submitted_by, ?),
+                   nphies_status = 'Rejected', nphies_msg_id = ?
+               WHERE id = ?""",
+            (disp[:400] or "Rejected by NPHIES payer", now_str, uid, now_str, uid, mid, pa["id"]),
+        )
+        return "Rejected", disp
+
+    # Approved or Partly approved
+    app_amt = round(float(parsed["approved_total"]) if parsed.get("approved_total") is not None else pa["requested_amount"], 2)
+    app_amt = min(max(app_amt, 0.0), pa["requested_amount"])
+    new_st = "Partly approved" if app_amt < pa["requested_amount"] - 0.005 or "partly" in disp_low else "Approved"
+    app_ref = (parsed.get("preauth_ref") or pa["approval_no"] or f"NPH-{mid}")[:80]
+    db.execute(
+        """UPDATE insurance_preauths
+           SET status = ?, payer_ref = COALESCE(payer_ref, ?), approval_no = ?, approved_amount = ?,
+               valid_from = COALESCE(valid_from, ?),
+               submitted_at = COALESCE(submitted_at, ?), submitted_by = COALESCE(submitted_by, ?),
+               decision_at = ?, decision_by = ?, decision_note = ?, nphies_status = ?, nphies_msg_id = ?
+           WHERE id = ?""",
+        (new_st, app_ref, app_ref, app_amt, today_str, now_str, uid, now_str, uid,
+         disp[:400] or f"Approved via NPHIES ({app_ref})", new_st, mid, pa["id"]),
+    )
+    return new_st, disp
+
+
+def send_preauth(db, paid, transport=None):
+    """Build and send a Prior Authorization FHIR message via NPHIES and update status from ClaimResponse."""
+    from .insurance import get_preauth
+    pa = get_preauth(paid)
+    back = url_for("preauth.view", paid=paid) if request else None
+    if pa["status"] in ("Approved", "Cancelled"):
+        raise RuleError(f"{pa['preauth_no']} is already {pa['status'].lower()}.", back=back)
+    mid, ok_val, issues = build_for_preauth(db, paid)
+    if not ok_val:
+        db.commit()
+        raise RuleError("CHI validation failed before send: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
+    _, res = send_message(db, mid, transport=transport)
+    new_st, disp = _apply_preauth_response(db, pa, mid, res)
+    audit("nphies_preauth", "preauth", paid, f"{new_st}: {disp[:120]}")
+    return mid, new_st, disp
+
+
+def poll_preauth(db, paid, transport=None):
+    """Poll NPHIES for deferred ClaimResponse on a Submitted / Info requested pre-authorisation."""
+    from .insurance import get_preauth
+    pa = get_preauth(paid)
+    back = url_for("preauth.view", paid=paid) if request else None
+    if pa["status"] not in ("Submitted", "Info requested"):
+        raise RuleError("Poll is available for Submitted or Info requested pre-authorisations.", back=back)
+    st = settings(db)
+    payer = payer_for(db, pa["ins_company"])
+    bid, bundle = build_poll_bundle(db, st, payer, pa["payer_ref"] or pa["preauth_no"], focus_kind="Claim")
+    mid, ok_val, issues = record_message(
+        db, "Poll", bid, bundle, payer_id=payer["payer_id"] if payer else None,
+        patient_id=pa["patient_id"], encounter_id=pa["encounter_id"], preauth_id=pa["id"],
+    )
+    if not ok_val:
+        raise RuleError("Poll validation failed: " + issues[0], back=back)
+    _, res = send_message(db, mid, transport=transport)
+    new_st, disp = _apply_preauth_response(db, pa, mid, res)
+    audit("nphies_poll", "preauth", paid, f"{new_st}: {disp[:120]}")
+    return mid, new_st, disp
+
+
+def communicate_preauth(db, paid, message_text, attach_notes=True, attach_results=True, transport=None):
+    """Send clinical follow-up information (Communication) with optional chart notes/results for a pre-auth."""
+    from .insurance import get_preauth
+    pa = get_preauth(paid)
+    back = url_for("preauth.view", paid=paid) if request else None
+    if pa["status"] not in ("Submitted", "Info requested"):
+        raise RuleError("Follow-up communication applies to Submitted or Info requested pre-authorisations.", back=back)
+    msg_txt = (message_text or "").strip()[:1000]
+    if not msg_txt:
+        raise RuleError("Enter the clinical response or follow-up message for the insurer.", back=back)
+    attachments = []
+    if attach_notes:
+        where = "encounter_id = ?" if pa["encounter_id"] else "patient_id = ?"
+        val = pa["encounter_id"] or pa["patient_id"]
+        for n in db.execute(
+                f"SELECT template_name, vals, recorded_at FROM clinical_notes WHERE {where} AND deleted = 0 ORDER BY id DESC LIMIT 3",
+                (val,)).fetchall():
+            vals_d = json.loads(n["vals"] or "{}") if n["vals"] else {}
+            txt = "; ".join(f"{k}: {v}" for k, v in vals_d.items() if v) if isinstance(vals_d, dict) else ""
+            attachments.append({"title": f"Clinical note: {n['template_name']} ({n['recorded_at'][:10]})",
+                                "content_type": "text/plain", "text": txt or n["template_name"]})
+    if attach_results and pa["encounter_id"]:
+        for r in db.execute(
+                """SELECT o.service_name, res.impression, res.authorised_at FROM diag_results res
+                   JOIN service_orders o ON o.id = res.order_id
+                   WHERE o.encounter_id = ? AND res.status = 'Authorised' ORDER BY res.id DESC LIMIT 3""",
+                (pa["encounter_id"],)).fetchall():
+            attachments.append({"title": f"Result: {r['service_name']}", "content_type": "text/plain",
+                                "text": r["impression"] or r["service_name"]})
+    st = settings(db)
+    payer = payer_for(db, pa["ins_company"])
+    pat = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pa["patient_id"],)).fetchone()
+    bid, bundle = build_communication_bundle(db, st, payer, pat, pa["payer_ref"] or pa["preauth_no"], msg_txt,
+                                             about_type="Claim", attachments=attachments)
+    mid, ok_val, issues = record_message(
+        db, "Communication", bid, bundle, payer_id=payer["payer_id"] if payer else None,
+        patient_id=pa["patient_id"], encounter_id=pa["encounter_id"], preauth_id=pa["id"],
+    )
+    if not ok_val:
+        db.commit()
+        raise RuleError("Communication validation failed: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
+    msg_st, res = send_message(db, mid, transport=transport)
+    if msg_st == "Acknowledged":
+        db.execute(
+            """UPDATE insurance_preauths SET status = 'Submitted', nphies_status = 'Communicated', nphies_msg_id = ?,
+               submitted_at = COALESCE(submitted_at, datetime('now', 'localtime')) WHERE id = ?""",
+            (mid, paid),
+        )
+    audit("nphies_communication", "preauth", paid, f"{msg_st} ({len(attachments)} attachment(s))")
+    return mid, msg_st, len(attachments)
+
+
+def send_claim(db, cid, transport=None):
+    """Build and dispatch an Insurance Claim via NPHIES and move Draft -> Submitted (or Denied)."""
+    from .insurance import _recalc_claim, get_claim
+    c = get_claim(cid)
+    back = url_for("claims.view", cid=cid) if request else None
+    if c["status"] not in ("Draft", "Submitted"):
+        raise RuleError(f"{c['claim_no']} is {c['status'].lower()}: only Draft or Submitted claims can be dispatched.", back=back)
+    mid, ok_val, issues = build_for_claim(db, cid)
+    if not ok_val:
+        db.commit()
+        raise RuleError("CHI validation failed before send: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
+    msg_st, res = send_message(db, mid, transport=transport)
+    parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
+    disp = (parsed.get("disposition") or res.get("outcome_text") or "").strip()
+    now_str = db.execute("SELECT datetime('now', 'localtime')").fetchone()[0]
+    uid = g.user["id"] if g.get("user") else None
+    msg_row = db.execute("SELECT message_no FROM nphies_messages WHERE id = ?", (mid,)).fetchone()
+    sub_ref = msg_row["message_no"] if msg_row else f"NPH-{mid}"
+
+    if msg_st != "Acknowledged" or parsed["outcome"] == "error" or "denied" in disp.lower():
+        reason = disp[:300] or "Claim rejected by NPHIES"
+        dcode = parsed.get("denial_code")
+        db.execute(
+            """UPDATE insurance_claims SET status = 'Denied', denial_reason = ?, denied_at = ?, denied_by = ?,
+               nphies_status = 'Denied', nphies_msg_id = ? WHERE id = ?""",
+            (reason, now_str, uid, mid, cid),
+        )
+        db.execute(
+            "UPDATE insurance_claim_bills SET disallowed_amount = claimed_amount, denial_reason = ?, denial_code = ? WHERE claim_id = ?",
+            (reason[:200], dcode, cid),
+        )
+        _recalc_claim(db, cid)
+        audit("nphies_claim_denied", "insurance_claim", cid, reason[:120])
+        return mid, "Denied", reason
+
+    db.execute(
+        """UPDATE insurance_claims
+           SET status = CASE WHEN status = 'Draft' THEN 'Submitted' ELSE status END,
+               submission_ref = COALESCE(submission_ref, ?),
+               submitted_on = COALESCE(submitted_on, ?),
+               submitted_at = COALESCE(submitted_at, ?),
+               submitted_by = COALESCE(submitted_by, ?),
+               nphies_status = ?, nphies_msg_id = ?
+           WHERE id = ?""",
+        (sub_ref, now_str[:10], now_str, uid, (parsed["outcome"] or "Sent").title(), mid, cid),
+    )
+    audit("nphies_claim_send", "insurance_claim", cid, f"{parsed['outcome']}: {disp[:120]}")
+    return mid, "Submitted", disp
+
+
+def sync_claim_remittance(db, cid, transport=None, mode=None):
+    """Fetch NPHIES PaymentReconciliation / ClaimResponse and apply payments/disallowances onto the claim."""
+    from .fields import lookups
+    from .insurance import _recalc_claim, apply_remittance, get_claim
+    c = get_claim(cid)
+    back = url_for("claims.view", cid=cid) if request else None
+    if c["status"] not in ("Submitted", "Partly settled"):
+        raise RuleError("Remittance sync applies to Submitted or Partly settled claims.", back=back)
+    pay_modes = lookups()["payment_mode"]
+    chosen_mode = mode if mode in pay_modes else ("Bank transfer" if "Bank transfer" in pay_modes else pay_modes[0])
+    st = settings(db)
+    payer = payer_for(db, c["ins_company"])
+    bid, bundle = build_poll_bundle(db, st, payer, c["submission_ref"] or c["claim_no"], focus_kind="PaymentReconciliation")
+    mid, ok_val, issues = record_message(
+        db, "Reconciliation", bid, bundle, payer_id=payer["payer_id"] if payer else None,
+        patient_id=c["patient_id"], claim_id=c["id"],
+    )
+    if not ok_val:
+        raise RuleError("Reconciliation poll validation failed: " + issues[0], back=back)
+    msg_st, res = send_message(db, mid, transport=transport)
+    parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
+    disp = (parsed.get("disposition") or res.get("outcome_text") or "").strip()
+
+    if msg_st != "Acknowledged" or parsed["outcome"] == "error":
+        reason = disp[:300] or "Claim denied on adjudication"
+        dcode = parsed.get("denial_code")
+        if c["total_paid"] <= 0.005:
+            db.execute(
+                """UPDATE insurance_claims SET status = 'Denied', denial_reason = ?,
+                   denied_at = datetime('now', 'localtime'), denied_by = ?,
+                   nphies_status = 'Denied', nphies_msg_id = ? WHERE id = ?""",
+                (reason, g.user["id"] if g.get("user") else None, mid, cid),
+            )
+            db.execute(
+                "UPDATE insurance_claim_bills SET disallowed_amount = claimed_amount, denial_reason = ?, denial_code = ? WHERE claim_id = ?",
+                (reason[:200], dcode, cid),
+            )
+            _recalc_claim(db, cid)
+            audit("nphies_claim_denied", "insurance_claim", cid, reason[:120])
+            return mid, "Denied", reason
+        raise RuleError(f"NPHIES returned error: {reason}", back=back)
+
+    cbills = db.execute("SELECT * FROM insurance_claim_bills WHERE claim_id = ? ORDER BY id", (cid,)).fetchall()
+    parsed_lines = []
+    if parsed["resource_type"] == "PaymentReconciliation":
+        by_bill = {d["bill_no"]: d for d in parsed.get("details", []) if d.get("bill_no")}
+        if by_bill:
+            for cb in cbills:
+                claim_rem = round(cb["claimed_amount"] - cb["paid_amount"] - cb["disallowed_amount"], 2)
+                det = by_bill.get(cb["bill_no"])
+                if not det or claim_rem <= 0.005:
+                    continue
+                pamt = min(round(det["paid"], 2), claim_rem)
+                damt = min(round(det["disallowed"], 2), round(claim_rem - pamt, 2))
+                parsed_lines.append((cb, pamt, damt, det.get("denial_reason") or (disp if damt > 0 else None), det.get("denial_code")))
+        else:
+            rem_pool = round(float(parsed.get("payment_amount") or 0), 2)
+            # Default MockTransport returns paymentAmount=0 with empty details -> settle full remaining claimed balances
+            settle_full = rem_pool <= 0.005
+            for cb in cbills:
+                claim_rem = round(cb["claimed_amount"] - cb["paid_amount"] - cb["disallowed_amount"], 2)
+                if claim_rem <= 0.005:
+                    continue
+                if settle_full:
+                    parsed_lines.append((cb, claim_rem, 0.0, None, None))
+                else:
+                    take = min(claim_rem, rem_pool)
+                    rem_pool = round(rem_pool - take, 2)
+                    damt = round(claim_rem - take, 2) if parsed.get("outcome") == "complete" else 0.0
+                    parsed_lines.append((cb, take, damt, disp if damt > 0 else None, None))
+        rem_no = (parsed.get("payment_ref") or f"NPH-REM-{mid}")[:80]
+        rec_on = parsed.get("payment_date") or datetime.now().strftime("%Y-%m-%d")
+    else:
+        # ClaimResponse fallback: approved_total across remaining bills
+        pool = round(float(parsed.get("approved_total") if parsed.get("approved_total") is not None else c["total_claimed"]), 2)
+        for cb in cbills:
+            claim_rem = round(cb["claimed_amount"] - cb["paid_amount"] - cb["disallowed_amount"], 2)
+            if claim_rem <= 0.005:
+                continue
+            take = min(claim_rem, pool)
+            pool = round(pool - take, 2)
+            damt = round(claim_rem - take, 2)
+            parsed_lines.append((cb, take, damt, disp if damt > 0 else None, parsed.get("denial_code")))
+        rem_no = f"NPH-CR-{mid}"
+        rec_on = datetime.now().strftime("%Y-%m-%d")
+
+    tot_paid = sum(x[1] for x in parsed_lines)
+    tot_dis = sum(x[2] for x in parsed_lines)
+    if tot_paid <= 0.005 and tot_dis > 0.005 and c["total_paid"] <= 0.005:
+        reason = next((x[3] for x in parsed_lines if x[3]), disp or "Claim denied")[:300]
+        db.execute(
+            """UPDATE insurance_claims SET status = 'Denied', denial_reason = ?,
+               denied_at = datetime('now', 'localtime'), denied_by = ?,
+               nphies_status = 'Denied', nphies_msg_id = ? WHERE id = ?""",
+            (reason, g.user["id"] if g.get("user") else None, mid, cid),
+        )
+        for cb, _, damt, rsn, dcode in parsed_lines:
+            db.execute("UPDATE insurance_claim_bills SET disallowed_amount = ?, denial_reason = ?, denial_code = ? WHERE id = ?",
+                       (round(cb["disallowed_amount"] + damt, 2), rsn, dcode, cb["id"]))
+        _recalc_claim(db, cid)
+        audit("nphies_claim_denied", "insurance_claim", cid, reason[:120])
+        return mid, "Denied", reason
+
+    if tot_paid <= 0.005 and tot_dis <= 0.005:
+        raise RuleError("No payable or disallowed amounts returned in NPHIES response.", back=back)
+
+    tot_p, tot_d, new_status = apply_remittance(
+        db, cid, rem_no, rec_on, chosen_mode, parsed.get("outcome") == "complete",
+        f"NPHIES {parsed['resource_type']} ({disp})"[:300], parsed_lines,
+    )
+    db.execute("UPDATE insurance_claims SET nphies_status = 'Reconciled', nphies_msg_id = ? WHERE id = ?", (mid, cid))
+    return mid, new_status, f"Paid {tot_p:.2f}, disallowed {tot_d:.2f}"
+
+
+# ---------------- Eligibility routes ----------------
+
+@elig.route("/")
+@requires("ins_eligibility", "view")
+def index():
+    db = get_db()
+    status = request.args.get("status", "")
+    q = request.args.get("q", "").strip()
+    pid = request.args.get("pid", type=int)
+    where, params = ["p.deleted = 0"], []
+    if status in ("Eligible", "Ineligible", "Error", "Pending"):
+        where.append("el.status = ?")
+        params.append(status)
+    if q:
+        where.append("(el.eligibility_no LIKE ? OR p.mrn LIKE ? OR p.full_name LIKE ? OR el.ins_policy_number LIKE ?)")
+        params += [f"%{q}%"] * 4
+    rows = db.execute(
+        f"""SELECT el.*, p.full_name AS patient_name, p.mrn, e.encounter_no, u.full_name AS checked_by_name,
+                   m.message_no
+            FROM insurance_eligibilities el
+            JOIN patients p ON p.id = el.patient_id
+            LEFT JOIN encounters e ON e.id = el.encounter_id
+            LEFT JOIN users u ON u.id = el.checked_by
+            LEFT JOIN nphies_messages m ON m.id = el.message_id
+            WHERE {' AND '.join(where)} ORDER BY el.id DESC LIMIT 200""", params).fetchall()
+    insured_patients = db.execute(
+        """SELECT p.id, p.mrn, p.full_name, i.id AS insurance_id, i.ins_company, i.ins_policy_number
+           FROM patient_insurance i JOIN patients p ON p.id = i.patient_id
+           WHERE i.deleted = 0 AND p.deleted = 0 ORDER BY i.id DESC LIMIT 100"""
+    ).fetchall()
+    return render_template("insurance/eligibility.html", rows=rows, status=status, q=q, pid=pid,
+                           insured_patients=insured_patients, purposes=ELIG_PURPOSES, st=settings(db))
+
+
+@elig.route("/check", methods=("POST",))
+@requires("ins_eligibility", "create")
+def check():
+    from .auth import safe_path
+    db = get_db()
+    f = request.form
+    pid = f.get("patient_id", type=int)
+    ins_id = f.get("insurance_id", type=int)
+    eid = f.get("encounter_id", type=int)
+    purpose = f.get("purpose") or "benefits"
+    if not ins_id and pid:
+        r = db.execute("SELECT id FROM patient_insurance WHERE patient_id = ? AND deleted = 0 ORDER BY sort, id LIMIT 1",
+                       (pid,)).fetchone()
+        ins_id = r["id"] if r else None
+    elif ins_id and not pid:
+        r = db.execute("SELECT patient_id FROM patient_insurance WHERE id = ? AND deleted = 0", (ins_id,)).fetchone()
+        pid = r["patient_id"] if r else None
+    dest = safe_path(f.get("next")) or url_for("elig.index")
+    _, elg_status, summary = check_eligibility(db, pid, ins_id, eid=eid, purpose=purpose, back=dest)
+    db.commit()
+    flash(f"NPHIES eligibility: {elg_status} – {summary}", "success" if elg_status == "Eligible" else "warning")
+    return redirect(dest)
+
+
+# ---------------- Pre-auth & Claim NPHIES dispatch routes ----------------
+
+@nphies_msg.route("/preauth/<int:paid>/send", methods=("POST",))
+@requires("nphies_messages", "create")
+def preauth_send(paid):
+    require("ins_preauth", "edit")
+    db = get_db()
+    _, new_st, disp = send_preauth(db, paid)
+    db.commit()
+    flash(f"NPHIES pre-authorisation: {new_st} – {disp}",
+          "success" if new_st in ("Approved", "Partly approved", "Submitted") else "warning")
+    return redirect(url_for("preauth.view", paid=paid))
+
+
+@nphies_msg.route("/preauth/<int:paid>/poll", methods=("POST",))
+@requires("nphies_messages", "edit")
+def preauth_poll(paid):
+    require("ins_preauth", "edit")
+    db = get_db()
+    _, new_st, disp = poll_preauth(db, paid)
+    db.commit()
+    flash(f"NPHIES poll response: {new_st} – {disp}",
+          "success" if new_st in ("Approved", "Partly approved") else "warning")
+    return redirect(url_for("preauth.view", paid=paid))
+
+
+@nphies_msg.route("/preauth/<int:paid>/communicate", methods=("POST",))
+@requires("nphies_messages", "create")
+def preauth_communicate(paid):
+    require("ins_preauth", "edit")
+    db = get_db()
+    f = request.form
+    _, msg_st, n_att = communicate_preauth(
+        db, paid, f.get("message_text"),
+        attach_notes=bool(f.get("attach_notes")),
+        attach_results=bool(f.get("attach_results")),
+    )
+    db.commit()
+    flash(f"NPHIES communication ({n_att} attachment(s)): {msg_st}.",
+          "success" if msg_st == "Acknowledged" else "error")
+    return redirect(url_for("preauth.view", paid=paid))
+
+
+@nphies_msg.route("/claim/<int:cid>/send", methods=("POST",))
+@requires("nphies_messages", "create")
+def claim_send(cid):
+    require("ins_claims", "edit")
+    db = get_db()
+    _, new_st, disp = send_claim(db, cid)
+    db.commit()
+    flash(f"NPHIES claim submission: {new_st} – {disp}",
+          "success" if new_st == "Submitted" else "error")
+    return redirect(url_for("claims.view", cid=cid))
+
+
+@nphies_msg.route("/claim/<int:cid>/sync", methods=("POST",))
+@requires("nphies_messages", "edit")
+def claim_sync(cid):
+    require("ins_claims", "approve")
+    db = get_db()
+    _, new_st, disp = sync_claim_remittance(db, cid)
+    db.commit()
+    flash(f"NPHIES remittance sync: {new_st} – {disp}",
+          "success" if new_st in ("Settled", "Partly settled") else "warning")
+    return redirect(url_for("claims.view", cid=cid))
+

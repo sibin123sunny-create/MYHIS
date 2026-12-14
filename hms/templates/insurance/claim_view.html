@@ -8,6 +8,7 @@
   </div>
   <div class="actions">
     {% if c.preauth_id %}<a class="btn ghost" href="{{ url_for('preauth.view', paid=c.preauth_id) }}">Pre-auth {{ c.preauth_no }}</a>{% endif %}
+    {% if c.status == 'Denied' and can('ins_claims', 'create') %}<a class="btn primary" href="{{ url_for('claims.new', pid=c.patient_id, resubmit_of=c.id) }}">Correct &amp; resubmit</a>{% endif %}
     {% if can('ins_claims', 'print') %}<a class="btn" href="{{ url_for('claims.print_claim', cid=c.id) }}" target="_blank">Print claim</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('claims.index') }}">← Claims</a>
   </div>
@@ -36,6 +37,8 @@
       {% if c.clinical_notes %}<dt>Notes</dt><dd>{{ c.clinical_notes }}</dd>{% endif %}
       {% if c.submitted_at %}<dt>Submitted</dt><dd>{{ (c.submitted_on or c.submitted_at)|nice_date }}{% if c.submission_ref %} · ref <span class="mono">{{ c.submission_ref }}</span>{% endif %}{% if c.submitted_by_name %} · {{ c.submitted_by_name }}{% endif %}</dd>{% endif %}
       {% if c.settled_at %}<dt>Settled</dt><dd>{{ c.settled_at|nice_date }}{% if c.settled_by_name %} · {{ c.settled_by_name }}{% endif %}</dd>{% endif %}
+      {% if resub_from %}<dt>Resubmitted from</dt><dd><a class="mono" href="{{ url_for('claims.view', cid=resub_from.id) }}">{{ resub_from.claim_no }}</a></dd>{% endif %}
+      {% if resubs %}<dt>Resubmissions</dt><dd>{% for rs in resubs %}<a class="mono" href="{{ url_for('claims.view', cid=rs.id) }}">{{ rs.claim_no }}</a> <span class="badge {{ STATUS_CLASS.get(rs.status, '') }}">{{ rs.status }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</dd>{% endif %}
     </dl>
 
     <h3>Included bills</h3>
@@ -50,7 +53,7 @@
           <td class="right nowrap">{{ '%.2f'|format(cb.current_net) }}</td>
           <td class="right nowrap">{{ '%.2f'|format(cb.claimed_amount) }}</td>
           <td class="right nowrap">{{ '%.2f'|format(cb.paid_amount) }}</td>
-          <td class="right nowrap">{{ '%.2f'|format(cb.disallowed_amount) }}{% if cb.written_off_amount > 0 %}<div class="muted small">written off {{ '%.2f'|format(cb.written_off_amount) }}</div>{% endif %}{% if cb.denial_reason %}<div class="muted small">{{ cb.denial_reason }}</div>{% endif %}</td>
+          <td class="right nowrap">{{ '%.2f'|format(cb.disallowed_amount) }}{% if cb.written_off_amount > 0 %}<div class="muted small">written off {{ '%.2f'|format(cb.written_off_amount) }}</div>{% endif %}{% if cb.denial_code or cb.denial_reason %}<div class="muted small">{% if cb.denial_code %}<span class="mono">{{ cb.denial_code }}</span> {% endif %}{{ cb.denial_reason or '' }}</div>{% endif %}</td>
           <td><span class="badge bill-{{ cb.bill_status|lower|replace(' ', '') }}">{{ cb.bill_status }}</span></td>
           <td class="right">
             {% if c.status in ('Partly settled', 'Settled') and cb.disallowed_amount > cb.written_off_amount + 0.005 and (cb.current_net - cb.current_paid) > 0.005 and can('ins_claims', 'approve') %}
@@ -91,12 +94,27 @@
 
     {% if can('nphies_messages') %}
     <h3>NPHIES FHIR</h3>
-    {% if can('nphies_messages', 'create') %}
-    <form class="inline" method="post" action="{{ url_for('nphies_msg.claim_build', cid=c.id) }}">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <button class="btn small">Build &amp; validate NPHIES bundle</button>
-    </form>
-    {% endif %}
+    <div class="actions">
+      {% if can('nphies_messages', 'create') %}
+      <form class="inline" method="post" action="{{ url_for('nphies_msg.claim_build', cid=c.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small">Build &amp; validate bundle</button>
+      </form>
+      {% endif %}
+      {% if c.status == 'Draft' and can('ins_claims', 'edit') and can('nphies_messages', 'create') %}
+      <form class="inline" method="post" action="{{ url_for('nphies_msg.claim_send', cid=c.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small primary">Submit via NPHIES</button>
+      </form>
+      {% endif %}
+      {% if c.status in ('Submitted', 'Partly settled') and can('ins_claims', 'approve') and can('nphies_messages', 'edit') %}
+      <form class="inline" method="post" action="{{ url_for('nphies_msg.claim_sync', cid=c.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small">Sync NPHIES remittance</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if c.nphies_status %}<p class="small muted">NPHIES status: <strong>{{ c.nphies_status }}</strong></p>{% endif %}
     {% if nphies_msgs %}
     <ul class="small">{% for nm in nphies_msgs %}
       <li><a class="mono" href="{{ url_for('nphies_msg.view', mid=nm.id) }}">{{ nm.message_no }}</a> · <span class="badge {{ STATUS_CLASS.get(nm.status, '') }}">{{ nm.status }}</span>{% if nm.outcome_text %} · {{ nm.outcome_text }}{% endif %}</li>

@@ -372,8 +372,10 @@ def view(pid):
     encounters = get_db().execute(
         """SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
            WHERE e.patient_id = ? ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
+    from .nphies import eligibilities_for
+    eligibilities = eligibilities_for(get_db(), pid, limit=5)
     return render_template("patients/view.html", p=p, appts=appts, lists=lists, cfg=get_cfg(), F=F,
-                           encounters=encounters)
+                           encounters=encounters, eligibilities=eligibilities)
 
 
 @bp.route("/<int:pid>/delete", methods=("POST",))

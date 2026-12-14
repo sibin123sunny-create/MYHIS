@@ -57,6 +57,21 @@
         · {{ '%.2f'|format(bill.net) }} <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ bill.status }}</span>{% else %}—{% endif %}</dd>
       <dt>Created</dt><dd>{{ e.created_by_name or '—' }}{% if e.closed_at %} · closed {{ e.closed_at|nice_date }} {{ e.closed_at[11:16]|time12 }}{% endif %}</dd>
     </dl>
+    {% if e.payer_type == 'Insurance' and e.insurance_id %}
+    <div class="toolbar">
+      {% if can('ins_eligibility', 'create') %}
+      <form method="post" action="{{ url_for('elig.check') }}" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="patient_id" value="{{ e.patient_id }}">
+        <input type="hidden" name="insurance_id" value="{{ e.insurance_id }}">
+        <input type="hidden" name="encounter_id" value="{{ e.id }}">
+        <input type="hidden" name="next" value="{{ url_for('encounters.view', eid=e.id) }}">
+        <button class="btn small">Check NPHIES eligibility</button>
+      </form>
+      {% endif %}
+      {% if eligibilities %}{% set last_el = eligibilities[0] %}<span class="badge {{ STATUS_CLASS.get(last_el.status, '') }}">{{ last_el.status }}</span> <span class="small muted">{{ last_el.eligibility_no }} · {{ last_el.checked_at|nice_date }}</span>{% endif %}
+    </div>
+    {% endif %}
     {% if e.status == 'Open' and can('encounters', 'cancel') %}
     <details class="cancel-box">
       <summary class="small">Cancel encounter (created in error)</summary>

@@ -68,12 +68,27 @@
 
     {% if can('nphies_messages') %}
     <h3>NPHIES FHIR</h3>
-    {% if can('nphies_messages', 'create') %}
-    <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_build', paid=r.id) }}">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <button class="btn small">Build &amp; validate NPHIES bundle</button>
-    </form>
-    {% endif %}
+    <div class="actions">
+      {% if can('nphies_messages', 'create') %}
+      <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_build', paid=r.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small">Build &amp; validate bundle</button>
+      </form>
+      {% endif %}
+      {% if r.status in ('Draft', 'Info requested') and can('ins_preauth', 'edit') and can('nphies_messages', 'create') %}
+      <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_send', paid=r.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small primary">Send via NPHIES</button>
+      </form>
+      {% endif %}
+      {% if r.status in ('Submitted', 'Info requested') and can('ins_preauth', 'edit') and can('nphies_messages', 'edit') %}
+      <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_poll', paid=r.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small">Poll NPHIES response</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if r.nphies_status %}<p class="small muted">NPHIES status: <strong>{{ r.nphies_status }}</strong></p>{% endif %}
     {% if nphies_msgs %}
     <ul class="small">{% for nm in nphies_msgs %}
       <li><a class="mono" href="{{ url_for('nphies_msg.view', mid=nm.id) }}">{{ nm.message_no }}</a> · <span class="badge {{ STATUS_CLASS.get(nm.status, '') }}">{{ nm.status }}</span>{% if nm.outcome_text %} · {{ nm.outcome_text }}{% endif %}</li>
@@ -90,6 +105,19 @@
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <div class="fld"><label>Insurer / portal reference</label><input name="payer_ref" value="{{ r.payer_ref or '' }}" maxlength="80"></div>
         <div class="form-actions"><button class="btn primary">Submit pre-authorisation</button></div>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if r.status in ('Submitted', 'Info requested') and can('ins_preauth', 'edit') and can('nphies_messages', 'create') %}
+    <section class="card">
+      <h2>Send NPHIES follow-up (Communication)</h2>
+      <form class="form" method="post" action="{{ url_for('nphies_msg.preauth_communicate', paid=r.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="fld"><label>Clinical response / explanation <span class="star">*</span></label><textarea name="message_text" rows="2" maxlength="1000" required placeholder="Clinical justification or reply to insurer query"></textarea></div>
+        <label class="check"><input type="checkbox" name="attach_notes" value="1" checked> Attach encounter clinical notes</label>
+        <label class="check"><input type="checkbox" name="attach_results" value="1" checked> Attach authorised lab / imaging results</label>
+        <div class="form-actions"><button class="btn">Send Communication</button></div>
       </form>
     </section>
     {% endif %}

@@ -9457,7 +9457,7 @@ def test_nphies_setup_payers_fhir_validation_and_mock_transport(client, app):
                                 (msg_clm["id"],)).fetchone()
     assert sent["status"] == "Acknowledged" and sent["http_status"] == 200 and view_audit is not None
     parsed = parse_response(json.loads(sent["response_json"]))
-    assert parsed["resource_type"] == "ClaimResponse" and parsed["outcome"] == "complete"
+    assert parsed["resource_type"] == "ClaimResponse" and parsed["outcome"] in ("complete", "queued")
 
     # Eligibility bundle builder + MockTransport check
     with app.app_context():
@@ -9506,4 +9506,271 @@ def test_nphies_migration_old_db(app, tmp_path):
         assert ("nphies_messages", "view") in privs and ("nphies_messages", "create") in privs
         assert ("nphies_setup", "view") in privs
         assert db.execute("SELECT id FROM nphies_settings WHERE id = 1").fetchone()[0] == 1
+
+
+# ---------------- NPHIES transactions (plan phase 51) ----------------
+
+def nph51_prepare_visit(client, app):
+    """Set up NPHIES Mock mode, Bupa payer, a patient with Iqama + SCFHS-licensed doctor, and an Insurance visit."""
+    nph_setup(client, enabled=True, mode="Mock")
+    nph_map_payer(client, company="Bupa", payer_id="NPH-PAY-001")
+    mpi_register(client, "0557778899", [{"doc_type": "Iqama", "doc_value": mpi_iqama("66662222")}],
+                 first="Khalid", last_name="Alzahrani")
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM patients WHERE first_name = 'Khalid' ORDER BY id DESC LIMIT 1").fetchone()[0]
+        doc = db.execute("SELECT id FROM doctors ORDER BY id LIMIT 1").fetchone()
+        et_id = db.execute("SELECT id FROM encounter_types WHERE name = 'Normal'").fetchone()[0]
+        db.execute("UPDATE encounter_types SET sbs_code = '90001-00-00' WHERE id = ?", (et_id,))
+        l001 = db.execute("SELECT * FROM services WHERE code = 'L001'").fetchone()
+        db.execute("UPDATE services SET sbs_code = '66500-00-00' WHERE id = ?", (l001["id"],))
+        u_doc = db.execute("SELECT id FROM users WHERE doctor_id = ? LIMIT 1", (doc["id"],)).fetchone()
+        uid_doc = u_doc["id"] if u_doc else db.execute(
+            "INSERT INTO users (doctor_id, full_name, password_hash, role, user_type, can_login) VALUES (?, 'Dr. Asha Menon', 'x', 'doctor', 'Doctor', 0)",
+            (doc["id"],)).lastrowid
+        db.execute("""INSERT INTO practitioner_licences (user_id, authority, licence_no, valid_from, valid_to)
+                      VALUES (?, 'SCFHS', '11-R-778899', '2025-01-01', '2030-12-31')""", (uid_doc,))
+        icd = db.execute("SELECT id FROM icd10_codes WHERE active = 1 ORDER BY id LIMIT 1").fetchone()[0]
+        db.commit()
+    pol_id = ins_policy(app, pid, company="Bupa", policy_no="POL-510", plan="VIP")
+    t_enc = token(client, "/encounters/new")
+    client.post("/encounters/new", data={
+        "_csrf": t_enc, "patient_id": pid, "doctor_id": doc["id"], "encounter_type_id": et_id,
+        "payer_type": "Insurance", "insurance_id": pol_id,
+    })
+    with app.app_context():
+        db = get_db()
+        enc = db.execute("SELECT * FROM encounters WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, icd_id, code, description, code_system)
+                      VALUES (?, ?, ?, 'J06.9', 'Acute upper respiratory infection', 'ICD-10-AM')""",
+                   (enc["id"], pid, icd))
+        db.commit()
+    return pid, pol_id, enc, l001
+
+
+def test_nphies_eligibility_patient_encounter_and_expired(client, app):
+    login(client)
+    pid, pol_id, enc, _ = nph51_prepare_visit(client, app)
+
+    # 1. Patient profile eligibility check (active policy -> Eligible)
+    t_pt = token(client, f"/patients/{pid}")
+    r_pt = client.post("/insurance/eligibility/check", data={
+        "_csrf": t_pt, "patient_id": pid, "insurance_id": pol_id, "next": f"/patients/{pid}",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES eligibility: Eligible" in r_pt and "OP / IP / Pharmacy benefits active" in r_pt
+
+    # 2. Encounter view eligibility check (links encounter_id)
+    t_en = token(client, f"/encounters/{enc['id']}")
+    r_en = client.post("/insurance/eligibility/check", data={
+        "_csrf": t_en, "patient_id": pid, "insurance_id": pol_id, "encounter_id": enc["id"],
+        "next": f"/encounters/{enc['id']}",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES eligibility: Eligible" in r_en
+    with app.app_context():
+        rows = get_db().execute("SELECT * FROM insurance_eligibilities WHERE patient_id = ? ORDER BY id", (pid,)).fetchall()
+    assert len(rows) == 2 and rows[0]["status"] == "Eligible" and rows[1]["encounter_id"] == enc["id"]
+    assert "ELG" in client.get("/insurance/eligibility/").get_data(as_text=True)
+
+    # 3. Expired policy -> MockTransport returns inforce=False (Ineligible)
+    with app.app_context():
+        db = get_db()
+        exp_pol = db.execute(
+            """INSERT INTO patient_insurance (patient_id, ins_company, ins_policy_number, ins_plan, ins_valid_to)
+               VALUES (?, 'Bupa', 'POL-OLD', 'Silver', '2020-01-01')""", (pid,)).lastrowid
+        db.commit()
+    t_el = token(client, "/insurance/eligibility/")
+    r_exp = client.post("/insurance/eligibility/check", data={
+        "_csrf": t_el, "insurance_id": exp_pol, "purpose": "discovery",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Ineligible" in r_exp and "Policy expired on 2020-01-01" in r_exp
+
+    # Access check without ins_eligibility
+    make_user(client, app, "noelig1", privs=["patients:view"])
+    relogin(client, "noelig1")
+    t_noel = token(client, "/")
+    assert client.get("/insurance/eligibility/").status_code == 403
+    assert client.post("/insurance/eligibility/check", data={"_csrf": t_noel, "insurance_id": pol_id}).status_code == 403
+
+
+def test_nphies_preauth_send_communication_and_poll(client, app):
+    import json
+    from hms.nphies import MockTransport, communicate_preauth, poll_preauth
+
+    login(client)
+    pid, pol_id, enc, l001 = nph51_prepare_visit(client, app)
+    # Place SBS-coded order on encounter and create Draft pre-auth from encounter
+    t_ord = token(client, f"/emr/patient/{pid}?eid={enc['id']}&tab=orders")
+    client.post(f"/emr/orders/encounter/{enc['id']}", data={
+        "_csrf": t_ord, "svc_id": l001["id"], "svc_qty": "1", "svc_priority": "Routine", "svc_note": "",
+    })
+    t_pa = token(client, f"/insurance/preauth/new?eid={enc['id']}")
+    client.post(f"/insurance/preauth/new?eid={enc['id']}", data={
+        "_csrf": t_pa, "insurance_id": pol_id, "diagnosis": "J06.9 Acute URI",
+        "clinical_summary": "Persistent fever", "requested_amount": "150", "action": "draft",
+    })
+    with app.app_context():
+        db = get_db()
+        pa_id = db.execute("SELECT id FROM insurance_preauths WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+        # Add clinical note and authorised diagnostic result for Communication attachments
+        db.execute(
+            """INSERT INTO clinical_notes (patient_id, encounter_id, template_name, template_type, structure, vals)
+               VALUES (?, ?, 'Consult note', 'doctor', '[]', ?)""",
+            (pid, enc["id"], json.dumps({"History": "High fever x4d"})))
+        oid = db.execute("SELECT id FROM service_orders WHERE encounter_id = ?", (enc["id"],)).fetchone()[0]
+        db.execute("INSERT INTO diag_results (order_id, section, status, impression, authorised_at) VALUES (?, 'Laboratory', 'Authorised', 'WBC 14.5', '2026-12-14 10:00:00')",
+                   (oid,))
+        db.commit()
+
+    # 1. Send Draft preauth via HTTP (MockTransport -> Approved)
+    t_pav = token(client, f"/insurance/preauth/{pa_id}")
+    r_send = client.post(f"/insurance/nphies/preauth/{pa_id}/send", data={"_csrf": t_pav}, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES pre-authorisation: Approved" in r_send
+    with app.app_context():
+        pa = get_db().execute("SELECT * FROM insurance_preauths WHERE id = ?", (pa_id,)).fetchone()
+    assert pa["status"] == "Approved" and pa["approval_no"].startswith("CHI-PA-") and pa["approved_amount"] == 150
+
+    # 2. Simulate Info requested -> Communication with note/result attachments -> Poll -> Approved
+    with app.app_context():
+        db = get_db()
+        pa2_id = db.execute(
+            """INSERT INTO insurance_preauths
+               (preauth_no, patient_id, insurance_id, ins_company, ins_policy_number, source_type,
+                encounter_id, diagnosis, clinical_summary, items_json, requested_amount, status, payer_ref)
+               VALUES ('PA2026990002', ?, ?, 'Bupa', 'POL-510', 'Encounter', ?, 'J06.9 Acute URI',
+                       'Needs approval', '[]', 150, 'Info requested', 'CHI-QUERY-1')""",
+            (pid, pol_id, enc["id"])).lastrowid
+        db.commit()
+
+    t_pa2 = token(client, f"/insurance/preauth/{pa2_id}")
+    r_comm = client.post(f"/insurance/nphies/preauth/{pa2_id}/communicate", data={
+        "_csrf": t_pa2, "message_text": "Attached CBC and fever history", "attach_notes": "1", "attach_results": "1",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES communication (2 attachment(s)): Acknowledged" in r_comm
+    with app.app_context():
+        db = get_db()
+        pa2 = db.execute("SELECT * FROM insurance_preauths WHERE id = ?", (pa2_id,)).fetchone()
+        comm_msg = db.execute("SELECT request_json FROM nphies_messages WHERE preauth_id = ? AND msg_type = 'Communication'",
+                              (pa2_id,)).fetchone()
+    assert pa2["status"] == "Submitted" and pa2["nphies_status"] == "Communicated"
+    comm_res = next(e["resource"] for e in json.loads(comm_msg["request_json"])["entry"]
+                    if e["resource"]["resourceType"] == "Communication")
+    assert len(comm_res["payload"]) == 3  # 1 text + 1 note + 1 authorised result
+
+    r_poll = client.post(f"/insurance/nphies/preauth/{pa2_id}/poll", data={"_csrf": t_pa2}, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES poll response: Approved" in r_poll
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM insurance_preauths WHERE id = ?", (pa2_id,)).fetchone()[0] == "Approved"
+
+
+def test_nphies_claim_send_remittance_sync_and_denial_resubmit(client, app):
+    from hms.nphies import MockTransport, sync_claim_remittance
+
+    login(client)
+    pid, pol_id, enc, _ = nph51_prepare_visit(client, app)
+    with app.app_context():
+        db = get_db()
+        con_bill = db.execute("SELECT id FROM bills WHERE encounter_id = ?", (enc["id"],)).fetchone()[0]
+
+    # Create Draft Claim and dispatch via NPHIES
+    t_cn = token(client, f"/insurance/claims/new?pid={pid}")
+    client.post(f"/insurance/claims/new?pid={pid}", data={
+        "_csrf": t_cn, "insurance_id": pol_id, "bill_id": str(con_bill),
+        f"claimed_{con_bill}": "300", "action": "draft",
+    })
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM insurance_claims WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+    t_cv = token(client, f"/insurance/claims/{cid}")
+    r_send = client.post(f"/insurance/nphies/claim/{cid}/send", data={"_csrf": t_cv}, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES claim submission: Submitted" in r_send
+
+    # Sync PaymentReconciliation via MockTransport -> pays the bill via billing.recalc & settles claim
+    r_sync = client.post(f"/insurance/nphies/claim/{cid}/sync", data={"_csrf": t_cv}, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES remittance sync: Settled" in r_sync
+    with app.app_context():
+        db = get_db()
+        cl = db.execute("SELECT * FROM insurance_claims WHERE id = ?", (cid,)).fetchone()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (con_bill,)).fetchone()
+    assert cl["status"] == "Settled" and cl["total_paid"] == 300 and cl["nphies_status"] == "Reconciled"
+    assert b["status"] == "Paid" and b["paid"] == 300
+    assert_bill_invariants(app)
+
+    # Denial on remittance sync + Correct & Resubmit flow
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET status = 'Closed' WHERE id = ?", (enc["id"],))
+        db.commit()
+        doc = db.execute("SELECT id FROM doctors ORDER BY id LIMIT 1").fetchone()
+        et_id = db.execute("SELECT id FROM encounter_types WHERE name = 'Normal'").fetchone()[0]
+    t_enc = token(client, "/encounters/new")
+    client.post("/encounters/new", data={
+        "_csrf": t_enc, "patient_id": pid, "doctor_id": doc["id"], "encounter_type_id": et_id,
+        "payer_type": "Insurance", "insurance_id": pol_id,
+    })
+    with app.app_context():
+        db = get_db()
+        enc2 = db.execute("SELECT id FROM encounters WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+        bill2 = db.execute("SELECT id FROM bills WHERE encounter_id = ?", (enc2,)).fetchone()[0]
+    t_cn2 = token(client, f"/insurance/claims/new?pid={pid}&bill_id={bill2}")
+    client.post(f"/insurance/claims/new?pid={pid}&bill_id={bill2}", data={
+        "_csrf": t_cn2, "insurance_id": pol_id, "bill_id": str(bill2),
+        f"claimed_{bill2}": "300", "diagnosis_codes": "J06.9 Acute URI", "action": "submit",
+    })
+    with app.app_context():
+        db = get_db()
+        cid2 = db.execute("SELECT id FROM insurance_claims WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+        # Wrap ClaimResponse inside a message Bundle for parse_response
+        deny_tr = MockTransport(handler=lambda bdl, st: {
+            "ok": False, "http_status": 200, "outcome_code": "error", "outcome_text": "Missing clinical justification",
+            "response": {"resourceType": "Bundle", "type": "message", "entry": [
+                {"resource": {"resourceType": "ClaimResponse", "outcome": "error",
+                              "disposition": "Missing clinical justification",
+                              "error": [{"code": {"coding": [{"code": "MN-01", "display": "Missing clinical justification"}]}}]}}
+            ]},
+        })
+        from flask import g
+        g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
+        _, st2, _ = sync_claim_remittance(db, cid2, transport=deny_tr)
+        db.commit()
+        denied = db.execute("SELECT * FROM insurance_claims WHERE id = ?", (cid2,)).fetchone()
+        cb2 = db.execute("SELECT * FROM insurance_claim_bills WHERE claim_id = ?", (cid2,)).fetchone()
+    assert st2 == "Denied" and denied["status"] == "Denied" and cb2["denial_code"] == "MN-01"
+
+    # Correct & Resubmit from the Denied claim opens prefilled form & links resubmitted_from_id
+    resub_page = client.get(f"/insurance/claims/new?pid={pid}&resubmit_of={cid2}").get_data(as_text=True)
+    assert "Resubmitting denied claim" in resub_page
+    t_resub = token(client, f"/insurance/claims/new?pid={pid}&resubmit_of={cid2}")
+    client.post(f"/insurance/claims/new?pid={pid}&resubmit_of={cid2}", data={
+        "_csrf": t_resub, "insurance_id": pol_id, "resubmit_of": cid2, "bill_id": str(bill2),
+        f"claimed_{bill2}": "300", "diagnosis_codes": "J06.9 Acute upper respiratory infection",
+        "clinical_notes": "Corrected diagnosis & fever chart", "action": "submit",
+    })
+    with app.app_context():
+        db = get_db()
+        cid3 = db.execute("SELECT id FROM insurance_claims WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
+        c3 = db.execute("SELECT * FROM insurance_claims WHERE id = ?", (cid3,)).fetchone()
+    assert c3["resubmitted_from_id"] == cid2
+    cv3 = client.get(f"/insurance/claims/{cid3}").get_data(as_text=True)
+    assert "Resubmitted from" in cv3 and denied["claim_no"] in cv3
+
+
+def test_nphies_transactions_migration_old_db(app, tmp_path):
+    import sqlite3
+    from hms.db import migrate
+    path = app.config["DATABASE"]
+    con = sqlite3.connect(path)
+    con.executescript("PRAGMA foreign_keys = OFF; DROP TABLE IF EXISTS insurance_eligibilities;")
+    con.commit()
+    con.close()
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("""INSERT INTO users (username, full_name, password_hash, role, user_type)
+                            VALUES ('fo_elg', 'Front Desk Elig', 'x', 'receptionist', 'Normal User')""").lastrowid
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'encounters', 'view')", (uid,))
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'encounters', 'create')", (uid,))
+        db.commit()
+        migrate()
+        migrate()
+        privs = {(r[0], r[1]) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))}
+        assert ("ins_eligibility", "view") in privs and ("ins_eligibility", "create") in privs
+
 

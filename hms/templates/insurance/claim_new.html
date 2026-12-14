@@ -48,6 +48,8 @@
   <div class="actions"><a class="btn ghost" href="{{ url_for('claims.new') }}">Change patient</a></div>
 </div>
 
+{% if orig_claim %}<div class="flash info">Resubmitting denied claim <strong class="mono">{{ orig_claim.claim_no }}</strong>{% if orig_claim.denial_reason %} ({{ orig_claim.denial_reason }}){% endif %}.</div>{% endif %}
+
 {% if not policies %}
 <div class="flash error">This patient has no insurance policy on file.</div>
 {% elif not bills %}
@@ -55,6 +57,7 @@
 {% else %}
 <form method="post" class="card form">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if orig_claim %}<input type="hidden" name="resubmit_of" value="{{ orig_claim.id }}">{% endif %}
   <h2>Claim details</h2>
   <div class="fgrid">
     <div class="fld span2">
@@ -92,7 +95,7 @@
     </div>
     <div class="fld span2">
       <label>Clinical / billing notes</label>
-      <input name="clinical_notes" maxlength="500">
+      <input name="clinical_notes" value="{{ orig_claim.clinical_notes if orig_claim and orig_claim.clinical_notes else '' }}" maxlength="500">
     </div>
   </div>
 
@@ -103,7 +106,7 @@
     <tbody>
     {% for b in bills %}
       {% set rem = b.net - b.paid %}
-      {% set tick = (not bill_id) or (bill_id == b.id) %}
+      {% set tick = (not preselect_bills) or (b.id in preselect_bills) %}
       <tr>
         <td><input type="checkbox" name="bill_id" value="{{ b.id }}" {{ 'checked' if tick }}></td>
         <td class="nowrap"><a class="mono" href="{{ url_for('billing.view', bid=b.id) }}" target="_blank">{{ b.bill_no }}</a><div class="muted small">{{ b.bill_at|nice_date }}</div></td>

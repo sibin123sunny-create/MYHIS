@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 108 tables, 14 domains |
+| Size today | 109 tables, 14 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -60,7 +60,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days) | `identity.py` | Personnel |
 | Billing | bills, bill_items, payments; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py` | Billing, IP Billing, Pharmacy, Master |
-| Insurance & Claims | insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines, nphies_settings, nphies_payers, nphies_messages | `insurance.py`, `nphies.py` | Insurance & Claims, Master (NPHIES) |
+| Insurance & Claims | insurance_eligibilities, insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines, nphies_settings, nphies_payers, nphies_messages | `insurance.py`, `nphies.py` | Insurance & Claims, Master (NPHIES) |
 | Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
 | Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
@@ -2946,6 +2946,8 @@ manually; tracks submission and insurer decision (`approval_no`, `approved_amoun
 | payer_ref, submitted_at, submitted_by | | yes |  | submission tracking |
 | approval_no, approved_amount, valid_from, valid_to, decision_note, decision_at, decision_by | | yes |  | insurer decision |
 | cancel_reason, cancelled_at, cancelled_by | | yes |  | cancellation |
+| nphies_status | TEXT | yes |  | latest NPHIES outcome |
+| nphies_msg_id | INTEGER | yes |  | → nphies_messages |
 | created_at, created_by, updated_at, updated_by | | | | audit columns |
 
 - Indexes: ix_insurance_preauths_patient_id (patient_id); ix_insurance_preauths_status (status); ix_insurance_preauths_ot_request_id (ot_request_id); ix_insurance_preauths_ivf_cycle_id (ivf_cycle_id)
@@ -2968,6 +2970,9 @@ to an approved pre-authorisation.
 | status | TEXT | no | 'Draft' | CHECK Draft / Submitted / Partly settled / Settled / Denied / Cancelled |
 | submission_ref, submitted_on, submitted_at, submitted_by | | yes |  | submission |
 | settled_at, settled_by, denial_reason, denied_at, denied_by, cancel_reason, cancelled_at, cancelled_by | | yes |  | lifecycle |
+| nphies_status | TEXT | yes |  | latest NPHIES adjudication state |
+| nphies_msg_id | INTEGER | yes |  | → nphies_messages |
+| resubmitted_from_id | INTEGER | yes |  | → insurance_claims (denied original) |
 | created_at, created_by | | | | creation |
 
 - Indexes: ix_insurance_claims_patient_id (patient_id); ix_insurance_claims_status (status); ix_insurance_claims_ins_company (ins_company, status)
@@ -2984,6 +2989,7 @@ Bills included in a claim and per-bill reconciliation totals.
 | bill_no, bill_type | TEXT | no |  | snapshot |
 | bill_net, patient_paid, claimed_amount, approved_amount, disallowed_amount, paid_amount, written_off_amount | REAL | no | 0 | reconciliation amounts |
 | denial_reason | TEXT | yes |  |  |
+| denial_code | TEXT | yes |  | CHI denial code |
 
 - Indexes: UNIQUE (claim_id, bill_id); ix_insurance_claim_bills_bill_id (bill_id)
 
@@ -3016,6 +3022,7 @@ Per-bill breakdown of each remittance; links each settled amount to the `payment
 | payment_id | INTEGER | yes |  | → payments |
 | paid_amount, disallowed_amount | REAL | no | 0 |  |
 | denial_reason | TEXT | yes |  |  |
+| denial_code | TEXT | yes |  | CHI denial code |
 
 - Indexes: ix_insurance_remittance_lines_remittance_id (remittance_id)
 
@@ -3069,3 +3076,24 @@ Outbound and inbound NPHIES FHIR message log with CHI validation outcome and pay
 | created_at, created_by, sent_at | | | | audit columns |
 
 - Indexes: ix_nphies_messages_patient_id (patient_id); ix_nphies_messages_preauth_id (preauth_id); ix_nphies_messages_claim_id (claim_id); ix_nphies_messages_created_at (created_at)
+
+#### `insurance_eligibilities`
+
+NPHIES patient insurance eligibility checks (`ELG…`) linked to patients, policies, optional encounters and NPHIES messages.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| eligibility_no | TEXT | no |  | unique (`ELG…`) |
+| patient_id | INTEGER | no |  | → patients |
+| insurance_id | INTEGER | no |  | → patient_insurance |
+| encounter_id | INTEGER | yes |  | → encounters |
+| ins_company, ins_policy_number | TEXT | no |  | policy snapshot |
+| purpose | TEXT | no | 'benefits' | CHECK benefits / discovery / validation |
+| status | TEXT | no | 'Pending' | CHECK Pending / Eligible / Ineligible / Error |
+| inforce | INTEGER | yes |  | 1 active / 0 inactive |
+| response_ref, benefit_summary | TEXT | yes |  | CHI outcome summary |
+| message_id | INTEGER | yes |  | → nphies_messages |
+| checked_at, checked_by | | | | audit columns |
+
+- Indexes: ix_insurance_eligibilities_patient_id (patient_id); ix_insurance_eligibilities_encounter_id (encounter_id)

@@ -16,7 +16,7 @@ and the side menu shows that module's pages.
 | **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule, Theatre Cases, OT Charges, OT Reports |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
-| **Insurance & Claims** | Pre-authorisation, Claims, NPHIES Messages |
+| **Insurance & Claims** | Eligibility, Pre-authorisation, Claims, NPHIES Messages |
 | **Housekeeping** | Bed Cleaning |
 | **Nursing** | Vitals, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results |
@@ -62,6 +62,9 @@ A doctor-linked login sees only their own appointments.
   (Encounter Types) and bed charges (Bed Categories) map to SBS codes, every bill line snapshots its SBS / SFDA code,
   Master → *NPHIES* maps insurers to NPHIES payer IDs, and pre-authorisations / claims generate and CHI-validate
   FHIR R4 bundles logged in *NPHIES Messages* (dispatched via `MockTransport` locally or CHI HTTP once onboarded).
+  **NPHIES transactions**: verify policy eligibility (`CoverageEligibilityRequest`) from Patient, Encounter or Insurance →
+  *Eligibility*, dispatch/poll/follow-up pre-authorisations (`ClaimResponse` & `Communication` with clinical notes/results),
+  submit claims, sync insurer `PaymentReconciliation` settlements directly into bill payments, and correct & resubmit denied claims.
 - **Operation Theatre** – the surgeon requests surgery from the EMR chart (procedures with side, team,
   urgency, planned date and duration, anaesthesia, theatre, expected room, blood / implants / equipment) and gets an
   estimate worked out by the *OT Tariff* (Master): surgeon fee per procedure (payer prices apply), several procedures

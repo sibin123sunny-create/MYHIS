@@ -302,8 +302,11 @@ def create_encounter(db, pid, data, appt=None, bill=True):
 @requires("encounters", "view")
 def view(eid):
     from .billing import encounter_bill
+    from .nphies import eligibilities_for
     e = get_encounter(eid)
-    return render_template("encounters/view.html", e=e, types=TYPES, bill=encounter_bill(get_db(), eid))
+    db = get_db()
+    return render_template("encounters/view.html", e=e, types=TYPES, bill=encounter_bill(db, eid),
+                           eligibilities=eligibilities_for(db, e["patient_id"], limit=5))
 
 
 @bp.route("/<int:eid>/edit", methods=("GET", "POST"))

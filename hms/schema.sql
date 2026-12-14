@@ -2595,3 +2595,24 @@ CREATE INDEX IF NOT EXISTS ix_nphies_messages_patient_id ON nphies_messages(pati
 CREATE INDEX IF NOT EXISTS ix_nphies_messages_preauth_id ON nphies_messages(preauth_id);
 CREATE INDEX IF NOT EXISTS ix_nphies_messages_claim_id ON nphies_messages(claim_id);
 CREATE INDEX IF NOT EXISTS ix_nphies_messages_created_at ON nphies_messages(created_at);
+
+-- ---------------- NPHIES transactions (plan phase 51) ----------------
+CREATE TABLE IF NOT EXISTS insurance_eligibilities (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    eligibility_no    TEXT    NOT NULL UNIQUE,   -- ELG2026000001
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    insurance_id      INTEGER NOT NULL REFERENCES patient_insurance(id),
+    encounter_id      INTEGER REFERENCES encounters(id),
+    ins_company       TEXT    NOT NULL,
+    ins_policy_number TEXT    NOT NULL,
+    purpose           TEXT    NOT NULL DEFAULT 'benefits' CHECK (purpose IN ('benefits', 'discovery', 'validation')),
+    status            TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Eligible', 'Ineligible', 'Error')),
+    inforce           INTEGER,
+    response_ref      TEXT,
+    benefit_summary   TEXT,
+    message_id        INTEGER REFERENCES nphies_messages(id),
+    checked_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    checked_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_insurance_eligibilities_patient_id ON insurance_eligibilities(patient_id);
+CREATE INDEX IF NOT EXISTS ix_insurance_eligibilities_encounter_id ON insurance_eligibilities(encounter_id);

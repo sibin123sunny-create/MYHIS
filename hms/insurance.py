@@ -597,7 +597,14 @@ def new():
     pid = request.values.get("pid", type=int)
     preauth_id = request.values.get("preauth_id", type=int)
     bill_id = request.values.get("bill_id", type=int)
+    resubmit_of = request.values.get("resubmit_of", type=int)
     q = request.args.get("q", "").strip()
+    orig_claim = None
+    if resubmit_of:
+        orig_claim = db.execute("SELECT * FROM insurance_claims WHERE id = ? AND status = 'Denied'",
+                                (resubmit_of,)).fetchone()
+        if orig_claim and not pid:
+            pid = orig_claim["patient_id"]
     if bill_id and not pid:
         b = db.execute("SELECT patient_id FROM bills WHERE id = ?", (bill_id,)).fetchone()
         if b:
@@ -632,10 +639,18 @@ def new():
 
     pols = patient_policies(db, pid)
     preauths = _usable_preauths(db, pid)
+    if orig_claim and orig_claim["patient_id"] != pid:
+        orig_claim = None
+    if orig_claim and not preauth_id:
+        preauth_id = orig_claim["preauth_id"]
     chosen_pa = db.execute("SELECT * FROM insurance_preauths WHERE id = ? AND patient_id = ?",
                            (preauth_id, pid)).fetchone() if preauth_id else None
-    default_ins = chosen_pa["insurance_id"] if chosen_pa else (pols[0]["id"] if pols else None)
+    default_ins = (orig_claim["insurance_id"] if orig_claim else
+                   chosen_pa["insurance_id"] if chosen_pa else (pols[0]["id"] if pols else None))
     bills = claimable_bills(db, pid)
+    preselect_bills = ({r[0] for r in db.execute("SELECT bill_id FROM insurance_claim_bills WHERE claim_id = ?",
+                                                 (orig_claim["id"],))} if orig_claim
+                       else ({bill_id} if bill_id else set()))
     # Collect ICD-10 diagnosis codes from the bills' encounters
     enc_ids = list({b["encounter_id"] for b in bills if b["encounter_id"]})
     dx_list = []
@@ -644,9 +659,11 @@ def new():
             f"""SELECT DISTINCT code, description FROM encounter_diagnoses
                 WHERE encounter_id IN ({','.join('?' * len(enc_ids))})
                 ORDER BY dx_type = 'Primary' DESC, id""", enc_ids).fetchall()
-    default_dx = "; ".join(f"{d['code']} {d['description']}" for d in dx_list)[:300]
+    default_dx = (orig_claim["diagnosis_codes"] if orig_claim and orig_claim["diagnosis_codes"]
+                  else "; ".join(f"{d['code']} {d['description']}" for d in dx_list)[:300])
 
-    back = url_for("claims.new", pid=pid, preauth_id=preauth_id, bill_id=bill_id)
+    back = url_for("claims.new", pid=pid, preauth_id=preauth_id, bill_id=bill_id,
+                   resubmit_of=orig_claim["id"] if orig_claim else None)
     if request.method == "POST":
         f = request.form
         pol = _policy_of(db, pid, f.get("insurance_id", type=int), back)
@@ -708,14 +725,14 @@ def new():
             """INSERT INTO insurance_claims
                (claim_no, patient_id, insurance_id, ins_company, ins_policy_number, ins_plan, ins_membership_no,
                 preauth_id, approval_no, diagnosis_codes, clinical_notes, status, submission_ref,
-                submitted_on, submitted_at, submitted_by, created_by)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                submitted_on, submitted_at, submitted_by, resubmitted_from_id, created_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (next_no(db, "insurance_claims", "claim_no", "CLM"), pid, pol["id"],
              pol["ins_company"] or "Insurance", pol["ins_policy_number"] or "—", pol["ins_plan"],
              pol["ins_membership_no"], pa_id, approval_no, dx_codes, notes,
              "Submitted" if submit_now else "Draft", sub_ref if submit_now else None,
              sub_on if submit_now else None, now_str if submit_now else None,
-             g.user["id"] if submit_now else None, g.user["id"])).lastrowid
+             g.user["id"] if submit_now else None, orig_claim["id"] if orig_claim else None, g.user["id"])).lastrowid
         for b, camt in selected:
             db.execute(
                 """INSERT INTO insurance_claim_bills
@@ -723,13 +740,14 @@ def new():
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (cid, b["id"], b["bill_no"], b["bill_type"], round(b["net"], 2), round(b["paid"], 2), camt))
         _recalc_claim(db, cid)
-        audit("submit" if submit_now else "create", "insurance_claim", cid)
+        audit("resubmit" if orig_claim else ("submit" if submit_now else "create"), "insurance_claim", cid)
         db.commit()
         flash(f"Claim {'submitted' if submit_now else 'created as draft'} with {len(selected)} bill(s).", "success")
         return redirect(url_for("claims.view", cid=cid))
 
     return render_template("insurance/claim_new.html", patient=patient, policies=pols, preauths=preauths,
                            chosen_pa=chosen_pa, default_ins=default_ins, bills=bills, bill_id=bill_id,
+                           preselect_bills=preselect_bills, orig_claim=orig_claim,
                            default_dx=default_dx, today=date.today().isoformat())
 
 
@@ -756,8 +774,13 @@ def view(cid):
     outstanding = round(max(c["total_claimed"] - c["total_paid"] - c["total_disallowed"], 0), 2)
     nphies_msgs = db.execute("""SELECT id, message_no, msg_type, status, outcome_text, created_at FROM nphies_messages
                                 WHERE claim_id = ? ORDER BY id DESC""", (cid,)).fetchall()
+    resub_from = db.execute("SELECT id, claim_no FROM insurance_claims WHERE id = ?",
+                            (c["resubmitted_from_id"],)).fetchone() if c["resubmitted_from_id"] else None
+    resubs = db.execute("SELECT id, claim_no, status FROM insurance_claims WHERE resubmitted_from_id = ? ORDER BY id DESC",
+                        (cid,)).fetchall()
     return render_template("insurance/claim_view.html", c=c, cbills=cbills, rems=rems, rem_lines=rem_lines,
-                           outstanding=outstanding, nphies_msgs=nphies_msgs, modes=lookups()["payment_mode"], today=date.today().isoformat())
+                           outstanding=outstanding, nphies_msgs=nphies_msgs, resub_from=resub_from, resubs=resubs,
+                           modes=lookups()["payment_mode"], today=date.today().isoformat())
 
 
 @claims.route("/<int:cid>/submit", methods=("POST",))
@@ -784,10 +807,68 @@ def submit(cid):
     return redirect(back)
 
 
+def apply_remittance(db, cid, rem_no, rec_on, mode, is_final, notes, parsed):
+    """Post an insurer remittance onto a claim's bills and payments. `parsed` holds
+    (claim_bill_row, paid_amount, disallowed_amount, denial_reason[, denial_code]). Caller commits."""
+    from .billing import recalc as recalc_bill
+    c = db.execute("SELECT * FROM insurance_claims WHERE id = ?", (cid,)).fetchone()
+    tot_paid = round(sum(row[1] for row in parsed), 2)
+    tot_dis = round(sum(row[2] for row in parsed), 2)
+    rem_id = db.execute(
+        """INSERT INTO insurance_remittances
+           (claim_id, remittance_no, received_on, mode, total_paid, total_disallowed, notes, is_final, recorded_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (cid, rem_no, rec_on, mode, tot_paid, tot_dis, notes, 1 if is_final else 0,
+         g.user["id"] if g.get("user") else None)).lastrowid
+
+    for row in parsed:
+        cb, pamt, damt, reason = row[0], row[1], row[2], row[3]
+        dcode = row[4] if len(row) > 4 else None
+        if pamt == 0 and damt == 0:
+            continue
+        pay_id = None
+        if pamt > 0:
+            ref = f"Claim {c['claim_no']} ({rem_no})"[:100]
+            pay_id = db.execute(
+                "INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
+                (cb["bill_id"], pamt, mode, ref, g.user["id"] if g.get("user") else None)).lastrowid
+            recalc_bill(db, cb["bill_id"])
+            audit("payment", "bill", cb["bill_id"])
+        new_paid = round(cb["paid_amount"] + pamt, 2)
+        new_dis = round(cb["disallowed_amount"] + damt, 2)
+        new_reason = (f"{cb['denial_reason']}; {reason}" if cb["denial_reason"] and reason else (reason or cb["denial_reason"]))
+        new_dcode = dcode or cb["denial_code"]
+        db.execute(
+            """UPDATE insurance_claim_bills
+               SET paid_amount = ?, approved_amount = ?, disallowed_amount = ?, denial_reason = ?, denial_code = ?
+               WHERE id = ?""",
+            (new_paid, new_paid, new_dis, new_reason[:300] if new_reason else None,
+             new_dcode[:40] if new_dcode else None, cb["id"]))
+        db.execute(
+            """INSERT INTO insurance_remittance_lines
+               (remittance_id, claim_bill_id, bill_id, payment_id, paid_amount, disallowed_amount, denial_reason)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (rem_id, cb["id"], cb["bill_id"], pay_id, pamt, damt, reason))
+
+    _recalc_claim(db, cid)
+    updated = db.execute("SELECT total_claimed, total_paid, total_disallowed FROM insurance_claims WHERE id = ?",
+                         (cid,)).fetchone()
+    fully = bool(is_final) or (updated["total_paid"] + updated["total_disallowed"] >= updated["total_claimed"] - 0.005)
+    new_status = "Settled" if fully else "Partly settled"
+    uid = g.user["id"] if g.get("user") else None
+    db.execute(
+        """UPDATE insurance_claims SET status = ?,
+                  settled_at = CASE WHEN ? = 'Settled' THEN datetime('now', 'localtime') ELSE settled_at END,
+                  settled_by = CASE WHEN ? = 'Settled' THEN ? ELSE settled_by END
+           WHERE id = ?""",
+        (new_status, new_status, new_status, uid, cid))
+    audit("reconcile", "insurance_claim", cid)
+    return tot_paid, tot_dis, new_status
+
+
 @claims.route("/<int:cid>/reconcile", methods=("POST",))
 @requires("ins_claims", "approve")
 def reconcile(cid):
-    from .billing import recalc as recalc_bill
     from .fields import lookups
     db = get_db()
     c = get_claim(cid)
@@ -831,56 +912,14 @@ def reconcile(cid):
         bill_rem = round(bill["net"] - bill["paid"], 2)
         if pamt > bill_rem + 0.005:
             raise RuleError(f"{cb['bill_no']}: paid amount ({pamt:.2f}) exceeds bill balance ({bill_rem:.2f}).", back=back)
-        parsed.append((cb, pamt, damt, reason))
+        parsed.append((cb, pamt, damt, reason, None))
         tot_paid = round(tot_paid + pamt, 2)
         tot_dis = round(tot_dis + damt, 2)
 
     if tot_paid <= 0 and tot_dis <= 0:
         raise RuleError("Enter at least one paid or disallowed amount.", back=back)
 
-    rem_id = db.execute(
-        """INSERT INTO insurance_remittances
-           (claim_id, remittance_no, received_on, mode, total_paid, total_disallowed, notes, is_final, recorded_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (cid, rem_no, rec_on, mode, tot_paid, tot_dis, notes, is_final, g.user["id"])).lastrowid
-
-    for cb, pamt, damt, reason in parsed:
-        if pamt == 0 and damt == 0:
-            continue
-        pay_id = None
-        if pamt > 0:
-            ref = f"Claim {c['claim_no']} ({rem_no})"[:100]
-            pay_id = db.execute(
-                "INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
-                (cb["bill_id"], pamt, mode, ref, g.user["id"])).lastrowid
-            recalc_bill(db, cb["bill_id"])
-            audit("payment", "bill", cb["bill_id"])
-        new_paid = round(cb["paid_amount"] + pamt, 2)
-        new_dis = round(cb["disallowed_amount"] + damt, 2)
-        new_reason = (f"{cb['denial_reason']}; {reason}" if cb["denial_reason"] and reason else (reason or cb["denial_reason"]))
-        db.execute(
-            """UPDATE insurance_claim_bills
-               SET paid_amount = ?, approved_amount = ?, disallowed_amount = ?, denial_reason = ?
-               WHERE id = ?""",
-            (new_paid, new_paid, new_dis, new_reason[:300] if new_reason else None, cb["id"]))
-        db.execute(
-            """INSERT INTO insurance_remittance_lines
-               (remittance_id, claim_bill_id, bill_id, payment_id, paid_amount, disallowed_amount, denial_reason)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (rem_id, cb["id"], cb["bill_id"], pay_id, pamt, damt, reason))
-
-    _recalc_claim(db, cid)
-    updated = db.execute("SELECT total_claimed, total_paid, total_disallowed FROM insurance_claims WHERE id = ?",
-                         (cid,)).fetchone()
-    fully = is_final or (updated["total_paid"] + updated["total_disallowed"] >= updated["total_claimed"] - 0.005)
-    new_status = "Settled" if fully else "Partly settled"
-    db.execute(
-        """UPDATE insurance_claims SET status = ?,
-                  settled_at = CASE WHEN ? = 'Settled' THEN datetime('now', 'localtime') ELSE settled_at END,
-                  settled_by = CASE WHEN ? = 'Settled' THEN ? ELSE settled_by END
-           WHERE id = ?""",
-        (new_status, new_status, new_status, g.user["id"], cid))
-    audit("reconcile", "insurance_claim", cid)
+    tot_paid, tot_dis, new_status = apply_remittance(db, cid, rem_no, rec_on, mode, is_final, notes, parsed)
     db.commit()
     flash(f"Remittance {rem_no} recorded: paid {tot_paid:.2f}, disallowed {tot_dis:.2f}. Claim is {new_status}.",
           "success")

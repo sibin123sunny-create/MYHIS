@@ -100,7 +100,28 @@
       {% else %}<p class="muted">No appointments yet.</p>{% endif %}
     </section>
     {% if cfg.documents.visible %}<section class="card"><h2>Identification</h2>{{ rows_table('documents') }}</section>{% endif %}
-    {% if cfg.insurance.visible %}<section class="card"><h2>Insurance</h2>{{ rows_table('insurance') }}</section>{% endif %}
+    {% if cfg.insurance.visible %}
+    <section class="card">
+      <h2>Insurance</h2>
+      {{ rows_table('insurance') }}
+      {% if lists.insurance and can('ins_eligibility', 'create') %}
+      <form class="toolbar" method="post" action="{{ url_for('elig.check') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="patient_id" value="{{ p.id }}">
+        <input type="hidden" name="next" value="{{ url_for('patients.view', pid=p.id) }}">
+        <select name="insurance_id">
+          {% for pol in lists.insurance %}<option value="{{ pol.id }}">{{ pol.ins_company }} · {{ pol.ins_policy_number }}</option>{% endfor %}
+        </select>
+        <button class="btn small">Check NPHIES eligibility</button>
+      </form>
+      {% endif %}
+      {% if eligibilities %}
+      <ul class="small">{% for el in eligibilities %}
+        <li><span class="mono">{{ el.eligibility_no }}</span> · <span class="badge {{ STATUS_CLASS.get(el.status, '') }}">{{ el.status }}</span> · {{ el.ins_company }} ({{ el.checked_at|nice_date }}){% if el.benefit_summary %} · {{ el.benefit_summary }}{% endif %}</li>
+      {% endfor %}</ul>
+      {% endif %}
+    </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

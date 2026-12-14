@@ -41,6 +41,7 @@ MOVE = [
     ("insurance_preauths", "patient_id", "Pre-authorisations"),
     ("insurance_claims", "patient_id", "Insurance claims"),
     ("nphies_messages", "patient_id", "NPHIES messages"),
+    ("insurance_eligibilities", "patient_id", "Eligibility checks"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}

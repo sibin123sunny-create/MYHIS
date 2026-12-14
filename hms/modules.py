@@ -100,6 +100,8 @@ MODULES = {
         "desc": "Pre-authorisation from OT and IVF estimates, claim submission and reconciliation",
         "icon": "📑",
         "menu": [
+            {"key": "ins_eligibility", "label": "Eligibility", "endpoint": "elig.index", "blueprints": ["elig"],
+             "actions": ["view", "create"]},
             {"key": "ins_preauth", "label": "Pre-authorisation", "endpoint": "preauth.index", "blueprints": ["preauth"],
              "actions": ["view", "create", "edit", "approve", "cancel"]},
             {"key": "ins_claims", "label": "Claims", "endpoint": "claims.index", "blueprints": ["claims"],

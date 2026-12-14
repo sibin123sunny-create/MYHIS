@@ -326,6 +326,7 @@ STATUS_CLASS = {"Draft": "", "Pending": "note-pending", "Open": "note-pending", 
                 "Partly received": "appt", "Received": "note-verified", "Ordered": "note-verified",
                 "Closed": "enc-closed", "Partly paid": "appt", "Paid": "note-verified", "Rejected": "allergy",
                 "Validated": "appt", "Sent": "note-pending", "Acknowledged": "note-verified", "Error": "allergy",
+                "Eligible": "note-verified", "Ineligible": "allergy",
                 "Cancelled": "enc-cancelled"}
 
 

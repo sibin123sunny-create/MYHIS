@@ -363,6 +363,16 @@ The module list further down is the full target roadmap; this section records wh
   payer NPHIES ID + VAT number), pure-Python FHIR R4 Bundle builders (`build_eligibility_bundle`, `build_claim_bundle`,
   `build_communication_bundle`) + `validate_bundle` (CHI rules), `nphies_messages` log (`merge.MOVE` updated) and
   pluggable transport (`MockTransport` simulator for offline/testing + `HttpTransport` ready for CHI onboarding).
+- **NPHIES transactions** (phase 51; `nphies.py`, `insurance.py`, `elig` /insurance/eligibility menu `ins_eligibility`
+  view / create granted on upgrade to `ins_preauth` and `encounters` holders): *Eligibility* (`insurance_eligibilities`,
+  `ELG…`, `merge.MOVE` updated) runs `CoverageEligibilityRequest` checks from Patient profile, Encounter view, or
+  Insurance → Eligibility (`MockTransport` treats expired policies as `Ineligible`). *Prior authorisation* supports
+  `send_preauth` (applies `ClaimResponse` approvals/queries/rejections), `poll_preauth` (`Poll` for deferred decisions),
+  and `communicate_preauth` (`Communication` with attached encounter clinical notes and authorised results).
+  *Claims* support `send_claim` (`Draft` → `Submitted` or synchronous `Denied`), `sync_claim_remittance` (polls
+  `PaymentReconciliation` / `ClaimResponse`, posts settlements and disallowances through `insurance.apply_remittance` +
+  `billing.recalc`, or marks `Denied` with `denial_code`), and *Correct & resubmit* (`claims.new?resubmit_of=<cid>`,
+  linking `resubmitted_from_id`).
 - **Insurance & Claims** (phase 42; `insurance.py`, blueprints `preauth` /insurance/preauth, menu `ins_preauth` view /
   create / edit / approve / cancel; `claims` /insurance/claims, menu `ins_claims` view / create / edit / approve /
   cancel / print; granted on upgrade to `billing` / `ip_billing` holders): *Pre-authorisation* (`insurance_preauths`,
@@ -397,11 +407,10 @@ The module list further down is the full target roadmap; this section records wh
 - **Decisions / outside work first (block go-live):** VAT-inclusive vs exclusive prices (phase 48 assumes inclusive),
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
-- **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 NPHIES transactions (eligibility, prior auth,
-  claims, communication, remittance sync) · 52 barcode MAR (closed loop) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
+- **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 52 barcode MAR (closed loop) · 53 NEWS2 / sepsis alerts, order sets · 54 incident
   reporting, infection control · 55 Arabic / RTL · 56 PDPL consent / retention, downtime view · 57 platform
-  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **51** (against `MockTransport` until CHI
-  onboarding), then 52–54, then 55.
+  (PostgreSQL option, DR, job worker, integration engine). Recommended next: **52–54** (EMRAM 5 and CBAHI, fully in-house), then 55.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
