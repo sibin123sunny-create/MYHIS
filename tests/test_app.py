@@ -10830,6 +10830,25 @@ def test_messages_and_script_texts_follow_the_users_language(app, client):
     assert '<script type="application/json" id="hmsI18n">{}</script>' in client.get("/billing/").get_data(as_text=True)
 
 
+def test_arabic_digits_typed_by_users_are_saved_and_searched_as_western_digits(app, client):
+    from hms import i18n
+    assert i18n.western_digits("٠٥٥-۱۲۳ ٫٥ غرفة") == "055-123 .5 غرفة"
+    login(client)
+    with app.app_context():
+        db = get_db()
+        phone = db.execute("SELECT phone FROM patients WHERE phone IS NOT NULL AND phone != '' ORDER BY id").fetchone()[0]
+    arabic = phone.translate({ord(str(i)): chr(0x0660 + i) for i in range(10)})
+    assert arabic != phone
+    assert phone in client.get(f"/patients/?q={arabic}").get_data(as_text=True)  # search typed in Arabic digits
+    eid = enc_id(check_in(client, 1))
+    bid = bill_of(app, eid)["id"]
+    t = token(client, f"/billing/{bid}")
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "٥٠", "mode": "Cash", "reference": "رقم ۷۷"})
+    with app.app_context():
+        pay = get_db().execute("SELECT amount, reference FROM payments WHERE bill_id = ? ORDER BY id DESC", (bid,)).fetchone()
+    assert pay["amount"] == 50 and pay["reference"] == "رقم 77"
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

@@ -91,7 +91,8 @@ A doctor-linked login sees only their own appointments.
   sent again or skipped (channels set with `HMS_HL7_CHANNELS` on the server).
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account, print headers, messages and the front office
-  (patients, appointments, encounters, billing) are in Arabic (other modules' pages follow, slice by slice). The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
+  (patients, appointments, encounters, billing) are in Arabic (other modules' pages follow, slice by slice).
+  Text is saved as typed in either language; Arabic digits (٠١٢…) are saved as 0-9 so numbers and codes search alike. The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
   both languages with the patient's Arabic name; consent forms take an Arabic text. The Arabic wording is a draft
   for the hospital to review (`flask --app hms i18n-missing` lists untranslated texts).
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER

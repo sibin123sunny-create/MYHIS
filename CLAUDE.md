@@ -448,7 +448,8 @@ The module list further down is the full target roadmap; this section records wh
   or by a pattern key with `{0}`, `{1}` … for f-string values (`i18n.python_messages()` reads flash / RuleError / abort
   / json_error calls of `MESSAGE_MODULES` with ast; the coverage test needs them); script texts `hmsT('…')`
   (common.js, dictionary `#hmsI18n` from `js_catalogue()`); `lang()` is English outside a request; statuses / types
-  shown as `tr(x.status)` with their values in `variable_texts()`; `style.css` uses logical properties only
+  shown as `tr(x.status)` with their values in `variable_texts()`; Arabic-Indic digits in every form / query / JSON
+  value become 0-9 (`i18n.request_class()`, `western_digits`; password fields left as typed); `style.css` uses logical properties only
   (no `margin-left`, `left:`, `text-align: left` …); band / sample labels / dental charts stay LTR. Patient prints
   (invoice, discharge summary, prescription, OT / IVF consents with `body_ar`, band) are bilingual and fixed: they set
   `{% set patient_print = true %}` (print_base calls `pin_lang("en")`: LTR, English dates, whoever prints). Translated so far:

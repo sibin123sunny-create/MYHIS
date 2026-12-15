@@ -377,7 +377,63 @@ def name_ar(mrn):
     return (row["full_name_ar"] or "") if row else ""
 
 
+# --- Arabic digits in what users type ------------------------------------------------------
+# Arabic-Indic (٠١٢…) and Eastern Arabic-Indic (۰۱۲…) digits, and the Arabic decimal point, become 0-9 / "." in every
+# form, query and JSON value, so a phone, ID number, MRN, amount or barcode typed on an Arabic keyboard is stored and
+# searched the same as one typed with Western digits. Letters are untouched; password fields are left as typed.
+DIGITS = str.maketrans({**{chr(0x0660 + i): str(i) for i in range(10)},
+                        **{chr(0x06F0 + i): str(i) for i in range(10)}, "\u066b": "."})
+
+
+def western_digits(value):
+    return value.translate(DIGITS) if isinstance(value, str) else value
+
+
+def _keep_as_typed(key):
+    return "password" in (key or "").lower()
+
+
+def _norm_multidict(md):
+    from werkzeug.datastructures import ImmutableMultiDict
+    pairs = list(md.items(multi=True))
+    if not any(isinstance(v, str) and v != v.translate(DIGITS) for _k, v in pairs):
+        return md
+    return ImmutableMultiDict([(k, v if _keep_as_typed(k) else western_digits(v)) for k, v in pairs])
+
+
+def _norm_json(value, key=None):
+    if isinstance(value, str):
+        return value if _keep_as_typed(key) else western_digits(value)
+    if isinstance(value, list):
+        return [_norm_json(v, key) for v in value]
+    if isinstance(value, dict):
+        return {k: _norm_json(v, k) for k, v in value.items()}
+    return value
+
+
+def request_class():
+    from flask import Request
+    from werkzeug.utils import cached_property
+
+    class HayahRequest(Request):
+        """Request whose form / args / JSON values have Western digits (see DIGITS)."""
+
+        @cached_property
+        def args(self):
+            return _norm_multidict(Request.args.__get__(self, type(self)))
+
+        def _load_form_data(self):
+            super()._load_form_data()
+            self.__dict__["form"] = _norm_multidict(self.__dict__["form"])
+
+        def get_json(self, *args, **kwargs):
+            return _norm_json(super().get_json(*args, **kwargs))
+
+    return HayahRequest
+
+
 def register(app):
+    app.request_class = request_class()
     app.register_blueprint(bp)
     app.jinja_env.globals.update(tr=tr, ar=ar, bi=bi, lang=lang, text_dir=text_dir, LANGUAGES=LANGUAGES,
                                  name_ar=name_ar, pin_lang=pin_lang, msg=message, js_catalogue=js_catalogue)

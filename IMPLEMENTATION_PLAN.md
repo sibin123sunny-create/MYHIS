@@ -1659,8 +1659,13 @@ Interfaces stay English).
 - **Next slices:** 55b-3 ward and front line (nursing, MAR, I/O, ER, pharmacy); 55b-4 clinical (EMR, IVF, OT,
   dental, diagnostics); 55b-5 setup screens (master, inventory). Dropdown-list values (hospital data), Arabic plural
   forms and Hijri dates (needs an Umm al-Qura table) are left for later.
+- **Arabic digits (done):** Arabic-Indic (٠–٩) and Eastern Arabic-Indic (۰–۹) digits and the Arabic decimal point
+  typed by users become 0-9 / "." in every form, query and JSON value (`i18n.request_class()`), so phones, ID numbers,
+  MRNs, amounts and barcodes are stored and searched alike; letters are untouched, password fields left as typed.
+  Values saved before this change are not rewritten.
 - **The Arabic is a draft** for the hospital to review, like the phase 55 catalogue.
-- **Tests:** `test_messages_and_script_texts_follow_the_users_language`; the catalogue test covers messages and script
+- **Tests:** `test_messages_and_script_texts_follow_the_users_language`,
+  `test_arabic_digits_typed_by_users_are_saved_and_searched_as_western_digits`; the catalogue test covers messages and script
   texts.
 
 ## Phase 55 — Arabic / right-to-left interface — done
