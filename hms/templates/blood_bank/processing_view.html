@@ -47,6 +47,8 @@
         <div class="grid">
           <label class="check"><input type="checkbox" name="product_id" value="{{ p.id }}"> <span class="mono" dir="ltr">{{ p.product_code }}</span> {{ p.name }}</label>
           <label>{{ tr("Volume (mL)") }} <input type="number" name="volume_{{ p.id }}" min="1" max="1000" value="{{ p.default_volume_ml or '' }}"></label>
+          {% set dl = deadlines.get(p.id) %}
+          {% if dl %}<span class="small {{ 'bb-late' if dl < now else 'muted' }}">{% if dl < now %}{{ tr("Too late: limit %(h)s h after collection", h=p.separation_hours) }}{% else %}{{ tr("Separate by") }} {{ dl|nice_date }} {{ dl[11:16]|time12 }}{% endif %}</span>{% endif %}
         </div>
         {% endfor %}
         <div class="form-actions"><button class="btn primary">{{ tr("Separate") }}</button></div>
@@ -59,13 +61,18 @@
     <h2>{{ tr("Blood group") }}</h2>
     {% if c.abo_group %}
       <p><strong class="bb-group">{{ donor_group_text(c.abo_group, c.rh_d) }}</strong>
+        {% if c.grouping_status != 'Authorised' %}<span class="badge warn">{{ tr("Awaiting lab authorisation") }}</span>{% endif %}
         <span class="muted small">{{ tr("by") }} {{ c.grouped_name or '—' }} · {{ c.grouped_at|nice_date }} {{ c.grouped_at[11:16]|time12 }}</span></p>
       {% if c.grouping_note %}<p class="muted small">{{ c.grouping_note }}</p>{% endif %}
       {% if c.blood_group and donor_group_text(c.abo_group, c.rh_d) != c.blood_group %}
       <div class="flash error">{{ tr("The tested group differs from the donor's recorded group.") }}</div>
       {% endif %}
     {% endif %}
-    {% if not state.blocked and not units|selectattr('status', 'equalto', 'Available')|list and can('bb_processing', 'edit') %}
+    {% if source == 'Laboratory' %}
+    <p class="muted small">{{ tr("The blood group and infection tests are entered and authorised in the Laboratory (Donor Tests).") }}
+      {% if can('lab_donor_tests', 'view') %}<a href="{{ url_for('bblab.entry', cid=c.id) }}">{{ tr("Open in Donor Tests") }}</a>{% endif %}
+      {% if not c.lab_received_at %}<span class="badge warn">{{ tr("Tube not received yet") }}</span>{% endif %}</p>
+    {% elif not state.blocked and not units|selectattr('status', 'equalto', 'Available')|list and can('bb_processing', 'edit') %}
     <form method="post" action="{{ url_for('bbproc.grouping', cid=c.id) }}" class="form">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <div class="grid">
@@ -107,11 +114,12 @@
             <div class="muted small">{{ l.entered_name or '—' }} · {{ l.entered_at|nice_date }} {{ l.entered_at[11:16]|time12 }}</div>
             {% if l.decision %}<div class="small"><strong>{{ tr('Donor blocked') if l.decision == 'Block' else tr('Repeat requested') }}</strong> · {{ l.decided_name or '—' }}{% if l.decision_note %} — {{ l.decision_note }}{% endif %}</div>{% endif %}
           {% else %}<span class="muted">{{ tr("No result") }}</span>{% endif %}
+          {% if i.pending %}<div><span class="badge warn">{{ tr(i.pending.result) }}</span> <span class="muted small">{{ tr("Awaiting lab authorisation") }}</span></div>{% endif %}
         </td>
         <td class="small">{% for h in i.history[:-1] %}<div>{{ tr(h.result) }} · {{ h.entered_at|nice_date }}{% if h.decision %} · {{ tr('Donor blocked') if h.decision == 'Block' else tr('Repeat requested') }}{% endif %}</div>{% else %}—{% endfor %}</td>
         <td>
-          {% if not state.blocked and can('bb_processing', 'edit') %}
-            {% if i in state.missing %}
+          {% if source == 'Blood Bank' and not state.blocked and can('bb_processing', 'edit') %}
+            {% if i in state.to_enter %}
               <select name="result_{{ i.test.id }}" form="ttiForm" aria-label="{{ i.test.name }}">
                 <option value="">{{ tr("Choose…") }}</option>
                 {% for r in results %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}
@@ -147,7 +155,7 @@
     </tbody>
   </table>
   </div>
-  {% if not state.blocked and state.missing and can('bb_processing', 'edit') %}
+  {% if source == 'Blood Bank' and not state.blocked and state.to_enter and can('bb_processing', 'edit') %}
   <div class="form-actions"><button class="btn primary" form="ttiForm">{{ tr("Save results") }}</button></div>
   {% endif %}
 </section>

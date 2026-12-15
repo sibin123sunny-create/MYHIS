@@ -35,6 +35,8 @@ BAG_COUNTS = {"Single": 1, "Double": 2, "Triple": 3, "Quadruple": 4, "Apheresis"
 DISCARD_REASONS = ["Expired", "Damaged bag", "Leakage", "Haemolysed", "Lipaemic", "Clots", "Temperature excursion",
                    "Low volume", "Other"]
 MANUAL_STATUSES = ["Pending", "Verified", "Rejected", "Withdrawn"]
+RESULT_SOURCES = ["Laboratory", "Blood Bank"]    # where donor test results are entered (58b-3)
+RESULT_STATUSES = ["Entered", "Authorised", "Returned"]
 SEED_TTI = [("HIV", "HIV-1/2 Ag/Ab", "فيروس نقص المناعة 1/2 (مستضد/أجسام مضادة)", "CMIA", 10),
             ("HBSAG", "HBsAg", "المستضد السطحي لالتهاب الكبد B", "CMIA", 20),
             ("HBC", "Anti-HBc", "الأجسام المضادة للبّ التهاب الكبد B", "CMIA", 30),
@@ -335,3 +337,18 @@ def seed_tti(db):
         db.execute("INSERT INTO bb_tti_tests (code, name, name_ar, method, sort_order) VALUES (?, ?, ?, ?, ?)",
                    (code, name, name_ar, method, order))
     db.commit()
+
+
+def result_source(db):
+    """'Laboratory' (Service Management → Laboratory → Donor Tests enters and authorises) or 'Blood Bank'."""
+    r = db.execute("SELECT result_source FROM bb_settings WHERE id = 1").fetchone()
+    return r["result_source"] if r and r["result_source"] in RESULT_SOURCES else "Laboratory"
+
+
+def separation_deadline(collected_at, product):
+    """Latest time a component may be separated ('YYYY-MM-DD HH:MM:SS'), or None when the product has no limit."""
+    hours = product["separation_hours"]
+    if not hours:
+        return None
+    start = datetime.strptime(collected_at[:19], "%Y-%m-%d %H:%M:%S")
+    return (start + timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")

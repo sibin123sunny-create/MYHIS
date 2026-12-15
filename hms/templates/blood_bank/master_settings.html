@@ -21,6 +21,13 @@
   </label>
   <p class="muted small">{{ tr("One letter and four digits, e.g. W1234. Donation numbers already given keep their old facility number.") }}
     {% if used %}{{ tr("%(n)s collections numbered so far.", n=used) }}{% endif %}</p>
+  <fieldset class="check-group">
+    <legend>{{ tr("Donor blood group and infection test results are entered in") }}</legend>
+    {% for src in sources %}
+    <label class="check"><input type="radio" name="result_source" value="{{ src }}" {{ 'checked' if s.result_source == src }} {% if not can('bb_master', 'edit') %}disabled{% endif %}>
+      {{ tr("Laboratory – Donor Tests worklist, authorised by a second lab user") if src == 'Laboratory' else tr("Blood Bank – Processing & Testing page") }}</label>
+    {% endfor %}
+  </fieldset>
   {% if s.updated_at %}<p class="muted small">{{ tr("Last changed") }} {{ s.updated_at|nice_date }} · {{ s.updated_name or '—' }}</p>{% endif %}
   {% if can('bb_master', 'edit') %}
   <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>

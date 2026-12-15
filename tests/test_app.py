@@ -12511,8 +12511,13 @@ def bb58_passed_donation(client, app, id_number, name, gender="Male", hb="14.5")
 
 def test_blood_bank_58b_processing_reactive_decision_release_manual_and_stock(client, app):
     """58b-2: separation, grouping, TTI results; a reactive result is held until staff block the donor or repeat the
-    test; release by a second person; manual release (two people) only while results are missing; blood stock."""
+    test; release by a second person; manual release (two people) only while results are missing; blood stock.
+    Results are entered directly in the Blood Bank here (setting); the Laboratory flow has its own test."""
     login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_settings SET result_source = 'Blood Bank' WHERE id = 1")
+        db.commit()
     make_user(client, app, "bbtech", ["bb_processing:view", "bb_processing:edit", "bb_stock:view"])
     make_user(client, app, "bbsup", ["bb_processing:view", "bb_processing:release", "bb_processing:override",
                                      "bb_stock:view", "bb_stock:discard", "bb_stock:print"])
@@ -12723,8 +12728,9 @@ def bb58_collected(client, app, id_number, name):
         stock_in(db, store, bag["item_id"], 1, "GRN", "TEST", None, "BAGLOT9", (date.today() + timedelta(days=300)).isoformat(), 12)
         db.commit()
     t = token(client, f"/blood-bank/collection/donation/{eid}")
+    now_hm = datetime.now().strftime("%H:%M")  # recent: plasma / platelets have an 8-hour separation limit
     client.post(f"/blood-bank/collection/donation/{eid}", data={
-        "_csrf": t, "bag_type_id": str(bag["id"]), "store_id": str(store), "started": "00:00", "ended": "00:00",
+        "_csrf": t, "bag_type_id": str(bag["id"]), "store_id": str(store), "started": now_hm, "ended": now_hm,
         "volume_ml": "450", "outcome": "Complete", "reaction": "None"})
     with app.app_context():
         return get_db().execute("SELECT id FROM bb_collections WHERE donation_id = ?", (eid,)).fetchone()["id"]
@@ -12736,3 +12742,158 @@ def test_every_menu_action_has_a_privilege_column():
     missing = {(item["key"], a) for m in MODULES.values() for item in m["menu"] for a in item.get("actions", [])
                if a not in ACTIONS}
     assert not missing, missing
+
+
+def test_blood_bank_58b_lab_donor_tests_and_separation_limit(client, app):
+    """58b-3: donor tests in Service Management → Laboratory → Donor Tests (receive, enter, a second lab user
+    authorises or returns); only authorised results count in the Blood Bank; separation time limit per product."""
+    login(client)
+    make_user(client, app, "labtech", ["lab_donor_tests:view", "lab_donor_tests:edit"])
+    make_user(client, app, "labpath", ["lab_donor_tests:view", "lab_donor_tests:authorise"])
+    make_user(client, app, "bbrel", ["bb_processing:view", "bb_processing:release", "bb_stock:view"])
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT result_source FROM bb_settings").fetchone()[0] == "Laboratory"
+        assert {r[0]: r[1] for r in db.execute("SELECT product_code, separation_hours FROM bb_isbt_products")}["E0664"] == 8
+        tests = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM bb_tti_tests WHERE active = 1")}
+        prbc = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0154'").fetchone()["id"]
+        ffp = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0664'").fetchone()["id"]
+    cid = bb58_collected(client, app, "P582001", "Nasser Al-Shammari")
+    with app.app_context():
+        din = get_db().execute("SELECT din FROM bb_collections WHERE id = ?", (cid,)).fetchone()["din"]
+    url = f"/blood-bank/processing/{cid}"
+
+    # the Blood Bank can't enter results when the Laboratory does
+    t = token(client, url)
+    page = client.get(url).get_data(as_text=True)
+    assert "entered and authorised in the Laboratory" in page and f"/service/lab/donor-tests/{cid}" in page
+    r = client.post(f"{url}/results", data={"_csrf": t, f"result_{tests['HIV']}": "Non-reactive"}, follow_redirects=True)
+    assert "entered and authorised in the Laboratory" in r.get_data(as_text=True)
+
+    # separation limit: 9 hours after collection FFP is refused, red cells alone are not enough (2 needed) -> with
+    # platelets refused too, so separate red cells + cryo (no limit)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_collections SET started_at = datetime('now', 'localtime', '-9 hours') WHERE id = ?", (cid,))
+        db.commit()
+        cryo = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0956'").fetchone()["id"]
+    assert "Too late: limit 8 h after collection" in client.get(url).get_data(as_text=True)
+    r = client.post(f"{url}/separate", data={"_csrf": t, "product_id": [str(prbc), str(ffp)], f"volume_{prbc}": "260",
+                                             f"volume_{ffp}": "180"}, follow_redirects=True)
+    assert "must be separated within 8 hours of collection" in r.get_data(as_text=True)
+    r = client.post(f"{url}/separate", data={"_csrf": t, "product_id": [str(prbc), str(cryo)], f"volume_{prbc}": "260",
+                                             f"volume_{cryo}": "20"}, follow_redirects=True)
+    assert "Separated into 2 components." in r.get_data(as_text=True)
+
+    # Laboratory: receive (scan), enter, authorise by a second user
+    relogin(client, "labtech")
+    assert din_text_in(client.get("/service/lab/donor-tests/").get_data(as_text=True), din)
+    t = token(client, f"/service/lab/donor-tests/{cid}")
+    r = client.post(f"/service/lab/donor-tests/{cid}", data={"_csrf": t, "abo_group": "A", "rh_d": "Negative"},
+                    follow_redirects=True)
+    assert "Receive the tube before entering results." in r.get_data(as_text=True)
+    client.post("/service/lab/donor-tests/", data={"_csrf": t, "din": f"={din}00"[:14]})
+    with app.app_context():
+        assert get_db().execute("SELECT lab_received_by FROM bb_collections WHERE id = ?", (cid,)).fetchone()[0] is not None
+    res = {"_csrf": t, "abo_group": "A", "rh_d": "Negative", **{f"result_{tid}": "Non-reactive" for tid in tests.values()}}
+    r = client.post(f"/service/lab/donor-tests/{cid}", data=res, follow_redirects=True)
+    assert "A second lab user must authorise them." in r.get_data(as_text=True)
+    assert client.post(f"/service/lab/donor-tests/{cid}/authorise", data={"_csrf": t}).status_code == 403
+
+    # entered but not authorised: nothing counts in the Blood Bank yet
+    relogin(client, "bbrel")
+    page = client.get(url).get_data(as_text=True)
+    assert "Awaiting lab authorisation" in page
+    t = token(client, url)
+    r = client.post(f"{url}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "has not authorised the blood group yet" in r.get_data(as_text=True)
+
+    # the authoriser returns one result for correction, then authorises the corrected entry
+    relogin(client, "labpath")
+    t = token(client, f"/service/lab/donor-tests/{cid}")
+    with app.app_context():
+        hiv = get_db().execute("SELECT id FROM bb_donation_tests WHERE collection_id = ? AND test_code = 'HIV'", (cid,)).fetchone()["id"]
+    r = client.post(f"/service/lab/donor-tests/{cid}/authorise", data={"_csrf": t, "choice": "return", "rid": str(hiv)},
+                    follow_redirects=True)
+    assert "Give the reason for returning" in r.get_data(as_text=True)
+    client.post(f"/service/lab/donor-tests/{cid}/authorise", data={"_csrf": t, "choice": "return", "rid": str(hiv),
+                                                                   "note": "Wrong plate"})
+    client.post(f"/service/lab/donor-tests/{cid}/authorise", data={"_csrf": t, "choice": "authorise"})
+    relogin(client, "labtech")
+    t = token(client, f"/service/lab/donor-tests/{cid}")
+    client.post(f"/service/lab/donor-tests/{cid}", data={"_csrf": t, f"result_{tests['HIV']}": "Non-reactive"})
+    relogin(client, "labpath")
+    t = token(client, f"/service/lab/donor-tests/{cid}")
+    client.post(f"/service/lab/donor-tests/{cid}/authorise", data={"_csrf": t, "choice": "authorise"})
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT status, attempt FROM bb_donation_tests WHERE collection_id = ? AND test_code = 'HIV' ORDER BY attempt",
+                          (cid,)).fetchall()
+        assert [(r["status"], r["attempt"]) for r in rows] == [("Returned", 1), ("Authorised", 2)]
+        c = db.execute("SELECT grouping_status, abo_group FROM bb_collections WHERE id = ?", (cid,)).fetchone()
+        assert c["grouping_status"] == "Authorised" and c["abo_group"] == "A"
+
+    # the donor's recorded group (O+) differs from the lab's A Rh D negative: release held; donor record corrected
+    relogin(client, "bbrel")
+    t = token(client, url)
+    r = client.post(f"{url}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "differs from the donor" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_donors SET blood_group = 'A-' WHERE id = (SELECT donor_id FROM bb_collections WHERE id = ?)", (cid,))
+        db.commit()
+    r = client.post(f"{url}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "2 units released to blood stock." in r.get_data(as_text=True)
+
+    # a reactive lab result: the Blood Bank decides; a repeat goes back to the lab worklist
+    relogin(client, "admin", "admin-pass-123")
+    cid2 = bb58_collected(client, app, "P582002", "Rakan Al-Juhani")
+    relogin(client, "labtech")
+    t = token(client, "/service/lab/donor-tests/")
+    client.post("/service/lab/donor-tests/", data={"_csrf": t, "cid": str(cid2)})
+    res = {"_csrf": t, "abo_group": "O", "rh_d": "Positive", **{f"result_{tid}": "Non-reactive" for tid in tests.values()},
+           f"result_{tests['HBSAG']}": "Reactive", f"confirm_{tests['HBSAG']}": "1"}
+    client.post(f"/service/lab/donor-tests/{cid2}", data=res)
+    relogin(client, "labpath")
+    t = token(client, f"/service/lab/donor-tests/{cid2}")
+    r = client.post(f"/service/lab/donor-tests/{cid2}/authorise", data={"_csrf": t, "choice": "authorise"}, follow_redirects=True)
+    assert "the Blood Bank decides" in r.get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        hbs = get_db().execute("SELECT id FROM bb_donation_tests WHERE collection_id = ? AND test_code = 'HBSAG'", (cid2,)).fetchone()["id"]
+    t = token(client, f"/blood-bank/processing/{cid2}")
+    client.post(f"/blood-bank/processing/{cid2}/decision/{hbs}", data={"_csrf": t, "choice": "repeat"})
+    relogin(client, "labtech")
+    assert din_text_in(client.get("/service/lab/donor-tests/?tab=result").get_data(as_text=True),
+                       get_din(app, cid2))
+    page = client.get(f"/service/lab/donor-tests/{cid2}").get_data(as_text=True)
+    assert f'name="result_{tests["HBSAG"]}"' in page and f'name="result_{tests["HIV"]}"' not in page
+
+    # Arabic: the lab pages post English values; the setting switches back to Blood Bank entry
+    relogin(client, "admin", "admin-pass-123")
+    arabic_pages_keep_english_values(app, client, {"bblab"}, 1)
+    html = client.get(f"/service/lab/donor-tests/{cid2}").get_data(as_text=True)
+    for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+        val = re.search(r'value="([^"]*)"', attrs)
+        assert not re.search("[\u0600-\u06FF]", val.group(1) if val else text), (attrs, text)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+    t = token(client, "/master/blood-bank/settings")
+    client.post("/master/blood-bank/settings", data={"_csrf": t, "facility_code": "W0000", "result_source": "Blood Bank"})
+    with app.app_context():
+        assert get_db().execute("SELECT result_source FROM bb_settings").fetchone()[0] == "Blood Bank"
+
+
+def din_text_in(html, din):
+    """Blood Bank test helper: the eye-readable donation number (4-3-3-3) appears on the page."""
+    from hms.blood_bank import din_display
+    return din_display(din) in html
+
+
+def get_din(app, cid):
+    """Blood Bank test helper: a collection's donation number."""
+    with app.app_context():
+        return get_db().execute("SELECT din FROM bb_collections WHERE id = ?", (cid,)).fetchone()["din"]

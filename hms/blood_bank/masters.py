@@ -9,7 +9,8 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from ..db import audit, get_db
 from ..inventory import num
 from ..modules import require, requires
-from . import ANSWER_TYPES, BAG_SYSTEMS, DEFERRAL_TYPES, FIN_RE, PLACEHOLDER_FIN, PRODUCT_CATEGORIES, bag_stock
+from . import (ANSWER_TYPES, BAG_SYSTEMS, DEFERRAL_TYPES, FIN_RE, PLACEHOLDER_FIN, PRODUCT_CATEGORIES, RESULT_SOURCES,
+               bag_stock)
 
 bp = Blueprint("bbmaster", __name__, url_prefix="/master/blood-bank")
 CODE_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{1,19}")
@@ -40,13 +41,14 @@ def products(pid=None):
         vol = f.get("default_volume_ml", type=int) if (f.get("default_volume_ml") or "").strip() else None
         sid = f.get("service_id", type=int) or None
         sort_order = f.get("sort_order", type=int) or 0
+        sep = f.get("separation_hours", type=int) if (f.get("separation_hours") or "").strip() else None
         d = {
             "product_code": code, "name": name, "name_ar": name_ar, "category": cat,
             "is_whole_blood": 1 if f.get("is_whole_blood") else 0,
             "shelf_life_days": days if days is not None else 0, "shelf_life_hours": hours,
             "temp_min": tmin if tmin is not False else None, "temp_max": tmax if tmax is not False else None,
             "default_volume_ml": vol, "service_id": sid, "sort_order": sort_order,
-            "active": 1 if f.get("active") else 0,
+            "active": 1 if f.get("active") else 0, "separation_hours": sep,
         }
         errors = []
         if not CODE_RE.fullmatch(code):
@@ -65,6 +67,8 @@ def products(pid=None):
             errors.append("Minimum storage temperature cannot exceed maximum.")
         if vol is not None and not 1 <= vol <= 2000:
             errors.append("Default volume must be between 1 and 2000 mL.")
+        if sep is not None and not 1 <= sep <= 72:
+            errors.append("The separation limit must be between 1 and 72 hours (empty = no limit).")
         if sid and not db.execute("SELECT 1 FROM services WHERE id = ? AND active = 1", (sid,)).fetchone():
             errors.append("Choose a valid active service.")
         if errors:
@@ -277,17 +281,21 @@ def settings():
     if request.method == "POST":
         require("bb_master", "edit")
         fin = (request.form.get("facility_code") or "").strip().upper()
+        source = request.form.get("result_source") or row["result_source"]
         if not FIN_RE.fullmatch(fin):
             flash("Enter the facility number as one letter and four digits (e.g. W1234).", "error")
+        elif source not in RESULT_SOURCES:
+            flash("Choose where donor test results are entered.", "error")
         else:
-            db.execute("""UPDATE bb_settings SET facility_code = ?, updated_at = datetime('now', 'localtime'), updated_by = ?
-                          WHERE id = 1""", (fin, g.user["id"]))
-            audit("update", "bb_settings", 1, fin)
+            db.execute("""UPDATE bb_settings SET facility_code = ?, result_source = ?, updated_at = datetime('now', 'localtime'),
+                          updated_by = ? WHERE id = 1""", (fin, source, g.user["id"]))
+            audit("update", "bb_settings", 1, f"{fin}; results in {source}")
             db.commit()
             flash("Blood Bank settings saved.", "success")
             return redirect(url_for("bbmaster.settings"))
     used = db.execute("SELECT COUNT(*) FROM bb_collections").fetchone()[0]
-    return render_template("blood_bank/master_settings.html", s=row, placeholder=PLACEHOLDER_FIN, used=used)
+    return render_template("blood_bank/master_settings.html", s=row, placeholder=PLACEHOLDER_FIN, used=used,
+                           sources=RESULT_SOURCES)
 
 
 @bp.route("/tests", methods=("GET", "POST"))

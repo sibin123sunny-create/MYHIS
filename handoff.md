@@ -50,8 +50,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - `main` is clean and pushed: Phase 58a Blood Bank donor screening (`b7d1d2f`, bridges `04f724c`) and **58b-1 blood
   collection** (Claude Code, 15 Dec: ISBT 128 DIN with check character, bag taken from the Blood Bank store, unit in
   quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
-  and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock.
-- **281 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+  and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
+  **58b-3** Laboratory Donor Tests worklist and the separation time limit.
+- **282 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -246,6 +247,9 @@ instance/             dev database, uploads, logs (never committed)
    `bb_units.untested`): user rules – a reactive result offers *Block the donor* or *Repeat the test*; quarantine ends
    only when every test is non-reactive or by a two-person manual release (never with a reactive result). Also fixed:
    11 menu actions missing from `modules.ACTIONS` (couldn't be granted in User Management).
+   **58b-3 (same day):** donor tests entered and authorised in Service Management → Laboratory → Donor Tests
+   (`lab_tests.py`, menu `lab_donor_tests` granted by hand; setting `bb_settings.result_source`, default Laboratory);
+   separation time limit per product (`separation_hours`, 8 h FFP / platelets).
    Next: 58c (blood requests from EMR / OT, cross-match, issue, transfusion), then CSSD. Follow-up found: validation messages collected
    in `errors` lists (`errors.append("…")`) are not covered by the Arabic coverage test – about 410 app-wide lack Arabic
    (blood bank ones translated in 58b-1).

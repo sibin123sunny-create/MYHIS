@@ -4497,6 +4497,11 @@ Indexes: `(status, planned_date)`; `(patient_id)`.
 | grouping_note | TEXT | yes |  |  |
 | grouped_at | TEXT | yes |  |  |
 | grouped_by | INTEGER | yes |  | → users |
+| lab_received_at | TEXT | yes |  |  |
+| lab_received_by | INTEGER | yes |  | → users |
+| grouping_status | TEXT | yes |  |  |
+| grouping_authorised_by | INTEGER | yes |  | → users |
+| grouping_authorised_at | TEXT | yes |  |  |
 
 Indexes: `(donor_id)`.
 
@@ -4518,6 +4523,9 @@ Indexes: `(donor_id)`.
 | decision_note | TEXT | yes |  |  |
 | decided_at | TEXT | yes |  |  |
 | decided_by | INTEGER | yes |  | → users |
+| status | TEXT | no | 'Authorised' |  |
+| authorised_by | INTEGER | yes |  | → users |
+| authorised_at | TEXT | yes |  |  |
 
 Unique: `(collection_id, test_id, attempt)`.
 
@@ -4615,6 +4623,7 @@ Indexes: `(patient_id)`; `UNIQUE (id_type, id_number)`.
 | active | INTEGER | no | 1 |  |
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
+| separation_hours | INTEGER | yes |  |  |
 
 #### `bb_manual_releases`
 
@@ -4736,6 +4745,7 @@ Indexes: `(isbt_product_id, sort_order)`.
 | facility_code | TEXT | no | 'W0000' |  |
 | updated_at | TEXT | yes |  |  |
 | updated_by | INTEGER | yes |  | → users |
+| result_source | TEXT | no | 'Laboratory' |  |
 
 #### `bb_tti_tests`
 

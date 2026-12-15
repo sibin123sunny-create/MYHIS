@@ -283,6 +283,17 @@ EXTRA_COLUMNS = [
     # Blood Bank 58b-2: units released manually (two people) before the infection tests are complete
     ("bb_units", "untested", "INTEGER NOT NULL DEFAULT 0"),
     ("bb_units", "manual_release_id", "INTEGER REFERENCES bb_manual_releases(id)"),
+    # Blood Bank 58b-3: separation time limit per product; donor tests entered and authorised in the Laboratory
+    ("bb_isbt_products", "separation_hours", "INTEGER"),          # NULL = no limit
+    ("bb_settings", "result_source", "TEXT NOT NULL DEFAULT 'Laboratory'"),   # Laboratory | Blood Bank
+    ("bb_donation_tests", "status", "TEXT NOT NULL DEFAULT 'Authorised'"),    # Entered | Authorised | Returned
+    ("bb_donation_tests", "authorised_by", "INTEGER REFERENCES users(id)"),
+    ("bb_donation_tests", "authorised_at", "TEXT"),
+    ("bb_collections", "lab_received_at", "TEXT"),
+    ("bb_collections", "lab_received_by", "INTEGER REFERENCES users(id)"),
+    ("bb_collections", "grouping_status", "TEXT"),                # Entered | Authorised
+    ("bb_collections", "grouping_authorised_by", "INTEGER REFERENCES users(id)"),
+    ("bb_collections", "grouping_authorised_at", "TEXT"),
 ]
 
 
@@ -486,6 +497,8 @@ def migrate():
     had_enc_types = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounter_types'").fetchone() is not None
     had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
+    had_sep_limit = "separation_hours" in {r["name"] for r in db.execute("PRAGMA table_info(bb_isbt_products)")}
+    had_bb_lab = "grouping_status" in {r["name"] for r in db.execute("PRAGMA table_info(bb_collections)")}
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
     had_nphies = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nphies_settings'").fetchone() is not None
@@ -919,6 +932,12 @@ def migrate():
     seed_blood_bank(db)  # Blood Bank ISBT products, sample questionnaire, empty bag link (when empty)
     from .blood_bank import seed_tti
     seed_tti(db)  # Blood Bank infection (TTI) screening tests (58b-2, when empty)
+    if not had_sep_limit:  # 58b-3: starter separation limits (FFP and platelets within 8 h of collection)
+        db.execute("""UPDATE bb_isbt_products SET separation_hours = 8
+                      WHERE product_code IN ('E0664', 'E0758') AND separation_hours IS NULL""")
+    if not had_bb_lab:  # groupings recorded in the Blood Bank before lab authorisation existed count as authorised
+        db.execute("""UPDATE bb_collections SET grouping_status = 'Authorised', grouping_authorised_by = grouped_by,
+                      grouping_authorised_at = grouped_at WHERE abo_group IS NOT NULL AND grouping_status IS NULL""")
     if had_users and not had_blood_bank:
         # whoever maintains Service Master or Diagnostics Setup maintains Blood Bank Setup; donor/screening is granted by hand
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

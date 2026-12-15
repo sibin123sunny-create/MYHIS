@@ -4909,6 +4909,14 @@ No development commits on 12 and 13 Dec.
   discard, unit label); Infection Tests master (seeded MOH panel). Fixed in passing: 11 menu actions (incidents,
   infection control, privacy, retention, recovery, jobs, HL7) had no column in User Management.
 
+- **58b-2 pushed** (`5ecb88e`, 281 tests). The user asked whether screening blood is taken at collection (yes: the
+  tubes come from the same venepuncture, labelled with the donation number) and whether the order is collection →
+  testing → processing (testing runs on the tubes in parallel; separation happens the same day while quarantined).
+- **Phase 58b-3:** "Yes, add the limit" – separation time limit per product (8 h for FFP and platelets, refused when
+  late). "result entry may be from service management suite - Lab, so a option needed to view the result" – chosen
+  option: Laboratory → **Donor Tests** worklist (receive by donation number, enter, second user authorises / returns);
+  the Blood Bank shows lab results read-only and counts only authorised ones; a setting keeps Blood Bank entry possible.
+
 **Next:** Blood Bank 58c (blood requests, cross-match, issue, transfusion), then CSSD.
 
 ---

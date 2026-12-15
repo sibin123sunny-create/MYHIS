@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (660 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (663 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -992,6 +992,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/lab/acceptance` | `lab.acceptance` | lab_acceptance | Acceptance |
 | GET | `/lab/authorise` | `lab.authorise` | lab_authorise | Authorise |
 | GET,POST | `/lab/authorise/<int:rid>` | `lab.authorise_result` | lab_authorise | Authorise result |
+| GET,POST | `/service/lab/donor-tests/` | `bblab.index` | lab_donor_tests | Blood donors' tests by donation number: tabs To receive / To result / To authorise / Done; POST receives tubes (`cid` ticks or scanned `din`, `edit`). |
+| GET,POST | `/service/lab/donor-tests/<int:cid>` | `bblab.entry` | lab_donor_tests | Enter ABO / Rh and infection results (`edit`, tube received, setting *Laboratory*); saved as Entered; reactive / indeterminate need `confirm_<test>`. |
+| POST | `/service/lab/donor-tests/<int:cid>/authorise` | `bblab.authorise` | lab_donor_tests | A second lab user (`authorise`, not who entered) authorises the entered results and grouping, or `choice=return` with `note` (optionally only `rid` results / `grouping=1`) for correction. |
 | GET,POST | `/lab/collection` | `lab.collection` | lab_collection | Collection |
 | GET,POST | `/lab/dispatch` | `lab.dispatch` | lab_dispatch | Dispatch |
 | GET | `/lab/labels` | `lab.labels` | lab_collection | Sample labels after collection: `ids=`, `copies=` 1–4; sample number as a Code 128 barcode, label size from Diagnostics Setup (print, audited per sample). |

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Donor Tests") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Donor Tests") }}</h1>
+    <p class="muted">{{ tr("Blood group and infection tests of blood donations, by donation number.") }}</p></div>
+</div>
+<div class="tabs">
+  {% for k, label in tabs.items() %}
+  <a class="tab{{ ' on' if tab == k }}" href="{{ url_for('bblab.index', tab=k) }}">{{ tr(label) }}{% if counts.get(k) %} <span class="badge recollect">{{ counts[k] }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+<section class="card">
+  {% if tab == 'receive' and can('lab_donor_tests', 'edit') %}
+  <form method="post" class="toolbar" id="bbReceive">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="din" class="mono" placeholder="{{ tr('Scan the donation number') }}" aria-label="{{ tr('Scan the donation number') }}" autocomplete="off" dir="ltr">
+    <button class="btn primary">{{ tr("Receive") }}</button>
+  </form>
+  {% endif %}
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr>{% if tab == 'receive' %}<th><input type="checkbox" data-check-all="cid" aria-label="{{ tr('All') }}"></th>{% endif %}
+      <th>{{ tr("Donation number") }}</th><th>{{ tr("Collected") }}</th><th>{{ tr("Received") }}</th><th>{{ tr("Blood group") }}</th><th>{{ tr("Tests") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        {% if tab == 'receive' %}<td><input type="checkbox" name="cid" value="{{ r.id }}" form="bbReceive" aria-label="{{ din_display(r.din) }}"></td>{% endif %}
+        <td class="mono nowrap" dir="ltr"><a href="{{ url_for('bblab.entry', cid=r.id) }}">{{ din_display(r.din) }}</a></td>
+        <td>{{ r.started_at|nice_date }} {{ r.started_at[11:16]|time12 }}</td>
+        <td>{% if r.lab_received_at %}{{ r.lab_received_at|nice_date }} {{ r.lab_received_at[11:16]|time12 }}{% else %}—{% endif %}</td>
+        <td dir="ltr">{% if r.abo_group %}{{ r.abo_group }}{{ '+' if r.rh_d == 'Positive' else '-' }}{% if r.grouping_status != 'Authorised' %} <span class="muted small">({{ tr("not authorised") }})</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if r.n_enter %}{{ tr("%(n)s to enter", n=r.n_enter) }}{% endif %}{% if r.n_pending %} · {{ tr("%(n)s to authorise", n=r.n_pending) }}{% endif %}{% if not r.n_enter and not r.n_pending %}{{ r.n_tests }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ tr("Nothing here.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

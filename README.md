@@ -117,7 +117,11 @@ A doctor-linked login sees only their own appointments.
   or for a number of days) or **Repeat the test** (the result stays on record, a new result is entered). Blood is
   released by someone who entered none of its results; while results are missing, two different authorised people
   can release it manually (marked *untested*). *Blood Stock* shows units by product and group, expiring and expired
-  units, discards with a reason, and unit labels.
+  units, discards with a reason, and unit labels. By default the blood group and infection tests are entered in
+  *Service Management → Laboratory → Donor Tests* (receive the tube by donation number, enter, a second lab user
+  authorises or returns for correction); only authorised results count in the Blood Bank. *Blood Bank Setup →
+  Settings* can switch entry to the Blood Bank page instead. Each product can have a separation time limit (starter:
+  plasma and platelets within 8 hours of collection); separating later is refused.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -732,7 +736,8 @@ hms/
   blood_bank/      Blood Bank: __init__ (thresholds, blocks, seed), masters (ISBT products, questionnaires, bags),
                    donors (registration, public/manual e-questionnaire, verification, blocking, physical exam),
                    collection (ISBT 128 DIN, bag use, units in quarantine, bag labels), processing (separation,
-                   grouping, TTI results, reactive decision, release, manual release), units (blood stock)
+                   grouping, TTI results, reactive decision, release, manual release), units (blood stock),
+                   lab_tests (Laboratory → Donor Tests: receive, enter, authorise)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```

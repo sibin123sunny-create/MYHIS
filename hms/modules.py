@@ -23,7 +23,7 @@ ACTIONS = {
     "register": "Register", "merge": "Merge",
     "investigate": "Investigate", "close": "Close", "isolate": "Isolate", "hai": "HAI", "record": "Record",
     "export": "Export", "run": "Run", "resend": "Resend", "release": "Release", "override": "Override",
-    "discard": "Discard",
+    "discard": "Discard", "authorise": "Authorise",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
@@ -52,6 +52,7 @@ ACTION_HELP = {
     "release": "release tested blood from quarantine to stock (not the person who entered the results)",
     "override": "ask for or verify (second person) a manual release of blood before testing is complete",
     "discard": "discard blood units with a reason",
+    "authorise": "authorise blood donors' test results entered by another lab user (Donor Tests)",
     "approve": "approve or reject purchase requests, purchase orders, goods receipts, purchase returns and supplier invoices; "
                "issue store requests from the main store",
 }
@@ -314,6 +315,8 @@ MODULES = {
              "endpoints": ["lab.results", "lab.entry", "lab.reject_accepted"], "actions": ["view", "create"]},
             {"key": "lab_authorise", "label": "Result Authorisation", "group": "Laboratory", "endpoint": "lab.authorise",
              "endpoints": ["lab.authorise", "lab.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "lab_donor_tests", "label": "Donor Tests", "group": "Laboratory", "endpoint": "bblab.index",
+             "blueprints": ["bblab"], "actions": ["view", "edit", "authorise"]},
             {"key": "lab_critical", "label": "Critical Results", "group": "Laboratory", "endpoint": "critical.lab_list",
              "endpoints": ["critical.lab_list", "critical.notify"], "actions": ["view", "edit", "supervise"]},
             {"key": "rad_worklist", "label": "Worklist & Reporting", "group": "Radiology", "endpoint": "radiology.worklist",

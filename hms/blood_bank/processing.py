@@ -26,7 +26,7 @@ from ..errors import RuleError
 from ..modules import requires
 from . import (
     ABO_GROUPS, BAG_COUNTS, RH_TYPES, TTI_RESULTS, apply_block, create_unit, din_display, donor_group_text,
-    iso7064_check, now_str,
+    iso7064_check, now_str, result_source, separation_deadline,
 )
 from .collection import collection_row
 
@@ -38,32 +38,50 @@ TABS = {"pending": "Waiting", "decision": "Reactive – decision needed", "relea
 # ---------------- state of a donation's processing ----------------
 
 def tti_state(db, cid):
-    """Per active test: its latest result row (or None) and all attempts, plus a summary."""
+    """Per test: the latest *authorised* result (or None), the authorised attempts, a result waiting for lab
+    authorisation (`pending`) and the next attempt number; plus a summary. Only authorised results count
+    (results entered directly in the Blood Bank are authorised when saved)."""
     tests = db.execute("SELECT * FROM bb_tti_tests WHERE active = 1 ORDER BY sort_order, id").fetchall()
-    rows = db.execute("""SELECT r.*, u.full_name AS entered_name, du.full_name AS decided_name
+    rows = db.execute("""SELECT r.*, u.full_name AS entered_name, du.full_name AS decided_name,
+                                au.full_name AS authorised_name
                          FROM bb_donation_tests r LEFT JOIN users u ON u.id = r.entered_by
-                         LEFT JOIN users du ON du.id = r.decided_by
+                         LEFT JOIN users du ON du.id = r.decided_by LEFT JOIN users au ON au.id = r.authorised_by
                          WHERE r.collection_id = ? ORDER BY r.test_id, r.attempt""", (cid,)).fetchall()
-    by_test = {}
+    by_test, pend, attempts = {}, {}, {}
     for r in rows:
-        by_test.setdefault(r["test_id"], []).append(r)
-    items = []
-    for t in tests:
-        hist = by_test.get(t["id"], [])
-        items.append({"test": t, "latest": hist[-1] if hist else None, "history": hist})
+        attempts[r["test_id"]] = max(attempts.get(r["test_id"], 0), r["attempt"])
+        if r["status"] == "Authorised":
+            by_test.setdefault(r["test_id"], []).append(r)
+        elif r["status"] == "Entered":
+            pend[r["test_id"]] = r
+
+    def item(test, tid):
+        hist = by_test.get(tid, [])
+        return {"test": test, "latest": hist[-1] if hist else None, "history": hist, "pending": pend.get(tid),
+                "next_attempt": attempts.get(tid, 0) + 1}
+    items = [item(t, t["id"]) for t in tests]
     # results of tests switched off later still count when they were reactive
     active_ids = {t["id"] for t in tests}
     for tid, hist in by_test.items():
         if tid not in active_ids and hist[-1]["result"] != "Non-reactive":
-            items.append({"test": {"id": tid, "code": hist[-1]["test_code"], "name": hist[-1]["test_name"],
-                                   "method": None}, "latest": hist[-1], "history": hist})
-    blocked = any(r["decision"] == "Block" for r in rows)
+            items.append(item({"id": tid, "code": hist[-1]["test_code"], "name": hist[-1]["test_name"], "method": None},
+                              tid))
+    blocked = any(r["decision"] == "Block" for hist in by_test.values() for r in hist)
     awaiting = [i for i in items if i["latest"] and i["latest"]["result"] != "Non-reactive" and not i["latest"]["decision"]]
     missing = [i for i in items if i["latest"] is None or (i["latest"]["result"] != "Non-reactive"
                                                            and i["latest"]["decision"] == "Repeat")]
     not_clear = [i for i in items if i["latest"] and i["latest"]["result"] != "Non-reactive"]
     return {"rows": items, "blocked": blocked, "awaiting": awaiting, "missing": missing, "not_clear": not_clear,
+            "to_enter": [i for i in missing if not i["pending"]], "pending": [i["pending"] for i in items if i["pending"]],
             "all_clear": bool(items) and not missing and not not_clear}
+
+
+def group_problem(c):
+    if not c["abo_group"] or not c["rh_d"]:
+        return "Record the ABO / Rh group first."
+    if c["grouping_status"] != "Authorised":
+        return "The laboratory has not authorised the blood group yet."
+    return None
 
 
 def release_problems(db, c, units, state, user_id):
@@ -74,10 +92,12 @@ def release_problems(db, c, units, state, user_id):
     untested = [u for u in units if u["status"] == "Available" and u["untested"]]
     if not any(u["status"] == "Quarantine" for u in units) and not untested:
         return ["No unit is waiting in quarantine."]
-    if not c["abo_group"] or not c["rh_d"]:
-        out.append("Record the ABO / Rh group first.")
+    if group_problem(c):
+        out.append(group_problem(c))
     if state["not_clear"]:
         out.append("A reactive or indeterminate result is the latest result of a test.")
+    elif state["missing"] and state["pending"]:
+        out.append("The laboratory has not authorised every result yet.")
     elif state["missing"]:
         out.append("Enter every infection test result first.")
     if c["abo_group"] and c["blood_group"] and donor_group_text(c["abo_group"], c["rh_d"]) != c["blood_group"]:
@@ -100,8 +120,8 @@ def manual_problems(db, c, units, state):
     out = []
     if state["not_clear"]:
         out.append("A reactive or indeterminate result can't be released manually.")
-    if not c["abo_group"] or not c["rh_d"]:
-        out.append("Record the ABO / Rh group first.")
+    if group_problem(c):
+        out.append(group_problem(c))
     elif c["blood_group"] and donor_group_text(c["abo_group"], c["rh_d"]) != c["blood_group"]:
         out.append(f"The tested group {donor_group_text(c['abo_group'], c['rh_d'])} differs from the donor's recorded "
                    f"group {c['blood_group']}. Repeat the grouping or correct the donor record.")
@@ -167,12 +187,14 @@ def view(cid):
     can_separate = (parent is not None and parent["status"] == "Quarantine" and c["outcome"] == "Complete"
                     and max_parts > 1 and not state["blocked"] and parent["expires_at"] >= now_str())
     problems = release_problems(db, c, units, state, g.user["id"])
+    deadlines = {p["id"]: separation_deadline(c["started_at"], p) for p in components}
     manual = db.execute("""SELECT m.*, ru.full_name AS requested_name, vu.full_name AS verified_name
                            FROM bb_manual_releases m LEFT JOIN users ru ON ru.id = m.requested_by
                            LEFT JOIN users vu ON vu.id = m.verified_by
                            WHERE m.collection_id = ? ORDER BY m.id DESC""", (cid,)).fetchall()
     pending = next((m for m in manual if m["status"] == "Pending"), None)
-    return render_template("blood_bank/processing_view.html", manual=manual, pending=pending,
+    return render_template("blood_bank/processing_view.html", manual=manual, pending=pending, deadlines=deadlines,
+                           source=result_source(db),
                            manual_problems=manual_problems(db, c, units, state), c=c, units=units, state=state, parent=parent,
                            components=components, max_parts=max_parts, can_separate=can_separate, problems=problems,
                            din_text=din_display(c["din"]), check=iso7064_check(c["din"]), abo_groups=ABO_GROUPS,
@@ -215,6 +237,11 @@ def separate(cid):
         raise RuleError(f"A {c['bag_system'].lower()} bag gives at most {max_parts} components.", back=back)
     if sum(v for _p, v in chosen) > (parent["volume_ml"] or 0):
         raise RuleError("The components hold more than the collected volume.", back=back)
+    for prod, _v in chosen:
+        deadline = separation_deadline(c["started_at"], prod)
+        if deadline and now_str() > deadline:
+            raise RuleError(f"{prod['name']} must be separated within {prod['separation_hours']} hours of collection "
+                            f"(by {deadline[:16]}). Choose another product.", back=back)
     for prod, vol in chosen:
         create_unit(db, c, prod, vol, parent_id=parent["id"], user_id=g.user["id"])
     db.execute("UPDATE bb_units SET status = 'Processed' WHERE id = ?", (parent["id"],))
@@ -232,12 +259,16 @@ def grouping(cid):
     back = url_for("bbproc.view", cid=cid)
     if any(u["status"] not in ("Quarantine", "Processed", "Discarded") for u in units):
         raise RuleError("The units are already released; the group can't be changed.", back=back)
+    if result_source(db) != "Blood Bank":
+        raise RuleError("Results are entered and authorised in the Laboratory (Donor Tests).", back=back)
     abo, rh = request.form.get("abo_group") or "", request.form.get("rh_d") or ""
     note = " ".join((request.form.get("grouping_note") or "").split())[:200] or None
     if abo not in ABO_GROUPS or rh not in RH_TYPES:
         raise RuleError("Choose the ABO group and the Rh D type.", back=back)
-    db.execute("""UPDATE bb_collections SET abo_group = ?, rh_d = ?, grouping_note = ?, grouped_at = ?, grouped_by = ?
-                  WHERE id = ?""", (abo, rh, note, now_str(), g.user["id"], cid))
+    now = now_str()
+    db.execute("""UPDATE bb_collections SET abo_group = ?, rh_d = ?, grouping_note = ?, grouped_at = ?, grouped_by = ?,
+                  grouping_status = 'Authorised', grouping_authorised_by = ?, grouping_authorised_at = ?
+                  WHERE id = ?""", (abo, rh, note, now, g.user["id"], g.user["id"], now, cid))
     audit("grouping", "bb_collection", cid, donor_group_text(abo, rh))
     db.commit()
     flash(f"Blood group {donor_group_text(abo, rh)} recorded.", "success")
@@ -252,11 +283,13 @@ def results(cid):
     c, units = _collection(db, cid)
     back = url_for("bbproc.view", cid=cid)
     state = tti_state(db, cid)
+    if result_source(db) != "Blood Bank":
+        raise RuleError("Results are entered and authorised in the Laboratory (Donor Tests).", back=back)
     if state["blocked"]:
         raise RuleError("The donor was blocked on a reactive result; the units are discarded.", back=back)
     if any(u["status"] == "Available" and not u["untested"] for u in units):
         raise RuleError("The units are already released.", back=back)
-    open_items = [i for i in state["rows"] if i in state["missing"]]
+    open_items = state["to_enter"]
     saved, reactive = 0, []
     for i in open_items:
         t = i["test"]
@@ -267,11 +300,11 @@ def results(cid):
             raise RuleError("Choose Non-reactive, Reactive or Indeterminate.", back=back)
         if res != "Non-reactive" and request.form.get(f"confirm_{t['id']}") != "1":
             raise RuleError(f"Tick the confirmation for the {res.lower()} {t['name']} result.", back=back)
-        attempt = (i["latest"]["attempt"] + 1) if i["latest"] else 1
         db.execute("""INSERT INTO bb_donation_tests (donation_id, collection_id, test_id, test_code, test_name, result,
-                                                     attempt, entered_by)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                   (c["donation_id"], cid, t["id"], t["code"], t["name"], res, attempt, g.user["id"]))
+                                                     attempt, entered_by, status, authorised_by, authorised_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Authorised', ?, ?)""",
+                   (c["donation_id"], cid, t["id"], t["code"], t["name"], res, i["next_attempt"], g.user["id"],
+                    g.user["id"], now_str()))
         saved += 1
         if res != "Non-reactive":
             reactive.append(t["name"])

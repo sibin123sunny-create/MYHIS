@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ din_text }} · {{ tr("Donor Tests") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono" dir="ltr">{{ din_text }} <span class="bb-check">{{ check }}</span></span></h1>
+    <p class="muted">{{ tr("Collected") }} {{ c.started_at|nice_date }} {{ c.started_at[11:16]|time12 }}
+      · {% if c.lab_received_at %}{{ tr("Received") }} {{ c.lab_received_at|nice_date }} {{ c.lab_received_at[11:16]|time12 }}{% else %}<strong>{{ tr("Tube not received yet") }}</strong>{% endif %}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bblab.index') }}">{{ tr("Donor Tests") }}</a></div>
+</div>
+{% if source != 'Laboratory' %}
+<div class="flash info">{{ tr("Donor tests are entered in the Blood Bank (Blood Bank Setup → Settings).") }}</div>
+{% endif %}
+{% if state.blocked %}<div class="flash error">{{ tr("The donor was blocked on a reactive result; the units are discarded.") }}</div>{% endif %}
+
+{% set open = source == 'Laboratory' and c.lab_received_at and not state.blocked and not released and can('lab_donor_tests', 'edit') %}
+<form method="post" id="labEntry">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+</form>
+<section class="card">
+  <h2>{{ tr("Blood group") }}</h2>
+  {% if c.abo_group %}
+    <p><strong class="bb-group" dir="ltr">{{ donor_group_text(c.abo_group, c.rh_d) }}</strong>
+      <span class="badge {{ 'ok' if c.grouping_status == 'Authorised' else 'warn' }}">{{ tr(c.grouping_status or 'Entered') }}</span>
+      <span class="muted small">{{ c.grouped_name or '—' }}</span></p>
+  {% elif c.grouping_note %}<p class="muted small">{{ c.grouping_note }}</p>{% endif %}
+  {% if open and c.grouping_status not in ('Authorised', 'Entered') %}
+  <div class="grid">
+    <label>{{ tr("ABO group") }}
+      <select name="abo_group" form="labEntry">
+        <option value="">{{ tr("Choose…") }}</option>
+        {% for a in abo_groups %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>{{ tr("Rh D") }}
+      <select name="rh_d" form="labEntry">
+        <option value="">{{ tr("Choose…") }}</option>
+        {% for r in rh_types %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Infection tests") }}</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Test") }}</th><th>{{ tr("Authorised result") }}</th><th>{{ tr("Waiting") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for i in state.rows %}
+      {% set l = i.latest %}
+      <tr>
+        <td><strong>{{ i.test.name }}</strong> <span class="mono muted small">{{ i.test.code }}</span></td>
+        <td>{% if l %}<span class="badge {{ 'ok' if l.result == 'Non-reactive' else 'danger' }}">{{ tr(l.result) }}</span>
+              {% if l.decision %}<span class="small">{{ tr('Donor blocked') if l.decision == 'Block' else tr('Repeat requested') }}</span>{% endif %}
+            {% else %}—{% endif %}</td>
+        <td>{% if i.pending %}<span class="badge warn">{{ tr(i.pending.result) }}</span> <span class="muted small">{{ i.pending.entered_name or '—' }} · {{ tr("to authorise") }}</span>{% else %}—{% endif %}</td>
+        <td>{% if open and i in state.to_enter %}
+            <select name="result_{{ i.test.id }}" form="labEntry" aria-label="{{ i.test.name }}">
+              <option value="">{{ tr("Choose…") }}</option>
+              {% for r in results %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}
+            </select>
+            <label class="check small"><input type="checkbox" name="confirm_{{ i.test.id }}" value="1" form="labEntry"> {{ tr("Confirm if reactive / indeterminate") }}</label>
+          {% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if open and (state.to_enter or c.grouping_status not in ('Authorised', 'Entered')) %}
+  <div class="form-actions"><button class="btn primary" form="labEntry">{{ tr("Save results") }}</button></div>
+  {% endif %}
+</section>
+
+{% if (state.pending or c.grouping_status == 'Entered') and can('lab_donor_tests', 'authorise') %}
+<section class="card">
+  <h2>{{ tr("Authorise") }}</h2>
+  <form method="post" action="{{ url_for('bblab.authorise', cid=c.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p class="muted small">{{ tr("Authorise every result waiting above. Results you entered must be authorised by someone else.") }}</p>
+    <label>{{ tr("Note (required to return)") }} <input name="note" maxlength="200"></label>
+    <div class="form-actions">
+      <button class="btn" name="choice" value="return">{{ tr("Return for correction") }}</button>
+      <button class="btn primary" name="choice" value="authorise">{{ tr("Authorise results") }}</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

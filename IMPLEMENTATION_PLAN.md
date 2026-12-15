@@ -87,7 +87,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
 | 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
 | 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
-| 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation, TTI / ABO testing with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
+| 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation with time limits, TTI / ABO testing (Laboratory Donor Tests or Blood Bank entry) with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
 
 ---
 
@@ -1519,6 +1519,16 @@ test run.
     non-reactive results and the normal release clear the mark; a later block discards them.
   - Blood stock: Available units by product and group, quarantine, expiring soon (72 h), expired (shown as expired
     when read, no background job), discard with reason; unit label print.
+- **58b-3 – lab entry and separation limit (built, user 15 Dec)**: results "may be from Service Management – Lab";
+  chosen: a **Donor Tests** worklist in Service Management → Laboratory (`hms/blood_bank/lab_tests.py`, blueprint
+  `bblab` `/service/lab/donor-tests`, menu `lab_donor_tests` view / edit / authorise, granted by hand). Donors are not
+  patients, and the patient lab engine (orders, bills, samples with NOT NULL `patient_id`) can't hold them without a
+  table rebuild, so donor tests have their own flow: receive the tube (tick or scan the DIN) → enter ABO / Rh and
+  results (Entered) → a different user authorises, or returns with a note (Returned; a new attempt is entered). Only
+  authorised results count in the Blood Bank; the reactive decision, release and manual release stay there.
+  Setting *Results entered in* (Laboratory / Blood Bank) on Blood Bank Setup → Settings. Separation time limit per
+  product (`separation_hours`, starter 8 h for FFP and platelets): separating later is refused (the form shows the
+  deadline). Test `test_blood_bank_58b_lab_donor_tests_and_separation_limit`.
   - In passing: `modules.ACTIONS` lacked 11 actions used by menus (incidents, infection control, privacy, retention,
     recovery, jobs, HL7), so User Management couldn't grant them; added, with test
     `test_every_menu_action_has_a_privilege_column`.

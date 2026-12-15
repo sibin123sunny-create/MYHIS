@@ -60,7 +60,7 @@ The module list further down is the full target roadmap; this section records wh
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
   `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 281 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 282 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -505,8 +505,16 @@ The module list further down is the full target roadmap; this section records wh
   (`manual_release_id`); later complete results + normal release clear `untested`; a later block discards them.
   Blood Stock (`units.py`, blueprint `bbstock` `/blood-bank/stock`, menu `bb_stock` view / discard / print): product ×
   group grid, tabs Available / Expiring soon (72 h) / Quarantine / Expired (read from `expires_at`, no job) /
-  Discarded, discard with `DISCARD_REASONS`, unit label (group after release, UNTESTED flag). Cross-match, issue and
-  transfusion follow in 58c (unit statuses Reserved / Issued / Transfused / Returned already allowed).
+  Discarded, discard with `DISCARD_REASONS`, unit label (group after release, UNTESTED flag). 58b-3 (user, 15 Dec):
+  `bb_settings.result_source` *Laboratory* (default) / *Blood Bank*: in Laboratory mode the tubes go to Service
+  Management → Laboratory → **Donor Tests** (`lab_tests.py`, blueprint `bblab` `/service/lab/donor-tests`, menu
+  `lab_donor_tests` view / edit / authorise, granted by hand; donors aren't patients, so not the patient lab engine):
+  receive (tick / scan DIN, `lab_received_at`) → enter (rows `status = 'Entered'`, grouping `grouping_status =
+  'Entered'`) → a different user authorises or returns (`Returned`, new attempt). `tti_state` counts only
+  `Authorised` rows (`pending`, `to_enter`, `next_attempt`); `group_problem` needs `grouping_status = 'Authorised'`;
+  Blood Bank direct entry saves as Authorised. Separation limit `bb_isbt_products.separation_hours` (seeded 8 h for
+  E0664 FFP / E0758 platelets) via `separation_deadline`, refused when late. Cross-match, issue and transfusion
+  follow in 58c (unit statuses Reserved / Issued / Transfused / Returned already allowed).
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -575,7 +583,7 @@ The module list further down is the full target roadmap; this section records wh
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
-Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `lab_donor_tests`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`).
