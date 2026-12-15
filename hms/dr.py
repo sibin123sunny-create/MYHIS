@@ -71,7 +71,8 @@ def app_root():
 
 
 def bundle_folder():
-    return current_app.config.get("DR_DIR") or os.path.join(current_app.instance_path, "dr-bundles")
+    return (current_app.config.get("DR_DIR") or os.environ.get("HMS_DR_DIR")
+            or os.path.join(current_app.instance_path, "dr-bundles"))
 
 
 def store_folder():
@@ -84,6 +85,12 @@ def marker_path():
 
 def interval_hours():
     return float(current_app.config.get("DR_INTERVAL_HOURS") or os.environ.get("HMS_DR_INTERVAL_HOURS") or 1)
+
+
+def scheduled_hours(db):
+    """The bundle job's interval when it is scheduled (Scheduled Jobs), else HMS_DR_INTERVAL_HOURS."""
+    r = db.execute("SELECT every_minutes, active FROM scheduled_jobs WHERE key = 'dr_bundle'").fetchone()
+    return r["every_minutes"] / 60 if r and r["active"] else interval_hours()
 
 
 def stamp_of(name):
@@ -151,9 +158,9 @@ def key_from_environment():
 
 # ---------------------------------------------------------------- main server: bundles
 
-def make_bundle(dest=None, keep=12, include_key=None):
-    """Write a recovery bundle into `dest` (default `bundle_folder()`), keep the newest `keep` there (0 = all).
-    Returns (folder, manifest). Raises RuntimeError / OSError / sqlite3.Error on failure (nothing left behind)."""
+def make_bundle(dest=None, keep=12, include_key=None, protect=()):
+    """Write a recovery bundle into `dest` (default `bundle_folder()`), keep the newest `keep` there (0 = all;
+    names in `protect` – not yet copied off-site – are never removed). Returns (folder, manifest). Raises RuntimeError / OSError / sqlite3.Error on failure (nothing left behind)."""
     dest = dest or bundle_folder()
     os.makedirs(dest, exist_ok=True)
     now = datetime.now()
@@ -209,7 +216,8 @@ def make_bundle(dest=None, keep=12, include_key=None):
     if keep:
         done = sorted(d for d in os.listdir(dest) if NAME_RE.match(d) and os.path.isdir(os.path.join(dest, d)))
         for old in done[:-keep]:
-            shutil.rmtree(os.path.join(dest, old), ignore_errors=True)
+            if old not in protect:
+                shutil.rmtree(os.path.join(dest, old), ignore_errors=True)
     return final, manifest
 
 
@@ -230,8 +238,9 @@ def run_bundle(source="Screen", dest=None, keep=12):
     db = get_db()
     if db.in_transaction:
         db.commit()  # don't hold the write lock while copying
+    from .offsite import pending
     try:
-        folder, manifest = make_bundle(dest, keep)
+        folder, manifest = make_bundle(dest, keep, protect=set(pending(db)) if dest is None else ())
     except (RuntimeError, OSError, sqlite3.Error) as e:
         record_run(db, False, error=str(e), source=source)
         raise
@@ -533,20 +542,28 @@ def index():
         age = (datetime.now() - datetime.strptime(newest_ok["created_at"], "%Y-%m-%d %H:%M:%S")).total_seconds() / 3600
     runs = db.execute("""SELECT b.*, u.full_name AS by_name FROM dr_bundles b LEFT JOIN users u ON u.id = b.created_by
                          ORDER BY b.id DESC LIMIT 20""").fetchall()
+    from . import jobs, offsite
     return render_template("dr/index.html", items=items[:30], total=len(items), runs=runs, age=age,
-                           interval=interval_hours(), folder=bundle_folder(), key_env=key_from_environment(),
-                           restored=restored_info(), size=bundle_size)
+                           interval=scheduled_hours(db), folder=bundle_folder(), key_env=key_from_environment(),
+                           restored=restored_info(), size=bundle_size, targets=offsite.status(db),
+                           worker=jobs.worker_state(db))
 
 
 @bp.route("/run", methods=("POST",))
 @requires("dr_backup", "run")
 def run_now():
+    from .offsite import copy_pending
     try:
         folder, manifest = run_bundle("Screen")
     except (RuntimeError, OSError, sqlite3.Error) as e:
         flash(f"The bundle could not be made: {e}", "error")
     else:
         flash(f"Recovery bundle {os.path.basename(folder)} written ({bundle_size(manifest) // 1024} KB).", "success")
+        out = copy_pending(get_db())
+        if out["copied"]:
+            flash(f"Copied off-site: {len(out['copied'])} copy(ies).", "success")
+        for _b, t, e in out["failed"][:3]:
+            flash(f"Off-site copy to {t} failed: {e}", "error")
     return redirect(url_for("dr.index"))
 
 
@@ -568,11 +585,14 @@ def dismiss():
 
 def register_cli(app):
     @app.cli.command("dr-bundle")
-    @click.option("--to", "dest", default=None, help="Bundle folder (default DR_DIR, else instance/dr-bundles).")
+    @click.option("--to", "dest", default=None, help="Bundle folder (default HMS_DR_DIR, else instance/dr-bundles); "
+                                                     "off-site copies are made only from the default folder.")
     @click.option("--keep", default=12, show_default=True,
                   help="Bundles kept in that folder (0 = all); the standby keeps the generations.")
-    def dr_bundle_command(dest, keep):
-        """Main server: write a recovery bundle (code, database, uploads, key) for the standby to pull."""
+    @click.option("--no-copy", is_flag=True, help="Don't copy to the off-site targets (NAS / SAN / S3) now.")
+    def dr_bundle_command(dest, keep, no_copy):
+        """Main server: write a recovery bundle (code, database, uploads, key) for the standby to pull, then copy
+        it to the off-site targets (HMS_BACKUP_FOLDERS, HMS_BACKUP_S3_*)."""
         try:
             folder, manifest = run_bundle("CLI", dest, keep)
         except (RuntimeError, OSError, sqlite3.Error) as e:
@@ -582,6 +602,28 @@ def register_cli(app):
         if manifest["secret_key"] == "environment":
             click.echo("Note: the secret key comes from HMS_SECRET_KEY and is not in the bundle: "
                        "set the same HMS_SECRET_KEY on the standby.")
+        if not no_copy and dest is None:
+            _echo_copies()
+
+    def _echo_copies():
+        from .offsite import copy_pending, targets
+        if not targets():
+            click.echo("No off-site target configured (HMS_BACKUP_FOLDERS, HMS_BACKUP_S3_*).")
+            return
+        out = copy_pending(get_db())
+        for b, t in out["copied"]:
+            click.echo(f"copied    {b} → {t}")
+        for b, t, e in out["failed"]:
+            click.echo(f"FAILED    {b} → {t}: {e}")
+        if not out["copied"] and not out["failed"]:
+            click.echo("Off-site copies are up to date.")
+        if out["failed"]:
+            raise SystemExit(1)
+
+    @app.cli.command("dr-copy")
+    def dr_copy_command():
+        """Main server: copy every bundle still missing on an off-site target (NAS / SAN folder, S3)."""
+        _echo_copies()
 
     @app.cli.command("dr-pull")
     @click.option("--from", "source", required=True, help="The main server's bundle folder (a read-only share).")

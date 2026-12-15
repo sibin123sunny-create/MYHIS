@@ -41,10 +41,27 @@
   {% if can('dr_backup', 'run') %}
   <form method="post" action="{{ url_for('dr.run_now') }}" class="toolbar">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <span class="grow small">Schedule it every hour: <span class="mono">flask --app hms dr-bundle</span></span>
+    <span class="grow small">The background worker makes one every interval and copies it off-site; also <span class="mono">flask --app hms dr-bundle</span>.</span>
     <button class="btn primary">Create bundle now</button>
   </form>
   {% endif %}
+</section>
+
+<section class="card"><h2>Off-site copies</h2>
+  <p class="muted small">Each bundle is also copied to these places: NAS or SAN folders and S3-compatible cloud storage. They are
+    set on the server (<span class="mono">HMS_BACKUP_FOLDERS</span>, <span class="mono">HMS_BACKUP_S3_…</span>), not on this page.
+    Give this server write-only access to them and turn on snapshots / Object Lock there, so malware here can't delete them.</p>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Target</th><th>Kind</th><th>Last copy</th><th>Waiting</th><th>Last attempt</th></tr></thead>
+  <tbody>{% for t in targets %}
+  <tr><td class="mono small dr-target">{{ t.label }}</td><td>{{ t.kind }}</td>
+    <td class="nowrap small">{{ t.last_ok or '—' }}</td>
+    <td>{% if t.pending %}<span class="badge danger">{{ t.pending }} bundle(s)</span>{% else %}<span class="badge ok">Up to date</span>{% endif %}</td>
+    <td class="small">{% if t.last %}{% if t.last.ok %}<span class="badge ok">OK</span>{% else %}<span class="badge danger">Failed</span> {{ t.last.error }}{% endif %}
+      <span class="muted nowrap">{{ t.last.copied_at }}</span>{% else %}<span class="muted">none yet</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5"><span class="badge warn">None configured</span> Bundles stay on this server until the standby pulls them.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small">Scheduled by the background worker (<a href="{{ url_for('jobs.index') }}">Scheduled Jobs</a>):
+    {% if worker.ok %}<span class="badge ok">running</span>{% else %}<span class="badge danger">not running</span> – no bundle or copy is made on its own{% endif %}</p>
 </section>
 
 <section class="card"><h2>Bundles in the folder ({{ total }})</h2>

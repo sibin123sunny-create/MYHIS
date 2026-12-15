@@ -83,6 +83,9 @@ A doctor-linked login sees only their own appointments.
 - **Backup & Recovery** – recovery bundles (code, database, files, key) that a standby server pulls and verifies
   every hour, keeping several generations, so the HIS can run there from the last good backup if the main server
   fails or is hit by ransomware; a notice on every page after a restore (runbook under *Going to production*).
+- **Scheduled Jobs** – a background worker makes the recovery bundle every hour and copies it to NAS / SAN folders
+  and S3-compatible cloud storage (with retries and a red warning when a copy is behind), and writes the downtime
+  sheet; intervals, on / off and *Run now* on the page.
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account and print headers are in Arabic (other page text
   stays English for now). The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
@@ -529,11 +532,39 @@ Tests: `.venv\Scripts\python -m pytest -q`
   database, uploaded files and the secret key, with a SHA-256 manifest. The data-loss window is the bundle interval
   (SQLite has no live replication).
 
-  1. **Main server, every hour** (Task Scheduler):
+  1. **Main server: the background worker.** Set `HMS_DR_DIR=D:\HMS-DR` (the bundle folder) and run the worker
+     as a service (e.g. with NSSM) or from Task Scheduler at start-up:
 
      ```powershell
-     .venv\Scripts\flask --app hms dr-bundle --to D:\HMS-DR
+     .venv\Scripts\flask --app hms worker
      ```
+
+     Every hour (User Management → *Scheduled Jobs*: interval, on / off, *Run now*, last results) it writes a
+     bundle, copies it to the off-site targets below and writes the downtime sheet. Without a service,
+     `flask --app hms worker --once` every 5 minutes from Task Scheduler does the same; `flask --app hms dr-bundle`
+     makes one bundle by hand. The pages warn when the worker hasn't been seen for 5 minutes.
+
+     **Off-site copies (NAS, SAN, cloud)**, set as environment variables on the server, never on a web page:
+     - NAS / SAN: `HMS_BACKUP_FOLDERS=\\NAS01\hayah-dr;S:\hayah-dr` (`;` between folders; a SAN volume is a
+       drive). Each copy is verified, then renamed into place. Turn on read-only snapshots on the NAS: this server
+       can write there, so ransomware here could too.
+     - S3-compatible object storage (AWS S3, MinIO, Wasabi or a provider's S3 API; which provider and region is
+       the hospital's decision under its data-residency rules): `HMS_BACKUP_S3_ENDPOINT`, `HMS_BACKUP_S3_BUCKET`,
+       `HMS_BACKUP_S3_REGION`, `HMS_BACKUP_S3_ACCESS_KEY`, `HMS_BACKUP_S3_SECRET_KEY` (optional `_PREFIX`,
+       `_SSE`, `_LOCK_MODE` + `_LOCK_DAYS`, `_ADDRESSING`).
+       - Use a key that may only **PutObject** (no delete, no list).
+       - Turn on versioning and **Object Lock** on the bucket (e.g. `HMS_BACKUP_S3_LOCK_MODE=COMPLIANCE`,
+         `HMS_BACKUP_S3_LOCK_DAYS=30`).
+       - Let bucket lifecycle rules expire old bundles; the app never deletes cloud copies.
+     - A copy that fails is logged, shown in red on *Backup & Recovery* (with the bundles still waiting) and tried
+       again on the next run. A bundle not yet copied everywhere is never removed from `D:\HMS-DR`.
+     - Bundles are not encrypted on the client: the cloud gets the database and the secret key, protected by
+       TLS and the storage's own encryption (`AES256`). Client-side encryption waits for the `cryptography`
+       decision.
+     - **Restore from the cloud:** download one bundle folder with the provider's tool (`aws s3 cp --recursive
+       s3://bucket/hayah/hms-dr-… D:\restore\hms-dr-…`, `mc cp`, `rclone`). Then run `flask --app hms dr-restore
+       --bundle D:\restore\hms-dr-… --into D:\HMS-Live`, which verifies it before restoring. A NAS folder can
+       also be the standby's `dr-pull --from`.
 
      Share `D:\HMS-DR` **read-only** with the standby's account. Give the main server no access to the standby.
      The folder keeps the newest 12 bundles (`--keep`); the standby holds the older generations. Each bundle is a
@@ -627,6 +658,8 @@ hms/
   lab_rejections.py Laboratory → Rejection Statistics
   barcode.py       Code 128 barcodes (SVG) for labels and wristbands
   dr.py            disaster recovery: recovery bundles, standby pull / verify / restore, Backup & Recovery page
+  offsite.py       off-site copies of bundles: NAS / SAN folders, S3-compatible storage (SigV4)
+  jobs.py          background job worker (`flask worker`), Scheduled Jobs page
   nursing_shift.py Nursing: patient assignment, my patients, shift notes, handover
   mar.py           Nursing → Medication Chart (MAR), Master → Dose Times
   intake_output.py Nursing → Intake / Output

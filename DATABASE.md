@@ -3382,5 +3382,49 @@ Each recovery bundle made on this (main) server (phase 57a, `dr.py`); the bundle
 | source | TEXT | no | 'Screen' | Screen / CLI |
 | created_by | INTEGER | yes |  | → users (NULL from the CLI) |
 
+#### `dr_copies`
+
+Each attempt to copy a recovery bundle to an off-site target (phase 57b, `offsite.py`).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| bundle | TEXT | no |  | hms-dr-YYYYMMDD-HHMMSS (index with target) |
+| target | TEXT | no |  | `folder:<path>` / `s3:<bucket>/<prefix>` |
+| ok | INTEGER | no |  |  |
+| error | TEXT | yes |  |  |
+| bytes | INTEGER | yes |  |  |
+| copied_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `scheduled_jobs`
+
+One row per background job (phase 57b, `jobs.JOBS`; seeded).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| key | TEXT | no |  | PK (dr_bundle, downtime_export) |
+| active | INTEGER | no | 1 |  |
+| every_minutes | INTEGER | no |  | 5 – 10080 |
+| next_run_at | TEXT | no |  |  |
+| last_run_at, last_ok, last_message | | yes |  | last run |
+| lease_until | TEXT | yes |  | a worker holds the job until then |
+| lease_by | TEXT | yes |  | host:pid or screen:user |
+
+#### `job_runs`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| job_key | TEXT | no |  | index |
+| started_at, finished_at | TEXT | no / yes |  |  |
+| ok | INTEGER | no |  |  |
+| message | TEXT | yes |  | result or error |
+| source | TEXT | no | 'Worker' | Worker / Screen |
+| worker | TEXT | yes |  |  |
+
+#### `job_worker`
+
+Heartbeat of the background worker (one row, id = 1): `last_seen`, `worker`.
+
 `patients` (phase 56b): `anonymised_at`, `anonymised_by` (→ users) – set by the retention job; `retention_hold` (why
 the record must be kept), `retention_hold_by` (→ users), `retention_hold_at`.

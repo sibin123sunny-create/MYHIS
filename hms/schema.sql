@@ -2861,6 +2861,47 @@ CREATE TABLE IF NOT EXISTS dr_bundles (
     error       TEXT,
     size_bytes  INTEGER,
     code_commit TEXT,
-    source      TEXT    NOT NULL DEFAULT 'Screen',         -- Screen, CLI
+    source      TEXT    NOT NULL DEFAULT 'Screen',         -- Screen, CLI, Worker
     created_by  INTEGER REFERENCES users(id)
+);
+
+-- Off-site copies of recovery bundles (phase 57b, hms/offsite.py): one row per attempt
+CREATE TABLE IF NOT EXISTS dr_copies (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    bundle    TEXT    NOT NULL,                            -- hms-dr-YYYYMMDD-HHMMSS
+    target    TEXT    NOT NULL,                            -- folder:<path> or s3:<bucket>/<prefix>
+    ok        INTEGER NOT NULL,
+    error     TEXT,
+    bytes     INTEGER,
+    copied_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_dr_copies_bundle ON dr_copies(bundle, target);
+
+-- Background job worker (phase 57b, hms/jobs.py)
+CREATE TABLE IF NOT EXISTS scheduled_jobs (
+    key           TEXT    PRIMARY KEY,                     -- jobs.JOBS
+    active        INTEGER NOT NULL DEFAULT 1,
+    every_minutes INTEGER NOT NULL,
+    next_run_at   TEXT    NOT NULL,
+    last_run_at   TEXT,
+    last_ok       INTEGER,
+    last_message  TEXT,
+    lease_until   TEXT,                                    -- a worker holds the job until then
+    lease_by      TEXT
+);
+CREATE TABLE IF NOT EXISTS job_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_key     TEXT    NOT NULL,
+    started_at  TEXT    NOT NULL,
+    finished_at TEXT,
+    ok          INTEGER NOT NULL,
+    message     TEXT,
+    source      TEXT    NOT NULL DEFAULT 'Worker',         -- Worker, Screen
+    worker      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_job_runs_job_key ON job_runs(job_key);
+CREATE TABLE IF NOT EXISTS job_worker (
+    id        INTEGER PRIMARY KEY CHECK (id = 1),
+    last_seen TEXT    NOT NULL,
+    worker    TEXT
 );

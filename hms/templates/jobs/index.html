@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Scheduled Jobs{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Scheduled Jobs</h1>
+  <p class="muted">Jobs the background worker runs on its own: the hourly recovery bundle with its off-site copies, and the
+    downtime sheet. The worker is a separate process on the server: <span class="mono">flask --app hms worker</span>
+    (run it as a service, or every few minutes from Task Scheduler with <span class="mono">--once</span>).</p></div></div>
+
+<section class="card">
+  <h2>Worker</h2>
+  {% if worker.ok %}
+    <p><span class="badge ok">Running</span> last seen {{ worker.seen }} <span class="muted small mono">{{ worker.worker }}</span></p>
+  {% elif worker.seen %}
+    <p><span class="badge danger">Not running</span> last seen {{ worker.seen }}: nothing scheduled runs until it is started again.</p>
+  {% else %}
+    <p><span class="badge danger">Never started</span> nothing scheduled runs until the worker is started on the server.</p>
+  {% endif %}
+</section>
+
+<form class="card" method="post" action="{{ url_for('jobs.save') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Schedule</h2>
+  {% set ro = not can('jobs', 'edit') %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Job</th><th>Every (minutes)</th><th>On</th><th>Next run</th><th>Last run</th><th></th></tr></thead>
+    <tbody>{% for j in jobs %}{% set r = j.row %}
+    <tr><td><strong>{{ j.label }}</strong> <span class="muted small mono">{{ j.key }}</span></td>
+      <td><input type="number" min="5" max="10080" name="every_{{ j.key }}" value="{{ r.every_minutes }}" style="width:6rem" {{ 'disabled' if ro }} aria-label="Interval in minutes"></td>
+      <td><input type="checkbox" name="active_{{ j.key }}" value="1" {{ 'checked' if r.active }} {{ 'disabled' if ro }} aria-label="Switched on"></td>
+      <td class="nowrap small">{{ r.next_run_at if r.active else '—' }}{% if r.lease_until %}<div class="muted small">running ({{ r.lease_by }})</div>{% endif %}</td>
+      <td class="small">{% if r.last_run_at %}{% if r.last_ok %}<span class="badge ok">OK</span>{% else %}<span class="badge danger">Failed</span>{% endif %}
+          <span class="nowrap">{{ r.last_run_at }}</span><div class="muted small">{{ r.last_message }}</div>{% else %}<span class="muted">never</span>{% endif %}</td>
+      <td>{% if can('jobs', 'run') %}<button class="btn" formaction="{{ url_for('jobs.run_now', key=j.key) }}">Run now</button>{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% if not ro %}<div class="actions"><button class="btn primary">Save schedule</button></div>{% endif %}
+</form>
+
+<section class="card"><h2>Recent runs</h2>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Started</th><th>Job</th><th>Result</th><th>From</th></tr></thead>
+  <tbody>{% for r in runs %}
+  <tr><td class="nowrap small">{{ r.started_at }}</td><td>{{ JOBS[r.job_key][0] if r.job_key in JOBS else r.job_key }}</td>
+    <td>{% if r.ok %}<span class="badge ok">OK</span>{% else %}<span class="badge danger">Failed</span>{% endif %} <span class="small">{{ r.message }}</span></td>
+    <td class="small">{{ r.source }} <span class="muted mono">{{ r.worker }}</span></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">No runs yet.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

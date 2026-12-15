@@ -453,6 +453,8 @@ MODULES = {
              "actions": ["view", "edit"]},
             {"key": "dr_backup", "label": "Backup & Recovery", "endpoint": "dr.index", "blueprints": ["dr"],
              "actions": ["view", "run", "edit"]},
+            {"key": "jobs", "label": "Scheduled Jobs", "endpoint": "jobs.index", "blueprints": ["jobs"],
+             "actions": ["view", "run", "edit"]},
         ],
     },
 }

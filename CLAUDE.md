@@ -422,6 +422,13 @@ The module list further down is the full target roadmap; this section records wh
   --into` lays out `hms/` + `instance/` and `dr_restored.json` → `dr_restore` audit row at first start
   (`log_restore` in `migrate`) and the page banner `dr_banner()` until dismissed. Config `DR_DIR`, `DR_STORE`,
   `DR_MARKER` (tests: tmp), `HMS_DR_INTERVAL_HOURS`. Runbook in README.
+- **Job worker / off-site backups** (phase 57b): `jobs.py` (`flask --app hms worker [--once]`; menu `jobs` view /
+  run / edit in User Management, granted by hand): `scheduled_jobs` + lease (`claim`), `run_due(db, worker, now)`,
+  `job_runs`, heartbeat `job_worker`; jobs `dr_bundle` (bundle + `offsite.copy_pending`) and `downtime_export`. New
+  job = an entry in `jobs.JOBS` (seeded at migrate). `offsite.py`: targets from env / config only
+  (`HMS_BACKUP_FOLDERS`, `HMS_BACKUP_S3_*`; tests `BACKUP_FOLDERS` / `BACKUP_S3`, fixture sets `BACKUP_FOLDERS: []`),
+  folder copy verified, S3 PUT with stdlib SigV4 (`sigv4_headers`), `dr_copies`, uncopied bundles never pruned;
+  test helper `S3Stub`. Bundle folder `HMS_DR_DIR`.
 - **Arabic / RTL** (phase 55, `i18n.py`, no library): catalogue `hms/translations/ar.json` keyed by the English text
   (a draft for the hospital to review); Jinja `tr("…", name=…)` (user's language, `%(name)s`), `bi("…")` (Arabic ·
   English, patient prints), `ar()`, `lang()`, `text_dir()`, `name_ar(mrn)`; `nice_date` / `time12` localised. Wrap new
@@ -495,15 +502,15 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b Arabic for page bodies, messages and JS
-  strings · 57 platform (57a disaster recovery built; PostgreSQL option with live replication, job worker, integration engine).
-  Recommended next: the rest of **57**.
+  strings · 57 platform (57a disaster recovery, 57b job worker + off-site backups built; integration engine, PostgreSQL option
+  with live replication). Recommended next: the rest of **57**.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup` (and `privacy_consents:export`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs` (and `privacy_consents:export`).
 
 ---
 

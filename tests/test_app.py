@@ -17,7 +17,7 @@ def app(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.sqlite"), "SECRET_KEY": "test",
                       "UPLOAD_DIR": str(tmp_path / "up"), "DOWNTIME_DIR": str(tmp_path / "downtime"),
                       "DR_DIR": str(tmp_path / "dr"), "DR_STORE": str(tmp_path / "drs"),
-                      "DR_MARKER": str(tmp_path / "dr_restored.json")})
+                      "DR_MARKER": str(tmp_path / "dr_restored.json"), "BACKUP_FOLDERS": []})
     with app.app_context():
         init_db(admin_password="admin-pass-123")
         seed_demo()
@@ -11279,3 +11279,192 @@ def test_dr_restore_runs_with_banner_and_recovery_page(client, app, tmp_path):
     make_user(client, app, "drclerk", ["patients:view"])
     relogin(client, "drclerk")
     assert client.get("/admin/recovery/").status_code == 403
+
+
+def test_sigv4_matches_the_aws_published_example():
+    """AWS S3 documentation, 'Signature Calculations for the Authorization Header', example GET Bucket (List Objects)."""
+    import hashlib
+    from datetime import datetime, timezone
+    from hms.offsite import sigv4_headers
+    h = sigv4_headers("GET", "https://examplebucket.s3.amazonaws.com/?max-keys=2&prefix=J",
+                      {"host": "examplebucket.s3.amazonaws.com"}, hashlib.sha256(b"").hexdigest(),
+                      "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "us-east-1",
+                      now=datetime(2013, 5, 24, tzinfo=timezone.utc))
+    assert h["authorization"] == ("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,"
+                                  "SignedHeaders=host;x-amz-content-sha256;x-amz-date,"
+                                  "Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7")
+
+
+class S3Stub:
+    """A local S3-compatible server for tests (phase 57b): checks the signature, Content-MD5 and payload hash of each
+    PUT, keeps the objects in order, answers HEAD; `fail` makes every request answer 500."""
+
+    def __init__(self, access_key="AKTEST", secret_key="secret-test-key", region="me-central-1"):
+        import base64
+        import hashlib
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from hms.offsite import sigv4_headers
+        stub = self
+        self.objects, self.order, self.headers, self.fail, self.problems = {}, [], {}, False, []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _check(self, body):
+                sent = {k.lower(): v for k, v in self.headers.items()}
+                signed = sent["authorization"].split("SignedHeaders=")[1].split(",")[0].split(";")
+                base = {k: sent[k] for k in signed if k not in ("x-amz-date", "x-amz-content-sha256")}
+                from datetime import datetime, timezone
+                when = datetime.strptime(sent["x-amz-date"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+                url = f"http://{sent['host']}{self.path}"
+                want = sigv4_headers(self.command, url, base, sent["x-amz-content-sha256"], access_key, secret_key,
+                                     region, now=when)["authorization"]
+                if want != sent["authorization"]:
+                    stub.problems.append(f"bad signature {self.path}")
+                if body is not None:
+                    if hashlib.sha256(body).hexdigest() != sent["x-amz-content-sha256"]:
+                        stub.problems.append(f"payload hash {self.path}")
+                    if base64.b64encode(hashlib.md5(body).digest()).decode() != sent.get("content-md5"):
+                        stub.problems.append(f"content-md5 {self.path}")
+                return sent
+
+            def do_PUT(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                if stub.fail:
+                    self.send_response(500); self.end_headers(); self.wfile.write(b"<Error>down</Error>"); return
+                sent = self._check(body)
+                stub.objects[self.path], stub.headers[self.path] = body, sent
+                stub.order.append(self.path)
+                self.send_response(200)
+                self.send_header("ETag", '"' + hashlib.md5(body).hexdigest() + '"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_HEAD(self):
+                if stub.fail or self.path not in stub.objects:
+                    self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+                self._check(None)
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(stub.objects[self.path])))
+                self.end_headers()
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.cfg = {"endpoint": f"http://127.0.0.1:{self.port}", "bucket": "hosp-dr", "region": region,
+                    "access_key": access_key, "secret_key": secret_key, "lock_mode": "COMPLIANCE", "lock_days": "30"}
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_offsite_copies_to_nas_folder_and_s3_with_retry(client, app, tmp_path):
+    import os
+    login(client)
+    nas = tmp_path / "nas"
+    stub = S3Stub()
+    try:
+        app.config["BACKUP_FOLDERS"] = [str(nas)]
+        app.config["BACKUP_S3"] = stub.cfg
+        run = app.test_cli_runner()
+        out = run.invoke(args=["dr-bundle"])
+        assert out.exit_code == 0, out.output
+        name = sorted(os.listdir(tmp_path / "dr"))[0]
+        assert f"copied    {name} → {nas}" in out.output and "hosp-dr/hayah/" in out.output
+        assert (nas / name / "manifest.json").exists() and not list(nas.glob("*.partial"))
+        assert stub.problems == []
+        prefix = f"/hosp-dr/hayah/{name}/"
+        assert stub.order[-1] == prefix + "manifest.json"  # the completion marker goes last
+        assert prefix + "data/hms.sqlite" in stub.objects and prefix + "app/hms/dr.py" in stub.objects
+        h = stub.headers[prefix + "data/hms.sqlite"]
+        assert h["x-amz-server-side-encryption"] == "AES256" and h["x-amz-object-lock-mode"] == "COMPLIANCE"
+        assert "x-amz-object-lock-retain-until-date" in h
+        assert "up to date" in run.invoke(args=["dr-copy"]).output
+        # the NAS copy can be the standby's pull source
+        assert "accepted" in run.invoke(args=["dr-pull", "--from", str(nas), "--store", str(tmp_path / "sb")]).output
+        # the cloud is down: the run fails, the bundle waits and is never pruned, the next run catches up
+        stub.fail = True
+        out = run.invoke(args=["dr-bundle", "--keep", "1"])
+        assert out.exit_code == 1 and "FAILED" in out.output
+        second = sorted(os.listdir(tmp_path / "dr"))[-1]
+        out = run.invoke(args=["dr-bundle", "--keep", "1"])
+        assert out.exit_code == 1
+        assert second in os.listdir(tmp_path / "dr")  # kept: not yet copied everywhere
+        page = client.get("/admin/recovery/").get_data(as_text=True)
+        assert "Failed" in page and "bundle(s)" in page and "HTTP 500" in page
+        stub.fail = False
+        out = run.invoke(args=["dr-copy"])
+        assert out.exit_code == 0 and f"copied    {second} → " in out.output and stub.problems == []
+        page = client.get("/admin/recovery/").get_data(as_text=True)
+        assert page.count("Up to date") == 2
+        with app.app_context():
+            db = get_db()
+            assert db.execute("SELECT COUNT(*) FROM dr_copies WHERE ok = 0").fetchone()[0] >= 2
+            assert db.execute("SELECT 1 FROM audit_log WHERE action = 'dr_copy'").fetchone()
+    finally:
+        stub.close()
+
+
+def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_path):
+    import os
+    from datetime import datetime, timedelta
+    from hms import jobs
+    login(client)
+    page = client.get("/admin/jobs/").get_data(as_text=True)
+    assert "Never started" in page and "Recovery bundle and off-site copies" in page
+    now = datetime.now() + timedelta(seconds=1)
+    with app.app_context():
+        db = get_db()
+        assert {r["key"]: r["every_minutes"] for r in db.execute("SELECT * FROM scheduled_jobs")} == \
+            {"dr_bundle": 60, "downtime_export": 60}
+        db.execute("UPDATE scheduled_jobs SET lease_until = ? WHERE key = 'downtime_export'",
+                   (jobs.now_str(now + timedelta(minutes=5)),))  # another worker holds it
+        db.commit()
+        out = jobs.run_due(db, "w1", now)
+        assert [(k, ok) for k, ok, _m in out] == [("dr_bundle", True)]
+        assert len(os.listdir(tmp_path / "dr")) == 1
+        row = db.execute("SELECT * FROM scheduled_jobs WHERE key = 'dr_bundle'").fetchone()
+        assert row["next_run_at"] == jobs.now_str(now + timedelta(minutes=60)) and row["lease_until"] is None
+        assert jobs.run_due(db, "w1", now) == []  # nothing due twice
+        db.execute("UPDATE scheduled_jobs SET lease_until = NULL WHERE key = 'downtime_export'")
+        db.commit()
+        assert [k for k, ok, _m in jobs.run_due(db, "w1", now) if ok] == ["downtime_export"]
+        assert len(os.listdir(tmp_path / "downtime")) == 1
+        # a failing job is retried after 15 minutes and keeps its error
+        app.config["BACKUP_FOLDERS"] = [str(tmp_path / "t.sqlite" / "not-a-folder")]
+        later = now + timedelta(minutes=61)
+        res = {k: (ok, m) for k, ok, m in jobs.run_due(db, "w1", later)}
+        assert res["dr_bundle"][0] is False and "copy failed" in res["dr_bundle"][1] and res["downtime_export"][0]
+        row = db.execute("SELECT * FROM scheduled_jobs WHERE key = 'dr_bundle'").fetchone()
+        assert row["last_ok"] == 0 and row["next_run_at"] == jobs.now_str(later + timedelta(minutes=15))
+        app.config["BACKUP_FOLDERS"] = []
+        assert db.execute("SELECT COUNT(*) FROM job_runs").fetchone()[0] == 4
+    # the worker command, once
+    with app.app_context():
+        get_db().execute("UPDATE scheduled_jobs SET next_run_at = '2000-01-01 00:00:00'")
+        get_db().commit()
+    out = app.test_cli_runner().invoke(args=["worker", "--once"])
+    assert out.exit_code == 0 and "dr_bundle: ok" in out.output and "downtime_export: ok" in out.output
+    page = client.get("/admin/jobs/").get_data(as_text=True)
+    assert "Running" in page and "OK" in page
+    # schedule: validation, switching off, run now
+    t = token(client, "/admin/jobs/")
+    r = client.post("/admin/jobs/save", data={"_csrf": t, "every_dr_bundle": "2", "active_dr_bundle": "1",
+                                              "every_downtime_export": "60", "active_downtime_export": "1"}, follow_redirects=True)
+    assert "between 5 minutes and 7 days" in r.get_data(as_text=True)
+    client.post("/admin/jobs/save", data={"_csrf": t, "every_dr_bundle": "30", "active_dr_bundle": "1",
+                                          "every_downtime_export": "60"})
+    with app.app_context():
+        rows = {r["key"]: (r["every_minutes"], r["active"]) for r in get_db().execute("SELECT * FROM scheduled_jobs")}
+    assert rows == {"dr_bundle": (30, 1), "downtime_export": (60, 0)}
+    assert "every 0.5 h" in client.get("/admin/recovery/").get_data(as_text=True)
+    r = client.post("/admin/jobs/downtime_export/run", data={"_csrf": t}, follow_redirects=True)
+    assert "Downtime sheet: downtime-" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT source FROM job_runs ORDER BY id DESC").fetchone()[0] == "Screen"
+    make_user(client, app, "jobclerk", ["patients:view"])
+    relogin(client, "jobclerk")
+    assert client.get("/admin/jobs/").status_code == 403

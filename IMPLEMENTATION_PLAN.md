@@ -84,7 +84,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 54b | Infection control (isolation precautions, HAI log) and quality KPIs for accreditation | 1, 43, 53a, 54a |
 | 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints (55b: page bodies) | 11 |
 | 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
-| 57 | Platform: 57a disaster recovery (standby server) built; *planned:* PostgreSQL option, job worker, integration engine | — |
+| 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups built; *planned:* integration engine, PostgreSQL option | — |
 
 ---
 
@@ -1445,6 +1445,37 @@ the data the system already holds.
 - **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
   page gives the quality team its accreditation evidence for any period.
 
+## Phase 57b — Background job worker and hourly off-site backups (NAS, SAN, cloud) — done
+
+**Goal:** a backup is made every hour without anyone running it, and copied off the server: to a NAS or SAN and / or
+to S3-compatible cloud storage, so a lost or encrypted server can be rebuilt from a copy elsewhere.
+
+- **Job worker** (`jobs.py`, `flask --app hms worker [--once] [--poll 30]`; User Management → *Scheduled Jobs*,
+  blueprint `jobs` /admin/jobs, menu `jobs` view / run / edit, granted by hand): `scheduled_jobs` (one row per
+  `jobs.JOBS` entry, seeded on: interval, next run, lease), claimed with a lease in one UPDATE (two workers never run
+  the same job), every run a `job_runs` row, failures retried after 15 min (or the interval when shorter), heartbeat
+  `job_worker` (pages warn after 5 min). Jobs: `dr_bundle` (bundle + off-site copies, every
+  `HMS_DR_INTERVAL_HOURS`) and `downtime_export` (hourly). The retention job is never scheduled (destructive).
+  *Run now* runs a job under its lease; interval 5 min – 7 days, on / off (audited `jobs_settings`).
+- **Off-site targets** (`offsite.py`), set on the server only (environment / config, never a web page – a page could
+  send the database elsewhere): `HMS_BACKUP_FOLDERS` (NAS UNC paths / SAN drives, `;`) and `HMS_BACKUP_S3_*`
+  (endpoint, bucket, region, keys, prefix, SSE, Object Lock mode / days, path or virtual addressing).
+  Folder copies: `.partial` → `dr.verify_bundle` → rename. S3: every file PUT with AWS Signature V4 (stdlib;
+  `sigv4_headers` matches AWS's published example), payload SHA-256 from the manifest, `Content-MD5`,
+  `x-amz-server-side-encryption`, Object Lock headers, ETag checked, `manifest.json` last as the completion marker,
+  read back with HEAD; 5 GB single-PUT limit (refused, no multipart yet).
+- **Copies:** `dr_copies` (bundle, target, ok, error, bytes) per attempt; `copy_pending` retries every bundle still
+  missing on a target; such bundles are never pruned from the bundle folder (`make_bundle(protect=…)`); the run fails
+  when a copy fails. *Backup & Recovery* shows each target (last copy, bundles waiting, last error) and the worker
+  state; `flask --app hms dr-copy`; `dr-bundle` copies unless `--no-copy`. Bundle folder `HMS_DR_DIR`.
+- **Ransomware:** the main server can write to these targets, so they rely on the storage: S3 key PutObject only,
+  versioning + Object Lock, lifecycle expiry (the app never deletes cloud copies); NAS snapshots. The standby's pull
+  stays the copy the main server can't reach. No client-side encryption (needs `cryptography`); provider and region
+  are the hospital's data-residency decision.
+- **Restore from the cloud:** download a bundle folder with the provider's tool, `dr-restore --bundle <folder>`.
+- **DB:** `dr_copies`, `scheduled_jobs`, `job_runs`, `job_worker`. Tests: `S3Stub` (local S3 server checking
+  signature, payload hash and Content-MD5).
+
 ## Phase 57a — Disaster recovery: standby server from verified recovery bundles — done
 
 **Goal:** if the main server crashes or is hit by malware / ransomware, a separate standby server can run the HIS
@@ -1651,7 +1682,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** the rest of phase 57 (PostgreSQL option with live replication, job worker, integration engine; 57a disaster recovery is built); 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
+2. **Next development:** the rest of phase 57 (integration engine hand-off, PostgreSQL option with live replication; 57a disaster recovery and 57b job worker / off-site backups are built); 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

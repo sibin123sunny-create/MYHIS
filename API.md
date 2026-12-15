@@ -246,6 +246,9 @@ Secrets are set on the server only: never in git, templates, JavaScript, URLs or
 | `HMS_SECRET_KEY` | Production | Signs session cookies and CSRF tokens. If unset, a random key is created once in `instance/secret_key` |
 | `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, a random one is printed and also written to a note file in `instance/`: change it after the first sign-in and delete that file |
 | `HMS_HTTPS` | Production behind HTTPS | `1` makes cookies Secure and adds HSTS |
+| `HMS_DR_DIR` | Optional | Recovery bundle folder (default `instance/dr-bundles`); share it read-only with the standby |
+| `HMS_BACKUP_FOLDERS` | Optional | Off-site copies of recovery bundles: NAS / SAN folders separated by `;` |
+| `HMS_BACKUP_S3_ENDPOINT`, `HMS_BACKUP_S3_BUCKET`, `HMS_BACKUP_S3_REGION`, `HMS_BACKUP_S3_ACCESS_KEY`, `HMS_BACKUP_S3_SECRET_KEY` | Optional | S3-compatible storage for off-site copies (a write-only key: PutObject, no delete / list). Optional `HMS_BACKUP_S3_PREFIX` (`hayah/`), `HMS_BACKUP_S3_SSE` (`AES256`), `HMS_BACKUP_S3_LOCK_MODE` + `HMS_BACKUP_S3_LOCK_DAYS` (Object Lock), `HMS_BACKUP_S3_ADDRESSING` (`path` / `virtual`) |
 | `HMS_DR_INTERVAL_HOURS` | Optional | Target interval of recovery bundles (default 1): the Backup & Recovery page warns when the newest is older than twice this |
 | *Future:* `HMS_SMS_PROVIDER`, `HMS_SMS_API_KEY`, `HMS_SMS_SENDER` | SMS / WhatsApp reminders | Provider choice and credentials |
 | *Future:* `HMS_SMTP_HOST`, `HMS_SMTP_USER`, `HMS_SMTP_PASSWORD`, `HMS_MAIL_FROM` | Email | Outbound mail |
@@ -895,6 +898,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/admin/recovery/` | `dr.index` | dr_backup | Backup & Recovery: newest bundle age against `HMS_DR_INTERVAL_HOURS`, bundle folder, key source, bundles (size, patients, audit entries, code commit), recent runs, restore notice when this server was restored. |
 | POST | `/admin/recovery/run` | `dr.run_now` | dr_backup | Write a recovery bundle now (run; `dr_bundles` row, audited `dr_bundle`). |
 | POST | `/admin/recovery/dismiss` | `dr.dismiss` | dr_backup | Stop showing the restore notice to users (edit; audited `dr_banner_dismissed`). |
+| GET | `/admin/jobs/` | `jobs.index` | jobs | Scheduled Jobs: worker heartbeat, jobs (interval, on / off, next and last run), recent runs. |
+| POST | `/admin/jobs/save` | `jobs.save` | jobs | Save `every_<key>` (5 min – 7 days) and `active_<key>` (edit; audited `jobs_settings`). |
+| POST | `/admin/jobs/<key>/run` | `jobs.run_now` | jobs | Run a job now under its lease (run; refused while a worker holds it; audited `job_run_now`). |
 | GET | `/quality/kpis/print` | `kpis.print_view` | quality_kpis | Print of the KPIs (print; audited). |
 
 #### Reports & BI

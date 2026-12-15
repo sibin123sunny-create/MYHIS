@@ -907,6 +907,9 @@ def migrate():
     for t in EINVOICE_TRIGGERS:
         db.execute(t)
     db.commit()
+    from .jobs import seed as seed_jobs
+    seed_jobs(db)  # scheduled jobs (recovery bundle + off-site copies, downtime sheet) for `flask worker`
+    db.commit()
     from .dr import log_restore
     log_restore(db)  # first start after a disaster-recovery restore: audit row dr_restore
 
