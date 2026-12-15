@@ -1,71 +1,69 @@
 {% extends "base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
 {% import "ip/_transfer_request.html" as trq with context %}
-{% block title %}{{ title }} · IP patients{% endblock %}
+{% block title %}{{ title }} {{ tr("· IP patients") }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ title }}</h1>
-  <p class="muted">{% if station %}{{ station.name }} · {{ rows|length }} inpatient{{ 's' if rows|length != 1 }}{% else %}Choose your nursing station{% endif %}</p></div></div>
+  <p class="muted">{% if station %}{{ station.name }} · {{ tr('1 inpatient') if rows|length == 1 else tr('%(n)s inpatients', n=rows|length) }}{% else %}{{ tr("Choose your nursing station") }}{% endif %}</p></div></div>
 {% set opip_endpoint, opip_view = endpoint, 'ip' %}{% include "ip/_opip.html" %}
 {% if not station %}
 <section class="card">
-  <h2>Nursing station</h2>
-  <p class="muted small">Your choice is kept until you sign out; change it any time.</p>
+  <h2>{{ tr("Nursing station") }}</h2>
+  <p class="muted small">{{ tr("Your choice is kept until you sign out; change it any time.") }}</p>
   <div class="station-pick">
     {% for s in stations %}<a class="stat" href="{{ url_for(endpoint, view='ip', station_id=s.id) }}"><div class="n">{{ counts.get(s.id, 0) }}</div><div class="l">{{ s.name }}</div></a>
-    {% else %}<p class="muted">No nursing stations: add them in Master → Bed Master.</p>{% endfor %}
+    {% else %}<p class="muted">{{ tr("No nursing stations: add them in Master → Bed Master.") }}</p>{% endfor %}
   </div>
 </section>
 {% else %}
 <form class="toolbar" method="get"><input type="hidden" name="view" value="ip">
-  <label class="small">Nursing station
+  <label class="small">{{ tr("Nursing station") }}
   <select name="station_id" data-autosubmit>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station.id }}>{{ s.name }} ({{ counts.get(s.id, 0) }})</option>{% endfor %}</select></label>
 </form>
 <section class="card">
   <div class="table-wrap"><table>
-    <thead><tr><th>Bed</th><th>Patient</th><th>Doctor</th><th>Admitted</th><th>{{ 'Latest vitals' if endpoint == 'nursing.index' else 'Notes' }}</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Admitted") }}</th><th>{{ tr('Latest vitals') if endpoint == 'nursing.index' else tr('Notes') }}</th><th></th></tr></thead>
     <tbody>{% for a in rows %}{% set v = vit.get(a.encounter_id) %}
       <tr>
         <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
-        <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}{% for iso in isolations_of(a.patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}
-          {% if a.status == 'Discharge advised' %}<span class="badge ip-advised">Discharge advised</span>{% endif %}
-          {% if not a.arrived_at %}<span class="badge s-checkedin">Awaiting arrival</span>{% endif %}
+        <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">{{ tr("⚠ Allergy") }}</span>{% endif %}{% for iso in isolations_of(a.patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}
+          {% if a.status == 'Discharge advised' %}<span class="badge ip-advised">{{ tr("Discharge advised") }}</span>{% endif %}
+          {% if not a.arrived_at %}<span class="badge s-checkedin">{{ tr("Awaiting arrival") }}</span>{% endif %}
           {% set t = transfer_reqs.get(a.id) %}{% if t %}<div>{{ trq.status(t, url_for('nursing.cancel_transfer', tid=t.id), can('nursing_triage', 'create')) }}</div>{% endif %}
-          <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}</div></td>
-        <td>{{ a.doctor_name }}{% set c = assigned.get(a.id) %}{% if c %}<div class="small">{% if c.nurse_id == g.user.id %}<span class="badge my-pt">👩‍⚕️ My patient</span>{% else %}<span class="muted">👩‍⚕️ {{ c.nurse_name }}</span>{% endif %}</div>{% endif %}</td>
-        <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }}</div></td>
+          <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} {{ tr("yrs") }}{% if a.gender %} / {{ tr(a.gender) }}{% endif %}</div></td>
+        <td>{{ a.doctor_name }}{% set c = assigned.get(a.id) %}{% if c %}<div class="small">{% if c.nurse_id == g.user.id %}<span class="badge my-pt">{{ tr("👩‍⚕️ My patient") }}</span>{% else %}<span class="muted">👩‍⚕️ {{ c.nurse_name }}</span>{% endif %}</div>{% endif %}</td>
+        <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">{{ tr("day") }} {{ days(a) }}</div></td>
         {% if endpoint == 'nursing.index' %}
-        <td>{% if v %}{{ vt.triage(v.triage_level) }} {{ vt.line(v) }}<div class="muted small">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div>{% else %}<span class="muted">None yet</span>{% endif %}</td>
+        <td>{% if v %}{{ vt.triage(v.triage_level) }} {{ vt.line(v) }}<div class="muted small">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</div>{% else %}<span class="muted">{{ tr("None yet") }}</span>{% endif %}</td>
         <td class="right nowrap">{% set ao = adm_orders.get(a.id, []) %}
           {% if not a.arrived_at %}
             {% if can('nursing_triage', 'create') %}<form method="post" action="{{ url_for('nursing.arrived', aid=a.id) }}" class="inline">
-              <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small primary">🛏️ Mark arrived in bed</button></form>{% endif %}
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small primary">{{ tr("🛏️ Mark arrived in bed") }}</button></form>{% endif %}
           {% else %}
-            {% if ao %}<button type="button" class="btn small warn" data-open-dialog="adm-orders-{{ a.id }}">📋 Admission orders ({{ ao|length }})</button>{% endif %}
-            {% if can('nursing_triage', 'create') %}<a class="btn small{{ '' if ao else ' primary' }}" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('nursing.index', view='ip')) }}">Record vitals</a>{% endif %}
-            {% if can('nursing_mar') %}<a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">💊 MAR</a>{% endif %}
+            {% if ao %}<button type="button" class="btn small warn" data-open-dialog="adm-orders-{{ a.id }}">{{ tr("📋 Admission orders (") }}{{ ao|length }})</button>{% endif %}
+            {% if can('nursing_triage', 'create') %}<a class="btn small{{ '' if ao else ' primary' }}" href="{{ url_for('nursing.record', eid=a.encounter_id, next=url_for('nursing.index', view='ip')) }}">{{ tr("Record vitals") }}</a>{% endif %}
+            {% if can('nursing_mar') %}<a class="btn small" href="{{ url_for('mar.patient', aid=a.id) }}">{{ tr("💊 MAR") }}</a>{% endif %}
             {% if can('nursing_io') %}<a class="btn small" href="{{ url_for('io.patient', aid=a.id) }}">💧 I/O</a>{% endif %}
-            {% if can('nursing_verbal') %}<a class="btn small" href="{{ url_for('verbal.patient', aid=a.id) }}">📞 Verbal order</a>{% endif %}
-            {% if can('nursing_indent', 'create') %}<a class="btn small" href="{{ url_for('indent.new', aid=a.id) }}">🧺 Indent</a>{% endif %}
+            {% if can('nursing_verbal') %}<a class="btn small" href="{{ url_for('verbal.patient', aid=a.id) }}">{{ tr("📞 Verbal order") }}</a>{% endif %}
+            {% if can('nursing_indent', 'create') %}<a class="btn small" href="{{ url_for('indent.new', aid=a.id) }}">{{ tr("🧺 Indent") }}</a>{% endif %}
           {% endif %}
           {% if can('nursing_triage', 'create') and not transfer_reqs.get(a.id) and not a.final_at %}{{ trq.form(url_for('nursing.transfer_request', aid=a.id)) }}{% endif %}</td>
         {% else %}
         <td>{{ notes.get(a.encounter_id, 0) }}</td>
-        <td class="right nowrap">{% if can('nursing_notes', 'create') %}<a class="btn small primary" href="{{ url_for('notes.fill', eid=a.encounter_id, kind='nursing') }}">Write note</a>
-          {% else %}<a class="btn small" href="{{ url_for('notes.fill', eid=a.encounter_id, kind='nursing') }}">View</a>{% endif %}</td>
+        <td class="right nowrap">{% if can('nursing_notes', 'create') %}<a class="btn small primary" href="{{ url_for('notes.fill', eid=a.encounter_id, kind='nursing') }}">{{ tr("Write note") }}</a>
+          {% else %}<a class="btn small" href="{{ url_for('notes.fill', eid=a.encounter_id, kind='nursing') }}">{{ tr("View") }}</a>{% endif %}</td>
         {% endif %}
       </tr>
-    {% else %}<tr><td colspan="6" class="muted">No inpatients in this station.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No inpatients in this station.") }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% for a in rows if a.arrived_at and adm_orders.get(a.id) %}{% set ao = adm_orders[a.id] %}
 <dialog id="adm-orders-{{ a.id }}" class="adm-dialog"{% if open_orders == a.id %} data-autoopen{% endif %}>
   <form method="post" action="{{ url_for('nursing.execute_orders', aid=a.id) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>📋 Admission orders</h2>
-    <p class="muted small"><strong>{{ a.patient_name }}</strong> · {{ a.mrn }} · bed {{ a.bed_no }} · ordered by the admitting doctor.
-      Tick the orders you executed: lab tests go to sample collection, radiology / cardiology to acknowledge,
-      medicines to the Inpatient Pharmacy panel.</p>
+    <h2>{{ tr("📋 Admission orders") }}</h2>
+    <p class="muted small"><strong>{{ a.patient_name }}</strong> · {{ a.mrn }} {{ tr("· bed") }} {{ a.bed_no }} {{ tr("· ordered by the admitting doctor. Tick the orders you executed: lab tests go to sample collection, radiology / cardiology to acknowledge, medicines to the Inpatient Pharmacy panel.") }}</p>
     {% for o in ao %}
     <label class="adm-order">
       <input type="checkbox" name="order_id" value="{{ o.id }}" checked {{ 'disabled' if not can('nursing_triage', 'create') }}>
@@ -74,8 +72,8 @@
     </label>
     {% endfor %}
     <div class="form-actions">
-      {% if can('nursing_triage', 'create') %}<button class="btn primary">Mark executed</button>{% endif %}
-      <button type="button" class="btn ghost" data-close-dialog>Later</button>
+      {% if can('nursing_triage', 'create') %}<button class="btn primary">{{ tr("Mark executed") }}</button>{% endif %}
+      <button type="button" class="btn ghost" data-close-dialog>{{ tr("Later") }}</button>
     </div>
   </form>
 </dialog>

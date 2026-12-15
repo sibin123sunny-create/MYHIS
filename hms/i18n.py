@@ -264,7 +264,7 @@ def variable_texts():
             | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
                                                                    "Discharge advised", "Discharged"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts())
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
@@ -279,7 +279,10 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 55b-4b: dental and operation theatre
                    "dental", "dental_lab", "ot", "ot_tariff", "ot_pac", "ot_schedule", "ot_case", "ot_billing",
                    # 55b-4c: IVF
-                   "ivf", "ivf_cycles", "ivf_lab", "ivf_billing", "ivf_donors", "ivf_consents")
+                   "ivf", "ivf_cycles", "ivf_lab", "ivf_billing", "ivf_donors", "ivf_consents",
+                   # 55b-5a: inpatients
+                   "ipd", "ipd.setup", "ipd.emr", "ipd.adt_views", "ipd.billing", "ipd.transfers",
+                   "ipd.housekeeping", "ipd.summary")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 
@@ -325,8 +328,10 @@ def python_messages(modules=None):
     found = {}
     for name in names:
         path = os.path.join(_HERE, *name.split(".")) + ".py"
+        if not os.path.exists(path):  # a package: its __init__.py
+            path = os.path.join(_HERE, *name.split("."), "__init__.py")
         if not os.path.exists(path):
-            continue
+            raise FileNotFoundError(f"MESSAGE_MODULES names a missing module: {name}")
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
@@ -410,6 +415,15 @@ def ivf_texts():
             | {"Active", "Unlinked", "Planned", "Stimulation", "Culture", "Transferred", "Completed", "Cancelled",
                "Frozen", "Used", "Discarded", "Arrested", "Prepared", "Signed", "Withdrawn", "Pending", "Booked", "Done",
                "Normal", "Abnormal", "Released", "Quarantine"})
+
+
+def inpatient_texts():
+    """Values of the inpatient modules shown through tr() (55b-5a)."""
+    from . import ipd
+    return (set(ipd.BASES) | set(ipd.PRIORITIES) | set(ipd.TRANSFER_TYPES) | set(ipd.EXTRA) | set(ipd.ADM_TYPES)
+            | set(ipd.DISCHARGE_TYPES) | set(ipd.CURRENT) | set(ipd.OCCUPANCY) | set(ipd.BED_STATES) | set(ipd.GENDERS)
+            | {"Discharged", "Cancelled", "Pending", "In progress", "Done", "Rejected", "Completed", "Draft",
+               "Verified", "Requested", "Acknowledged", "Admitted"})
 
 
 def missing(code="ar"):

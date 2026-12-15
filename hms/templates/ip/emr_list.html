@@ -1,30 +1,30 @@
 {% extends "base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
-{% block title %}EMR · IP patients{% endblock %}
+{% block title %}{{ tr("EMR · IP patients") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>{{ 'My inpatients' if g.user.role == 'doctor' else 'Inpatients' }}</h1><p class="muted">{{ rows|length }} admitted</p></div></div>
+<div class="head"><div><h1>{{ tr('My inpatients') if g.user.role == 'doctor' else tr('Inpatients') }}</h1><p class="muted">{{ rows|length }} {{ tr("admitted") }}</p></div></div>
 {% set opip_endpoint, opip_view = 'emr.index', 'ip' %}{% include "ip/_opip.html" %}
 {% if g.user.role != 'doctor' %}
 <form class="toolbar" method="get"><input type="hidden" name="view" value="ip">
-  <select name="doctor_id" data-autosubmit><option value="">All doctors</option>
+  <select name="doctor_id" data-autosubmit><option value="">{{ tr("All doctors") }}</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}</select></form>
-{% elif not g.user.doctor_id %}<p class="muted small">Your login isn't linked to a doctor profile, so no patients are listed.</p>{% endif %}
+{% elif not g.user.doctor_id %}<p class="muted small">{{ tr("Your login isn't linked to a doctor profile, so no patients are listed.") }}</p>{% endif %}
 <section class="card">
   <div class="table-wrap"><table>
-    <thead><tr><th>Bed</th><th>Patient</th><th>Admitted</th><th>Reason</th><th>Latest vitals</th><th>Today's round</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Admitted") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Latest vitals") }}</th><th>{{ tr("Today's round") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>{% for a in rows %}{% set v = vit.get(a.encounter_id) %}
       <tr>
         <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
-        <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}
-          <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}{% if g.user.role != 'doctor' %} · {{ a.doctor_name }}{% endif %}</div></td>
-        <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">day {{ days(a) }} · <span class="mono">{{ a.encounter_no }}</span></div></td>
+        <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">{{ tr("⚠ Allergy") }}</span>{% endif %}
+          <div class="muted small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} {{ tr("yrs") }}{% if a.gender %} / {{ tr(a.gender) }}{% endif %}{% if g.user.role != 'doctor' %} · {{ a.doctor_name }}{% endif %}</div></td>
+        <td class="nowrap">{{ a.admitted_at|nice_date }}<div class="muted small">{{ tr("day") }} {{ days(a) }} · <span class="mono">{{ a.encounter_no }}</span></div></td>
         <td class="small">{{ a.reason or '' }}</td>
         <td>{% if v %}{{ vt.line(v) }}<div class="muted small">{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td>{% if a.emr_completed_at and a.emr_completed_at[:10] == today() %}<span class="badge s-completed">✓ {{ a.emr_completed_at[11:16]|time12 }}</span>{% else %}<span class="badge s-checkedin">Pending</span>{% endif %}</td>
+        <td>{% if a.emr_completed_at and a.emr_completed_at[:10] == today() %}<span class="badge s-completed">✓ {{ a.emr_completed_at[11:16]|time12 }}</span>{% else %}<span class="badge s-checkedin">{{ tr("Pending") }}</span>{% endif %}</td>
         <td>{% include "ip/_status.html" %}</td>
-        <td class="right"><a class="btn small primary" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">Open chart</a></td>
+        <td class="right"><a class="btn small primary" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">{{ tr("Open chart") }}</a></td>
       </tr>
-    {% else %}<tr><td colspan="8" class="muted">No inpatients.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="8" class="muted">{{ tr("No inpatients.") }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% endblock %}

@@ -7228,7 +7228,7 @@ def test_er_disposition_and_admission(client, app):
         assert get_db().execute("SELECT patient_status FROM patients WHERE id = ?", (p3,)).fetchone()[0] == "Deceased"
     # ER → admission: the chart offers Emergency priority; a waiting request blocks other dispositions
     chart = client.get(f"/emr/patient/{p2}?eid={e2}").get_data(as_text=True)
-    assert "<option selected>Emergency</option>" in chart
+    assert '<option value="Emergency" selected>Emergency</option>' in chart
     ct = token(client, f"/emr/patient/{p2}?eid={e2}")
     client.post(f"/emr/ip/encounter/{e2}/request", data={"_csrf": ct, "doctor_id": "1", "priority": "Emergency",
                                                         "reason": "Acute abdomen"})
@@ -10962,6 +10962,27 @@ def test_ivf_pages_in_arabic(app, client):
             val = re.search(r'value="([^"]*)"', attrs)
             assert not re.search("[\u0600-\u06FF]", val.group(1) if val else text), (page, attrs, text)
     assert "البروتوكول" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
+def test_inpatient_pages_in_arabic_and_bilingual_admission_prints(app, client):
+    """55b-5a: ADT, IP chart, IP billing, Bed Master and housekeeping in Arabic; admission slip and IP bill bilingual."""
+    login(client)
+    _pid, ip_eid, adm = admit_for_test(client, app)
+    aid = adm["id"]
+    arabic_pages_keep_english_values(app, client, {"adt", "ipemr", "ipbilling", "ipsetup", "housekeeping"}, 8)
+    view = client.get(f"/adt/admission/{aid}").get_data(as_text=True)
+    assert 'dir="rtl"' in view
+    for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", view):
+        val = re.search(r'value="([^"]*)"', attrs)
+        assert not re.search("[\u0600-\u06FF]", val.group(1) if val else text), (attrs, text)
+    slip = client.get(f"/adt/admission/{aid}/slip").get_data(as_text=True)
+    assert 'dir="ltr"' in slip and "قسيمة التنويم · Admission slip" in slip
+    bill = client.get(f"/ip-billing/{aid}/print").get_data(as_text=True)
+    assert 'dir="ltr"' in bill and "فاتورة مؤقتة (غير نهائية) · Interim bill (not final)" in bill
     with app.app_context():
         db = get_db()
         db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")

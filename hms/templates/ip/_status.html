@@ -1,5 +1,5 @@
-{% if a.status == 'Admitted' %}<span class="badge ip-admitted">Admitted</span>
-{% elif a.status == 'Discharge advised' %}<span class="badge ip-advised">Discharge advised</span>
-  {% if a.cleared_at %}<div class="small ok-text">✔ Billing cleared</div>{% elif a.final_at %}<div class="small muted">Final bill prepared</div>{% else %}<div class="small muted">Billing pending</div>{% endif %}
-{% elif a.status == 'Discharged' %}<span class="badge enc-closed">Discharged</span><div class="muted small">{{ a.discharged_at|nice_date }}</div>
-{% else %}<span class="badge enc-cancelled">{{ a.status }}</span>{% endif %}
+{% if a.status == 'Admitted' %}<span class="badge ip-admitted">{{ tr("Admitted") }}</span>
+{% elif a.status == 'Discharge advised' %}<span class="badge ip-advised">{{ tr("Discharge advised") }}</span>
+  {% if a.cleared_at %}<div class="small ok-text">{{ tr("✔ Billing cleared") }}</div>{% elif a.final_at %}<div class="small muted">{{ tr("Final bill prepared") }}</div>{% else %}<div class="small muted">{{ tr("Billing pending") }}</div>{% endif %}
+{% elif a.status == 'Discharged' %}<span class="badge enc-closed">{{ tr("Discharged") }}</span><div class="muted small">{{ a.discharged_at|nice_date }}</div>
+{% else %}<span class="badge enc-cancelled">{{ tr(a.status) }}</span>{% endif %}

@@ -1,45 +1,45 @@
 {% extends "base.html" %}
-{% block title %}Admission Requests{% endblock %}
+{% block title %}{{ tr("Admission Requests") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Admission Requests</h1><p class="muted">Requested by doctors from the EMR; admit to allocate the bed.</p></div>
-  <div class="actions">{% if can('adt_requests', 'create') %}<a class="btn primary" href="{{ url_for('adt.admit') }}">+ Admit without request</a>{% endif %}</div>
+  <div><h1>{{ tr("Admission Requests") }}</h1><p class="muted">{{ tr("Requested by doctors from the EMR; admit to allocate the bed.") }}</p></div>
+  <div class="actions">{% if can('adt_requests', 'create') %}<a class="btn primary" href="{{ url_for('adt.admit') }}">{{ tr("+ Admit without request") }}</a>{% endif %}</div>
 </div>
 <div class="tabs">
-  <a class="tab{{ ' on' if tab == 'waiting' }}" href="{{ url_for('adt.requests') }}">Waiting ({{ waiting }})</a>
-  <a class="tab{{ ' on' if tab == 'done' }}" href="{{ url_for('adt.requests', tab='done') }}">Admitted / cancelled</a>
+  <a class="tab{{ ' on' if tab == 'waiting' }}" href="{{ url_for('adt.requests') }}">{{ tr("Waiting (") }}{{ waiting }})</a>
+  <a class="tab{{ ' on' if tab == 'done' }}" href="{{ url_for('adt.requests', tab='done') }}">{{ tr("Admitted / cancelled") }}</a>
 </div>
 {% if tab == 'waiting' %}
-<p class="small">Free beds: {% for c in cats %}<span class="badge">{{ c.name }}: {{ free.get(c.id, 0) }}</span> {% endfor %}</p>
+<p class="small">{{ tr("Free beds:") }} {% for c in cats %}<span class="badge">{{ c.name }}: {{ free.get(c.id, 0) }}</span> {% endfor %}</p>
 {% endif %}
 <section class="card">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Requested</th><th>Patient</th><th>Admitting doctor</th><th>Bed category</th><th>Reason</th><th>Priority</th><th>{{ 'Expected' if tab == 'waiting' else 'Status' }}</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Requested") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Admitting doctor") }}</th><th>{{ tr("Bed category") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr('Expected') if tab == 'waiting' else tr('Status') }}</th><th></th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>
         <td class="nowrap">{{ r.requested_at|nice_date }} {{ r.requested_at[11:16]|time12 }}<div class="muted small">{{ r.by_name or '' }}{% if r.encounter_no %} · {{ r.encounter_no }}{% endif %}</div></td>
-        <td><strong>{{ r.patient_name }}</strong>{% if r.from_type == 'ER' %} <span class="badge s-cancelled">ER</span>{% endif %}<div class="muted small mono">{{ r.mrn }}{% if r.phone %} · {{ r.phone }}{% endif %}</div>
-          {% if r.from_type == 'ER' and r.status == 'Requested' %}<div class="small">{% if r.acknowledged_at %}Acknowledged {{ r.acknowledged_at[11:16] }} · {{ r.ack_name or '' }}{% elif can('adt_requests', 'acknowledge') %}<form class="inline" method="post" action="{{ url_for('adt.acknowledge_request', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">Acknowledge</button></form>{% else %}<span class="warn-text">Not acknowledged</span>{% endif %}</div>{% endif %}</td>
+        <td><strong>{{ r.patient_name }}</strong>{% if r.from_type == 'ER' %} <span class="badge s-cancelled">{{ tr("ER") }}</span>{% endif %}<div class="muted small mono">{{ r.mrn }}{% if r.phone %} · {{ r.phone }}{% endif %}</div>
+          {% if r.from_type == 'ER' and r.status == 'Requested' %}<div class="small">{% if r.acknowledged_at %}{{ tr("Acknowledged") }} {{ r.acknowledged_at[11:16] }} · {{ r.ack_name or '' }}{% elif can('adt_requests', 'acknowledge') %}<form class="inline" method="post" action="{{ url_for('adt.acknowledge_request', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Acknowledge") }}</button></form>{% else %}<span class="warn-text">{{ tr("Not acknowledged") }}</span>{% endif %}</div>{% endif %}</td>
         <td>{{ r.doctor_name }}{% if r.department %}<div class="muted small">{{ r.department }}</div>{% endif %}</td>
-        <td>{{ r.category or 'Any' }}</td>
+        <td>{{ r.category or tr('Any') }}</td>
         <td class="small">{{ r.reason }}{% if r.notes %}<div class="muted">{{ r.notes }}</div>{% endif %}
-          {% set c = counts.get(r.id) %}{% if c %}<div><span class="badge s-scheduled" title="Placed on the IP visit when admitted">📋 Admission orders: {{ c[0] }} service{{ 's' if c[0] != 1 }}, {{ c[1] }} medicine{{ 's' if c[1] != 1 }}</span></div>{% endif %}</td>
-        <td><span class="badge prio-{{ r.priority|lower }}">{{ r.priority }}</span></td>
-        <td class="nowrap">{% if tab == 'waiting' %}{{ r.expected_date|nice_date }}{% else %}{{ r.status }}{% if r.cancel_reason %}<div class="muted small">{{ r.cancel_reason }}</div>{% endif %}{% if r.admission_id and can('adt_inpatients') %}<div><a class="small" href="{{ url_for('adt.view', aid=r.admission_id) }}">Admission</a></div>{% endif %}{% endif %}</td>
+          {% set c = counts.get(r.id) %}{% if c %}<div><span class="badge s-scheduled" title="{{ tr('Placed on the IP visit when admitted') }}">{{ tr("📋 Admission orders:") }} {{ tr('1 service') if c[0] == 1 else tr('%(n)s services', n=c[0]) }}, {{ tr('1 medicine') if c[1] == 1 else tr('%(n)s medicines', n=c[1]) }}</span></div>{% endif %}</td>
+        <td><span class="badge prio-{{ r.priority|lower }}">{{ tr(r.priority) }}</span></td>
+        <td class="nowrap">{% if tab == 'waiting' %}{{ r.expected_date|nice_date }}{% else %}{{ r.status }}{% if r.cancel_reason %}<div class="muted small">{{ r.cancel_reason }}</div>{% endif %}{% if r.admission_id and can('adt_inpatients') %}<div><a class="small" href="{{ url_for('adt.view', aid=r.admission_id) }}">{{ tr("Admission") }}</a></div>{% endif %}{% endif %}</td>
         <td class="nowrap right">{% if r.status == 'Requested' %}
-          {% if can('adt_requests', 'create') %}<a class="btn small primary" href="{{ url_for('adt.admit', request_id=r.id) }}">Admit</a>{% endif %}
+          {% if can('adt_requests', 'create') %}<a class="btn small primary" href="{{ url_for('adt.admit', request_id=r.id) }}">{{ tr("Admit") }}</a>{% endif %}
           {% if can('adt_requests', 'cancel') %}
-          <details class="inline-menu"><summary class="btn small ghost">Cancel</summary>
+          <details class="inline-menu"><summary class="btn small ghost">{{ tr("Cancel") }}</summary>
             <form method="post" action="{{ url_for('adt.cancel_request', rid=r.id) }}">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-              <input name="reason" maxlength="200" placeholder="Reason" required><button class="btn small">Cancel request</button>
+              <input name="reason" maxlength="200" placeholder="{{ tr('Reason') }}" required><button class="btn small">{{ tr("Cancel request") }}</button>
             </form></details>{% endif %}
         {% endif %}</td>
       </tr>
     {% else %}
-      <tr><td colspan="8" class="muted">{{ 'No requests waiting.' if tab == 'waiting' else 'Nothing yet.' }}</td></tr>
+      <tr><td colspan="8" class="muted">{{ tr('No requests waiting.') if tab == 'waiting' else tr('Nothing yet.') }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

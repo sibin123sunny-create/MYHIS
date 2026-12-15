@@ -1,49 +1,49 @@
 {% extends "base.html" %}
-{% block title %}Discharge summary · {{ a.patient_name }}{% endblock %}
+{% block title %}{{ tr("Discharge summary ·") }} {{ a.patient_name }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Discharge Summary</h1>
-  <p class="muted"><a href="{{ chart_url }}">← IP chart</a> · {{ a.patient_name }} · {{ a.mrn }} · {{ a.encounter_no }} · bed {{ a.bed_no }}
-    · admitted {{ a.admitted_at|nice_date }} (day {{ days(a) }}) · {{ a.doctor_name }}{% if a.discharge_type %} · {{ a.discharge_type }}{% endif %}</p></div>
-  <div class="actions">{% if s and can('emr_patients', 'print') %}<a class="btn" target="_blank" href="{{ url_for('ipemr.summary_print', aid=a.id) }}">🖨️ Print</a>{% endif %}</div>
+<div class="head"><div><h1>{{ tr("Discharge Summary") }}</h1>
+  <p class="muted"><a href="{{ chart_url }}">{{ tr("← IP chart") }}</a> · {{ a.patient_name }} · {{ a.mrn }} · {{ a.encounter_no }} {{ tr("· bed") }} {{ a.bed_no }}
+    {{ tr("· admitted") }} {{ a.admitted_at|nice_date }} {{ tr("(day") }} {{ days(a) }}) · {{ a.doctor_name }}{% if a.discharge_type %} · {{ a.discharge_type }}{% endif %}</p></div>
+  <div class="actions">{% if s and can('emr_patients', 'print') %}<a class="btn" target="_blank" href="{{ url_for('ipemr.summary_print', aid=a.id) }}">{{ tr("🖨️ Print") }}</a>{% endif %}</div>
 </div>
 {% if not s %}
 <section class="card">
-  <p>No discharge summary yet. It opens by itself when discharge is advised, pre-filled from the chart.</p>
+  <p>{{ tr("No discharge summary yet. It opens by itself when discharge is advised, pre-filled from the chart.") }}</p>
   {% if can_start %}<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <button class="btn primary" name="action" value="start">Start discharge summary</button></form>{% endif %}
+    <button class="btn primary" name="action" value="start">{{ tr("Start discharge summary") }}</button></form>{% endif %}
 </section>
 {% else %}
 <section class="card ds-status">
-  <span class="badge {{ 'ds-verified' if s.status == 'Verified' else 's-checkedin' }}">{{ s.status }}</span>
-  <span class="small muted">Prepared {{ s.prepared_at|nice_date }} by {{ s.prepared_name or '—' }}{% if s.updated_at %} · last saved {{ s.updated_at|nice_date }} {{ s.updated_at[11:16]|time12 }} by {{ s.updated_name }}{% endif %}
-    {% if s.verified_at %} · verified {{ s.verified_at|nice_date }} {{ s.verified_at[11:16]|time12 }} by {{ s.verified_name }}{% endif %}
-    {% if s.reopen_reason and s.status == 'Draft' %} · reopened: {{ s.reopen_reason }}{% endif %}</span>
+  <span class="badge {{ 'ds-verified' if s.status == 'Verified' else 's-checkedin' }}">{{ tr(s.status) }}</span>
+  <span class="small muted">{{ tr("Prepared") }} {{ s.prepared_at|nice_date }} {{ tr("by") }} {{ s.prepared_name or '—' }}{% if s.updated_at %} {{ tr("· last saved") }} {{ s.updated_at|nice_date }} {{ s.updated_at[11:16]|time12 }} {{ tr("by") }} {{ s.updated_name }}{% endif %}
+    {% if s.verified_at %} {{ tr("· verified") }} {{ s.verified_at|nice_date }} {{ s.verified_at[11:16]|time12 }} {{ tr("by") }} {{ s.verified_name }}{% endif %}
+    {% if s.reopen_reason and s.status == 'Draft' %} {{ tr("· reopened:") }} {{ s.reopen_reason }}{% endif %}</span>
   {% if s.status == 'Verified' and a.status in ('Admitted', 'Discharge advised') and can('emr_patients', 'verify') %}
-  <details class="inline-menu"><summary class="btn small ghost">Reopen</summary>
+  <details class="inline-menu"><summary class="btn small ghost">{{ tr("Reopen") }}</summary>
     <form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input name="reason" maxlength="300" required placeholder="Why it is reopened"><button class="btn small" name="action" value="reopen">Reopen for changes</button></form></details>
+      <input name="reason" maxlength="300" required placeholder="{{ tr('Why it is reopened') }}"><button class="btn small" name="action" value="reopen">{{ tr("Reopen for changes") }}</button></form></details>
   {% endif %}
 </section>
 {% if editable %}
 <form method="post" class="card form ds-form">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <p class="small muted">Sections marked ⟲ were copied from the chart when the draft opened; edit them freely. <b class="star">*</b> needed to verify.</p>
+  <p class="small muted">{{ tr("Sections marked ⟲ were copied from the chart when the draft opened; edit them freely.") }} <b class="star">*</b> {{ tr("needed to verify.") }}</p>
   {% for k, label, req, pre in sections %}
-  <label class="ds-field"><span>{{ label }}{% if req %}<b class="star">*</b>{% endif %}{% if pre %} <span class="muted" title="Copied from the chart">⟲</span>{% endif %}</span>
+  <label class="ds-field"><span>{{ label }}{% if req %}<b class="star">*</b>{% endif %}{% if pre %} <span class="muted" title="{{ tr('Copied from the chart') }}">⟲</span>{% endif %}</span>
     <textarea name="{{ k }}" rows="{{ 5 if k in ('course', 'investigations', 'medications') else 3 }}" maxlength="4000">{{ s[k] or '' }}</textarea></label>
-  {% if k == 'follow_up' %}<label class="ds-date"><span>Follow-up date</span><input type="date" name="follow_up_date" value="{{ s.follow_up_date or '' }}"></label>{% endif %}
+  {% if k == 'follow_up' %}<label class="ds-date"><span>{{ tr("Follow-up date") }}</span><input type="date" name="follow_up_date" value="{{ s.follow_up_date or '' }}"></label>{% endif %}
   {% endfor %}
   <div class="form-actions">
-    <button class="btn ghost" name="action" value="refresh" formnovalidate data-confirm="Copy diagnoses, reason, procedures, investigations, condition and medicines again from the chart? Your edits in those sections are replaced.">⟲ Refresh from chart</button>
-    <button class="btn" name="action" value="save">Save draft</button>
-    {% if can('emr_patients', 'verify') %}<button class="btn primary" name="action" value="verify">Save &amp; verify</button>{% endif %}
+    <button class="btn ghost" name="action" value="refresh" formnovalidate data-confirm="{{ tr('Copy diagnoses, reason, procedures, investigations, condition and medicines again from the chart? Your edits in those sections are replaced.') }}">{{ tr("⟲ Refresh from chart") }}</button>
+    <button class="btn" name="action" value="save">{{ tr("Save draft") }}</button>
+    {% if can('emr_patients', 'verify') %}<button class="btn primary" name="action" value="verify">{{ tr("Save & verify") }}</button>{% endif %}
   </div>
 </form>
 {% else %}
 <section class="card ds-view">
   {% for k, label, req, pre in sections %}
   <h3>{{ label }}</h3><div class="ds-text">{{ s[k] or '—' }}</div>
-  {% if k == 'follow_up' and s.follow_up_date %}<p class="small">Follow-up on {{ s.follow_up_date|nice_date }}</p>{% endif %}
+  {% if k == 'follow_up' and s.follow_up_date %}<p class="small">{{ tr("Follow-up on") }} {{ s.follow_up_date|nice_date }}</p>{% endif %}
   {% endfor %}
 </section>
 {% endif %}

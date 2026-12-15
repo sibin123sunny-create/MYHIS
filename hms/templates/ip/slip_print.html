@@ -1,53 +1,53 @@
 {% extends "print_base.html" %}
-{% block title %}Admission slip {{ a.encounter_no }}{% endblock %}
-{% block subtitle %}Admission slip{% endblock %}
+{% set patient_print = true %}{# handed to the patient: bilingual, English layout, whoever prints it #}
+{% block title %}{{ bi("Admission slip") }} {{ a.encounter_no }}{% endblock %}
+{% block subtitle %}{{ bi("Admission slip") }}{% endblock %}
 {% block sheet %}
 {% set addr = [p.home_address1, p.home_address2, p.home_place, p.home_city, p.home_state, p.home_country]|select|join(', ') %}
 {% set kin = [p.kin_first_name, p.kin_last_name]|select|join(' ') %}
 <div class="slip-top">
   <div>
-    <h1>{{ a.patient_name }}</h1>
+    {% set pname_ar = name_ar(a.mrn) %}<h1>{{ a.patient_name }}{% if pname_ar %} <span class="pt-name-ar" lang="ar" dir="rtl">· {{ pname_ar }}</span>{% endif %}</h1>
     <div class="mono">{{ a.mrn }} · {{ a.encounter_no }}</div>
   </div>
-  <div class="slip-bed"><div class="muted small">Bed</div><strong>{{ a.bed_no }}</strong><div class="small">{{ a.ward }}</div></div>
+  <div class="slip-bed"><div class="muted small">{{ bi("Bed") }}</div><strong>{{ a.bed_no }}</strong><div class="small">{{ a.ward }}</div></div>
 </div>
-{% if allergy_list %}<div class="slip-allergy">⚠ ALLERGIES: {{ allergy_list|join('; ') }}</div>
-{% elif nka %}<div class="small">Allergies: no known allergies (NKA)</div>{% endif %}
-<section><h2>Patient</h2>
+{% if allergy_list %}<div class="slip-allergy">{{ bi("⚠ ALLERGIES:") }} {{ allergy_list|join('; ') }}</div>
+{% elif nka %}<div class="small">{{ bi("Allergies: no known allergies (NKA)") }}</div>{% endif %}
+<section><h2>{{ bi("Patient") }}</h2>
 <dl class="kv slip-kv">
-  <dt>Age / sex</dt><dd>{{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}{% if a.date_of_birth %} <span class="muted">(DOB {{ a.date_of_birth|nice_date }})</span>{% endif %}</dd>
-  {% if a.blood_group %}<dt>Blood group</dt><dd>{{ a.blood_group }}</dd>{% endif %}
-  <dt>Phone</dt><dd>{{ p.phone or p.home_phone or '—' }}</dd>
-  {% if addr %}<dt>Address</dt><dd>{{ addr }}</dd>{% endif %}
-  {% if p.nationality %}<dt>Nationality</dt><dd>{{ p.nationality }}</dd>{% endif %}
-  {% if kin %}<dt>Next of kin</dt><dd>{{ kin }}{% if p.kin_relation %} ({{ p.kin_relation }}){% endif %}{% if p.kin_home_mobile or p.kin_home_phone %} · {{ p.kin_home_mobile or p.kin_home_phone }}{% endif %}</dd>{% endif %}
+  <dt>{{ bi("Age / sex") }}</dt><dd>{{ age(a.date_of_birth) or '—' }} {{ bi("yrs") }}{% if a.gender %} / {{ a.gender }}{% endif %}{% if a.date_of_birth %} <span class="muted">{{ bi("(DOB") }} {{ a.date_of_birth|nice_date }})</span>{% endif %}</dd>
+  {% if a.blood_group %}<dt>{{ bi("Blood group") }}</dt><dd>{{ a.blood_group }}</dd>{% endif %}
+  <dt>{{ bi("Phone") }}</dt><dd>{{ p.phone or p.home_phone or '—' }}</dd>
+  {% if addr %}<dt>{{ bi("Address") }}</dt><dd>{{ addr }}</dd>{% endif %}
+  {% if p.nationality %}<dt>{{ bi("Nationality") }}</dt><dd>{{ p.nationality }}</dd>{% endif %}
+  {% if kin %}<dt>{{ bi("Next of kin") }}</dt><dd>{{ kin }}{% if p.kin_relation %} ({{ p.kin_relation }}){% endif %}{% if p.kin_home_mobile or p.kin_home_phone %} · {{ p.kin_home_mobile or p.kin_home_phone }}{% endif %}</dd>{% endif %}
 </dl></section>
-<section><h2>Admission</h2>
+<section><h2>{{ bi("Admission") }}</h2>
 <dl class="kv slip-kv">
-  <dt>Admitted</dt><dd>{{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }} · {{ a.admission_type }}{% if admitted_by %} · by {{ admitted_by }}{% endif %}</dd>
-  <dt>Doctor</dt><dd>{{ a.doctor_name }}{% if a.department %} · {{ a.department }}{% endif %}</dd>
-  <dt>Reason</dt><dd>{{ a.reason or '—' }}</dd>
-  {% if req %}<dt>Requested</dt><dd>{{ req.requested_at|nice_date }} by {{ req.doctor_name }}{% if req.encounter_no %} from visit {{ req.encounter_no }}{% endif %} ({{ req.priority }})</dd>{% endif %}
-  <dt>Bed</dt><dd><strong>{{ a.bed_no }}</strong> · {{ a.ward }} · {{ a.station }}{% if a.floor %} · {{ a.floor }}{% endif %}{% if a.building %}, {{ a.building }}{% endif %}</dd>
-  <dt>Bed category</dt><dd>{{ a.category }} · {{ '%.2f'|format(a.rate) }} {{ a.charge_basis|lower }}</dd>
-  {% if first and first.bed_id != a.bed_id %}<dt>First bed</dt><dd>{{ first.bed_no }} · {{ first.ward }} (since transferred)</dd>{% endif %}
+  <dt>{{ bi("Admitted") }}</dt><dd>{{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }} · {{ a.admission_type }}{% if admitted_by %} {{ bi("· by") }} {{ admitted_by }}{% endif %}</dd>
+  <dt>{{ bi("Doctor") }}</dt><dd>{{ a.doctor_name }}{% if a.department %} · {{ a.department }}{% endif %}</dd>
+  <dt>{{ bi("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
+  {% if req %}<dt>{{ bi("Requested") }}</dt><dd>{{ req.requested_at|nice_date }} {{ bi("by") }} {{ req.doctor_name }}{% if req.encounter_no %} {{ bi("from visit") }} {{ req.encounter_no }}{% endif %} ({{ req.priority }})</dd>{% endif %}
+  <dt>{{ bi("Bed") }}</dt><dd><strong>{{ a.bed_no }}</strong> · {{ a.ward }} · {{ a.station }}{% if a.floor %} · {{ a.floor }}{% endif %}{% if a.building %}, {{ a.building }}{% endif %}</dd>
+  <dt>{{ bi("Bed category") }}</dt><dd>{{ a.category }} · {{ '%.2f'|format(a.rate) }} {{ a.charge_basis|lower }}</dd>
+  {% if first and first.bed_id != a.bed_id %}<dt>{{ bi("First bed") }}</dt><dd>{{ first.bed_no }} · {{ first.ward }} {{ bi("(since transferred)") }}</dd>{% endif %}
 </dl></section>
-<section><h2>Payment</h2>
+<section><h2>{{ bi("Payment") }}</h2>
 <dl class="kv slip-kv">
-  <dt>Payer</dt><dd>{{ a.payer_type or 'Self pay' }}{% if ins %} · {{ ins.ins_company or '' }}{% if ins.ins_plan %} – {{ ins.ins_plan }}{% endif %}{% if ins.ins_policy_number %} · policy {{ ins.ins_policy_number }}{% endif %}{% endif %}</dd>
-  <dt>IP account</dt><dd class="mono">{{ a.bill_no or '—' }}</dd>
-  <dt>Deposit received</dt><dd>{{ '%.2f'|format(deposit) }}</dd>
+  <dt>{{ bi("Payer") }}</dt><dd>{{ a.payer_type or bi('Self pay') }}{% if ins %} · {{ ins.ins_company or '' }}{% if ins.ins_plan %} – {{ ins.ins_plan }}{% endif %}{% if ins.ins_policy_number %} {{ bi("· policy") }} {{ ins.ins_policy_number }}{% endif %}{% endif %}</dd>
+  <dt>{{ bi("IP account") }}</dt><dd class="mono">{{ a.bill_no or '—' }}</dd>
+  <dt>{{ bi("Deposit received") }}</dt><dd>{{ '%.2f'|format(deposit) }}</dd>
 </dl></section>
 <section class="slip-consent">
-  <p class="small">I agree to the admission of the patient named above and to the treatment advised by the attending doctor. The hospital
-    rules, the bed charges and the deposit have been explained to me, and I accept responsibility for the charges not covered by the payer.</p>
+  <p class="small">{{ bi("I agree to the admission of the patient named above and to the treatment advised by the attending doctor. The hospital rules, the bed charges and the deposit have been explained to me, and I accept responsibility for the charges not covered by the payer.") }}</p>
   <div class="slip-signs">
-    <div><div class="sign-line"></div>Patient / attendant (name, relation)</div>
-    <div><div class="sign-line"></div>Admitting officer</div>
-    <div><div class="sign-line"></div>Date &amp; time</div>
+    <div><div class="sign-line"></div>{{ bi("Patient / attendant (name, relation)") }}</div>
+    <div><div class="sign-line"></div>{{ bi("Admitting officer") }}</div>
+    <div><div class="sign-line"></div>{{ bi("Date & time") }}</div>
   </div>
 </section>
-<div class="foot">Admission slip · {{ a.encounter_no }} · keep this slip with the patient's file.</div>
+<div class="foot">{{ bi("Admission slip ·") }} {{ a.encounter_no }} · {{ bi("keep this slip with the patient's file.") }}</div>
 <style>
   .slip-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .slip-top h1 { margin: 0 0 4px; }

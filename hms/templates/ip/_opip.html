@@ -1,5 +1,5 @@
 {# OP / IP switch on patient lists: set opip_endpoint and opip_view before including #}
 <div class="tabs opip">
-  <a class="tab{{ ' on' if opip_view != 'ip' }}" href="{{ url_for(opip_endpoint) }}">OP patients</a>
-  <a class="tab{{ ' on' if opip_view == 'ip' }}" href="{{ url_for(opip_endpoint, view='ip') }}">IP patients</a>
+  <a class="tab{{ ' on' if opip_view != 'ip' }}" href="{{ url_for(opip_endpoint) }}">{{ tr("OP patients") }}</a>
+  <a class="tab{{ ' on' if opip_view == 'ip' }}" href="{{ url_for(opip_endpoint, view='ip') }}">{{ tr("IP patients") }}</a>
 </div>

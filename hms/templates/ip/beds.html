@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Bed Board{% endblock %}
+{% block title %}{{ tr("Bed Board") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Bed Board</h1>
-    <p class="muted">{{ total }} beds · {% for k in ('Available', 'Occupied', 'Cleaning', 'Blocked') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>
-  <form method="get" class="toolbar"><select name="station_id" data-autosubmit><option value="">All nursing stations</option>
+  <div><h1>{{ tr("Bed Board") }}</h1>
+    <p class="muted">{{ total }} {{ tr("beds ·") }} {% for k in ('Available', 'Occupied', 'Cleaning', 'Blocked') %}{{ summary.get(k, 0) }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</p></div>
+  <form method="get" class="toolbar"><select name="station_id" data-autosubmit><option value="">{{ tr("All nursing stations") }}</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select></form>
 </div>
 {% for (building, floor, station), groups in wards.items() %}
 <section class="card">
   <h2>🩺 {{ station }} <span class="muted small">{{ building or '' }}{% if floor %} · {{ floor }}{% endif %}</span></h2>
   {% for (ward, occ), beds in groups.items() %}
-  <h3 class="bed-group">{{ '🚪' if occ else '🏥' }} {{ ward }}{% if occ %} <span class="muted small">{{ occ|lower }} occupancy</span>{% endif %}</h3>
+  <h3 class="bed-group">{{ '🚪' if occ else '🏥' }} {{ ward }}{% if occ %} <span class="muted small">{{ occ|lower }} {{ tr("occupancy") }}</span>{% endif %}</h3>
   <div class="bed-board">
     {% for b in beds %}{% set st = state(b) %}
     <div class="bed-tile bed-{{ st|lower }}">
@@ -20,28 +20,28 @@
       {% if st == 'Occupied' %}
         <div class="bed-pt">{% if can('adt_inpatients') %}<a href="{{ url_for('adt.view', aid=b.admission_id) }}">{{ b.occ_patient }}</a>{% else %}{{ b.occ_patient }}{% endif %}</div>
         {% if isolations_of(b.occ_patient_id) %}<div>{% for iso in isolations_of(b.occ_patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}</div>{% endif %}
-        <div class="small">{{ b.occ_ip_no }}{% if b.occ_status == 'Discharge advised' %} · <strong>discharge advised</strong>{% endif %}</div>
-        {% if b.occ_type == 'Held' %}<div><span class="badge tr-hold" title="Kept for the patient during a Hold transfer: charged">🔒 Held</span></div>
-        {% elif b.occ_type == 'Temporary' %}<div><span class="badge tr-temporary" title="OT / procedure: the patient keeps their own bed">🏥 Temporary</span></div>{% endif %}
+        <div class="small">{{ b.occ_ip_no }}{% if b.occ_status == 'Discharge advised' %} · <strong>{{ tr("discharge advised") }}</strong>{% endif %}</div>
+        {% if b.occ_type == 'Held' %}<div><span class="badge tr-hold" title="{{ tr('Kept for the patient during a Hold transfer: charged') }}">{{ tr("🔒 Held") }}</span></div>
+        {% elif b.occ_type == 'Temporary' %}<div><span class="badge tr-temporary" title="{{ tr('OT / procedure: the patient keeps their own bed') }}">{{ tr("🏥 Temporary") }}</span></div>{% endif %}
       {% elif st == 'Cleaning' %}
-        <div class="small">🧹 Cleaning · {{ b.cleaning_status|lower }}</div>
+        <div class="small">{{ tr("🧹 Cleaning ·") }} {{ b.cleaning_status|lower }}</div>
         <div class="muted small">{{ b.cleaning_reason }} · {{ b.cleaning_requested_at[11:16]|time12 }}</div>
-        {% if can('housekeeping') %}<a class="small" href="{{ url_for('housekeeping.index', station_id=b.station_id) }}">Housekeeping</a>{% endif %}
+        {% if can('housekeeping') %}<a class="small" href="{{ url_for('housekeeping.index', station_id=b.station_id) }}">{{ tr("Housekeeping") }}</a>{% endif %}
       {% elif st == 'Blocked' %}
         <div class="small">⛔ {{ b.blocked_reason }}</div>
         {% if can('adt_beds', 'edit') %}<form method="post" action="{{ url_for('adt.block_bed', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <input type="hidden" name="station_id" value="{{ station_id or '' }}"><button class="link small" name="unblock" value="1">Make available</button></form>{% endif %}
+          <input type="hidden" name="station_id" value="{{ station_id or '' }}"><button class="link small" name="unblock" value="1">{{ tr("Make available") }}</button></form>{% endif %}
       {% else %}
-        <div class="small">Available</div>
-        {% if can('adt_beds', 'edit') %}<details class="inline-menu"><summary class="link small">Block</summary>
+        <div class="small">{{ tr("Available") }}</div>
+        {% if can('adt_beds', 'edit') %}<details class="inline-menu"><summary class="link small">{{ tr("Block") }}</summary>
           <form method="post" action="{{ url_for('adt.block_bed', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
             <input type="hidden" name="station_id" value="{{ station_id or '' }}">
-            <input name="reason" maxlength="100" required placeholder="Maintenance, repair…"><button class="btn small">Block</button></form></details>{% endif %}
+            <input name="reason" maxlength="100" required placeholder="{{ tr('Maintenance, repair…') }}"><button class="btn small">{{ tr("Block") }}</button></form></details>{% endif %}
       {% endif %}
     </div>
     {% endfor %}
   </div>
   {% endfor %}
 </section>
-{% else %}<section class="card"><p class="muted">No beds. Add them in Master → Bed Master.</p></section>{% endfor %}
+{% else %}<section class="card"><p class="muted">{{ tr("No beds. Add them in Master → Bed Master.") }}</p></section>{% endfor %}
 {% endblock %}

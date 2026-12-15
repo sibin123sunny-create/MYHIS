@@ -1,21 +1,23 @@
 {% extends "print_base.html" %}
+{% set patient_print = true %}{# handed to the patient: bilingual, English layout, whoever prints it #}
 {% block title %}{{ a.bill_no }}{% endblock %}
-{% block subtitle %}{{ 'Final bill' if a.final_at else 'Interim bill (not final)' }}{% endblock %}
+{% block subtitle %}{{ bi('Final bill') if a.final_at else bi('Interim bill (not final)') }}{% endblock %}
 {% block sheet %}
-<h1>{{ a.patient_name }}</h1>
-<dl class="kv">
-  <dt>Account</dt><dd class="mono"><strong>{{ a.bill_no }}</strong></dd>
-  <dt>IP no.</dt><dd class="mono">{{ a.encounter_no }}</dd>
-  <dt>MRN</dt><dd class="mono">{{ a.mrn }}</dd>
-  <dt>Doctor</dt><dd>{{ a.doctor_name }}</dd>
-  <dt>Admitted</dt><dd>{{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}{% if a.discharged_at %} · discharged {{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}{% endif %}</dd>
-  <dt>Bed</dt><dd>{{ a.ward }} {{ a.bed_no }} ({{ a.category }})</dd>
-  <dt>Payer</dt><dd>{{ a.payer_type or '—' }}</dd>
-  <dt>Price list</dt><dd>{{ acct.price_list or 'Standard prices' }}</dd>
+{% set pname_ar = name_ar(a.mrn) %}
+<h1>{{ a.patient_name }}{% if pname_ar %} <span class="pt-name-ar" lang="ar" dir="rtl">· {{ pname_ar }}</span>{% endif %}</h1>
+<dl class="kv bi">
+  <dt>{{ bi("Account") }}</dt><dd class="mono"><strong>{{ a.bill_no }}</strong></dd>
+  <dt>{{ bi("IP no.") }}</dt><dd class="mono">{{ a.encounter_no }}</dd>
+  <dt>{{ bi("MRN") }}</dt><dd class="mono">{{ a.mrn }}</dd>
+  <dt>{{ bi("Doctor") }}</dt><dd>{{ a.doctor_name }}</dd>
+  <dt>{{ bi("Admitted") }}</dt><dd>{{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}{% if a.discharged_at %} {{ bi("· discharged") }} {{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}{% endif %}</dd>
+  <dt>{{ bi("Bed") }}</dt><dd>{{ a.ward }} {{ a.bed_no }} ({{ a.category }})</dd>
+  <dt>{{ bi("Payer") }}</dt><dd>{{ a.payer_type or '—' }}</dd>
+  <dt>{{ bi("Price list") }}</dt><dd>{{ acct.price_list or bi('Standard prices') }}</dd>
 </dl>
-<section>{% include "ip/_account_lines.html" %}</section>
-{% if acct.payments %}<section><h2>Payments</h2>
+{% set bilingual = true %}<section>{% include "ip/_account_lines.html" %}</section>
+{% if acct.payments %}<section><h2>{{ bi("Payments") }}</h2>
   {% for p in acct.payments %}<div class="small">{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }} · {{ p.mode }}{% if p.reference %} ({{ p.reference }}){% endif %} · {{ '%.2f'|format(p.amount) }}</div>{% endfor %}
 </section>{% endif %}
-<div class="foot">{% if a.cleared_at %}Billing cleared {{ a.cleared_at|nice_date }}. {% endif %}This is a computer-generated bill.</div>
+<div class="foot">{% if a.cleared_at %}{{ bi("Billing cleared") }} {{ a.cleared_at|nice_date }}. {% endif %}{{ bi("This is a computer-generated bill.") }}</div>
 {% endblock %}

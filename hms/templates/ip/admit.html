@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Admit patient{% endblock %}
+{% block title %}{{ tr("Admit patient") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Admit patient</h1>{% if req %}<p class="muted">Request of {{ req.requested_at|nice_date }} by {{ req.doctor_name }} · {{ req.priority }}</p>{% endif %}</div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('adt.requests') }}">← Admission requests</a></div>
+  <div><h1>{{ tr("Admit patient") }}</h1>{% if req %}<p class="muted">{{ tr("Request of") }} {{ req.requested_at|nice_date }} {{ tr("by") }} {{ req.doctor_name }} · {{ req.priority }}</p>{% endif %}</div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('adt.requests') }}">{{ tr("← Admission requests") }}</a></div>
 </div>
 {% if not patient %}
 <section class="card">
-  <h2>Find the patient</h2>
-  <form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone" autofocus><button class="btn">Search</button></form>
+  <h2>{{ tr("Find the patient") }}</h2>
+  <form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" placeholder="{{ tr('MRN, name or phone') }}" autofocus><button class="btn">{{ tr("Search") }}</button></form>
   {% if q %}
   <div class="table-wrap"><table>
-    <thead><tr><th>Patient</th><th>MRN</th><th>Phone</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("MRN") }}</th><th>{{ tr("Phone") }}</th><th></th></tr></thead>
     <tbody>{% for p in patients %}
       <tr><td><strong>{{ p.full_name }}</strong> <span class="muted small">{{ p.gender or '' }}</span></td><td class="mono">{{ p.mrn }}</td><td>{{ p.phone or '' }}</td>
-        <td class="right"><a class="btn small primary" href="{{ url_for('adt.admit', pid=p.id) }}">Choose</a></td></tr>
-    {% else %}<tr><td colspan="4" class="muted">No patients found. Register the patient first.</td></tr>{% endfor %}</tbody>
+        <td class="right"><a class="btn small primary" href="{{ url_for('adt.admit', pid=p.id) }}">{{ tr("Choose") }}</a></td></tr>
+    {% else %}<tr><td colspan="4" class="muted">{{ tr("No patients found. Register the patient first.") }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% endif %}
 </section>
@@ -24,34 +24,34 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if req %}<input type="hidden" name="request_id" value="{{ req.id }}">{% else %}<input type="hidden" name="pid" value="{{ patient.id }}">{% endif %}
   <div class="pt-line"><strong>{{ patient.full_name }}</strong> <span class="mono muted">{{ patient.mrn }}</span> · {{ patient.gender or '' }}{% if patient.phone %} · {{ patient.phone }}{% endif %}
-    {% if not req %}<a class="small" href="{{ url_for('adt.admit') }}">Change</a>{% endif %}</div>
-  {% if req %}<p class="small">Requested bed category: <strong>{{ req.category or 'Any' }}</strong> · Reason: {{ req.reason }}{% if req.notes %} · {{ req.notes }}{% endif %}</p>{% endif %}
+    {% if not req %}<a class="small" href="{{ url_for('adt.admit') }}">{{ tr("Change") }}</a>{% endif %}</div>
+  {% if req %}<p class="small">{{ tr("Requested bed category:") }} <strong>{{ req.category or tr('Any') }}</strong> {{ tr("· Reason:") }} {{ req.reason }}{% if req.notes %} · {{ req.notes }}{% endif %}</p>{% endif %}
   {% if adm_orders %}
   <div class="adm-orders">
-    <strong>📋 Admission orders from {{ req.doctor_name }}</strong> <span class="muted small">– the ward nurse executes them when the patient arrives in the bed</span>
+    <strong>{{ tr("📋 Admission orders from") }} {{ req.doctor_name }}</strong> <span class="muted small">{{ tr("– the ward nurse executes them when the patient arrives in the bed") }}</span>
     <ul>{% for o in adm_orders %}<li>{% if o.kind == 'service' %}{{ o.service_name }} <span class="muted small">{{ o.category_name }}{% if o.qty > 1 %} × {{ o.qty }}{% endif %}{% if o.priority != 'Routine' %} · {{ o.priority }}{% endif %}</span>
       {% else %}💊 {{ o.drug }} <span class="muted small">{{ [o.dose, o.route, o.frequency, o.duration]|select|join(' · ') }}</span>{% endif %}</li>{% endfor %}</ul>
   </div>{% endif %}
   <div class="fgrid">
-    <div class="fld"><label>Attending doctor<span class="star">*</span></label>
-      <select name="doctor_id" required><option value="">Choose…</option>
+    <div class="fld"><label>{{ tr("Attending doctor") }}<span class="star">*</span></label>
+      <select name="doctor_id" required><option value="">{{ tr("Choose…") }}</option>
         {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id|string == form.doctor_id|string }}>{{ d.full_name }}{% if d.department %} – {{ d.department }}{% endif %}</option>{% endfor %}</select></div>
-    <div class="fld"><label>Department</label>
-      <select name="department_id"><option value="">Doctor's department</option>
+    <div class="fld"><label>{{ tr("Department") }}</label>
+      <select name="department_id"><option value="">{{ tr("Doctor's department") }}</option>
         {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id|string == form.department_id|string }}>{{ d.name }}</option>{% endfor %}</select></div>
-    <div class="fld"><label>Admission type<span class="star">*</span></label>
-      <select name="admission_type">{% for t in adm_types %}<option {{ 'selected' if form.admission_type == t }}>{{ t }}</option>{% endfor %}</select></div>
-    <div class="fld span2"><label>Reason for admission<span class="star">*</span></label><input name="reason" value="{{ form.reason or '' }}" maxlength="300" required></div>
-    <div class="fld"><label>Payer<span class="star">*</span></label>
-      <select name="payer_type" class="ip-payer">{% for p in payers %}<option {{ 'selected' if form.payer_type == p }}>{{ p }}</option>{% endfor %}</select></div>
-    {% if ins %}<div class="fld ip-ins"><label>Insurance</label><select name="insurance_id">
+    <div class="fld"><label>{{ tr("Admission type") }}<span class="star">*</span></label>
+      <select name="admission_type">{% for t in adm_types %}<option value="{{ t }}" {{ 'selected' if form.admission_type == t }}>{{ tr(t) }}</option>{% endfor %}</select></div>
+    <div class="fld span2"><label>{{ tr("Reason for admission") }}<span class="star">*</span></label><input name="reason" value="{{ form.reason or '' }}" maxlength="300" required></div>
+    <div class="fld"><label>{{ tr("Payer") }}<span class="star">*</span></label>
+      <select name="payer_type" class="ip-payer">{% for p in payers %}<option value="{{ p }}" {{ 'selected' if form.payer_type == p }}>{{ tr(p) }}</option>{% endfor %}</select></div>
+    {% if ins %}<div class="fld ip-ins"><label>{{ tr("Insurance") }}</label><select name="insurance_id">
       {% for i in ins %}<option value="{{ i.id }}" {{ 'selected' if i.id|string == form.insurance_id|string }}>{{ i.ins_company }}{% if i.ins_policy_number %} ({{ i.ins_policy_number }}){% endif %}</option>{% endfor %}</select></div>{% endif %}
   </div>
-  <h3>Bed<span class="star">*</span></h3>
+  <h3>{{ tr("Bed") }}<span class="star">*</span></h3>
   <div class="toolbar">
-    <select class="ip-cat-filter" aria-label="Filter by bed category"><option value="">All categories</option>
+    <select class="ip-cat-filter" aria-label="{{ tr('Filter by bed category') }}"><option value="">{{ tr("All categories") }}</option>
       {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id|string == form.category_id|string }}>{{ c.name }}</option>{% endfor %}</select>
-    <span class="muted small">{{ beds|length }} bed{{ 's' if beds|length != 1 }} free</span>
+    <span class="muted small">{{ tr('1 bed') if beds|length == 1 else tr('%(n)s beds', n=beds|length) }} {{ tr("free") }}</span>
   </div>
   <div class="bed-pick">
     {% for b in beds %}
@@ -59,19 +59,19 @@
       <input type="radio" name="bed_id" value="{{ b.id }}" {{ 'checked' if b.id|string == form.bed_id|string and not b.why }} {{ 'disabled' if b.why }} required>
       <span><strong>{{ b.bed_no }}</strong> <span class="muted small">{{ b.ward }}</span><br>
         <span class="small">{{ b.category }} · {{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }}</span>
-        {% if b.deposit_required %}<br><span class="small muted">deposit {{ '%.2f'|format(b.deposit_amount) }}</span>{% endif %}
-        {% if b.why %}<br><span class="small warn-text">{{ b.unit_gender }} only</span>{% elif b.note %}<br><span class="small warn-text" title="{{ b.note }}">Other gender in the room – only if no other bed</span>{% elif b.unit_gender != 'Any' %}<br><span class="small muted">{{ b.unit_gender }} only</span>{% endif %}</span>
+        {% if b.deposit_required %}<br><span class="small muted">{{ tr("deposit") }} {{ '%.2f'|format(b.deposit_amount) }}</span>{% endif %}
+        {% if b.why %}<br><span class="small warn-text">{{ tr(b.unit_gender) }} {{ tr("only") }}</span>{% elif b.note %}<br><span class="small warn-text" title="{{ b.note }}">{{ tr("Other gender in the room – only if no other bed") }}</span>{% elif b.unit_gender != 'Any' %}<br><span class="small muted">{{ tr(b.unit_gender) }} {{ tr("only") }}</span>{% endif %}</span>
     </label>
-    {% else %}<p class="muted">No free beds. Free or unblock a bed in the Bed Board.</p>{% endfor %}
+    {% else %}<p class="muted">{{ tr("No free beds. Free or unblock a bed in the Bed Board.") }}</p>{% endfor %}
   </div>
-  <h3>Deposit</h3>
-  <p class="small ip-dep-note muted">Choose a bed to see whether a deposit is required.</p>
+  <h3>{{ tr("Deposit") }}</h3>
+  <p class="small ip-dep-note muted">{{ tr("Choose a bed to see whether a deposit is required.") }}</p>
   <div class="fgrid">
-    <div class="fld"><label>Amount</label><input type="number" name="deposit" step="0.01" min="0" value="{{ form.deposit or '' }}"></div>
-    <div class="fld"><label>Mode</label><select name="mode">{% for m in modes %}<option {{ 'selected' if form.mode == m }}>{{ m }}</option>{% endfor %}</select></div>
-    <div class="fld"><label>Reference</label><input name="reference" maxlength="60" value="{{ form.reference or '' }}" placeholder="Receipt / card ref."></div>
+    <div class="fld"><label>{{ tr("Amount") }}</label><input type="number" name="deposit" step="0.01" min="0" value="{{ form.deposit or '' }}"></div>
+    <div class="fld"><label>{{ tr("Mode") }}</label><select name="mode">{% for m in modes %}<option {{ 'selected' if form.mode == m }}>{{ m }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Reference") }}</label><input name="reference" maxlength="60" value="{{ form.reference or '' }}" placeholder="{{ tr('Receipt / card ref.') }}"></div>
   </div>
-  <div class="form-actions"><button class="btn primary">Admit</button></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Admit") }}</button></div>
 </form>
 {% endif %}
 {% endblock %}

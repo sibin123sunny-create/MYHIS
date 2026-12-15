@@ -1,10 +1,10 @@
 {% extends "print_base.html" %}
-{% block title %}Daily census {{ day }}{% endblock %}
-{% block subtitle %}Daily census · {{ day|nice_date }}{{ ' (as of now)' if is_today }}{% endblock %}
+{% block title %}{{ tr("Daily census") }} {{ day }}{% endblock %}
+{% block subtitle %}{{ tr("Daily census ·") }} {{ day|nice_date }}{{ ' (as of now)' if is_today }}{% endblock %}
 {% block sheet %}
-<h1>Daily Census – {{ day|nice_date }}</h1>
-<p class="small">{{ totals.closing }} inpatient{{ 's' if totals.closing != 1 }} in {{ totals.beds }} beds{% if totals.occupancy is not none %} · {{ totals.occupancy }}% occupied{% endif %}
-  · {{ totals.admissions }} admitted · {{ totals.transfers_in }} transferred in · {{ totals.transfers_out }} out · {{ totals.discharges }} discharged</p>
+<h1>{{ tr("Daily Census –") }} {{ day|nice_date }}</h1>
+<p class="small">{{ tr('1 inpatient') if totals.closing == 1 else tr('%(n)s inpatients', n=totals.closing) }} {{ tr("in") }} {{ totals.beds }} {{ tr("beds") }}{% if totals.occupancy is not none %} · {{ tr("%(n)s%% occupied", n=totals.occupancy) }}{% endif %}
+  · {{ totals.admissions }} {{ tr("admitted ·") }} {{ totals.transfers_in }} {{ tr("transferred in ·") }} {{ totals.transfers_out }} {{ tr("out ·") }} {{ totals.discharges }} {{ tr("discharged") }}</p>
 <section>{% include "ip/_census_table.html" %}</section>
 {% for kind, title in (('admissions', 'Admissions'), ('transfers', 'Transfers'), ('discharges', 'Discharges')) %}
 <section><h2>{{ title }} ({{ events[kind]|length }})</h2>
@@ -12,7 +12,7 @@
     {% if kind == 'transfers' %}{{ r.at[11:16]|time12 }} · {{ r.patient_name }} ({{ r.encounter_no }}) · {{ bed_label(r.from) }}, {{ r.from.station }} → {{ bed_label(r.to) }}, {{ r.to.station }}
     {% elif kind == 'admissions' %}{{ r.from_at[11:16]|time12 }} · {{ r.patient_name }} ({{ r.encounter_no }}) → {{ bed_label(r) }}, {{ r.station }}
     {% else %}{{ r.to_at[11:16]|time12 }} · {{ r.patient_name }} ({{ r.encounter_no }}) · {{ bed_label(r) }}, {{ r.station }}{% if r.discharge_type %} · {{ r.discharge_type }}{% endif %}{% endif %}
-  </div>{% else %}<div class="small muted">None.</div>{% endfor %}</section>
+  </div>{% else %}<div class="small muted">{{ tr("None.") }}</div>{% endfor %}</section>
 {% endfor %}
-<div class="foot">Opening = patients at 00:00; closing = at 24:00 (or now, for today). Cancelled admissions are left out.</div>
+<div class="foot">{{ tr("Opening = patients at 00:00; closing = at 24:00 (or now, for today). Cancelled admissions are left out.") }}</div>
 {% endblock %}

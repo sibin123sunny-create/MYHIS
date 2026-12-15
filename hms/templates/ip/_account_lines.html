@@ -1,16 +1,17 @@
+{% set L = bi if bilingual else tr %}
 <table class="lines">
-  <thead><tr><th>Description</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
+  <thead><tr><th>{{ L("Description") }}</th><th class="right">{{ L("Qty") }}</th><th class="right">{{ L("Rate") }}</th><th class="right">{{ L("Amount") }}</th></tr></thead>
   <tbody>
-    {% for i in acct.services %}<tr><td>{{ i.description }}{% if i.er_encounter_id %} <span class="badge small">from ER</span>{% endif %}</td><td class="right">{{ '%g'|format(i.qty) }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
+    {% for i in acct.services %}<tr><td>{{ i.description }}{% if i.er_encounter_id %} <span class="badge small">{{ L("from ER") }}</span>{% endif %}</td><td class="right">{{ '%g'|format(i.qty) }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
     {% for i in acct.bed_posted %}<tr><td>{{ i.description }}</td><td class="right">{{ '%g'|format(i.qty) }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
-    {% for i in acct.estimate %}<tr class="muted"><td>{{ i.description }} <span class="small">(estimate to now)</span></td><td class="right">{{ i.qty }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
-    {% if not (acct.services or acct.bed_posted or acct.estimate) %}<tr><td colspan="4" class="muted">No charges yet.</td></tr>{% endif %}
+    {% for i in acct.estimate %}<tr class="muted"><td>{{ i.description }} <span class="small">{{ L("(estimate to now)") }}</span></td><td class="right">{{ i.qty }}</td><td class="right">{{ '%.2f'|format(i.rate) }}</td><td class="right">{{ '%.2f'|format(i.amount) }}</td></tr>{% endfor %}
+    {% if not (acct.services or acct.bed_posted or acct.estimate) %}<tr><td colspan="4" class="muted">{{ L("No charges yet.") }}</td></tr>{% endif %}
   </tbody>
   <tfoot>
-    <tr><td colspan="3" class="right">Total</td><td class="right">{{ '%.2f'|format(acct.service_total + acct.bed_total) }}</td></tr>
-    {% if acct.bill.discount %}<tr><td colspan="3" class="right">Discount</td><td class="right">− {{ '%.2f'|format(acct.bill.discount) }}</td></tr>{% endif %}
-    <tr><td colspan="3" class="right">Net</td><td class="right"><strong>{{ '%.2f'|format(acct.total) }}</strong></td></tr>
-    <tr><td colspan="3" class="right">Paid (deposits and payments, less refunds)</td><td class="right">{{ '%.2f'|format(acct.paid) }}</td></tr>
-    <tr><td colspan="3" class="right">{{ 'Balance due' if acct.balance >= 0 else ('Excess to refund' if a.final_at else 'In credit (deposit)') }}</td><td class="right"><strong>{{ '%.2f'|format(acct.balance|abs) }}</strong></td></tr>
+    <tr><td colspan="3" class="right">{{ L("Total") }}</td><td class="right">{{ '%.2f'|format(acct.service_total + acct.bed_total) }}</td></tr>
+    {% if acct.bill.discount %}<tr><td colspan="3" class="right">{{ L("Discount") }}</td><td class="right">− {{ '%.2f'|format(acct.bill.discount) }}</td></tr>{% endif %}
+    <tr><td colspan="3" class="right">{{ L("Net") }}</td><td class="right"><strong>{{ '%.2f'|format(acct.total) }}</strong></td></tr>
+    <tr><td colspan="3" class="right">{{ L("Paid (deposits and payments, less refunds)") }}</td><td class="right">{{ '%.2f'|format(acct.paid) }}</td></tr>
+    <tr><td colspan="3" class="right">{{ L('Balance due') if acct.balance >= 0 else (L('Excess to refund') if a.final_at else L('In credit (deposit)')) }}</td><td class="right"><strong>{{ '%.2f'|format(acct.balance|abs) }}</strong></td></tr>
   </tfoot>
 </table>

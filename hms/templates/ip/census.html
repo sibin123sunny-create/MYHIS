@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Daily Census · {{ day|nice_date }}{% endblock %}
+{% block title %}{{ tr("Daily Census ·") }} {{ day|nice_date }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Daily Census</h1>
-    <p class="muted">{{ day|nice_date }}{{ ' (today, so far)' if is_today }} · {{ totals.closing }} inpatient{{ 's' if totals.closing != 1 }} in {{ totals.beds }} beds{% if totals.occupancy is not none %} · {{ totals.occupancy }}% occupied{% endif %}</p></div>
-  <div class="actions">{% if can('adt_census', 'print') %}<a class="btn" target="_blank" href="{{ url_for('adt.census_view', date=day, station_id=station_id, print=1) }}">🖨️ Print</a>{% endif %}</div>
+  <div><h1>{{ tr("Daily Census") }}</h1>
+    <p class="muted">{{ day|nice_date }}{{ ' ' ~ tr('(today, so far)') if is_today }} · {{ tr('1 inpatient') if totals.closing == 1 else tr('%(n)s inpatients', n=totals.closing) }} {{ tr("in") }} {{ totals.beds }} {{ tr("beds") }}{% if totals.occupancy is not none %} · {{ tr("%(n)s%% occupied", n=totals.occupancy) }}{% endif %}</p></div>
+  <div class="actions">{% if can('adt_census', 'print') %}<a class="btn" target="_blank" href="{{ url_for('adt.census_view', date=day, station_id=station_id, print=1) }}">{{ tr("🖨️ Print") }}</a>{% endif %}</div>
 </div>
 <form class="toolbar" method="get">
-  <a class="btn ghost" href="{{ url_for('adt.census_view', date=prev_day, station_id=station_id) }}" title="Previous day">←</a>
+  <a class="btn ghost" href="{{ url_for('adt.census_view', date=prev_day, station_id=station_id) }}" title="{{ tr('Previous day') }}">←</a>
   <input type="date" name="date" value="{{ day }}" max="{{ today() }}" data-autosubmit>
-  {% if next_day %}<a class="btn ghost" href="{{ url_for('adt.census_view', date=next_day, station_id=station_id) }}" title="Next day">→</a>{% endif %}
-  {% if not is_today %}<a class="btn ghost" href="{{ url_for('adt.census_view', station_id=station_id) }}">Today</a>{% endif %}
-  <select name="station_id" data-autosubmit><option value="">All nursing stations (movements)</option>
+  {% if next_day %}<a class="btn ghost" href="{{ url_for('adt.census_view', date=next_day, station_id=station_id) }}" title="{{ tr('Next day') }}">→</a>{% endif %}
+  {% if not is_today %}<a class="btn ghost" href="{{ url_for('adt.census_view', station_id=station_id) }}">{{ tr("Today") }}</a>{% endif %}
+  <select name="station_id" data-autosubmit><option value="">{{ tr("All nursing stations (movements)") }}</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select>
 </form>
 <section class="card">{% include "ip/_census_table.html" %}
-  <p class="muted small">Opening = patients in the station at 00:00; {{ 'now' if is_today else 'closing = at 24:00' }} = opening + admitted + transferred in − transferred out − discharged.
+  <p class="muted small">{{ tr("Opening = patients in the station at 00:00;") }} {{ tr('now = opening + admitted + transferred in − transferred out − discharged.') if is_today else tr('closing = at 24:00 = opening + admitted + transferred in − transferred out − discharged.') }}
     Moves between beds of the same station are listed as transfers but don't change its count. Cancelled admissions are left out.</p></section>
 {% include "ip/_census_events.html" %}
 {% endblock %}

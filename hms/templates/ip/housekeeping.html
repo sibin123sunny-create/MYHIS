@@ -1,45 +1,45 @@
 {% extends "base.html" %}
-{% block title %}Bed Cleaning{% endblock %}
+{% block title %}{{ tr("Bed Cleaning") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Bed Cleaning</h1>
-    <p class="muted">Beds left by a patient (discharge, transfer) are not offered for admission until they are cleaned.
-      {{ pending }} waiting · {{ in_progress }} being cleaned</p></div>
-  <form method="get" class="toolbar"><select name="station_id" data-autosubmit><option value="">All nursing stations</option>
+  <div><h1>{{ tr("Bed Cleaning") }}</h1>
+    <p class="muted">{{ tr("Beds left by a patient (discharge, transfer) are not offered for admission until they are cleaned.") }}
+      {{ pending }} {{ tr("waiting ·") }} {{ in_progress }} {{ tr("being cleaned") }}</p></div>
+  <form method="get" class="toolbar"><select name="station_id" data-autosubmit><option value="">{{ tr("All nursing stations") }}</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if s.id == station_id }}>{{ s.name }}</option>{% endfor %}</select></form>
 </div>
 {% for station, jobs in by_station.items() %}
 <section class="card">
   <h2>🩺 {{ station }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Bed</th><th>Left by</th><th>Requested</th><th>Status</th><th class="right">Waiting</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Left by") }}</th><th>{{ tr("Requested") }}</th><th>{{ tr("Status") }}</th><th class="right">{{ tr("Waiting") }}</th><th></th></tr></thead>
     <tbody>{% for j in jobs %}
       <tr>
         <td class="nowrap"><strong>{{ j.bed_no }}</strong><div class="muted small">{{ j.ward }}</div></td>
-        <td>{{ j.reason }}{% if j.terminal %} <span class="badge iso" title="{{ j.note }}">☣ Terminal clean</span>{% endif %}{% if j.patient_name %}<div class="muted small">{{ j.patient_name }} · <span class="mono">{{ j.mrn }}</span></div>{% endif %}</td>
+        <td>{{ j.reason }}{% if j.terminal %} <span class="badge iso" title="{{ j.note }}">{{ tr("☣ Terminal clean") }}</span>{% endif %}{% if j.patient_name %}<div class="muted small">{{ j.patient_name }} · <span class="mono">{{ j.mrn }}</span></div>{% endif %}</td>
         <td class="nowrap">{{ j.requested_at|nice_date }} {{ j.requested_at[11:16]|time12 }}</td>
-        <td><span class="badge {{ 'bed-cleaning' if j.status == 'Pending' else 'cl-progress' }}">{{ j.status }}</span>
+        <td><span class="badge {{ 'bed-cleaning' if j.status == 'Pending' else 'cl-progress' }}">{{ tr(j.status) }}</span>
           {% if j.started_by_name %}<div class="muted small">{{ j.started_by_name }} · {{ j.started_at[11:16]|time12 }}</div>{% endif %}</td>
         <td class="right nowrap">{{ duration(waiting(j.requested_at)) }}</td>
         <td class="right"><div class="hk-actions">{% if can('housekeeping', 'edit') %}
           {% if j.status == 'Pending' %}<form method="post" action="{{ url_for('housekeeping.start', jid=j.id) }}" class="inline">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.full_path }}">
-            <button class="btn small">Start</button></form>{% endif %}
+            <button class="btn small">{{ tr("Start") }}</button></form>{% endif %}
           <form method="post" action="{{ url_for('housekeeping.done', jid=j.id) }}" class="inline">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.full_path }}">
-            <input name="note" maxlength="200" placeholder="Note (optional)" class="small-input">
-            <button class="btn small primary">Done – bed clean</button></form>{% endif %}</div></td>
+            <input name="note" maxlength="200" placeholder="{{ tr('Note (optional)') }}" class="small-input">
+            <button class="btn small primary">{{ tr("Done – bed clean") }}</button></form>{% endif %}</div></td>
       </tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% else %}
-<section class="card"><p class="muted">No beds waiting for cleaning.</p></section>
+<section class="card"><p class="muted">{{ tr("No beds waiting for cleaning.") }}</p></section>
 {% endfor %}
 {% if done %}
 <section class="card">
-  <h2>Cleaned today</h2>
+  <h2>{{ tr("Cleaned today") }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Bed</th><th>Station</th><th>Left by</th><th>Done</th><th class="right">Took</th><th>Note</th></tr></thead>
+    <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Station") }}</th><th>{{ tr("Left by") }}</th><th>{{ tr("Done") }}</th><th class="right">{{ tr("Took") }}</th><th>{{ tr("Note") }}</th></tr></thead>
     <tbody>{% for j in done %}
       <tr><td><strong>{{ j.bed_no }}</strong><div class="muted small">{{ j.ward }}</div></td><td>{{ j.station }}</td><td>{{ j.reason }}</td>
         <td class="nowrap">{{ j.done_at[11:16]|time12 }}<div class="muted small">{{ j.done_by_name or '' }}</div></td>

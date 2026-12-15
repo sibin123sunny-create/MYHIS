@@ -4,50 +4,50 @@
 <div class="head">
   <div>
     <h1>{{ a.patient_name }} <span class="mono muted small">{{ a.mrn }}</span></h1>
-    <p class="muted"><span class="mono">{{ a.encounter_no }}</span> · {{ a.ward }} {{ a.bed_no }} · {{ a.doctor_name }} · admitted {{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }} (day {{ days }})</p>
+    <p class="muted"><span class="mono">{{ a.encounter_no }}</span> · {{ a.ward }} {{ a.bed_no }} · {{ a.doctor_name }} {{ tr("· admitted") }} {{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }} {{ tr("(day") }} {{ days }})</p>
   </div>
   <div class="actions">
     {% if can('adt_inpatients', 'print') and a.status != 'Cancelled' %}
-    <a class="btn" href="{{ url_for('adt.admission_slip', aid=a.id) }}" target="_blank">🖨️ Admission slip</a>
-    <details class="inline-menu band-menu"><summary class="btn">🏷️ Patient band</summary>
+    <a class="btn" href="{{ url_for('adt.admission_slip', aid=a.id) }}" target="_blank">{{ tr("🖨️ Admission slip") }}</a>
+    <details class="inline-menu band-menu"><summary class="btn">{{ tr("🏷️ Patient band") }}</summary>
       <form method="get" action="{{ url_for('adt.patient_band', aid=a.id) }}" target="_blank">
-        <select name="size"><option value="adult">Adult band</option><option value="infant">Infant / child band</option></select>
+        <select name="size"><option value="adult">{{ tr("Adult band") }}</option><option value="infant">{{ tr("Infant / child band") }}</option></select>
         <select name="copies">{% for n in range(1, 5) %}<option>{{ n }}</option>{% endfor %}</select>
-        <button class="btn small primary">Print</button></form></details>
+        <button class="btn small primary">{{ tr("Print") }}</button></form></details>
     {% endif %}
-    {% if can('ip_billing') %}<a class="btn" href="{{ url_for('ipbilling.account', aid=a.id) }}">IP account</a>{% endif %}
-    {% if can('emr_patients') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">EMR chart</a>{% endif %}
-    <a class="btn ghost" href="{{ url_for('adt.inpatients') }}">← Inpatients</a>
+    {% if can('ip_billing') %}<a class="btn" href="{{ url_for('ipbilling.account', aid=a.id) }}">{{ tr("IP account") }}</a>{% endif %}
+    {% if can('emr_patients') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">{{ tr("EMR chart") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('adt.inpatients') }}">{{ tr("← Inpatients") }}</a>
   </div>
 </div>
 {% include "ip/_steps.html" %}
 <div class="grid2">
   <section class="card">
-    <h2>Admission</h2>
+    <h2>{{ tr("Admission") }}</h2>
     <dl class="kv">
-      <dt>Status</dt><dd>{% include "ip/_status.html" %}</dd>
-      <dt>Type</dt><dd>{{ a.admission_type }}</dd>
-      <dt>Reason</dt><dd>{{ a.reason or '—' }}</dd>
-      <dt>Doctor</dt><dd>{{ a.doctor_name }}{% if a.department %} · {{ a.department }}{% endif %}</dd>
-      <dt>Payer</dt><dd>{{ a.payer_type or '—' }}</dd>
-      <dt>Bed</dt><dd>{{ a.station }} · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · {{ a.category }} ({{ '%.2f'|format(a.rate) }} {{ a.charge_basis|lower }})</dd>
-      {% if req %}<dt>Requested</dt><dd>{{ req.requested_at|nice_date }} by {{ req.by_name }} ({{ req.priority }}){% if req.encounter_no %} from {{ req.encounter_no }}{% endif %}</dd>{% endif %}
-      {% if a.advised_at %}<dt>Discharge</dt><dd>{{ a.discharge_type }} · advised {{ a.advised_at|nice_date }} {{ a.advised_at[11:16]|time12 }}{% if a.discharge_note %}<div class="muted small">{{ a.discharge_note }}</div>{% endif %}</dd>{% endif %}
-      {% if dsummary %}<dt>Discharge summary</dt><dd><span class="badge {{ 'ds-verified' if dsummary.status == 'Verified' else 's-checkedin' }}">{{ dsummary.status }}</span>
+      <dt>{{ tr("Status") }}</dt><dd>{% include "ip/_status.html" %}</dd>
+      <dt>{{ tr("Type") }}</dt><dd>{{ tr(a.admission_type) }}</dd>
+      <dt>{{ tr("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
+      <dt>{{ tr("Doctor") }}</dt><dd>{{ a.doctor_name }}{% if a.department %} · {{ a.department }}{% endif %}</dd>
+      <dt>{{ tr("Payer") }}</dt><dd>{{ a.payer_type or '—' }}</dd>
+      <dt>{{ tr("Bed") }}</dt><dd>{{ a.station }} · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · {{ a.category }} ({{ '%.2f'|format(a.rate) }} {{ a.charge_basis|lower }})</dd>
+      {% if req %}<dt>{{ tr("Requested") }}</dt><dd>{{ req.requested_at|nice_date }} {{ tr("by") }} {{ req.by_name }} ({{ req.priority }}){% if req.encounter_no %} {{ tr("from") }} {{ req.encounter_no }}{% endif %}</dd>{% endif %}
+      {% if a.advised_at %}<dt>{{ tr("Discharge") }}</dt><dd>{{ a.discharge_type }} {{ tr("· advised") }} {{ a.advised_at|nice_date }} {{ a.advised_at[11:16]|time12 }}{% if a.discharge_note %}<div class="muted small">{{ a.discharge_note }}</div>{% endif %}</dd>{% endif %}
+      {% if dsummary %}<dt>{{ tr("Discharge summary") }}</dt><dd><span class="badge {{ 'ds-verified' if dsummary.status == 'Verified' else 's-checkedin' }}">{{ tr(dsummary.status) }}</span>
         {% if dsummary.verified_at %}<span class="muted small">{{ dsummary.verified_name }} · {{ dsummary.verified_at|nice_date }}</span>{% endif %}
-        {% if can('emr_patients', 'print') %}<a class="small" target="_blank" href="{{ url_for('ipemr.summary_print', aid=a.id) }}">Print</a>{% endif %}</dd>{% endif %}
-      {% if a.discharged_at %}<dt>Discharged</dt><dd>{{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}</dd>{% endif %}
-      {% if a.cancel_reason %}<dt>Cancelled</dt><dd>{{ a.cancel_reason }}</dd>{% endif %}
+        {% if can('emr_patients', 'print') %}<a class="small" target="_blank" href="{{ url_for('ipemr.summary_print', aid=a.id) }}">{{ tr("Print") }}</a>{% endif %}</dd>{% endif %}
+      {% if a.discharged_at %}<dt>{{ tr("Discharged") }}</dt><dd>{{ a.discharged_at|nice_date }} {{ a.discharged_at[11:16]|time12 }}</dd>{% endif %}
+      {% if a.cancel_reason %}<dt>{{ tr("Cancelled") }}</dt><dd>{{ a.cancel_reason }}</dd>{% endif %}
     </dl>
   </section>
   <section class="card">
-    <h2>IP account</h2>
+    <h2>{{ tr("IP account") }}</h2>
     <dl class="kv">
-      <dt>Services</dt><dd>{{ '%.2f'|format(acct.service_total) }}</dd>
-      <dt>Bed charges</dt><dd>{{ '%.2f'|format(acct.bed_total) }} <span class="muted small">{{ 'posted' if a.final_at else 'so far (estimate)' }}</span></dd>
-      <dt>Paid / deposit</dt><dd>{{ '%.2f'|format(acct.paid) }}</dd>
-      <dt>{{ 'Balance due' if acct.balance >= 0 else 'In credit' }}</dt><dd><strong>{{ '%.2f'|format(acct.balance|abs) }}</strong></dd>
-      {% if acct.others %}<dt>Other invoices</dt><dd>{{ acct.others|length }} · due {{ '%.2f'|format(acct.others_due) }}</dd>{% endif %}
+      <dt>{{ tr("Services") }}</dt><dd>{{ '%.2f'|format(acct.service_total) }}</dd>
+      <dt>{{ tr("Bed charges") }}</dt><dd>{{ '%.2f'|format(acct.bed_total) }} <span class="muted small">{{ 'posted' if a.final_at else 'so far (estimate)' }}</span></dd>
+      <dt>{{ tr("Paid / deposit") }}</dt><dd>{{ '%.2f'|format(acct.paid) }}</dd>
+      <dt>{{ tr('Balance due') if acct.balance >= 0 else tr('In credit') }}</dt><dd><strong>{{ '%.2f'|format(acct.balance|abs) }}</strong></dd>
+      {% if acct.others %}<dt>{{ tr("Other invoices") }}</dt><dd>{{ acct.others|length }} {{ tr("· due") }} {{ '%.2f'|format(acct.others_due) }}</dd>{% endif %}
     </dl>
   </section>
 </div>
@@ -55,72 +55,72 @@
 {% if a.status in ('Admitted', 'Discharge advised') %}
 {% for x in extras %}
 <div class="ip-bar req ip-extra">
-  <span>{% if x.transfer_type == 'Held' %}🔒 <strong>{{ x.ward }} {{ x.bed_no }}</strong> is held for the patient since
-    {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }} · charged beside {{ a.bed_no }} ({{ '%.2f'|format(x.rate) }} {{ x.charge_basis|lower }})
-    {% else %}🏥 Temporarily in <strong>{{ x.ward }} {{ x.bed_no }}</strong> since {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }}
-    · {{ a.bed_no }} stays theirs and is charged; {{ x.bed_no }} is not{% endif %}</span>
+  <span>{% if x.transfer_type == 'Held' %}🔒 <strong>{{ x.ward }} {{ x.bed_no }}</strong> {{ tr("is held for the patient since") }}
+    {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }} {{ tr("· charged beside") }} {{ a.bed_no }} ({{ '%.2f'|format(x.rate) }} {{ x.charge_basis|lower }})
+    {% else %}{{ tr("🏥 Temporarily in") }} <strong>{{ x.ward }} {{ x.bed_no }}</strong> {{ tr("since") }} {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }}
+    · {{ a.bed_no }} {{ tr("stays theirs and is charged;") }} {{ x.bed_no }} {{ tr("is not") }}{% endif %}</span>
   {% if can('adt_inpatients', 'edit') %}<span>
     <form method="post" action="{{ url_for('adt.return_bed', aid=a.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <button class="btn small primary">{{ 'Return to held bed ' ~ x.bed_no if x.transfer_type == 'Held' else 'Return to ' ~ a.bed_no }}</button></form>
     {% if x.transfer_type == 'Held' %}<form method="post" action="{{ url_for('adt.release_hold', aid=a.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <button class="btn small ghost" title="The patient won't go back: stop charging it">Release held bed</button></form>{% endif %}</span>{% endif %}
+      <button class="btn small ghost" title="The patient won't go back: stop charging it">{{ tr("Release held bed") }}</button></form>{% endif %}</span>{% endif %}
 </div>
 {% endfor %}
 <section class="card">
-  <h2>Actions</h2>
+  <h2>{{ tr("Actions") }}</h2>
   <div class="ip-actions">
     {% if can('adt_inpatients', 'edit') and not a.final_at %}
-    <details class="ip-act" id="transfer"{{ ' open' if treq and open_transfer == treq.id }}><summary class="btn{{ ' warn' if treq }}">⇄ Transfer bed{% if treq %} (requested){% endif %}</summary>
+    <details class="ip-act" id="transfer"{{ ' open' if treq and open_transfer == treq.id }}><summary class="btn{{ ' warn' if treq }}">{{ tr("⇄ Transfer bed") }}{% if treq %} {{ tr("(requested)") }}{% endif %}</summary>
       <form method="post" action="{{ url_for('adt.transfer', aid=a.id) }}" class="form">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        {% if treq %}<div class="tr-req"><span class="badge prio-{{ treq.priority|lower }}">{{ treq.priority }}</span> <strong>{{ treq.transfer_type }}</strong>
-          Requested by <strong>{{ treq.by_name or '—' }}</strong> {{ treq.requested_at|nice_date }} {{ treq.requested_at[11:16]|time12 }}:
-          {{ treq.reason }}{% if treq.to_category or treq.to_station %} · wants <strong>{{ [treq.to_category, treq.to_station]|select|join(' · ') }}</strong>{% endif %}
-          <div class="muted small">Matching beds are listed first (★). Transferring closes the request.</div></div>{% endif %}
+        {% if treq %}<div class="tr-req"><span class="badge prio-{{ treq.priority|lower }}">{{ tr(treq.priority) }}</span> <strong>{{ tr(treq.transfer_type) }}</strong>
+          {{ tr("Requested by") }} <strong>{{ treq.by_name or '—' }}</strong> {{ treq.requested_at|nice_date }} {{ treq.requested_at[11:16]|time12 }}:
+          {{ treq.reason }}{% if treq.to_category or treq.to_station %} {{ tr("· wants") }} <strong>{{ [treq.to_category, treq.to_station]|select|join(' · ') }}</strong>{% endif %}
+          <div class="muted small">{{ tr("Matching beds are listed first (★). Transferring closes the request.") }}</div></div>{% endif %}
         {% set tt = treq.transfer_type if treq else 'Permanent' %}
-        <fieldset class="tr-types"><legend>Transfer type<b class="star">*</b></legend>
+        <fieldset class="tr-types"><legend>{{ tr("Transfer type") }}<b class="star">*</b></legend>
           {% for t in transfer_types %}<label><input type="radio" name="transfer_type" value="{{ t }}" {{ 'checked' if t == tt }}> <strong>{{ t }}</strong>
             <span class="muted small">{{ {'Permanent': 'moves bed and charges; the old bed goes to cleaning',
               'Hold': 'old bed kept for the patient, both beds charged',
               'Temporary': 'OT / procedure: shown in both beds, only the own bed charged'}[t] }}</span></label>{% endfor %}
         </fieldset>
-        <label><span>New bed<b class="star">*</b></span><select name="bed_id" required><option value="">Choose…</option>
+        <label><span>{{ tr("New bed") }}<b class="star">*</b></span><select name="bed_id" required><option value="">{{ tr("Choose…") }}</option>
           {% for b in beds %}<option value="{{ b.id }}" {{ 'disabled' if b.why }}>{{ '★ ' if b.id in matching and not b.why }}{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }}){{ ' – ' ~ b.why if b.why }}{{ ' – other gender in the room' if b.note and not b.why }}</option>{% endfor %}</select></label>
-        <label><span>Reason<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="e.g. Shifted to ICU, patient request" value="{{ treq.reason[:200] if treq else '' }}"></label>
-        <button class="btn primary">Transfer</button>
+        <label><span>{{ tr("Reason") }}<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="{{ tr('e.g. Shifted to ICU, patient request') }}" value="{{ treq.reason[:200] if treq else '' }}"></label>
+        <button class="btn primary">{{ tr("Transfer") }}</button>
       </form></details>
-    <details class="ip-act"><summary class="btn">Change doctor</summary>
+    <details class="ip-act"><summary class="btn">{{ tr("Change doctor") }}</summary>
       <form method="post" action="{{ url_for('adt.change_doctor', aid=a.id) }}" class="form">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <select name="doctor_id">{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == a.doctor_id }}>{{ d.full_name }}</option>{% endfor %}</select>
-        <button class="btn primary">Save</button>
+        <button class="btn primary">{{ tr("Save") }}</button>
       </form></details>
     {% endif %}
     {% if can('adt_inpatients', 'discharge') %}
       {% if a.status == 'Admitted' %}
-      <details class="ip-act"><summary class="btn">Advise discharge</summary>
+      <details class="ip-act"><summary class="btn">{{ tr("Advise discharge") }}</summary>
         <form method="post" action="{{ url_for('adt.advise', aid=a.id) }}" class="form">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <label><span>Discharge type<b class="star">*</b></span><select name="discharge_type" required>{% for t in discharge_types %}<option>{{ t }}</option>{% endfor %}</select></label>
-          <label>Note <input name="discharge_note" maxlength="500"></label>
-          <button class="btn primary">Advise discharge</button>
+          <label><span>{{ tr("Discharge type") }}<b class="star">*</b></span><select name="discharge_type" required>{% for t in discharge_types %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select></label>
+          <label>{{ tr("Note") }} <input name="discharge_note" maxlength="500"></label>
+          <button class="btn primary">{{ tr("Advise discharge") }}</button>
         </form></details>
       {% else %}
         {% if not a.final_at %}<form method="post" action="{{ url_for('adt.withdraw', aid=a.id) }}" class="inline">
-          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost">Withdraw discharge advice</button></form>{% endif %}
-        <form method="post" action="{{ url_for('adt.discharge', aid=a.id) }}" class="inline" data-confirm="Discharge the patient and free the bed?">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost">{{ tr("Withdraw discharge advice") }}</button></form>{% endif %}
+        <form method="post" action="{{ url_for('adt.discharge', aid=a.id) }}" class="inline" data-confirm="{{ tr('Discharge the patient and free the bed?') }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <button class="btn primary" {{ 'disabled title="Billing clearance or verified discharge summary pending"'|safe if not a.cleared_at or not (dsummary and dsummary.status == 'Verified') }}>✔ Discharge</button></form>
-        {% if not a.cleared_at %}<span class="muted small">Waiting for billing clearance.</span>{% endif %}
-        {% if not (dsummary and dsummary.status == 'Verified') %}<span class="muted small">Waiting for the doctor's verified discharge summary.</span>{% endif %}
+          <button class="btn primary" {{ ('disabled title="' ~ tr('Billing clearance or verified discharge summary pending')|e ~ '"')|safe if not a.cleared_at or not (dsummary and dsummary.status == 'Verified') }}>{{ tr("✔ Discharge") }}</button></form>
+        {% if not a.cleared_at %}<span class="muted small">{{ tr("Waiting for billing clearance.") }}</span>{% endif %}
+        {% if not (dsummary and dsummary.status == 'Verified') %}<span class="muted small">{{ tr("Waiting for the doctor's verified discharge summary.") }}</span>{% endif %}
       {% endif %}
     {% endif %}
     {% if can('adt_inpatients', 'cancel') and a.status == 'Admitted' %}
-    <details class="ip-act"><summary class="btn ghost danger-link">Cancel admission</summary>
+    <details class="ip-act"><summary class="btn ghost danger-link">{{ tr("Cancel admission") }}</summary>
       <form method="post" action="{{ url_for('adt.cancel_admission', aid=a.id) }}" class="form">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <p class="small muted">Only for an admission made in error, before any service is charged (refund a deposit first).</p>
-        <input name="reason" maxlength="200" required placeholder="Reason"><button class="btn">Cancel admission</button>
+        <p class="small muted">{{ tr("Only for an admission made in error, before any service is charged (refund a deposit first).") }}</p>
+        <input name="reason" maxlength="200" required placeholder="{{ tr('Reason') }}"><button class="btn">{{ tr("Cancel admission") }}</button>
       </form></details>
     {% endif %}
   </div>
@@ -128,15 +128,15 @@
 {% endif %}
 
 <section class="card">
-  <h2>Bed history</h2>
+  <h2>{{ tr("Bed history") }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Bed</th><th>Category</th><th>From</th><th>To</th><th>Reason</th><th>By</th></tr></thead>
+    <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Category") }}</th><th>{{ tr("From") }}</th><th>{{ tr("To") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("By") }}</th></tr></thead>
     <tbody>{% for s in stays %}
       <tr><td><strong>{{ s.bed_no }}</strong> <span class="muted small">{{ s.ward }}</span></td>
         <td>{{ s.category }} <span class="muted small">{{ '%.2f'|format(s.rate) }} {{ s.charge_basis|lower }}</span></td>
         <td class="nowrap">{{ s.from_at|nice_date }} {{ s.from_at[11:16]|time12 }}</td>
-        <td class="nowrap">{% if s.to_at %}{{ s.to_at|nice_date }} {{ s.to_at[11:16]|time12 }}{% else %}<span class="badge ip-admitted">current</span>{% endif %}</td>
-        <td>{{ s.reason or '' }}{% if s.asked_by %}<div class="muted small">Requested by {{ s.asked_by }} · {{ s.asked_at|nice_date }} {{ s.asked_at[11:16]|time12 }}</div>{% endif %}</td><td>{{ s.by_name or '' }}</td></tr>
+        <td class="nowrap">{% if s.to_at %}{{ s.to_at|nice_date }} {{ s.to_at[11:16]|time12 }}{% else %}<span class="badge ip-admitted">{{ tr("current") }}</span>{% endif %}</td>
+        <td>{{ s.reason or '' }}{% if s.asked_by %}<div class="muted small">{{ tr("Requested by") }} {{ s.asked_by }} · {{ s.asked_at|nice_date }} {{ s.asked_at[11:16]|time12 }}</div>{% endif %}</td><td>{{ s.by_name or '' }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
 </section>

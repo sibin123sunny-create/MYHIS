@@ -1,29 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Final Billing{% endblock %}
+{% block title %}{{ tr("Final Billing") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Final Billing</h1><p class="muted">Inpatient accounts: deposits, final bill and billing clearance before discharge.</p></div></div>
+<div class="head"><div><h1>{{ tr("Final Billing") }}</h1><p class="muted">{{ tr("Inpatient accounts: deposits, final bill and billing clearance before discharge.") }}</p></div></div>
 <div class="tabs">
-  <a class="tab{{ ' on' if tab == 'advised' }}" href="{{ url_for('ipbilling.index') }}">Discharge advised ({{ counts.advised }})</a>
-  <a class="tab{{ ' on' if tab == 'current' }}" href="{{ url_for('ipbilling.index', tab='current') }}">All admitted ({{ counts.current }})</a>
-  <a class="tab{{ ' on' if tab == 'cleared' }}" href="{{ url_for('ipbilling.index', tab='cleared') }}">Cleared (30 days)</a>
+  <a class="tab{{ ' on' if tab == 'advised' }}" href="{{ url_for('ipbilling.index') }}">{{ tr("Discharge advised (") }}{{ counts.advised }})</a>
+  <a class="tab{{ ' on' if tab == 'current' }}" href="{{ url_for('ipbilling.index', tab='current') }}">{{ tr("All admitted (") }}{{ counts.current }})</a>
+  <a class="tab{{ ' on' if tab == 'cleared' }}" href="{{ url_for('ipbilling.index', tab='cleared') }}">{{ tr("Cleared (30 days)") }}</a>
 </div>
-<form method="get" class="toolbar"><input type="hidden" name="tab" value="{{ tab }}"><input type="search" name="q" value="{{ q }}" placeholder="Name, MRN, IP or bill no."><button class="btn">Search</button></form>
+<form method="get" class="toolbar"><input type="hidden" name="tab" value="{{ tab }}"><input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Name, MRN, IP or bill no.') }}"><button class="btn">{{ tr("Search") }}</button></form>
 <section class="card">
   <div class="table-wrap"><table>
-    <thead><tr><th>Patient</th><th>IP no. / account</th><th>Bed</th><th>Payer</th><th class="right">Charges</th><th class="right">Paid</th><th class="right">Balance</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("IP no. / account") }}</th><th>{{ tr("Bed") }}</th><th>{{ tr("Payer") }}</th><th class="right">{{ tr("Charges") }}</th><th class="right">{{ tr("Paid") }}</th><th class="right">{{ tr("Balance") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>{% for a in rows %}{% set ac = accounts[a.id] %}
       <tr>
         <td><strong>{{ a.patient_name }}</strong><div class="muted small mono">{{ a.mrn }}</div></td>
         <td class="mono">{{ a.encounter_no }}<div class="muted small">{{ a.bill_no }}</div></td>
-        <td>{{ a.ward }} {{ a.bed_no }}<div class="muted small">day {{ days(a) }}</div></td>
+        <td>{{ a.ward }} {{ a.bed_no }}<div class="muted small">{{ tr("day") }} {{ days(a) }}</div></td>
         <td>{{ a.payer_type or '—' }}</td>
-        <td class="right">{{ '%.2f'|format(ac.total) }}{% if not a.final_at %}<div class="muted small">so far</div>{% endif %}</td>
+        <td class="right">{{ '%.2f'|format(ac.total) }}{% if not a.final_at %}<div class="muted small">{{ tr("so far") }}</div>{% endif %}</td>
         <td class="right">{{ '%.2f'|format(ac.paid) }}</td>
-        <td class="right"><strong>{{ '%.2f'|format(ac.balance|abs) }}</strong>{% if ac.balance < 0 %}<div class="muted small">in credit</div>{% endif %}</td>
+        <td class="right"><strong>{{ '%.2f'|format(ac.balance|abs) }}</strong>{% if ac.balance < 0 %}<div class="muted small">{{ tr("in credit") }}</div>{% endif %}</td>
         <td>{% include "ip/_status.html" %}</td>
-        <td class="right"><a class="btn small" href="{{ url_for('ipbilling.account', aid=a.id) }}">Open</a></td>
+        <td class="right"><a class="btn small" href="{{ url_for('ipbilling.account', aid=a.id) }}">{{ tr("Open") }}</a></td>
       </tr>
-    {% else %}<tr><td colspan="9" class="muted">No accounts here.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="9" class="muted">{{ tr("No accounts here.") }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% endblock %}
