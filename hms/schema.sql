@@ -3551,3 +3551,67 @@ CREATE TABLE IF NOT EXISTS cssd_events (
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_events_copy_id ON cssd_events(copy_id);
 
+-- CSSD 59b-1: set composition versions, receipts, per-instrument inspection, checklist master
+CREATE TABLE IF NOT EXISTS cssd_set_versions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    set_id     INTEGER NOT NULL REFERENCES cssd_sets(id),
+    version_no INTEGER NOT NULL,
+    items_json TEXT    NOT NULL,                       -- [{"name", "qty", "item_id"}] as standard composition
+    note       TEXT,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by INTEGER REFERENCES users(id),
+    UNIQUE (set_id, version_no)
+);
+
+CREATE TABLE IF NOT EXISTS cssd_receipts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_no    TEXT    NOT NULL UNIQUE,             -- CSR2026000001
+    department_id INTEGER REFERENCES departments(id),
+    location_id   INTEGER REFERENCES cssd_locations(id),
+    note          TEXT,
+    received_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by   INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS cssd_receipt_lines (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id INTEGER NOT NULL REFERENCES cssd_receipts(id),
+    copy_id    INTEGER NOT NULL REFERENCES cssd_copies(id),
+    pack_id    INTEGER REFERENCES cssd_packs(id),
+    pack_outcome TEXT                                  -- Used / Returned unused (the pack's status when received)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_receipt_lines_receipt_id ON cssd_receipt_lines(receipt_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_receipt_lines_copy_id ON cssd_receipt_lines(copy_id);
+
+CREATE TABLE IF NOT EXISTS cssd_inspections (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id      INTEGER NOT NULL REFERENCES cssd_copies(id),
+    version_id   INTEGER REFERENCES cssd_set_versions(id),
+    wash_id      INTEGER REFERENCES cssd_washes(id),
+    result       TEXT    NOT NULL CHECK (result IN ('Complete', 'Discrepancy')),
+    dry          INTEGER NOT NULL DEFAULT 1,
+    note         TEXT,
+    inspected_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    inspected_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_inspections_copy_id ON cssd_inspections(copy_id);
+
+CREATE TABLE IF NOT EXISTS cssd_inspection_lines (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    inspection_id INTEGER NOT NULL REFERENCES cssd_inspections(id),
+    name          TEXT    NOT NULL,
+    item_id       INTEGER REFERENCES drug_items(id),
+    expected      INTEGER NOT NULL,
+    found         INTEGER NOT NULL,
+    damaged       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_inspection_lines_inspection_id ON cssd_inspection_lines(inspection_id);
+
+CREATE TABLE IF NOT EXISTS cssd_checklist_items (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    stage  TEXT    NOT NULL CHECK (stage IN ('Inspection', 'Packing')),
+    text   TEXT    NOT NULL,
+    sort   INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+);
+

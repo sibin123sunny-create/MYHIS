@@ -284,7 +284,8 @@ def variable_texts():
                 | set(blood_bank.REACTION_SEVERITIES)
                 | set(_cssd.MACHINE_KINDS) | set(_cssd.COPY_STATUSES) | set(_cssd.PACK_STATUSES) | set(_cssd.LOAD_STATUSES)
                 | set(_cssd.BI_RESULTS) | set(_cssd.PASS_FAIL) | set(_cssd_process.TABS.values())
-                | set(_cssd.EVENTS) | set(_cssd.LOCATION_KINDS)
+                | set(_cssd.EVENTS) | set(_cssd.LOCATION_KINDS) | set(_cssd.CHECK_STAGES) | set(_cssd.INSPECTION_RESULTS)
+                | {t for _s, t in _cssd.SEED_CHECKLIST}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}

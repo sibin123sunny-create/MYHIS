@@ -10,7 +10,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from ..db import audit, get_db
 from ..modules import require, requires
-from . import LOCATION_KINDS, MACHINE_KINDS, MAPPED_CATEGORIES, add_copies
+from . import CHECK_STAGES, LOCATION_KINDS, MACHINE_KINDS, MAPPED_CATEGORIES, add_copies, save_version
 
 bp = Blueprint("cssdmaster", __name__, url_prefix="/master/cssd")
 CODE_RE = re.compile(r"[A-Z0-9][A-Z0-9-]{1,19}")
@@ -112,6 +112,7 @@ def sets(sid=None):
             for n, (qty, name, code) in enumerate(items):
                 db.execute("INSERT INTO cssd_set_items (set_id, name, qty, item_id, sort) VALUES (?, ?, ?, ?, ?)",
                            (sid, name, qty, codes.get(code), n))
+            save_version(db, sid, g.user["id"], " ".join((f.get("version_note") or "").split())[:200] or None)
             db.execute("DELETE FROM cssd_service_sets WHERE set_id = ?", (sid,))
             for svc in service_ids:
                 db.execute("INSERT INTO cssd_service_sets (service_id, set_id, qty) VALUES (?, ?, 1)", (svc, sid))
@@ -123,6 +124,7 @@ def sets(sid=None):
     rows = db.execute("""SELECT s.*, p.name AS packaging_name, d.name AS department_name,
                                 (SELECT COUNT(*) FROM cssd_copies c WHERE c.set_id = s.id AND c.status != 'Retired') AS copies,
                                 (SELECT SUM(qty) FROM cssd_set_items i WHERE i.set_id = s.id) AS pieces,
+                                (SELECT MAX(version_no) FROM cssd_set_versions v WHERE v.set_id = s.id) AS version_no,
                                 (SELECT GROUP_CONCAT(v.name, ' · ') FROM cssd_service_sets m JOIN services v ON v.id = m.service_id
                                  WHERE m.set_id = s.id) AS services
                          FROM cssd_sets s LEFT JOIN cssd_packaging p ON p.id = s.packaging_id
@@ -135,7 +137,9 @@ def sets(sid=None):
             f"{r['qty']} x {r['name']}" + (f" [{r['code']}]" if r["code"] else "") for r in db.execute(
                 """SELECT i.*, d.code FROM cssd_set_items i LEFT JOIN drug_items d ON d.id = i.item_id
                    WHERE i.set_id = ? ORDER BY i.sort, i.id""", (sid,))))
-    return render_template("cssd/master_sets.html", rows=rows, sid=sid,
+    versions = db.execute("""SELECT v.*, u.full_name AS by_name FROM cssd_set_versions v LEFT JOIN users u ON u.id = v.created_by
+                             WHERE v.set_id = ? ORDER BY v.version_no DESC""", (sid,)).fetchall() if sid else []
+    return render_template("cssd/master_sets.html", rows=rows, sid=sid, versions=versions,
                            current=current or {"active": 1, "add_copies": 2, "service_ids": []}, services=mappable_services(db),
                            packagings=db.execute("SELECT * FROM cssd_packaging WHERE active = 1 ORDER BY name").fetchall(),
                            departments=db.execute("SELECT id, name FROM departments WHERE active = 1 ORDER BY name").fetchall())
@@ -279,3 +283,30 @@ def locations(lid=None):
                            current=current or {"active": 1, "kind": "Procedure room"},
                            departments=db.execute("SELECT id, name FROM departments WHERE active = 1 ORDER BY name").fetchall(),
                            theatres=db.execute("SELECT id, name FROM ot_theatres WHERE active = 1 ORDER BY name").fetchall())
+
+
+@bp.route("/checklists", methods=("GET", "POST"))
+@requires("cssd_setup", "view")
+def checklists():
+    """Inspection and packing checklist items (every active item must be ticked)."""
+    db = get_db()
+    if request.method == "POST":
+        require("cssd_setup", "edit")
+        f = request.form
+        if f.get("add"):
+            stage, text = f.get("stage"), " ".join((f.get("text") or "").split())[:200]
+            if stage not in CHECK_STAGES or not text:
+                flash("Choose the stage and enter the checklist item.", "error")
+                return redirect(url_for("cssdmaster.checklists"))
+            iid = db.execute("INSERT INTO cssd_checklist_items (stage, text, sort) VALUES (?, ?, 99)", (stage, text)).lastrowid
+            audit("create", "cssd_checklist_item", iid)
+        else:
+            active = {int(x) for x in f.getlist("active") if x.isdigit()}
+            for r in db.execute("SELECT id FROM cssd_checklist_items").fetchall():
+                db.execute("UPDATE cssd_checklist_items SET active = ? WHERE id = ?", (1 if r["id"] in active else 0, r["id"]))
+            audit("update", "cssd_checklist_item", None)
+        db.commit()
+        flash("Checklists saved.", "success")
+        return redirect(url_for("cssdmaster.checklists"))
+    rows = db.execute("SELECT * FROM cssd_checklist_items ORDER BY stage, sort, id").fetchall()
+    return render_template("cssd/master_checklists.html", rows=rows, stages=CHECK_STAGES)

@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (717 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (719 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -309,9 +309,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
 |---|---|---|---|---|
 | GET | `/cssd/` | `cssd.index` | cssd_process | Sterile Processing worklist by stage (`tab` dirty / washed / packed / loads / store / issued): receive, wash cycle, pack, start a load, issue to a location; expired packs banner. |
-| POST | `/cssd/receive` | `cssd.receive` | cssd_process | Receive dirty sets (`edit`): scanned `codes` (set barcode or pack number), department, note; an issued pack becomes Used (on its case's patient when issued for one). |
+| POST | `/cssd/receive` | `cssd.receive` | cssd_process | Receive dirty sets (`edit`) under a receipt number (CSR…, `cssd_receipts` + lines): scanned `codes` (set barcode or pack number, duplicates ignored), `location_id` / department, note; an issued pack becomes Used (on its case's patient when issued for one). |
 | POST | `/cssd/wash` | `cssd.wash` | cssd_process | Wash / ultrasonic cycle (`edit`): `machine_id`, `cycle_no`, `result` Pass / Fail, `copy_id[]` (Pass → Washed, the copy keeps the cycle as `last_wash_id`). |
-| POST | `/cssd/pack/<int:cid>` | `cssd.pack` | cssd_process | Pack a washed set (`edit`): `count_ok` or `count_note`, `checked_by` (second person), `packaging_id`, `store_id`; the packaging item is taken from the CSSD sub-store. |
+| GET,POST | `/cssd/inspect/<int:cid>` | `cssd.inspect` | cssd_process | Inspect a washed set against its current composition version (`edit`): `found_<n>` / `damaged_<n>` per instrument, every inspection checklist item (`check[]`), note; shortfall → Discrepancy (the pack is labelled incomplete). |
+| POST | `/cssd/pack/<int:cid>` | `cssd.pack` | cssd_process | Pack a washed, inspected set (`edit`): every packing checklist item (`check[]`), `checked_by` (second person), count from the inspection (version and checklist kept on the pack), `packaging_id`, `store_id`; the packaging item is taken from the CSSD sub-store. |
 | POST | `/cssd/load` | `cssd.new_load` | cssd_process | Start a sterilization load (`edit`): sterilizer, program, cycle, `pack_id[]`, `bi_used` + `bi_lot` (required with implants; the BI item is taken from the CSSD sub-store). |
 | GET | `/cssd/load/<int:lid>` | `cssd.load` | cssd_process | Load page: monitoring, BI, release, packs with the patients they were used on. |
 | POST | `/cssd/load/<int:lid>/result` | `cssd.load_result` | cssd_process | Load checks (`edit`): physical parameters, external / internal CI, PCD Pass / Fail (+ note); a failure fails the load (sets reprocessed); implant loads go to Quarantine. |
@@ -332,6 +333,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/cssd/packaging/<int:pid>` | `cssdmaster.packaging` | cssd_setup | Edit a packaging type. |
 | GET,POST | `/master/cssd/locations` | `cssdmaster.locations` | cssd_setup | Where packs go: OT theatres, OPD clinics, procedure rooms, wards, ER, dental. |
 | GET,POST | `/master/cssd/locations/<int:lid>` | `cssdmaster.locations` | cssd_setup | Edit a location. |
+| GET,POST | `/master/cssd/checklists` | `cssdmaster.checklists` | cssd_setup | Inspection and packing checklist items: activate / deactivate, add (`stage`, `text`). |
 
 #### ADT
 

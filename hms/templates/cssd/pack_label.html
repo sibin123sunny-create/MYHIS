@@ -28,7 +28,7 @@
     <div><span class="mono">{{ k.barcode }}</span> · Pack <span class="mono">{{ k.pack_no }}</span></div>
     <div>Packed {{ k.packed_at[:16] }} · {{ k.packed_name or '' }}</div>
     <div>{% if k.load_no %}Load {{ k.load_no }} · {{ k.machine_name }} cycle {{ k.cycle_no }}{% else %}Not yet sterilized{% endif %}</div>
-    <div>{% if k.expires_at %}<strong>Sterile until {{ k.expires_at[:10] }}</strong>{% else %}<span class="warn">NOT STERILE YET</span>{% endif %}{% if k.implant %} · <span class="warn">IMPLANTS</span>{% endif %}</div>
+    <div>{% if k.expires_at %}<strong>Sterile until {{ k.expires_at[:10] }}</strong>{% else %}<span class="warn">NOT STERILE YET</span>{% endif %}{% if k.implant %} · <span class="warn">IMPLANTS</span>{% endif %}{% if not k.count_ok %} · <span class="warn">INCOMPLETE</span>{% endif %}</div>
   </div>
 </body>
 </html>

@@ -4937,6 +4937,10 @@ No development commits on 12 and 13 Dec.
   issue for a surgery with the patient confirmed on the OT case (user); the user's 8-phase CSSD plan mapped onto
   59b–59d with MOH GDIPC / CBAHI / SFDA / SCFHS / EMRAM points (user).
 
-**Next:** CSSD 59b (instrument master, set versions, checklists, Bowie-Dick), then 59c–59d.
+- **59a pushed** (`6dea6b7`, 287 tests).
+- **59b-1:** set composition versions, receipt numbers, per-instrument inspection with discrepancies (INCOMPLETE
+  label), mandatory packing checklist, issue for an OP procedure order.
+
+**Next:** CSSD 59b-2 (Bowie-Dick gate, machine QC, repair log), then 59c–59d.
 
 ---

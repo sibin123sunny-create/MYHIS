@@ -303,6 +303,10 @@ EXTRA_COLUMNS = [
     ("bb_units", "recall_at", "TEXT"),
     ("bb_units", "recall_reason", "TEXT"),
     ("inv_stores", "is_cssd", "INTEGER NOT NULL DEFAULT 0"),   # CSSD sub-store: packaging, indicators, instruments (59a)
+    ("cssd_packs", "inspection_id", "INTEGER REFERENCES cssd_inspections(id)"),  # 59b-1
+    ("cssd_packs", "version_id", "INTEGER REFERENCES cssd_set_versions(id)"),
+    ("cssd_packs", "checklist_json", "TEXT"),
+    ("cssd_packs", "receipt_id", "INTEGER REFERENCES cssd_receipts(id)"),
 ]
 
 

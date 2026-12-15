@@ -14,6 +14,15 @@
       </select></label>
     <noscript><button class="btn small">{{ tr("Show") }}</button></noscript>
   </form>
+  {% if orders %}
+  <form method="get" action="{{ url_for('cssd.issue') }}" class="inline" data-autosubmit>
+    <label>{{ tr("Procedure order") }}
+      <select name="service_order_id"><option value="">{{ tr("Not for a procedure") }}</option>
+        {% for o in orders %}<option value="{{ o.id }}" {{ 'selected' if o.id == order_id }}>{{ o.order_no }} · {{ o.service_name }} · {{ o.patient_name }} ({{ o.mrn }})</option>{% endfor %}
+      </select></label>
+    <noscript><button class="btn small">{{ tr("Show") }}</button></noscript>
+  </form>
+  {% endif %}
   {% if target %}
   <p><strong>{{ target.row.patient_name }}</strong> <span class="mono">{{ target.row.mrn }}</span> · <span class="mono">{{ target.row.ref }}</span></p>
   {% if target.need %}

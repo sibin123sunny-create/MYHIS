@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **11**) comes first.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **12**) comes first.
 
 ## Current state (updated 15 Dec 2026)
 
@@ -70,7 +70,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 287 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 288 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -567,7 +567,14 @@ The module list further down is the full target roadmap; this section records wh
   Procedures / Dental service), issue to a location or for an `ot_request_id` / `service_order_id` (pack carries the
   patient; `cssd.case_target`), OT case box *Sterile instrument packs* (`otcase.cssd_use` → Used + `ot_case_id`), ward
   pre-op fact `sets_needed` / `sets_issued`. `inv_stores.is_cssd` (Stores & Taxes; seeded *CSSD Sub-Store*), item types
-  *Instrument* / *CSSD consumable*. `merge.MOVE` covers `cssd_packs.patient_id`. The user's 8-phase CSSD plan is mapped
+  *Instrument* / *CSSD consumable*. `merge.MOVE` covers `cssd_packs.patient_id`. 59b-1: `cssd_set_versions` (`cssd.save_version` on
+  every set save when the instruments differ; version 1 seeded for old sets), receipts `cssd_receipts` (CSR…) +
+  `cssd_receipt_lines` on receive, `cssd.inspect` (per-instrument found / damaged against the current version +
+  Inspection checklist → `cssd_inspections` Complete / Discrepancy for the copy's `last_wash_id`), packing needs that
+  inspection and every Packing checklist item (`cssd_checklist_items`, Master → CSSD Setup → Checklists); the pack
+  keeps `inspection_id`, `version_id`, `checklist_json`, `count_ok` / `count_note` from the inspection (label
+  INCOMPLETE); issue page also lists recent OP procedure orders of mapped services. Test helpers `cssd_inspect`,
+  `cssd_checks`. The user's 8-phase CSSD plan is mapped
   onto 59b–59d in `IMPLEMENTATION_PLAN.md`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
@@ -631,8 +638,8 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: CSSD 59b (instrument master, set versions, inspection / packing checklists, Bowie-Dick and
-  machine QC), then 59c–59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Recommended next: CSSD 59b-2 (Bowie-Dick gate, machine QC log, instrument repair log, SFDA / GTIN on instruments),
+  then 59c–59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.

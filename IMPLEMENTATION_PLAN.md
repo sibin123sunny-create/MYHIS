@@ -1589,7 +1589,7 @@ each pushed after a full test run.
 
 ---
 
-## Phase 59 — CSSD (central sterile services) — 59a built, 59b next
+## Phase 59 — CSSD (central sterile services) — 59a and 59b-1 built, 59b-2 next
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
 sterilization records Saudi MOH / CBAHI require, and a failed load can be recalled to the patients it reached.
@@ -1635,6 +1635,14 @@ AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biolo
   the theatre nurse confirms packs opened on the patient on the OT case (`otcase.cssd_use`, `ot_case_id`), the ward
   pre-op checklist shows "n of m sets issued by CSSD"; events stored as fixed keys (`cssd.EVENTS`); the pack keeps its
   own wash cycle (`cssd_copies.last_wash_id`).
+
+- **59b-1 built:** composition versions (`cssd_set_versions`, new version only when the instruments change, reason
+  kept; packs keep the version they were checked against), receipts (CSR…, per location / department, duplicate scans
+  ignored, an already-dirty set refused), inspection per instrument against the current version with the
+  inspection checklist (clean / dry / function), discrepancy → pack labelled INCOMPLETE with the shortfall, packing
+  only after inspection and the full packing checklist (Checklists in CSSD Setup), issue for an OP procedure order.
+  **59b-2 next:** daily Bowie-Dick / leak test gate, machine QC log (washer soil test, ultrasonic foil test, sealer
+  check), instrument repair / replacement log from inspection damage, SFDA / GTIN on instrument items.
 
 ### CSSD roadmap – the user's 8-phase plan (16 Dec) mapped onto 59a–59d
 

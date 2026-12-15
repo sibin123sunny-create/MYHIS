@@ -52,7 +52,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
   and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
   **58b-3** Laboratory Donor Tests worklist and the separation time limit.
-- **287 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **288 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -234,7 +234,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 11 (59a CSSD, Claude Code), then 10.** Start there; the list below is the older plan.
+> **Latest handover: section 12 (59b-1 CSSD, Claude Code), then 11.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -818,4 +818,60 @@ mapping is in `IMPLEMENTATION_PLAN.md` → Phase 59 → *CSSD roadmap*).
    machine QC log. Build in parts with a full suite and a dated handover section after each.
 3. Then 59c (racks / bins, reservations, department requests, loaner sets) and 59d (non-conformance / CAPA, recall
    workflow, dashboard, MIS), then maternity / NICU and the other roadmap modules.
+
+---
+
+## 12 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59b-1 CSSD
+
+### Session Metadata
+- **Date:** 16 Dec 2026. **Outgoing agent:** Claude Code (Opus 5.5). **Branch:** `main`. **Before:** `6dea6b7` (59a);
+  59b-1 committed right after (check `git log -3 --oneline`).
+
+### Session History & Objective
+Continue automatically with CSSD 59b (user's 8-phase plan, P1–P3 rows): set version control, receiving with
+receipt numbers, per-instrument inspection against the composition version, mandatory packing checklist, plus the
+59a gap (issue for an OP procedure order had no screen or test).
+
+### What Changed
+- `hms/schema.sql`: `cssd_set_versions`, `cssd_receipts`, `cssd_receipt_lines`, `cssd_inspections`,
+  `cssd_inspection_lines`, `cssd_checklist_items`; `hms/db.py` `EXTRA_COLUMNS` on `cssd_packs`: `inspection_id`,
+  `version_id`, `checklist_json`, `receipt_id`.
+- `hms/cssd/__init__.py`: `CHECK_STAGES`, `INSPECTION_RESULTS`, `SEED_CHECKLIST`, `current_version`, `set_items`,
+  `save_version`, `checklist`, `next_receipt_no`; `seed()` seeds checklists and version 1 for every set (old `seed` →
+  `_seed`); event key *Inspected*.
+- `hms/cssd/process.py`: `receive` (receipt + lines, location, de-duplicated, refuses when nothing new), `inspect`
+  (new route), `pack` (needs the inspection of the current wash + every packing check; count from the inspection),
+  `index` (inspection state per washed copy), `issue` (recent procedure orders).
+- `hms/cssd/masters.py`: `save_version` on set save (`version_note`), version history, `checklists` route.
+- Templates: new `cssd/inspect.html`, `cssd/master_checklists.html`; changed `index.html`, `issue.html`,
+  `master_sets.html`, `_setup_tabs.html`, `pack_label.html` (INCOMPLETE).
+- `hms/modules.py` (Checklists child), `hms/i18n.py` (stages, results, seeded checklist texts), `ar.json` (+37).
+- Tests: `test_cssd_59b1_versions_receipts_inspection_checklist_and_procedure_order`; helpers `cssd_inspect`,
+  `cssd_checks`; the two 59a tests now inspect before packing.
+- Docs: `API.md` (719 routes), `DATABASE.md` (234 tables), plan, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `TESTING.md`,
+  daily log, this section.
+
+### Errors Encountered & Root Cause Analysis
+1. *Error:* `NameError: name 'json' is not defined` in the new test. *Why:* `tests/test_app.py` doesn't import `json`
+   at module level. *Fix:* `__import__("json").loads(...)` in that assertion.
+2. Design: copy statuses have a CHECK list (no *Inspected* state possible without a table rebuild) → inspection state
+   is derived from `cssd_inspections.wash_id = cssd_copies.last_wash_id`, no new status.
+3. **UNRESOLVED (carried):** ≈ 410 `errors.append` validation messages without Arabic.
+
+### Current System State
+- 59b-1 tests and the 59a tests pass; `i18n-missing` 0; full suite before the push. Checklist items the hospital adds
+  are data (shown in the language typed). No new dependencies.
+
+### Key Decisions & Constraints
+- A discrepancy doesn't block packing (sets are often released incomplete with documentation) but is printed on the
+  label and kept with the pack; damage feeds the repair log in 59b-2.
+- Versions are never edited or deleted; a save without an instrument change keeps the version.
+
+### Future Plan & Immediate Next Steps
+1. `git log -3 --oneline`: clean tree at the 59b-1 commit.
+2. **59b-2:** daily Bowie-Dick / leak test per steam sterilizer gating the first load of the day (MOH GDIPC), machine
+   QC log (washer soil test, ultrasonic foil test, sealer seal check), instrument repair / replacement log from
+   inspection damage, SFDA / GTIN on instrument items.
+3. Then 59c (racks / bins, reservations, department requests, loaner sets) and 59d (non-conformance / CAPA, recall
+   workflow, dashboard, MIS).
 

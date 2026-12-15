@@ -14,7 +14,7 @@
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == sid }}">
-          <td class="mono">{{ r.code }}</td>
+          <td class="mono">{{ r.code }}{% if r.version_no %} <span class="muted small">v{{ r.version_no }}</span>{% endif %}</td>
           <td><strong>{{ r.name_ar if lang() == 'ar' and r.name_ar else r.name }}</strong>{% if r.implant %} <span class="badge warn">{{ tr("Implants") }}</span>{% endif %}
             {% if r.department_name %}<div class="muted small">{{ r.department_name }}</div>{% endif %}
             {% if r.services %}<div class="muted small">{{ tr("For:") }} {{ r.services }}</div>{% endif %}</td>
@@ -46,6 +46,7 @@
       <textarea name="items" rows="8" required placeholder="2 x Mayo scissors [INS-012]">{{ current.items_text or '' }}</textarea></label>
     <label>{{ tr("Used for services (surgery, procedures, dental)") }}
       <select name="service_id" multiple size="6">{% for v in services %}<option value="{{ v.id }}" {{ 'selected' if v.id in current.service_ids }}>{{ v.category }}: {{ v.name }}</option>{% endfor %}</select></label>
+    {% if sid %}<label>{{ tr("Reason for changing the instruments (new version)") }} <input name="version_note" maxlength="200"></label>{% endif %}
     <label class="check"><input type="checkbox" name="implant" value="1" {{ 'checked' if current.implant }}> {{ tr("Contains implants (the load waits for a negative biological indicator)") }}</label>
     <label>{{ tr("Copies to add") }} <input type="number" name="add_copies" min="0" max="20" value="{{ current.add_copies if current.add_copies is defined and current.add_copies is not none else 0 }}"></label>
     <label>{{ tr("Notes") }} <input name="notes" value="{{ current.notes or '' }}" maxlength="300"></label>
@@ -57,4 +58,17 @@
   </form>
   {% endif %}
 </div>
+{% if versions %}
+<section class="card">
+  <h2>{{ tr("Composition versions") }}</h2>
+  <table>
+    <thead><tr><th>{{ tr("Version") }}</th><th>{{ tr("Instruments") }}</th><th>{{ tr("Note") }}</th><th>{{ tr("Saved") }}</th></tr></thead>
+    <tbody>{% for v in versions %}<tr>
+      <td>v{{ v.version_no }}</td>
+      <td class="small">{% for i in v.items_json|fromjson %}{{ i.qty }} × {{ i.name }}{{ '; ' if not loop.last }}{% endfor %}</td>
+      <td>{{ v.note or '' }}</td><td>{{ v.created_at|nice_date }}{% if v.by_name %} · {{ v.by_name }}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
 {% endblock %}

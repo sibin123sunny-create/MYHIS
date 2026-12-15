@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 228 tables, 22 domains |
+| Size today | 234 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -68,7 +68,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores (+ is_blood_bank, is_cssd), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
-| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events | `cssd/` | CSSD, Master |
+| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items | `cssd/` | CSSD, Master |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -404,6 +404,16 @@ each table.
 
 ### Identity, access and audit
 
+#### `cssd_checklist_items`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| stage | TEXT | no |  |  |
+| text | TEXT | no |  |  |
+| sort | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
 #### `cssd_copies`
 
 | Column | Type | Null | Default | Key |
@@ -432,6 +442,36 @@ Indexes: `(set_id)`, `(status)`.
 | note | TEXT | yes |  |  |
 | at | TEXT | no | datetime('now', 'localtime') |  |
 | by_user | INTEGER | yes |  | → users |
+
+Indexes: `(copy_id)`.
+
+#### `cssd_inspection_lines`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| inspection_id | INTEGER | no |  | → cssd_inspections |
+| name | TEXT | no |  |  |
+| item_id | INTEGER | yes |  | → drug_items |
+| expected | INTEGER | no |  |  |
+| found | INTEGER | no |  |  |
+| damaged | INTEGER | no | 0 |  |
+
+Indexes: `(inspection_id)`.
+
+#### `cssd_inspections`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| copy_id | INTEGER | no |  | → cssd_copies |
+| version_id | INTEGER | yes |  | → cssd_set_versions |
+| wash_id | INTEGER | yes |  | → cssd_washes |
+| result | TEXT | no |  |  |
+| dry | INTEGER | no | 1 |  |
+| note | TEXT | yes |  |  |
+| inspected_at | TEXT | no | datetime('now', 'localtime') |  |
+| inspected_by | INTEGER | yes |  | → users |
 
 Indexes: `(copy_id)`.
 
@@ -536,8 +576,36 @@ Indexes: `(machine_id, started_at)`.
 | patient_id | INTEGER | yes |  | → patients |
 | encounter_id | INTEGER | yes |  | → encounters |
 | ot_case_id | INTEGER | yes |  | → ot_cases |
+| inspection_id | INTEGER | yes |  | → cssd_inspections |
+| version_id | INTEGER | yes |  | → cssd_set_versions |
+| checklist_json | TEXT | yes |  |  |
+| receipt_id | INTEGER | yes |  | → cssd_receipts |
 
 Indexes: `(copy_id)`, `(load_id)`, `(patient_id)`, `(status)`, `(ot_request_id)`, `(service_order_id)`.
+
+#### `cssd_receipt_lines`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| receipt_id | INTEGER | no |  | → cssd_receipts |
+| copy_id | INTEGER | no |  | → cssd_copies |
+| pack_id | INTEGER | yes |  | → cssd_packs |
+| pack_outcome | TEXT | yes |  |  |
+
+Indexes: `(receipt_id)`, `(copy_id)`.
+
+#### `cssd_receipts`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| receipt_no | TEXT | no |  | unique |
+| department_id | INTEGER | yes |  | → departments |
+| location_id | INTEGER | yes |  | → cssd_locations |
+| note | TEXT | yes |  |  |
+| received_at | TEXT | no | datetime('now', 'localtime') |  |
+| received_by | INTEGER | yes |  | → users |
 
 #### `cssd_service_sets`
 
@@ -564,6 +632,20 @@ Indexes: `(set_id)`.
 | sort | INTEGER | no | 0 |  |
 
 Indexes: `(set_id)`.
+
+#### `cssd_set_versions`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| set_id | INTEGER | no |  | → cssd_sets |
+| version_no | INTEGER | no |  |  |
+| items_json | TEXT | no |  |  |
+| note | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Unique: `(set_id, version_no)`.
 
 #### `cssd_sets`
 

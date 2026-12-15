@@ -21,7 +21,7 @@
   <h2>{{ tr("Receive dirty sets") }}</h2>
   <div class="grid">
     <label>{{ tr("Scan set barcodes") }} <textarea name="codes" rows="2" class="mono" dir="ltr" required></textarea></label>
-    <label>{{ tr("From department") }} <select name="department_id"><option value="">—</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+    <label>{{ tr("From") }} <select name="location_id"><option value="">—</option>{% for l in locations %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></label>
   </div>
   <label>{{ tr("Note (missing or damaged instruments)") }} <input name="note" maxlength="200"></label>
   <div class="form-actions"><button class="btn primary">{{ tr("Receive") }}</button></div>
@@ -69,12 +69,16 @@
           {% if tab in ('store', 'issued') %}<td>{% if c.expires_at %}{{ c.expires_at|nice_date }}{% if c.expires_at < now %} <span class="badge danger">{{ tr("Expired") }}</span>{% endif %}{% else %}—{% endif %}</td>{% endif %}
           {% if tab == 'issued' %}<td>{{ c.issued_to_name or '—' }}{% if c.case_mrn %}<div class="muted small">{{ c.case_patient }} · <span class="mono">{{ c.case_mrn }}</span></div>{% endif %}</td>{% endif %}
           <td class="right">
-            {% if tab == 'washed' and can('cssd_process', 'edit') %}
+            {% if tab == 'washed' and can('cssd_process', 'edit') and c.id not in inspected %}
+            <a class="btn small" href="{{ url_for('cssd.inspect', cid=c.id) }}">{{ tr("Inspect") }}</a>
+            {% elif tab == 'washed' and can('cssd_process', 'edit') %}
+            {% set ins = inspected[c.id] %}
+            <span class="badge {{ 'ok' if ins.result == 'Complete' else 'warn' }}">{{ tr(ins.result) }}</span>
             <details class="cancel-box"><summary class="small">{{ tr("Pack") }}</summary>
               <form method="post" action="{{ url_for('cssd.pack', cid=c.id) }}" class="form">
                 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                <label class="check"><input type="checkbox" name="count_ok" value="1" checked> {{ tr("Count complete and instruments intact") }}</label>
-                <label>{{ tr("Note if not complete") }} <input name="count_note" maxlength="200"></label>
+                {% if ins.note %}<p class="small warn-text">{{ ins.note }}</p>{% endif %}
+                {% for i in pack_checks %}<label class="check"><input type="checkbox" name="check" value="{{ i.id }}"> {{ tr(i.text) }}</label>{% endfor %}
                 <label>{{ tr("Count checked by") }} <select name="checked_by" required><option value="">{{ tr("Choose…") }}</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select></label>
                 <label>{{ tr("Packaging") }} <select name="packaging_id">{% for p in packagings %}<option value="{{ p.id }}" {{ 'selected' if p.id == c.packaging_id }}>{{ p.name }}</option>{% endfor %}</select></label>
                 {% if stores|length > 1 %}<label>{{ tr("CSSD store") }} <select name="store_id">{% for s in stores %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>{% endif %}

@@ -18,8 +18,8 @@ from ..db import audit, get_db
 from ..errors import RuleError
 from ..modules import require, requires
 from . import (
-    BI_RESULTS, PASS_FAIL, STERILIZERS, WASHERS, cssd_stores, log, next_load_no, next_pack_no, now_str, pack_expiry,
-    set_copy, take_stock,
+    BI_RESULTS, PASS_FAIL, STERILIZERS, WASHERS, checklist, cssd_stores, current_version, log, next_load_no, next_pack_no,
+    next_receipt_no, now_str, pack_expiry, set_copy, take_stock,
 )
 
 
@@ -68,6 +68,9 @@ def index():
                           FROM cssd_loads l JOIN cssd_machines m ON m.id = l.machine_id
                           ORDER BY CASE l.status WHEN 'Running' THEN 0 WHEN 'Quarantine' THEN 1 ELSE 2 END, l.started_at DESC
                           LIMIT 100""").fetchall() if tab == "loads" else []
+    inspected = {r["copy_id"]: r for r in db.execute(
+        """SELECT i.* FROM cssd_inspections i JOIN cssd_copies c ON c.id = i.copy_id AND i.wash_id IS c.last_wash_id
+           WHERE c.status = 'Washed' ORDER BY i.id""")} if tab == "washed" else {}
     counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM cssd_copies GROUP BY status")}
     counts["loads"] = db.execute("SELECT COUNT(*) FROM cssd_loads WHERE status IN ('Running', 'Quarantine')").fetchone()[0]
     expired = db.execute("SELECT COUNT(*) FROM cssd_packs WHERE status = 'Sterile' AND expires_at < ?", (now_str(),)).fetchone()[0]
@@ -80,7 +83,8 @@ def index():
                            locations=db.execute("SELECT * FROM cssd_locations WHERE active = 1 ORDER BY kind, name").fetchall(),
                            users=db.execute("""SELECT id, full_name FROM users WHERE active = 1 AND id != ? AND username IS NOT NULL
                                                ORDER BY full_name""", (g.user["id"],)).fetchall(),
-                           pass_fail=PASS_FAIL, now=now_str(), stores=cssd_stores(db))
+                           pass_fail=PASS_FAIL, now=now_str(), stores=cssd_stores(db), inspected=inspected,
+                           pack_checks=checklist(db, "Packing"))
 
 
 @bp.route("/receive", methods=("POST",))
@@ -89,10 +93,19 @@ def receive():
     db = get_db()
     back = url_for("cssd.index", tab="dirty")
     dept = request.form.get("department_id", type=int) or None
+    loc = request.form.get("location_id", type=int) or None
+    if loc:
+        lrow = db.execute("SELECT * FROM cssd_locations WHERE id = ?", (loc,)).fetchone()
+        if lrow is None:
+            raise RuleError("Choose where the sets come from.", back=back)
+        dept = dept or lrow["department_id"]
     note = " ".join((request.form.get("note") or "").split())[:200] or None
-    codes = _codes(request.form.get("codes"))
+    codes = list(dict.fromkeys(x.upper() for x in _codes(request.form.get("codes"))))
     if not codes:
         raise RuleError("Scan or type the set barcodes received.", back=back)
+    receipt_no = next_receipt_no(db)
+    rid = db.execute("""INSERT INTO cssd_receipts (receipt_no, department_id, location_id, note, received_by)
+                        VALUES (?, ?, ?, ?, ?)""", (receipt_no, dept, loc, note, g.user["id"])).lastrowid
     n = 0
     for code in codes:
         c = _copy_by_code(db, code)
@@ -104,12 +117,20 @@ def receive():
             new = "Used" if c["pack_status"] == "Issued" else "Returned unused"
             db.execute("""UPDATE cssd_packs SET status = ?, used_at = COALESCE(used_at, CASE WHEN ? = 'Used' THEN ? END)
                           WHERE id = ? AND status IN ('Issued', 'Sterile')""", (new, new, now_str(), c["pack_id"]))
+        outcome = None
+        if c["pack_id"]:
+            outcome = db.execute("SELECT status FROM cssd_packs WHERE id = ?", (c["pack_id"],)).fetchone()[0]
+            db.execute("UPDATE cssd_packs SET receipt_id = ? WHERE id = ?", (rid, c["pack_id"]))
+        db.execute("INSERT INTO cssd_receipt_lines (receipt_id, copy_id, pack_id, pack_outcome) VALUES (?, ?, ?, ?)",
+                   (rid, c["id"], c["pack_id"], outcome))
         set_copy(db, c["id"], "Dirty", None)
-        log(db, c["id"], "Received dirty", c["pack_id"], dept, note, g.user["id"])
+        log(db, c["id"], "Received dirty", c["pack_id"], dept, f"{receipt_no}" + (f" · {note}" if note else ""), g.user["id"])
         n += 1
-    audit("cssd_receive", "cssd_copy", None, f"{n} sets")
+    if not n:
+        raise RuleError("These sets are already waiting for reprocessing.", back=back)
+    audit("cssd_receive", "cssd_receipt", rid, f"{n} sets")
     db.commit()
-    flash(f"{n} sets received for reprocessing.", "success")
+    flash(f"Receipt {receipt_no}: {n} sets received for reprocessing.", "success")
     return redirect(back)
 
 
@@ -145,6 +166,59 @@ def wash():
     return redirect(back)
 
 
+@bp.route("/inspect/<int:cid>", methods=("GET", "POST"))
+@requires("cssd_process", "view")
+def inspect(cid):
+    """Inspection of a washed set against its current composition version: each instrument found / damaged, the
+    inspection checklist (clean, dry, function tested). A shortfall is a discrepancy: the set may still be packed,
+    marked incomplete on the label, with the missing instruments listed."""
+    import json
+    db = get_db()
+    c = db.execute(f"{COPY_SQL} WHERE c.id = ?", (cid,)).fetchone()
+    if c is None:
+        abort(404)
+    back = url_for("cssd.index", tab="washed")
+    ver = current_version(db, c["set_id"])
+    expected = json.loads(ver["items_json"]) if ver else []
+    items = checklist(db, "Inspection")
+    if request.method == "POST":
+        require("cssd_process", "edit")
+        if c["status"] != "Washed":
+            raise RuleError("Only a washed set is inspected.", back=back)
+        f = request.form
+        ticked = {int(x) for x in f.getlist("check") if x.isdigit()}
+        if any(i["id"] not in ticked for i in items):
+            raise RuleError("Tick every item of the inspection checklist; send the set back to washing if it fails.",
+                            back=url_for("cssd.inspect", cid=cid))
+        lines, short = [], []
+        for n, e in enumerate(expected):
+            found = f.get(f"found_{n}", type=int)
+            damaged = f.get(f"damaged_{n}", type=int) or 0
+            if found is None or not 0 <= found <= 99 or not 0 <= damaged <= found:
+                raise RuleError(f"Enter how many {e['name']} were found (and damaged).", back=url_for("cssd.inspect", cid=cid))
+            lines.append((e, found, damaged))
+            if found - damaged < e["qty"]:
+                short.append(f"{e['name']}: {found - damaged}/{e['qty']}")
+        note = " ".join((f.get("note") or "").split())[:300] or None
+        result = "Discrepancy" if short else "Complete"
+        if short:
+            note = "; ".join(short) + (f" – {note}" if note else "")
+        iid = db.execute("""INSERT INTO cssd_inspections (copy_id, version_id, wash_id, result, dry, note, inspected_by)
+                            VALUES (?, ?, ?, ?, 1, ?, ?)""",
+                         (cid, ver["id"] if ver else None, c["last_wash_id"], result, note, g.user["id"])).lastrowid
+        for e, found, damaged in lines:
+            db.execute("""INSERT INTO cssd_inspection_lines (inspection_id, name, item_id, expected, found, damaged)
+                          VALUES (?, ?, ?, ?, ?, ?)""", (iid, e["name"], e.get("item_id"), e["qty"], found, damaged))
+        log(db, cid, "Inspected", note=f"{result}" + (f": {note}" if note else ""), user_id=g.user["id"])
+        audit("cssd_inspect", "cssd_inspection", iid, result)
+        db.commit()
+        flash("Inspection complete: the set can be packed." if result == "Complete" else
+              "Discrepancy recorded: the set is packed as incomplete unless the instruments are replaced.",
+              "success" if result == "Complete" else "error")
+        return redirect(back)
+    return render_template("cssd/inspect.html", c=c, ver=ver, expected=expected, items=items)
+
+
 @bp.route("/pack/<int:cid>", methods=("POST",))
 @requires("cssd_process", "edit")
 def pack(cid):
@@ -156,10 +230,16 @@ def pack(cid):
     if c["status"] != "Washed":
         raise RuleError("Only a washed set can be packed.", back=back)
     f = request.form
-    count_ok = f.get("count_ok") == "1"
-    note = " ".join((f.get("count_note") or "").split())[:200] or None
-    if not count_ok and not note:
-        raise RuleError("Note what is missing or damaged when the count is not complete.", back=back)
+    insp = db.execute("SELECT * FROM cssd_inspections WHERE copy_id = ? AND wash_id IS ? ORDER BY id DESC LIMIT 1",
+                      (cid, c["last_wash_id"])).fetchone()
+    if insp is None:
+        raise RuleError("Inspect the set against its instrument list before packing.", back=back)
+    items = checklist(db, "Packing")
+    ticked = {int(x) for x in f.getlist("check") if x.isdigit()}
+    if any(i["id"] not in ticked for i in items):
+        raise RuleError("Tick every item of the packing checklist.", back=back)
+    count_ok = insp["result"] == "Complete"
+    note = insp["note"] if not count_ok else None
     checker = db.execute("SELECT id FROM users WHERE id = ? AND active = 1", (f.get("checked_by", type=int),)).fetchone()
     if checker is None or checker["id"] == g.user["id"]:
         raise RuleError("Choose the second person who checked the count (not yourself).", back=back)
@@ -169,11 +249,13 @@ def pack(cid):
         raise RuleError("Choose the packaging.", back=back)
     store = _store(db, back)
     pack_no = next_pack_no(db)
+    import json
     pid = db.execute("""INSERT INTO cssd_packs (pack_no, copy_id, set_id, wash_id, packaging_id, store_id, count_ok,
-                                                count_note, packed_by, checked_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                                count_note, packed_by, checked_by, inspection_id, version_id, checklist_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                      (pack_no, cid, c["set_id"], c["last_wash_id"], pkg, store["id"], 1 if count_ok else 0,
-                      note, g.user["id"], checker["id"])).lastrowid
+                      note, g.user["id"], checker["id"], insp["id"], insp["version_id"],
+                      json.dumps([i["text"] for i in items]))).lastrowid
     take_stock(db, store["id"], pkg_row["item_id"], pkg_row["item_qty"], "CSSD packing", pack_no, pid, back)
     set_copy(db, cid, "Packed", pid)
     log(db, cid, "Packed", pid, note=None if count_ok else note, user_id=g.user["id"])
@@ -429,7 +511,13 @@ def issue():
                               FROM ot_requests r JOIN patients p ON p.id = r.patient_id LEFT JOIN ot_theatres t ON t.id = r.theatre_id
                               WHERE r.status IN ('Scheduled', 'In OT') AND r.scheduled_start IS NOT NULL
                               ORDER BY r.scheduled_start LIMIT 50""").fetchall()
+        orders = db.execute("""SELECT o.id, o.order_no, o.service_name, o.ordered_at, p.full_name AS patient_name, p.mrn
+                               FROM service_orders o JOIN patients p ON p.id = o.patient_id
+                               WHERE o.status != 'Cancelled' AND o.ordered_at >= datetime('now', 'localtime', '-2 days')
+                                 AND o.service_id IN (SELECT service_id FROM cssd_service_sets)
+                               ORDER BY o.ordered_at DESC LIMIT 50""").fetchall()
         return render_template("cssd/issue.html", target=target, sterile=sterile, locations=locations, cases=cases,
+                               orders=orders,
                                default_loc=default_loc, ot_id=ot_id, order_id=order_id,
                                need_ids={n["id"] for n in target["need"]} if target else set())
     loc = db.execute("SELECT * FROM cssd_locations WHERE id = ? AND active = 1", (request.form.get("location_id", type=int),)).fetchone()

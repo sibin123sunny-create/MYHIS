@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Inspection") }} · {{ c.barcode }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Inspection") }}: {{ c.set_name }} <span class="mono muted">{{ c.barcode }}</span></h1>
+    <p class="muted">{{ tr("Check every instrument against the set list (version %(v)s) after washing.", v=ver.version_no if ver else '—') }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index', tab='washed') }}">{{ tr("Washed") }}</a></div>
+</div>
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Instrument") }}</th><th class="right">{{ tr("Expected") }}</th><th class="right">{{ tr("Found") }}</th><th class="right">{{ tr("Damaged") }}</th></tr></thead>
+    <tbody>{% for e in expected %}<tr>
+      <td>{{ e.name }}</td><td class="right">{{ e.qty }}</td>
+      <td class="right"><input type="number" name="found_{{ loop.index0 }}" min="0" max="99" value="{{ e.qty }}" required aria-label="{{ tr('Found') }} {{ e.name }}" class="narrow-num"></td>
+      <td class="right"><input type="number" name="damaged_{{ loop.index0 }}" min="0" max="99" value="0" aria-label="{{ tr('Damaged') }} {{ e.name }}" class="narrow-num"></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <fieldset><legend>{{ tr("Inspection checklist") }}</legend>
+    {% for i in items %}<label class="check"><input type="checkbox" name="check" value="{{ i.id }}"> {{ tr(i.text) }}</label>{% endfor %}
+  </fieldset>
+  <label>{{ tr("Note") }} <input name="note" maxlength="300"></label>
+  {% if can('cssd_process', 'edit') %}<div class="form-actions"><button class="btn primary">{{ tr("Record inspection") }}</button></div>{% endif %}
+</form>
+{% endblock %}

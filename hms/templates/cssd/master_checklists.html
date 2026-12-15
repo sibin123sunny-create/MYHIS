@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD Setup · Checklists") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD Setup · Checklists") }}</h1>
+    <p class="muted">{{ tr("Every active item must be ticked at inspection or before packing.") }}</p></div>
+  {% include "cssd/_setup_tabs.html" %}
+</div>
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <table>
+    <thead><tr><th>{{ tr("Active") }}</th><th>{{ tr("Stage") }}</th><th>{{ tr("Item") }}</th></tr></thead>
+    <tbody>{% for r in rows %}<tr class="{{ 'inactive' if not r.active }}">
+      <td><input type="checkbox" name="active" value="{{ r.id }}" {{ 'checked' if r.active }} aria-label="{{ tr('Active') }}"></td>
+      <td>{{ tr(r.stage) }}</td><td>{{ tr(r.text) }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if can('cssd_setup', 'edit') %}<div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>{% endif %}
+</form>
+{% if can('cssd_setup', 'edit') %}
+<form method="post" class="card form narrow">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="add" value="1">
+  <h2>{{ tr("Add checklist item") }}</h2>
+  <label>{{ tr("Stage") }} <select name="stage">{% for s in stages %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Item") }} <input name="text" required maxlength="200"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Add") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

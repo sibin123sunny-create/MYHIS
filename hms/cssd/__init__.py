@@ -22,7 +22,7 @@ BI_RESULTS = ["Pending", "Negative", "Positive"]
 LOCATION_KINDS = ["OT theatre", "OPD clinic", "Procedure room", "Ward", "ER", "Dental", "Other"]
 MAPPED_CATEGORIES = ("Surgery", "OP Procedures", "Dental")   # services a set can be mapped to
 # fixed event keys (shown translated; details go in the note)
-EVENTS = ["Added to service", "Received dirty", "Washed", "Wash failed", "Packed", "Loaded", "Load failed",
+EVENTS = ["Added to service", "Received dirty", "Washed", "Wash failed", "Inspected", "Packed", "Loaded", "Load failed",
           "Released sterile", "Early release", "Recalled", "Issued", "Used", "Returned unused", "Expired"]
 PASS_FAIL = ["Pass", "Fail"]
 
@@ -55,6 +55,18 @@ SEED_SETS = [
      [(2, "Cord clamp forceps"), (1, "Episiotomy scissors"), (1, "Cord scissors"), (1, "Needle holder"),
       (1, "Sponge holding forceps")]),
 ]
+
+
+CHECK_STAGES = ["Inspection", "Packing"]
+INSPECTION_RESULTS = ["Complete", "Discrepancy"]
+# MOH GDIPC / AAMI ST79 practice: inspection after cleaning, packing checks before sealing
+SEED_CHECKLIST = [("Inspection", "Clean: no visible soil, blood or residue (magnifier on hinges and serrations)"),
+                  ("Inspection", "Dry: no moisture in lumens or on instruments"),
+                  ("Inspection", "Function tested: hinges move, jaws align, edges sharp, insulation intact"),
+                  ("Packing", "Instruments open, unlocked and arranged as the set list"),
+                  ("Packing", "Internal chemical indicator placed"),
+                  ("Packing", "Packaging intact and suitable for the sterilization method"),
+                  ("Packing", "Sealed or taped; label attached with set, packer and date")]
 
 
 def now_str():
@@ -150,7 +162,49 @@ def seed_locations(db):
                       VALUES (?, ?, ?, ?, ?, ?)""", (name[:80], kind, dept, theatre, clinic, station))
 
 
+def current_version(db, set_id):
+    return db.execute("SELECT * FROM cssd_set_versions WHERE set_id = ? ORDER BY version_no DESC LIMIT 1",
+                      (set_id,)).fetchone()
+
+
+def set_items(db, set_id):
+    return [{"name": r["name"], "qty": r["qty"], "item_id": r["item_id"]} for r in db.execute(
+        "SELECT * FROM cssd_set_items WHERE set_id = ? ORDER BY sort, id", (set_id,))]
+
+
+def save_version(db, set_id, user_id=None, note=None):
+    """A new composition version when the set's instruments differ from its current version (kept forever)."""
+    import json
+    items = set_items(db, set_id)
+    cur = current_version(db, set_id)
+    if cur is not None and json.loads(cur["items_json"]) == items:
+        return cur["id"]
+    return db.execute("""INSERT INTO cssd_set_versions (set_id, version_no, items_json, note, created_by)
+                         VALUES (?, ?, ?, ?, ?)""",
+                      (set_id, (cur["version_no"] + 1) if cur else 1, json.dumps(items), note, user_id)).lastrowid
+
+
+def checklist(db, stage):
+    return db.execute("SELECT * FROM cssd_checklist_items WHERE stage = ? AND active = 1 ORDER BY sort, id", (stage,)).fetchall()
+
+
+def next_receipt_no(db):
+    return next_no(db, "cssd_receipts", "receipt_no", "CSR")
+
+
 def seed(db):
+    """Starter data (when empty) and version 1 of every set without a version."""
+    if db.execute("SELECT 1 FROM cssd_checklist_items LIMIT 1").fetchone() is None:
+        for n, (stage, text) in enumerate(SEED_CHECKLIST):
+            db.execute("INSERT INTO cssd_checklist_items (stage, text, sort) VALUES (?, ?, ?)", (stage, text, n))
+    _seed(db)
+    for r in db.execute("""SELECT id FROM cssd_sets s WHERE NOT EXISTS
+                           (SELECT 1 FROM cssd_set_versions v WHERE v.set_id = s.id)""").fetchall():
+        save_version(db, r["id"], note="Initial composition")
+    db.commit()
+
+
+def _seed(db):
     """Starter packaging, machines and sets (two copies each) when CSSD Setup is empty."""
     seed_locations(db)
     if db.execute("SELECT 1 FROM cssd_packaging LIMIT 1").fetchone() is not None:
