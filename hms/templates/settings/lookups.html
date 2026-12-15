@@ -11,11 +11,11 @@
 <div class="settings-layout">
   <nav class="section-nav">
     {% for key, (label, _) in categories.items() %}
-      <a class="sec-btn {{ 'on' if key == cat }}" href="{{ url_for('settings.lookups', cat=key) }}">{{ label }}</a>
+      <a class="sec-btn {{ 'on' if key == cat }}" href="{{ url_for('settings.lookups', cat=key) }}">{{ tr(label) }}</a>
     {% endfor %}
   </nav>
   <section class="card">
-    <h2>{{ categories[cat][0] }}</h2>
+    <h2>{{ tr(categories[cat][0]) }}</h2>
     <p class="muted small">{{ tr("Used by:") }} {{ used_by|join(', ') }}</p>
     <form method="post" class="toolbar">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

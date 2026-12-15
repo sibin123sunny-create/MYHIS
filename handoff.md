@@ -52,7 +52,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
   and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
   **58b-3** Laboratory Donor Tests worklist and the separation time limit.
-- **289 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **290 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -234,7 +234,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 13 (59b-2 CSSD, Claude Code), then 12. Development is paused after 59b-2 (user) – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. Development is paused after 59b-2 (user) – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -925,4 +925,73 @@ until the user asks; the automatic-continuation instruction is suspended.
    (approve / allocate FEFO / acknowledge), return inspection, loaner (vendor) implant sets, SFDA / GTIN on instrument
    and implant items.
 3. Then 59d (non-conformance / CAPA via incidents, recall workflow, dashboard, MIS), then maternity / NICU.
+
+---
+
+## 14 · Session Handover — 2026-12-16 (Claude Code → next agent): Arabic for validation messages and a whole-app Arabic sweep
+
+### Session Metadata
+- **Date:** 16 Dec 2026. **Outgoing agent:** Claude Code (Opus 5.5). **Branch:** `main`. **Before:** `6c386dd` (59b-2);
+  this fix is committed right after it. Development stays **paused** (user): this was a fix the user asked for, not
+  a new phase.
+
+### Session History & Objective
+The user asked about the carried gap "≈ 410 validation messages without Arabic" and said to fix it. Counted exactly:
+427 `errors.append` texts, 351 without Arabic (the 410 was an estimate).
+
+### What Changed
+- `hms/i18n.py`: `MESSAGE_LISTS = ("errors", "problems")`; `python_messages()` also reads `<list>.append("…")` (f-strings
+  → `{0}` pattern keys like the other calls); `orders` added to `MESSAGE_MODULES`. `dr.py` stays out (IT page, English).
+- `hms/translations/ar.json`: +353 (351 messages, plural-free Arabic for the three that glue English endings, and the
+  qualifiers " other than 0" / " above 0" used by the stock line checks).
+- `tests/test_app.py`: `test_form_validation_messages_show_in_arabic` (catalogue keys, Arabic flash for a plain and a
+  pattern message).
+- Docs: `CLAUDE.md`, `GEMINI.md`, `AGENTS.md` (Arabic rule), `TESTING.md`, daily log, this section.
+
+### Errors Encountered & Root Cause Analysis
+1. *Gap (now fixed):* validation messages showed in English to Arabic users. *Why:* forms collect them in a list and
+   flash them later; the coverage test only read direct `flash` / `RuleError` / `abort` / `json_error` calls, so
+   `i18n-missing` reported 0. *Fix:* the AST walk includes `errors.append` / `problems.append`; Arabic added.
+2. Three messages glue English plural endings into the text (`action{'s are'…}`, `bed{'s'…}`, `option{'s'…}`) –
+   the placeholder value would have shown "s" inside Arabic. *Fix:* their Arabic leaves that placeholder out.
+   *Open (minor):* a lower-cased field label inside "Line {0}: {1} must be a number…" (stock lines) is shown in
+   English when it isn't itself a catalogue text.
+
+### Whole-app sweep (user: "Check the full HIS validation pages" / "Check the full HIS for arabic translation")
+- **Validation sweep:** 61 more messages outside the error lists – problem-check helpers (`password_problem`,
+  `licence_problem`, `format_problem`, `bay_problem`, `usable_problem`, `issuable_problem`, `check_value` …), lists
+  named `warnings` / `issues` / `out` (NPHIES checks, merge warnings, MAR scan, ID expiry), Merge Records page
+  (`merge` not scanned). Fixed: `MESSAGE_LISTS`, `MESSAGE_RETURNS`, `merge` / `nphies_fhir` in `MESSAGE_MODULES`,
+  MAR scan JSON warnings translated server-side (`i18n_message`).
+- **Nested messages:** "Identification row 1: a Saudi National ID number has …" came out half English because the
+  inner pattern (`{0} {1} number has {2}`) matched the whole text first (patterns were sorted by regex length, which
+  rewards placeholders). Fixed: patterns sorted by fixed-text length, then fewest placeholders; values inside a
+  message are translated one more level; a lower-cased label ("quantity") uses its capitalised entry.
+- **Page sweep:** every GET page (287 rendered, no errors) opened as an Arabic user on a throwaway demo database,
+  English phrases listed (`scratchpad/crawl_ar.py`, not in the repo). Interface text fixed: quality KPIs (names,
+  formulas, groups – shown with `msg()`), census note, inpatient count text, appointment actions, employee picker
+  hint, EMR patient-view cards and list heading, lab rejection tables and stage filter, sample log status filter,
+  critical-results empty texts, lab test note, drug interaction note, Code Sets titles and counts, ICD-10 page
+  sentence, Deleted Records kinds, ER report triage labels, IVF report labels, IVF stage / package names,
+  privilege group labels, registration field sections / list titles, bed charge basis, diagnostics level names
+  (`diagnostics.level_name` → `tr`). Registered in `i18n.screen_value_texts()`; +101 Arabic texts.
+- **What stays English (by design or planned):** data – ICD-10 descriptions, lab tests, services, dental treatments,
+  instrument sets, complaints, interaction descriptions, dropdown values, seeded consent / privacy / questionnaire
+  texts (hospital content; the 55b follow-up "dropdown values" / master data in Arabic) – and the IT pages (audit
+  trail, recovery, jobs, HL7). The sweep only flags two-word English phrases, so a stray single English word could
+  remain.
+
+### Current System State
+- **Full suite: 290 passed (17 min 49 s).** No validation message without Arabic in the scanned modules;
+  `i18n-missing` 0; full suite
+  before the push. No new dependencies; no servers running.
+
+### Key Decisions & Constraints
+- IT pages (disaster recovery) stay English, as before.
+- The Arabic is a draft for the hospital's review, like the rest of the catalogue.
+
+### Future Plan & Immediate Next Steps
+**Development remains paused (user, 16 Dec).** Don't start 59c or a new phase until asked.
+1. `git log -3 --oneline`: clean tree at this commit.
+2. When the user resumes: CSSD 59c (`IMPLEMENTATION_PLAN.md` → Phase 59).
 

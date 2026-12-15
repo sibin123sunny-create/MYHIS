@@ -19,7 +19,7 @@
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="status" value="{{ s }}">
         <button class="btn {{ 'danger' if s in ('Cancelled', 'No-show') else 'primary' if s in ('Checked-in', 'Completed') }}">
-          {{ {'Checked-in': 'Check in' if a.patient_id else 'Register & check in', 'Completed': 'Mark completed', 'Cancelled': 'Cancel', 'No-show': 'No-show', 'Scheduled': 'Restore'}[s] }}
+          {{ tr({'Checked-in': 'Check in' if a.patient_id else 'Register & check in', 'Completed': 'Mark completed', 'Cancelled': 'Cancel', 'No-show': 'No-show', 'Scheduled': 'Restore'}[s]) }}
         </button>
       </form>
       {% endif %}

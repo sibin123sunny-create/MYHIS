@@ -2,7 +2,7 @@
 {% block title %}{{ tr("Inpatients") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>{{ tr("Inpatients") }}</h1><p class="muted">{{ rows|length }} {{ 'admitted now' if tab == 'current' else 'discharged in the last 30 days' }}</p></div>
+  <div><h1>{{ tr("Inpatients") }}</h1><p class="muted">{{ rows|length }} {{ tr('admitted now') if tab == 'current' else tr('discharged in the last 30 days') }}</p></div>
   <div class="actions">{% if can('adt_requests', 'create') %}<a class="btn primary" href="{{ url_for('adt.admit') }}">{{ tr("+ Admit") }}</a>{% endif %}</div>
 </div>
 <div class="tabs">

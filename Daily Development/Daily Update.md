@@ -4946,6 +4946,13 @@ No development commits on 12 and 13 Dec.
   from inspection.
 
 - **59b-2 full suite:** 289 passed (17 min 36 s); committed and pushed with the documents.
+- **Arabic for form validation messages (user asked):** 351 messages collected as `errors.append` / `problems.append`
+  were shown in English to Arabic users and missed by the coverage check; the check now reads them and all have
+  Arabic (draft for review). Development stays paused.
+- **Whole-app Arabic sweep (user asked):** 61 more messages (problem-check helpers, warning lists, Merge Records)
+  and nested messages fixed; every page opened as an Arabic user – the interface text still in English (quality
+  KPIs, list titles, stage names, notes) wrapped and translated (+101 texts). What remains English is data (master
+  records, dropdown values, seeded texts) and the IT pages. Full suite 290 passed; committed and pushed.
 - **Paused (user):** development stops after 59b-2; all documents updated (AGENTS, API, ARCHITECTURE, CLAUDE,
   DATABASE, DESIGN, GEMINI, handoff, IMPLEMENTATION_PLAN, README, TESTING, this log).
 

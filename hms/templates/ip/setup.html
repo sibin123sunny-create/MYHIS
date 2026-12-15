@@ -127,7 +127,7 @@
         <tr class="{{ 'inactive' if st == 'Inactive' }}{{ ' selected' if r.id == rid }}">
           <td><strong>{{ r.bed_no }}</strong></td>
           <td>{{ r.ward }}<div class="muted small">{{ r.station }}{% if r.floor %} · {{ r.floor }}{% endif %}</div></td>
-          <td>{{ r.category }} <span class="muted small">{{ '%.2f'|format(r.rate) }} {{ r.charge_basis|lower }}</span></td>
+          <td>{{ r.category }} <span class="muted small">{{ '%.2f'|format(r.rate) }} {{ tr(r.charge_basis|lower) }}</span></td>
           <td><span class="badge bed-{{ st|lower }}">{{ st }}</span>{% if st == 'Occupied' %} <span class="small">{{ r.occ_patient }}</span>{% elif st == 'Blocked' %} <span class="muted small">{{ r.blocked_reason }}</span>{% endif %}</td>
           <td class="right">{% if can('ip_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for(ep, bid=r.id, loc=loc_filter or None) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>{% else %}<tr><td colspan="5" class="muted">{{ tr("No beds.") }}</td></tr>{% endfor %}</tbody>
@@ -198,7 +198,7 @@
       {% for o, n in occupancies.items() %}<option value="{{ o }}" {{ 'selected' if o == current.occupancy }}>{{ o }}{{ ' (' ~ n ~ ' bed' ~ ('s' if n != 1 else '') ~ ')' if o != 'Multi' else ' (4–12 beds)' }}</option>{% endfor %}</select></label>
     <label class="bm-cap"><span>{{ tr("Beds in the room") }}</span><input type="number" name="capacity" min="4" max="12" value="{{ current.capacity if current.occupancy == 'Multi' else 4 }}"></label>
     {% if not editing %}<label><span>{{ tr("Bed category of its beds") }}<b class="star">*</b></span><select name="category_id" required><option value="">{{ tr("Choose…") }}</option>
-      {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.category_id }}>{{ c.name }} – {{ '%.2f'|format(c.rate) }} {{ c.charge_basis|lower }}</option>{% endfor %}</select></label>
+      {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.category_id }}>{{ c.name }} – {{ '%.2f'|format(c.rate) }} {{ tr(c.charge_basis|lower) }}</option>{% endfor %}</select></label>
     {% else %}<p class="muted small">{{ tr("Add or change the room's beds in Beds (up to its occupancy).") }}</p>{% endif %}
     <label>{{ tr("Department") }} <select name="department_id"><option value="">{{ tr("Any") }}</option>
       {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
@@ -208,7 +208,7 @@
       {% for v, label in locs %}<option value="{{ v }}" {{ 'selected' if v == cur_loc }}>{{ label }}</option>{% endfor %}</select></label>
     <label><span>{{ tr('Bed number') if editing else tr('Bed numbers') }}<b class="star">*</b></span><input name="bed_no" value="{{ current.bed_no or '' }}" required maxlength="{{ 20 if editing else 400 }}" placeholder="{{ 'M-07' if editing else 'M-07, M-08, M-09' }}"></label>
     <label><span>{{ tr("Bed category") }}<b class="star">*</b></span><select name="category_id" required><option value="">{{ tr("Choose…") }}</option>
-      {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.category_id }}>{{ c.name }} – {{ '%.2f'|format(c.rate) }} {{ c.charge_basis|lower }}</option>{% endfor %}</select></label>
+      {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.category_id }}>{{ c.name }} – {{ '%.2f'|format(c.rate) }} {{ tr(c.charge_basis|lower) }}</option>{% endfor %}</select></label>
     {% endif %}
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
     <div class="form-actions">

@@ -5,7 +5,7 @@
 <p class="muted">{{ tr("Deleted records are kept in the database and hidden everywhere else. Restoring one shows it again.") }}</p>
 <div class="toolbar pills">
   <a class="pill {{ 'on' if not kind }}" href="{{ url_for('recycle.index') }}">{{ tr("All") }} <span class="muted">{{ counts.values()|sum }}</span></a>
-  {% for k, s in kinds.items() %}<a class="pill {{ 'on' if k == kind }}" href="{{ url_for('recycle.index', kind=k) }}">{{ s.label }} <span class="muted">{{ counts[k] }}</span></a>{% endfor %}
+  {% for k, s in kinds.items() %}<a class="pill {{ 'on' if k == kind }}" href="{{ url_for('recycle.index', kind=k) }}">{{ tr(s.label) }} <span class="muted">{{ counts[k] }}</span></a>{% endfor %}
 </div>
 <div class="card">
 <div class="table-wrap">
@@ -14,7 +14,7 @@
   <tbody>
   {% for r in rows %}
     <tr>
-      <td>{{ kinds[r.kind].label }}</td>
+      <td>{{ tr(kinds[r.kind].label) }}</td>
       <td>{% if r.kind == 'patient_photo' %}<img class="thumb" src="{{ url_for('recycle.photo', row_id=r.id) }}" alt="{{ tr('Deleted photo') }}">{% else %}{{ r.title }}{% endif %}
           {% if r.detail %}<div class="muted small">{{ r.detail }}</div>{% endif %}</td>
       <td>{% if r.kind != 'patient' %}<span class="mono">{{ r.mrn }}</span> {{ r.patient_name }}{% if r.patient_deleted %} <span class="badge s-cancelled">{{ tr("Deleted") }}</span>{% endif %}{% endif %}</td>
@@ -22,7 +22,7 @@
       <td>{{ r.deleted_by_name or '—' }}</td>
       <td class="right">{% if can('recycle_bin', 'restore') %}
         <form method="post" action="{{ url_for('recycle.restore_view') }}" class="inline"
-              data-confirm="Restore this {{ kinds[r.kind].label|lower }}?">
+              data-confirm="{{ tr('Restore this record?') }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="kind" value="{{ r.kind }}">
           <input type="hidden" name="id" value="{{ r.id }}">

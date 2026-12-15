@@ -7,7 +7,7 @@
 <section class="card">
   <h2>{{ tr("Diagnosis coding") }}</h2>
   <p>{{ tr("The EMR offers") }} <strong>{{ dx_system }}</strong> {{ tr("codes.") }}
-    {% for s in dx_systems %}{{ s }}: {{ dx.get(s, 0) }} active code{{ 's' if dx.get(s, 0) != 1 }}{{ ' · ' if not loop.last }}{% endfor %}{{ tr(". Import ICD-10-AM in") }} <a href="{{ url_for('clinicalmaster.icd10') }}">{{ tr("Master → ICD-10 Codes") }}</a> {{ tr("(code system ICD-10-AM).") }}</p>
+    {% for s in dx_systems %}{{ s }}: {{ tr('1 active code') if dx.get(s, 0) == 1 else tr('%(n)s active codes', n=dx.get(s, 0)) }}{{ ' · ' if not loop.last }}{% endfor %}{{ tr(". Import ICD-10-AM in") }} <a href="{{ url_for('clinicalmaster.icd10') }}">{{ tr("Master → ICD-10 Codes") }}</a> {{ tr("(code system ICD-10-AM).") }}</p>
   {% if can('code_sets', 'edit') %}
   <form class="toolbar" method="post" action="{{ url_for('codesets.save_settings') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <label>{{ tr("Code diagnoses in") }} <select name="diagnosis_code_system">{% for s in dx_systems %}<option {{ 'selected' if s == dx_system }}>{{ s }}</option>{% endfor %}</select></label>
@@ -17,9 +17,9 @@
 
 {% for system, c in cov.items() %}
 <section class="card" id="{{ system|lower }}">
-  <h2>{{ c.label }}</h2>
+  <h2>{{ tr(c.label) }}</h2>
   <p>{{ tr('1 code') if c.catalogue == 1 else tr('%(n)s codes', n=c.catalogue) }} {{ tr("in the list") }}{% if not c.catalogue %} <span class="warn-text">{{ tr("(not imported: codes are not checked)") }}</span>{% endif %}
-    · {{ c.on }}: <strong>{{ c.mapped }} {{ tr("of") }} {{ c.total }}</strong> {{ tr("coded") }}{% if c.total %} ({{ (100 * c.mapped / c.total)|round|int }} %){% endif %}{% for ex in c.get('extras', []) %} · {{ ex.label }}: <strong>{{ ex.mapped }} {{ tr("of") }} {{ ex.total }}</strong>{% endfor %}.</p>
+    · {{ tr(c.on) }}: <strong>{{ c.mapped }} {{ tr("of") }} {{ c.total }}</strong> {{ tr("coded") }}{% if c.total %} ({{ (100 * c.mapped / c.total)|round|int }} %){% endif %}{% for ex in c.get('extras', []) %} · {{ tr(ex.label) }}: <strong>{{ ex.mapped }} {{ tr("of") }} {{ ex.total }}</strong>{% endfor %}.</p>
   {% if c.missing %}<details {{ 'open' if show == system }}><summary class="small">{{ tr("Without a code (") }}{{ c.total - c.mapped }}{{ ', first 50' if c.total - c.mapped > 50 }})</summary>
     <ul class="small cols">{% for m in c.missing %}<li>{{ m.label }}</li>{% endfor %}</ul></details>{% endif %}
   {% if c.catalogue and c.unknown %}<details open><summary class="small warn-text">{{ tr("Codes not in the list (") }}{{ c.unknown|length }})</summary>

@@ -113,10 +113,14 @@ def _pattern_list(code):
             parts = PLACEHOLDER.split(key)
             rx = "".join(re.escape(p) if i % 2 == 0 else f"(?P<v{p}>.*?)" for i, p in enumerate(parts))
             try:
-                out.append((re.compile("^" + rx + "$", re.S), value))
+                fixed = len("".join(parts[0::2]).strip())
+                out.append((re.compile("^" + rx + "$", re.S), value, fixed, len(parts) // 2))
             except re.error:  # the same placeholder twice: not a usable pattern
                 continue
-        out.sort(key=lambda x: -len(x[0].pattern))  # the most specific (longest) pattern first
+        # the most specific first: the most fixed text, then the fewest placeholders (a message can hold another one,
+        # e.g. "Identification row {0}: {1}." around "{0} {1} number has {2}")
+        out.sort(key=lambda x: (-x[2], x[3]))
+        out = [(rx, value) for rx, value, _f, _n in out]
         _patterns[code] = out
     return _patterns[code]
 
@@ -124,7 +128,7 @@ def _pattern_list(code):
 PLACEHOLDER = re.compile(r"\{(\d+)\}")
 
 
-def message(text, code=None):
+def message(text, code=None, depth=0):
     """A message from the code (flash, RuleError, JSON error) in the user's language: exact entry, else the first
     pattern entry that matches, its values put back (a value that is itself a catalogue text is translated too)."""
     code = code or lang()
@@ -136,9 +140,23 @@ def message(text, code=None):
     for rx, value in _pattern_list(code):
         m = rx.match(text)
         if m:
-            vals = {k[1:]: cat.get(v, v) for k, v in m.groupdict().items()}
+            # a value that is itself a message (exact or a pattern, e.g. a reason inside "Row 2: …") is translated too
+            vals = {k[1:]: cat.get(v, v) if v in cat else (_message_in(v, code, depth) if depth < 2 else v)
+                    for k, v in m.groupdict().items()}
             return PLACEHOLDER.sub(lambda p: vals.get(p.group(1), p.group(0)), value)
     return text
+
+
+def _message_in(v, code, depth):
+    """A value inside a message: a lower-cased label ("quantity") takes its catalogue entry ("Quantity"); a value that
+    is itself a message is translated (one more level)."""
+    if not isinstance(v, str) or len(v) < 2:
+        return v
+    cat = catalogue(code)
+    cap = v[:1].upper() + v[1:]
+    if cap != v and cap in cat:
+        return cat[cap]
+    return message(v, code, depth + 1) if len(v) > 3 else v
 
 
 def bi(text, **kw):
@@ -244,6 +262,39 @@ def module_texts():
     return out
 
 
+def dict_texts(module, keys):
+    """Message keys of the string values under `keys` in a module's dict literals (e.g. KPI names and formulas),
+    f-strings as patterns ({0} …)."""
+    path = os.path.join(_HERE, *module.split(".")) + ".py"
+    with open(path, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            for k, v in zip(node.keys, node.values):
+                if isinstance(k, ast.Constant) and k.value in keys and v is not None:
+                    out.update(x for x in _message_keys(v) if re.search("[A-Za-z]{2}", x))
+    return out
+
+
+def screen_value_texts():
+    """Screen texts held in constants and shown through tr() / msg() (found by the 16 Dec Arabic sweep)."""
+    from . import codesets, diagnostics, emr, fields, ivf_billing, ivf_cycles, kpis, lab_rejections, recycle
+    out = (set(emr.TABS.values()) | set(ivf_cycles.STATUS_LABEL.values()) | set(ivf_billing.STAGES.values())
+           | {k["label"] for k in recycle.DELETABLE.values()} | set(fields.SECTIONS.values())
+           | {v[0] for v in fields.LOOKUP_CATEGORIES.values()} | set(lab_rejections.STAGES)
+           | {c["label"] for c in codesets.SYSTEMS.values()} | {c["on"] for c in codesets.SYSTEMS.values()}
+           | {"Encounter types", "Bed categories", "Not triaged", "per hour", "per day", "Level %(n)s",
+              "Collected by", "Month", "Reason", "Rejected at", "Sample type", "Visit", "Outpatient", "Inpatient",
+              "Emergency", "Critical", "Abnormal", "Normal", "Stat", "Current", "Past", "Clinical reports",
+              "Vital signs", "Medication", "All prescriptions", "Check in", "Register & check in", "Mark completed",
+              "Cancel", "No-show", "Restore", "Restore this record?", "Avg oocytes"}
+           | {x for row in diagnostics.DEFAULT_SETTINGS for x in row[2:] if x}
+           | dict_texts("kpis", {"name", "formula"}) | {"Patient safety", "Infection control", "Timely response",
+                                                        "Outcomes and flow"})
+    return out
+
+
 def variable_texts():
     """Texts passed to tr() / bi() through a variable (not seen by template_texts)."""
     from .ipd.summary import SECTIONS
@@ -289,13 +340,13 @@ def variable_texts():
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
-    return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
+    return (screen_value_texts() | {label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
             | {f"{k} tax invoice" for k in KINDS} | statuses | ward | bb_texts | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts() | management_texts() | setup_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
 MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "appointments", "encounters", "billing",
-                   "fields",
+                   "fields", "orders", "merge", "nphies_fhir",
                    # 55b-3: ward and front line
                    "nursing", "nursing_shift", "mar", "intake_output", "er", "ews", "pharmacy", "indents",
                    "verbal_orders", "downtime", "vitals_master",
@@ -362,8 +413,14 @@ def _message_keys(node):
     return ["".join(out)]
 
 
+MESSAGE_LISTS = ("errors", "problems", "warnings", "issues", "out")
+# functions that return a reason shown to the user (e.g. password_problem, couple_visit_error, check_value)
+MESSAGE_RETURNS = re.compile(r"(problem|problems|_error)$|^check_value$")
+
+
 def python_messages(modules=None):
-    """{message key: [module]} of flash("…"), RuleError("…"), abort(code, "…") and json_error("…") calls."""
+    """{message key: [module]} of flash("…"), RuleError("…"), abort(code, "…") and json_error("…") calls, and of the
+    validation lists a form flashes afterwards (`errors.append("…")`, `problems.append("…")`)."""
     names = modules if modules is not None else MESSAGE_MODULES
     found = {}
     for name in names:
@@ -374,11 +431,21 @@ def python_messages(modules=None):
             raise FileNotFoundError(f"MESSAGE_MODULES names a missing module: {name}")
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
+        for fdef in ast.walk(tree):
+            if isinstance(fdef, ast.FunctionDef) and MESSAGE_RETURNS.search(fdef.name):
+                for ret in ast.walk(fdef):
+                    if isinstance(ret, ast.Return) and ret.value is not None:
+                        for key in _message_keys(ret.value):
+                            if re.search("[A-Za-z]{2} [A-Za-z]", key) and key.strip() != "{0}":
+                                found.setdefault(key, []).append(name)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             fn = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
-            if fn not in MESSAGE_CALLS or not node.args:
+            # form validation lists shown later as flashed errors: errors.append("…") / problems.append("…")
+            listed = (fn == "append" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                      and node.func.value.id in MESSAGE_LISTS and node.args)
+            if not listed and (fn not in MESSAGE_CALLS or not node.args):
                 continue
             arg = node.args[1] if fn == "abort" and len(node.args) > 1 else node.args[0]
             for key in _message_keys(arg):

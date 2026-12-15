@@ -69,6 +69,6 @@
   {% endif %}
 </div>
 {% else %}
-<div class="card"><p class="muted">{{ tr('No critical result matches.') if q else {'todo': 'No critical results waiting.', 'overdue': 'No overdue critical results.'}.get(show, 'No critical results in the last 30 days.') }}</p></div>
+<div class="card"><p class="muted">{{ tr('No critical result matches.') if q else tr({'todo': 'No critical results waiting.', 'overdue': 'No overdue critical results.'}.get(show, 'No critical results in the last 30 days.')) }}</p></div>
 {% endfor %}
 {% endblock %}

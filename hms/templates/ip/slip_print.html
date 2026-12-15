@@ -30,7 +30,7 @@
   <dt>{{ bi("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
   {% if req %}<dt>{{ bi("Requested") }}</dt><dd>{{ req.requested_at|nice_date }} {{ bi("by") }} {{ req.doctor_name }}{% if req.encounter_no %} {{ bi("from visit") }} {{ req.encounter_no }}{% endif %} ({{ req.priority }})</dd>{% endif %}
   <dt>{{ bi("Bed") }}</dt><dd><strong>{{ a.bed_no }}</strong> · {{ a.ward }} · {{ a.station }}{% if a.floor %} · {{ a.floor }}{% endif %}{% if a.building %}, {{ a.building }}{% endif %}</dd>
-  <dt>{{ bi("Bed category") }}</dt><dd>{{ a.category }} · {{ '%.2f'|format(a.rate) }} {{ a.charge_basis|lower }}</dd>
+  <dt>{{ bi("Bed category") }}</dt><dd>{{ a.category }} · {{ '%.2f'|format(a.rate) }} {{ tr(a.charge_basis|lower) }}</dd>
   {% if first and first.bed_id != a.bed_id %}<dt>{{ bi("First bed") }}</dt><dd>{{ first.bed_no }} · {{ first.ward }} {{ bi("(since transferred)") }}</dd>{% endif %}
 </dl></section>
 <section><h2>{{ bi("Payment") }}</h2>

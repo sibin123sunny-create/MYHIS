@@ -2,8 +2,8 @@
 {% macro rate_table(title, rows, first='') %}
 {% set mx = (rows|map(attribute='rate')|max) if rows else 0 %}
 <table class="rj-table">
-  <thead><tr><th>{{ title }}</th><th class="right">{{ tr("Collected") }}</th><th class="right">{{ tr("Rejected") }}</th><th class="right">{{ tr("Rate") }}</th>{% if first %}<th class="rj-bar-h"></th>{% endif %}</tr></thead>
-  <tbody>{% for r in rows %}<tr><td>{{ r.label }}</td><td class="right">{{ r.collected }}</td><td class="right">{{ r.rejected or 0 }}</td>
+  <thead><tr><th>{{ tr(title) }}</th><th class="right">{{ tr("Collected") }}</th><th class="right">{{ tr("Rejected") }}</th><th class="right">{{ tr("Rate") }}</th>{% if first %}<th class="rj-bar-h"></th>{% endif %}</tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ tr(r.label) }}</td><td class="right">{{ r.collected }}</td><td class="right">{{ r.rejected or 0 }}</td>
     <td class="right"><strong>{{ '%.1f'|format(r.rate) }}%</strong></td>{% if first %}<td class="rj-bar"><div class="rj-track"><span style="width: {{ (100 * r.rate / mx) if mx else 0 }}%"></span></div></td>{% endif %}</tr>
   {% else %}<tr><td colspan="5" class="muted">{{ tr("No samples.") }}</td></tr>{% endfor %}</tbody>
 </table>
@@ -12,8 +12,8 @@
 {% macro share_table(title, rows, bars=True) %}
 {% set mx = (rows|map(attribute='share')|max) if rows else 0 %}
 <table class="rj-table">
-  <thead><tr><th>{{ title }}</th><th class="right">{{ tr("Rejected") }}</th><th class="right">{{ tr("Share") }}</th>{% if bars %}<th class="rj-bar-h"></th>{% endif %}</tr></thead>
-  <tbody>{% for r in rows %}<tr><td>{{ r.label }}</td><td class="right">{{ r.rejected }}</td><td class="right">{{ '%.1f'|format(r.share) }}%</td>
+  <thead><tr><th>{{ tr(title) }}</th><th class="right">{{ tr("Rejected") }}</th><th class="right">{{ tr("Share") }}</th>{% if bars %}<th class="rj-bar-h"></th>{% endif %}</tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ tr(r.label) }}</td><td class="right">{{ r.rejected }}</td><td class="right">{{ '%.1f'|format(r.share) }}%</td>
     {% if bars %}<td class="rj-bar"><div class="rj-track"><span style="width: {{ (100 * r.share / mx) if mx else 0 }}%"></span></div></td>{% endif %}</tr>
   {% else %}<tr><td colspan="4" class="muted">{{ tr("No rejections.") }}</td></tr>{% endfor %}</tbody>
 </table>

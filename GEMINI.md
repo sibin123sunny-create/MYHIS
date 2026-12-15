@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. The newest dated section (currently **13**) comes first.
+> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. The newest dated section (currently **14**) comes first.
 
 This is **Ḥayāh**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
 documents are named for Claude, but they apply to every agent working on this repository.
@@ -51,11 +51,11 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 289; they take about 14–17 minutes, and all must pass. The user
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 290; they take about 14–17 minutes, and all must pass. The user
   wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
   since the last passing run.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic
-  entry in `hms/translations/ar.json` (`flask --app hms i18n-missing` must print nothing); keep English output
+  entry in `hms/translations/ar.json` (`flask --app hms i18n-missing` must print nothing; form validation `errors.append("…")` / `problems.append("…")` texts are checked too); keep English output
   identical (plurals as two keys); a translated `<option>` needs `value="English"`; never compare against or post a
   `tr()` value; messages stay English in code and are translated when shown (`i18n.message`); new modules go in
   `i18n.MESSAGE_MODULES`. Data is stored in English; Arabic digits typed by users become 0-9.

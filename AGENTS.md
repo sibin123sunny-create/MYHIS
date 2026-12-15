@@ -192,7 +192,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 - Verify on a throwaway instance (temporary database, `init_db` + `seed_demo`), never the dev database; stop
   any server you started and reset the viewport afterwards.
 - **Arabic (phase 55 / 55b):** every UI text goes through `tr()` (scripts: `hmsT('…')`) and gets an Arabic entry in
-  `hms/translations/ar.json`; `flask --app hms i18n-missing` must print nothing. Keep the English output identical
+  `hms/translations/ar.json`; `flask --app hms i18n-missing` must print nothing (form validation `errors.append("…")` / `problems.append("…")` texts included). Keep the English output identical
   (singular / plural as two keys, not "patient(s)"). A translated `<option>` needs `value="English"`; never compare
   against or post a `tr()` value. Messages (flash, `RuleError`, JSON errors) stay English in code; add a new module to
   `i18n.MESSAGE_MODULES` and its status / type lists to the matching `*_texts()` set. Patient handouts use
@@ -217,7 +217,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-  The user wants the **full** suite (289 tests, about 14–17 minutes) before every push, not a `-k` subset; a re-run
+  The user wants the **full** suite (290 tests, about 14–17 minutes) before every push, not a `-k` subset; a re-run
   may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

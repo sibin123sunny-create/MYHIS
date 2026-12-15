@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **13**) comes first.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **14**) comes first.
 
 ## Current state (updated 15 Dec 2026)
 
@@ -58,7 +58,14 @@ The module list further down is the full target roadmap; this section records wh
   byte-identical (tests compare English; singular / plural as two keys, never "patient(s)"), give every translated
   `<option>` a `value="English"` (never compare against or post a `tr()` value), add a new module to
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
-  `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
+  `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown);
+  form validation lists `errors.append("…")` / `problems.append("…")` are messages too (checked by the coverage test,
+  `i18n.MESSAGE_LISTS`, also `warnings` / `issues` / `out`, and the return values of `*_problem(s)` / `*_error` /
+  `check_value` functions, `MESSAGE_RETURNS`) – don't glue English plural endings into them. Screen texts held in
+  constants or passed to macros (KPI names / formulas, list titles, stage names, Deleted Records kinds) must be shown
+  with `tr()` / `msg()` and listed in `i18n.screen_value_texts()` (`dict_texts(module, keys)` reads dict literals);
+  a message inside a message is translated too (`message` recurses one level; lower-cased labels use their
+  capitalised entry; patterns are tried most fixed text first). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
 - **Development paused after 59b-2 (user, 16 Dec):** the user said to stop after CSSD 59b-2. The standing
   instruction to keep building automatically is suspended: do **not** start 59c or any new phase until the user
@@ -73,7 +80,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 289 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 290 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far

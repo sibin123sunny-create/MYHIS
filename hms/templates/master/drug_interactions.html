@@ -13,10 +13,7 @@
   </form>
 </div>
 {% include "master/_drug_tabs.html" %}
-<p class="muted small">Checked when a doctor prescribes, against the patient's active medicines. A side is a generic
-  (also found inside combinations, e.g. Amoxicillin in Amoxicillin + Clavulanic Acid) or a drug class (matched as part of the
-  generic's class, e.g. "NSAID"). Minor interactions are shown for information; Moderate and above need a reason to go ahead.
-  The same generic or the same drug class twice is flagged as duplicate therapy without a rule here.</p>
+<p class="muted small">{{ tr("Checked when a doctor prescribes, against the patient's active medicines. A side is a generic (also found inside combinations, e.g. Amoxicillin in Amoxicillin + Clavulanic Acid) or a drug class (matched as part of the generic's class, e.g. NSAID). Minor interactions are shown for information; Moderate and above need a reason to go ahead. The same generic or the same drug class twice is flagged as duplicate therapy without a rule here.") }}</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">

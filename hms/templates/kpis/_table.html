@@ -1,11 +1,11 @@
 {% for group, rows in groups %}
-<section class="card"><h2>{{ group }}</h2><div class="table-wrap"><table class="kpi-table">
+<section class="card"><h2>{{ tr(group) }}</h2><div class="table-wrap"><table class="kpi-table">
   <thead><tr><th>{{ tr("Indicator") }}</th><th class="right">{{ tr("Value") }}</th><th class="right">{{ tr("Numerator") }}</th><th class="right">{{ tr("Denominator") }}</th><th>{{ tr("How it is calculated") }}</th></tr></thead>
   <tbody>{% for k in rows %}
-  <tr><td>{{ k.name }}</td>
-    <td class="right nowrap"><strong>{{ '—' if k.value is none else k.value }}</strong>{% if k.value is not none and k.unit %} {{ k.unit }}{% endif %}</td>
+  <tr><td>{{ msg(k.name) }}</td>
+    <td class="right nowrap"><strong>{{ '—' if k.value is none else k.value }}</strong>{% if k.value is not none and k.unit %} {{ tr(k.unit) }}{% endif %}</td>
     <td class="right">{{ '' if k.num is none else k.num }}</td><td class="right">{{ '' if k.den is none else k.den }}</td>
-    <td class="small muted">{{ k.formula }}</td></tr>
+    <td class="small muted">{{ msg(k.formula) }}</td></tr>
   {% endfor %}</tbody>
 </table></div></section>
 {% endfor %}

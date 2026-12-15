@@ -18,6 +18,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 from .db import audit, get_db
 from .drugs import parse_barcode
 from .errors import RuleError, json_endpoint
+from .i18n import message as i18n_message
 from .modules import requires
 
 bp = Blueprint("mar", __name__, url_prefix="/nursing/mar")
@@ -438,7 +439,7 @@ def scan_check(aid):
         db.commit()
         return jsonify({
             "ok": True, "stage": "Wristband", "outcome": "Blocked", "right_patient": False,
-            "warnings": [warn], "message": warn,
+            "warnings": [i18n_message(warn)], "message": i18n_message(warn),
         })
 
     m_code = (data.get("medicine_code") or "").strip()[:120]
@@ -475,7 +476,8 @@ def scan_check(aid):
                   medicine_code=norm_m, matched_item_id=item["id"] if item else None, warnings=[warn])
         audit("mar_scan_warn", "admission", aid)
         db.commit()
-        return jsonify({"ok": True, "stage": "Medicine", "outcome": "Blocked", "warnings": [warn], "message": warn})
+        return jsonify({"ok": True, "stage": "Medicine", "outcome": "Blocked", "warnings": [i18n_message(warn)],
+                        "message": i18n_message(warn)})
 
     m = target_row["med"]
     sched_at = None
@@ -516,9 +518,9 @@ def scan_check(aid):
         "item": {"id": item["id"], "brand_name": item["brand_name"], "dose_label": item["dose_label"],
                  "barcode": item["barcode"]} if item is not None else None,
         "five_rights": fr["rights"],
-        "warnings": fr["warnings"],
-        "message": (fr["warnings"][0] if fr["warnings"]
-                    else f"Five Rights verified for {m['drug']} ({item['brand_name']})."),
+        "warnings": [i18n_message(w) for w in fr["warnings"]],
+        "message": i18n_message(fr["warnings"][0] if fr["warnings"]
+                                else f"Five Rights verified for {m['drug']} ({item['brand_name']})."),
     })
 
 

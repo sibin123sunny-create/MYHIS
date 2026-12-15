@@ -14,7 +14,7 @@
     <button class="btn">{{ tr("Search") }}</button>
   </form>
 </div>
-<p class="muted small">{{ tr("Diagnosis codes the doctor searches in the EMR entry.") }} {{ tr('1 code') if total == 1 else tr('%(n)s codes', n=total) }}{{ ' found' if q or status }}. An inactive code is no longer offered; visits keep the code they were saved with. The EMR offers <strong>{{ in_use }}</strong> {{ tr("codes (Master → Code Sets).") }}</p>
+<p class="muted small">{{ tr("Diagnosis codes the doctor searches in the EMR entry.") }} {{ tr('1 code') if total == 1 else tr('%(n)s codes', n=total) }}{{ tr(' found') if q or status }}. {{ tr("An inactive code is no longer offered; visits keep the code they were saved with.") }} {{ tr("The EMR offers") }} <strong>{{ in_use }}</strong> {{ tr("codes (Master → Code Sets).") }}</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">

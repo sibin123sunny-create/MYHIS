@@ -149,7 +149,8 @@ def settings(db, section):
 
 
 def level_name(st, n):
-    return st[f"level{n}_name"] or f"Level {n}"
+    from .i18n import tr
+    return tr(st[f"level{n}_name"]) if st[f"level{n}_name"] else tr("Level %(n)s", n=n)
 
 
 def pacs_link(st, order, mrn):

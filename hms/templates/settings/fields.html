@@ -18,7 +18,7 @@
   <div class="settings-layout">
     <nav class="section-nav">
       {% for key, title, fs, nvis in sections %}
-        <button type="button" class="sec-btn" data-sec="{{ key }}">{{ title }}
+        <button type="button" class="sec-btn" data-sec="{{ key }}">{{ tr(title) }}
           <span class="muted small">{{ nvis }}/{{ fs|length }}</span></button>
       {% endfor %}
     </nav>
@@ -26,7 +26,7 @@
       {% for key, title, fs, nvis in sections %}
       <section class="card sec-panel" id="sec-{{ key }}">
         <div class="card-head">
-          <h2>{{ title }}</h2>
+          <h2>{{ tr(title) }}</h2>
           <span class="small">
             <button type="button" class="link" data-bulk="v1">{{ tr("Show all") }}</button> ·
             <button type="button" class="link" data-bulk="v0">{{ tr("Hide all") }}</button>
@@ -40,7 +40,7 @@
             {% set c = cfg[f.key] %}
             <tr class="{{ 'row-list' if f.type == 'list' }}{{ ' row-sub' if f.list }}">
               <td>
-                {% if f.list %}<span class="muted">↳</span> {% endif %}<strong>{{ f.label }}</strong>
+                {% if f.list %}<span class="muted">↳</span> {% endif %}<strong>{{ tr(f.label) }}</strong>
                 {% if f.lock %}<span class="badge">{{ tr("Always required") }}</span>{% endif %}
                 {% if f.hint %}<div class="muted small">{{ f.hint }}</div>{% endif %}
               </td>

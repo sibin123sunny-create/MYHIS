@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head">
   <div><h1>{{ svc.name }} <span class="mono muted small">{{ svc.code }}</span></h1>
-    <p class="muted">{{ svc.category }} · parameters are copied onto each result when it is entered, so later changes don't alter old reports.</p></div>
+    <p class="muted">{{ svc.category }} · {{ tr("Parameters are copied onto each result when it is entered, so later changes don't alter old reports.") }}</p></div>
   <div class="actions"><a class="btn ghost" href="{{ url_for('diagmaster.lab_tests') }}">{{ tr("← Lab tests") }}</a></div>
 </div>
 <form method="post" class="card toolbar">

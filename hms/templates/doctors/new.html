@@ -8,7 +8,7 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <p class="muted">{{ tr("A doctor profile belongs to an employee of type") }} <strong>{{ tr("Doctor") }}</strong> {{ tr("or") }} <strong>{{ tr("Non MD") }}</strong>
     {{ tr("(social worker, dietitian, respiratory therapist, physiotherapist, …). Appointments are booked against it.") }}</p>
-  {{ employee_picker(pick, 'Doctor and Non MD employees without a doctor profile, or add a new employee here.' if pick.allow_new else tr('Doctor and Non MD employees without a doctor profile.')) }}
+  {{ employee_picker(pick, tr('Doctor and Non MD employees without a doctor profile, or add a new employee here.') if pick.allow_new else tr('Doctor and Non MD employees without a doctor profile.')) }}
   <h2>{{ tr("Doctor profile") }}</h2>
   {{ profile_fields(d, departments, clinics, slot_choices, enc_types, fees) }}
   <div class="form-actions">

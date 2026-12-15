@@ -5,7 +5,7 @@
 <h1>{{ tr("IVF Outcomes") }}</h1>
 <dl class="kv">
   <dt>{{ tr("Cycles") }}</dt><dd>{{ totals.cycles }} {{ tr("total ·") }} {{ totals.completed }} {{ tr("completed ·") }} {{ totals.transferred }} {{ tr("transfers ·") }} {{ totals.freeze_all }} {{ tr("closed without transfer ·") }} {{ totals.donor }} {{ tr("donor cycles") }}</dd>
-  <dt>{{ tr("Outcomes") }}</dt><dd>{{ tr("Positive beta hCG:") }} {{ totals.beta_pos }} ({{ '%.1f'|format(totals.beta_pct) }}%) · Clinical pregnancy: {{ totals.clinical_preg }} ({{ '%.1f'|format(totals.preg_pct) }}%) · Avg oocytes: {{ '%.1f'|format(totals.avg_oocytes) }}</dd>
+  <dt>{{ tr("Outcomes") }}</dt><dd>{{ tr("Positive beta hCG:") }} {{ totals.beta_pos }} ({{ '%.1f'|format(totals.beta_pct) }}%) · {{ tr("Clinical pregnancy") }}: {{ totals.clinical_preg }} ({{ '%.1f'|format(totals.preg_pct) }}%) · {{ tr("Avg oocytes") }}: {{ '%.1f'|format(totals.avg_oocytes) }}</dd>
   <dt>{{ tr("Embryos") }}</dt><dd>{{ embryos.total }} {{ tr("total ·") }} {{ embryos.transferred }} {{ tr("transferred ·") }} {{ embryos.frozen }} {{ tr("frozen ·") }} {{ embryos.arrested }} {{ tr("arrested ·") }} {{ embryos.discarded }} {{ tr("discarded") }}</dd>
 </dl>
 <section><h2>{{ tr("By cycle type") }}</h2>

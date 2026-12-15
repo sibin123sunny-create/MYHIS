@@ -16,6 +16,6 @@
 </form>
 <section class="card">{% include "ip/_census_table.html" %}
   <p class="muted small">{{ tr("Opening = patients in the station at 00:00;") }} {{ tr('now = opening + admitted + transferred in − transferred out − discharged.') if is_today else tr('closing = at 24:00 = opening + admitted + transferred in − transferred out − discharged.') }}
-    Moves between beds of the same station are listed as transfers but don't change its count. Cancelled admissions are left out.</p></section>
+    {{ tr("Moves between beds of the same station are listed as transfers but don't change its count. Cancelled admissions are left out.") }}</p></section>
 {% include "ip/_census_events.html" %}
 {% endblock %}

@@ -13871,3 +13871,28 @@ def test_cssd_59b2_bowie_dick_gate_qc_log_and_repairs(client, app):
         assert get_db().execute("SELECT COUNT(*) FROM cssd_qc_tests WHERE machine_id = ?", (steam,)).fetchone()[0] == 2
     arabic_pages_keep_english_values(app, client, {"cssdqc"}, 2)
 
+
+
+def test_form_validation_messages_show_in_arabic(client, app):
+    """Validation lists (errors.append / problems.append) are in the Arabic coverage check and are shown translated,
+    also when built with values (pattern keys)."""
+    from hms import i18n
+    keys = i18n.python_messages()
+    assert "Enter the location name." in keys and "A location named {0} already exists." in keys
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        db.commit()
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/master/cssd/locations")
+    html = client.post("/master/cssd/locations", data={"_csrf": t, "name": "", "kind": "Ward", "active": "1"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "أدخل اسم الموقع." in html and "Enter the location name." not in html
+    html = client.post("/master/cssd/locations", data={"_csrf": t, "name": "Emergency Department", "kind": "ER", "active": "1"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "يوجد موقع باسم Emergency Department بالفعل." in html
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()

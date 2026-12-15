@@ -9,6 +9,6 @@
   <dt>{{ tr("ER waiting times") }}</dt><dd>{{ tr("Avg triage") }} {{ '%.1f'|format(er.avg_triage_wait) }} {{ tr("min · Avg doctor") }} {{ '%.1f'|format(er.avg_doc_wait) }} {{ tr("min · Median") }} {{ '%.1f'|format(er.median_doc_wait) }} {{ tr("min · Within target") }} {{ '%.1f'|format(er.within_target_pct) }}%</dd>
   <dt>{{ tr("Revenue & cash") }}</dt><dd>{{ tr("Billed net") }} {{ '%.2f'|format(rev.totals.net) }} {{ tr("· Collected on bills") }} {{ '%.2f'|format(rev.totals.paid) }} ({{ '%.1f'|format(rev.collection_pct) }}%) · Net cash {{ '%.2f'|format(rev.cash_collected) }}</dd>
   <dt>{{ tr("Insurance claims") }}</dt><dd>{{ rev.claims.cnt }} {{ tr("claims · Claimed") }} {{ '%.2f'|format(rev.claims.claimed) }} {{ tr("· Settled") }} {{ '%.2f'|format(rev.claims.paid) }} {{ tr("· Disallowed") }} {{ '%.2f'|format(rev.claims.disallowed) }}</dd>
-  <dt>{{ tr("IVF outcomes") }}</dt><dd>{{ ivf.totals.cycles }} {{ tr("cycles ·") }} {{ ivf.totals.transferred }} {{ tr("transfers · hCG+") }} {{ ivf.totals.beta_pos }} ({{ '%.1f'|format(ivf.totals.beta_pct) }}%) · Clinical pregnancy {{ ivf.totals.clinical_preg }} ({{ '%.1f'|format(ivf.totals.preg_pct) }}%)</dd>
+  <dt>{{ tr("IVF outcomes") }}</dt><dd>{{ ivf.totals.cycles }} {{ tr("cycles ·") }} {{ ivf.totals.transferred }} {{ tr("transfers · hCG+") }} {{ ivf.totals.beta_pos }} ({{ '%.1f'|format(ivf.totals.beta_pct) }}%) · {{ tr("Clinical pregnancy") }} {{ ivf.totals.clinical_preg }} ({{ '%.1f'|format(ivf.totals.preg_pct) }}%)</dd>
 </dl>
 {% endblock %}

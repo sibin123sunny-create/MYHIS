@@ -30,7 +30,7 @@
       <dt>{{ tr("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
       <dt>{{ tr("Doctor") }}</dt><dd>{{ a.doctor_name }}{% if a.department %} · {{ a.department }}{% endif %}</dd>
       <dt>{{ tr("Payer") }}</dt><dd>{{ a.payer_type or '—' }}</dd>
-      <dt>{{ tr("Bed") }}</dt><dd>{{ a.station }} · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · {{ a.category }} ({{ '%.2f'|format(a.rate) }} {{ a.charge_basis|lower }})</dd>
+      <dt>{{ tr("Bed") }}</dt><dd>{{ a.station }} · {{ a.ward }} <strong>{{ a.bed_no }}</strong> · {{ a.category }} ({{ '%.2f'|format(a.rate) }} {{ tr(a.charge_basis|lower) }})</dd>
       {% if req %}<dt>{{ tr("Requested") }}</dt><dd>{{ req.requested_at|nice_date }} {{ tr("by") }} {{ req.by_name }} ({{ req.priority }}){% if req.encounter_no %} {{ tr("from") }} {{ req.encounter_no }}{% endif %}</dd>{% endif %}
       {% if a.advised_at %}<dt>{{ tr("Discharge") }}</dt><dd>{{ a.discharge_type }} {{ tr("· advised") }} {{ a.advised_at|nice_date }} {{ a.advised_at[11:16]|time12 }}{% if a.discharge_note %}<div class="muted small">{{ a.discharge_note }}</div>{% endif %}</dd>{% endif %}
       {% if dsummary %}<dt>{{ tr("Discharge summary") }}</dt><dd><span class="badge {{ 'ds-verified' if dsummary.status == 'Verified' else 's-checkedin' }}">{{ tr(dsummary.status) }}</span>
@@ -56,7 +56,7 @@
 {% for x in extras %}
 <div class="ip-bar req ip-extra">
   <span>{% if x.transfer_type == 'Held' %}🔒 <strong>{{ x.ward }} {{ x.bed_no }}</strong> {{ tr("is held for the patient since") }}
-    {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }} {{ tr("· charged beside") }} {{ a.bed_no }} ({{ '%.2f'|format(x.rate) }} {{ x.charge_basis|lower }})
+    {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }} {{ tr("· charged beside") }} {{ a.bed_no }} ({{ '%.2f'|format(x.rate) }} {{ tr(x.charge_basis|lower) }})
     {% else %}{{ tr("🏥 Temporarily in") }} <strong>{{ x.ward }} {{ x.bed_no }}</strong> {{ tr("since") }} {{ x.from_at|nice_date }} {{ x.from_at[11:16]|time12 }}
     · {{ a.bed_no }} {{ tr("stays theirs and is charged;") }} {{ x.bed_no }} {{ tr("is not") }}{% endif %}</span>
   {% if can('adt_inpatients', 'edit') %}<span>
@@ -85,7 +85,7 @@
               'Temporary': 'OT / procedure: shown in both beds, only the own bed charged'}[t] }}</span></label>{% endfor %}
         </fieldset>
         <label><span>{{ tr("New bed") }}<b class="star">*</b></span><select name="bed_id" required><option value="">{{ tr("Choose…") }}</option>
-          {% for b in beds %}<option value="{{ b.id }}" {{ 'disabled' if b.why }}>{{ '★ ' if b.id in matching and not b.why }}{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ b.charge_basis|lower }}){{ ' – ' ~ b.why if b.why }}{{ ' – other gender in the room' if b.note and not b.why }}</option>{% endfor %}</select></label>
+          {% for b in beds %}<option value="{{ b.id }}" {{ 'disabled' if b.why }}>{{ '★ ' if b.id in matching and not b.why }}{{ b.ward }} {{ b.bed_no }} – {{ b.category }} ({{ '%.2f'|format(b.rate) }} {{ tr(b.charge_basis|lower) }}){{ ' – ' ~ b.why if b.why }}{{ ' – other gender in the room' if b.note and not b.why }}</option>{% endfor %}</select></label>
         <label><span>{{ tr("Reason") }}<b class="star">*</b></span><input name="reason" maxlength="200" required placeholder="{{ tr('e.g. Shifted to ICU, patient request') }}" value="{{ treq.reason[:200] if treq else '' }}"></label>
         <button class="btn primary">{{ tr("Transfer") }}</button>
       </form></details>
@@ -133,7 +133,7 @@
     <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Category") }}</th><th>{{ tr("From") }}</th><th>{{ tr("To") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("By") }}</th></tr></thead>
     <tbody>{% for s in stays %}
       <tr><td><strong>{{ s.bed_no }}</strong> <span class="muted small">{{ s.ward }}</span></td>
-        <td>{{ s.category }} <span class="muted small">{{ '%.2f'|format(s.rate) }} {{ s.charge_basis|lower }}</span></td>
+        <td>{{ s.category }} <span class="muted small">{{ '%.2f'|format(s.rate) }} {{ tr(s.charge_basis|lower) }}</span></td>
         <td class="nowrap">{{ s.from_at|nice_date }} {{ s.from_at[11:16]|time12 }}</td>
         <td class="nowrap">{% if s.to_at %}{{ s.to_at|nice_date }} {{ s.to_at[11:16]|time12 }}{% else %}<span class="badge ip-admitted">{{ tr("current") }}</span>{% endif %}</td>
         <td>{{ s.reason or '' }}{% if s.asked_by %}<div class="muted small">{{ tr("Requested by") }} {{ s.asked_by }} · {{ s.asked_at|nice_date }} {{ s.asked_at[11:16]|time12 }}</div>{% endif %}</td><td>{{ s.by_name or '' }}</td></tr>

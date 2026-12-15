@@ -37,7 +37,7 @@
 </div>
 
 <section class="card">
-  <h2>{{ tabs[tab] }}</h2>
+  <h2>{{ tr(tabs[tab]) }}</h2>
   {% if tab == 'appointment' %}<p class="muted small">{{ tr("Everyone booked for the day; checked-in patients show their token.") }}</p>
   {% elif tab == 'checkedin' %}<p class="muted small">{{ tr("Appointment patients whose encounter has been created.") }}</p>
   {% elif tab == 'walkin' %}<p class="muted small">{{ tr("Patients seen without an appointment.") }}</p>{% endif %}

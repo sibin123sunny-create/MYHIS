@@ -22,7 +22,7 @@
     <table class="fee-table">
       <thead><tr><th>{{ tr("Stage") }}</th><th>{{ tr("Bill line") }}</th><th>{{ tr("Amount") }}</th><th></th></tr></thead>
       <tbody>{% for st, label in stages.items() %}{% set it = items.get(st) %}
-        <tr><td>{{ label }}</td>
+        <tr><td>{{ tr(label) }}</td>
           <td><input name="desc_{{ st }}" value="{{ it.description if it else '' }}" maxlength="120" placeholder="{{ label }}" aria-label="{{ label }} bill line"></td>
           <td><input type="number" step="0.01" min="0" name="amount_{{ st }}" value="{{ it.amount if it else '' }}" aria-label="{{ label }} amount" placeholder="{{ tr('not charged') }}"></td>
           <td>{% if st in per_embryo %}<label class="check small"><input type="checkbox" name="per_{{ st }}" value="1" {{ 'checked' if it and it.per_embryo }}> {{ tr("per embryo") }}</label>{% endif %}</td></tr>

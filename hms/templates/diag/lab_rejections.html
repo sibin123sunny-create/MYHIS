@@ -15,7 +15,7 @@
   <label class="small">{{ tr("Sample type") }} <select name="sample_type"><option value="">{{ tr("All") }}</option>{% for r in types %}<option {{ 'selected' if f.sample_type == r }}>{{ r }}</option>{% endfor %}</select></label>
   <label class="small">{{ tr("Collected by") }} <select name="collector"><option value="">{{ tr("All") }}</option>{% for u in collectors %}<option value="{{ u.id }}" {{ 'selected' if f.collector == u.id }}>{{ u.full_name }}</option>{% endfor %}</select></label>
   <label class="small">{{ tr("Visit") }} <select name="visit"><option value="">{{ tr("All") }}</option>{% for r in visits %}<option {{ 'selected' if f.visit == r }}>{{ r }}</option>{% endfor %}</select></label>
-  <label class="small">{{ tr("Stage") }} <select name="stage"><option value="">{{ tr("All") }}</option>{% for r in stages %}<option {{ 'selected' if f.stage == r }}>{{ r }}</option>{% endfor %}</select></label>
+  <label class="small">{{ tr("Stage") }} <select name="stage"><option value="">{{ tr("All") }}</option>{% for r in stages %}<option value="{{ r }}" {{ 'selected' if f.stage == r }}>{{ tr(r) }}</option>{% endfor %}</select></label>
   <button class="btn primary">{{ tr("Show") }}</button>
   {% if query %}<a class="btn ghost" href="{{ url_for('lab.rejections') }}">{{ tr("This month") }}</a>{% endif %}
 </form>

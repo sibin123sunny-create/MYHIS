@@ -4,13 +4,13 @@
 <section class="pv-card {{ cls }}">
   <div class="pv-card-head">
     <span class="pv-ic">{{ icon }}</span>
-    <div><strong>{{ title }}</strong><div class="muted small">{{ range_label }}</div></div>
+    <div><strong>{{ tr(title) }}</strong><div class="muted small">{{ tr(range_label) }}</div></div>
   </div>
   <div class="pv-counts">
     <div class="pv-nums">
-      {% for k in keys %}<div class="pv-num n-{{ k|lower }}"><span>{{ k }}</span><b>{{ data[k] }}</b></div>{% endfor %}
+      {% for k in keys %}<div class="pv-num n-{{ k|lower }}"><span>{{ tr(k) }}</span><b>{{ data[k] }}</b></div>{% endfor %}
     </div>
-    <a class="pv-go" href="{{ url_for('emr.chart', pid=p.id, eid=eid_, tab=tab_key) }}" aria-label="Open {{ title }}">→</a>
+    <a class="pv-go" href="{{ url_for('emr.chart', pid=p.id, eid=eid_, tab=tab_key) }}" aria-label="{{ tr(title) }}">→</a>
   </div>
 </section>
 {% endmacro %}

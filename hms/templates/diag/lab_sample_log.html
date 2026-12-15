@@ -12,7 +12,7 @@
   <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Sample no., MRN, name or visit') }}">
   <select name="status" aria-label="{{ tr('Status') }}">
     <option value="">{{ tr("All statuses") }}</option>
-    {% for st in statuses %}<option {{ 'selected' if st == status }}>{{ st }}</option>{% endfor %}
+    {% for st in statuses %}<option value="{{ st }}" {{ 'selected' if st == status }}>{{ tr(st) }}</option>{% endfor %}
   </select>
   <span class="small muted">{{ tr("Collected") }}</span>
   <input type="date" name="from" value="{{ dfrom }}" aria-label="{{ tr('Collected from') }}">
