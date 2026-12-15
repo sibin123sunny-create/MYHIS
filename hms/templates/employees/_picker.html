@@ -2,10 +2,10 @@
    Expects `pick` from employees.picker_context(). Posts employee_id ("new" for a new one) and emp_* fields. #}
 {% macro employee_picker(pick, hint='') -%}
 <div class="grid">
-  <label><span>Employee<b class="star">*</b></span>
+  <label><span>{{ tr("Employee") }}<b class="star">*</b></span>
     <select name="employee_id" id="empSel" required>
       <option value=""></option>
-      {% if pick.allow_new %}<option value="new" {{ 'selected' if pick.selected == 'new' }}>+ New employee…</option>{% endif %}
+      {% if pick.allow_new %}<option value="new" {{ 'selected' if pick.selected == 'new' }}>{{ tr("+ New employee…") }}</option>{% endif %}
       {% for t in pick.types %}
       <optgroup label="{{ t }}">
         {% for e in pick.candidates if e.user_type == t %}
@@ -20,30 +20,30 @@
 
 <div id="empDetails" class="emp-card" hidden>
   <dl class="kv">
-    <dt>Type</dt><dd data-k="user_type"></dd>
-    <dt>Employee no.</dt><dd data-k="employee_no"></dd>
-    <dt>Designation</dt><dd data-k="designation"></dd>
-    <dt>Phone</dt><dd data-k="phone"></dd>
-    <dt>Email</dt><dd data-k="email"></dd>
-    <dt>Doctor profile</dt><dd data-k="clinic"></dd>
+    <dt>{{ tr("Type") }}</dt><dd data-k="user_type"></dd>
+    <dt>{{ tr("Employee no.") }}</dt><dd data-k="employee_no"></dd>
+    <dt>{{ tr("Designation") }}</dt><dd data-k="designation"></dd>
+    <dt>{{ tr("Phone") }}</dt><dd data-k="phone"></dd>
+    <dt>{{ tr("Email") }}</dt><dd data-k="email"></dd>
+    <dt>{{ tr("Doctor profile") }}</dt><dd data-k="clinic"></dd>
   </dl>
 </div>
 
 {% if pick.allow_new %}
 {% set n = pick.new %}
 <div id="empNew" class="emp-card" hidden>
-  <h3>New employee</h3>
+  <h3>{{ tr("New employee") }}</h3>
   <div class="grid">
-    <label><span>Employee type<b class="star">*</b></span>
+    <label><span>{{ tr("Employee type") }}<b class="star">*</b></span>
       <select name="emp_user_type">
         {% for t in pick.types %}<option {{ 'selected' if n.user_type == t }}>{{ t }}</option>{% endfor %}
       </select>
     </label>
-    <label><span>Full name<b class="star">*</b></span><input name="emp_full_name" value="{{ n.full_name or '' }}" maxlength="100"></label>
-    <label>Employee no. <input name="emp_employee_no" value="{{ n.employee_no or '' }}" maxlength="30"></label>
-    <label>Designation <input name="emp_designation" value="{{ n.designation or '' }}" maxlength="80" placeholder="e.g. Consultant, Physiotherapist, Dietitian"></label>
-    <label>Phone <input name="emp_phone" type="tel" value="{{ n.phone or '' }}" maxlength="20"></label>
-    <label>Email <input name="emp_email" type="email" value="{{ n.email or '' }}" maxlength="120"></label>
+    <label><span>{{ tr("Full name") }}<b class="star">*</b></span><input name="emp_full_name" value="{{ n.full_name or '' }}" maxlength="100"></label>
+    <label>{{ tr("Employee no.") }} <input name="emp_employee_no" value="{{ n.employee_no or '' }}" maxlength="30"></label>
+    <label>{{ tr("Designation") }} <input name="emp_designation" value="{{ n.designation or '' }}" maxlength="80" placeholder="{{ tr('e.g. Consultant, Physiotherapist, Dietitian') }}"></label>
+    <label>{{ tr("Phone") }} <input name="emp_phone" type="tel" value="{{ n.phone or '' }}" maxlength="20"></label>
+    <label>{{ tr("Email") }} <input name="emp_email" type="email" value="{{ n.email or '' }}" maxlength="120"></label>
   </div>
 </div>
 {% endif %}

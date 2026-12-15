@@ -1,18 +1,18 @@
 {# Gender and age limit toggles (template and heading). #}
 {% macro limits(x, genders, age_units) %}
 <div class="tc-box">
-  <label class="switch"><input type="checkbox" name="gender_on" value="1" {{ 'checked' if x.genders }} data-toggles="gender-opts"><span></span> Gender</label>
+  <label class="switch"><input type="checkbox" name="gender_on" value="1" {{ 'checked' if x.genders }} data-toggles="gender-opts"><span></span> {{ tr("Gender") }}</label>
   <div class="tc-opts" id="gender-opts">
     {% set chosen = (x.genders or '').split('|') %}
     {% for gx in genders %}<label class="check"><input type="checkbox" name="genders" value="{{ gx }}" {{ 'checked' if gx in chosen }}> {{ gx }}</label>{% endfor %}
   </div>
 </div>
 <div class="tc-box">
-  <label class="switch"><input type="checkbox" name="age_on" value="1" {{ 'checked' if x.age_from is not none or x.age_to is not none }} data-toggles="age-opts"><span></span> Age</label>
+  <label class="switch"><input type="checkbox" name="age_on" value="1" {{ 'checked' if x.age_from is not none or x.age_to is not none }} data-toggles="age-opts"><span></span> {{ tr("Age") }}</label>
   <div class="tc-opts tc-age" id="age-opts">
     {% for end in ('from', 'to') %}
     <div class="tc-agebox"><input name="age_{{ end }}" inputmode="numeric" placeholder="{{ end|capitalize }}" value="{{ x['age_' ~ end] if x['age_' ~ end] is not none else '' }}">
-      <select name="age_{{ end }}_unit">{% for u in age_units %}<option {{ 'selected' if (x['age_' ~ end ~ '_unit'] or 'Years') == u }}>{{ u }}</option>{% endfor %}</select></div>
+      <select name="age_{{ end }}_unit">{% for u in age_units %}<option value="{{ u }}" {{ 'selected' if (x['age_' ~ end ~ '_unit'] or 'Years') == u }}>{{ tr(u) }}</option>{% endfor %}</select></div>
     {% endfor %}
   </div>
 </div>

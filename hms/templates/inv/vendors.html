@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Vendor Master{% endblock %}
+{% block title %}{{ tr("Vendor Master") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Vendor Master</h1><p class="muted">Suppliers, their contracts and agreed prices.</p></div>
+<div class="head"><div><h1>{{ tr("Vendor Master") }}</h1><p class="muted">{{ tr("Suppliers, their contracts and agreed prices.") }}</p></div>
   <div class="toolbar">
-    <form method="get" class="toolbar" style="margin:0"><input type="search" name="q" value="{{ q }}" placeholder="Name, code or phone"><button class="btn">Search</button></form>
-    {% if can('vendors', 'create') %}<a class="btn primary" href="{{ url_for('vendors.edit') }}">New vendor</a>{% endif %}
+    <form method="get" class="toolbar" style="margin:0"><input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Name, code or phone') }}"><button class="btn">{{ tr("Search") }}</button></form>
+    {% if can('vendors', 'create') %}<a class="btn primary" href="{{ url_for('vendors.edit') }}">{{ tr("New vendor") }}</a>{% endif %}
   </div></div>
 <section class="card">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Code</th><th>Vendor</th><th>Contact</th><th>Phone</th><th>Tax no.</th><th class="right">Terms</th><th class="right">Contracts</th><th class="right">Price agreements</th><th>Status</th></tr></thead>
+    <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Vendor") }}</th><th>{{ tr("Contact") }}</th><th>{{ tr("Phone") }}</th><th>{{ tr("Tax no.") }}</th><th class="right">{{ tr("Terms") }}</th><th class="right">{{ tr("Contracts") }}</th><th class="right">{{ tr("Price agreements") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>{% for v in rows %}
       <tr class="{{ 'inactive' if not v.active }}"><td class="mono">{{ v.code }}</td><td><a href="{{ url_for('vendors.view', vid=v.id) }}"><strong>{{ v.name }}</strong></a></td>
         <td>{{ v.contact_person or '' }}</td><td>{{ v.phone or '' }}</td><td class="mono small">{{ v.tax_no or '' }}</td>
         <td class="right">{{ v.payment_terms_days }} d</td><td class="right">{{ v.n_contracts }}</td><td class="right">{{ v.n_prices }}</td>
-        <td>{{ 'Active' if v.active else 'Inactive' }}</td></tr>
-    {% else %}<tr><td colspan="9" class="muted">No vendors yet.</td></tr>{% endfor %}</tbody>
+        <td>{{ tr('Active') if v.active else tr('Inactive') }}</td></tr>
+    {% else %}<tr><td colspan="9" class="muted">{{ tr("No vendors yet.") }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
 </section>

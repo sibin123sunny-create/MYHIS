@@ -1,40 +1,40 @@
 {% extends "base.html" %}
-{% block title %}{{ t.name or 'New vital template' }}{% endblock %}
+{% block title %}{{ t.name or tr('New vital template') }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>{{ t.name if tid else 'New vital template' }}</h1>
-  <p class="muted">The nurse chooses one answer per question; the scores are added up and the score range the total falls in gives the result.</p></div>
-  <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">← All templates</a></div>
+<div class="head"><div><h1>{{ t.name if tid else tr('New vital template') }}</h1>
+  <p class="muted">{{ tr("The nurse chooses one answer per question; the scores are added up and the score range the total falls in gives the result.") }}</p></div>
+  <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">{{ tr("← All templates") }}</a></div>
 <form method="post" class="card form tpl-form" action="{{ url_for('vitalmaster.templates', tid=tid) }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="fgrid">
-    <label class="fld span2"><span>Name<b class="star">*</b></span><input name="name" value="{{ t.name or '' }}" required maxlength="80" placeholder="e.g. Pain assessment, ESI triage"></label>
-    <label class="fld">Order <input name="sort_order" type="number" value="{{ t.sort_order or 0 }}"></label>
-    <label class="fld check"><input type="checkbox" name="active" value="1" {{ 'checked' if t.active }}> Active</label>
-    <label class="fld span4">Description <input name="description" value="{{ t.description or '' }}" maxlength="300" placeholder="Shown to the nurse above the questions"></label>
+    <label class="fld span2"><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ t.name or '' }}" required maxlength="80" placeholder="{{ tr('e.g. Pain assessment, ESI triage') }}"></label>
+    <label class="fld">{{ tr("Order") }} <input name="sort_order" type="number" value="{{ t.sort_order or 0 }}"></label>
+    <label class="fld check"><input type="checkbox" name="active" value="1" {{ 'checked' if t.active }}> {{ tr("Active") }}</label>
+    <label class="fld span4">{{ tr("Description") }} <input name="description" value="{{ t.description or '' }}" maxlength="300" placeholder="{{ tr('Shown to the nurse above the questions') }}"></label>
   </div>
 
-  <h2>Questions</h2>
+  <h2>{{ tr("Questions") }}</h2>
   <div id="questions">
     {% for q in t.questions %}
     <fieldset class="tpl-q">
       <input type="hidden" name="q_key" value="{{ q.key }}">
-      <div class="tpl-q-head"><span class="tpl-no"></span><input name="q_text_{{ q.key }}" value="{{ q.question }}" maxlength="200" placeholder="Question" required>
-        <button type="button" class="link danger-link small" data-remove-closest=".tpl-q">Remove question</button></div>
-      <table class="compact tpl-answers"><thead><tr><th>Answer</th><th>Score</th><th></th></tr></thead><tbody>
+      <div class="tpl-q-head"><span class="tpl-no"></span><input name="q_text_{{ q.key }}" value="{{ q.question }}" maxlength="200" placeholder="{{ tr('Question') }}" required>
+        <button type="button" class="link danger-link small" data-remove-closest=".tpl-q">{{ tr("Remove question") }}</button></div>
+      <table class="compact tpl-answers"><thead><tr><th>{{ tr("Answer") }}</th><th>{{ tr("Score") }}</th><th></th></tr></thead><tbody>
         {% for a in q.answers %}
         <tr><td><input name="a_text_{{ q.key }}" value="{{ a.answer }}" maxlength="120"></td><td><input name="a_score_{{ q.key }}" value="{{ a.score|score if a.score is number else a.score }}" inputmode="decimal" class="num"></td>
           <td><button type="button" class="link danger-link small" data-remove-closest="tr">✕</button></td></tr>
         {% endfor %}
       </tbody></table>
-      <button type="button" class="btn small ghost" data-add-answer>+ Answer</button>
+      <button type="button" class="btn small ghost" data-add-answer>{{ tr("+ Answer") }}</button>
     </fieldset>
     {% endfor %}
   </div>
-  <button type="button" class="btn small" data-add-question>+ Add question</button>
+  <button type="button" class="btn small" data-add-question>{{ tr("+ Add question") }}</button>
 
-  <h2>Results by total score</h2>
-  <p class="muted small">Leave "from" or "to" empty for no limit. A flagged result is highlighted for the doctor (critical in red, and the nurse is told to inform the doctor).</p>
-  <table class="compact tpl-bands"><thead><tr><th>From</th><th>To</th><th>Result</th><th>Flag</th><th></th></tr></thead>
+  <h2>{{ tr("Results by total score") }}</h2>
+  <p class="muted small">{{ tr('Leave "from" or "to" empty for no limit. A flagged result is highlighted for the doctor (critical in red, and the nurse is told to inform the doctor).') }}</p>
+  <table class="compact tpl-bands"><thead><tr><th>{{ tr("From") }}</th><th>{{ tr("To") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Flag") }}</th><th></th></tr></thead>
     <tbody id="bands">
     {% for b in t.bands %}
       <tr><td><input name="b_min" value="{{ b.min_score|score if b.min_score is number else (b.min_score or '') }}" class="num" inputmode="decimal"></td>
@@ -44,21 +44,21 @@
         <td><button type="button" class="link danger-link small" data-remove-closest="tr">✕</button></td></tr>
     {% endfor %}
     </tbody></table>
-  <button type="button" class="btn small ghost" data-add-band>+ Score range</button>
+  <button type="button" class="btn small ghost" data-add-band>{{ tr("+ Score range") }}</button>
 
   <div class="form-actions">
-    <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">Cancel</a>
-    {% if can_save %}<button class="btn primary">{{ 'Save' if tid else 'Add template' }}</button>{% endif %}
+    <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">{{ tr("Cancel") }}</a>
+    {% if can_save %}<button class="btn primary">{{ tr('Save') if tid else tr('Add template') }}</button>{% endif %}
   </div>
 </form>
 
 <template id="tpl-question">
   <fieldset class="tpl-q">
     <input type="hidden" name="q_key" value="">
-    <div class="tpl-q-head"><span class="tpl-no"></span><input data-n="q_text" maxlength="200" placeholder="Question" required>
-      <button type="button" class="link danger-link small" data-remove-closest=".tpl-q">Remove question</button></div>
-    <table class="compact tpl-answers"><thead><tr><th>Answer</th><th>Score</th><th></th></tr></thead><tbody></tbody></table>
-    <button type="button" class="btn small ghost" data-add-answer>+ Answer</button>
+    <div class="tpl-q-head"><span class="tpl-no"></span><input data-n="q_text" maxlength="200" placeholder="{{ tr('Question') }}" required>
+      <button type="button" class="link danger-link small" data-remove-closest=".tpl-q">{{ tr("Remove question") }}</button></div>
+    <table class="compact tpl-answers"><thead><tr><th>{{ tr("Answer") }}</th><th>{{ tr("Score") }}</th><th></th></tr></thead><tbody></tbody></table>
+    <button type="button" class="btn small ghost" data-add-answer>{{ tr("+ Answer") }}</button>
   </fieldset>
 </template>
 <template id="tpl-band">

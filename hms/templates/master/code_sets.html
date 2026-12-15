@@ -1,38 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Code sets{% endblock %}
+{% block title %}{{ tr("Code sets") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Code sets</h1></div>
-<p class="muted small">National code lists for claims and data exchange (NPHIES). Import each licensed list, then add the codes on the
-  Service Master, Item Master and lab test parameters. While a list isn't imported, codes are accepted unchecked.</p>
+<div class="head"><h1>{{ tr("Code sets") }}</h1></div>
+<p class="muted small">{{ tr("National code lists for claims and data exchange (NPHIES). Import each licensed list, then add the codes on the Service Master, Item Master and lab test parameters. While a list isn't imported, codes are accepted unchecked.") }}</p>
 
 <section class="card">
-  <h2>Diagnosis coding</h2>
-  <p>The EMR offers <strong>{{ dx_system }}</strong> codes.
-    {% for s in dx_systems %}{{ s }}: {{ dx.get(s, 0) }} active code{{ 's' if dx.get(s, 0) != 1 }}{{ ' · ' if not loop.last }}{% endfor %}.
-    Import ICD-10-AM in <a href="{{ url_for('clinicalmaster.icd10') }}">Master → ICD-10 Codes</a> (code system ICD-10-AM).</p>
+  <h2>{{ tr("Diagnosis coding") }}</h2>
+  <p>{{ tr("The EMR offers") }} <strong>{{ dx_system }}</strong> {{ tr("codes.") }}
+    {% for s in dx_systems %}{{ s }}: {{ dx.get(s, 0) }} active code{{ 's' if dx.get(s, 0) != 1 }}{{ ' · ' if not loop.last }}{% endfor %}{{ tr(". Import ICD-10-AM in") }} <a href="{{ url_for('clinicalmaster.icd10') }}">{{ tr("Master → ICD-10 Codes") }}</a> {{ tr("(code system ICD-10-AM).") }}</p>
   {% if can('code_sets', 'edit') %}
   <form class="toolbar" method="post" action="{{ url_for('codesets.save_settings') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <label>Code diagnoses in <select name="diagnosis_code_system">{% for s in dx_systems %}<option {{ 'selected' if s == dx_system }}>{{ s }}</option>{% endfor %}</select></label>
-    <button class="btn">Save</button></form>
-  <p class="small muted">Diagnoses already recorded keep the system they were saved with.</p>{% endif %}
+    <label>{{ tr("Code diagnoses in") }} <select name="diagnosis_code_system">{% for s in dx_systems %}<option {{ 'selected' if s == dx_system }}>{{ s }}</option>{% endfor %}</select></label>
+    <button class="btn">{{ tr("Save") }}</button></form>
+  <p class="small muted">{{ tr("Diagnoses already recorded keep the system they were saved with.") }}</p>{% endif %}
 </section>
 
 {% for system, c in cov.items() %}
 <section class="card" id="{{ system|lower }}">
   <h2>{{ c.label }}</h2>
-  <p>{{ c.catalogue }} code{{ 's' if c.catalogue != 1 }} in the list{% if not c.catalogue %} <span class="warn-text">(not imported: codes are not checked)</span>{% endif %}
-    · {{ c.on }}: <strong>{{ c.mapped }} of {{ c.total }}</strong> coded{% if c.total %} ({{ (100 * c.mapped / c.total)|round|int }} %){% endif %}{% for ex in c.get('extras', []) %} · {{ ex.label }}: <strong>{{ ex.mapped }} of {{ ex.total }}</strong>{% endfor %}.</p>
-  {% if c.missing %}<details {{ 'open' if show == system }}><summary class="small">Without a code ({{ c.total - c.mapped }}{{ ', first 50' if c.total - c.mapped > 50 }})</summary>
+  <p>{{ tr('1 code') if c.catalogue == 1 else tr('%(n)s codes', n=c.catalogue) }} {{ tr("in the list") }}{% if not c.catalogue %} <span class="warn-text">{{ tr("(not imported: codes are not checked)") }}</span>{% endif %}
+    · {{ c.on }}: <strong>{{ c.mapped }} {{ tr("of") }} {{ c.total }}</strong> {{ tr("coded") }}{% if c.total %} ({{ (100 * c.mapped / c.total)|round|int }} %){% endif %}{% for ex in c.get('extras', []) %} · {{ ex.label }}: <strong>{{ ex.mapped }} {{ tr("of") }} {{ ex.total }}</strong>{% endfor %}.</p>
+  {% if c.missing %}<details {{ 'open' if show == system }}><summary class="small">{{ tr("Without a code (") }}{{ c.total - c.mapped }}{{ ', first 50' if c.total - c.mapped > 50 }})</summary>
     <ul class="small cols">{% for m in c.missing %}<li>{{ m.label }}</li>{% endfor %}</ul></details>{% endif %}
-  {% if c.catalogue and c.unknown %}<details open><summary class="small warn-text">Codes not in the list ({{ c.unknown|length }})</summary>
+  {% if c.catalogue and c.unknown %}<details open><summary class="small warn-text">{{ tr("Codes not in the list (") }}{{ c.unknown|length }})</summary>
     <ul class="small">{% for m in c.unknown %}<li>{{ m.label }}: <span class="mono">{{ m.code }}</span></li>{% endfor %}</ul></details>{% endif %}
   {% if can('code_sets', 'create') %}
   <form class="toolbar" method="post" enctype="multipart/form-data" action="{{ url_for('codesets.import_catalogue', system=system) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="file" name="file" accept=".csv,.txt,.tsv" required aria-label="{{ system }} file">
-    <label class="check"><input type="checkbox" name="update" value="1"> Update descriptions</label>
-    <label class="check"><input type="checkbox" name="replace" value="1"> Retire codes missing from the file</label>
-    <button class="btn small">Import {{ system }} list</button></form>
-  <p class="small muted">CSV or tab-separated: code and description (a header row naming the <em>code</em> and <em>display / description</em> columns picks them). A two-column extract keeps the upload small.</p>{% endif %}
+    <label class="check"><input type="checkbox" name="update" value="1"> {{ tr("Update descriptions") }}</label>
+    <label class="check"><input type="checkbox" name="replace" value="1"> {{ tr("Retire codes missing from the file") }}</label>
+    <button class="btn small">{{ tr("Import") }} {{ system }} {{ tr("list") }}</button></form>
+  <p class="small muted">{{ tr("CSV or tab-separated: code and description (a header row naming the") }} <em>{{ tr("code") }}</em> {{ tr("and") }} <em>{{ tr("display / description") }}</em> {{ tr("columns picks them). A two-column extract keeps the upload small.") }}</p>{% endif %}
 </section>
 {% endfor %}
 {% endblock %}

@@ -1,29 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Practitioner licences{% endblock %}
+{% block title %}{{ tr("Practitioner licences") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Practitioner licences</h1><div class="actions"><a class="btn ghost" href="{{ url_for('employees.index') }}">Employees</a></div></div>
+<div class="head"><h1>{{ tr("Practitioner licences") }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('employees.index') }}">{{ tr("Employees") }}</a></div></div>
 <div class="toolbar">
-  <a class="btn small {{ 'primary' if show == 'attention' else 'ghost' }}" href="{{ url_for('licences.index') }}">Needs attention</a>
-  <a class="btn small {{ 'primary' if show == 'all' else 'ghost' }}" href="{{ url_for('licences.index', show='all') }}">All licensed staff</a>
+  <a class="btn small {{ 'primary' if show == 'attention' else 'ghost' }}" href="{{ url_for('licences.index') }}">{{ tr("Needs attention") }}</a>
+  <a class="btn small {{ 'primary' if show == 'all' else 'ghost' }}" href="{{ url_for('licences.index', show='all') }}">{{ tr("All licensed staff") }}</a>
   <span class="small muted">{% for k in ['Expired', 'Missing', 'Expiring', 'Valid'] if counts.get(k) %}{{ counts[k] }} {{ k|lower }}{{ ' · ' if not loop.last }}{% endfor %}</span>
 </div>
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Employee</th><th>Type</th><th>Licence</th><th>Classification / specialty</th><th>Valid to</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Employee") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Licence") }}</th><th>{{ tr("Classification / specialty") }}</th><th>{{ tr("Valid to") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
   <tbody>{% for r in rows %}{% set l = r.lic %}<tr>
     <td>{{ r.u.full_name }}<div class="small muted">{{ r.u.designation or '' }}{{ ' · ' ~ r.u.specialization if r.u.specialization }}</div></td>
-    <td class="small">{{ r.u.user_type }}</td>
+    <td class="small">{{ tr(r.u.user_type) }}</td>
     <td class="mono small">{{ (l.authority ~ ' ' ~ l.licence_no) if l else '—' }}</td>
     <td class="small">{{ l.classification or '' if l }}{{ ' · ' ~ l.specialty if l and l.specialty }}</td>
     <td class="nowrap">{{ l.valid_to|nice_date if l and l.valid_to else '' }}</td>
-    <td>{% set badge = {'Valid': 's-completed', 'Expiring': 'prio-urgent', 'Expired': 'prio-stat', 'Missing': ''}[r.status] %}<span class="badge {{ badge }}">{{ r.status }}</span></td>
-    <td><a class="btn small ghost" href="{{ url_for('employees.edit', eid=r.u.id) }}#licences">Open</a></td></tr>
-  {% else %}<tr><td colspan="7" class="muted">{{ 'Every licensed employee has a valid licence.' if show == 'attention' else 'No doctors, nurses or Non MD staff.' }}</td></tr>{% endfor %}</tbody></table></div></section>
+    <td>{% set badge = {'Valid': 's-completed', 'Expiring': 'prio-urgent', 'Expired': 'prio-stat', 'Missing': ''}[r.status] %}<span class="badge {{ badge }}">{{ tr(r.status) }}</span></td>
+    <td><a class="btn small ghost" href="{{ url_for('employees.edit', eid=r.u.id) }}#licences">{{ tr("Open") }}</a></td></tr>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr('Every licensed employee has a valid licence.') if show == 'attention' else tr('No doctors, nurses or Non MD staff.') }}</td></tr>{% endfor %}</tbody></table></div></section>
 {% if can('employees', 'edit') %}
 <form class="card form" method="post" action="{{ url_for('licences.save_settings') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>Settings</h2>
-  <label class="check"><input type="checkbox" name="require_doctor_licence" value="1" {{ 'checked' if st.require_doctor_licence }}> Licence required for doctors: a doctor without a licence on record can't be booked, see patients or admit</label>
-  <p class="small muted">An expired licence always refuses new appointments, visits and admissions for that doctor on that day.</p>
-  <label>Warn about expiring licences (days ahead) <input type="number" name="licence_warn_days" min="7" max="365" value="{{ st.licence_warn_days }}" class="w-sm"></label>
-  <div class="form-actions"><button class="btn">Save settings</button></div>
+  <h2>{{ tr("Settings") }}</h2>
+  <label class="check"><input type="checkbox" name="require_doctor_licence" value="1" {{ 'checked' if st.require_doctor_licence }}> {{ tr("Licence required for doctors: a doctor without a licence on record can't be booked, see patients or admit") }}</label>
+  <p class="small muted">{{ tr("An expired licence always refuses new appointments, visits and admissions for that doctor on that day.") }}</p>
+  <label>{{ tr("Warn about expiring licences (days ahead)") }} <input type="number" name="licence_warn_days" min="7" max="365" value="{{ st.licence_warn_days }}" class="w-sm"></label>
+  <div class="form-actions"><button class="btn">{{ tr("Save settings") }}</button></div>
 </form>{% endif %}
 {% endblock %}

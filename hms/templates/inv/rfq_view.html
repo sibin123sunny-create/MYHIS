@@ -3,20 +3,20 @@
 {% block title %}{{ x.rfq_no }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Request for quotation <span class="mono">{{ x.rfq_no }}</span> {{ badge(x.status) }}</h1>
-    <p class="muted">Deliver to {{ x.store }}{% if x.pr_no %} · from {{ x.pr_no }}{% endif %}{% if x.due_date %} · quotations due {{ x.due_date }}{% endif %} · created by {{ x.created_name or '—' }} {{ x.created_at[:16] }}</p>
+  <div><h1>{{ tr("Request for quotation") }} <span class="mono">{{ x.rfq_no }}</span> {{ badge(x.status) }}</h1>
+    <p class="muted">{{ tr("Deliver to") }} {{ x.store }}{% if x.pr_no %} {{ tr("· from") }} {{ x.pr_no }}{% endif %}{% if x.due_date %} {{ tr("· quotations due") }} {{ x.due_date }}{% endif %} {{ tr("· created by") }} {{ x.created_name or '—' }} {{ x.created_at[:16] }}</p>
     {% if x.remarks %}<p>{{ x.remarks }}</p>{% endif %}</div>
-  <a class="btn ghost" href="{{ url_for('rfq.index') }}">← Back</a>
+  <a class="btn ghost" href="{{ url_for('rfq.index') }}">{{ tr("← Back") }}</a>
 </div>
 {% set editable = x.status == 'Open' and can('inv_rfq', 'edit') %}
 <section class="card">
-  <h2 class="card-title">Comparison <span class="muted small">net unit price after discount and tax · lowest in green</span></h2>
+  <h2 class="card-title">{{ tr("Comparison") }} <span class="muted small">{{ tr("net unit price after discount and tax · lowest in green") }}</span></h2>
   <form method="post" action="{{ url_for('rfq.select', rid=x.id) }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="table-wrap">
   <table class="quote-grid">
-    <thead><tr><th>Item</th><th class="right">Qty</th>
-      {% for v in vendors %}<th class="right">{{ v.name }}<div class="muted small">{% if v.quoted_at %}{{ v.quote_ref or 'quoted' }}{% if v.delivery_days is not none %} · {{ v.delivery_days }} d{% endif %}{% else %}no quotation yet{% endif %}</div></th>{% endfor %}</tr></thead>
+    <thead><tr><th>{{ tr("Item") }}</th><th class="right">{{ tr("Qty") }}</th>
+      {% for v in vendors %}<th class="right">{{ v.name }}<div class="muted small">{% if v.quoted_at %}{{ v.quote_ref or 'quoted' }}{% if v.delivery_days is not none %} · {{ v.delivery_days }} d{% endif %}{% else %}{{ tr("no quotation yet") }}{% endif %}</div></th>{% endfor %}</tr></thead>
     <tbody>
     {% for l in lines %}
       <tr><td>{{ l.brand_name }}{% if l.code %} <span class="mono muted small">{{ l.code }}</span>{% endif %}</td><td class="right">{{ qty(l.qty) }} {{ l.uom or '' }}</td>
@@ -31,55 +31,55 @@
       {% endfor %}</tr>
     {% endfor %}
     </tbody>
-    <tfoot><tr><th colspan="2" class="right">Total of quoted items</th>{% for v in vendors %}<th class="right">{{ money(totals.get(v.vendor_id)) if v.vendor_id in totals else '—' }}</th>{% endfor %}</tr></tfoot>
+    <tfoot><tr><th colspan="2" class="right">{{ tr("Total of quoted items") }}</th>{% for v in vendors %}<th class="right">{{ money(totals.get(v.vendor_id)) if v.vendor_id in totals else '—' }}</th>{% endfor %}</tr></tfoot>
   </table>
   </div>
   {% if editable and quotes %}
   <div class="form-actions">
-    <button class="btn" name="action" value="save">Save selection</button>
-    {% if can('inv_po', 'create') %}<button class="btn primary" name="action" value="order" data-confirm="Create draft purchase orders for the selected quotations and close this RFQ?">Create purchase orders</button>{% endif %}
+    <button class="btn" name="action" value="save">{{ tr("Save selection") }}</button>
+    {% if can('inv_po', 'create') %}<button class="btn primary" name="action" value="order" data-confirm="{{ tr('Create draft purchase orders for the selected quotations and close this RFQ?') }}">{{ tr("Create purchase orders") }}</button>{% endif %}
   </div>
   {% endif %}
   </form>
-  {% if pos %}<p class="small">Purchase orders: {% for p in pos %}<a href="{{ url_for('po.view', pid=p.id) }}" class="mono">{{ p.po_no }}</a> ({{ p.status }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if pos %}<p class="small">{{ tr("Purchase orders:") }} {% for p in pos %}<a href="{{ url_for('po.view', pid=p.id) }}" class="mono">{{ p.po_no }}</a> ({{ p.status }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 </section>
 
 {% if editable %}
 <section class="card">
-  <h2 class="card-title">Enter a vendor's quotation</h2>
+  <h2 class="card-title">{{ tr("Enter a vendor's quotation") }}</h2>
   <div class="tabs">{% for v in vendors %}<a class="tab{{ ' on' if (vendor_id or vendors[0].vendor_id) == v.vendor_id }}" href="{{ url_for('rfq.view', rid=x.id, vendor=v.vendor_id) }}">{{ v.name }}{{ ' ✓' if v.quoted_at }}</a>{% endfor %}</div>
   {% for v in vendors if (vendor_id or vendors[0].vendor_id) == v.vendor_id %}
   <form method="post" action="{{ url_for('rfq.quote', rid=x.id) }}" class="form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="vendor_id" value="{{ v.vendor_id }}">
     <div class="grid-fields">
-      <label>Quotation ref. <input name="quote_ref" value="{{ v.quote_ref or '' }}" maxlength="40"></label>
-      <label>Delivery in (days) <input name="delivery_days" type="number" min="0" value="{{ v.delivery_days if v.delivery_days is not none else '' }}"></label>
-      <label class="span2">Remarks <input name="remarks" value="{{ v.remarks or '' }}" maxlength="300"></label>
+      <label>{{ tr("Quotation ref.") }} <input name="quote_ref" value="{{ v.quote_ref or '' }}" maxlength="40"></label>
+      <label>{{ tr("Delivery in (days)") }} <input name="delivery_days" type="number" min="0" value="{{ v.delivery_days if v.delivery_days is not none else '' }}"></label>
+      <label class="span2">{{ tr("Remarks") }} <input name="remarks" value="{{ v.remarks or '' }}" maxlength="300"></label>
     </div>
     <table class="compact">
-      <thead><tr><th>Item</th><th class="right">Qty</th><th>Rate</th><th>Disc %</th><th>Tax</th></tr></thead>
+      <thead><tr><th>{{ tr("Item") }}</th><th class="right">{{ tr("Qty") }}</th><th>{{ tr("Rate") }}</th><th>{{ tr("Disc %") }}</th><th>{{ tr("Tax") }}</th></tr></thead>
       <tbody>{% for l in lines %}{% set qt = quotes.get((l.id, v.vendor_id)) or {} %}
         <tr><td>{{ l.brand_name }}</td><td class="right">{{ qty(l.qty) }}</td>
-          <td><input name="rate_{{ l.id }}" type="number" step="any" min="0" value="{{ qty(qt.rate) if qt.rate is defined else '' }}" style="width:7rem" placeholder="not quoted"></td>
+          <td><input name="rate_{{ l.id }}" type="number" step="any" min="0" value="{{ qty(qt.rate) if qt.rate is defined else '' }}" style="width:7rem" placeholder="{{ tr('not quoted') }}"></td>
           <td><input name="disc_{{ l.id }}" type="number" step="any" min="0" max="100" value="{{ qty(qt.discount_pct) if qt.discount_pct else '' }}" style="width:5rem"></td>
           <td>{{ tax_select(taxes, qt.tax_group_id if qt.tax_group_id is defined else l.item_tax, 'tax_' ~ l.id) }}</td></tr>
       {% endfor %}</tbody>
     </table>
-    <div class="form-actions"><button class="btn primary">Save {{ v.name }} quotation</button></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save") }} {{ v.name }} {{ tr("quotation") }}</button></div>
   </form>
   {% endfor %}
   {% if others %}
   <form method="post" action="{{ url_for('rfq.add_vendor', rid=x.id) }}" class="toolbar" style="margin-top:1rem">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <select name="vendor_id">{% for o in others %}<option value="{{ o.id }}">{{ o.name }} ({{ o.code }})</option>{% endfor %}</select>
-    <button class="btn small">Add vendor to this RFQ</button>
+    <button class="btn small">{{ tr("Add vendor to this RFQ") }}</button>
   </form>
   {% endif %}
 </section>
 {% endif %}
 {% if x.status == 'Open' and can('inv_rfq', 'cancel') %}
 <form method="post" action="{{ url_for('rfq.cancel_rfq', rid=x.id) }}" data-confirm="Cancel {{ x.rfq_no }}?">
-  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn danger small">Cancel RFQ</button>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn danger small">{{ tr("Cancel RFQ") }}</button>
 </form>
 {% endif %}
 {% endblock %}

@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Deleted Records{% endblock %}
+{% block title %}{{ tr("Deleted Records") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Deleted Records</h1></div>
-<p class="muted">Deleted records are kept in the database and hidden everywhere else. Restoring one shows it again.</p>
+<div class="head"><h1>{{ tr("Deleted Records") }}</h1></div>
+<p class="muted">{{ tr("Deleted records are kept in the database and hidden everywhere else. Restoring one shows it again.") }}</p>
 <div class="toolbar pills">
-  <a class="pill {{ 'on' if not kind }}" href="{{ url_for('recycle.index') }}">All <span class="muted">{{ counts.values()|sum }}</span></a>
+  <a class="pill {{ 'on' if not kind }}" href="{{ url_for('recycle.index') }}">{{ tr("All") }} <span class="muted">{{ counts.values()|sum }}</span></a>
   {% for k, s in kinds.items() %}<a class="pill {{ 'on' if k == kind }}" href="{{ url_for('recycle.index', kind=k) }}">{{ s.label }} <span class="muted">{{ counts[k] }}</span></a>{% endfor %}
 </div>
 <div class="card">
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Type</th><th>Record</th><th>Patient</th><th>Deleted</th><th>By</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Type") }}</th><th>{{ tr("Record") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Deleted") }}</th><th>{{ tr("By") }}</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr>
       <td>{{ kinds[r.kind].label }}</td>
-      <td>{% if r.kind == 'patient_photo' %}<img class="thumb" src="{{ url_for('recycle.photo', row_id=r.id) }}" alt="Deleted photo">{% else %}{{ r.title }}{% endif %}
+      <td>{% if r.kind == 'patient_photo' %}<img class="thumb" src="{{ url_for('recycle.photo', row_id=r.id) }}" alt="{{ tr('Deleted photo') }}">{% else %}{{ r.title }}{% endif %}
           {% if r.detail %}<div class="muted small">{{ r.detail }}</div>{% endif %}</td>
-      <td>{% if r.kind != 'patient' %}<span class="mono">{{ r.mrn }}</span> {{ r.patient_name }}{% if r.patient_deleted %} <span class="badge s-cancelled">Deleted</span>{% endif %}{% endif %}</td>
-      <td class="nowrap">{{ r.deleted_at|nice_date }}<div class="muted small">{{ r.deleted_at[11:16] if r.deleted_at }} UTC</div></td>
+      <td>{% if r.kind != 'patient' %}<span class="mono">{{ r.mrn }}</span> {{ r.patient_name }}{% if r.patient_deleted %} <span class="badge s-cancelled">{{ tr("Deleted") }}</span>{% endif %}{% endif %}</td>
+      <td class="nowrap">{{ r.deleted_at|nice_date }}<div class="muted small">{{ r.deleted_at[11:16] if r.deleted_at }} {{ tr("UTC") }}</div></td>
       <td>{{ r.deleted_by_name or '—' }}</td>
       <td class="right">{% if can('recycle_bin', 'restore') %}
         <form method="post" action="{{ url_for('recycle.restore_view') }}" class="inline"
@@ -27,11 +27,11 @@
           <input type="hidden" name="kind" value="{{ r.kind }}">
           <input type="hidden" name="id" value="{{ r.id }}">
           <input type="hidden" name="back_kind" value="{{ kind or '' }}">
-          <button class="btn small">Restore</button>
+          <button class="btn small">{{ tr("Restore") }}</button>
         </form>{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="muted">Nothing has been deleted.</td></tr>
+    <tr><td colspan="6" class="muted">{{ tr("Nothing has been deleted.") }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

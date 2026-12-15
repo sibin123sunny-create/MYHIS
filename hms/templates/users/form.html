@@ -1,48 +1,48 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit login' if editing else 'Create login' }}{% endblock %}
+{% block title %}{{ tr('Edit login') if editing else tr('Create login') }}{% endblock %}
 {% from "employees/_picker.html" import employee_picker with context %}
 {% block content %}
-<div class="head"><h1>{{ 'Login: ' ~ u.username if editing else 'Create login' }}</h1></div>
+<div class="head"><h1>{{ 'Login: ' ~ u.username if editing else tr('Create login') }}</h1></div>
 <form class="card form" method="post" autocomplete="off">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 
-  <h2>Employee</h2>
+  <h2>{{ tr("Employee") }}</h2>
   {% if editing %}
   <dl class="kv emp-card">
-    <dt>Name</dt><dd>{{ u.full_name }}</dd>
-    <dt>Type</dt><dd>{{ u.user_type }}</dd>
-    <dt>Employee no.</dt><dd>{{ u.employee_no or '—' }}</dd>
-    <dt>Designation</dt><dd>{{ u.designation or '—' }}</dd>
-    <dt>Phone</dt><dd>{{ u.phone or '—' }}</dd>
-    <dt>Email</dt><dd>{{ u.email or '—' }}</dd>
+    <dt>{{ tr("Name") }}</dt><dd>{{ u.full_name }}</dd>
+    <dt>{{ tr("Type") }}</dt><dd>{{ tr(u.user_type) }}</dd>
+    <dt>{{ tr("Employee no.") }}</dt><dd>{{ u.employee_no or '—' }}</dd>
+    <dt>{{ tr("Designation") }}</dt><dd>{{ u.designation or '—' }}</dd>
+    <dt>{{ tr("Phone") }}</dt><dd>{{ u.phone or '—' }}</dd>
+    <dt>{{ tr("Email") }}</dt><dd>{{ u.email or '—' }}</dd>
   </dl>
-  {% if can('employees', 'edit') and (u.role != 'admin' or g.user.role == 'admin') %}<p class="small"><a href="{{ url_for('employees.edit', eid=uid) }}">Edit employee details</a></p>{% endif %}
+  {% if can('employees', 'edit') and (u.role != 'admin' or g.user.role == 'admin') %}<p class="small"><a href="{{ url_for('employees.edit', eid=uid) }}">{{ tr("Edit employee details") }}</a></p>{% endif %}
   {% else %}
-  {{ employee_picker(pick, 'Employees without a login, or add a new employee here.' if pick.allow_new else 'Employees without a login.') }}
+  {{ employee_picker(pick, 'Employees without a login, or add a new employee here.' if pick.allow_new else tr('Employees without a login.')) }}
   {% endif %}
 
-  <h2>Login</h2>
+  <h2>{{ tr("Login") }}</h2>
   <div class="grid">
-    <label><span>Username<b class="star">*</b></span><input name="username" value="{{ u.username or '' }}" required pattern="[a-zA-Z0-9_.\-]{3,30}"></label>
+    <label><span>{{ tr("Username") }}<b class="star">*</b></span><input name="username" value="{{ u.username or '' }}" required pattern="[a-zA-Z0-9_.\-]{3,30}"></label>
     {% set need_pw = not (editing and u.password_hash) %}
-    <label><span>{{ 'Password' if need_pw else 'New password (leave blank to keep)' }}{% if need_pw %}<b class="star">*</b>{% endif %}</span>
+    <label><span>{{ tr('Password') if need_pw else tr('New password (leave blank to keep)') }}{% if need_pw %}<b class="star">*</b>{% endif %}</span>
       <input type="password" name="password" minlength="10" autocomplete="new-password" {{ 'required' if need_pw }}>
-      <span class="small muted">At least 10 characters, not containing the username.</span></label>
-    <label><span>Confirm password{% if need_pw %}<b class="star">*</b>{% endif %}</span>
+      <span class="small muted">{{ tr("At least 10 characters, not containing the username.") }}</span></label>
+    <label><span>{{ tr("Confirm password") }}{% if need_pw %}<b class="star">*</b>{% endif %}</span>
       <input type="password" name="confirm_password" minlength="10" autocomplete="new-password" {{ 'required' if need_pw }}></label>
   </div>
   {% if editing %}
-  <label class="check"><input type="checkbox" name="can_login" value="1" {{ 'checked' if u.can_login }}> Login enabled</label>
+  <label class="check"><input type="checkbox" name="can_login" value="1" {{ 'checked' if u.can_login }}> {{ tr("Login enabled") }}</label>
   {% endif %}
   {% if can_grant_admin %}
-  <label class="check"><input type="checkbox" name="is_admin" value="1" id="isAdmin" {{ 'checked' if u.is_admin }}> Administrator: every privilege in every module</label>
+  <label class="check"><input type="checkbox" name="is_admin" value="1" id="isAdmin" {{ 'checked' if u.is_admin }}> {{ tr("Administrator: every privilege in every module") }}</label>
   {% endif %}
 
   <div id="privSection">
     <div class="head small-head">
-      <h2>Privileges</h2>
+      <h2>{{ tr("Privileges") }}</h2>
       {% if sources %}
-      <label class="inline-label">Copy from
+      <label class="inline-label">{{ tr("Copy from") }}
         <select id="copyFrom"><option value=""></option>
           {% for s in sources %}<option value="{{ s.id }}">{{ s.label }}</option>{% endfor %}
         </select>
@@ -51,7 +51,7 @@
     </div>
     <div class="table-wrap">
     <table class="priv">
-      <thead><tr><th>Menu</th>{% for a, label in ACTIONS.items() %}<th class="c">{{ label }}</th>{% endfor %}<th class="c">All</th></tr></thead>
+      <thead><tr><th>{{ tr("Menu") }}</th>{% for a, label in ACTIONS.items() %}<th class="c">{{ label }}</th>{% endfor %}<th class="c">{{ tr("All") }}</th></tr></thead>
       <tbody>
       {% for mk, m in MODULES.items() %}
         <tr class="mod-row"><th colspan="{{ ACTIONS|length + 2 }}">{{ m.icon }} {{ m.title }}</th></tr>
@@ -73,19 +73,19 @@
       </tbody>
     </table>
     </div>
-    <p class="small muted">Any action on a menu also gives View. Cancel: cancel appointments. Consult: complete appointments and write consultation notes.</p>
+    <p class="small muted">{{ tr("Any action on a menu also gives View. Cancel: cancel appointments. Consult: complete appointments and write consultation notes.") }}</p>
   </div>
 
   <div class="form-actions">
-    <a class="btn ghost" href="{{ url_for('users.index') }}">Cancel</a>
-    <button class="btn primary">{{ 'Save' if editing else 'Create login' }}</button>
+    <a class="btn ghost" href="{{ url_for('users.index') }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr('Save') if editing else tr('Create login') }}</button>
   </div>
 </form>
 {% if editing and can('users', 'edit') %}
-<section class="card"><h2>Two-step sign-in</h2>
-  {% if u.mfa_secret %}<p>On since {{ u.mfa_enabled_at|nice_date if u.mfa_enabled_at }}.</p>
-  <form method="post" action="{{ url_for('users.mfa_reset', uid=uid) }}" data-confirm="Reset two-step sign-in for {{ u.full_name }}? Their sessions end; they set up the app again."><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn">Reset two-step sign-in</button></form>
-  {% else %}<p class="muted">Not set up.</p>{% endif %}
+<section class="card"><h2>{{ tr("Two-step sign-in") }}</h2>
+  {% if u.mfa_secret %}<p>{{ tr("On since") }} {{ u.mfa_enabled_at|nice_date if u.mfa_enabled_at }}.</p>
+  <form method="post" action="{{ url_for('users.mfa_reset', uid=uid) }}" data-confirm="Reset two-step sign-in for {{ u.full_name }}? Their sessions end; they set up the app again."><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn">{{ tr("Reset two-step sign-in") }}</button></form>
+  {% else %}<p class="muted">{{ tr("Not set up.") }}</p>{% endif %}
 </section>
 {% endif %}
 {% endblock %}

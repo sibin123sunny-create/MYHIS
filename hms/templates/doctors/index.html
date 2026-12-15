@@ -1,42 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Doctors{% endblock %}
+{% block title %}{{ tr("Doctors") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Doctors</h1>
+  <h1>{{ tr("Doctors") }}</h1>
   <div class="actions">
     <form method="get" class="toolbar" style="margin:0">
       <select name="clinic_id" data-autosubmit>
-        <option value="">All clinics</option>
+        <option value="">{{ tr("All clinics") }}</option>
         {% for c in clinics %}<option value="{{ c.id }}" {{ 'selected' if c.id == clinic_filter }}>{{ c.name }}</option>{% endfor %}
       </select>
     </form>
-    {% if can('doctors', 'create') %}<a class="btn primary" href="{{ url_for('doctors.create') }}">Add doctor</a>{% endif %}
+    {% if can('doctors', 'create') %}<a class="btn primary" href="{{ url_for('doctors.create') }}">{{ tr("Add doctor") }}</a>{% endif %}
   </div>
 </div>
 <div class="card">
 {% if doctors %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Name</th><th>Clinic / Department</th><th>OPD hours</th><th>Slot</th><th>Encounter types · fees</th><th>Employee</th><th>Today</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Name") }}</th><th>{{ tr("Clinic / Department") }}</th><th>{{ tr("OPD hours") }}</th><th>{{ tr("Slot") }}</th><th>{{ tr("Encounter types · fees") }}</th><th>{{ tr("Employee") }}</th><th>{{ tr("Today") }}</th><th></th></tr></thead>
   <tbody>
   {% for d in doctors %}
     <tr class="{{ 'inactive' if not d.active }}">
-      <td>{{ d.full_name }}{% if d.specialization %}<div class="muted small">{{ d.specialization }}</div>{% endif %}{% if not d.active %} <span class="badge s-cancelled">Inactive</span>{% endif %}</td>
+      <td>{{ d.full_name }}{% if d.specialization %}<div class="muted small">{{ d.specialization }}</div>{% endif %}{% if not d.active %} <span class="badge s-cancelled">{{ tr("Inactive") }}</span>{% endif %}</td>
       <td>{{ d.clinic or '—' }}<div class="muted small">{{ d.department or '' }}</div></td>
       <td class="nowrap">{{ d.work_start|time12 }} – {{ d.work_end|time12 }}</td>
-      <td>{{ d.slot_minutes }} min</td>
+      <td>{{ d.slot_minutes }} {{ tr("min") }}</td>
       <td class="small">{{ d.fee_list or '—' }}</td>
       <td>{% if d.user_id %}{{ d.employee_name }}
-            <div class="small muted">{{ d.user_type }}{% if d.can_login and d.username %} · <span class="mono">{{ d.username }}</span>{% endif %}{% if not d.user_active %} (inactive){% endif %}</div>
-          {% else %}<span class="badge s-cancelled">Not linked</span>
-            {% if can('doctors', 'edit') %}<div class="small"><a href="{{ url_for('doctors.link', did=d.id) }}">Link employee</a>{% if can('employees', 'create') %} · <a href="{{ url_for('employees.create', type='Doctor', doctor_id=d.id) }}">New employee</a>{% endif %}</div>{% endif %}{% endif %}</td>
+            <div class="small muted">{{ d.user_type }}{% if d.can_login and d.username %} · <span class="mono">{{ d.username }}</span>{% endif %}{% if not d.user_active %} {{ tr("(inactive)") }}{% endif %}</div>
+          {% else %}<span class="badge s-cancelled">{{ tr("Not linked") }}</span>
+            {% if can('doctors', 'edit') %}<div class="small"><a href="{{ url_for('doctors.link', did=d.id) }}">{{ tr("Link employee") }}</a>{% if can('employees', 'create') %} · <a href="{{ url_for('employees.create', type='Doctor', doctor_id=d.id) }}">{{ tr("New employee") }}</a>{% endif %}</div>{% endif %}{% endif %}</td>
       <td>{% if can('appointments') %}<a href="{{ url_for('appointments.index', doctor_id=d.id) }}">{{ d.today_count }}</a>{% else %}{{ d.today_count }}{% endif %}</td>
-      <td class="right">{% if can('doctors', 'edit') %}<a class="btn small ghost" href="{{ url_for('doctors.edit', did=d.id) }}">Edit</a>{% endif %}</td>
+      <td class="right">{% if can('doctors', 'edit') %}<a class="btn small ghost" href="{{ url_for('doctors.edit', did=d.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">No doctors yet. Add a Doctor or Non MD employee, then add their doctor profile here.</p>{% endif %}
+{% else %}<p class="muted">{{ tr("No doctors yet. Add a Doctor or Non MD employee, then add their doctor profile here.") }}</p>{% endif %}
 </div>
 {% endblock %}

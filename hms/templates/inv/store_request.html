@@ -3,46 +3,46 @@
 {% block title %}{{ x.req_no }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Store request <span class="mono">{{ x.req_no }}</span> {{ badge(x.status) }}</h1>
-    <p class="muted">{{ x.from_store }} asks {{ x.to_store }} · {{ x.priority }} · by {{ x.created_name or '—' }} {{ x.created_at[:16] }}</p>
+  <div><h1>{{ tr("Store request") }} <span class="mono">{{ x.req_no }}</span> {{ badge(x.status) }}</h1>
+    <p class="muted">{{ x.from_store }} {{ tr("asks") }} {{ x.to_store }} · {{ x.priority }} {{ tr("· by") }} {{ x.created_name or '—' }} {{ x.created_at[:16] }}</p>
     {% if x.remarks %}<p>{{ x.remarks }}</p>{% endif %}
     {% if x.decision_note %}<p class="muted">{{ x.status }}: {{ x.decision_note }} ({{ x.closed_name or '—' }} {{ (x.closed_at or '')[:16] }})</p>{% endif %}</div>
-  <a class="btn ghost" href="{{ url_for('storereq.index') }}">← Back</a>
+  <a class="btn ghost" href="{{ url_for('storereq.index') }}">{{ tr("← Back") }}</a>
 </div>
 {% set issuer = open_ and can('inv_requests', 'approve') %}
 <form method="post" action="{{ url_for('storereq.issue', rid=x.id) }}" class="card">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Item</th><th>Unit</th><th class="right">In {{ x.from_store }}</th><th class="right">Requested</th><th class="right">Issued</th>
-      <th class="right">Usable in {{ x.to_store }}</th>{% if issuer %}<th>Issue now</th>{% endif %}<th>Remarks</th></tr></thead>
+    <thead><tr><th>{{ tr("Item") }}</th><th>{{ tr("Unit") }}</th><th class="right">{{ tr("In") }} {{ x.from_store }}</th><th class="right">{{ tr("Requested") }}</th><th class="right">{{ tr("Issued") }}</th>
+      <th class="right">{{ tr("Usable in") }} {{ x.to_store }}</th>{% if issuer %}<th>{{ tr("Issue now") }}</th>{% endif %}<th>{{ tr("Remarks") }}</th></tr></thead>
     <tbody>{% for l in lines %}
       <tr class="{{ 'warn' if issuer and l.due > l.main_stock }}">
         <td>{{ l.brand_name }}{% if l.code %} <span class="mono muted small">{{ l.code }}</span>{% endif %}</td><td>{{ l.uom or '' }}</td>
         <td class="right">{{ qty(l.from_stock) }}</td><td class="right">{{ qty(l.qty) }}</td><td class="right">{{ qty(l.issued_qty) }}</td>
         <td class="right">{{ qty(l.main_stock) }}</td>
-        {% if issuer %}<td>{% if l.due > 0 %}<input name="issue_{{ l.id }}" type="number" step="any" min="0" max="{{ l.due }}" value="{{ qty(l.suggest) if l.suggest > 0 else '' }}" style="width:6rem">{% else %}<span class="muted small">done</span>{% endif %}</td>{% endif %}
+        {% if issuer %}<td>{% if l.due > 0 %}<input name="issue_{{ l.id }}" type="number" step="any" min="0" max="{{ l.due }}" value="{{ qty(l.suggest) if l.suggest > 0 else '' }}" style="width:6rem">{% else %}<span class="muted small">{{ tr("done") }}</span>{% endif %}</td>{% endif %}
         <td>{{ l.remarks or '' }}</td></tr>
     {% endfor %}</tbody>
   </table>
   </div>
-  {% if issuer %}<div class="form-actions"><button class="btn primary">Issue to {{ x.from_store }}</button></div>{% endif %}
+  {% if issuer %}<div class="form-actions"><button class="btn primary">{{ tr("Issue to") }} {{ x.from_store }}</button></div>{% endif %}
 </form>
-{% if transfers %}<p class="small">Issued with {% for t in transfers %}<a class="mono" href="{{ url_for('transfers.view', tid=t.id) }}">{{ t.transfer_no }}</a> ({{ t.created_at[:16] }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if transfers %}<p class="small">{{ tr("Issued with") }} {% for t in transfers %}<a class="mono" href="{{ url_for('transfers.view', tid=t.id) }}">{{ t.transfer_no }}</a> ({{ t.created_at[:16] }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 {% if open_ %}
 <section class="card">
   <div class="doc-actions">
   {% if can('inv_requests', 'approve') %}
     <form method="post" action="{{ url_for('storereq.close', rid=x.id) }}" class="toolbar">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="close">
-      <input name="note" placeholder="Reason" required maxlength="300" style="min-width:18rem">
-      <button class="btn danger">{{ 'Reject request' if x.status == 'Pending' else 'Close (rest not issued)' }}</button>
+      <input name="note" placeholder="{{ tr('Reason') }}" required maxlength="300" style="min-width:18rem">
+      <button class="btn danger">{{ tr('Reject request') if x.status == 'Pending' else tr('Close (rest not issued)') }}</button>
     </form>
   {% endif %}
   {% if x.status == 'Pending' and can('inv_requests', 'cancel') %}
     <form method="post" action="{{ url_for('storereq.close', rid=x.id) }}" data-confirm="Cancel {{ x.req_no }}?">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="cancel">
-      <button class="btn danger small">Cancel request</button>
+      <button class="btn danger small">{{ tr("Cancel request") }}</button>
     </form>
   {% endif %}
   </div>

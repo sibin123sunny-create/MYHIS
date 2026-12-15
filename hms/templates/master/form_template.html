@@ -1,70 +1,70 @@
 {% extends "base.html" %}
 {% import "master/_limits.html" as lm %}
 {% import "notes/_form.html" as nf %}
-{% block title %}{{ t.name or 'New template' }} · Templates{% endblock %}
+{% block title %}{{ t.name or tr('New template') }} {{ tr("· Templates") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Template Creation</h1>
-  <p class="muted">Set up the template, then add its main headings and design each one.</p></div>
-  <div class="actions">{% if tid %}<a class="btn ghost" href="{{ url_for('formtemplates.preview', tid=tid) }}" target="_blank">Preview</a>{% endif %}
-  <a class="btn ghost" href="{{ url_for('formtemplates.index') }}">← All templates</a></div></div>
+<div class="head"><div><h1>{{ tr("Template Creation") }}</h1>
+  <p class="muted">{{ tr("Set up the template, then add its main headings and design each one.") }}</p></div>
+  <div class="actions">{% if tid %}<a class="btn ghost" href="{{ url_for('formtemplates.preview', tid=tid) }}" target="_blank">{{ tr("Preview") }}</a>{% endif %}
+  <a class="btn ghost" href="{{ url_for('formtemplates.index') }}">{{ tr("← All templates") }}</a></div></div>
 
 <div class="tc-layout">
 <form method="post" class="card tc-form" action="{{ url_for('formtemplates.edit', tid=tid) }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <fieldset class="plain" {{ 'disabled' if not can_save }}>
-  <div class="muted small tc-state">{{ 'Edit' if tid else 'New' }}</div>
-  <label><span>Template Name<b class="star">*</b></span><input name="name" value="{{ t.name or '' }}" maxlength="120" required placeholder="e.g. Outpatient Template Internal Medicine"></label>
-  <div class="tc-box"><label class="check"><input type="checkbox" name="verification_required" value="1" {{ 'checked' if t.verification_required }}> Verification Required</label></div>
-  <label><span>Template Type<b class="star">*</b></span>
+  <div class="muted small tc-state">{{ tr('Edit') if tid else tr('New') }}</div>
+  <label><span>{{ tr("Template Name") }}<b class="star">*</b></span><input name="name" value="{{ t.name or '' }}" maxlength="120" required placeholder="{{ tr('e.g. Outpatient Template Internal Medicine') }}"></label>
+  <div class="tc-box"><label class="check"><input type="checkbox" name="verification_required" value="1" {{ 'checked' if t.verification_required }}> {{ tr("Verification Required") }}</label></div>
+  <label><span>{{ tr("Template Type") }}<b class="star">*</b></span>
     <select name="template_type" required>{% for k, l in types.items() %}<option value="{{ k }}" {{ 'selected' if t.template_type == k }}>{{ l }}</option>{% endfor %}</select></label>
   <div class="tc-box tc-row">
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if t.active }}> Valid</label>
-    <label class="check"><input type="checkbox" name="claim_applicable" value="1" {{ 'checked' if t.claim_applicable }}> Claim Submission Applicable</label>
-    <label class="check"><input type="checkbox" name="copy_note" value="1" {{ 'checked' if t.copy_note }}> CopyNote Required</label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if t.active }}> {{ tr("Valid") }}</label>
+    <label class="check"><input type="checkbox" name="claim_applicable" value="1" {{ 'checked' if t.claim_applicable }}> {{ tr("Claim Submission Applicable") }}</label>
+    <label class="check"><input type="checkbox" name="copy_note" value="1" {{ 'checked' if t.copy_note }}> {{ tr("CopyNote Required") }}</label>
   </div>
-  <label>Template Visit Type
+  <label>{{ tr("Template Visit Type") }}
     <select name="visit_type">{% for k, l in visit_types.items() %}<option value="{{ k }}" {{ 'selected' if t.visit_type == k }}>{{ l }}</option>{% endfor %}</select></label>
   {{ lm.limits(t, genders, age_units) }}
 
-  <h2>Main headings</h2>
+  <h2>{{ tr("Main headings") }}</h2>
   <ol class="tc-heads">
     {% for h in heads %}
     <li class="{{ 'inactive' if not h.active }}">
       <span class="tc-hname">{{ h.heading }}
-        {% if h.confidential %}<span class="badge s-cancelled">Confidential</span>{% endif %}
-        {% if not h.active %}<span class="badge">Not valid</span>{% endif %}
+        {% if h.confidential %}<span class="badge s-cancelled">{{ tr("Confidential") }}</span>{% endif %}
+        {% if not h.active %}<span class="badge">{{ tr("Not valid") }}</span>{% endif %}
         {% set lim = limits_text(h) %}{% if lim %}<span class="muted small">· {{ lim }}</span>{% endif %}</span>
       <span class="tc-hbtns">
         {% if can_save %}
-        <button class="icon-btn" formaction="{{ url_for('formtemplates.move_heading', tid=tid, hid=h.id) }}" name="dir" value="up" title="Move up" {{ 'disabled' if loop.first }} formnovalidate>▲</button>
-        <button class="icon-btn" formaction="{{ url_for('formtemplates.move_heading', tid=tid, hid=h.id) }}" name="dir" value="down" title="Move down" {{ 'disabled' if loop.last }} formnovalidate>▼</button>
+        <button class="icon-btn" formaction="{{ url_for('formtemplates.move_heading', tid=tid, hid=h.id) }}" name="dir" value="up" title="{{ tr('Move up') }}" {{ 'disabled' if loop.first }} formnovalidate>▲</button>
+        <button class="icon-btn" formaction="{{ url_for('formtemplates.move_heading', tid=tid, hid=h.id) }}" name="dir" value="down" title="{{ tr('Move down') }}" {{ 'disabled' if loop.last }} formnovalidate>▼</button>
         {% endif %}
-        <a class="icon-btn" href="{{ url_for('formtemplates.heading', tid=tid, hid=h.id) }}" title="Design this heading">↗</a>
-        {% if can_save %}<button class="icon-btn danger" formaction="{{ url_for('formtemplates.delete_heading', tid=tid, hid=h.id) }}" title="Remove heading" formnovalidate data-confirm="Remove the heading “{{ h.heading|e }}” and its design? Notes already written keep their copy.">✕</button>{% endif %}
+        <a class="icon-btn" href="{{ url_for('formtemplates.heading', tid=tid, hid=h.id) }}" title="{{ tr('Design this heading') }}">↗</a>
+        {% if can_save %}<button class="icon-btn danger" formaction="{{ url_for('formtemplates.delete_heading', tid=tid, hid=h.id) }}" title="{{ tr('Remove heading') }}" formnovalidate data-confirm="Remove the heading “{{ h.heading|e }}” and its design? Notes already written keep their copy.">✕</button>{% endif %}
       </span>
     </li>
     {% endfor %}
   </ol>
   {% if can_save %}
   <div class="tc-add">
-    <input name="main_heading" maxlength="150" placeholder="Main Heading">
-    <button class="btn primary" name="action" value="add_heading" title="Save the template and design this heading">+ Add</button>
+    <input name="main_heading" maxlength="150" placeholder="{{ tr('Main Heading') }}">
+    <button class="btn primary" name="action" value="add_heading" title="{{ tr('Save the template and design this heading') }}">{{ tr("+ Add") }}</button>
   </div>
   {% endif %}
   </fieldset>
   <div class="form-actions">
-    <a class="btn ghost" href="{{ url_for('formtemplates.edit', tid=tid) }}">Clear</a>
-    {% if can_save %}<button class="btn primary" name="action" value="save">Save</button>{% endif %}
+    <a class="btn ghost" href="{{ url_for('formtemplates.edit', tid=tid) }}">{{ tr("Clear") }}</a>
+    {% if can_save %}<button class="btn primary" name="action" value="save">{{ tr("Save") }}</button>{% endif %}
   </div>
 </form>
 
 <section class="card tc-preview">
-  <div class="card-head"><h2>Preview</h2><span class="muted small">as the {{ 'doctor' if t.template_type in ('doctor', 'discharge', 'procedure') else 'nurse' }} will see it</span></div>
+  <div class="card-head"><h2>{{ tr("Preview") }}</h2><span class="muted small">{{ tr("as the") }} {{ 'doctor' if t.template_type in ('doctor', 'discharge', 'procedure') else 'nurse' }} {{ tr("will see it") }}</span></div>
   {% if heads %}
   <form data-nosubmit><fieldset class="plain" disabled>
   {% for h in heads if h.active %}{{ nf.heading(h, {}, 'fill') }}{% endfor %}
   </fieldset></form>
-  {% else %}<p class="muted">Add a main heading on the left, then design it with headers, rows and form elements.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("Add a main heading on the left, then design it with headers, rows and form elements.") }}</p>{% endif %}
 </section>
 </div>
 {% endblock %}

@@ -1,5 +1,5 @@
 <div class="tabs">
-  <a class="tab{{ ' on' if request.endpoint == 'services.index' }}" href="{{ url_for('services.index') }}">Services</a>
-  <a class="tab{{ ' on' if request.endpoint == 'services.categories' }}" href="{{ url_for('services.categories') }}">Categories</a>
-  <a class="tab{{ ' on' if request.endpoint == 'services.subcategories' }}" href="{{ url_for('services.subcategories') }}">Sub-categories</a>
+  <a class="tab{{ ' on' if request.endpoint == 'services.index' }}" href="{{ url_for('services.index') }}">{{ tr("Services") }}</a>
+  <a class="tab{{ ' on' if request.endpoint == 'services.categories' }}" href="{{ url_for('services.categories') }}">{{ tr("Categories") }}</a>
+  <a class="tab{{ ' on' if request.endpoint == 'services.subcategories' }}" href="{{ url_for('services.subcategories') }}">{{ tr("Sub-categories") }}</a>
 </div>

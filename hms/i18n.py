@@ -86,7 +86,8 @@ def _fill(text, kw):
 
 def translate(text, code, **kw):
     if code != "en":
-        text = catalogue(code).get(text, text)
+        # without values: an exact entry, else a pattern entry (texts built in the code, e.g. f"Edit {pr_no}")
+        text = catalogue(code).get(text, text) if kw else message(text, code)
     return _fill(text, kw)
 
 
@@ -264,7 +265,7 @@ def variable_texts():
             | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
                                                                    "Discharge advised", "Discharged"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts() | management_texts())
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts() | management_texts() | setup_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
@@ -284,7 +285,12 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "ipd", "ipd.setup", "ipd.emr", "ipd.adt_views", "ipd.billing", "ipd.transfers",
                    "ipd.housekeeping", "ipd.summary",
                    # 55b-5b: insurance, reports, quality, privacy
-                   "insurance", "nphies", "reports", "incidents", "infection", "kpis", "privacy", "retention")
+                   "insurance", "nphies", "reports", "incidents", "infection", "kpis", "privacy", "retention",
+                   # 55b-5c: setup screens
+                   "master", "services", "drugs", "clinical_master", "vitals_master", "form_templates", "encounter_types",
+                   "price_lists", "codesets", "einvoice", "settings", "users", "employees", "doctors", "identity",
+                   "recycle", "inventory", "inv_master", "purchase", "receiving", "payables", "stock", "vendors",
+                   "consignment", "diag_master", "interactions")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 
@@ -439,9 +445,64 @@ def management_texts():
                "Ineligible", "Error", "Pending"})
 
 
+# Modules whose render_template("inv/…") calls pass display texts (titles, column headings, tabs, buttons) (55b-5c).
+SCREEN_MODULES = ("purchase", "receiving", "payables", "stock", "vendors", "inv_master", "consignment")
+SCREEN_KWARGS = {"title", "help", "subtitle", "empty", "search_hint", "lines_title", "cols", "new", "buttons", "facts",
+                 "totals", "fields", "tabs", "actions", "extra", "label"}
+_CODE_LIKE = re.compile(r"^[a-z0-9_./:\-]*$|^%|^#")
+
+
+def screen_texts(modules=None):
+    """Display texts passed to the generic inventory screens (inv/list, inv/doc_form, inv/doc_view)."""
+    found = set()
+    for name in modules if modules is not None else SCREEN_MODULES:
+        path = os.path.join(_HERE, name + ".py")
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        consts = {}
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                consts[node.targets[0].id] = node.value
+
+        def collect(node, depth=0):
+            if depth > 3:
+                return
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Name) and sub.id in consts and sub.id.isupper():
+                    collect(consts[sub.id], depth + 1)
+                for key in _message_keys(sub) if isinstance(sub, (ast.Constant, ast.JoinedStr)) else []:
+                    if (re.search("[A-Za-z]{2}", key) and not _CODE_LIKE.match(key) and key == key.strip()
+                            and key != "{0}"):
+                        found.add(key)
+
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "render_template" and node.args):
+                continue
+            first = node.args[0]
+            if not (isinstance(first, ast.Constant) and str(first.value).startswith("inv/")):
+                continue
+            for kw in node.keywords:
+                if kw.arg in SCREEN_KWARGS:
+                    collect(kw.value)
+    return found
+
+
+def setup_texts():
+    """Values of the setup screens shown through tr() (55b-5c)."""
+    from . import encounter_types, form_templates, inv_master, inventory, purchase, stock, vitals_master
+    from .modules import USER_TYPES
+    return (set(inventory.ITEM_TYPES) | set(inventory.PAYMENT_MODES) | set(inventory.STATUS_CLASS)
+            | set(inv_master.STORE_TYPES) | set(vitals_master.INPUT_TYPES.values()) | set(form_templates.TYPES.values())
+            | set(form_templates.VISIT_TYPES.values()) | set(form_templates.GENDERS) | set(form_templates.AGE_UNITS)
+            | set(form_templates.ELEMENTS.values()) | set(encounter_types.BASE_TYPES.values()) | set(stock.ADJ_REASONS)
+            | set(stock.REQ_TABS) | set(purchase.PRIORITIES) | set(purchase.PR_TABS) | set(purchase.RFQ_TABS)
+            | set(purchase.PO_TABS) | set(USER_TYPES) | {"Active", "Inactive"})
+
+
 def missing(code="ar"):
     cat = catalogue(code)
-    texts = set(template_texts()) | module_texts() | variable_texts() | set(python_messages()) | js_texts()
+    texts = (set(template_texts()) | module_texts() | variable_texts() | set(python_messages()) | js_texts()
+             | screen_texts())
     return sorted(t for t in texts if t not in cat)
 
 

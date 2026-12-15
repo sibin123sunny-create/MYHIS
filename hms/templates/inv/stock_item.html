@@ -1,34 +1,34 @@
 {% extends "base.html" %}
 {% from "inv/_inv.html" import money, qty %}
-{% block title %}{{ it.brand_name }} · Stock{% endblock %}
+{% block title %}{{ it.brand_name }} {{ tr("· Stock") }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ it.brand_name }}{% if it.code %} <span class="mono muted">{{ it.code }}</span>{% endif %}</h1>
-  <p class="muted">{{ it.item_type }}{% if it.uom %} · unit {{ it.uom }}{% endif %}{% if it.reorder_level %} · reorder level {{ qty(it.reorder_level) }}{% endif %}</p></div>
+  <p class="muted">{{ it.item_type }}{% if it.uom %} {{ tr("· unit") }} {{ it.uom }}{% endif %}{% if it.reorder_level %} {{ tr("· reorder level") }} {{ qty(it.reorder_level) }}{% endif %}</p></div>
   <div class="toolbar">
-    <form method="get" class="toolbar" style="margin:0"><select name="store_id" data-autosubmit><option value="">All stores</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select></form>
-    <a class="btn ghost" href="{{ url_for('stock.index', store_id=store_id) }}">← Stock</a></div></div>
+    <form method="get" class="toolbar" style="margin:0"><select name="store_id" data-autosubmit><option value="">{{ tr("All stores") }}</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select></form>
+    <a class="btn ghost" href="{{ url_for('stock.index', store_id=store_id) }}">{{ tr("← Stock") }}</a></div></div>
 <section class="card">
-  <h2 class="card-title">Batches</h2>
+  <h2 class="card-title">{{ tr("Batches") }}</h2>
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Store</th><th>Batch</th><th>Expiry</th><th class="right">Quantity</th><th class="right">Unit cost</th><th class="right">MRP</th><th>Vendor</th><th>Received</th></tr></thead>
+    <thead><tr><th>{{ tr("Store") }}</th><th>{{ tr("Batch") }}</th><th>{{ tr("Expiry") }}</th><th class="right">{{ tr("Quantity") }}</th><th class="right">{{ tr("Unit cost") }}</th><th class="right">{{ tr("MRP") }}</th><th>{{ tr("Vendor") }}</th><th>{{ tr("Received") }}</th></tr></thead>
     <tbody>{% for b in batches %}
       <tr class="{{ 'bad' if b.expiry_date and b.expiry_date < today }}"><td>{{ b.store }}</td><td class="mono">{{ b.batch_no or '' }}</td><td>{{ b.expiry_date or '' }}</td>
         <td class="right">{{ qty(b.qty) }}</td><td class="right">{{ money(b.cost_rate) }}</td><td class="right">{{ money(b.mrp) if b.mrp is not none }}</td>
-        <td>{{ b.vendor or '' }}{% if b.consignment %} <span class="badge prio-urgent">consignment</span>{% endif %}</td><td class="small">{{ b.created_at[:10] }}</td></tr>
-    {% else %}<tr><td colspan="8" class="muted">No stock.</td></tr>{% endfor %}</tbody>
+        <td>{{ b.vendor or '' }}{% if b.consignment %} <span class="badge prio-urgent">{{ tr("consignment") }}</span>{% endif %}</td><td class="small">{{ b.created_at[:10] }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">{{ tr("No stock.") }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
 </section>
 <section class="card">
-  <h2 class="card-title">Movements <span class="muted small">latest 200</span></h2>
+  <h2 class="card-title">{{ tr("Movements") }} <span class="muted small">{{ tr("latest 200") }}</span></h2>
   <div class="table-wrap">
   <table>
-    <thead><tr><th>When</th><th>Store</th><th>Movement</th><th>Reference</th><th>Batch</th><th class="right">Quantity</th><th>By</th></tr></thead>
+    <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Store") }}</th><th>{{ tr("Movement") }}</th><th>{{ tr("Reference") }}</th><th>{{ tr("Batch") }}</th><th class="right">{{ tr("Quantity") }}</th><th>{{ tr("By") }}</th></tr></thead>
     <tbody>{% for m in moves %}
-      <tr><td class="nowrap small">{{ m.at[:16] }}</td><td>{{ m.store }}</td><td>{{ m.kind }}</td><td class="mono small">{{ m.ref_no or '' }}</td>
+      <tr><td class="nowrap small">{{ m.at[:16] }}</td><td>{{ m.store }}</td><td>{{ tr(m.kind) }}</td><td class="mono small">{{ m.ref_no or '' }}</td>
         <td class="mono small">{{ m.batch_no or '' }}</td><td class="right {{ 'danger-text' if m.qty < 0 }}">{{ '+' if m.qty > 0 }}{{ qty(m.qty) }}</td><td class="small">{{ m.user_name or '' }}</td></tr>
-    {% else %}<tr><td colspan="7" class="muted">No movements.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No movements.") }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
 </section>

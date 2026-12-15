@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Clinics (Specialty){% endblock %}
+{% block title %}{{ tr("Clinics (Specialty)") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Clinics (Specialty)</h1>
+  <h1>{{ tr("Clinics (Specialty)") }}</h1>
   <form method="get" class="toolbar">
     <select name="department_id" data-autosubmit>
-      <option value="">All departments</option>
+      <option value="">{{ tr("All departments") }}</option>
       {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == dept_filter }}>{{ d.name }}</option>{% endfor %}
     </select>
   </form>
@@ -14,7 +14,7 @@
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Code</th><th>Clinic / Specialty</th><th>Department</th><th>Doctors</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Clinic / Specialty") }}</th><th>{{ tr("Department") }}</th><th>{{ tr("Doctors") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == cid }}">
@@ -22,11 +22,11 @@
           <td>{{ r.name }}{% if r.description %}<div class="muted small">{{ r.description }}</div>{% endif %}</td>
           <td>{{ r.department }}</td>
           <td>{{ r.doctor_count }}</td>
-          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right"><a class="btn small ghost" href="{{ url_for('master.clinics', cid=r.id) }}">Edit</a></td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right"><a class="btn small ghost" href="{{ url_for('master.clinics', cid=r.id) }}">{{ tr("Edit") }}</a></td>
         </tr>
       {% else %}
-        <tr><td colspan="6" class="muted">No clinics yet.</td></tr>
+        <tr><td colspan="6" class="muted">{{ tr("No clinics yet.") }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -34,10 +34,10 @@
   </section>
   <form class="card form" method="post" action="{{ url_for('master.clinics', cid=cid) if cid else url_for('master.clinics') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>{{ 'Edit clinic' if cid else 'Add clinic' }}</h2>
-    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100" placeholder="e.g. Diabetes Clinic"></label>
-    <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
-    <label><span>Department<b class="star">*</b></span>
+    <h2>{{ tr('Edit clinic') if cid else tr('Add clinic') }}</h2>
+    <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100" placeholder="{{ tr('e.g. Diabetes Clinic') }}"></label>
+    <label>{{ tr("Code") }} <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
+    <label><span>{{ tr("Department") }}<b class="star">*</b></span>
       <select name="department_id" required>
         <option value=""></option>
         {% for d in departments if d.active or d.id == current.department_id %}
@@ -45,11 +45,11 @@
         {% endfor %}
       </select>
     </label>
-    <label>Description <textarea name="description" rows="2" maxlength="300">{{ current.description or '' }}</textarea></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active (bookable)</label>
+    <label>{{ tr("Description") }} <textarea name="description" rows="2" maxlength="300">{{ current.description or '' }}</textarea></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active (bookable)") }}</label>
     <div class="form-actions">
-      {% if cid %}<a class="btn ghost" href="{{ url_for('master.clinics') }}">Cancel</a>{% endif %}
-      <button class="btn primary">{{ 'Save' if cid else 'Add clinic' }}</button>
+      {% if cid %}<a class="btn ghost" href="{{ url_for('master.clinics') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if cid else tr('Add clinic') }}</button>
     </div>
   </form>
 </div>

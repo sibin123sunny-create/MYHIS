@@ -1,41 +1,41 @@
 {% extends "base.html" %}
-{% block title %}{{ 'New price list' if new else 'Edit price list' }}{% endblock %}
+{% block title %}{{ tr('New price list') if new else tr('Edit price list') }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>{{ 'New price list' if new else 'Edit ' ~ d.name }}</h1>
-  <a class="btn ghost" href="{{ url_for('pricelists.index') if new else url_for('pricelists.view', lid=lid) }}">Back</a>
+  <h1>{{ tr('New price list') if new else 'Edit ' ~ d.name }}</h1>
+  <a class="btn ghost" href="{{ url_for('pricelists.index') if new else url_for('pricelists.view', lid=lid) }}">{{ tr("Back") }}</a>
 </div>
 <form class="card form narrow" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <label><span>Name<b class="star">*</b></span><input name="name" value="{{ d.name or '' }}" required maxlength="80" autofocus></label>
+  <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ d.name or '' }}" required maxlength="80" autofocus></label>
   <div class="grid">
-    <label><span>Payer type<b class="star">*</b></span>
+    <label><span>{{ tr("Payer type") }}<b class="star">*</b></span>
       <select name="payer_type" id="pl-payer" required>
-        {% for p in payers %}<option {{ 'selected' if d.payer_type == p }}>{{ p }}</option>{% endfor %}
+        {% for p in payers %}<option value="{{ p }}" {{ 'selected' if d.payer_type == p }}>{{ tr(p) }}</option>{% endfor %}
       </select></label>
-    <label id="pl-company"><span>Insurance company</span>
+    <label id="pl-company"><span>{{ tr("Insurance company") }}</span>
       <select name="insurance_company">
-        <option value="">All companies</option>
+        <option value="">{{ tr("All companies") }}</option>
         {% for c in companies %}<option {{ 'selected' if d.insurance_company == c }}>{{ c }}</option>{% endfor %}
       </select></label>
   </div>
   <div class="grid">
-    <label>Valid from <input type="date" name="valid_from" value="{{ d.valid_from or '' }}"></label>
-    <label>Valid to <input type="date" name="valid_to" value="{{ d.valid_to or '' }}"></label>
+    <label>{{ tr("Valid from") }} <input type="date" name="valid_from" value="{{ d.valid_from or '' }}"></label>
+    <label>{{ tr("Valid to") }} <input type="date" name="valid_to" value="{{ d.valid_to or '' }}"></label>
   </div>
-  <p class="muted small">Leave a date empty for an open end. Only one active list may be in force at a time for the same payer.</p>
+  <p class="muted small">{{ tr("Leave a date empty for an open end. Only one active list may be in force at a time for the same payer.") }}</p>
   {% if new and lists %}
   <div class="grid">
-    <label>Copy prices from
+    <label>{{ tr("Copy prices from") }}
       <select name="copy_from">
-        <option value="">— start empty —</option>
+        <option value="">{{ tr("— start empty —") }}</option>
         {% for l in lists %}<option value="{{ l.id }}" {{ 'selected' if src == l.id }}>{{ l.name }}</option>{% endfor %}
       </select></label>
-    <label>Adjust copied prices by (%) <input type="number" name="adjust" step="0.01" min="-90" max="500" value="{{ adjust }}" placeholder="0"></label>
+    <label>{{ tr("Adjust copied prices by (%)") }} <input type="number" name="adjust" step="0.01" min="-90" max="500" value="{{ adjust }}" placeholder="0"></label>
   </div>
   {% endif %}
-  <label>Notes <textarea name="notes" rows="2" maxlength="300">{{ d.notes or '' }}</textarea></label>
-  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> Active</label>
-  <div class="form-actions"><button class="btn primary">{{ 'Create price list' if new else 'Save' }}</button></div>
+  <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="300">{{ d.notes or '' }}</textarea></label>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> {{ tr("Active") }}</label>
+  <div class="form-actions"><button class="btn primary">{{ tr('Create price list') if new else tr('Save') }}</button></div>
 </form>
 {% endblock %}

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Dropdown lists{% endblock %}
+{% block title %}{{ tr("Dropdown lists") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Dropdown lists</h1>
-    <p class="muted">Values offered in registration dropdowns. Disabled values stay on existing records but can't be picked for new ones.</p>
+    <h1>{{ tr("Dropdown lists") }}</h1>
+    <p class="muted">{{ tr("Values offered in registration dropdowns. Disabled values stay on existing records but can't be picked for new ones.") }}</p>
   </div>
-  <a class="btn ghost" href="{{ url_for('settings.fields') }}">Registration fields</a>
+  <a class="btn ghost" href="{{ url_for('settings.fields') }}">{{ tr("Registration fields") }}</a>
 </div>
 <div class="settings-layout">
   <nav class="section-nav">
@@ -16,26 +16,26 @@
   </nav>
   <section class="card">
     <h2>{{ categories[cat][0] }}</h2>
-    <p class="muted small">Used by: {{ used_by|join(', ') }}</p>
+    <p class="muted small">{{ tr("Used by:") }} {{ used_by|join(', ') }}</p>
     <form method="post" class="toolbar">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="cat" value="{{ cat }}">
-      <input name="value" placeholder="New value" maxlength="100" required autofocus>
-      <button class="btn primary" name="action" value="add">Add</button>
+      <input name="value" placeholder="{{ tr('New value') }}" maxlength="100" required autofocus>
+      <button class="btn primary" name="action" value="add">{{ tr("Add") }}</button>
     </form>
     <div class="table-wrap">
     <table>
       <tbody>
       {% for it in items %}
         <tr class="{{ 'inactive' if not it.active }}">
-          <td>{{ it.value }}{% if not it.active %} <span class="badge">Disabled</span>{% endif %}</td>
+          <td>{{ it.value }}{% if not it.active %} <span class="badge">{{ tr("Disabled") }}</span>{% endif %}</td>
           <td class="right nowrap">
             <form method="post" class="inline">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
               <input type="hidden" name="cat" value="{{ cat }}"><input type="hidden" name="id" value="{{ it.id }}">
-              <button class="btn small ghost" name="action" value="up" {{ 'disabled' if loop.first }} title="Move up">↑</button>
-              <button class="btn small ghost" name="action" value="down" {{ 'disabled' if loop.last }} title="Move down">↓</button>
-              <button class="btn small" name="action" value="toggle">{{ 'Disable' if it.active else 'Enable' }}</button>
+              <button class="btn small ghost" name="action" value="up" {{ 'disabled' if loop.first }} title="{{ tr('Move up') }}">↑</button>
+              <button class="btn small ghost" name="action" value="down" {{ 'disabled' if loop.last }} title="{{ tr('Move down') }}">↓</button>
+              <button class="btn small" name="action" value="toggle">{{ tr('Disable') if it.active else tr('Enable') }}</button>
             </form>
           </td>
         </tr>

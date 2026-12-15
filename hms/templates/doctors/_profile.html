@@ -1,48 +1,47 @@
 {# Doctor scheduling fields, shared by the user form and the doctor-only form. Expects `d`. #}
 {% macro profile_fields(d, departments, clinics, slot_choices, enc_types, fees) -%}
 <div class="grid">
-  <label>Clinic (Specialty)
+  <label>{{ tr("Clinic (Specialty)") }}
     <select name="clinic_id" id="clinicSel">
       <option value="">—</option>
       {% for c in clinics %}<option value="{{ c.id }}" data-dept="{{ c.department_id }}" {{ 'selected' if c.id == d.clinic_id }}>{{ c.name }}</option>{% endfor %}
     </select>
   </label>
-  <label><span>Department<b class="star">*</b></span>
+  <label><span>{{ tr("Department") }}<b class="star">*</b></span>
     <select name="department_id" id="deptSel">
       <option value="">—</option>
       {% for dep in departments %}<option value="{{ dep.id }}" {{ 'selected' if dep.id == d.department_id }}>{{ dep.name }}</option>{% endfor %}
     </select>
-    <span class="small muted">Set automatically from the clinic.</span>
+    <span class="small muted">{{ tr("Set automatically from the clinic.") }}</span>
   </label>
-  <label>Qualification / Speciality <input name="specialization" value="{{ d.specialization or '' }}" maxlength="150" placeholder="e.g. MBBS, MD (Medicine)"></label>
+  <label>{{ tr("Qualification / Speciality") }} <input name="specialization" value="{{ d.specialization or '' }}" maxlength="150" placeholder="{{ tr('e.g. MBBS, MD (Medicine)') }}"></label>
 </div>
-<h3>Encounter types and fees<b class="star">*</b></h3>
-<p class="small muted">Tick the visits this doctor sees; the encounter form offers only these, and the consultation bill takes the fee.
-  Types are kept in Master → Encounter Types.</p>
+<h3>{{ tr("Encounter types and fees") }}<b class="star">*</b></h3>
+<p class="small muted">{{ tr("Tick the visits this doctor sees; the encounter form offers only these, and the consultation bill takes the fee. Types are kept in Master → Encounter Types.") }}</p>
 <div class="table-wrap">
 <table class="fee-table">
-  <thead><tr><th></th><th>Encounter type</th><th>Runs as</th><th class="right">Fee</th></tr></thead>
+  <thead><tr><th></th><th>{{ tr("Encounter type") }}</th><th>{{ tr("Runs as") }}</th><th class="right">{{ tr("Fee") }}</th></tr></thead>
   <tbody>
   {% for t in enc_types if t.active or t.id in fees %}
     <tr class="{{ 'inactive' if not t.active }}">
       <td><input type="checkbox" name="et_{{ t.id }}" value="1" id="et{{ t.id }}" {{ 'checked' if t.id in fees }}></td>
-      <td><label for="et{{ t.id }}" class="inline">{{ t.name }}</label>{% if t.follow_up %} <span class="muted small">follow-up</span>{% endif %}{% if not t.active %} <span class="muted small">(inactive)</span>{% endif %}</td>
-      <td>{{ t.base_type }}</td>
+      <td><label for="et{{ t.id }}" class="inline">{{ t.name }}</label>{% if t.follow_up %} <span class="muted small">{{ tr("follow-up") }}</span>{% endif %}{% if not t.active %} <span class="muted small">{{ tr("(inactive)") }}</span>{% endif %}</td>
+      <td>{{ tr(t.base_type) }}</td>
       <td class="right"><input type="number" name="fee_{{ t.id }}" min="0" step="0.01" value="{{ '%.2f'|format(fees[t.id]) if t.id in fees else '' }}" aria-label="{{ t.name }} fee" class="fee-input"></td>
     </tr>
   {% else %}
-    <tr><td colspan="4" class="muted">No encounter types – add them in Master → Encounter Types.</td></tr>
+    <tr><td colspan="4" class="muted">{{ tr("No encounter types – add them in Master → Encounter Types.") }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<h3>OPD schedule</h3>
+<h3>{{ tr("OPD schedule") }}</h3>
 <div class="grid three">
-  <label>Starts <input type="time" name="work_start" value="{{ d.work_start or '09:00' }}"></label>
-  <label>Ends <input type="time" name="work_end" value="{{ d.work_end or '17:00' }}"></label>
-  <label>Slot length
+  <label>{{ tr("Starts") }} <input type="time" name="work_start" value="{{ d.work_start or '09:00' }}"></label>
+  <label>{{ tr("Ends") }} <input type="time" name="work_end" value="{{ d.work_end or '17:00' }}"></label>
+  <label>{{ tr("Slot length") }}
     <select name="slot_minutes">
-      {% for m in slot_choices %}<option value="{{ m }}" {{ 'selected' if (d.slot_minutes or 15) == m }}>{{ m }} min</option>{% endfor %}
+      {% for m in slot_choices %}<option value="{{ m }}" {{ 'selected' if (d.slot_minutes or 15) == m }}>{{ m }} {{ tr("min") }}</option>{% endfor %}
     </select>
   </label>
 </div>

@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Templates{% endblock %}
+{% block title %}{{ tr("Templates") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Templates</h1>
-  <p class="muted">Forms for doctor EMR entry, nurses notes, discharge summaries, procedure notes and consent forms. Each template has main headings laid out in the designer.</p></div>
-  {% if can('form_templates', 'create') %}<a class="btn primary" href="{{ url_for('formtemplates.edit', tid=0) }}">+ New template</a>{% endif %}
+<div class="head"><div><h1>{{ tr("Templates") }}</h1>
+  <p class="muted">{{ tr("Forms for doctor EMR entry, nurses notes, discharge summaries, procedure notes and consent forms. Each template has main headings laid out in the designer.") }}</p></div>
+  {% if can('form_templates', 'create') %}<a class="btn primary" href="{{ url_for('formtemplates.edit', tid=0) }}">{{ tr("+ New template") }}</a>{% endif %}
 </div>
 <section class="card">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Template</th><th>Type</th><th>Visit type</th><th>Headings</th><th>Options</th><th>Notes written</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Template") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Visit type") }}</th><th>{{ tr("Headings") }}</th><th>{{ tr("Options") }}</th><th>{{ tr("Notes written") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr class="{{ 'inactive' if not r.active }}">
@@ -16,14 +16,14 @@
         <td>{{ types.get(r.template_type, r.template_type) }}</td>
         <td>{{ visit_types.get(r.visit_type, r.visit_type) }}</td>
         <td>{{ r.heads }}</td>
-        <td class="small">{% if r.verification_required %}<span class="badge">Verification</span> {% endif %}{% if r.claim_applicable %}<span class="badge">Claim</span> {% endif %}{% if r.copy_note %}<span class="badge">CopyNote</span>{% endif %}</td>
+        <td class="small">{% if r.verification_required %}<span class="badge">{{ tr("Verification") }}</span> {% endif %}{% if r.claim_applicable %}<span class="badge">{{ tr("Claim") }}</span> {% endif %}{% if r.copy_note %}<span class="badge">{{ tr("CopyNote") }}</span>{% endif %}</td>
         <td>{{ r.used }}</td>
-        <td>{{ 'Valid' if r.active else 'Not valid' }}</td>
-        <td class="right nowrap"><a class="btn small ghost" href="{{ url_for('formtemplates.preview', tid=r.id) }}">Preview</a>
-          <a class="btn small ghost" href="{{ url_for('formtemplates.edit', tid=r.id) }}">{{ 'Edit' if can('form_templates', 'edit') else 'View' }}</a></td>
+        <td>{{ tr('Valid') if r.active else tr('Not valid') }}</td>
+        <td class="right nowrap"><a class="btn small ghost" href="{{ url_for('formtemplates.preview', tid=r.id) }}">{{ tr("Preview") }}</a>
+          <a class="btn small ghost" href="{{ url_for('formtemplates.edit', tid=r.id) }}">{{ tr('Edit') if can('form_templates', 'edit') else tr('View') }}</a></td>
       </tr>
     {% else %}
-      <tr><td colspan="8" class="muted">No templates yet.</td></tr>
+      <tr><td colspan="8" class="muted">{{ tr("No templates yet.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

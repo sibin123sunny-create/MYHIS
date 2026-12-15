@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Generic Master{% endblock %}
+{% block title %}{{ tr("Generic Master") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Generic Master</h1>
-  <form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" placeholder="Generic or class"><button class="btn">Search</button></form>
+  <h1>{{ tr("Generic Master") }}</h1>
+  <form method="get" class="toolbar"><input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Generic or class') }}"><button class="btn">{{ tr("Search") }}</button></form>
 </div>
 {% include "master/_drug_tabs.html" %}
-<p class="muted small">The generic (active ingredient) the doctor prescribes, e.g. Paracetamol. Its strengths and forms are under Recommended Dose, and the brands under Item Master.</p>
+<p class="muted small">{{ tr("The generic (active ingredient) the doctor prescribes, e.g. Paracetamol. Its strengths and forms are under Recommended Dose, and the brands under Item Master.") }}</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Generic</th><th>Class</th><th>Code</th><th>Doses</th><th>Brands</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Generic") }}</th><th>{{ tr("Class") }}</th><th>{{ tr("Code") }}</th><th>{{ tr("Doses") }}</th><th>{{ tr("Brands") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == gid }}">
@@ -20,11 +20,11 @@
           <td class="mono">{{ r.code or '' }}</td>
           <td><a href="{{ url_for('drugs.doses', generic_id=r.id) }}">{{ r.dose_count }}</a></td>
           <td><a href="{{ url_for('drugs.items', generic_id=r.id) }}">{{ r.item_count }}</a></td>
-          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('drug_generics', 'edit') %}<a class="btn small ghost" href="{{ url_for('drugs.generics', gid=r.id, q=q or None) }}">Edit</a>{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('drug_generics', 'edit') %}<a class="btn small ghost" href="{{ url_for('drugs.generics', gid=r.id, q=q or None) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="muted">No generics{{ ' found' if q }}.</td></tr>
+        <tr><td colspan="7" class="muted">{{ tr('No generics found.') if q else tr('No generics.') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -33,14 +33,14 @@
   {% if can('drug_generics', 'edit' if gid else 'create') %}
   <form class="card form" method="post" action="{{ url_for('drugs.generics', gid=gid, q=q or None) if gid else url_for('drugs.generics') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>{{ 'Edit generic' if gid else 'Add generic' }}</h2>
-    <label><span>Generic name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100" placeholder="e.g. Paracetamol"></label>
-    <label>Drug class <input name="drug_class" value="{{ current.drug_class or '' }}" maxlength="100" placeholder="e.g. Analgesic / antipyretic"></label>
-    <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="20"></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active (can be prescribed)</label>
+    <h2>{{ tr('Edit generic') if gid else tr('Add generic') }}</h2>
+    <label><span>{{ tr("Generic name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100" placeholder="{{ tr('e.g. Paracetamol') }}"></label>
+    <label>{{ tr("Drug class") }} <input name="drug_class" value="{{ current.drug_class or '' }}" maxlength="100" placeholder="{{ tr('e.g. Analgesic / antipyretic') }}"></label>
+    <label>{{ tr("Code") }} <input name="code" value="{{ current.code or '' }}" maxlength="20"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active (can be prescribed)") }}</label>
     <div class="form-actions">
-      {% if gid %}<a class="btn ghost" href="{{ url_for('drugs.generics', q=q or None) }}">Cancel</a>{% endif %}
-      <button class="btn primary">{{ 'Save' if gid else 'Add generic' }}</button>
+      {% if gid %}<a class="btn ghost" href="{{ url_for('drugs.generics', q=q or None) }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if gid else tr('Add generic') }}</button>
     </div>
   </form>
   {% endif %}

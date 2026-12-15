@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 {% from "doctors/_profile.html" import profile_fields %}
 {% from "employees/_picker.html" import employee_picker with context %}
-{% block title %}Add doctor{% endblock %}
+{% block title %}{{ tr("Add doctor") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Add doctor</h1></div>
+<div class="head"><h1>{{ tr("Add doctor") }}</h1></div>
 <form class="card form" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <p class="muted">A doctor profile belongs to an employee of type <strong>Doctor</strong> or <strong>Non MD</strong>
-    (social worker, dietitian, respiratory therapist, physiotherapist, …). Appointments are booked against it.</p>
-  {{ employee_picker(pick, 'Doctor and Non MD employees without a doctor profile, or add a new employee here.' if pick.allow_new else 'Doctor and Non MD employees without a doctor profile.') }}
-  <h2>Doctor profile</h2>
+  <p class="muted">{{ tr("A doctor profile belongs to an employee of type") }} <strong>{{ tr("Doctor") }}</strong> {{ tr("or") }} <strong>{{ tr("Non MD") }}</strong>
+    {{ tr("(social worker, dietitian, respiratory therapist, physiotherapist, …). Appointments are booked against it.") }}</p>
+  {{ employee_picker(pick, 'Doctor and Non MD employees without a doctor profile, or add a new employee here.' if pick.allow_new else tr('Doctor and Non MD employees without a doctor profile.')) }}
+  <h2>{{ tr("Doctor profile") }}</h2>
   {{ profile_fields(d, departments, clinics, slot_choices, enc_types, fees) }}
   <div class="form-actions">
-    <a class="btn ghost" href="{{ url_for('doctors.index') }}">Cancel</a>
-    <button class="btn primary">Create doctor</button>
+    <a class="btn ghost" href="{{ url_for('doctors.index') }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr("Create doctor") }}</button>
   </div>
 </form>
 {% endblock %}

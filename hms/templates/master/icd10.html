@@ -1,46 +1,46 @@
 {% extends "base.html" %}
-{% block title %}ICD-10 Codes{% endblock %}
+{% block title %}{{ tr("ICD-10 Codes") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>ICD-10 Codes</h1>
+  <h1>{{ tr("ICD-10 Codes") }}</h1>
   <form method="get" class="toolbar">
-    <input type="search" name="q" value="{{ q }}" placeholder="Code or description" autofocus>
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Code or description') }}" autofocus>
     <select name="status" data-autosubmit>
-      <option value="">All</option>
-      <option value="1" {{ 'selected' if status == '1' }}>Active</option>
-      <option value="0" {{ 'selected' if status == '0' }}>Inactive</option>
+      <option value="">{{ tr("All") }}</option>
+      <option value="1" {{ 'selected' if status == '1' }}>{{ tr("Active") }}</option>
+      <option value="0" {{ 'selected' if status == '0' }}>{{ tr("Inactive") }}</option>
     </select>
-    <select name="system" data-autosubmit aria-label="Code system"><option value="">All systems</option>{% for s in systems %}<option {{ 'selected' if system == s }}>{{ s }}</option>{% endfor %}</select>
-    <button class="btn">Search</button>
+    <select name="system" data-autosubmit aria-label="{{ tr('Code system') }}"><option value="">{{ tr("All systems") }}</option>{% for s in systems %}<option {{ 'selected' if system == s }}>{{ s }}</option>{% endfor %}</select>
+    <button class="btn">{{ tr("Search") }}</button>
   </form>
 </div>
-<p class="muted small">Diagnosis codes the doctor searches in the EMR entry. {{ total }} code{{ 's' if total != 1 }}{{ ' found' if q or status }}. An inactive code is no longer offered; visits keep the code they were saved with. The EMR offers <strong>{{ in_use }}</strong> codes (Master → Code Sets).</p>
+<p class="muted small">{{ tr("Diagnosis codes the doctor searches in the EMR entry.") }} {{ tr('1 code') if total == 1 else tr('%(n)s codes', n=total) }}{{ ' found' if q or status }}. An inactive code is no longer offered; visits keep the code they were saved with. The EMR offers <strong>{{ in_use }}</strong> {{ tr("codes (Master → Code Sets).") }}</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Code</th><th>System</th><th>Description</th><th>Used</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("System") }}</th><th>{{ tr("Description") }}</th><th>{{ tr("Used") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == iid }}">
           <td class="mono nowrap">{{ r.code }}</td>
-          <td class="small nowrap">{{ r.code_system }}</td>
+          <td class="small nowrap">{{ tr(r.code_system) }}</td>
           <td>{{ r.description }}</td>
           <td>{{ r.used }}</td>
-          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('icd10', 'edit') %}<a class="btn small ghost" href="{{ url_for('clinicalmaster.icd10', iid=r.id, q=q or None, page=page if page > 1 else None) }}">Edit</a>{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('icd10', 'edit') %}<a class="btn small ghost" href="{{ url_for('clinicalmaster.icd10', iid=r.id, q=q or None, page=page if page > 1 else None) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="6" class="muted">No codes found.</td></tr>
+        <tr><td colspan="6" class="muted">{{ tr("No codes found.") }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
     </div>
     {% if pages > 1 %}
     <div class="pager">
-      {% if page > 1 %}<a href="{{ url_for('clinicalmaster.icd10', q=q or None, status=status or None, page=page-1) }}">← Prev</a>{% endif %}
-      <span class="muted">Page {{ page }} of {{ pages }}</span>
-      {% if page < pages %}<a href="{{ url_for('clinicalmaster.icd10', q=q or None, status=status or None, page=page+1) }}">Next →</a>{% endif %}
+      {% if page > 1 %}<a href="{{ url_for('clinicalmaster.icd10', q=q or None, status=status or None, page=page-1) }}">{{ tr("← Prev") }}</a>{% endif %}
+      <span class="muted">{{ tr("Page") }} {{ page }} {{ tr("of") }} {{ pages }}</span>
+      {% if page < pages %}<a href="{{ url_for('clinicalmaster.icd10', q=q or None, status=status or None, page=page+1) }}">{{ tr("Next →") }}</a>{% endif %}
     </div>
     {% endif %}
   </section>
@@ -48,26 +48,26 @@
     {% if can('icd10', 'edit' if iid else 'create') %}
     <form class="card form" method="post" action="{{ url_for('clinicalmaster.icd10', iid=iid, q=q or None) if iid else url_for('clinicalmaster.icd10') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <h2>{{ 'Edit code' if iid else 'Add code' }}</h2>
-      <label><span>Code<b class="star">*</b></span><input name="code" value="{{ current.code or '' }}" required maxlength="10" placeholder="e.g. J06.9" class="mono"></label>
-      <label><span>Description<b class="star">*</b></span><textarea name="description" rows="3" required maxlength="250">{{ current.description or '' }}</textarea></label>
-      <label>System <select name="code_system">{% for s in systems %}<option {{ 'selected' if current.code_system == s }}>{{ s }}</option>{% endfor %}</select></label>
-      <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+      <h2>{{ tr('Edit code') if iid else tr('Add code') }}</h2>
+      <label><span>{{ tr("Code") }}<b class="star">*</b></span><input name="code" value="{{ current.code or '' }}" required maxlength="10" placeholder="e.g. J06.9" class="mono"></label>
+      <label><span>{{ tr("Description") }}<b class="star">*</b></span><textarea name="description" rows="3" required maxlength="250">{{ current.description or '' }}</textarea></label>
+      <label>{{ tr("System") }} <select name="code_system">{% for s in systems %}<option {{ 'selected' if current.code_system == s }}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
       <div class="form-actions">
-        {% if iid %}<a class="btn ghost" href="{{ url_for('clinicalmaster.icd10', q=q or None) }}">Cancel</a>{% endif %}
-        <button class="btn primary">{{ 'Save' if iid else 'Add code' }}</button>
+        {% if iid %}<a class="btn ghost" href="{{ url_for('clinicalmaster.icd10', q=q or None) }}">{{ tr("Cancel") }}</a>{% endif %}
+        <button class="btn primary">{{ tr('Save') if iid else tr('Add code') }}</button>
       </div>
     </form>
     {% endif %}
     {% if can('icd10', 'create') %}
     <form class="card form" method="post" action="{{ url_for('clinicalmaster.icd10_import') }}" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <h2>Import codes</h2>
-      <p class="muted small">A CSV or tab-separated text file with the code in the first column and the description in the second. A header line and lines that aren't codes are skipped.</p>
-      <label>File <input type="file" name="file" accept=".csv,.txt,.tsv" required></label>
-      <label>Code system <select name="code_system">{% for s in systems %}<option {{ 'selected' if s == in_use }}>{{ s }}</option>{% endfor %}</select></label>
-      <label class="check"><input type="checkbox" name="update" value="1"> Update descriptions of codes already in the list</label>
-      <div class="form-actions"><button class="btn">Import</button></div>
+      <h2>{{ tr("Import codes") }}</h2>
+      <p class="muted small">{{ tr("A CSV or tab-separated text file with the code in the first column and the description in the second. A header line and lines that aren't codes are skipped.") }}</p>
+      <label>{{ tr("File") }} <input type="file" name="file" accept=".csv,.txt,.tsv" required></label>
+      <label>{{ tr("Code system") }} <select name="code_system">{% for s in systems %}<option {{ 'selected' if s == in_use }}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="update" value="1"> {{ tr("Update descriptions of codes already in the list") }}</label>
+      <div class="form-actions"><button class="btn">{{ tr("Import") }}</button></div>
     </form>
     {% endif %}
   </div>

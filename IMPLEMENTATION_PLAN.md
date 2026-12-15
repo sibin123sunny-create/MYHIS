@@ -82,7 +82,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 53b | Order sets for CPOE (named bundles of services + medicines, applied from the EMR with the usual checks) | 15, 53a |
 | 54a | Incident reporting (any staff, anonymous option, investigation, RCA for sentinel events, actions, closure) | 46 |
 | 54b | Infection control (isolation precautions, HAI log) and quality KPIs for accreditation | 1, 43, 53a, 54a |
-| 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints; 55b-1 messages and scripts, 55b-2 front office, 55b-3 ward and front line (later slices: clinical modules, setup screens) | 11 |
+| 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints; 55b: messages, scripts and every module's pages (IT pages stay English) | 11 |
 | 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
 | 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
 
@@ -1637,7 +1637,7 @@ and can be withdrawn, and a patient's own data can be handed over on request.
   records naming staff) – as a JSON download; audited `privacy_export`. Hand it over only after checking identity.
 - **Merge:** `patient_privacy_consents` is in `merge.MOVE`.
 
-## Phase 55b — Arabic for messages, scripts and page bodies — in slices (55b-1 to 55b-4, 55b-5a and 55b-5b done)
+## Phase 55b — Arabic for messages, scripts and page bodies — done (slices 55b-1 to 55b-5c)
 
 **Goal:** an Arabic user works in Arabic beyond the shell: messages, script texts and module pages, a slice of
 modules at a time (2,900 page texts and ~1,150 messages in all; IT pages such as Backup & Recovery, Scheduled Jobs and
@@ -1686,8 +1686,16 @@ Interfaces stay English).
   NPHIES messages, Reports & BI (screens and prints), incidents, infection control, quality KPIs, privacy notice and
   consents, retention; their messages, statuses, kinds, harms, isolation and HAI types, consent methods. The patient's
   privacy form was already bilingual. Report pages use fragment translations around figures (a draft).
-- **Next slices:** 55b-5c setup screens (master, inventory, users,
-  staff). IT pages (Backup & Recovery, Scheduled Jobs, Interfaces, Audit Trail) stay English. Dropdown-list values (hospital data), Arabic plural
+- **55b-5c Setup screens (done).** Master data (departments, clinics, services and categories, price lists, drugs,
+  interactions, vitals, templates, ICD-10, code sets, encounter types, NPHIES setup, e-invoicing), Purchase & Inventory
+  (the generic list / form / document screens translate the titles, headings, tabs, buttons and facts the Python code
+  passes them: `i18n.screen_texts()` reads them from the `render_template("inv/…")` calls for the coverage test),
+  settings, users, employees, doctors, Deleted Records. `tr()` without values now also uses pattern entries, so texts
+  built in the code (`f"Edit {no}"`) translate. A whole-app test walks every page as an Arabic user and checks no
+  dropdown submits an Arabic value.
+- **Left in English on purpose:** IT pages (Backup & Recovery, Scheduled Jobs, Interfaces, Audit Trail).
+- **Later:** dropdown-list values (hospital data), Hijri dates, Arabic plural forms, bilingual lab / imaging report
+  prints, a review of the fragment translations on report pages. Dropdown-list values (hospital data), Arabic plural
   forms and Hijri dates (needs an Umm al-Qura table) are left for later.
 - **Arabic digits (done):** Arabic-Indic (٠–٩) and Eastern Arabic-Indic (۰–۹) digits and the Arabic decimal point
   typed by users become 0-9 / "." in every form, query and JSON value (`i18n.request_class()`), so phones, ID numbers,
@@ -1698,7 +1706,8 @@ Interfaces stay English).
   `test_arabic_digits_typed_by_users_are_saved_and_searched_as_western_digits`,
   `test_ward_pages_in_arabic_keep_english_values_and_slips_are_bilingual`, `test_emr_and_diagnostics_pages_in_arabic`
   (helper `arabic_pages_keep_english_values`), `test_dental_and_operation_theatre_pages_in_arabic`, `test_ivf_pages_in_arabic`,
-  `test_inpatient_pages_in_arabic_and_bilingual_admission_prints`, `test_insurance_reports_quality_privacy_pages_in_arabic`; the catalogue test covers messages and script
+  `test_inpatient_pages_in_arabic_and_bilingual_admission_prints`, `test_insurance_reports_quality_privacy_pages_in_arabic`,
+  `test_setup_screens_in_arabic_and_no_page_submits_arabic_values`; the catalogue test covers messages and script
   texts.
 
 ## Phase 55 — Arabic / right-to-left interface — done
@@ -1803,7 +1812,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** 55b-5c (setup screens: master, inventory, users, staff); 55b-1 to 55b-5b are built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** phase 49 (ZATCA stamp & Fatoora) once onboarding completes; otherwise the hospital's review of the Arabic catalogue and the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports); 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

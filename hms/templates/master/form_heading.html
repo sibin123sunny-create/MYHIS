@@ -6,34 +6,34 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="layout" id="layout-json">
   <div class="dz-top">
-    <div><h1>Create/Modify Main Heading</h1>
+    <div><h1>{{ tr("Create/Modify Main Heading") }}</h1>
       <div class="muted small"><a href="{{ url_for('formtemplates.edit', tid=t.id) }}">{{ t.name }}</a> · {{ types.get(t.template_type, t.template_type) }}</div></div>
     <div class="dz-tools">
-      <button type="button" class="dz-tool on" id="tool-details" title="Heading details">▤<span>Template</span></button>
-      <button type="button" class="dz-tool" id="tool-preview" title="Hide the design marks">◉<span>Preview</span></button>
+      <button type="button" class="dz-tool on" id="tool-details" title="{{ tr('Heading details') }}">▤<span>{{ tr("Template") }}</span></button>
+      <button type="button" class="dz-tool" id="tool-preview" title="{{ tr('Hide the design marks') }}">◉<span>{{ tr("Preview") }}</span></button>
       {% if can_save %}
-      <button class="dz-tool" name="then" value="stay" title="Save">⤓<span>Save</span></button>
-      <button class="dz-tool" name="then" value="close" title="Save and go back to the template">✓<span>Save &amp; close</span></button>
+      <button class="dz-tool" name="then" value="stay" title="{{ tr('Save') }}">⤓<span>{{ tr("Save") }}</span></button>
+      <button class="dz-tool" name="then" value="close" title="{{ tr('Save and go back to the template') }}">✓<span>{{ tr("Save & close") }}</span></button>
       {% endif %}
-      <a class="dz-tool" href="{{ url_for('formtemplates.edit', tid=t.id) }}" title="Close without saving">✕<span>Close</span></a>
+      <a class="dz-tool" href="{{ url_for('formtemplates.edit', tid=t.id) }}" title="{{ tr('Close without saving') }}">✕<span>{{ tr("Close") }}</span></a>
     </div>
   </div>
 
   <div class="dz-body">
     <aside class="dz-palette">
-      <div class="dz-group">Layout</div>
+      <div class="dz-group">{{ tr("Layout") }}</div>
       <div class="dz-items">
-        <button type="button" class="dz-item" draggable="true" data-add="header"><i>▭</i>Header</button>
-        <button type="button" class="dz-item" draggable="true" data-add="row"><i>▥</i>Row</button>
+        <button type="button" class="dz-item" draggable="true" data-add="header"><i>▭</i>{{ tr("Header") }}</button>
+        <button type="button" class="dz-item" draggable="true" data-add="row"><i>▥</i>{{ tr("Row") }}</button>
       </div>
-      <div class="dz-group">Form Elements</div>
+      <div class="dz-group">{{ tr("Form Elements") }}</div>
       <div class="dz-items">
         {% set icons = {'input': '⌶', 'abbreviation': '▢', 'checkbox': '☑', 'radio': '◉', 'combo': '▾', 'label': 'T', 'date': '📅', 'datetime': '🗓', 'time': '🕘', 'image': '🖼', 'richtext': '¶'} %}
         {% for k, l in elements.items() %}
         <button type="button" class="dz-item" draggable="true" data-add="{{ k }}"><i>{{ icons[k] }}</i>{{ l }}</button>
         {% endfor %}
       </div>
-      <p class="muted small">Click or drag an element onto the page. A row holds up to {{ max_cols }} elements side by side.</p>
+      <p class="muted small">{{ tr("Click or drag an element onto the page. A row holds up to") }} {{ max_cols }} {{ tr("elements side by side.") }}</p>
     </aside>
 
     <div class="dz-canvas" id="canvas"></div>
@@ -41,14 +41,14 @@
     <aside class="dz-side">
       <div id="props" hidden></div>
       <div id="details">
-        <h2>Template Details</h2>
-        <label><span>Heading<b class="star">*</b></span><input name="heading" value="{{ h.heading }}" maxlength="150" required></label>
+        <h2>{{ tr("Template Details") }}</h2>
+        <label><span>{{ tr("Heading") }}<b class="star">*</b></span><input name="heading" value="{{ h.heading }}" maxlength="150" required></label>
         <div class="tc-box tc-row">
-          <label class="check"><input type="checkbox" name="confidential" value="1" {{ 'checked' if h.confidential }}> Confidential</label>
-          <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if h.active }}> Valid</label>
+          <label class="check"><input type="checkbox" name="confidential" value="1" {{ 'checked' if h.confidential }}> {{ tr("Confidential") }}</label>
+          <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if h.active }}> {{ tr("Valid") }}</label>
         </div>
         {{ lm.limits(h, genders, age_units) }}
-        <p class="muted small">A heading with a gender or age limit is left out of the form for other patients.</p>
+        <p class="muted small">{{ tr("A heading with a gender or age limit is left out of the form for other patients.") }}</p>
       </div>
     </aside>
   </div>

@@ -37,7 +37,14 @@ Look things up in these as needed:
      (sections 02 and 06).
   5. Run the full suite.
   6. Commit and push.
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 272; they take about 9–11 minutes, and all must pass.
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 273; they take about 14–17 minutes, and all must pass. The user
+  wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
+  since the last passing run.
+- Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic
+  entry in `hms/translations/ar.json` (`flask --app hms i18n-missing` must print nothing); keep English output
+  identical (plurals as two keys); a translated `<option>` needs `value="English"`; never compare against or post a
+  `tr()` value; messages stay English in code and are translated when shown (`i18n.message`); new modules go in
+  `i18n.MESSAGE_MODULES`. Data is stored in English; Arabic digits typed by users become 0-9.
 - Windows sandbox gotchas: `rg` is unavailable in Windows PowerShell 5.1 (use `Select-String`); `git add` / `git commit` fail on `.git/index.lock` inside the sandbox and `git push` has no DNS, so run pytest sandboxed and re-run git write/push commands with `BypassSandbox: true` using the same `toolSummary`.
 - Adding a `@json_endpoint` requires updating `test_json_helpers_answer_errors_with_json` in `tests/test_app.py`; `page.emulateMedia()` is unsupported by `webview_browser` (verify dark-mode tokens in `hms/static/style.css`).
 - A test (`test_merge_covers_every_patient_column`) fails when a new table links to `patients` without being handled

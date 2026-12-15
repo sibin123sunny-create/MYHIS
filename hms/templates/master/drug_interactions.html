@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Drug Interactions{% endblock %}
+{% block title %}{{ tr("Drug Interactions") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Drug Interactions</h1>
+  <h1>{{ tr("Drug Interactions") }}</h1>
   <form method="get" class="toolbar">
-    <input type="search" name="q" value="{{ q }}" placeholder="Generic, class or effect">
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Generic, class or effect') }}">
     <select name="severity" data-autosubmit>
-      <option value="">All severities</option>
-      {% for s in severities %}<option {{ 'selected' if s == sev }}>{{ s }}</option>{% endfor %}
+      <option value="">{{ tr("All severities") }}</option>
+      {% for s in severities %}<option value="{{ s }}" {{ 'selected' if s == sev }}>{{ tr(s) }}</option>{% endfor %}
     </select>
-    <button class="btn">Search</button>
+    <button class="btn">{{ tr("Search") }}</button>
   </form>
 </div>
 {% include "master/_drug_tabs.html" %}
@@ -21,19 +21,19 @@
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Pair</th><th>Severity</th><th>Effect / advice</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Pair") }}</th><th>{{ tr("Severity") }}</th><th>{{ tr("Effect / advice") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
-      {% macro side(t, v) %}{% if t == 'Drug class' %}<span class="muted small">class</span> {{ v }}{% else %}<strong>{{ v }}</strong>{% if v.lower() not in known %} <span class="badge" title="Not in the Generic Master: the rule applies once it is added">not in master</span>{% endif %}{% endif %}{% endmacro %}
+      {% macro side(t, v) %}{% if t == 'Drug class' %}<span class="muted small">{{ tr("class") }}</span> {{ v }}{% else %}<strong>{{ v }}</strong>{% if v.lower() not in known %} <span class="badge" title="{{ tr('Not in the Generic Master: the rule applies once it is added') }}">{{ tr("not in master") }}</span>{% endif %}{% endif %}{% endmacro %}
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == iid }}">
           <td class="ix-pair">{{ side(r.a_type, r.a_value) }}<div><span class="muted">+</span> {{ side(r.b_type, r.b_value) }}</div></td>
-          <td><span class="badge sev-{{ r.severity|lower }}">{{ r.severity }}</span></td>
+          <td><span class="badge sev-{{ r.severity|lower }}">{{ tr(r.severity) }}</span></td>
           <td class="small">{{ r.effect }}{% if r.advice %}<br><span class="muted">{{ r.advice }}</span>{% endif %}</td>
-          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('drug_interactions', 'edit') %}<a class="btn small ghost" href="{{ url_for('interactions.index', iid=r.id, q=q or None, severity=sev or None) }}">Edit</a>{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('drug_interactions', 'edit') %}<a class="btn small ghost" href="{{ url_for('interactions.index', iid=r.id, q=q or None, severity=sev or None) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="5" class="muted">No interactions{{ ' found' if q or sev }}.</td></tr>
+        <tr><td colspan="5" class="muted">{{ tr('No interactions found.') if q or sev else tr('No interactions.') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -42,30 +42,30 @@
   {% if can('drug_interactions', 'edit' if iid else 'create') %}
   <form class="card form" method="post" action="{{ url_for('interactions.index', iid=iid) if iid else url_for('interactions.index') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>{{ 'Edit interaction' if iid else 'Add interaction' }}</h2>
+    <h2>{{ tr('Edit interaction') if iid else tr('Add interaction') }}</h2>
     {% for k, title in (('a', 'Medicine'), ('b', 'Interacts with')) %}
     <fieldset class="ix-side">
       <legend>{{ title }}<b class="star">*</b></legend>
       <select name="{{ k }}_type" data-side="{{ k }}">
-        {% for t in side_types %}<option {{ 'selected' if current[k ~ '_type'] == t }}>{{ t }}</option>{% endfor %}
+        {% for t in side_types %}<option value="{{ t }}" {{ 'selected' if current[k ~ '_type'] == t }}>{{ tr(t) }}</option>{% endfor %}
       </select>
       <input name="{{ k }}_value" value="{{ current[k ~ '_value'] or '' }}" required maxlength="120"
-             list="{{ 'ix-classes' if current[k ~ '_type'] == 'Drug class' else 'ix-generics' }}" placeholder="Generic or class">
+             list="{{ 'ix-classes' if current[k ~ '_type'] == 'Drug class' else 'ix-generics' }}" placeholder="{{ tr('Generic or class') }}">
     </fieldset>
     {% endfor %}
     <datalist id="ix-generics">{% for n in generics %}<option value="{{ n }}">{% endfor %}</datalist>
     <datalist id="ix-classes">{% for n in classes %}<option value="{{ n }}">{% endfor %}</datalist>
-    <label><span>Severity<b class="star">*</b></span>
+    <label><span>{{ tr("Severity") }}<b class="star">*</b></span>
       <select name="severity" required>
-        <option value="">Choose…</option>
-        {% for s in severities %}<option {{ 'selected' if current.severity == s }}>{{ s }}</option>{% endfor %}
+        <option value="">{{ tr("Choose…") }}</option>
+        {% for s in severities %}<option value="{{ s }}" {{ 'selected' if current.severity == s }}>{{ tr(s) }}</option>{% endfor %}
       </select></label>
-    <label><span>Effect<b class="star">*</b></span><textarea name="effect" rows="2" maxlength="300" required>{{ current.effect or '' }}</textarea></label>
-    <label>Advice <textarea name="advice" rows="2" maxlength="300">{{ current.advice or '' }}</textarea></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active (checked when prescribing)</label>
+    <label><span>{{ tr("Effect") }}<b class="star">*</b></span><textarea name="effect" rows="2" maxlength="300" required>{{ current.effect or '' }}</textarea></label>
+    <label>{{ tr("Advice") }} <textarea name="advice" rows="2" maxlength="300">{{ current.advice or '' }}</textarea></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active (checked when prescribing)") }}</label>
     <div class="form-actions">
-      {% if iid %}<a class="btn ghost" href="{{ url_for('interactions.index', q=q or None) }}">Cancel</a>{% endif %}
-      <button class="btn primary">{{ 'Save' if iid else 'Add interaction' }}</button>
+      {% if iid %}<a class="btn ghost" href="{{ url_for('interactions.index', q=q or None) }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if iid else tr('Add interaction') }}</button>
     </div>
   </form>
   {% endif %}

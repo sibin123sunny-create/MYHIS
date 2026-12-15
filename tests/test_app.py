@@ -11004,6 +11004,21 @@ def test_insurance_reports_quality_privacy_pages_in_arabic(app, client):
     assert "What are you reporting?" in client.get("/quality/incidents/report").get_data(as_text=True)
 
 
+def test_setup_screens_in_arabic_and_no_page_submits_arabic_values(app, client):
+    """55b-5c: master data, inventory, settings, users, staff in Arabic. Across every page of every module (no URL
+    parameters) shown to an Arabic user, no dropdown submits an Arabic value."""
+    login(client)
+    blueprints = {bp for bp in app.blueprints if bp not in {"static"}}
+    checked = arabic_pages_keep_english_values(app, client, blueprints, 150)
+    pr = client.get("/purchase/requests/").get_data(as_text=True)
+    from hms import i18n
+    assert 'dir="rtl"' in pr and i18n.translate("Purchase Requests", "ar") in pr, checked
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

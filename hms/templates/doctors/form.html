@@ -1,31 +1,31 @@
 {% extends "base.html" %}
 {% from "doctors/_profile.html" import profile_fields %}
-{% block title %}Edit doctor{% endblock %}
+{% block title %}{{ tr("Edit doctor") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Edit {{ d.full_name }}</h1>
+  <h1>{{ tr("Edit") }} {{ d.full_name }}</h1>
   {% if not emp and can('doctors', 'edit') %}
-  <div class="actions"><a class="btn" href="{{ url_for('doctors.link', did=d.id) }}">Link employee</a></div>
+  <div class="actions"><a class="btn" href="{{ url_for('doctors.link', did=d.id) }}">{{ tr("Link employee") }}</a></div>
   {% endif %}
 </div>
 <form class="card form" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if emp %}
-    <p>Employee: <strong>{{ emp.full_name }}</strong> · {{ emp.user_type }}{% if emp.phone %} · {{ emp.phone }}{% endif %}
-      {% if can('employees', 'edit') and (emp.role != 'admin' or g.user.role == 'admin') %}<a class="small" href="{{ url_for('employees.edit', eid=emp.id) }}">Edit employee details</a>{% endif %}</p>
+    <p>{{ tr("Employee:") }} <strong>{{ emp.full_name }}</strong> · {{ emp.user_type }}{% if emp.phone %} · {{ emp.phone }}{% endif %}
+      {% if can('employees', 'edit') and (emp.role != 'admin' or g.user.role == 'admin') %}<a class="small" href="{{ url_for('employees.edit', eid=emp.id) }}">{{ tr("Edit employee details") }}</a>{% endif %}</p>
   {% else %}
-    <p class="muted">This doctor profile isn't linked to an employee yet. Link it to a Doctor or Non MD employee so the name and contact details are kept in one place.</p>
+    <p class="muted">{{ tr("This doctor profile isn't linked to an employee yet. Link it to a Doctor or Non MD employee so the name and contact details are kept in one place.") }}</p>
     <div class="grid">
-      <label><span>Full name<b class="star">*</b></span><input name="full_name" value="{{ d.full_name or '' }}" required></label>
-      <label>Phone <input name="phone" type="tel" value="{{ d.phone or '' }}"></label>
-      <label>Email <input name="email" type="email" value="{{ d.email or '' }}"></label>
+      <label><span>{{ tr("Full name") }}<b class="star">*</b></span><input name="full_name" value="{{ d.full_name or '' }}" required></label>
+      <label>{{ tr("Phone") }} <input name="phone" type="tel" value="{{ d.phone or '' }}"></label>
+      <label>{{ tr("Email") }} <input name="email" type="email" value="{{ d.email or '' }}"></label>
     </div>
   {% endif %}
   {{ profile_fields(d, departments, clinics, slot_choices, enc_types, fees) }}
-  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> Active (accepting appointments)</label>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> {{ tr("Active (accepting appointments)") }}</label>
   <div class="form-actions">
-    <a class="btn ghost" href="{{ url_for('doctors.index') }}">Cancel</a>
-    <button class="btn primary">Save</button>
+    <a class="btn ghost" href="{{ url_for('doctors.index') }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr("Save") }}</button>
   </div>
 </form>
 {% endblock %}

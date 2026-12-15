@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Vital Templates{% endblock %}
+{% block title %}{{ tr("Vital Templates") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Vital Templates</h1>
-  <p class="muted">Scored assessments nurses fill in (Nursing → Vital Templates): questions with scored answers, and score ranges that turn the total into a result — fall risk, pain, triage or any other score.</p></div>
-  {% if can('vital_templates', 'create') %}<a class="btn primary" href="{{ url_for('vitalmaster.templates', tid=0) }}">+ Add template</a>{% endif %}
+<div class="head"><div><h1>{{ tr("Vital Templates") }}</h1>
+  <p class="muted">{{ tr("Scored assessments nurses fill in (Nursing → Vital Templates): questions with scored answers, and score ranges that turn the total into a result — fall risk, pain, triage or any other score.") }}</p></div>
+  {% if can('vital_templates', 'create') %}<a class="btn primary" href="{{ url_for('vitalmaster.templates', tid=0) }}">{{ tr("+ Add template") }}</a>{% endif %}
 </div>
 <section class="card">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>#</th><th>Template</th><th>Questions</th><th>Results</th><th>Filled in</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>#</th><th>{{ tr("Template") }}</th><th>{{ tr("Questions") }}</th><th>{{ tr("Results") }}</th><th>{{ tr("Filled in") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr class="{{ 'inactive' if not r.active }}">
@@ -17,11 +17,11 @@
         <td>{{ r.questions }}</td>
         <td class="small">{{ r.results or '—' }}</td>
         <td>{{ r.used }}</td>
-        <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-        <td class="right"><a class="btn small ghost" href="{{ url_for('vitalmaster.templates', tid=r.id) }}">{{ 'Edit' if can('vital_templates', 'edit') else 'View' }}</a></td>
+        <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+        <td class="right"><a class="btn small ghost" href="{{ url_for('vitalmaster.templates', tid=r.id) }}">{{ tr('Edit') if can('vital_templates', 'edit') else tr('View') }}</a></td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="muted">No templates yet.</td></tr>
+      <tr><td colspan="7" class="muted">{{ tr("No templates yet.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

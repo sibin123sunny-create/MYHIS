@@ -1,29 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Encounter Types{% endblock %}
+{% block title %}{{ tr("Encounter Types") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Encounter Types</h1></div>
-<p class="muted">The kinds of visit the front office can open. Each doctor's types and fees are set on the doctor
-  (Personnel → Doctors); the encounter form offers only the chosen doctor's types.</p>
+<div class="head"><h1>{{ tr("Encounter Types") }}</h1></div>
+<p class="muted">{{ tr("The kinds of visit the front office can open. Each doctor's types and fees are set on the doctor (Personnel → Doctors); the encounter form offers only the chosen doctor's types.") }}</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Encounter type</th><th>Runs as</th><th>Follow-up</th><th>Couple visit</th><th>SBS</th><th>Doctors</th><th>Order</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Encounter type") }}</th><th>{{ tr("Runs as") }}</th><th>{{ tr("Follow-up") }}</th><th>{{ tr("Couple visit") }}</th><th>{{ tr("SBS") }}</th><th>{{ tr("Doctors") }}</th><th>{{ tr("Order") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == tid }}">
           <td>{{ r.name }}</td>
           <td>{{ base_types[r.base_type] }}</td>
-          <td>{{ 'Yes' if r.follow_up else '' }}</td>
-          <td>{{ 'Both partners' if r.couple_visit else '' }}</td>
+          <td>{{ tr('Yes') if r.follow_up else '' }}</td>
+          <td>{{ tr('Both partners') if r.couple_visit else '' }}</td>
           <td class="mono small nowrap">{{ r.sbs_code or '' }}</td>
           <td>{{ r.doctor_count }}</td>
           <td>{{ r.sort_order }}</td>
-          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('encounter_types', 'edit') %}<a class="btn small ghost" href="{{ url_for('enctypes.index', tid=r.id) }}">Edit</a>{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('encounter_types', 'edit') %}<a class="btn small ghost" href="{{ url_for('enctypes.index', tid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="9" class="muted">No encounter types yet.</td></tr>
+        <tr><td colspan="9" class="muted">{{ tr("No encounter types yet.") }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -32,22 +31,22 @@
   {% if can('encounter_types', 'edit' if tid else 'create') %}
   <form class="card form" method="post" action="{{ url_for('enctypes.index', tid=tid) if tid else url_for('enctypes.index') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>{{ 'Edit encounter type' if tid else 'Add encounter type' }}</h2>
-    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. Dental"></label>
-    <label><span>Runs as<b class="star">*</b></span>
+    <h2>{{ tr('Edit encounter type') if tid else tr('Add encounter type') }}</h2>
+    <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="{{ tr('e.g. Dental') }}"></label>
+    <label><span>{{ tr("Runs as") }}<b class="star">*</b></span>
       <select name="base_type">
         {% for k, l in base_types.items() %}<option value="{{ k }}" {{ 'selected' if current.base_type == k }}>{{ l }}</option>{% endfor %}
       </select>
-      <span class="small muted">Decides the visit number (OP… / ER…) and the emergency vitals and triage.</span>
+      <span class="small muted">{{ tr("Decides the visit number (OP… / ER…) and the emergency vitals and triage.") }}</span>
     </label>
-    <label class="check"><input type="checkbox" name="follow_up" value="1" {{ 'checked' if current.follow_up }}> Follow-up visit (offered first when the patient saw the doctor in the last 14 days)</label>
-    <label class="check"><input type="checkbox" name="couple_visit" value="1" {{ 'checked' if current.couple_visit }}> Couple visit (IVF): opens an encounter for both partners of a linked couple; the fee is billed once, on the female partner</label>
-    <label>SBS code <span class="muted small">(Saudi Billing System, for consultation billing)</span><input name="sbs_code" value="{{ current.sbs_code or '' }}" maxlength="40" class="mono"></label>
-    <label>Display order <input type="number" name="sort_order" value="{{ current.sort_order or 0 }}" step="1"></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <label class="check"><input type="checkbox" name="follow_up" value="1" {{ 'checked' if current.follow_up }}> {{ tr("Follow-up visit (offered first when the patient saw the doctor in the last 14 days)") }}</label>
+    <label class="check"><input type="checkbox" name="couple_visit" value="1" {{ 'checked' if current.couple_visit }}> {{ tr("Couple visit (IVF): opens an encounter for both partners of a linked couple; the fee is billed once, on the female partner") }}</label>
+    <label>{{ tr("SBS code") }} <span class="muted small">{{ tr("(Saudi Billing System, for consultation billing)") }}</span><input name="sbs_code" value="{{ current.sbs_code or '' }}" maxlength="40" class="mono"></label>
+    <label>{{ tr("Display order") }} <input type="number" name="sort_order" value="{{ current.sort_order or 0 }}" step="1"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
     <div class="form-actions">
-      {% if tid %}<a class="btn ghost" href="{{ url_for('enctypes.index') }}">Cancel</a>{% endif %}
-      <button class="btn primary">{{ 'Save' if tid else 'Add encounter type' }}</button>
+      {% if tid %}<a class="btn ghost" href="{{ url_for('enctypes.index') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if tid else tr('Add encounter type') }}</button>
     </div>
   </form>
   {% endif %}

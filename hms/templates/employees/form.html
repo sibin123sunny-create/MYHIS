@@ -1,75 +1,75 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit employee' if editing else 'Add employee' }}{% endblock %}
+{% block title %}{{ tr('Edit employee') if editing else tr('Add employee') }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ 'Edit ' ~ e.full_name if editing else 'Add employee' }}</h1></div>
+<div class="head"><h1>{{ 'Edit ' ~ e.full_name if editing else tr('Add employee') }}</h1></div>
 <form class="card form" method="post" autocomplete="off">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if e.doctor_link %}<input type="hidden" name="doctor_link" value="{{ e.doctor_link }}">
-  <p class="muted">This employee takes over the doctor profile <strong>{{ e.doctor_name }}</strong> with its schedule and appointments.</p>{% endif %}
+  <p class="muted">{{ tr("This employee takes over the doctor profile") }} <strong>{{ e.doctor_name }}</strong> {{ tr("with its schedule and appointments.") }}</p>{% endif %}
 
   <div class="grid">
-    <label><span>Employee type<b class="star">*</b></span>
+    <label><span>{{ tr("Employee type") }}<b class="star">*</b></span>
       <select name="user_type" id="userType" data-has-doctor="{{ '1' if e.doctor_id else '' }}">
-        {% for t in user_types %}<option {{ 'selected' if e.user_type == t }}>{{ t }}</option>{% endfor %}
+        {% for t in user_types %}<option value="{{ t }}" {{ 'selected' if e.user_type == t }}>{{ tr(t) }}</option>{% endfor %}
       </select>
-      <span class="small muted">Non MD: social workers, dietitians, respiratory therapists, physiotherapists, etc.</span>
+      <span class="small muted">{{ tr("Non MD: social workers, dietitians, respiratory therapists, physiotherapists, etc.") }}</span>
     </label>
-    <label><span>Full name<b class="star">*</b></span><input name="full_name" value="{{ e.full_name or '' }}" required maxlength="100" placeholder="e.g. Dr. Anil Kumar"></label>
-    <label>Employee no. <input name="employee_no" value="{{ e.employee_no or '' }}" maxlength="30"></label>
-    <label>Designation <input name="designation" value="{{ e.designation or '' }}" maxlength="80" placeholder="e.g. Consultant, Staff Nurse, Physiotherapist"></label>
-    <label>Phone <input name="phone" type="tel" value="{{ e.phone or '' }}" maxlength="20"></label>
-    <label>Email <input name="email" type="email" value="{{ e.email or '' }}" maxlength="120"></label>
+    <label><span>{{ tr("Full name") }}<b class="star">*</b></span><input name="full_name" value="{{ e.full_name or '' }}" required maxlength="100" placeholder="{{ tr('e.g. Dr. Anil Kumar') }}"></label>
+    <label>{{ tr("Employee no.") }} <input name="employee_no" value="{{ e.employee_no or '' }}" maxlength="30"></label>
+    <label>{{ tr("Designation") }} <input name="designation" value="{{ e.designation or '' }}" maxlength="80" placeholder="{{ tr('e.g. Consultant, Staff Nurse, Physiotherapist') }}"></label>
+    <label>{{ tr("Phone") }} <input name="phone" type="tel" value="{{ e.phone or '' }}" maxlength="20"></label>
+    <label>{{ tr("Email") }} <input name="email" type="email" value="{{ e.email or '' }}" maxlength="120"></label>
   </div>
-  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if e.active }}> Active employee</label>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if e.active }}> {{ tr("Active employee") }}</label>
 
   <div id="clinicianSection">
-    <h2>Doctor profile</h2>
+    <h2>{{ tr("Doctor profile") }}</h2>
     {% if e.doctor_id %}
-      <p>Linked to doctor profile <strong>{{ e.doctor_name }}</strong>.
-        {% if can('doctors', 'edit') %}<a href="{{ url_for('doctors.edit', did=e.doctor_id) }}">Edit schedule and fee</a>{% endif %}</p>
-      <p class="small muted" id="unlinkNote">Changing the type to Nurse or Normal User deactivates and unlinks the doctor profile.</p>
+      <p>{{ tr("Linked to doctor profile") }} <strong>{{ e.doctor_name }}</strong>.
+        {% if can('doctors', 'edit') %}<a href="{{ url_for('doctors.edit', did=e.doctor_id) }}">{{ tr("Edit schedule and fee") }}</a>{% endif %}</p>
+      <p class="small muted" id="unlinkNote">{{ tr("Changing the type to Nurse or Normal User deactivates and unlinks the doctor profile.") }}</p>
     {% elif not e.doctor_link and can('doctors', 'create') %}
       <label class="check"><input type="checkbox" name="setup_doctor" value="1" {{ 'checked' if e.setup_doctor }}>
-        Set up a doctor profile next (clinic, OPD hours, fee) so appointments can be booked</label>
+        {{ tr("Set up a doctor profile next (clinic, OPD hours, fee) so appointments can be booked") }}</label>
     {% elif not e.doctor_link %}
-      <p class="muted small">Not linked to a doctor profile.</p>
+      <p class="muted small">{{ tr("Not linked to a doctor profile.") }}</p>
     {% endif %}
   </div>
 
   {% if editing %}
-  <h2>System login</h2>
-  <p>{% if e.username and e.can_login %}Signs in as <span class="mono">{{ e.username }}</span>.
-     {% elif e.username %}Login <span class="mono">{{ e.username }}</span> is disabled.
-     {% else %}No login.{% endif %}
-     {% if can('users', 'view') %}<span class="muted small">Logins and privileges are managed in User Management.</span>{% endif %}</p>
+  <h2>{{ tr("System login") }}</h2>
+  <p>{% if e.username and e.can_login %}{{ tr("Signs in as") }} <span class="mono">{{ e.username }}</span>.
+     {% elif e.username %}{{ tr("Login") }} <span class="mono">{{ e.username }}</span> {{ tr("is disabled.") }}
+     {% else %}{{ tr("No login.") }}{% endif %}
+     {% if can('users', 'view') %}<span class="muted small">{{ tr("Logins and privileges are managed in User Management.") }}</span>{% endif %}</p>
   {% endif %}
 
   <div class="form-actions">
-    <a class="btn ghost" href="{{ url_for('employees.index') }}">Cancel</a>
-    <button class="btn primary">{{ 'Save' if editing else 'Create employee' }}</button>
+    <a class="btn ghost" href="{{ url_for('employees.index') }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr('Save') if editing else tr('Create employee') }}</button>
   </div>
 </form>
 {% if editing and lic %}
 <section class="card" id="licences">
-  <h2>Practising licence {% set badge = {'Valid': 's-completed', 'Expiring': 'prio-urgent', 'Expired': 'prio-stat', 'Missing': ''}[lic.status] %}<span class="badge {{ badge }}">{{ lic.status }}</span></h2>
+  <h2>{{ tr("Practising licence") }} {% set badge = {'Valid': 's-completed', 'Expiring': 'prio-urgent', 'Expired': 'prio-stat', 'Missing': ''}[lic.status] %}<span class="badge {{ badge }}">{{ tr(lic.status) }}</span></h2>
   {% if lic.note %}<p class="small warn-text">{{ lic.note }}</p>{% endif %}
-  {% if lic.status == 'Missing' and lic.licensed %}<p class="small muted">No licence recorded. Doctors, nurses and other licensed staff need a valid licence (e.g. SCFHS) on record.</p>{% endif %}
-  {% if lic.rows %}<div class="table-wrap"><table class="compact"><thead><tr><th>Authority</th><th>Number</th><th>Classification</th><th>Specialty</th><th>Valid</th><th>Recorded by</th><th></th></tr></thead>
+  {% if lic.status == 'Missing' and lic.licensed %}<p class="small muted">{{ tr("No licence recorded. Doctors, nurses and other licensed staff need a valid licence (e.g. SCFHS) on record.") }}</p>{% endif %}
+  {% if lic.rows %}<div class="table-wrap"><table class="compact"><thead><tr><th>{{ tr("Authority") }}</th><th>{{ tr("Number") }}</th><th>{{ tr("Classification") }}</th><th>{{ tr("Specialty") }}</th><th>{{ tr("Valid") }}</th><th>{{ tr("Recorded by") }}</th><th></th></tr></thead>
     <tbody>{% for l in lic.rows %}<tr><td>{{ l.authority }}</td><td class="mono">{{ l.licence_no }}</td><td>{{ l.classification or '' }}</td><td>{{ l.specialty or '' }}</td>
       <td class="nowrap">{{ l.valid_from|nice_date if l.valid_from else '…' }} – {{ l.valid_to|nice_date if l.valid_to else '…' }}</td><td class="small">{{ l.verified_name or '' }}</td>
-      <td>{% if can('employees', 'edit') %}<form method="post" action="{{ url_for('licences.remove', lid=l.id) }}" data-confirm="Remove this licence (entered in error)?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">Remove</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+      <td>{% if can('employees', 'edit') %}<form method="post" action="{{ url_for('licences.remove', lid=l.id) }}" data-confirm="{{ tr('Remove this licence (entered in error)?') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
   {% if can('employees', 'edit') %}
   <form class="form" method="post" action="{{ url_for('licences.add', uid=eid) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h3>{{ 'Record renewal' if lic.rows else 'Add licence' }}</h3>
+    <h3>{{ tr('Record renewal') if lic.rows else tr('Add licence') }}</h3>
     <div class="grid">
-      <label><span>Authority<b class="star">*</b></span><select name="authority">{% for a in lic.authorities %}<option>{{ a }}</option>{% endfor %}</select></label>
-      <label><span>Licence number<b class="star">*</b></span><input name="licence_no" maxlength="40" required></label>
-      <label>Classification <select name="classification"><option value="">—</option>{% for c in lic.classes %}<option>{{ c }}</option>{% endfor %}</select></label>
-      <label>Specialty <input name="specialty" maxlength="80" placeholder="e.g. General Surgery"></label>
-      <label>Valid from <input type="date" name="valid_from"></label>
-      <label><span>Valid to<b class="star">*</b></span><input type="date" name="valid_to" required></label>
+      <label><span>{{ tr("Authority") }}<b class="star">*</b></span><select name="authority">{% for a in lic.authorities %}<option>{{ a }}</option>{% endfor %}</select></label>
+      <label><span>{{ tr("Licence number") }}<b class="star">*</b></span><input name="licence_no" maxlength="40" required></label>
+      <label>{{ tr("Classification") }} <select name="classification"><option value="">—</option>{% for c in lic.classes %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Specialty") }} <input name="specialty" maxlength="80" placeholder="{{ tr('e.g. General Surgery') }}"></label>
+      <label>{{ tr("Valid from") }} <input type="date" name="valid_from"></label>
+      <label><span>{{ tr("Valid to") }}<b class="star">*</b></span><input type="date" name="valid_to" required></label>
     </div>
-    <div class="form-actions"><button class="btn">Save licence</button></div>
+    <div class="form-actions"><button class="btn">{{ tr("Save licence") }}</button></div>
   </form>{% endif %}
 </section>
 {% endif %}

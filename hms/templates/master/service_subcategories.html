@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Service Sub-categories{% endblock %}
+{% block title %}{{ tr("Service Sub-categories") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Service Master</h1>
+  <h1>{{ tr("Service Master") }}</h1>
   <form method="get" class="toolbar">
     <select name="category_id" data-autosubmit>
-      <option value="">All categories</option>
+      <option value="">{{ tr("All categories") }}</option>
       {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if c.id == cat_filter }}>{{ c.name }}</option>{% endfor %}
     </select>
   </form>
@@ -15,20 +15,20 @@
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Category</th><th>Sub-category</th><th>Code</th><th>Department</th><th>Services</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Category") }}</th><th>{{ tr("Sub-category") }}</th><th>{{ tr("Code") }}</th><th>{{ tr("Department") }}</th><th>{{ tr("Services") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == sid }}">
           <td>{{ r.category }}</td>
           <td>{{ r.name }}</td>
           <td class="mono">{{ r.code or '' }}</td>
-          <td>{% if r.department %}{{ r.department }}{% elif r.category_department %}<span class="muted">{{ r.category_department }} (category)</span>{% else %}—{% endif %}</td>
+          <td>{% if r.department %}{{ r.department }}{% elif r.category_department %}<span class="muted">{{ r.category_department }} {{ tr("(category)") }}</span>{% else %}—{% endif %}</td>
           <td><a href="{{ url_for('services.index', category_id=r.category_id, subcategory_id=r.id) }}">{{ r.service_count }}</a></td>
-          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('services', 'edit') %}<a class="btn small ghost" href="{{ url_for('services.subcategories', sid=r.id, category_id=cat_filter) }}">Edit</a>{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('services', 'edit') %}<a class="btn small ghost" href="{{ url_for('services.subcategories', sid=r.id, category_id=cat_filter) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="muted">No sub-categories{{ ' in this category' if cat_filter }}.</td></tr>
+        <tr><td colspan="7" class="muted">{{ tr('No sub-categories in this category.') if cat_filter else tr('No sub-categories.') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -37,22 +37,22 @@
   {% if can('services', 'edit' if sid else 'create') %}
   <form class="card form" method="post" action="{{ url_for('services.subcategories', sid=sid, category_id=cat_filter) if sid else url_for('services.subcategories', category_id=cat_filter) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>{{ 'Edit sub-category' if sid else 'Add sub-category' }}</h2>
-    <label><span>Category<b class="star">*</b></span>
+    <h2>{{ tr('Edit sub-category') if sid else tr('Add sub-category') }}</h2>
+    <label><span>{{ tr("Category") }}<b class="star">*</b></span>
       <select name="category_id" required><option value=""></option>
         {% for c in categories if c.active or c.id == current.category_id %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.category_id }}>{{ c.name }}</option>{% endfor %}
       </select></label>
-    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="e.g. Hematology"></label>
-    <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
-    <label>Department <span class="muted small">(blank = the category's)</span>
-      <select name="department_id"><option value="">— Category's department —</option>
+    <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="60" placeholder="{{ tr('e.g. Hematology') }}"></label>
+    <label>{{ tr("Code") }} <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
+    <label>{{ tr("Department") }} <span class="muted small">{{ tr("(blank = the category's)") }}</span>
+      <select name="department_id"><option value="">{{ tr("— Category's department —") }}</option>
         {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}
       </select></label>
-    <label>Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <label>{{ tr("Order") }} <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
     <div class="form-actions">
-      {% if sid %}<a class="btn ghost" href="{{ url_for('services.subcategories', category_id=cat_filter) }}">Cancel</a>{% endif %}
-      <button class="btn primary">{{ 'Save' if sid else 'Add sub-category' }}</button>
+      {% if sid %}<a class="btn ghost" href="{{ url_for('services.subcategories', category_id=cat_filter) }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if sid else tr('Add sub-category') }}</button>
     </div>
   </form>
   {% endif %}

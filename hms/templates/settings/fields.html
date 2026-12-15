@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Registration fields{% endblock %}
+{% block title %}{{ tr("Registration fields") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Registration fields</h1>
-    <p class="muted">Choose which fields appear on patient registration, which are mandatory, and their labels and default values.</p>
+    <h1>{{ tr("Registration fields") }}</h1>
+    <p class="muted">{{ tr("Choose which fields appear on patient registration, which are mandatory, and their labels and default values.") }}</p>
   </div>
   <div class="actions">
-    <a class="btn ghost" href="{{ url_for('settings.lookups') }}">Dropdown lists</a>
-    <a class="btn" href="{{ url_for('patients.create') }}" target="_blank">Preview form ↗</a>
+    <a class="btn ghost" href="{{ url_for('settings.lookups') }}">{{ tr("Dropdown lists") }}</a>
+    <a class="btn" href="{{ url_for('patients.create') }}" target="_blank">{{ tr("Preview form ↗") }}</a>
   </div>
 </div>
 
@@ -28,20 +28,20 @@
         <div class="card-head">
           <h2>{{ title }}</h2>
           <span class="small">
-            <button type="button" class="link" data-bulk="v1">Show all</button> ·
-            <button type="button" class="link" data-bulk="v0">Hide all</button>
+            <button type="button" class="link" data-bulk="v1">{{ tr("Show all") }}</button> ·
+            <button type="button" class="link" data-bulk="v0">{{ tr("Hide all") }}</button>
           </span>
         </div>
         <div class="table-wrap">
         <table class="fields-table">
-          <thead><tr><th>Field</th><th class="c">Visible</th><th class="c">Mandatory</th><th>Label shown</th><th>Default value</th></tr></thead>
+          <thead><tr><th>{{ tr("Field") }}</th><th class="c">{{ tr("Visible") }}</th><th class="c">{{ tr("Mandatory") }}</th><th>{{ tr("Label shown") }}</th><th>{{ tr("Default value") }}</th></tr></thead>
           <tbody>
           {% for f in fs %}
             {% set c = cfg[f.key] %}
             <tr class="{{ 'row-list' if f.type == 'list' }}{{ ' row-sub' if f.list }}">
               <td>
                 {% if f.list %}<span class="muted">↳</span> {% endif %}<strong>{{ f.label }}</strong>
-                {% if f.lock %}<span class="badge">Always required</span>{% endif %}
+                {% if f.lock %}<span class="badge">{{ tr("Always required") }}</span>{% endif %}
                 {% if f.hint %}<div class="muted small">{{ f.hint }}</div>{% endif %}
               </td>
               <td class="c"><input type="checkbox" class="vis" name="v_{{ f.key }}" value="1" {{ 'checked' if c.visible }} {{ 'disabled' if f.lock }} data-key="{{ f.key }}" data-parent="{{ f.list or '' }}"></td>
@@ -68,14 +68,14 @@
       </section>
       {% endfor %}
       <div class="savebar">
-        <button type="submit" form="resetForm" class="btn danger small">Reset all to defaults</button>
-        <button class="btn primary">Save settings</button>
+        <button type="submit" form="resetForm" class="btn danger small">{{ tr("Reset all to defaults") }}</button>
+        <button class="btn primary">{{ tr("Save settings") }}</button>
       </div>
     </div>
   </div>
 </form>
 <form id="resetForm" method="post" action="{{ url_for('settings.reset_fields') }}"
-      data-confirm="Reset every field to its factory setting? Your labels and defaults will be cleared.">
+      data-confirm="{{ tr('Reset every field to its factory setting? Your labels and defaults will be cleared.') }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 </form>
 {% endblock %}

@@ -54,6 +54,14 @@ The module list further down is the full target roadmap; this section records wh
   existing databases).
 - In tests, `/logout` is POST-only (`_csrf` required), `relogin()` rotates the CSRF token (fetch a new token from a
   form page like `/patients/new`), and `admit_for_test` admission rows don't join `patients.mrn`.
+- Arabic (55b) rules for any new page / message: wrap UI text in `tr()` (JS: `hmsT('…')`), keep the English output
+  byte-identical (tests compare English; singular / plural as two keys, never "patient(s)"), give every translated
+  `<option>` a `value="English"` (never compare against or post a `tr()` value), add a new module to
+  `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
+  `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
+  handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 273 tests); only skip a re-run when
+  `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
 - **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,
@@ -456,7 +464,9 @@ The module list further down is the full target roadmap; this section records wh
   shell, menus, sign-in, account, error, print header, messages and scripts, the front office (patients,
   appointments, encounters, billing, dashboard; 55b-2), ward and front line (nursing, MAR, I/O, ER, EWS, pharmacy,
   indents, verbal orders, downtime; 55b-3), EMR and diagnostics (EMR, notes, order sets, critical, lab, imaging;
-  55b-4a), dental and OT (55b-4b), IVF (55b-4c), inpatients (55b-5a), insurance / reports / quality / privacy (55b-5b). Appointment / visit slips, the admission slip and the IP bill and the token screen are patient prints. Test helper
+  55b-4a), dental and OT (55b-4b), IVF (55b-4c), inpatients (55b-5a), insurance / reports / quality / privacy (55b-5b), setup screens and inventory (55b-5c; `screen_texts()` reads the
+  texts the code passes to `inv/` templates; `tr()` without values also matches pattern entries); IT pages stay
+  English. Appointment / visit slips, the admission slip and the IP bill and the token screen are patient prints. Test helper
   `arabic_pages_keep_english_values(app, client, blueprints, minimum)` for each slice. Don't name a template variable `tr`, `bi`, `ar` or `L`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
@@ -518,9 +528,9 @@ The module list further down is the full target roadmap; this section records wh
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
-  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b Arabic for the remaining page bodies
-  (all but the setup screens done) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: **55b-5c** (setup screens: master, inventory, users, staff), phase 49 once ZATCA onboarding completes.
+  against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
+  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
+  Recommended next: phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review, phase 49 once ZATCA onboarding completes.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.

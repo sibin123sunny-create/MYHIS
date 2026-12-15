@@ -48,7 +48,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 ## 02 · Current state
 
 - `main` is clean and pushed. The last feature commit is phase 57c (HL7 v2 interface hand-off).
-- **272 tests pass:** `.venv/Scripts/python -m pytest -q`, about 9–11 minutes, all in `tests/test_app.py`.
+- **273 tests pass:** `.venv/Scripts/python -m pytest -q`, about 9–11 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -67,7 +67,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 | **10 Dec** | **17** encounter types with a fee per doctor · **18** IVF couples and couple visits · **19** IVF treatment cycles, embryology, cryo storage · README and daily-log catch-up · **20** IVF billing packages · **21** IVF donors (screening, vials) · **22** IVF consent forms gating each step · **23** dental chart (FDI odontogram) · **24** Dental Lab workflow · **25** IVF Lab in Service Management (witnessed steps) · `handoff.md`, `GEMINI.md` · **26** witness on embryo freezing / thawing, procedure-room booking · **27** donor-sperm quarantine and retest, IVF expiry reminders · **28** IVF package prices per payer · **29** periodontal chart · **30** dental images, external dental labs, lab costs · **31** ER board, quick registration (unknown patients), bays · **32** ER disposition, ER → admission · **33** ER → IP: ADT notification, bed move, ER charges on the IP account · **34** ER verbal orders, trauma / MLC flags, Code Blue log · **35** ward / room gender check in ADT (shared rooms set to Any: same gender preferred, not required) · **36** merging patient records · **37–41** Operation Theatre: OT tariff and surgery request with estimate, pre-anaesthesia check-up and consents, theatre scheduling and ward pre-op checklist, WHO checklist / anaesthesia record / operation note / recovery, final charge from the operation record, implants and reports. |
 | **11 Dec** | Fail-closed route access (`test_every_route_is_classified_for_access`) · **42** Insurance & Claims: pre-authorisation from OT and IVF estimates (`insurance_preauths`), claim submission (`insurance_claims`, `insurance_claim_bills`), remittance reconciliation into `payments` (`insurance_remittances`), disallowance write-offs and payer ageing (`0–30`, `31–60`, `61–90`, `90+`) · **43** Reports & BI: Executive Summary, Bed Occupancy & ALOS (30-day readmissions, mortality), ER Waiting Times vs triage targets, Revenue & Collections and IVF Outcomes (with CSV export and print). |
 | **14 Dec** | Rebranded the product to **Ḥayāh** (removed `HMS` suffix across templates, backup manifests and docs), updated `static/logo.png` and `static/logo-mark.png`, and changed the login page subtitle to *Ḥayāh Hospital Information System*. Full workflow check (all pages crawled after every test, browser walk-through); fixed the admission deposit not following the chosen bed. **44** surgery packages per payer (price list tab, flat package in the OT estimate and final charge). Saudi requirements gap analysis (NPHIES, EMRAM, national platforms, CBAHI, PDPL / NCA / ZATCA, Arabic) → **45** patient identifiers (Saudi ID / Iqama check digit, unique matching) and practitioner licences (expiry blocks bookings, visits, admissions) · **46** NCA ECC: tamper-evident audit trail with record-view logging, idle timeout, two-step sign-in (TOTP) · **47** national code sets (SBS, SFDA, LOINC lists and codes on the masters; ICD-10-AM as the diagnosis system) · **48** ZATCA e-invoices, generation side (XML, counter / hash chain, QR data, credit notes, VAT split; signing and Fatoora need onboarding). Future development plan written (`IMPLEMENTATION_PLAN.md`: decisions, phases 49–57, platforms, follow-ups, modules). **50** NPHIES foundation (`nphies.py`, `nphies_fhir.py`): SBS codes on Encounter Types & Bed Categories, `bill_items` SBS/SFDA snapshots, Master → NPHIES setup + payer mapping (`nphies_payers`), FHIR R4 Bundle builders + CHI validator, `nphies_messages` log (`merge.MOVE` updated), and `MockTransport` / `HttpTransport` pluggable dispatch. **51** NPHIES transactions (`insurance_eligibilities`, `elig` blueprint, `ins_eligibility` menu): inline Patient/Encounter/Insurance eligibility checks, Pre-auth send / poll / `Communication` with clinical note & result attachments, Claim dispatch, `PaymentReconciliation` remittance sync into `payments`, and Denied claim Correct & Resubmit (`resubmitted_from_id`, `denial_code`). **52** Closed-loop barcode MAR (`mar.scan_check`, `static/mar_scan.js`, `drug_items.barcode`, `mar_scan_logs`): wristband MRN + item barcode / GS1 GTIN Five-Rights verification, wrong-patient blocking, override reasons, and logged scan/warning audit trail. **53a** Early warning (`ews.py`): NEWS2 scored when vitals are saved (new ACVPU and air / oxygen vitals), escalation alerts for the doctor (header, chart banner, EMR → Early Warning Alerts, acknowledge with action), sepsis screen, Nursing → Early Warning board (ward / ER). **53b** Order sets (`order_sets.py`): Master → Order Sets (services + medicines, suggested by ICD prefix / department); *Use an order set* on the EMR Orders / Medications steps applies the ticked lines through the normal ordering and prescribing checks (alerting medicines left out). **54a** Incident reporting (`incidents.py`): any user reports (user menu; anonymous = no name, audit row without user / address); Quality & Safety → Incidents: investigation, sentinel events with RCA due in 45 days, corrective / preventive actions, closure with lessons. **54b** Infection control (`infection.py`): isolation precautions from the chart shown on every patient list and bed board, terminal clean of the bed, HAI log; Quality KPIs (`kpis.py`) for accreditation evidence. **55** Arabic / RTL (`i18n.py`, own translation layer, no library): per-user language (account, user menu, sign-in page), mirrored layout (logical CSS properties), shell / menus / sign-in / account in Arabic, bilingual patient prints (invoice, discharge summary, prescription, OT / IVF consents with an Arabic consent text, wristband) with the Arabic patient name; Arabic catalogue `hms/translations/ar.json` is a draft for the hospital to review. **56a** Privacy (PDPL) (`privacy.py`): versioned privacy notice in English / Arabic with purposes and legal basis, the patient's record of it (informed / consent given / declined per optional use, withdrawal), banner on the patient record, bilingual form, patient data export (JSON, audited). **56b** Data retention (`retention.py`: schedule off by default, dry run, anonymise inactive patients with holds and blocks, `flask retention-run`) and Downtime View (`downtime.py`: inpatients / ER with allergies, medicines, diagnoses, vitals, results; print, snapshot file, `flask downtime-export`). |
-| **15 Dec** | **57a** Disaster recovery (`dr.py`): recovery bundles (code, database, uploads, key, SHA-256 manifest) on the main server; the standby pulls and verifies them (hashes, no planted files, integrity, audit chain with the bundled key, pinned key, chain continuity, suspect on sharp falls), keeps generations, restores the newest good one into a runnable folder; restore banner on every page until dismissed; User Management → Backup & Recovery. **57b** Background job worker (`jobs.py`, `flask worker`, Scheduled Jobs page) running the hourly bundle and downtime sheet; off-site copies (`offsite.py`) to NAS / SAN folders and S3-compatible cloud storage (stdlib SigV4, Object Lock, retries, never prunes uncopied bundles). **57c** HL7 v2 hand-off (`hl7.py`): ADT A28 / A31 / A04 / A01 / A02 / A03 / A11 and ORM^O01 into an outbox, sent by the worker over MLLP with ACKs, in order, with retries; User Management → Interfaces (HL7). 57d PostgreSQL: deferred (the DR setup meets the need; inventory kept). **55b-1/2** Arabic for messages and the front office: flash / RuleError / JSON error texts translated when shown (pattern entries with {0}, {1} … read from the code), script texts via `hmsT()`, front-office page bodies (patients, appointments, encounters, billing, dashboard) and their statuses / field labels in Arabic. Arabic digits typed by users are saved and searched as 0-9. **55b-3** ward and front line in Arabic (nursing, MAR, I/O, ER, EWS, pharmacy, indents, verbal orders, downtime); appointment / visit slips and the token screen bilingual. **55b-4a** EMR and diagnostics in Arabic (EMR chart and worklist, notes, order sets, critical results, laboratory, radiology / cardiology). **55b-4b** dental and operation theatre in Arabic (dental chart, perio, dental lab; OT request to charge, tariff). **55b-4c** IVF in Arabic (couples, cycles, embryology, cryo storage, IVF lab, donors, packages, consents). **55b-5a** inpatients in Arabic (ADT, IP chart, IP billing, Bed Master, housekeeping); admission slip and IP bill bilingual. **55b-5b** insurance, Reports & BI, incidents, infection control, KPIs, privacy and retention in Arabic. |
+| **15 Dec** | **57a** Disaster recovery (`dr.py`): recovery bundles (code, database, uploads, key, SHA-256 manifest) on the main server; the standby pulls and verifies them (hashes, no planted files, integrity, audit chain with the bundled key, pinned key, chain continuity, suspect on sharp falls), keeps generations, restores the newest good one into a runnable folder; restore banner on every page until dismissed; User Management → Backup & Recovery. **57b** Background job worker (`jobs.py`, `flask worker`, Scheduled Jobs page) running the hourly bundle and downtime sheet; off-site copies (`offsite.py`) to NAS / SAN folders and S3-compatible cloud storage (stdlib SigV4, Object Lock, retries, never prunes uncopied bundles). **57c** HL7 v2 hand-off (`hl7.py`): ADT A28 / A31 / A04 / A01 / A02 / A03 / A11 and ORM^O01 into an outbox, sent by the worker over MLLP with ACKs, in order, with retries; User Management → Interfaces (HL7). 57d PostgreSQL: deferred (the DR setup meets the need; inventory kept). **55b-1/2** Arabic for messages and the front office: flash / RuleError / JSON error texts translated when shown (pattern entries with {0}, {1} … read from the code), script texts via `hmsT()`, front-office page bodies (patients, appointments, encounters, billing, dashboard) and their statuses / field labels in Arabic. Arabic digits typed by users are saved and searched as 0-9. **55b-3** ward and front line in Arabic (nursing, MAR, I/O, ER, EWS, pharmacy, indents, verbal orders, downtime); appointment / visit slips and the token screen bilingual. **55b-4a** EMR and diagnostics in Arabic (EMR chart and worklist, notes, order sets, critical results, laboratory, radiology / cardiology). **55b-4b** dental and operation theatre in Arabic (dental chart, perio, dental lab; OT request to charge, tariff). **55b-4c** IVF in Arabic (couples, cycles, embryology, cryo storage, IVF lab, donors, packages, consents). **55b-5a** inpatients in Arabic (ADT, IP chart, IP billing, Bed Master, housekeeping); admission slip and IP bill bilingual. **55b-5b** insurance, Reports & BI, incidents, infection control, KPIs, privacy and retention in Arabic. **55b-5c** setup screens and inventory in Arabic; whole-app check that no dropdown submits Arabic. 55b complete (IT pages stay English). |
 
 ### Modules in the app today
 
@@ -230,6 +230,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
+0. **Latest session (15 Dec, Claude Code):** read section 08 first. Phase 55b is complete and pushed; ask the user for
+   the next build (recommended: blood bank, then CSSD).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
 2. **Open decisions (asked on 14 Dec, not yet answered):** are prices VAT-inclusive (phase 48's assumption)? May we add
    `segno` (QR image) and later `cryptography` (ZATCA signing)? The tax adviser should confirm the zero-rating rules;
@@ -249,9 +251,8 @@ instance/             dev database, uploads, logs (never committed)
      hosting policy needs it; it needs `psycopg`, a PostgreSQL test server and the hosting decision; inventory in
      `IMPLEMENTATION_PLAN.md`.
    - **55b next slices** (55b-1 messages / scripts, 55b-2 front office, 55b-3 ward and front line, 55b-4 clinical
-     modules (EMR, diagnostics, dental, OT, IVF), 55b-5a inpatients, 55b-5b insurance / reports / quality / privacy are built):
-     55b-5c setup screens (master, inventory, users, staff); the lab / imaging report prints are
-     still single-language;
+     modules (EMR, diagnostics, dental, OT, IVF), 55b-5a inpatients, 55b-5b insurance / reports / quality / privacy, 55b-5c setup screens are built: 55b is
+     done). Follow-ups: dropdown-list values, Hijri dates, Arabic plurals, bilingual lab / imaging report prints;
      IT pages stay English. Per slice: wrap the module's templates (scratch scripts wrap literal texts; sentences with
      values by hand as `tr("… %(x)s", x=…)`), add the module to `i18n.MESSAGE_MODULES`, show statuses with
      `tr(x.status)` and list the values in `i18n.variable_texts()`, then add Arabic until `i18n-missing` is empty.
@@ -332,3 +333,156 @@ Completed the Saudi readiness NPHIES track (Phases 50–51, `MockTransport` simu
 1. **First action for Claude Code:** Read `handoff.md`, `CLAUDE.md`, `AGENTS.md`, and `IMPLEMENTATION_PLAN.md` (*Future development plan*), verify clean workspace with `git status` and `git log -1 --oneline`, and review `hms/vitals_master.py`, `hms/nursing.py`, and `hms/orders.py`.
 2. *(Update: the NEWS2 / alerts / sepsis part was built as phase 53a by Claude Code on 14 Dec; PEWS was left out; order sets were built as 53b – see 06.)* **Next build target — Phase 53 (Clinical decision support, EMRAM 5–6):** Compute NEWS2 (adult) and PEWS (paediatric) early warning scores automatically when vitals are saved (`vitals` / `vital_values`), add ward deterioration alerts / dashboard board + sepsis screen, and implement CPOE order sets (named diagnosis/specialty bundles of `services` + `medications`). Follow the phase workflow: implement → tests in `tests/test_app.py` → throwaway demo browser check → update `API.md`, `DATABASE.md`, `CLAUDE.md`, `README.md`, `IMPLEMENTATION_PLAN.md`, `handoff.md`, `GEMINI.md` → full pytest → commit & push.
 3. **Subsequent targets:** **Phase 54** (Quality & safety / CBAHI: incident reporting, infection-control isolation flags & HAI log, quality KPIs), then **Phase 55** (Arabic / RTL), or **Phase 49** / **Phase 51 live CHI run** as soon as ZATCA / CHI credentials arrive.
+
+---
+
+## 08 · Session Handover — 2026-12-15 (Claude Code → next agent)
+
+### Session Metadata
+- **Date / time:** `2026-12-15 14:05 +05:30`
+- **Outgoing agent:** Claude Code (Opus 5.5)
+- **Active git branch:** `main` (tracks `origin/main`)
+- **Last pushed commit:** `45f60f8` (`Phase 55b-5b: Arabic for insurance, reports, quality and privacy`)
+- **Commits this session (oldest → newest):** `48b0f07` 57a disaster recovery · `0b5cc6f` 57b job worker + off-site
+  backups · `826f65e` 57c HL7 v2 + 57d plan · `4b5d764` 55b-1/2 messages, scripts, front office; 57d deferred ·
+  `6677a50` Arabic digits → 0-9 · `7faa066` 55b-3 ward / front line · `0c3d3f9` 55b-4a EMR + diagnostics ·
+  `35195b2` 55b-4b dental + OT · `fc18cb3` 55b-4c IVF · `502eb2d` 55b-5a inpatients · `45f60f8` 55b-5b insurance /
+  reports / quality / privacy.
+- **Final commit of the session:** 55b-5c (setup screens + inventory, the commit after `45f60f8`); see `git log -1`.
+
+### Session History & Objective
+1. Phase 57 (platform): the user asked for a backup server to run the HIS after a crash / ransomware (57a), then
+   hourly backups to cloud / SAN / NAS (57b) and the rest of 57 (57c HL7 v2 hand-off; 57d PostgreSQL inventory only).
+2. The user asked whether the current setup is enough: answered yes for backup / recovery; 57d PostgreSQL recorded as
+   **deferred** (taken up only for scale, automatic switch-over or hosting policy).
+3. Phase 55b (Arabic for every page) in slices, each committed and pushed after a full test run: 55b-1 messages and
+   scripts, 55b-2 front office, Arabic digits, 55b-3 ward / front line + bilingual patient slips, 55b-4a/b/c clinical
+   modules, 55b-5a inpatients + bilingual admission slip and IP bill, 55b-5b insurance / reports / quality / privacy,
+   55b-5c setup screens + inventory (built, full suite was running at handover).
+4. The user's process decisions this session: keep running the **full** suite before each push (do not switch to
+   module-only runs); skip a re-run only when the code / tests fingerprint is unchanged (see *Key Decisions*).
+
+### What Changed
+- **New modules (57):**
+  - `hms/dr.py` — recovery bundles (`make_bundle`, `verify_bundle`, `pull`, `prune`, `restore`, `log_restore`),
+    blueprint `dr` /admin/recovery, CLI `dr-bundle`, `dr-copy`, `dr-pull`, `dr-status`, `dr-restore`.
+  - `hms/offsite.py` — NAS / SAN folder copies and S3-compatible upload with stdlib SigV4 (`sigv4_headers`),
+    `copy_pending`, `dr_copies`.
+  - `hms/jobs.py` — job worker (`flask --app hms worker [--once]`), `scheduled_jobs` + lease, `job_runs`,
+    `job_worker`; jobs `dr_bundle`, `downtime_export`, `hl7_send`; page /admin/jobs.
+  - `hms/hl7.py` — HL7 v2 outbox (`emit`, `send_pending` over MLLP), page /admin/hl7; hooks in `patients.py`, `er.py`,
+    `encounters.create_encounter`, `ipd/adt_views.py`, `orders.place_services`.
+  - Schema: `dr_bundles`, `dr_copies`, `scheduled_jobs`, `job_runs`, `job_worker`, `hl7_messages` (`hms/schema.sql`).
+- **`hms/i18n.py` (55b), the core of the Arabic work:**
+  - `lang()` returns English outside a request (CLI / worker never fails).
+  - `message(text)` / Jinja `msg()`: messages stay English in code and are translated when shown (flash in
+    `base.html`, `login.html`, `mfa.html`; `error.html`; `errors.json_error`). Pattern keys: f-string values become
+    `{0}`, `{1}` (regex `(?P<vN>.*?)`, empty values allowed); a value that is itself a catalogue text is translated.
+  - `translate()` with no kwargs now also uses `message()` (pattern entries), so `tr(title)` matches code-built
+    titles such as `f"Edit {no}"`.
+  - `python_messages()` (ast over `MESSAGE_MODULES`; packages via `__init__.py`; a missing module raises),
+    `js_texts()` / `js_catalogue()` (`hmsT('…')` in `static/*.js`, dictionary `#hmsI18n` in `base.html`),
+    `screen_texts()` (texts passed to `render_template("inv/…")` in `SCREEN_MODULES`), value lists in
+    `variable_texts()`, `clinical_texts()`, `surgical_texts()`, `ivf_texts()`, `inpatient_texts()`,
+    `management_texts()`, `setup_texts()`.
+  - `request_class()` (`HayahRequest`): Arabic-Indic / Eastern Arabic-Indic digits and `٫` → 0-9 / `.` in every form,
+    query and JSON value; keys containing `password` left as typed.
+- **`hms/static/common.js`:** `window.hmsT`; busy labels recognise translated Save / Delete / Sign in.
+  `hms/static/api.js`, `emr_entry.js`, `form_designer.js`, `mar_scan.js`, `orders.js`, `pages.js`, `prescribe.js`,
+  `registration.js`: user-facing literals wrapped in `hmsT()`.
+- **`hms/errors.py`:** `json_error` translates its message.
+- **Templates:** every module except the IT pages (`dr/`, `jobs/`, `hl7/`, `admin/audit.html`) wrapped in `tr()`;
+  statuses / types / gender via `tr(x.status)`; option lists with `value="English"` + `tr(label)`.
+  Patient prints made bilingual (`{% set patient_print = true %}` + `bi()`): `appointments/print.html`,
+  `encounters/print.html`, `encounters/token_display.html`, `ip/slip_print.html`, `ip/account_print.html`
+  (`ip/_account_lines.html` uses `L = bi if bilingual else tr`).
+- **`hms/translations/ar.json`:** grew from ~340 to ~5,835 entries (draft Arabic for the hospital to review).
+- **`tests/test_app.py`:** new tests `test_dr_*`, `test_sigv4_matches_the_aws_published_example`,
+  `test_offsite_copies_to_nas_folder_and_s3_with_retry`, `test_job_worker_runs_due_jobs_once_with_lease_and_retry`,
+  `test_hl7_events_outbox_mllp_ack_order_and_retry`, `test_messages_and_script_texts_follow_the_users_language`,
+  `test_arabic_digits_typed_by_users_are_saved_and_searched_as_western_digits`,
+  `test_ward_pages_in_arabic_keep_english_values_and_slips_are_bilingual`, `test_emr_and_diagnostics_pages_in_arabic`,
+  `test_dental_and_operation_theatre_pages_in_arabic`, `test_ivf_pages_in_arabic`,
+  `test_inpatient_pages_in_arabic_and_bilingual_admission_prints`,
+  `test_insurance_reports_quality_privacy_pages_in_arabic`,
+  `test_setup_screens_in_arabic_and_no_page_submits_arabic_values` (walks every no-argument page, 193 pages);
+  helper `arabic_pages_keep_english_values(app, client, blueprints, minimum)`; helpers `S3Stub`, `MLLPStub`.
+- **Docs:** `API.md`, `DATABASE.md`, `CLAUDE.md`, `README.md` (DR runbook), `IMPLEMENTATION_PLAN.md` (57a–d, 55b
+  sections), `GEMINI.md` (test count), this file.
+
+### Errors Encountered & Root Cause Analysis
+1. **Error:** `assert '1 patient to bill' in …` (`test_emr_service_orders_billed_at_front_office`, `tests/test_app.py`
+   ~line 2030). **Why:** wrapping changed `{{ unbilled }} patient{{ 's' … }}` into `tr("%(n)s patient(s) to bill")`, so
+   English output changed. **Fix:** `billing/index.html` uses `tr("1 patient to bill") if unbilled == 1 else
+   tr("%(n)s patients to bill", n=unbilled)`. Rule: keep English output identical; singular / plural as two keys.
+2. **Error:** `assert '2 patients assigned to you' in …` (`test_staff_nurses_get_assigned_patients_write_shift_notes_and_hand_over`).
+   **Why / fix:** same as 1, in `nursing/my_patients.html`, `nursing/handover*.html`, `er/board.html`; fixed with
+   singular / plural keys. This test was outside the module `-k` filter; only the full run caught it (reason the user
+   kept the full suite).
+3. **Error:** `assert '<option selected>Emergency</option>' in chart` (`test_er_disposition_and_admission`,
+   `tests/test_app.py:7231`). **Why:** options now carry `value="English"`. **Fix:** expectation changed to
+   `'<option value="Emergency" selected>Emergency</option>'`.
+4. **Error (Arabic only, no test failed):** default not pre-selected in `emr/chart.html:118`, `order_sets/pick.html:33`,
+   `ivf/cycle.html:310`; hidden field posted Arabic in `ivf/lab_sheet.html:86`. **Why:** the scratch expression
+   wrapper turned `x == (v or 'Days')` / `value="{{ 'Donor' if … }}"` into `tr(...)`. **Fix:** reverted those literals
+   to English; added greps (see 06) and the whole-app option test.
+5. **Error:** broken templates `{{ 'io-pos' if tot.balance > {{ tr("0 else …") }} < 0 }}` in `io/patient.html`,
+   `io/station.html`. **Why:** the scratch wrapper's tag regex `<[^>]*>` ended at a `>` inside a Jinja expression.
+   **Fix:** repaired by sed; wrapper regex changed to allow `{{…}}` / `{%…%}` inside tags; grep `{{[^}]*{{ tr(` after
+   every wrap.
+6. **Error:** `ip/admission.html:113` had `{{ 'disabled title="{{ tr(...) }}"'|safe … }}` (nested). **Fix:**
+   `{{ ('disabled title="' ~ tr('…')|e ~ '"')|safe if … }}`.
+7. **Error:** JSON dictionary assertion failed (`'"Saving…": "جارٍ الحفظ…"' in page`). **Why:** Flask `tojson` escapes
+   non-ASCII (`ج…`). **Fix:** test parses the `#hmsI18n` JSON (`_json.loads`).
+8. **Error:** message pattern `Invoice{0} {1} created for {2} service{3}.` didn't match the singular. **Why:**
+   placeholder regex `(.+?)` needs ≥1 char; the plural suffix is empty. **Fix:** `(.*?)` in `_pattern_list`.
+9. **Error:** `ipd` messages silently not scanned. **Why:** `python_messages` built `hms/ipd.py`, which doesn't exist
+   (package). **Fix:** fall back to `ipd/__init__.py`; raise `FileNotFoundError` for a missing module.
+10. **57 errors (earlier this session):** `sqlite3.Row` vs tuple comparison (fixed with `tuple(...)`); job test expected
+    3 runs, 4 were due at +61 min (expectation fixed); HL7 PV1 test operator precedence (parentheses); long NAS path
+    overflowed a table (`.dr-target` wrap class).
+11. **Tooling:** browser pane couldn't use a session cookie set by JS once an HttpOnly cookie existed on the host —
+    worked around by rendering pages with the Flask test client to static HTML served by `python -m http.server 5004`
+    from the scratchpad. A stray `cat > file` without input hung a shell (use the Write tool / Python scripts).
+
+### Current System State
+- **Committed and pushed:** everything up to `45f60f8` (all 272 tests passed at that commit).
+- **55b-5c committed and pushed after the full suite passed (`273 passed in 934.13s`):** `hms/i18n.py` (`screen_texts`, `setup_texts`, `translate` → `message`, `SCREEN_MODULES`),
+  templates under `master/`, `inv/`, `settings/`, `users/`, `employees/`, `doctors/`, `recycle/`,
+  `hms/translations/ar.json`, `tests/test_app.py` (new whole-app test), docs (`CLAUDE.md`, `GEMINI.md`,
+  `IMPLEMENTATION_PLAN.md`, `README.md`, `handoff.md`). Its targeted tests passed (`i18n or arabic`: 10 passed;
+  the new test passed, 193 pages). No uncommitted changes and no failing tests were left.
+- **Running services:** none left by this session (demo servers on 5002 / 5004 stopped).
+- **New env vars (all optional, documented in README / API.md):** `HMS_DR_DIR`, `HMS_DR_INTERVAL_HOURS`,
+  `HMS_BACKUP_FOLDERS`, `HMS_BACKUP_S3_BUCKET` / `_ENDPOINT` / `_REGION` / `_ACCESS_KEY` / `_SECRET_KEY` / `_PREFIX` /
+  `_LOCK_DAYS`, `HMS_HL7_CHANNELS`, `HMS_HL7_FACILITY`. Test config keys: `DR_DIR`, `DR_STORE`, `DR_MARKER`,
+  `BACKUP_FOLDERS` (fixture `[]`), `BACKUP_S3`, `HL7_CHANNELS` (fixture `[]`). No `.env.example` exists.
+- **Dependencies:** none added (stdlib SigV4 and MLLP).
+
+### Key Decisions & Constraints
+- **57d PostgreSQL deferred** (user agreed): the DR bundles + hourly off-site copies meet the need.
+- **Messages are translated when shown, not when raised** (rejected: wrapping 1,150 `flash(tr(...))` call sites).
+- **Data stays English:** dropdowns submit English values (`value="English"`, label `tr()`); a test walks every page.
+- **Free text saved as typed**; Arabic digits converted to 0-9 (passwords excepted). Old rows not rewritten.
+- **IT pages stay English** (Backup & Recovery, Scheduled Jobs, Interfaces, Audit Trail).
+- **Patient handouts are bilingual and fixed** (`patient_print` + `bi()`): invoice, discharge summary, prescription,
+  consents, wristband, appointment slip, visit / token slip, token screen, admission slip, IP bill. Lab / imaging
+  report prints are **not** bilingual yet.
+- **Keep English output byte-identical** when wrapping (tests compare English text); plurals as two keys.
+- **Testing rule (user):** run the full suite (~14–17 min) before every push; skip only if the fingerprint of
+  `hms/`, `tests/`, `requirements.txt` is unchanged since the last passing run (scratch tool `testgate.py check` /
+  `record` in the Claude scratchpad; not committed — recreate if needed: SHA-256 of those files, docs excluded).
+- **Open for the hospital:** Arabic name-part labels (Middle name = اسم الأب, Last name = اسم الجد) — confirm or change;
+  review of the whole Arabic catalogue (fragment translations on report pages especially).
+
+### Future Plan & Immediate Next Steps
+1. **First:** `git status` (expect clean) and `git log -1 --oneline` (55b-5c). Phase 55b is complete; no re-run is
+   needed unless code changed (all 273 tests passed at that commit).
+2. **Second:** ask the user to choose the next build. Recommended: **Blood bank** (Track C; links to OT blood
+   requests / consents, ER, IP transfusions, billing), then CSSD. Alternatives listed in `IMPLEMENTATION_PLAN.md` →
+   Track B / Track C, and 55b follow-ups (translate dropdown-list values, bilingual lab / imaging reports, Hijri dates
+   with an Umm al-Qura table).
+3. **Third:** remind the user of hospital actions: run `flask --app hms worker` as a service, set the backup env vars,
+   lock storage (PutObject-only key, Object Lock, NAS snapshots), grant the hand-granted menus (`dr_backup`, `jobs`,
+   `hl7` and the others listed in `CLAUDE.md`), and the open decisions (VAT-inclusive pricing, `segno` /
+   `cryptography`, ZATCA / CHI onboarding).

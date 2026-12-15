@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Chief Complaints{% endblock %}
+{% block title %}{{ tr("Chief Complaints") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Chief Complaints</h1></div>
-<p class="muted small">The list the doctor picks from at the top of the EMR entry. Lower order numbers are offered first; an inactive complaint is no longer offered.</p>
+<div class="head"><h1>{{ tr("Chief Complaints") }}</h1></div>
+<p class="muted small">{{ tr("The list the doctor picks from at the top of the EMR entry. Lower order numbers are offered first; an inactive complaint is no longer offered.") }}</p>
 <div class="list-form">
   <section class="card">
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Order</th><th>Chief complaint</th><th>Code</th><th>Used</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Order") }}</th><th>{{ tr("Chief complaint") }}</th><th>{{ tr("Code") }}</th><th>{{ tr("Used") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == cid }}">
@@ -15,11 +15,11 @@
           <td>{{ r.name }}</td>
           <td class="mono">{{ r.code or '' }}</td>
           <td>{{ r.used }}</td>
-          <td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('chief_complaints', 'edit') %}<a class="btn small ghost" href="{{ url_for('clinicalmaster.complaints', cid=r.id) }}">Edit</a>{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('chief_complaints', 'edit') %}<a class="btn small ghost" href="{{ url_for('clinicalmaster.complaints', cid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="6" class="muted">No complaints yet.</td></tr>
+        <tr><td colspan="6" class="muted">{{ tr("No complaints yet.") }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -28,14 +28,14 @@
   {% if can('chief_complaints', 'edit' if cid else 'create') %}
   <form class="card form" method="post" action="{{ url_for('clinicalmaster.complaints', cid=cid) if cid else url_for('clinicalmaster.complaints') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>{{ 'Edit chief complaint' if cid else 'Add chief complaint' }}</h2>
-    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100" placeholder="e.g. Fever"></label>
-    <label>Code <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
-    <label>Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    <h2>{{ tr('Edit chief complaint') if cid else tr('Add chief complaint') }}</h2>
+    <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100" placeholder="{{ tr('e.g. Fever') }}"></label>
+    <label>{{ tr("Code") }} <input name="code" value="{{ current.code or '' }}" maxlength="12"></label>
+    <label>{{ tr("Order") }} <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
     <div class="form-actions">
-      {% if cid %}<a class="btn ghost" href="{{ url_for('clinicalmaster.complaints') }}">Cancel</a>{% endif %}
-      <button class="btn primary">{{ 'Save' if cid else 'Add complaint' }}</button>
+      {% if cid %}<a class="btn ghost" href="{{ url_for('clinicalmaster.complaints') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if cid else tr('Add complaint') }}</button>
     </div>
   </form>
   {% endif %}

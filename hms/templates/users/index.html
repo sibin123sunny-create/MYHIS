@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Users{% endblock %}
+{% block title %}{{ tr("Users") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Users</h1>
-  {% if can('users', 'create') %}<a class="btn primary" href="{{ url_for('users.create') }}">Create login</a>{% endif %}
+  <h1>{{ tr("Users") }}</h1>
+  {% if can('users', 'create') %}<a class="btn primary" href="{{ url_for('users.create') }}">{{ tr("Create login") }}</a>{% endif %}
 </div>
-<p class="muted">HIS logins. Each login belongs to an employee{% if no_login %}; {{ no_login }} active employee{{ 's' if no_login != 1 }} have no login yet{% endif %}.</p>
+<p class="muted">{{ tr("HIS logins. Each login belongs to an employee") }}{% if no_login %}; {{ no_login }} active employee{{ 's' if no_login != 1 }} {{ tr("have no login yet") }}{% endif %}.</p>
 <div class="card">
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Username</th><th>Employee</th><th>Type</th><th>Access</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Username") }}</th><th>{{ tr("Employee") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Access") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
   <tbody>
   {% for u in users %}
     <tr class="{{ 'inactive' if not (u.can_login and u.active) }}">
       <td class="mono">{{ u.username }}</td>
       <td>{{ u.full_name }}<div class="muted small">{{ u.employee_no or '' }}</div></td>
-      <td>{{ u.user_type }}</td>
-      <td>{% for m in access[u.id] %}<span class="badge {{ 's-completed' if m == 'Administrator' }}">{{ m }}</span> {% else %}<span class="muted small">No privileges</span>{% endfor %}</td>
-      <td>{% if not u.active %}Employee inactive{% elif u.can_login %}Enabled{% else %}Disabled{% endif %}</td>
-      <td class="right">{% if can('users', 'edit') and (u.role != 'admin' or g.user.role == 'admin') %}<a class="btn small ghost" href="{{ url_for('users.edit', uid=u.id) }}">Edit</a>{% endif %}</td>
+      <td>{{ tr(u.user_type) }}</td>
+      <td>{% for m in access[u.id] %}<span class="badge {{ 's-completed' if m == 'Administrator' }}">{{ m }}</span> {% else %}<span class="muted small">{{ tr("No privileges") }}</span>{% endfor %}</td>
+      <td>{% if not u.active %}{{ tr("Employee inactive") }}{% elif u.can_login %}{{ tr("Enabled") }}{% else %}{{ tr("Disabled") }}{% endif %}</td>
+      <td class="right">{% if can('users', 'edit') and (u.role != 'admin' or g.user.role == 'admin') %}<a class="btn small ghost" href="{{ url_for('users.edit', uid=u.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="muted">No logins yet.</td></tr>
+    <tr><td colspan="6" class="muted">{{ tr("No logins yet.") }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
