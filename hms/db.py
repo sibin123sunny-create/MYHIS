@@ -294,6 +294,11 @@ EXTRA_COLUMNS = [
     ("bb_collections", "grouping_status", "TEXT"),                # Entered | Authorised
     ("bb_collections", "grouping_authorised_by", "INTEGER REFERENCES users(id)"),
     ("bb_collections", "grouping_authorised_at", "TEXT"),
+    # Blood Bank 58c: patient sample validity, two-sample rule, transfusion completion and return windows
+    ("bb_settings", "sample_valid_hours", "INTEGER NOT NULL DEFAULT 72"),
+    ("bb_settings", "two_sample_rule", "INTEGER NOT NULL DEFAULT 1"),
+    ("bb_settings", "completion_hours", "INTEGER NOT NULL DEFAULT 4"),
+    ("bb_settings", "return_minutes", "INTEGER NOT NULL DEFAULT 30"),
 ]
 
 

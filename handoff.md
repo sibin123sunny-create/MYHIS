@@ -52,7 +52,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
   and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
   **58b-3** Laboratory Donor Tests worklist and the separation time limit.
-- **282 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **284 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -234,6 +234,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
+> **Latest handover: section 09 (15 Dec evening, Claude Code).** Start there; the list below is the older plan.
+
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
    its 58b bridges (`04f724c`: `STATUS_CLASS` pill mapping, screening cancel route, patient → donor shortcut, and PDPL
@@ -250,7 +252,14 @@ instance/             dev database, uploads, logs (never committed)
    **58b-3 (same day):** donor tests entered and authorised in Service Management → Laboratory → Donor Tests
    (`lab_tests.py`, menu `lab_donor_tests` granted by hand; setting `bb_settings.result_source`, default Laboratory);
    separation time limit per product (`separation_hours`, 8 h FFP / platelets).
-   Next: 58c (blood requests from EMR / OT, cross-match, issue, transfusion), then CSSD. Follow-up found: validation messages collected
+   **58c-1 (same day):** blood requests from the EMR / surgery request, patient sample group + antibody screen
+   (wrong-blood-in-tube check, two-sample rule), compatibility, reservation and cross-match (Laboratory → Cross-match
+   when `result_source` = Laboratory). User (15 Dec): "Continue building the next phases (even after token reset)
+   automatically. Select recommended suggestions from online if any clarifications needed. Based on Saudi market (MOH,
+   CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA, NCA, HIMSS (EMRAM) etc.)" – so the next agent continues without asking,
+   recording each choice in `IMPLEMENTATION_PLAN.md`.
+   Next: **58c-2** (issue, bedside two-person check with wristband + DIN scan, transfusion vitals, reactions, returns,
+   charging; design in the plan), then CSSD, then the other Track C modules in the plan's recommended order. Follow-up found: validation messages collected
    in `errors` lists (`errors.append("…")`) are not covered by the Arabic coverage test – about 410 app-wide lack Arabic
    (blood bank ones translated in 58b-1).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
@@ -504,3 +513,155 @@ Completed the Saudi readiness NPHIES track (Phases 50–51, `MockTransport` simu
    lock storage (PutObject-only key, Object Lock, NAS snapshots), grant the hand-granted menus (`dr_backup`, `jobs`,
    `hl7` and the others listed in `CLAUDE.md`), and the open decisions (VAT-inclusive pricing, `segno` /
    `cryptography`, ZATCA / CHI onboarding).
+
+---
+
+## 09 · Session Handover — 2026-12-15 evening (Claude Code → next agent)
+
+> Read this section first. It supersedes the *Next* lines of sections 06–08 where they differ.
+
+### Session Metadata
+- **Date / time:** 15 Dec 2026, about 13:00 → 22:00 (local).
+- **Outgoing agent:** Claude Code (Opus 5.5). The previous agent this morning was Antigravity (58a, `b7d1d2f`, `04f724c`).
+- **Branch:** `main` (tracks `origin/main`, private GitHub repo).
+- **Last pushed commit:** `31402c5` *Phase 58b-3: Laboratory Donor Tests worklist and separation time limits*.
+- **58c-1** (blood requests → cross-match) passed the full suite (**284 passed in 978 s**) and is committed in the
+  commit right after `31402c5` (*Phase 58c-1: blood requests, patient sample, compatibility, cross-match and
+  reservation*; `git log -1`). Nothing is left uncommitted.
+
+### Session History & Objective
+1. Read all project docs → recommended Blood Bank 58b. Wrote the *Phase 58b* plan entry (`IMPLEMENTATION_PLAN.md`).
+2. **58b-1** collection (`3a8b5c5`): ISBT 128 DIN (ISO 7064 Mod 37-2 check verified against the published example
+   `G123498654321` → `H`), bag issued FEFO from the Blood Bank store, unit in quarantine, 56-day interval, labels.
+3. **58b-2** processing (`5ecb88e`): separation, ABO / Rh, TTI results per attempt; user rule: reactive → *Block the
+   donor* or *Repeat the test*; user rule: quarantine ends only when every test is non-reactive or by a **two-person
+   manual release**; blood stock; fixed 11 actions missing from `modules.ACTIONS`.
+4. **58b-3** (`31402c5`): user asked for a per-product separation time limit (8 h FFP / platelets) and for donor tests
+   entered in Service Management → Laboratory → **Donor Tests** (results fetched read-only into the Blood Bank).
+5. **58c-1** (uncommitted): blood requests from the EMR / surgery request, patient sample (group, Rh, antibody screen),
+   wrong-blood-in-tube check, two-sample rule, compatibility matrix, guarded reservation, cross-match; user chose that
+   patient grouping / cross-match follow the same *Results entered in* setting (Laboratory → **Cross-match** worklist).
+6. User instruction (verbatim): *"Continue building the next phases (even after token reset) automatically Select
+   recommended suggestions from online if any clarifications needed Based on Saudi market (MOH, CBAHI, NHIC, CHI,
+   ZATCA, SFDA, SDAIA, NCA, HIMSS (EMRAM) ect...)"* – and: write this handover for every section (phase / part).
+
+### What Changed
+Committed (58b-1 … 58b-3):
+- `hms/blood_bank/__init__.py` – constants (outcomes, reactions, unit statuses, ABO / Rh, TTI results, bag counts,
+  discard reasons, result sources), `iso7064_check`, `next_din`, `din_display`, `unit_expiry`, `create_unit`,
+  `now_str`, `donor_group_text`, `seed_tti`, `result_source`, `separation_deadline`.
+- `hms/blood_bank/collection.py` (new) – `bbcollect`: worklist, `collection_problem`, collect, view, labels.
+- `hms/blood_bank/processing.py` (new) – `bbproc`: `tti_state` (only `status = 'Authorised'` rows count; `pending`,
+  `to_enter`, `next_attempt`), `group_problem`, `release_problems`, `manual_problems`, separate (limit checked after
+  the count / volume checks), grouping, results, decision (block / repeat), release, manual request / verify.
+- `hms/blood_bank/units.py` (new) – `bbstock`: stock grid, tabs, unit page, discard, unit label.
+- `hms/blood_bank/lab_tests.py` (new) – `bblab`: Donor Tests receive / enter / authorise / return.
+- `hms/blood_bank/masters.py` – settings page (FIN, *Results entered in*), Infection Tests master, product
+  `separation_hours`.
+- `hms/schema.sql` – `bb_settings`, `bb_collections`, `bb_units`, `bb_tti_tests`, `bb_donation_tests`,
+  `bb_manual_releases`; `hms/db.py` `EXTRA_COLUMNS` (`bb_units.untested`, `manual_release_id`,
+  `bb_isbt_products.separation_hours`, `bb_settings.result_source`, `bb_donation_tests.status / authorised_*`,
+  `bb_collections.lab_received_* / grouping_status / grouping_authorised_*`), `migrate()` (`seed_tti`,
+  `had_sep_limit` → 8 h starter limits, `had_bb_lab` → old groupings Authorised, `bb_settings` row).
+- `hms/modules.py` – menus `bb_collection`, `bb_processing`, `bb_stock`, `lab_donor_tests`; `ACTIONS` + help for
+  investigate, close, isolate, hai, record, export, run, resend, release, override, discard, authorise.
+- `hms/inventory.py` `STATUS_CLASS` (unit statuses), `hms/i18n.py` (`MESSAGE_MODULES`, `variable_texts`),
+  `hms/translations/ar.json` (+≈330 entries), `hms/static/style.css` (`.bb-check`, `.bb-decision-row`, `.bb-late`).
+- Templates `hms/templates/blood_bank/`: `collection_list`, `collect_form`, `collection_view`, `labels`,
+  `master_settings`, `master_tests`, `processing_list`, `processing_view`, `stock`, `unit_view`, `lab_list`,
+  `lab_entry`; `donation.html` (Collect link), master tabs.
+- `tests/test_app.py` – `test_blood_bank_58b_collection_din_bag_use_labels_and_interval`,
+  `test_blood_bank_58b_processing_reactive_decision_release_manual_and_stock`,
+  `test_blood_bank_58b_lab_donor_tests_and_separation_limit`, `test_every_menu_action_has_a_privilege_column`;
+  helpers `bb58_passed_donation`, `bb58_collected`, `din_text_in`, `get_din`.
+Uncommitted (58c-1):
+- `hms/blood_bank/requests.py` (new) – `bbreq` + `bbreqdoc`: request form, shared view / label / cancel, receive /
+  reject sample, sample result (Blood Bank mode), select units (guarded reservation), cross-match, release unit,
+  `history_conflict`, `request_state`, `candidates`, `for_patient`.
+- `hms/blood_bank/patient_lab.py` (new) – `bbxlab`: Laboratory → Cross-match enter / authorise / return.
+- `hms/blood_bank/__init__.py` – `compatible`, `bb_setting`, `patient_group`, `selection_group`, `unit_allowed`,
+  `release_expired_reservations`, request / sample / cross-match constants.
+- `hms/schema.sql` – `bb_requests`, `bb_request_items`, `bb_patient_samples`, `bb_crossmatches`; `hms/db.py`
+  `EXTRA_COLUMNS` `bb_settings.sample_valid_hours` (72), `two_sample_rule` (1), `completion_hours` (4),
+  `return_minutes` (30).
+- `hms/modules.py` (menus `bb_requests`, `lab_crossmatch`; `bbreqdoc` on `emr_patients`; SHARED `bbreqdoc.view /
+  label / cancel`; action `issue`), `hms/__init__.py` (blueprints, Jinja `blood_requests_for`), `hms/merge.py`
+  (`bb_requests`, `bb_patient_samples`), `hms/retention.py` (last activity + "Open blood request" block),
+  `hms/ot_schedule.py` (`blood_ready` in pre-op facts), `hms/inventory.py` (`Completed` class), `hms/i18n.py`,
+  `ar.json`.
+- Templates: `blood_bank/request_form`, `request_view`, `request_label`, `requests_list`, `xlab_list`, `xlab_entry`,
+  `_chart_panel`; `emr/chart.html` (panel include), `ot/request.html` (*Request blood*), `ot/preop.html` (units ready).
+- Tests: `test_blood_bank_58c_compatibility_rules`,
+  `test_blood_bank_58c_requests_sample_two_sample_rule_crossmatch_and_reservation`; helper `bb58c_stock` (inserts
+  Available units directly).
+- Docs: `API.md` (678 routes), `DATABASE.md` (213 tables), `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `TESTING.md`,
+  `README.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md` (58b done, 58c entry), this file, daily log.
+
+### Errors Encountered & Root Cause Analysis
+1. *Error:* `sqlite3.ProgrammingError: Incorrect number of bindings supplied. The current statement uses 16, and there
+   are 15 supplied.` (`hms/blood_bank/__init__.py`, `create_unit`). *Why:* the INSERT listed `created_by` but the
+   tuple lacked it. *Fix:* appended `user_id` to the parameters.
+2. *Error:* full run for 58b-1: `FAILED tests/test_app.py::test_i18n_catalogue_covers_templates_menus_and_helpers` –
+   `AssertionError: assert ['A test is r...release', ...] == []`. *Why:* 58b-2 templates with new `tr()` texts were
+   written into `hms/templates/` **while the suite ran**; the coverage test scans the disk. *Fix:* moved those files
+   to the scratchpad, re-ran that test (pass), committed 58b-1 alone, moved them back. **Rule:** during a full run,
+   only create Python files not yet imported or registered; templates and existing files wait.
+3. *Error:* `TypeError: 'builtin_function_or_method' object is not iterable` at `processing_view.html`
+   `{% for i in state.items %}`. *Why:* Jinja resolves `.items` on a dict to `dict.items`. *Fix:* key renamed to
+   `rows` (`state.rows`; use `x['items']` for dict keys named like methods – also in `requests_list.html`).
+4. *Error:* `KeyError: 'items'` at `hms/blood_bank/processing.py:131`. *Why:* a missed `st["items"]` after the rename.
+   *Fix:* `st["rows"]`.
+5. *Error:* `assert "can't be released manually" in …` failed. *Why:* flashed text is HTML-escaped (`'` → `&#39;`).
+   *Fix:* assert on text without the apostrophe, or on `&#39;`.
+6. *Error:* `AssertionError: routes missing from API.md` (each part). *Why:* new routes. *Fix:* rows added in `API.md`
+   (the test parses `| METHOD | \`path\` | \`endpoint\` |`).
+7. *Error:* 58b-3: `assert "at most 3 components" in …` failed. *Why:* the new separation limit was checked before
+   the component count, and the test collection was at 00:00 (FFP over 8 h old). *Fix:* limits checked after count /
+   volume; `bb58_collected` collects at the current time.
+8. *Error:* `assert c2["din"] == f"W1234{yy}000001"` – got `'W000026000002'`. *Why:* the settings POST in the 58b-1
+   test sends no `result_source`, which was refused. *Fix:* `masters.settings` keeps the current value when absent.
+9. *Error:* 58c-1 test `assert 'value="1"' not in page` failed. *Why:* matched a checkbox `value="1"`. *Fix:* assert
+   `name="unit_id" value="…"`.
+10. *Error:* browser check showed old templates. *Why:* the demo server (`scratchpad/demo58.py`, port 5003, no debug)
+    caches templates. *Fix:* restart the demo. Setting the session cookie from JS fails (HttpOnly) – sign in by typing.
+11. *Error:* User Management couldn't grant investigate / close / isolate / hai / record / export / run / resend.
+    *Why:* the privilege grid only shows `modules.ACTIONS`. *Fix:* added + test `test_every_menu_action_has_a_privilege_column`.
+12. **UNRESOLVED:** about 410 validation messages collected as `errors.append("…")` across the app have no Arabic and
+    the coverage test doesn't see them (`i18n.python_messages` reads only `flash` / `RuleError` / `abort` /
+    `json_error`). Blood bank ones are translated. Follow-up: extend `python_messages` to `errors.append` and translate.
+
+### Current System State
+- **Working:** everything through 58c-1 on `origin/main` (284 tests pass, about 16 minutes); `i18n-missing` = 0.
+- **Services:** none running (the throwaway demo `scratchpad/demo58.py`, port 5003, was stopped; never use the dev DB).
+- **No new dependencies or environment variables.** Settings live in `bb_settings` (FIN placeholder `W0000`,
+  `result_source` Laboratory, sample 72 h, two-sample rule on, completion 4 h, return 30 min).
+- **Menus granted by hand:** `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`,
+  `lab_crossmatch` (plus the earlier list in `CLAUDE.md`).
+
+### Key Decisions & Constraints
+- `bb_donations` statuses are **not** extended (CHECK list → table rebuild); later states live in `bb_units`,
+  `bb_collections`, `bb_requests`. `bb_units.status` already allows Reserved / Issued / Transfused / Returned.
+- Donors are not patients: donor and patient blood bank tests have their own Laboratory worklists (`bblab`, `bbxlab`)
+  instead of the patient lab engine (orders / bills / samples with NOT NULL `patient_id`). Rejected: registering
+  donors as patients; relaxing lab tables.
+- Results: `bb_settings.result_source` – Laboratory (enter + a different user authorises; Blood Bank shows them
+  read-only) or Blood Bank (entered = authorised). Only authorised results count anywhere.
+- Patient group only from authorised blood bank samples, never `patients.blood_group`; wrong-blood-in-tube refusal;
+  two-sample rule on by default (BSH / AABB practice; hospital may switch it off).
+- Reservation is a guarded `UPDATE … WHERE status = 'Available'` (rowcount 1) – keep it for issue too.
+- Manual release never with a reactive / indeterminate result; release / authorisation always by a second person.
+- Saudi defaults (user: choose recommended options without asking): MOH TTI panel seeded; ISBT 128 labels; CBAHI
+  two-person checks; record every choice in `IMPLEMENTATION_PLAN.md`.
+- Testing rule: full suite before every push; never write new templates / modify files during a full run.
+
+### Future Plan & Immediate Next Steps
+1. `git status` and `git log -1 --oneline`: expect a clean tree at the 58c-1 commit (after `31402c5`).
+2. Build **58c-2** per `IMPLEMENTATION_PLAN.md` *Phase 58c*: `bb_issues` (issue slip; charge on issue via the
+   product's `service_id` → `orders.place_services(repeat=True)` + `ipd.post_orders`; on a timely return
+   `ipd.unpost_order` / cancel the OP order; never block an emergency issue on billing), emergency issue (O red cells /
+   AB plasma, `override`), Nursing menu *Blood Transfusion* (wristband MRN + DIN + product scan, second nurse, wrong
+   patient blocked and logged like `mar.scan_check`), vitals (pre / 15 min / post), completion within
+   `completion_hours`, reactions (`bb_reactions`, investigation), returns within `return_minutes`; fix 58b paths
+   (block-after-release → discard Reserved, recall flag on Issued / Transfused; stock discard / expired cover Reserved).
+3. Then CSSD, maternity / NICU, ICU, mortuary … in the plan's *Recommended order*, choosing Saudi-recommended options.
+4. After every part: tests, `i18n-missing` = 0, demo check, docs (incl. a dated section here), full suite, push.

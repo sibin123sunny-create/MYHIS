@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}{{ r.request_no }} · {{ r.patient_name }}{% endblock %}
+{% block content %}
+{% set bb_edit = can('bb_requests', 'edit') and r.status == 'Open' %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Blood request") }} <span class="mono">{{ r.request_no }}</span>
+      <span class="badge {{ 'danger' if r.priority == 'Emergency' else ('warn' if r.priority == 'Urgent' else '') }}">{{ tr(r.priority) }}</span>
+      <span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ tr(r.status) }}</span></h1>
+    <p class="muted">{{ r.patient_name }} <span class="mono">{{ r.mrn }}</span> · {{ tr(r.gender) if r.gender else '' }} · {{ age(r.date_of_birth) or '—' }}
+      {% if r.encounter_no %}· {{ tr("Visit") }} <span class="mono">{{ r.encounter_no }}</span>{% endif %}
+      {% if r.ot_request_no %}· {{ tr("Surgery request") }} <a class="mono" href="{{ url_for('otdoc.view', rid=r.ot_request_id) }}">{{ r.ot_request_no }}</a>{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('bbreqdoc.label', rid=r.id) }}" target="_blank">{{ tr("Print sample label") }}</a>
+    {% if can('bb_requests', 'view') %}<a class="btn ghost" href="{{ url_for('bbreq.index') }}">{{ tr("Blood Requests") }}</a>{% endif %}
+    {% if can('emr_patients', 'view') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=r.patient_id) }}">{{ tr("Chart") }}</a>{% endif %}
+  </div>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("Request") }}</h2>
+    <dl class="kv">
+      <dt>{{ tr("Indication") }}</dt><dd>{{ r.indication }}{% if r.hb %} · Hb {{ r.hb }} g/dL{% endif %}</dd>
+      <dt>{{ tr("Needed by") }}</dt><dd>{% if r.required_by %}{{ r.required_by|nice_date }} {{ r.required_by[11:16]|time12 }}{% else %}—{% endif %}</dd>
+      <dt>{{ tr("Requested by") }}</dt><dd>{{ r.doctor_name or '—' }} · {{ r.created_at|nice_date }} {{ r.created_at[11:16]|time12 }}</dd>
+      <dt>{{ tr("Consent") }}</dt><dd>{% if r.consent_confirmed %}<span class="badge ok">{{ tr("Confirmed") }}</span>{% else %}<span class="badge danger">{{ tr("Not confirmed (emergency)") }}</span>{% endif %}</dd>
+      {% if r.cancel_reason %}<dt>{{ tr("Cancelled") }}</dt><dd>{{ r.cancel_reason }}</dd>{% endif %}
+    </dl>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Product") }}</th><th class="right">{{ tr("Requested") }}</th><th class="right">{{ tr("Reserved") }}</th><th class="right">{{ tr("Ready") }}</th></tr></thead>
+      <tbody>{% for it in st['items'] %}<tr><td>{{ tr(it.category) }}</td><td class="right">{{ it.units }}</td><td class="right">{{ it.held }}</td><td class="right"><strong>{{ it.ready }}</strong></td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>{{ tr("Patient's blood group") }}</h2>
+    {% if pg.abo %}
+      <p><strong class="bb-group" dir="ltr">{{ donor_group_text(pg.abo, pg.rh) }}</strong>
+        {% if pg.confirmed %}<span class="badge ok">{{ tr("Confirmed by two samples") }}</span>
+        {% else %}<span class="badge warn">{{ tr("One sample only") }}</span>{% endif %}</p>
+      {% if universal %}<p class="small">{{ tr("Until a second sample confirms the group: group O red cells and group AB plasma only.") }}</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No authorised group yet.") }}</p>{% endif %}
+    {% if r.registered_group %}<p class="muted small">{{ tr("Registration form:") }} {{ r.registered_group }} ({{ tr("not used for blood") }})</p>{% endif %}
+    {% if pg.conflict %}<div class="flash error">{{ tr("The patient's samples disagree on the blood group. Investigate before issuing blood.") }}</div>{% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Samples") }}</h2>
+  {% if source == 'Laboratory' %}<p class="muted small">{{ tr("Group, antibody screen and cross-match are entered and authorised in the Laboratory (Cross-match); authorised results show here.") }}</p>{% endif %}
+  {% if st.samples %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Sample") }}</th><th>{{ tr("Taken") }}</th><th>{{ tr("Group") }}</th><th>{{ tr("Antibody screen") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for s in st.samples %}
+      <tr>
+        <td class="mono">{{ s.sample_no }}</td>
+        <td>{{ s.taken_at|nice_date }} {{ s.taken_at[11:16]|time12 }} · {{ s.taken_by_name }}</td>
+        <td dir="ltr">{% if s.abo_group %}{{ donor_group_text(s.abo_group, s.rh_d) }}{% else %}—{% endif %}</td>
+        <td>{{ tr(s.antibody_screen) if s.antibody_screen else '—' }}</td>
+        <td><span class="badge {{ 'ok' if s.status == 'Authorised' else ('danger' if s.status == 'Rejected' else 'warn') }}">{{ tr(s.status) }}</span>
+          {% if st.current and st.current.id == s.id %}<span class="badge ok">{{ tr("Current") }}</span>{% elif s.status == 'Authorised' %}<span class="muted small">{{ tr("expired") }}</span>{% endif %}
+          {% if s.note %}<div class="muted small">{{ s.note }}</div>{% endif %}</td>
+        <td>
+          {% if bb_edit and source == 'Blood Bank' and s.status in ('Received', 'Returned') %}
+          <form method="post" action="{{ url_for('bbreq.sample_result', sid=s.id) }}" class="inline">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <select name="abo_group" aria-label="{{ tr('ABO group') }}" required><option value="">ABO</option>{% for a in abo_groups %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select>
+            <select name="rh_d" aria-label="{{ tr('Rh D') }}" required><option value="">Rh D</option>{% for x in rh_types %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+            <select name="antibody_screen" aria-label="{{ tr('Antibody screen') }}" required><option value="">{{ tr("Screen") }}</option>{% for x in screens %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+            <button class="btn small primary">{{ tr("Save") }}</button>
+          </form>
+          {% endif %}
+          {% if bb_edit and s.status != 'Rejected' %}
+          <details class="cancel-box"><summary class="small">{{ tr("Reject sample") }}</summary>
+            <form method="post" action="{{ url_for('bbreq.reject_sample', sid=s.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input name="reason" required maxlength="200" placeholder="{{ tr('e.g. unlabelled, haemolysed, wrong patient') }}" aria-label="{{ tr('Reason') }}">
+              <button class="btn small danger">{{ tr("Reject") }}</button>
+            </form></details>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No sample received yet.") }}</p>{% endif %}
+  {% if bb_edit %}
+  <details class="cancel-box"{% if not st.samples %} open{% endif %}>
+    <summary>{{ tr("Receive a sample") }}</summary>
+    <form method="post" action="{{ url_for('bbreq.receive_sample', rid=r.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="grid">
+        <label>{{ tr("Taken at") }} <input type="datetime-local" name="taken_at" required></label>
+        <label>{{ tr("Taken by") }} <input name="taken_by_name" required maxlength="80"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="label_checked" value="1" required> {{ tr("The tube label matches this request: name, MRN and date of birth") }}</label>
+      <div class="form-actions"><button class="btn primary">{{ tr("Receive sample") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+  <p class="muted small">{{ tr("A sample is valid for %(h)s hours after it was taken.", h=valid_hours) }}</p>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Units") }}</h2>
+  {% if st.xms %}
+  <form method="post" action="{{ url_for('bbreq.crossmatch', rid=r.id) }}" id="xmForm">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  </form>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Unit") }}</th><th>{{ tr("Group") }}</th><th>{{ tr("Expires") }}</th><th>{{ tr("Cross-match") }}</th><th>{{ tr("Unit status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for x in st.xms %}
+      <tr class="{{ 'inactive' if x.status == 'Cancelled' }}">
+        <td class="mono nowrap" dir="ltr">{{ din_display(x.din) }} {{ x.product_code }}<div class="muted small" dir="auto">{{ x.product_name }}</div></td>
+        <td dir="ltr">{{ donor_group_text(x.unit_abo, x.unit_rh) }}</td>
+        <td>{{ x.expires_at|nice_date }} {{ x.expires_at[11:16]|time12 }}</td>
+        <td>
+          {% if x.result %}<span class="badge {{ 'ok' if x.result == 'Compatible' else 'danger' }}">{{ tr(x.result) }}</span>{% if x.method %} <span class="small">{{ tr(x.method) }}</span>{% endif %}
+            {% if x.status != 'Authorised' %}<span class="badge warn">{{ tr(x.status) }}</span>{% endif %}
+          {% elif x.status == 'Pending' %}
+            {% if bb_edit and source == 'Blood Bank' %}
+            <select name="method_{{ x.id }}" form="xmForm" aria-label="{{ tr('Method') }}"><option value="">{{ tr("Method") }}</option>{% for m in methods %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select>
+            <select name="result_{{ x.id }}" form="xmForm" aria-label="{{ tr('Result') }}"><option value="">{{ tr("Result") }}</option>{% for m in xm_results %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select>
+            {% else %}<span class="badge warn">{{ tr("Awaiting cross-match") }}</span>{% endif %}
+          {% else %}{{ tr(x.status) }}{% endif %}
+          {% if x.note %}<div class="muted small">{{ x.note }}</div>{% endif %}
+        </td>
+        <td><span class="badge {{ STATUS_CLASS.get(x.unit_status, '') }}">{{ tr(x.unit_status) }}</span>{% if x.untested %} <span class="badge danger">{{ tr("Untested") }}</span>{% endif %}</td>
+        <td class="right">{% if bb_edit and x.status != 'Cancelled' and x.unit_status == 'Reserved' %}
+          <form method="post" action="{{ url_for('bbreq.cancel_xm', xid=x.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Release unit") }}</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if bb_edit and source == 'Blood Bank' and st.xms|selectattr('status', 'equalto', 'Pending')|list %}
+  <div class="form-actions"><button class="btn primary" form="xmForm">{{ tr("Save cross-match results") }}</button></div>
+  {% endif %}
+  {% else %}<p class="muted">{{ tr("No unit reserved yet.") }}</p>{% endif %}
+
+  {% if bb_edit %}
+    {% if not st.current %}
+    <p class="muted small">{{ tr("Units can be reserved once the patient has a valid, authorised sample.") }}</p>
+    {% elif cands %}
+    <h3>{{ tr("Units the patient may receive") }}</h3>
+    <form method="post" action="{{ url_for('bbreq.select_units', rid=r.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>{{ tr("Unit") }}</th><th>{{ tr("Product") }}</th><th>{{ tr("Group") }}</th><th>{{ tr("Expires") }}</th></tr></thead>
+        <tbody>
+        {% for u in cands %}
+          <tr>
+            <td><input type="checkbox" name="unit_id" value="{{ u.id }}" aria-label="{{ din_display(u.din) }} {{ u.product_code }}"></td>
+            <td class="mono nowrap" dir="ltr">{{ din_display(u.din) }} {{ u.product_code }}</td>
+            <td>{{ tr(u.category) }}{% if u.untested %} <span class="badge danger">{{ tr("Untested") }}</span>{% endif %}{% if u.warning %}<div class="small bb-late">{{ msg(u.warning) }}</div>{% endif %}</td>
+            <td dir="ltr">{{ donor_group_text(u.abo_group, u.rh_d) }}</td>
+            <td>{{ u.expires_at|nice_date }} {{ u.expires_at[11:16]|time12 }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <p class="muted small">{{ tr("Red cells and whole blood are reserved for a cross-match; plasma, platelets and cryoprecipitate are group-selected.") }}</p>
+      <div class="form-actions"><button class="btn primary">{{ tr("Reserve units") }}</button></div>
+    </form>
+    {% else %}
+    <p class="muted small">{{ tr("No other unit in stock suits this patient.") }}</p>
+    {% endif %}
+  {% endif %}
+</section>
+
+{% if r.status == 'Open' and (can('emr_patients', 'consult') or can('bb_requests', 'edit')) %}
+<details class="cancel-box">
+  <summary class="small">{{ tr("Cancel request") }}</summary>
+  <form method="post" action="{{ url_for('bbreqdoc.cancel', rid=r.id) }}" data-confirm="{{ tr('Cancel this blood request? Reserved units go back to stock.') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="reason" required maxlength="200" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}">
+    <button class="btn danger small">{{ tr("Cancel request") }}</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

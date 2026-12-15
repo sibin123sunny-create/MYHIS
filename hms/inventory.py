@@ -334,7 +334,7 @@ STATUS_CLASS = {"Draft": "", "Pending": "note-pending", "Open": "note-pending", 
                 # Blood Bank units (58b; 58c adds reservation and issue)
                 "Quarantine": "note-pending", "Available": "note-verified", "Processed": "enc-closed",
                 "Discarded": "allergy", "Reserved": "appt", "Issued": "appt", "Transfused": "enc-closed",
-                "Returned": "note-pending",
+                "Returned": "note-pending", "Completed": "note-verified",
                 "Cancelled": "enc-cancelled"}
 
 

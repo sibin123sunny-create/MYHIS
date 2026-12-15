@@ -170,7 +170,13 @@ def _checklist_facts(db, r):
     pac = latest_pac(db, r["id"])
     return {"consents": [(KINDS[k], bool(signed(db, r["id"], k))) for k in needed_kinds(db, r)],
             "npo": pac["npo"] if pac else None, "premedication": pac["premedication"] if pac else None,
-            "blood_units": r["blood_units"]}
+            "blood_units": r["blood_units"],
+            # units reserved and ready (cross-match authorised compatible) on this operation's blood requests (58c)
+            "blood_ready": db.execute("""SELECT COUNT(*) FROM bb_crossmatches x JOIN bb_requests q ON q.id = x.request_id
+                                         JOIN bb_units u ON u.id = x.unit_id
+                                         WHERE q.ot_request_id = ? AND q.status = 'Open' AND x.status = 'Authorised'
+                                           AND x.result = 'Compatible' AND u.status IN ('Reserved', 'Issued')""",
+                                      (r["id"],)).fetchone()[0]}
 
 
 @ward.route("/")

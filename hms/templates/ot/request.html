@@ -8,6 +8,7 @@
     {% if can('ot_requests') %}<a class="btn ghost" href="{{ url_for('ot.index') }}">{{ tr("Surgery requests") }}</a>{% endif %}
     <a class="btn" href="{{ url_for('otdoc.print_estimate', rid=r.id) }}" target="_blank">{{ tr("Print estimate") }}</a>
     {% if can_write and r.status in ('Requested', 'PAC done', 'Postponed') %}<a class="btn" href="{{ url_for('otdoc.edit', rid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}
+    {% if can_write and open_ and r.encounter_id %}<a class="btn" href="{{ url_for('bbreqdoc.new', eid=r.encounter_id, ot_request_id=r.id) }}">{{ tr("Request blood") }}</a>{% endif %}
   </div></div>
 {% if r.status == 'Cancelled' %}<div class="flash error">{{ tr("Cancelled:") }} {{ r.cancel_reason }}</div>{% endif %}
 {% if r.status in ('Requested', 'PAC done', 'Postponed') %}<div class="flash {{ 'success' if not missing else 'warning' }}">{% if missing %}{{ tr("Before scheduling:") }} {{ missing|join(' · ') }}{% else %}{{ tr("Ready to be scheduled.") }}{% endif %}</div>{% endif %}

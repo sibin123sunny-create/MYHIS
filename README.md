@@ -1,7 +1,7 @@
 # Ḥayāh — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
-EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing and stock), purchase & inventory, IVF
+EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests and cross-match), purchase & inventory, IVF
 management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
@@ -24,7 +24,7 @@ and the side menu shows that module's pages.
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
-| **Blood Bank** | Donors & Screening, Blood Collection, Processing & Testing, Blood Stock |
+| **Blood Bank** | Donors & Screening, Blood Collection, Processing & Testing, Blood Stock, Blood Requests |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Blood Bank Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
@@ -121,7 +121,13 @@ A doctor-linked login sees only their own appointments.
   *Service Management → Laboratory → Donor Tests* (receive the tube by donation number, enter, a second lab user
   authorises or returns for correction); only authorised results count in the Blood Bank. *Blood Bank Setup →
   Settings* can switch entry to the Blood Bank page instead. Each product can have a separation time limit (starter:
-  plasma and platelets within 8 hours of collection); separating later is refused.
+  plasma and platelets within 8 hours of collection); separating later is refused. *Blood requests* (58c-1): the
+  doctor requests blood from the EMR chart or the surgery request (red cells prefilled from its blood units; consent
+  confirmed); the blood bank receives the labelled sample, groups it with the antibody screen (or the Laboratory does,
+  on *Cross-match*, authorised by a second user) – a group differing from the patient's earlier one is refused as a
+  possible wrong-blood-in-tube; until two separately taken samples agree only group O red cells and AB plasma are
+  offered; compatible units are reserved (each unit once) and cross-matched (IAT when the screen is positive); a
+  sample older than 72 hours frees its reservations. Issue and transfusion follow in 58c-2.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -737,7 +743,8 @@ hms/
                    donors (registration, public/manual e-questionnaire, verification, blocking, physical exam),
                    collection (ISBT 128 DIN, bag use, units in quarantine, bag labels), processing (separation,
                    grouping, TTI results, reactive decision, release, manual release), units (blood stock),
-                   lab_tests (Laboratory → Donor Tests: receive, enter, authorise)
+                   lab_tests (Laboratory → Donor Tests: receive, enter, authorise), requests (blood requests,
+                   patient samples, compatibility, reservation, cross-match), patient_lab (Laboratory → Cross-match)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```
@@ -751,5 +758,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** blood bank (cross-match, issue, transfusion in 58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** blood bank (issue, bedside check and transfusion in 58c-2), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (663 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (678 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -365,6 +365,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/blood-bank/stock/unit/<int:uid>` | `bbstock.unit` | bb_stock | Unit record: group, volume, expiry, storage range, release / discard, other units of the donation. |
 | POST | `/blood-bank/stock/unit/<int:uid>/discard` | `bbstock.discard` | bb_stock | Discard an Available or quarantined unit with a reason (`discard`; Other needs a note). |
 | GET | `/blood-bank/stock/unit/<int:uid>/label` | `bbstock.label` | bb_stock | One unit's label with its group after release, UNTESTED flag when released manually (`print`, audited). |
+| GET | `/blood-bank/requests/` | `bbreq.index` | bb_requests | Blood requests: tabs Open (Emergency, Urgent first) / Completed / Cancelled; units ready per product, sample group. |
+| GET | `/blood-bank/requests/<int:rid>` | `bbreq.bb_view` | bb_requests | Redirects to the shared request page. |
+| POST | `/blood-bank/requests/<int:rid>/sample` | `bbreq.receive_sample` | bb_requests | Receive the patient's sample (`edit`): taken at / by, tube label checked; sample number BBS…. |
+| POST | `/blood-bank/requests/sample/<int:sid>/reject` | `bbreq.reject_sample` | bb_requests | Reject a sample with a reason (`edit`); its reservations are freed. |
+| POST | `/blood-bank/requests/sample/<int:sid>/result` | `bbreq.sample_result` | bb_requests | Group, Rh and antibody screen (`edit`, setting *Blood Bank*; saved as authorised); a group differing from the patient's earlier authorised group is refused. |
+| POST | `/blood-bank/requests/<int:rid>/select` | `bbreq.select_units` | bb_requests | Reserve units (`edit`) the patient may receive (compatibility, two-sample rule) within the requested counts; guarded so a unit is reserved once; red cells / whole blood wait for a cross-match, other components are group-selected. |
+| POST | `/blood-bank/requests/<int:rid>/crossmatch` | `bbreq.crossmatch` | bb_requests | Cross-match results (`edit`, setting *Blood Bank*): method (IAT when the screen is positive) and result; incompatible frees the unit. |
+| POST | `/blood-bank/requests/crossmatch/<int:xid>/cancel` | `bbreq.cancel_xm` | bb_requests | Release a reserved unit back to stock (`edit`). |
 
 #### EMR
 
@@ -384,6 +392,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/er/patient/<int:pid>/identify` | `er.identify` | er_board | Identify an unknown patient (register): first / last name, gender, date of birth, phone; MRN and records kept. |
 | GET,POST | `/emr/ot/request/new` | `otdoc.new` | emr_patients | Surgery request (consult) on visit `?eid=`: service_id[] / side[] (Surgery services), primary, diagnosis, surgeon_id, assistant_id, urgency, planned_date, planned_minutes, anaesthesia_type_id, theatre_id, room_category_id, blood_units, implants_note, equipment_note, notes; saves the estimate. |
 | GET | `/emr/ot/request/<int:rid>` | `otdoc.view` | emr_patients / ot_requests | Surgery request with its estimate (shared: EMR or OT staff). |
+| GET,POST | `/emr/blood/request/new` | `bbreqdoc.new` | emr_patients | Request blood (`consult`, `eid`, optional `ot_request_id` – red cells prefilled from the surgery's blood units): units per category, priority, needed by, Hb, indication, doctor, consent (required except Emergency). |
+| GET | `/emr/blood/request/<int:rid>` | `bbreqdoc.view` | emr_patients or bb_requests (shared, checked in the view) | Blood request page: items reserved / ready, the patient's authorised group (two-sample confirmation), samples, units and cross-matches; blood bank actions by privilege. |
+| GET | `/emr/blood/request/<int:rid>/label` | `bbreqdoc.label` | emr_patients or bb_requests (shared) | Sample tube label 50 × 25 mm: patient, MRN, date of birth, request number as Code 128 (audited; `copies` 1–4, `preview`). |
+| POST | `/emr/blood/request/<int:rid>/cancel` | `bbreqdoc.cancel` | emr_patients consult or bb_requests edit (shared, checked in the view) | Cancel an open request with a reason (refused once blood is issued); reservations freed. |
 | GET,POST | `/emr/ot/request/<int:rid>/edit` | `otdoc.edit` | emr_patients | Edit a planned request (consult; Requested / PAC done / Postponed) and re-estimate. |
 | POST | `/emr/ot/request/<int:rid>/estimate` | `otdoc.recalc` | emr_patients | Recalculate the estimate with today's tariff (consult). |
 | GET | `/emr/ot/request/<int:rid>/estimate/print` | `otdoc.print_estimate` | emr_patients / ot_requests | A4 estimate for counselling / pre-authorisation (audited). |
@@ -995,6 +1007,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/service/lab/donor-tests/` | `bblab.index` | lab_donor_tests | Blood donors' tests by donation number: tabs To receive / To result / To authorise / Done; POST receives tubes (`cid` ticks or scanned `din`, `edit`). |
 | GET,POST | `/service/lab/donor-tests/<int:cid>` | `bblab.entry` | lab_donor_tests | Enter ABO / Rh and infection results (`edit`, tube received, setting *Laboratory*); saved as Entered; reactive / indeterminate need `confirm_<test>`. |
 | POST | `/service/lab/donor-tests/<int:cid>/authorise` | `bblab.authorise` | lab_donor_tests | A second lab user (`authorise`, not who entered) authorises the entered results and grouping, or `choice=return` with `note` (optionally only `rid` results / `grouping=1`) for correction. |
+| GET | `/service/lab/crossmatch/` | `bbxlab.index` | lab_crossmatch | Patients' blood bank samples and cross-matches: tabs To result / To authorise / Done. |
+| GET,POST | `/service/lab/crossmatch/<int:rid>` | `bbxlab.entry` | lab_crossmatch | Enter sample group / Rh / antibody screen and cross-match results (`edit`, setting *Laboratory*; Entered). |
+| POST | `/service/lab/crossmatch/<int:rid>/authorise` | `bbxlab.authorise` | lab_crossmatch | A second lab user (`authorise`) authorises the entered results (historical group re-checked; incompatible frees the unit) or `choice=return` with `note`. |
 | GET,POST | `/lab/collection` | `lab.collection` | lab_collection | Collection |
 | GET,POST | `/lab/dispatch` | `lab.dispatch` | lab_dispatch | Dispatch |
 | GET | `/lab/labels` | `lab.labels` | lab_collection | Sample labels after collection: `ids=`, `copies=` 1–4; sample number as a Code 128 barcode, label size from Diagnostics Setup (print, audited per sample). |

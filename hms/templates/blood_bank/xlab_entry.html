@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ r.request_no }} · {{ tr("Cross-match") }}{% endblock %}
+{% block content %}
+{% set open = source == 'Laboratory' and can('lab_crossmatch', 'edit') %}
+<div class="head">
+  <div><h1>{{ tr("Cross-match") }} <span class="mono">{{ r.request_no }}</span></h1>
+    <p class="muted">{{ r.patient_name }} <span class="mono">{{ r.mrn }}</span> · {{ tr(r.priority) }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbxlab.index') }}">{{ tr("Cross-match") }}</a></div>
+</div>
+{% if source != 'Laboratory' %}<div class="flash info">{{ tr("Patient blood bank tests are entered in the Blood Bank (Blood Bank Setup → Settings).") }}</div>{% endif %}
+<form method="post" id="xlabEntry"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"></form>
+
+<section class="card">
+  <h2>{{ tr("Samples") }}</h2>
+  {% if samples %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Sample") }}</th><th>{{ tr("Taken") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for s in samples %}
+      <tr>
+        <td class="mono">{{ s.sample_no }}</td>
+        <td>{{ s.taken_at|nice_date }} {{ s.taken_at[11:16]|time12 }} · {{ s.taken_by_name }}</td>
+        <td>{% if open and s.status in ('Received', 'Returned') %}
+            <select name="abo_{{ s.id }}" form="xlabEntry" aria-label="{{ tr('ABO group') }}"><option value="">ABO</option>{% for a in abo_groups %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select>
+            <select name="rh_{{ s.id }}" form="xlabEntry" aria-label="{{ tr('Rh D') }}"><option value="">Rh D</option>{% for x in rh_types %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+            <select name="screen_{{ s.id }}" form="xlabEntry" aria-label="{{ tr('Antibody screen') }}"><option value="">{{ tr("Screen") }}</option>{% for x in screens %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+          {% elif s.abo_group %}<span dir="ltr">{{ s.abo_group }}{{ '+' if s.rh_d == 'Positive' else '-' }}</span> · {{ tr(s.antibody_screen) }}{% if s.entered_name %} <span class="muted small">{{ s.entered_name }}</span>{% endif %}
+          {% else %}—{% endif %}</td>
+        <td><span class="badge {{ 'ok' if s.status == 'Authorised' else ('danger' if s.status == 'Rejected' else 'warn') }}">{{ tr(s.status) }}</span>{% if s.note %} <span class="muted small">{{ s.note }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No sample received yet.") }}</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Cross-matches") }}</h2>
+  {% if xms %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Unit") }}</th><th>{{ tr("Group") }}</th><th>{{ tr("Sample") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for x in xms %}
+      <tr>
+        <td class="mono nowrap" dir="ltr">{{ din_display(x.din) }} {{ x.product_code }}</td>
+        <td dir="ltr">{{ x.unit_abo }}{{ '+' if x.unit_rh == 'Positive' else '-' }}</td>
+        <td class="mono">{{ x.sample_no }}{% if x.antibody_screen == 'Positive' %} <span class="badge danger">{{ tr("Antibody screen positive: IAT") }}</span>{% endif %}</td>
+        <td>{% if open and x.status == 'Pending' %}
+            <select name="method_{{ x.id }}" form="xlabEntry" aria-label="{{ tr('Method') }}"><option value="">{{ tr("Method") }}</option>{% for m in methods %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select>
+            <select name="result_{{ x.id }}" form="xlabEntry" aria-label="{{ tr('Result') }}"><option value="">{{ tr("Result") }}</option>{% for m in xm_results %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select>
+          {% elif x.result %}<span class="badge {{ 'ok' if x.result == 'Compatible' else 'danger' }}">{{ tr(x.result) }}</span> {{ tr(x.method) if x.method else '' }}
+          {% else %}—{% endif %}</td>
+        <td><span class="badge {{ 'ok' if x.status == 'Authorised' else 'warn' }}">{{ tr(x.status) }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No unit reserved yet.") }}</p>{% endif %}
+  {% if open %}<div class="form-actions"><button class="btn primary" form="xlabEntry">{{ tr("Save results") }}</button></div>{% endif %}
+</section>
+
+{% if can('lab_crossmatch', 'authorise') and (samples|selectattr('status', 'equalto', 'Entered')|list or xms|selectattr('status', 'equalto', 'Entered')|list) %}
+<section class="card">
+  <h2>{{ tr("Authorise") }}</h2>
+  <form method="post" action="{{ url_for('bbxlab.authorise', rid=r.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p class="muted small">{{ tr("Authorise every result waiting above. Results you entered must be authorised by someone else.") }}</p>
+    <label>{{ tr("Note (required to return)") }} <input name="note" maxlength="200"></label>
+    <div class="form-actions">
+      <button class="btn" name="choice" value="return">{{ tr("Return for correction") }}</button>
+      <button class="btn primary" name="choice" value="authorise">{{ tr("Authorise results") }}</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

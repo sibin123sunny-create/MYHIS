@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps.
+> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. The newest dated section (currently **09**) comes first.
 
 This is **Ḥayāh**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
 documents are named for Claude, but they apply to every agent working on this repository.
@@ -38,7 +38,17 @@ Look things up in these as needed:
      (sections 02 and 06).
   5. Run the full suite.
   6. Commit and push.
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 282; they take about 14–17 minutes, and all must pass. The user
+- Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
+  choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
+  EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
+  dated handover section in `handoff.md` (metadata, history, exact changes, errors with cause and fix, state,
+  decisions, next steps) and sync `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` / other docs.
+- Gotchas (15 Dec): during a full test run never add templates with new `tr()` texts or edit existing files (the
+  coverage test reads the disk; create only not-yet-imported Python files); Jinja `x.items` on a dict is the method –
+  use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
+  server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
+  in `modules.ACTIONS` (tests check both).
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 284; they take about 14–17 minutes, and all must pass. The user
   wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
   since the last passing run.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

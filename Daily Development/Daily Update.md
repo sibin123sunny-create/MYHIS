@@ -4917,6 +4917,14 @@ No development commits on 12 and 13 Dec.
   option: Laboratory → **Donor Tests** worklist (receive by donation number, enter, second user authorises / returns);
   the Blood Bank shows lab results read-only and counts only authorised ones; a setting keeps Blood Bank entry possible.
 
-**Next:** Blood Bank 58c (blood requests, cross-match, issue, transfusion), then CSSD.
+- **58b-3 pushed** (`31402c5`, 282 tests).
+- **Phase 58c-1 – blood requests:** user chose that patient grouping / cross-match follow the same setting as donor tests
+  (Laboratory worklist or Blood Bank page), and asked that lab results be fetched into the Blood Bank (they are: shown
+  read-only, only authorised ones count). Built requests from the EMR / surgery request, sample receipt with label
+  check, group + antibody screen with the wrong-blood-in-tube check, two-sample rule, compatibility function (tested
+  over every group), guarded reservation, cross-match (IAT with a positive screen), Laboratory → Cross-match.
+- User: continue the next phases automatically, picking recommended options for the Saudi market.
+
+**Next:** 58c-2 (issue, bedside check, transfusion, reactions, returns, charging), then CSSD.
 
 ---

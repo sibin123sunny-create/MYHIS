@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Requests") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Requests") }}</h1>
+    <p class="muted">{{ tr("Patients' blood requests: sample, group, cross-match and reserved units.") }}</p></div>
+</div>
+<div class="tabs">
+  {% for k, label in tabs.items() %}<a class="tab{{ ' on' if tab == k }}" href="{{ url_for('bbreq.index', tab=k) }}">{{ tr(label) }}</a>{% endfor %}
+</div>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Request") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr("Needed by") }}</th><th>{{ tr("Products") }}</th><th>{{ tr("Sample") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('bbreqdoc.view', rid=r.id) }}">{{ r.request_no }}</a></td>
+        <td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td>
+        <td><span class="badge {{ 'danger' if r.priority == 'Emergency' else ('warn' if r.priority == 'Urgent' else '') }}">{{ tr(r.priority) }}</span></td>
+        <td>{% if r.required_by %}{{ r.required_by|nice_date }} {{ r.required_by[11:16]|time12 }}{% else %}—{% endif %}</td>
+        <td>{% for it in r['items'] %}<div class="small">{{ tr(it.category) }}: {{ it.ready }}/{{ it.units }} {{ tr("ready") }}</div>{% endfor %}</td>
+        <td>{% if r.current %}<span class="badge ok">{{ r.current.abo_group }}{{ '+' if r.current.rh_d == 'Positive' else '-' }}</span>
+            {% elif r.sample %}<span class="badge warn">{{ tr(r.sample.status) }}</span>{% else %}<span class="muted">{{ tr("No sample") }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("Nothing here.") }}</p>{% endif %}
+</section>
+{% endblock %}

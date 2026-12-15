@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **09**) comes first.
 
 ## Current state (updated 15 Dec 2026)
 
@@ -60,7 +60,17 @@ The module list further down is the full target roadmap; this section records wh
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
   `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 282 tests); only skip a re-run when
+- Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
+  choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
+  EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
+  dated handover section in `handoff.md` (metadata, history, exact changes, errors with cause and fix, state,
+  decisions, next steps) and sync `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` / other docs.
+- Gotchas (15 Dec): during a full test run never add templates with new `tr()` texts or edit existing files (the
+  coverage test reads the disk; create only not-yet-imported Python files); Jinja `x.items` on a dict is the method –
+  use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
+  server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
+  in `modules.ACTIONS` (tests check both).
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 284 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -513,8 +523,22 @@ The module list further down is the full target roadmap; this section records wh
   'Entered'`) → a different user authorises or returns (`Returned`, new attempt). `tti_state` counts only
   `Authorised` rows (`pending`, `to_enter`, `next_attempt`); `group_problem` needs `grouping_status = 'Authorised'`;
   Blood Bank direct entry saves as Authorised. Separation limit `bb_isbt_products.separation_hours` (seeded 8 h for
-  E0664 FFP / E0758 platelets) via `separation_deadline`, refused when late. Cross-match, issue and transfusion
-  follow in 58c (unit statuses Reserved / Issued / Transfused / Returned already allowed).
+  E0664 FFP / E0758 platelets) via `separation_deadline`, refused when late. 58c-1 (`requests.py`, blueprints `bbreq`
+  `/blood-bank/requests` menu `bb_requests` view / edit / issue / override and `bbreqdoc` `/emr/blood` on `emr_patients`
+  – `bbreqdoc.view` / `label` / `cancel` are SHARED_ENDPOINTS checking both menus; `patient_lab.py` blueprint `bbxlab`
+  `/service/lab/crossmatch` menu `lab_crossmatch` view / edit / authorise; all granted by hand): `bb_requests` (BRQ,
+  `ot_request_id`, consent required unless Emergency) + `bb_request_items`; EMR chart panel `blood_bank/_chart_panel.html`
+  (Jinja `blood_requests_for`), *Request blood* on `otdoc.view` (red cells prefilled), OT pre-op facts `blood_ready`.
+  `bb_patient_samples` (BBS, taken at / by, label check; group / Rh / antibody screen; Received → Entered → Authorised /
+  Returned / Rejected; `history_conflict` refuses a group differing from the patient's earlier authorised one);
+  `patient_group` / `selection_group` / `unit_allowed` (two-sample rule `bb_settings.two_sample_rule`: until two
+  separately taken samples agree, O red cells / AB plasma only) on top of `compatible()` (exhaustive test);
+  `bb_crossmatches`: `select_units` reserves with a guarded `UPDATE … WHERE status = 'Available'`; red cells / whole
+  blood Pending → result (IAT required with a positive screen; incompatible frees the unit), other components
+  group-selected (Authorised at once); `release_expired_reservations` frees units when the sample is older than
+  `sample_valid_hours` (72). Patient results follow `result_source` like donor tests (Laboratory → Cross-match worklist,
+  second user authorises). `merge.MOVE` + `retention` (open request blocks) cover `bb_requests` / `bb_patient_samples`.
+  Issue, bedside check and transfusion follow in 58c-2 (unit statuses Reserved / Issued / Transfused / Returned exist).
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -577,13 +601,13 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: Blood Bank 58c (blood requests from EMR / OT, cross-match, issue, transfusion monitoring and
-  reactions; 58a–58b are built), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Recommended next: Blood Bank 58c-2 (issue, bedside two-person check, transfusion monitoring, reactions, returns,
+  charging; 58a–58c-1 are built), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
-Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `lab_donor_tests`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`).

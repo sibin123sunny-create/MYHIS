@@ -23,7 +23,7 @@ ACTIONS = {
     "register": "Register", "merge": "Merge",
     "investigate": "Investigate", "close": "Close", "isolate": "Isolate", "hai": "HAI", "record": "Record",
     "export": "Export", "run": "Run", "resend": "Resend", "release": "Release", "override": "Override",
-    "discard": "Discard", "authorise": "Authorise",
+    "discard": "Discard", "authorise": "Authorise", "issue": "Issue",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
@@ -50,9 +50,10 @@ ACTION_HELP = {
     "run": "run retention, recovery bundles or scheduled jobs by hand",
     "resend": "resend or skip interface (HL7) messages",
     "release": "release tested blood from quarantine to stock (not the person who entered the results)",
-    "override": "ask for or verify (second person) a manual release of blood before testing is complete",
+    "override": "ask for or verify (second person) a manual release of blood before testing is complete; emergency issue without cross-match",
     "discard": "discard blood units with a reason",
-    "authorise": "authorise blood donors' test results entered by another lab user (Donor Tests)",
+    "authorise": "authorise blood bank test results entered by another lab user (Donor Tests, Cross-match)",
+    "issue": "issue reserved blood to the ward (Blood Requests)",
     "approve": "approve or reject purchase requests, purchase orders, goods receipts, purchase returns and supplier invoices; "
                "issue store requests from the main store",
 }
@@ -252,7 +253,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -294,6 +295,8 @@ MODULES = {
              "blueprints": ["bbproc"], "actions": ["view", "edit", "release", "override"]},
             {"key": "bb_stock", "label": "Blood Stock", "endpoint": "bbstock.index",
              "blueprints": ["bbstock"], "actions": ["view", "discard", "print"]},
+            {"key": "bb_requests", "label": "Blood Requests", "endpoint": "bbreq.index",
+             "blueprints": ["bbreq"], "actions": ["view", "edit", "issue", "override"]},
         ],
     },
     "service_mgmt": {
@@ -317,6 +320,8 @@ MODULES = {
              "endpoints": ["lab.authorise", "lab.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
             {"key": "lab_donor_tests", "label": "Donor Tests", "group": "Laboratory", "endpoint": "bblab.index",
              "blueprints": ["bblab"], "actions": ["view", "edit", "authorise"]},
+            {"key": "lab_crossmatch", "label": "Cross-match", "group": "Laboratory", "endpoint": "bbxlab.index",
+             "blueprints": ["bbxlab"], "actions": ["view", "edit", "authorise"]},
             {"key": "lab_critical", "label": "Critical Results", "group": "Laboratory", "endpoint": "critical.lab_list",
              "endpoints": ["critical.lab_list", "critical.notify"], "actions": ["view", "edit", "supervise"]},
             {"key": "rad_worklist", "label": "Worklist & Reporting", "group": "Radiology", "endpoint": "radiology.worklist",
@@ -602,7 +607,8 @@ ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
 # The service and drug pickers only (no patient data): also the order set master. Never the allergy check.
 PICKER_MENUS = ORDER_LOOKUP_MENUS + ("order_sets",)
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
-                    "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent"}
+                    "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent",
+                    "bbreqdoc.view", "bbreqdoc.label", "bbreqdoc.cancel"}  # blood request: EMR or blood bank
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",

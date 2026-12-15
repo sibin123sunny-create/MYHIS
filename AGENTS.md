@@ -204,7 +204,17 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 
 - All tests are in `tests/test_app.py` (pytest + Flask test client, temporary database per test). Run with
   `.venv/Scripts/python -m pytest -q`; the suite must pass before a change is reported done or committed.
-  The user wants the **full** suite (282 tests, about 14–17 minutes) before every push, not a `-k` subset; a re-run
+- Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
+  choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
+  EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
+  dated handover section in `handoff.md` (metadata, history, exact changes, errors with cause and fix, state,
+  decisions, next steps) and sync `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` / other docs.
+- Gotchas (15 Dec): during a full test run never add templates with new `tr()` texts or edit existing files (the
+  coverage test reads the disk; create only not-yet-imported Python files); Jinja `x.items` on a dict is the method –
+  use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
+  server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
+  in `modules.ACTIONS` (tests check both).
+  The user wants the **full** suite (284 tests, about 14–17 minutes) before every push, not a `-k` subset; a re-run
   may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

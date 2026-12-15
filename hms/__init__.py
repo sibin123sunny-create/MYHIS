@@ -164,6 +164,7 @@ def create_app(test_config=None):
     from .ivf_cycles import expiring_count as ivf_expiring_count
     from .er import unacknowledged_count as er_unacknowledged
     from .ot import for_patient as surgery_requests_for
+    from .blood_bank.requests import for_patient as blood_requests_for
     from .insurance import claims_for_bill, preauths_for
     from .db import get_db
     app.jinja_env.globals.update(csrf_token=csrf_token, safe_path=safe_path, age=age, today=lambda: date.today().isoformat(),
@@ -172,7 +173,7 @@ def create_app(test_config=None):
                                  couple_for_patient=couple_for_patient, couple_partner=encounter_partner,
                                  couple_cycles=lambda cid: couple_cycles(get_db(), cid),
                                  dental_count=dental_count, ivf_expiring_count=ivf_expiring_count,
-                                 er_unacknowledged=er_unacknowledged, surgery_requests_for=surgery_requests_for,
+                                 er_unacknowledged=er_unacknowledged, surgery_requests_for=surgery_requests_for, blood_requests_for=blood_requests_for,
                                  preauths_for=lambda **kw: preauths_for(get_db(), **kw),
                                  claims_for_bill=lambda bid: claims_for_bill(get_db(), bid),
                                  soon_date=lambda days=30: (date.today() + timedelta(days=days)).isoformat())
@@ -200,14 +201,14 @@ def create_app(test_config=None):
     from . import (auth, dashboard, patients, doctors, appointments, encounters, billing, emr, nursing, nursing_shift, mar, assessments, employees, users,
                    settings, master, vitals_master, form_templates, clinical_notes, clinical_master, services, orders, drugs, pharmacy, lab, imaging, diag_master, diagnostics, recycle,
                    inv_master, purchase, receiving, payables, stock, vendors, allergies, critical, ews, order_sets, incidents, infection, kpis, privacy, retention, downtime, dr, jobs, hl7, interactions, ipd, modules, price_lists, consignment, intake_output, verbal_orders, indents, encounter_types, ivf, ivf_cycles, ivf_billing, ivf_donors, ivf_consents, dental, dental_lab, ivf_lab, er, merge, ot, ot_tariff, ot_pac, ot_schedule, ot_case, ot_billing, insurance, reports, identity, security, codesets, einvoice, nphies, blood_bank)
-    from .blood_bank import collection as bb_collection, donors as bb_donors, masters as bb_masters, processing as bb_processing, units as bb_units, lab_tests as bb_lab_tests
+    from .blood_bank import collection as bb_collection, donors as bb_donors, masters as bb_masters, processing as bb_processing, units as bb_units, lab_tests as bb_lab_tests, requests as bb_requests, patient_lab as bb_patient_lab
     for bp in (auth.bp, dashboard.bp, patients.bp, doctors.bp, appointments.bp, encounters.bp, billing.bp, emr.bp, nursing.bp, nursing_shift.bp, mar.bp, mar.times_bp, assessments.bp,
                employees.bp, identity.bp, security.bp, codesets.bp, einvoice.bp, nphies.nphies, nphies.nphies_msg, nphies.elig, users.bp, settings.bp, master.bp, vitals_master.bp, form_templates.bp, clinical_notes.bp, clinical_master.bp,
                services.bp, orders.bp, drugs.bp, drugs.emr_bp, pharmacy.bp, lab.bp, imaging.radiology, imaging.cardiology, diag_master.bp, diagnostics.bp,
                recycle.bp, inv_master.bp, purchase.api, purchase.pr, purchase.rfq, purchase.po, receiving.grn,
                receiving.preturn, payables.sinvoice, payables.spay, stock.stock, stock.transfers, stock.adjust, stock.entry, stock.sreq, vendors.bp,
                pharmacy.ip, allergies.bp, critical.bp, ews.bp, order_sets.bp, order_sets.use, incidents.bp, infection.bp, kpis.bp, privacy.bp, retention.bp, downtime.bp, dr.bp, jobs.bp, hl7.bp, interactions.bp, price_lists.bp, consignment.bp, intake_output.bp, verbal_orders.bp, verbal_orders.verify_bp, indents.bp, encounter_types.bp, ivf.bp, ivf_cycles.bp, ivf_cycles.lab, ivf_billing.bp, ivf_donors.bp, ivf_consents.bp, ivf_consents.master, dental.bp, dental.master, dental_lab.lab, dental_lab.doc, ivf_lab.bp, er.bp, merge.bp, ot.doc, ot.bp, ot_tariff.bp, ot_pac.bp, ot_schedule.bp, ot_schedule.ward, ot_case.bp, ot_billing.bp, ot_billing.reports, insurance.preauth, insurance.claims, reports.bp,
-               ipd.ipsetup, ipd.adt, ipd.ipemr, ipd.ipbill, ipd.housekeeping.bp, bb_masters.bp, bb_donors.bp, bb_donors.eq_bp, bb_collection.bp, bb_processing.bp, bb_units.bp, bb_lab_tests.bp):
+               ipd.ipsetup, ipd.adt, ipd.ipemr, ipd.ipbill, ipd.housekeeping.bp, bb_masters.bp, bb_donors.bp, bb_donors.eq_bp, bb_collection.bp, bb_processing.bp, bb_units.bp, bb_lab_tests.bp, bb_requests.bp, bb_requests.doc, bb_patient_lab.bp):
         app.register_blueprint(bp)
     retention.register_cli(app)  # flask retention-run [--apply]
     downtime.register_cli(app)  # flask downtime-export [--to]

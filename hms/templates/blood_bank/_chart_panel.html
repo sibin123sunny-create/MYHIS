@@ -1,0 +1,8 @@
+{# EMR chart: the patient's open blood requests and "Request blood" #}
+{% if e and e.status != 'Cancelled' %}{% set breqs = blood_requests_for(p.id) %}
+{% if breqs or can_write %}
+<div class="ip-bar">
+  <span>🩸 {% for b in breqs %}<a href="{{ url_for('bbreqdoc.view', rid=b.id) }}"><strong>{{ b.request_no }}</strong></a> {{ tr(b.priority) }}{{ ' · ' if not loop.last }}{% else %}<span class="muted">{{ tr("No blood requested") }}</span>{% endfor %}</span>
+  {% if can_write %}<a class="btn small" href="{{ url_for('bbreqdoc.new', eid=e.id) }}">{{ tr("Request blood") }}</a>{% endif %}
+</div>
+{% endif %}{% endif %}

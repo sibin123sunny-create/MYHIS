@@ -3221,3 +3221,75 @@ CREATE TABLE IF NOT EXISTS bb_manual_releases (
 );
 CREATE INDEX IF NOT EXISTS ix_bb_manual_releases_collection_id ON bb_manual_releases(collection_id);
 
+-- Blood Bank (phase 58c): blood requests for patients, the patient's sample (group, antibody screen) and
+-- cross-matches reserving units; issue, bedside check and transfusion follow in 58c-2.
+CREATE TABLE IF NOT EXISTS bb_requests (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_no        TEXT    NOT NULL UNIQUE,                 -- BRQ2026000001
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id      INTEGER REFERENCES encounters(id),
+    ot_request_id     INTEGER REFERENCES ot_requests(id),
+    doctor_id         INTEGER REFERENCES doctors(id),
+    priority          TEXT    NOT NULL DEFAULT 'Routine' CHECK (priority IN ('Routine', 'Urgent', 'Emergency')),
+    indication        TEXT    NOT NULL,
+    hb                REAL,
+    required_by       TEXT,
+    consent_confirmed INTEGER NOT NULL DEFAULT 0,
+    status            TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Completed', 'Cancelled')),
+    cancel_reason     TEXT,
+    closed_at         TEXT,
+    closed_by         INTEGER REFERENCES users(id),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_requests_patient_id ON bb_requests(patient_id);
+CREATE INDEX IF NOT EXISTS ix_bb_requests_status ON bb_requests(status, created_at);
+
+CREATE TABLE IF NOT EXISTS bb_request_items (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id INTEGER NOT NULL REFERENCES bb_requests(id),
+    category   TEXT    NOT NULL CHECK (category IN ('Whole Blood', 'Red Cells', 'Plasma', 'Platelets', 'Cryoprecipitate')),
+    units      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_bb_request_items_request_id ON bb_request_items(request_id);
+
+CREATE TABLE IF NOT EXISTS bb_patient_samples (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    sample_no       TEXT    NOT NULL UNIQUE,                   -- BBS2026000001
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    request_id      INTEGER NOT NULL REFERENCES bb_requests(id),
+    taken_at        TEXT    NOT NULL,
+    taken_by_name   TEXT    NOT NULL,
+    received_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by     INTEGER REFERENCES users(id),
+    abo_group       TEXT    CHECK (abo_group IN ('A', 'B', 'AB', 'O')),
+    rh_d            TEXT    CHECK (rh_d IN ('Positive', 'Negative')),
+    antibody_screen TEXT    CHECK (antibody_screen IN ('Negative', 'Positive')),
+    status          TEXT    NOT NULL DEFAULT 'Received' CHECK (status IN ('Received', 'Entered', 'Authorised', 'Returned', 'Rejected')),
+    entered_by      INTEGER REFERENCES users(id),
+    entered_at      TEXT,
+    authorised_by   INTEGER REFERENCES users(id),
+    authorised_at   TEXT,
+    note            TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bb_patient_samples_patient_id ON bb_patient_samples(patient_id);
+CREATE INDEX IF NOT EXISTS ix_bb_patient_samples_request_id ON bb_patient_samples(request_id);
+
+CREATE TABLE IF NOT EXISTS bb_crossmatches (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id    INTEGER NOT NULL REFERENCES bb_requests(id),
+    sample_id     INTEGER NOT NULL REFERENCES bb_patient_samples(id),
+    unit_id       INTEGER NOT NULL REFERENCES bb_units(id),
+    method        TEXT    CHECK (method IN ('Immediate spin', 'IAT', 'Electronic')),
+    result        TEXT    CHECK (result IN ('Compatible', 'Incompatible')),
+    status        TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Entered', 'Authorised', 'Cancelled')),
+    selected_by   INTEGER REFERENCES users(id),
+    selected_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    entered_by    INTEGER REFERENCES users(id),
+    entered_at    TEXT,
+    authorised_by INTEGER REFERENCES users(id),
+    authorised_at TEXT,
+    note          TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bb_crossmatches_request_id ON bb_crossmatches(request_id);
+CREATE INDEX IF NOT EXISTS ix_bb_crossmatches_unit_id ON bb_crossmatches(unit_id);

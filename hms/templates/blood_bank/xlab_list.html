@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Cross-match") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Cross-match") }}</h1>
+    <p class="muted">{{ tr("Patients' blood bank samples (group, antibody screen) and cross-matches of reserved units.") }}</p></div>
+</div>
+<div class="tabs">
+  {% for k, label in tabs.items() %}
+  <a class="tab{{ ' on' if tab == k }}" href="{{ url_for('bbxlab.index', tab=k) }}">{{ tr(label) }}{% if counts.get(k) %} <span class="badge recollect">{{ counts[k] }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Request") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Priority") }}</th><th class="right">{{ tr("Samples") }}</th><th class="right">{{ tr("Cross-matches") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('bbxlab.entry', rid=r.id) }}">{{ r.request_no }}</a></td>
+        <td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td>
+        <td><span class="badge {{ 'danger' if r.priority == 'Emergency' else ('warn' if r.priority == 'Urgent' else '') }}">{{ tr(r.priority) }}</span></td>
+        <td class="right">{{ r.n_samples }}</td>
+        <td class="right">{{ r.n_xm }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("Nothing here.") }}</p>{% endif %}
+</section>
+{% endblock %}

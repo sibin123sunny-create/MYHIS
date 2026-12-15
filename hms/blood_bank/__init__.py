@@ -37,6 +37,17 @@ DISCARD_REASONS = ["Expired", "Damaged bag", "Leakage", "Haemolysed", "Lipaemic"
 MANUAL_STATUSES = ["Pending", "Verified", "Rejected", "Withdrawn"]
 RESULT_SOURCES = ["Laboratory", "Blood Bank"]    # where donor test results are entered (58b-3)
 RESULT_STATUSES = ["Entered", "Authorised", "Returned"]
+# Phase 58c: requests, patient samples, cross-match
+REQUEST_PRIORITIES = ["Routine", "Urgent", "Emergency"]
+REQUEST_CATEGORIES = ["Red Cells", "Plasma", "Platelets", "Cryoprecipitate", "Whole Blood"]
+ANTIBODY_SCREENS = ["Negative", "Positive"]
+XM_METHODS = ["Immediate spin", "IAT", "Electronic"]
+XM_RESULTS = ["Compatible", "Incompatible"]
+SAMPLE_STATUSES = ["Received", "Entered", "Authorised", "Returned", "Rejected"]
+XM_STATUSES = ["Pending", "Entered", "Authorised", "Cancelled"]
+# red cells: which donor ABO groups a recipient can receive; plasma is the reverse
+RED_CELL_ABO = {"O": {"O"}, "A": {"A", "O"}, "B": {"B", "O"}, "AB": {"A", "B", "AB", "O"}}
+PLASMA_ABO = {"O": {"O", "A", "B", "AB"}, "A": {"A", "AB"}, "B": {"B", "AB"}, "AB": {"AB"}}
 SEED_TTI = [("HIV", "HIV-1/2 Ag/Ab", "فيروس نقص المناعة 1/2 (مستضد/أجسام مضادة)", "CMIA", 10),
             ("HBSAG", "HBsAg", "المستضد السطحي لالتهاب الكبد B", "CMIA", 20),
             ("HBC", "Anti-HBc", "الأجسام المضادة للبّ التهاب الكبد B", "CMIA", 30),
@@ -352,3 +363,82 @@ def separation_deadline(collected_at, product):
         return None
     start = datetime.strptime(collected_at[:19], "%Y-%m-%d %H:%M:%S")
     return (start + timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---------------- patient compatibility (phase 58c) ----------------
+
+def compatible(category, pat_abo, pat_rh, unit_abo, unit_rh):
+    """Can a unit of `category` (product category) be given to this patient? (ok, warning or None).
+    Red cells: ABO per RED_CELL_ABO, RhD-negative patients get RhD-negative red cells; whole blood: ABO-identical
+    and the same Rh rule; plasma: PLASMA_ABO; platelets and cryoprecipitate: allowed, warning if not ABO-identical."""
+    if not (pat_abo and unit_abo):
+        return False, None
+    if category == "Whole Blood":
+        ok = unit_abo == pat_abo and not (pat_rh == "Negative" and unit_rh != "Negative")
+        return ok, None
+    if category == "Red Cells":
+        ok = unit_abo in RED_CELL_ABO[pat_abo] and not (pat_rh == "Negative" and unit_rh != "Negative")
+        return ok, None
+    if category == "Plasma":
+        return unit_abo in PLASMA_ABO[pat_abo], None
+    if category in ("Platelets", "Cryoprecipitate"):
+        return True, (None if unit_abo == pat_abo else f"{category} of group {unit_abo} for a group {pat_abo} patient")
+    return False, None
+
+
+def bb_setting(db, col):
+    r = db.execute(f"SELECT {col} FROM bb_settings WHERE id = 1").fetchone()
+    return r[0] if r else None
+
+
+def patient_group(db, patient_id):
+    """The patient's group from authorised Blood Bank samples: {abo, rh, samples, confirmed, conflict}.
+    `confirmed` = at least two separately taken samples agree (two-sample rule); `conflict` = samples disagree."""
+    rows = db.execute("""SELECT abo_group, rh_d, taken_at FROM bb_patient_samples
+                         WHERE patient_id = ? AND status = 'Authorised' AND abo_group IS NOT NULL
+                         ORDER BY taken_at""", (patient_id,)).fetchall()
+    if not rows:
+        return {"abo": None, "rh": None, "samples": 0, "confirmed": False, "conflict": False}
+    groups = {(r["abo_group"], r["rh_d"]) for r in rows}
+    abo, rh = rows[-1]["abo_group"], rows[-1]["rh_d"]
+    taken = {r["taken_at"] for r in rows}
+    return {"abo": abo, "rh": rh, "samples": len(rows), "confirmed": len(groups) == 1 and len(taken) >= 2,
+            "conflict": len(groups) > 1}
+
+
+def selection_group(db, patient_id):
+    """Group used to choose units: the patient's own, or – under the two-sample rule before confirmation – the
+    'universal' choice (red cells O with the patient's Rh, plasma AB). Returns (abo, rh, universal: bool)."""
+    pg = patient_group(db, patient_id)
+    if not pg["abo"] or pg["conflict"]:
+        return None, None, False
+    if bb_setting(db, "two_sample_rule") and not pg["confirmed"]:
+        return pg["abo"], pg["rh"], True
+    return pg["abo"], pg["rh"], False
+
+
+def unit_allowed(db, patient_id, category, unit_abo, unit_rh):
+    """(ok, warning) for a unit and patient, applying the two-sample rule (unconfirmed: O red cells, AB plasma)."""
+    abo, rh, universal = selection_group(db, patient_id)
+    if not abo:
+        return False, None
+    if universal:
+        if category in ("Red Cells", "Whole Blood"):
+            return (category == "Red Cells" and unit_abo == "O" and not (rh == "Negative" and unit_rh != "Negative")), None
+        if category == "Plasma":
+            return unit_abo == "AB", None
+    return compatible(category, abo, rh, unit_abo, unit_rh)
+
+
+def release_expired_reservations(db):
+    """Units reserved on a sample that is no longer valid go back to stock (cross-match cancelled)."""
+    hours = bb_setting(db, "sample_valid_hours") or 72
+    rows = db.execute("""SELECT x.id, x.unit_id FROM bb_crossmatches x JOIN bb_patient_samples s ON s.id = x.sample_id
+                         WHERE x.status IN ('Pending', 'Entered', 'Authorised')
+                           AND datetime(s.taken_at, ?) < datetime('now', 'localtime')
+                           AND (SELECT status FROM bb_units WHERE id = x.unit_id) = 'Reserved'""",
+                      (f"+{int(hours)} hours",)).fetchall()
+    for r in rows:
+        db.execute("UPDATE bb_crossmatches SET status = 'Cancelled', note = 'Sample expired' WHERE id = ?", (r["id"],))
+        db.execute("UPDATE bb_units SET status = 'Available' WHERE id = ? AND status = 'Reserved'", (r["unit_id"],))
+    return len(rows)

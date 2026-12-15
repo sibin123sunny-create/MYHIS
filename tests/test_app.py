@@ -12897,3 +12897,231 @@ def get_din(app, cid):
     """Blood Bank test helper: a collection's donation number."""
     with app.app_context():
         return get_db().execute("SELECT din FROM bb_collections WHERE id = ?", (cid,)).fetchone()["din"]
+
+
+def test_blood_bank_58c_compatibility_rules():
+    """58c: red cells O←O, A←A/O, B←B/O, AB←any, RhD-negative patients get RhD-negative red cells; plasma reversed;
+    whole blood ABO-identical; platelets / cryo allowed with a warning when not identical."""
+    from hms.blood_bank import compatible
+    red = {"O": {"O"}, "A": {"A", "O"}, "B": {"B", "O"}, "AB": {"A", "B", "AB", "O"}}
+    plasma = {"O": {"O", "A", "B", "AB"}, "A": {"A", "AB"}, "B": {"B", "AB"}, "AB": {"AB"}}
+    for p in ("O", "A", "B", "AB"):
+        for prh in ("Positive", "Negative"):
+            for u in ("O", "A", "B", "AB"):
+                for urh in ("Positive", "Negative"):
+                    rh_ok = not (prh == "Negative" and urh == "Positive")
+                    assert compatible("Red Cells", p, prh, u, urh)[0] == (u in red[p] and rh_ok), (p, prh, u, urh)
+                    assert compatible("Whole Blood", p, prh, u, urh)[0] == (u == p and rh_ok)
+                    assert compatible("Plasma", p, prh, u, urh)[0] == (u in plasma[p])
+                    ok, warn = compatible("Platelets", p, prh, u, urh)
+                    assert ok and ((warn is None) == (u == p))
+    assert compatible("Red Cells", None, None, "O", "Negative") == (False, None)
+
+
+def test_blood_bank_58c_requests_sample_two_sample_rule_crossmatch_and_reservation(client, app):
+    """58c-1: request from the EMR, sample received and grouped, wrong-blood-in-tube check, two-sample rule (O red
+    cells / AB plasma until confirmed), reservation guarded, cross-match (IAT when the screen is positive),
+    incompatible frees the unit, expired sample frees reservations, cancel; OT link; Laboratory mode."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_settings SET result_source = 'Blood Bank' WHERE id = 1")
+        db.commit()
+    u = bb58c_stock(app, [("O", "Positive", "E0154"), ("A", "Positive", "E0154"), ("A", "Positive", "E0154"),
+                          ("O", "Negative", "E0154"), ("AB", "Positive", "E0664"), ("A", "Positive", "E0664")])
+    eid = enc_id(check_in(client, 1))
+    t = token(client, f"/emr/blood/request/new?eid={eid}")
+    form = {"_csrf": t, "eid": str(eid), "units_Red Cells": "2", "units_Plasma": "1", "priority": "Routine",
+            "indication": "Symptomatic anaemia", "hb": "6.8", "doctor_id": "1"}
+    r = client.post(f"/emr/blood/request/new?eid={eid}", data=form, follow_redirects=True)
+    assert "consented to the transfusion" in r.get_data(as_text=True)
+    r = client.post(f"/emr/blood/request/new?eid={eid}", data={**form, "consent_confirmed": "1"})
+    rid = int(r.headers["Location"].rsplit("/", 1)[1])
+    url = f"/emr/blood/request/{rid}"
+    with app.app_context():
+        pid = get_db().execute("SELECT patient_id FROM bb_requests WHERE id = ?", (rid,)).fetchone()[0]
+    assert f"/emr/blood/request/{rid}" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "Symptomatic anaemia" in client.get(url).get_data(as_text=True)
+    assert "BRQ" in client.get(f"{url}/label?preview=1").get_data(as_text=True)
+
+    # sample: the label check is required; grouped A+ with a negative screen
+    t = token(client, url)
+    taken1 = (datetime.now() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(f"/blood-bank/requests/{rid}/sample", data={"_csrf": t, "taken_at": taken1, "taken_by_name": "Nurse Hala"},
+                    follow_redirects=True)
+    assert "Check that the tube label matches" in r.get_data(as_text=True)
+    client.post(f"/blood-bank/requests/{rid}/sample", data={"_csrf": t, "taken_at": taken1, "taken_by_name": "Nurse Hala",
+                                                           "label_checked": "1"})
+    with app.app_context():
+        s1 = get_db().execute("SELECT id FROM bb_patient_samples WHERE request_id = ?", (rid,)).fetchone()["id"]
+    client.post(f"/blood-bank/requests/sample/{s1}/result", data={"_csrf": t, "abo_group": "A", "rh_d": "Positive",
+                                                                  "antibody_screen": "Negative"})
+
+    # two-sample rule: only group O red cells and group AB plasma are offered
+    page = client.get(url).get_data(as_text=True)
+    assert "group O red cells and group AB plasma only" in page
+    assert f'name="unit_id" value="{u[0]}"' in page and f'name="unit_id" value="{u[4]}"' in page
+    assert f'name="unit_id" value="{u[1]}"' not in page and f'name="unit_id" value="{u[5]}"' not in page
+    r = client.post(f"/blood-bank/requests/{rid}/select", data={"_csrf": t, "unit_id": [str(u[1])]}, follow_redirects=True)
+    assert "can&#39;t be given to this patient" in r.get_data(as_text=True)
+    r = client.post(f"/blood-bank/requests/{rid}/select", data={"_csrf": t, "unit_id": [str(u[0]), str(u[4])]},
+                    follow_redirects=True)
+    assert "2 units reserved." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert {r_["id"]: r_["status"] for r_ in db.execute("SELECT id, status FROM bb_units WHERE id IN (?, ?)", (u[0], u[4]))} \
+            == {u[0]: "Reserved", u[4]: "Reserved"}
+        xm = {r_["unit_id"]: r_ for r_ in db.execute("SELECT * FROM bb_crossmatches WHERE request_id = ?", (rid,))}
+        assert xm[u[4]]["status"] == "Authorised" and xm[u[0]]["status"] == "Pending"
+    # the same unit can't be reserved twice
+    r = client.post(f"/blood-bank/requests/{rid}/select", data={"_csrf": t, "unit_id": [str(u[0])]}, follow_redirects=True)
+    assert "can&#39;t be given to this patient or is no longer available" in r.get_data(as_text=True)
+    client.post(f"/blood-bank/requests/{rid}/crossmatch", data={"_csrf": t, f"method_{xm[u[0]]['id']}": "Immediate spin",
+                                                                f"result_{xm[u[0]]['id']}": "Compatible"})
+
+    # a second sample with another group: wrong blood in tube, refused; it is rejected
+    taken2 = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    client.post(f"/blood-bank/requests/{rid}/sample", data={"_csrf": t, "taken_at": taken2, "taken_by_name": "Nurse Hala",
+                                                           "label_checked": "1"})
+    with app.app_context():
+        s2 = get_db().execute("SELECT id FROM bb_patient_samples WHERE request_id = ? ORDER BY id DESC", (rid,)).fetchone()["id"]
+    r = client.post(f"/blood-bank/requests/sample/{s2}/result", data={"_csrf": t, "abo_group": "B", "rh_d": "Positive",
+                                                                      "antibody_screen": "Negative"}, follow_redirects=True)
+    assert "Possible wrong blood" in r.get_data(as_text=True)
+    client.post(f"/blood-bank/requests/sample/{s2}/reject", data={"_csrf": t, "reason": "Wrong patient label"})
+
+    # a third sample agrees (A+): group confirmed, A red cells now offered; positive screen needs IAT
+    taken3 = (datetime.now() - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
+    client.post(f"/blood-bank/requests/{rid}/sample", data={"_csrf": t, "taken_at": taken3, "taken_by_name": "Nurse Reem",
+                                                           "label_checked": "1"})
+    with app.app_context():
+        s3 = get_db().execute("SELECT id FROM bb_patient_samples WHERE request_id = ? ORDER BY id DESC", (rid,)).fetchone()["id"]
+    client.post(f"/blood-bank/requests/sample/{s3}/result", data={"_csrf": t, "abo_group": "A", "rh_d": "Positive",
+                                                                  "antibody_screen": "Positive"})
+    page = client.get(url).get_data(as_text=True)
+    assert "Confirmed by two samples" in page and f'name="unit_id" value="{u[1]}"' in page
+    client.post(f"/blood-bank/requests/{rid}/select", data={"_csrf": t, "unit_id": [str(u[1])]})
+    with app.app_context():
+        x1 = get_db().execute("SELECT id FROM bb_crossmatches WHERE unit_id = ?", (u[1],)).fetchone()["id"]
+    r = client.post(f"/blood-bank/requests/{rid}/crossmatch", data={"_csrf": t, f"method_{x1}": "Immediate spin",
+                                                                    f"result_{x1}": "Compatible"}, follow_redirects=True)
+    assert "cross-match by IAT" in r.get_data(as_text=True)
+    client.post(f"/blood-bank/requests/{rid}/crossmatch", data={"_csrf": t, f"method_{x1}": "IAT", f"result_{x1}": "Incompatible"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_units WHERE id = ?", (u[1],)).fetchone()[0] == "Available"
+
+    # every sample older than the validity period: reservations go back to stock
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_patient_samples SET taken_at = datetime('now', 'localtime', '-4 days') WHERE request_id = ?", (rid,))
+        db.commit()
+    client.get(url)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bb_units WHERE id = ?", (u[0],)).fetchone()[0] == "Available"
+        assert db.execute("SELECT status, note FROM bb_crossmatches WHERE unit_id = ?", (u[0],)).fetchone()["note"] == "Sample expired"
+
+    # cancel the request (reason required)
+    r = client.post(f"{url}/cancel", data={"_csrf": t}, follow_redirects=True)
+    assert "Give the reason for cancelling." in r.get_data(as_text=True)
+    client.post(f"{url}/cancel", data={"_csrf": t, "reason": "Patient improved"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_requests WHERE id = ?", (rid,)).fetchone()[0] == "Cancelled"
+
+    # OT: "Request blood" on the surgery request, red cells prefilled from its blood units
+    req, _ = ot_make_request(client, app, blood_units="2")
+    assert f"/emr/blood/request/new?eid={req['encounter_id']}&amp;ot_request_id={req['id']}" in \
+        client.get(f"/emr/ot/request/{req['id']}").get_data(as_text=True)
+    page = client.get(f"/emr/blood/request/new?eid={req['encounter_id']}&ot_request_id={req['id']}").get_data(as_text=True)
+    assert 'name="units_Red Cells" min="0" max="20" value="2"' in page
+
+    # Laboratory mode: the blood bank can't enter; the lab enters, a second lab user authorises
+    make_user(client, app, "xmtech", ["lab_crossmatch:view", "lab_crossmatch:edit"])
+    make_user(client, app, "xmpath", ["lab_crossmatch:view", "lab_crossmatch:authorise"])
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_settings SET result_source = 'Laboratory' WHERE id = 1")
+        db.commit()
+    eid2 = enc_id(check_in(client, 2))
+    t = token(client, f"/emr/blood/request/new?eid={eid2}")
+    r = client.post(f"/emr/blood/request/new?eid={eid2}", data={**form, "_csrf": t, "eid": str(eid2), "units_Plasma": "0",
+                                                               "units_Red Cells": "1", "consent_confirmed": "1"})
+    rid2 = int(r.headers["Location"].rsplit("/", 1)[1])
+    client.post(f"/blood-bank/requests/{rid2}/sample", data={"_csrf": t, "taken_at": taken1, "taken_by_name": "Nurse Hala",
+                                                            "label_checked": "1"})
+    with app.app_context():
+        s4 = get_db().execute("SELECT id FROM bb_patient_samples WHERE request_id = ?", (rid2,)).fetchone()["id"]
+    r = client.post(f"/blood-bank/requests/sample/{s4}/result", data={"_csrf": t, "abo_group": "O", "rh_d": "Negative",
+                                                                      "antibody_screen": "Negative"}, follow_redirects=True)
+    assert "entered and authorised in the Laboratory" in r.get_data(as_text=True)
+    relogin(client, "xmtech")
+    t = token(client, f"/service/lab/crossmatch/{rid2}")
+    client.post(f"/service/lab/crossmatch/{rid2}", data={"_csrf": t, f"abo_{s4}": "O", f"rh_{s4}": "Negative",
+                                                         f"screen_{s4}": "Negative"})
+    assert client.post(f"/service/lab/crossmatch/{rid2}/authorise", data={"_csrf": t}).status_code == 403
+    relogin(client, "xmpath")
+    t = token(client, f"/service/lab/crossmatch/{rid2}")
+    client.post(f"/service/lab/crossmatch/{rid2}/authorise", data={"_csrf": t, "choice": "authorise"})
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, f"/emr/blood/request/{rid2}")
+    page = client.get(f"/emr/blood/request/{rid2}").get_data(as_text=True)
+    assert f'name="unit_id" value="{u[3]}"' in page and f'name="unit_id" value="{u[0]}"' not in page  # O-negative patient: O-negative red cells only
+    client.post(f"/blood-bank/requests/{rid2}/select", data={"_csrf": t, "unit_id": [str(u[3])]})
+    with app.app_context():
+        x2 = get_db().execute("SELECT id FROM bb_crossmatches WHERE request_id = ?", (rid2,)).fetchone()["id"]
+    relogin(client, "xmtech")
+    t = token(client, f"/service/lab/crossmatch/{rid2}")
+    client.post(f"/service/lab/crossmatch/{rid2}", data={"_csrf": t, f"method_{x2}": "Immediate spin", f"result_{x2}": "Compatible"})
+    relogin(client, "xmpath")
+    t = token(client, f"/service/lab/crossmatch/{rid2}")
+    client.post(f"/service/lab/crossmatch/{rid2}/authorise", data={"_csrf": t, "choice": "authorise"})
+    with app.app_context():
+        x = get_db().execute("SELECT status, result FROM bb_crossmatches WHERE id = ?", (x2,)).fetchone()
+        assert (x["status"], x["result"]) == ("Authorised", "Compatible")
+    relogin(client, "admin", "admin-pass-123")
+    assert "1/1" in client.get("/blood-bank/requests/").get_data(as_text=True)
+
+    # Arabic: the new pages post English values
+    arabic_pages_keep_english_values(app, client, {"bbreq", "bbxlab"}, 2)
+    for page_url in (f"/emr/blood/request/{rid2}", f"/emr/blood/request/new?eid={eid2}", f"/service/lab/crossmatch/{rid2}"):
+        html = client.get(page_url).get_data(as_text=True)
+        assert 'dir="rtl"' in html
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[؀-ۿ]", val.group(1) if val else text), (page_url, attrs, text)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
+def bb58c_stock(app, specs):
+    """Blood Bank test helper: released (Available) units straight into stock, one donation each.
+    specs = [(abo, rh, product_code)]; returns the unit ids in order."""
+    ids = []
+    with app.app_context():
+        db = get_db()
+        bag = db.execute("SELECT id FROM bb_bag_types ORDER BY id LIMIT 1").fetchone()["id"]
+        store = db.execute("SELECT id FROM inv_stores WHERE is_blood_bank = 1").fetchone()["id"]
+        for n, (abo, rh, code) in enumerate(specs):
+            seq = db.execute("SELECT COUNT(*) FROM bb_donors").fetchone()[0] + 1
+            did = db.execute("""INSERT INTO bb_donors (donor_no, id_type, id_number, full_name, gender, date_of_birth, phone)
+                                VALUES (?, 'Passport', ?, ?, 'Male', '1990-01-01', '0500000000')""",
+                             (f"BBDT{seq:06d}", f"TS{seq:06d}", f"Stock donor {seq}")).lastrowid
+            prod = db.execute("SELECT * FROM bb_isbt_products WHERE product_code = ?", (code,)).fetchone()
+            eid = db.execute("""INSERT INTO bb_donations (donation_no, donor_id, isbt_product_id, status)
+                                VALUES (?, ?, ?, 'Collected')""", (f"DONT{seq:06d}", did, prod["id"])).lastrowid
+            din = f"T9999{datetime.now():%y}{seq:06d}"
+            cid = db.execute("""INSERT INTO bb_collections (donation_id, donor_id, din, bag_type_id, store_id, started_at,
+                                                            ended_at, volume_ml, outcome, abo_group, rh_d, grouping_status)
+                                VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'), 450,
+                                        'Complete', ?, ?, 'Authorised')""", (eid, did, din, bag, store, abo, rh)).lastrowid
+            ids.append(db.execute("""INSERT INTO bb_units (unit_no, din, collection_id, donation_id, isbt_product_id,
+                                                           product_code, product_name, volume_ml, abo_group, rh_d,
+                                                           collected_at, expires_at, status, released_at)
+                                     VALUES (?, ?, ?, ?, ?, ?, ?, 250, ?, ?, datetime('now', 'localtime'),
+                                             datetime('now', 'localtime', '+30 days'), 'Available', datetime('now', 'localtime'))""",
+                                  (din + code, din, cid, eid, prod["id"], code, prod["name"], abo, rh)).lastrowid)
+        db.commit()
+    return ids

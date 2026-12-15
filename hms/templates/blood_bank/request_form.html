@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Request blood") }} · {{ p.full_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Request blood") }} · {{ p.full_name }} <span class="mono muted">{{ p.mrn }}</span></h1>
+    <p class="muted">{{ tr("Visit") }} <span class="mono">{{ e.encounter_no }}</span>{% if otr %} · {{ tr("Surgery request") }} <span class="mono">{{ otr.request_no }}</span>{% endif %}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('emr.chart', pid=p.id, eid=e.id) }}">{{ tr("Back to chart") }}</a></div>
+</div>
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if otr %}<input type="hidden" name="ot_request_id" value="{{ otr.id }}">{% endif %}
+  <h2>{{ tr("Blood products") }}</h2>
+  <div class="grid">
+    {% for c in categories %}
+    <label>{{ tr(c) }} ({{ tr("units") }})
+      <input type="number" name="units_{{ c }}" min="0" max="20" value="{{ (otr.blood_units or '') if otr and c == 'Red Cells' else '' }}">
+    </label>
+    {% endfor %}
+  </div>
+  <div class="grid">
+    <label>{{ tr("Priority") }}
+      <select name="priority" required>
+        {% for pr in priorities %}<option value="{{ pr }}" {{ 'selected' if pr == ('Urgent' if otr and otr.urgency == 'Emergency' else 'Routine') }}>{{ tr(pr) }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>{{ tr("Needed by") }} <input type="datetime-local" name="required_by" value="{{ (otr.planned_date ~ 'T07:00') if otr else '' }}"></label>
+    <label>{{ tr("Latest haemoglobin (g/dL)") }} <input type="number" name="hb" step="0.1" min="1" max="25"></label>
+    <label>{{ tr("Requesting doctor") }}
+      <select name="doctor_id" required>
+        {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == e.doctor_id }}>{{ d.full_name }}</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+  <label>{{ tr("Indication") }} <input name="indication" required maxlength="300" value="{{ ('Surgery: ' ~ otr.diagnosis) if otr else '' }}"></label>
+  <label class="check"><input type="checkbox" name="consent_confirmed" value="1" {{ 'checked' if blood_consent }}>
+    {{ tr("The patient (or guardian) consented to the transfusion") }}{% if blood_consent %} <span class="badge ok">{{ tr("Signed on the surgery request") }}</span>{% endif %}</label>
+  <p class="muted small">{{ tr("Consent is required except for Emergency requests, where it is recorded afterwards.") }}</p>
+  <div class="form-actions"><button class="btn primary">{{ tr("Request blood") }}</button></div>
+</form>
+{% endblock %}

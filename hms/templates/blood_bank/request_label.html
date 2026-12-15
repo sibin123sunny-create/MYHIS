@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <title>{{ tr("Blood sample label · Ḥayāh") }}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  <style>
+    @page { size: 50mm 25mm; margin: 0; }
+    body { background: #fff; color: #000; margin: 0; }
+    .noprint { margin: 12px; display: flex; gap: 8px; align-items: center; }
+    .bs-label { box-sizing: border-box; width: 50mm; height: 25mm; padding: 1mm 1.5mm; overflow: hidden;
+                font-family: Arial, Helvetica, sans-serif; line-height: 1.1; font-size: 7pt; border: 1px dashed #999;
+                margin: 0 12px 12px; page-break-after: always; break-after: page; display: flex; flex-direction: column; }
+    .bs-label .who { font-weight: 700; font-size: 8pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bs-label .code { text-align: center; flex: 1; min-height: 0; }
+    .bs-label .code svg { max-width: 100%; height: auto; max-height: 100%; }
+    .bs-label .mono { font-family: "Courier New", monospace; font-weight: 700; }
+    @media print { .noprint { display: none; } .bs-label { border: 0; margin: 0; } }
+  </style>
+</head>
+<body{% if autoprint %} data-autoprint{% endif %}>
+  <div class="noprint"><button class="btn primary" type="button" data-print>{{ tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ tr("Close") }}</button></div>
+  {% for n in range(copies) %}
+  <div class="bs-label">
+    <div class="who">{{ r.patient_name }}</div>
+    <div><span class="mono">{{ r.mrn }}</span> · DOB {{ r.date_of_birth or '—' }} · {{ r.gender[:1] if r.gender else '' }}</div>
+    <div class="code">{{ bar }}</div>
+    <div><span class="mono">{{ r.request_no }}</span> · BLOOD BANK · Taken: ____ By: ____</div>
+  </div>
+  {% endfor %}
+</body>
+</html>

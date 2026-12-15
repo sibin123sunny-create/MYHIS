@@ -88,6 +88,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
 | 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
 | 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation with time limits, TTI / ABO testing (Laboratory Donor Tests or Blood Bank entry) with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
+| 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1, built); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
 
 ---
 
@@ -1534,6 +1535,55 @@ test run.
     `test_every_menu_action_has_a_privilege_column`.
 - **Done when:** a passed donor is collected with a valid DIN and label, the bag leaves the store, components are
   separated, tested, released by a second person and listed as stock; reactive and expired units can't be released.
+
+---
+
+## Phase 58c — Blood Bank: requests, cross-match, issue and transfusion — 58c-1 done, 58c-2 next
+
+**Goal:** a doctor asks for blood for a patient (from the EMR chart or the surgery request); the patient's sample is
+grouped and screened, compatible released units are cross-matched and reserved, issued to the ward, checked at the
+bedside by two people and transfused with monitoring; reactions are reported and investigated. Built in two parts,
+each pushed after a full test run.
+
+- **Who enters patient tests (user, 15 Dec):** the same setting as donor tests (`bb_settings.result_source`):
+  *Laboratory* → the patient sample's group / antibody screen and the cross-matches go to a Laboratory worklist
+  (enter, a second user authorises or returns); *Blood Bank* → entered on the request page (saved as authorised).
+  Only authorised results count.
+- **Compatibility (`blood_bank.compatible`, one function, exhaustive test; defaults for the hospital to confirm):**
+  red cells / whole blood O ← O, A ← A / O, B ← B / O, AB ← any, RhD-negative patients get RhD-negative red cells
+  (whole blood ABO-identical); plasma the reverse (O ← any, A ← A / AB, B ← B / AB, AB ← AB); platelets and
+  cryoprecipitate allowed, a warning when not ABO-identical. The patient's group comes only from authorised samples,
+  never from the registration field.
+- **Patient group safety:** a sample whose group differs from the patient's earlier authorised group is refused
+  (wrong-blood-in-tube check). **Two-sample rule** (setting, on by default – hospital decision): until two separately
+  taken samples agree, only group O red cells and group AB plasma are offered. Sample valid for a set time (setting,
+  72 h from when it was taken); an expired sample frees its reservations. Positive antibody screen → only units with
+  an IAT (antiglobulin) cross-match.
+- **58c-1 – requests to reservation (built; tests `test_blood_bank_58c_compatibility_rules`,
+  `test_blood_bank_58c_requests_sample_two_sample_rule_crossmatch_and_reservation`, helper `bb58c_stock`):** `bb_requests` (BRQ number, patient, encounter, optional `ot_request_id`,
+  doctor, priority Routine / Urgent / Emergency, indication, Hb, required by, consent confirmed, status Open /
+  Completed / Cancelled) + `bb_request_items` (product category, units); EMR chart panel and *Request blood* on the
+  surgery request (prefilled from its blood units; the OT pre-op facts show units reserved). `bb_patient_samples`
+  (sample number with a printed label, taken at / by, received, ABO, Rh, antibody screen, Entered / Authorised /
+  Returned). `bb_crossmatches` (unit, method Immediate spin / IAT / Electronic, Compatible / Incompatible, Entered /
+  Authorised / Returned): a compatible cross-match reserves the unit (guarded `UPDATE … WHERE status = 'Available'`,
+  so two users can't take the same unit); returned or incompatible → back to stock. Blood Bank menu *Blood Requests*
+  (`bb_requests` view / edit / issue / override, granted by hand); Laboratory menu *Cross-match* (`lab_crossmatch`
+  view / edit / authorise, granted by hand).
+- **58c-2 – issue to transfusion:** issue reserved units (sample valid, cross-match authorised, unit not expired;
+  units released untested need an explicit acknowledgement) with the receiver's name and an issue slip; charge on
+  issue via the product's linked service (`orders.place_services`, IP → `post_orders`; a billing refusal never
+  blocks an emergency issue – flagged *not charged*), refunded on a timely return. Emergency issue without
+  cross-match (Emergency priority, `override`, reason): group O red cells / AB plasma, cross-match afterwards.
+  Nursing menu *Blood Transfusion* (bedside: scan wristband MRN and the unit's DIN + product, a second nurse,
+  wrong patient blocked and logged), start with pre-vitals, 15-minute and end vitals, volume, completion within a set
+  time from issue (setting, 4 h). Reactions (`bb_reactions`): stop, type / severity / symptoms / actions, reported to
+  the blood bank, investigation and outcome. Returns within a set time (setting, 30 min) go back to stock, later ones
+  are discarded. Fixes to 58b paths: blocking a donor also discards Reserved units (cross-match cancelled) and flags
+  Issued / Transfused units for recall; the stock *Expired* tab and discard cover Reserved units.
+- **Done when:** blood is requested, grouped (with the historical and two-sample checks), cross-matched, reserved,
+  issued, checked at the bedside, transfused with vitals, and reactions / returns are recorded; incompatible or
+  wrong-patient blood can't get through.
 
 ---
 

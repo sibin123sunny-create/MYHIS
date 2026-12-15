@@ -81,7 +81,8 @@ LAST_ACTIVITY = """MAX(p.created_at, COALESCE(p.updated_at, ''),
     COALESCE((SELECT MAX(appt_date) FROM appointments WHERE patient_id = p.id), ''),
     COALESCE((SELECT MAX(bill_at) FROM bills WHERE patient_id = p.id), ''),
     COALESCE((SELECT MAX(d.created_at) FROM bb_donations d JOIN bb_donors b ON b.id = d.donor_id WHERE b.patient_id = p.id), ''),
-    COALESCE((SELECT MAX(COALESCE(updated_at, created_at)) FROM bb_donors WHERE patient_id = p.id), ''))"""
+    COALESCE((SELECT MAX(COALESCE(updated_at, created_at)) FROM bb_donors WHERE patient_id = p.id), ''),
+    COALESCE((SELECT MAX(created_at) FROM bb_requests WHERE patient_id = p.id), ''))"""
 
 BLOCKS = [
     ("Retention hold", "p.retention_hold IS NOT NULL"),
@@ -96,6 +97,7 @@ BLOCKS = [
     ("Open blood donation", """EXISTS (SELECT 1 FROM bb_donations d JOIN bb_donors b ON b.id = d.donor_id
                                WHERE b.patient_id = p.id AND d.status IN ('Registered', 'Questionnaire sent',
                                  'Questionnaire filled', 'Questionnaire verified', 'Exam passed'))"""),
+    ("Open blood request", "EXISTS (SELECT 1 FROM bb_requests WHERE patient_id = p.id AND status = 'Open')"),
 ]
 
 
