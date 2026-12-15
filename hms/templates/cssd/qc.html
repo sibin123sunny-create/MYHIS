@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Machine QC") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Machine QC") }}</h1>
+    <p class="muted">{{ tr("Bowie-Dick test every day before the first steam load; leak, soil, foil and seal tests weekly.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a></div>
+</div>
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Machine") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Last") }}</th><th>{{ tr("Status") }}</th>{% if can('cssd_process', 'edit') %}<th>{{ tr("Record") }}</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for x in status %}{% for t in x.tests %}
+      <tr>
+        <td>{% if loop.first %}<strong>{{ x.m.name }}</strong> <span class="muted small">{{ tr(x.m.kind) }}</span>{% endif %}</td>
+        <td>{{ tr(t.test) }}{% if t.gate %} <span class="badge warn">{{ tr("Daily – blocks loads") }}</span>{% endif %}</td>
+        <td>{% if t.last %}{{ tr(t.last.result) }} · {{ t.last.done_at|nice_date }} {{ t.last.done_at[11:16]|time12 }}{% else %}—{% endif %}</td>
+        <td><span class="badge {{ 'ok' if t.state == 'OK' else ('danger' if t.state == 'Failed' else 'warn') }}">{{ tr(t.state) }}</span></td>
+        {% if can('cssd_process', 'edit') %}<td>
+          <form method="post" class="inline">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="machine_id" value="{{ x.m.id }}"><input type="hidden" name="test" value="{{ t.test }}">
+            <select name="result" aria-label="{{ tr('Result') }}">{% for r in results %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select>
+            <input name="cycle_no" maxlength="30" placeholder="{{ tr('Cycle') }}" aria-label="{{ tr('Cycle') }}" class="narrow-num">
+            <input name="note" maxlength="300" placeholder="{{ tr('Note (required on failure)') }}" aria-label="{{ tr('Note') }}">
+            <button class="btn small">{{ tr("Record") }}</button>
+          </form></td>{% endif %}
+      </tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+<section class="card">
+  <h2>{{ tr("QC log") }}</h2>
+  {% if log %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Machine") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Note") }}</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>{% for q in log %}<tr>
+      <td>{{ q.done_at|nice_date }} {{ q.done_at[11:16]|time12 }}</td><td>{{ q.machine_name }}</td><td>{{ tr(q.test) }}{% if q.cycle_no %} · {{ q.cycle_no }}{% endif %}</td>
+      <td><span class="badge {{ 'ok' if q.result == 'Pass' else 'danger' }}">{{ tr(q.result) }}</span></td><td>{{ q.note or '' }}</td><td>{{ q.by_name or '—' }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("Nothing here.") }}</p>{% endif %}
+</section>
+{% endblock %}

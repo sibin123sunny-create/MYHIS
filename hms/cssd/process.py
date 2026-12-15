@@ -73,6 +73,10 @@ def index():
            WHERE c.status = 'Washed' ORDER BY i.id""")} if tab == "washed" else {}
     counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM cssd_copies GROUP BY status")}
     counts["loads"] = db.execute("SELECT COUNT(*) FROM cssd_loads WHERE status IN ('Running', 'Quarantine')").fetchone()[0]
+    from .qc import status as qc_status
+    qc_alerts = [(x["m"], t) for x in qc_status(db) for t in x["tests"] if t["state"] in ("Due", "Failed") and t["gate"]
+                 or t["state"] == "Failed"]
+    open_repairs = db.execute("SELECT COUNT(*) FROM cssd_repairs WHERE status IN ('Open', 'Sent for repair')").fetchone()[0]
     expired = db.execute("SELECT COUNT(*) FROM cssd_packs WHERE status = 'Sterile' AND expires_at < ?", (now_str(),)).fetchone()[0]
     machines = db.execute("SELECT * FROM cssd_machines WHERE active = 1 ORDER BY kind, name").fetchall()
     return render_template("cssd/index.html", tab=tab, tabs=TABS, rows=rows, loads=loads, counts=counts, expired=expired,
@@ -84,7 +88,7 @@ def index():
                            users=db.execute("""SELECT id, full_name FROM users WHERE active = 1 AND id != ? AND username IS NOT NULL
                                                ORDER BY full_name""", (g.user["id"],)).fetchall(),
                            pass_fail=PASS_FAIL, now=now_str(), stores=cssd_stores(db), inspected=inspected,
-                           pack_checks=checklist(db, "Packing"))
+                           pack_checks=checklist(db, "Packing"), qc_alerts=qc_alerts, open_repairs=open_repairs)
 
 
 @bp.route("/receive", methods=("POST",))
@@ -209,6 +213,8 @@ def inspect(cid):
         for e, found, damaged in lines:
             db.execute("""INSERT INTO cssd_inspection_lines (inspection_id, name, item_id, expected, found, damaged)
                           VALUES (?, ?, ?, ?, ?, ?)""", (iid, e["name"], e.get("item_id"), e["qty"], found, damaged))
+        from .qc import open_repairs
+        open_repairs(db, iid, cid, c["set_id"], lines, g.user["id"])
         log(db, cid, "Inspected", note=f"{result}" + (f": {note}" if note else ""), user_id=g.user["id"])
         audit("cssd_inspect", "cssd_inspection", iid, result)
         db.commit()
@@ -277,6 +283,10 @@ def new_load():
     cycle = " ".join((f.get("cycle_no") or "").split())[:30]
     if not cycle:
         raise RuleError("Enter the sterilizer's cycle number.", back=back)
+    from .qc import load_problem
+    why = load_problem(db, m)
+    if why:
+        raise RuleError(why, back=back)
     program = f.get("program") or None
     if program and program not in (m["programs"] or "").split("|"):
         raise RuleError("Choose one of the sterilizer's programs.", back=back)

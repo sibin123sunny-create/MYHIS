@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (719 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (721 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -324,6 +324,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/cssd/expired` | `cssd.reprocess_expired` | cssd_process | Send expired sterile packs for reprocessing (`edit`). |
 | GET | `/cssd/copy/<int:cid>` | `cssd.copy` | cssd_process | A set copy: instruments, current pack, full history. |
 | GET | `/cssd/pack/<int:pid>/label` | `cssd.label` | cssd_process | Pack label 60 × 40 mm (Code 128 of the set barcode, load, expiry, implant flag; audited). |
+| GET,POST | `/cssd/qc/` | `cssdqc.index` | cssd_process | Machine QC: per machine the due tests (Bowie-Dick daily – a steam sterilizer takes no load without today's passed test –, leak / soil / foil / seal weekly) and the log; POST records `machine_id`, `test`, `result` Pass / Fail (note required on failure), `cycle_no`, `lot` (`edit`). |
+| GET,POST | `/cssd/qc/repairs` | `cssdqc.repairs` | cssd_process | Instrument repairs opened by inspection (damaged / missing): `show` open / all; POST `repair_id`, `status` (Sent for repair needs `vendor`, Condemned a note), `note` (`edit`). |
 | GET,POST | `/master/cssd/` | `cssdmaster.sets` | cssd_setup | Instrument sets (code, name, items `qty x name [item code]`, packaging, implant flag, mapped services, copies to add). |
 | GET,POST | `/master/cssd/sets` | `cssdmaster.sets` | cssd_setup | Same. |
 | GET,POST | `/master/cssd/sets/<int:sid>` | `cssdmaster.sets` | cssd_setup | Edit a set. |

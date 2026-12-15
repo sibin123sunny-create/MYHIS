@@ -289,7 +289,7 @@ MODULES = {
         "desc": "Central sterile services: instrument sets, washing, packing, sterilization loads, sterile store",
         "icon": "🧼",
         "menu": [
-            {"key": "cssd_process", "label": "Sterile Processing", "endpoint": "cssd.index", "blueprints": ["cssd"],
+            {"key": "cssd_process", "label": "Sterile Processing", "endpoint": "cssd.index", "blueprints": ["cssd", "cssdqc"],
              "actions": ["view", "edit", "release", "override", "issue"]},
         ],
     },

@@ -13372,6 +13372,7 @@ def test_cssd_59a_cycle_store_link_load_monitoring_release_issue_use_recall(clie
     patient → receive dirty; a positive BI recalls a released load; expired packs go back to reprocessing."""
     from hms.inventory import stock_in
     login(client)
+    cssd_bowie_dick(app)
     make_user(client, app, "cssdsup", ["cssd_process:view", "cssd_process:release", "cssd_process:override"])
     relogin(client, "admin", "admin-pass-123")
     with app.app_context():
@@ -13584,6 +13585,7 @@ def test_cssd_59a_sets_mapped_to_surgery_issued_for_the_case_and_confirmed_in_th
     """59a: a set mapped to the surgery service is listed when issuing for the operation; the pack carries the
     patient, goes to the theatre's location, shows on the ward checklist and is confirmed used on the theatre case."""
     login(client)
+    cssd_bowie_dick(app)
     make_user(client, app, "cssdsup2", ["cssd_process:view", "cssd_process:release"])
     relogin(client, "admin", "admin-pass-123")
     rid = ot_ready_request(client, app)
@@ -13780,3 +13782,92 @@ def test_cssd_59b1_versions_receipts_inspection_checklist_and_procedure_order(cl
     with app.app_context():
         k2 = get_db().execute("SELECT * FROM cssd_packs WHERE id = ?", (k["id"],)).fetchone()
         assert (k2["status"], k2["service_order_id"], k2["patient_id"], k2["encounter_id"]) == ("Issued", oid, pid, eid)
+
+
+def cssd_bowie_dick(app, result="Pass"):
+    """CSSD test helper: today's Bowie-Dick test on every steam sterilizer (loads need a passed one)."""
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO cssd_qc_tests (machine_id, test, result, note)
+                      SELECT id, 'Bowie-Dick', ?, 'test' FROM cssd_machines WHERE kind = 'Steam'""", (result,))
+        db.commit()
+
+
+def test_cssd_59b2_bowie_dick_gate_qc_log_and_repairs(client, app):
+    """59b-2: a steam load needs today's passed Bowie-Dick test (a failed one takes the sterilizer out of use);
+    the QC page shows due / failed tests and records results (failure needs a note); damaged or missing instruments
+    found at inspection open repair records that are followed to closure."""
+    login(client)
+    make_user(client, app, "cssdq", ["cssd_process:view"])
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        db = get_db()
+        steam = db.execute("SELECT id FROM cssd_machines WHERE kind = 'Steam'").fetchone()["id"]
+        washer = db.execute("SELECT id FROM cssd_machines WHERE kind = 'Washer-disinfector'").fetchone()["id"]
+        cid = db.execute("SELECT id FROM cssd_copies WHERE barcode = 'DELIVERY-01'").fetchone()["id"]
+        sup = db.execute("SELECT id FROM users WHERE username = 'cssdq'").fetchone()["id"]
+        store = db.execute("SELECT id FROM inv_stores WHERE is_cssd = 1").fetchone()["id"]
+        wrap = db.execute("SELECT id FROM drug_items WHERE code = 'CSSD-WRAP'").fetchone()["id"]
+        from hms.inventory import stock_in
+        stock_in(db, store, wrap, 10, "GRN", "TEST", None, "L1", (date.today() + timedelta(days=300)).isoformat(), 1)
+        db.commit()
+    page = client.get("/cssd/qc/").get_data(as_text=True)
+    assert "Bowie-Dick" in page and "Daily – blocks loads" in page
+    assert "Bowie-Dick – Due" in client.get("/cssd/").get_data(as_text=True)
+
+    # inspection with one damaged and one missing instrument → two repair records
+    t = token(client, "/cssd/")
+    client.post("/cssd/wash", data={"_csrf": t, "machine_id": str(washer), "cycle_no": "W-1", "result": "Pass", "copy_id": [str(cid)]})
+    with app.app_context():
+        import json as _j
+        items = _j.loads(get_db().execute("""SELECT items_json FROM cssd_set_versions v JOIN cssd_copies c ON c.set_id = v.set_id
+                                              WHERE c.id = ? ORDER BY version_no DESC""", (cid,)).fetchone()[0])
+        checks = [str(r_[0]) for r_ in get_db().execute("SELECT id FROM cssd_checklist_items WHERE stage = 'Inspection'")]
+    data = {"_csrf": t, "check": checks}
+    for n, e in enumerate(items):
+        data[f"found_{n}"], data[f"damaged_{n}"] = str(e["qty"]), "0"
+    data["damaged_1"] = "1"        # episiotomy scissors damaged
+    data["found_0"] = "1"          # one cord clamp forceps missing (2 expected)
+    client.post(f"/cssd/inspect/{cid}", data=data)
+    with app.app_context():
+        reps = get_db().execute("SELECT * FROM cssd_repairs WHERE copy_id = ? ORDER BY id", (cid,)).fetchall()
+        assert [(r_["reason"], r_["instrument"], r_["qty"]) for r_ in reps] == \
+            [("Missing", "Cord clamp forceps", 1), ("Damaged", "Episiotomy scissors", 1)]
+    assert "Episiotomy scissors" in client.get("/cssd/qc/repairs").get_data(as_text=True)
+    t = token(client, "/cssd/qc/repairs")
+    r = client.post("/cssd/qc/repairs", data={"_csrf": t, "repair_id": str(reps[1]["id"]), "status": "Sent for repair"}, follow_redirects=True)
+    assert "Enter who repairs the instrument." in r.get_data(as_text=True)
+    client.post("/cssd/qc/repairs", data={"_csrf": t, "repair_id": str(reps[1]["id"]), "status": "Sent for repair", "vendor": "Medi-Tech Riyadh"})
+    client.post("/cssd/qc/repairs", data={"_csrf": t, "repair_id": str(reps[1]["id"]), "status": "Repaired"})
+    r = client.post("/cssd/qc/repairs", data={"_csrf": t, "repair_id": str(reps[0]["id"]), "status": "Condemned"}, follow_redirects=True)
+    assert "reason for condemning" in r.get_data(as_text=True)
+    client.post("/cssd/qc/repairs", data={"_csrf": t, "repair_id": str(reps[0]["id"]), "status": "Found", "note": "In the OT tray"})
+    with app.app_context():
+        assert [r_[0] for r_ in get_db().execute("SELECT status FROM cssd_repairs WHERE copy_id = ? ORDER BY id", (cid,))] == ["Found", "Repaired"]
+    assert "Episiotomy scissors" not in client.get("/cssd/qc/repairs").get_data(as_text=True)
+
+    # pack and try to load without a Bowie-Dick test
+    client.post(f"/cssd/pack/{cid}", data={"_csrf": t, "check": cssd_checks(app), "checked_by": str(sup)})
+    with app.app_context():
+        pk = get_db().execute("SELECT id FROM cssd_packs WHERE copy_id = ?", (cid,)).fetchone()["id"]
+    load = {"_csrf": t, "machine_id": str(steam), "cycle_no": "C-1", "pack_id": [str(pk)]}
+    r = client.post("/cssd/load", data=load, follow_redirects=True)
+    assert "record today&#39;s Bowie-Dick test before the first load" in r.get_data(as_text=True)
+    # a failed test needs a note and blocks the sterilizer
+    t = token(client, "/cssd/qc/")
+    r = client.post("/cssd/qc/", data={"_csrf": t, "machine_id": str(steam), "test": "Bowie-Dick", "result": "Fail"}, follow_redirects=True)
+    assert "Describe the failure" in r.get_data(as_text=True)
+    r = client.post("/cssd/qc/", data={"_csrf": t, "machine_id": str(steam), "test": "Soil test", "result": "Pass"}, follow_redirects=True)
+    assert "is not done on a steam machine" in r.get_data(as_text=True)
+    client.post("/cssd/qc/", data={"_csrf": t, "machine_id": str(steam), "test": "Bowie-Dick", "result": "Fail",
+                                   "note": "Non-uniform colour change; engineer called"})
+    r = client.post("/cssd/load", data=load, follow_redirects=True)
+    assert "out of use until a test passes" in r.get_data(as_text=True)
+    assert "Bowie-Dick – Failed" in client.get("/cssd/").get_data(as_text=True)
+    client.post("/cssd/qc/", data={"_csrf": t, "machine_id": str(steam), "test": "Bowie-Dick", "result": "Pass", "cycle_no": "BD-2"})
+    r = client.post("/cssd/load", data=load)
+    assert "/cssd/load/" in r.headers["Location"]
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM cssd_qc_tests WHERE machine_id = ?", (steam,)).fetchone()[0] == 2
+    arabic_pages_keep_english_values(app, client, {"cssdqc"}, 2)
+

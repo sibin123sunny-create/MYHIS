@@ -4941,6 +4941,14 @@ No development commits on 12 and 13 Dec.
 - **59b-1:** set composition versions, receipt numbers, per-instrument inspection with discrepancies (INCOMPLETE
   label), mandatory packing checklist, issue for an OP procedure order.
 
-**Next:** CSSD 59b-2 (Bowie-Dick gate, machine QC, repair log), then 59c–59d.
+- **59b-1 pushed** (`e80891d`, 288 tests).
+- **59b-2:** daily Bowie-Dick gate on steam loads, machine QC log (leak, soil, foil, seal), instrument repair log
+  from inspection.
+
+- **59b-2 full suite:** 289 passed (17 min 36 s); committed and pushed with the documents.
+- **Paused (user):** development stops after 59b-2; all documents updated (AGENTS, API, ARCHITECTURE, CLAUDE,
+  DATABASE, DESIGN, GEMINI, handoff, IMPLEMENTATION_PLAN, README, TESTING, this log).
+
+**Next (when the user resumes):** CSSD 59c (storage, reservations, department requests, loaner sets), then 59d.
 
 ---

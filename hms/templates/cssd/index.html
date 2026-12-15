@@ -4,7 +4,10 @@
 <div class="head">
   <div><h1>{{ tr("Sterile Processing") }}</h1>
     <p class="muted">{{ tr("Instrument sets from dirty return to sterile use, with every sterilization load monitored.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssdqc.index') }}">{{ tr("Machine QC") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssdqc.repairs') }}">{{ tr("Instrument repairs") }}{% if open_repairs %} <span class="badge recollect">{{ open_repairs }}</span>{% endif %}</a></div>
 </div>
+{% for m, t in qc_alerts %}<div class="flash error">{{ m.name }}: {{ tr(t.test) }} – {{ tr(t.state) }}</div>{% endfor %}
 {% if expired %}<div class="flash error">{{ tr("%(n)s sterile packs have expired.", n=expired) }}
   {% if can('cssd_process', 'edit') %}<form method="post" action="{{ url_for('cssd.reprocess_expired') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Send for reprocessing") }}</button></form>{% endif %}</div>{% endif %}
 {% if not stores %}<div class="flash error">{{ tr("No CSSD sub-store is marked yet. Set one in Master → Stores & Taxes.") }}</div>{% endif %}

@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **12**) comes first.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **13**) comes first.
 
 ## Current state (updated 15 Dec 2026)
 
@@ -60,6 +60,9 @@ The module list further down is the full target roadmap; this section records wh
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
   `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
+- **Development paused after 59b-2 (user, 16 Dec):** the user said to stop after CSSD 59b-2. The standing
+  instruction to keep building automatically is suspended: do **not** start 59c or any new phase until the user
+  says so; when asked what's next, propose 59c (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -70,7 +73,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 288 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 289 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -574,7 +577,11 @@ The module list further down is the full target roadmap; this section records wh
   inspection and every Packing checklist item (`cssd_checklist_items`, Master → CSSD Setup → Checklists); the pack
   keeps `inspection_id`, `version_id`, `checklist_json`, `count_ok` / `count_note` from the inspection (label
   INCOMPLETE); issue page also lists recent OP procedure orders of mapped services. Test helpers `cssd_inspect`,
-  `cssd_checks`. The user's 8-phase CSSD plan is mapped
+  `cssd_checks`. 59b-2 (`cssd/qc.py`, blueprint `cssdqc` `/cssd/qc` on menu `cssd_process`): `cssd_qc_tests` (`QC_TESTS`:
+  Bowie-Dick daily per steam sterilizer – `qc.load_problem` refuses a steam load without today's latest test passed –,
+  leak / soil / foil / seal weekly, warnings on Sterile Processing), `cssd_repairs` opened by `qc.open_repairs` from
+  inspection damage / shortfall (Open → Sent for repair (vendor) → Repaired / Replaced / Condemned (note) / Found).
+  Tests that start steam loads call `cssd_bowie_dick(app)` first. The user's 8-phase CSSD plan is mapped
   onto 59b–59d in `IMPLEMENTATION_PLAN.md`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
@@ -638,8 +645,8 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: CSSD 59b-2 (Bowie-Dick gate, machine QC log, instrument repair log, SFDA / GTIN on instruments),
-  then 59c–59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Paused by the user after 59b-2. When resumed: CSSD 59c (racks / bins, reservations, department requests, loaner
+  sets, SFDA / GTIN on instruments and implants), then 59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.

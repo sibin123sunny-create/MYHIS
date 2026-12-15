@@ -3615,3 +3615,39 @@ CREATE TABLE IF NOT EXISTS cssd_checklist_items (
     active INTEGER NOT NULL DEFAULT 1
 );
 
+-- CSSD 59b-2: machine QC log (Bowie-Dick daily gate, leak / soil / foil / seal tests) and instrument repairs
+CREATE TABLE IF NOT EXISTS cssd_qc_tests (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id INTEGER NOT NULL REFERENCES cssd_machines(id),
+    test       TEXT    NOT NULL CHECK (test IN ('Bowie-Dick', 'Leak test', 'Soil test', 'Foil test', 'Seal check')),
+    result     TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
+    cycle_no   TEXT,
+    lot        TEXT,
+    note       TEXT,
+    done_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    done_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_qc_tests_machine ON cssd_qc_tests(machine_id, test, done_at);
+
+CREATE TABLE IF NOT EXISTS cssd_repairs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    set_id        INTEGER NOT NULL REFERENCES cssd_sets(id),
+    copy_id       INTEGER REFERENCES cssd_copies(id),
+    inspection_id INTEGER REFERENCES cssd_inspections(id),
+    instrument    TEXT    NOT NULL,
+    item_id       INTEGER REFERENCES drug_items(id),
+    qty           INTEGER NOT NULL DEFAULT 1,
+    reason        TEXT    NOT NULL CHECK (reason IN ('Damaged', 'Missing')),
+    status        TEXT    NOT NULL DEFAULT 'Open'
+                  CHECK (status IN ('Open', 'Sent for repair', 'Repaired', 'Replaced', 'Condemned', 'Found')),
+    vendor        TEXT,
+    note          TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id),
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id),
+    closed_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_repairs_copy_id ON cssd_repairs(copy_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_repairs_status ON cssd_repairs(status);
+

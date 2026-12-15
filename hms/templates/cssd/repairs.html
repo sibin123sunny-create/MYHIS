@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Instrument repairs") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Instrument repairs") }}</h1>
+    <p class="muted">{{ tr("Instruments found damaged or missing at inspection, until repaired, replaced, condemned or found.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a></div>
+</div>
+<div class="tabs">
+  <a class="tab{{ ' on' if show == 'open' }}" href="{{ url_for('cssdqc.repairs', show='open') }}">{{ tr("Open") }}</a>
+  <a class="tab{{ ' on' if show != 'open' }}" href="{{ url_for('cssdqc.repairs', show='all') }}">{{ tr("All") }}</a>
+</div>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Instrument") }}</th><th>{{ tr("Set") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Recorded") }}</th>{% if can('cssd_process', 'edit') %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td>{{ r.qty }} × {{ r.instrument }}</td>
+      <td>{{ r.set_name }} <span class="mono muted small">{{ r.barcode or '' }}</span></td>
+      <td>{{ tr(r.reason) }}</td>
+      <td><span class="badge {{ 'ok' if r.status in closed else 'warn' }}">{{ tr(r.status) }}</span>{% if r.vendor %}<div class="muted small">{{ r.vendor }}</div>{% endif %}{% if r.note %}<div class="muted small">{{ r.note }}</div>{% endif %}</td>
+      <td>{{ r.created_at|nice_date }}</td>
+      {% if can('cssd_process', 'edit') %}<td>{% if r.status not in closed %}
+        <form method="post" class="inline">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="repair_id" value="{{ r.id }}">
+          <select name="status" aria-label="{{ tr('Status') }}">{% for s in statuses[1:] %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select>
+          <input name="vendor" maxlength="80" placeholder="{{ tr('Repairer') }}" aria-label="{{ tr('Repairer') }}">
+          <input name="note" maxlength="300" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}">
+          <button class="btn small">{{ tr("Update") }}</button>
+        </form>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("Nothing here.") }}</p>{% endif %}
+</section>
+{% endblock %}

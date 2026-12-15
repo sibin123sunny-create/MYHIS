@@ -135,7 +135,7 @@ except table headers, which are uppercase captions. Never use text below 0.75rem
   languages, and Arabic digits typed by a user are stored as 0-9.
 - Write every new label in `tr()`; avoid sentence fragments glued to values – pass the value in
   (`tr("Token %(no)s", no=…)`) so Arabic can place it. Singular and plural are separate texts.
-- Odontogram, perio chart, wristband and sample labels stay left-to-right in both languages.
+- Odontogram, perio chart, wristband, sample labels and CSSD pack labels stay left-to-right in both languages.
 
 ---
 
@@ -439,7 +439,9 @@ Printed outputs extend `print_base.html` and follow these rules:
   printed by, page x of y.
 - Patient block identical on every document: name, MRN, age / sex, visit number, doctor, location.
 - A4 portrait with 12–15mm margins for slips, reports, invoices and requisitions. Fixed physical sizes for
-  labels: wristband adult 254×25mm, infant 152×19mm; MRN as a Code 128 barcode with the readable number under it.
+  labels: wristband adult 254×25mm, infant 152×19mm; MRN as a Code 128 barcode with the readable number under it;
+  blood bag label 100×50mm (`=DIN00` Code 128 + boxed check character); CSSD pack label 60×40mm (set barcode as Code
+  128, load, expiry, IMPLANTS / INCOMPLETE flags boxed, no patient data).
 - Each print is an audited action and needs the `print` privilege.
 - Documents handed to the patient are bilingual and fixed, whoever prints them (`{% set patient_print = true %}`:
   English layout and dates, labels as "Arabic · English" via `bi()`, the patient's Arabic name where registered):

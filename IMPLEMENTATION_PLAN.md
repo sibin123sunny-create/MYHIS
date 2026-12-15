@@ -2,7 +2,7 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest. Phases 0–58c are written up below as built (12–13 wait for a confirmed LIS / PACS
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–58c and 59a–59b are written up below as built (12–13 wait for a confirmed LIS / PACS
 vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phase
 49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order).
@@ -1589,7 +1589,7 @@ each pushed after a full test run.
 
 ---
 
-## Phase 59 — CSSD (central sterile services) — 59a and 59b-1 built, 59b-2 next
+## Phase 59 — CSSD (central sterile services) — 59a–59b built; paused by the user (59c next when resumed)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
 sterilization records Saudi MOH / CBAHI require, and a failed load can be recalled to the patients it reached.
@@ -1641,8 +1641,11 @@ AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biolo
   ignored, an already-dirty set refused), inspection per instrument against the current version with the
   inspection checklist (clean / dry / function), discrepancy → pack labelled INCOMPLETE with the shortfall, packing
   only after inspection and the full packing checklist (Checklists in CSSD Setup), issue for an OP procedure order.
-  **59b-2 next:** daily Bowie-Dick / leak test gate, machine QC log (washer soil test, ultrasonic foil test, sealer
-  check), instrument repair / replacement log from inspection damage, SFDA / GTIN on instrument items.
+- **59b-2 built:** machine QC log (`cssd_qc_tests`): Bowie-Dick every day per steam sterilizer – no steam load without
+  today's latest test passed, a failure takes it out of use until a later pass –, leak / washer soil / ultrasonic foil /
+  sealer tests weekly (due or failed shown on Sterile Processing); instrument repairs (`cssd_repairs`) opened by
+  inspection damage or shortfall and followed to Repaired / Replaced / Condemned / Found. **Moved to 59c:** SFDA
+  registration and GTIN / UDI on instrument and implant items (with the loaner implant sets).
 
 ### CSSD roadmap – the user's 8-phase plan (16 Dec) mapped onto 59a–59d
 
@@ -1987,7 +1990,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58c are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58c and 59a–59b are built (CSSD 59c–59d paused by the user; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -2051,7 +2054,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** CSSD (phase 59), then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59b-2; when resumed, CSSD 59c–59d, then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

@@ -52,7 +52,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
   and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
   **58b-3** Laboratory Donor Tests worklist and the separation time limit.
-- **288 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **289 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -234,7 +234,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 12 (59b-1 CSSD, Claude Code), then 11.** Start there; the list below is the older plan.
+> **Latest handover: section 13 (59b-2 CSSD, Claude Code), then 12. Development is paused after 59b-2 (user) – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -874,4 +874,55 @@ receipt numbers, per-instrument inspection against the composition version, mand
    inspection damage, SFDA / GTIN on instrument items.
 3. Then 59c (racks / bins, reservations, department requests, loaner sets) and 59d (non-conformance / CAPA, recall
    workflow, dashboard, MIS).
+
+---
+
+## 13 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59b-2 CSSD
+
+### Session Metadata
+- **Date:** 16 Dec 2026. **Outgoing agent:** Claude Code (Opus 5.5). **Branch:** `main`. **Before:** `e80891d` (59b-1);
+  59b-2 committed right after (check `git log -3 --oneline`).
+
+### Session History & Objective
+Finish CSSD 59b: the MOH GDIPC daily Bowie-Dick requirement as a hard gate on steam loads, the weekly machine tests
+(leak, washer soil, ultrasonic foil, sealer), and an instrument repair log fed by inspection.
+
+### What Changed
+- New `hms/cssd/qc.py` (blueprint `cssdqc` `/cssd/qc`, menu `cssd_process`): `QC_TESTS`, `tests_for`, `latest`,
+  `load_problem`, `status`, `open_repairs`, routes `index` (status + log + record) and `repairs`.
+- `hms/schema.sql`: `cssd_qc_tests`, `cssd_repairs`. `hms/cssd/process.py`: `new_load` calls `load_problem`;
+  `inspect` calls `open_repairs`; `index` passes QC alerts and the open repair count.
+- `hms/__init__.py`, `hms/modules.py` (`cssdqc` on `cssd_process`), `hms/i18n.py` (`cssd.qc` module, test names,
+  repair statuses, QC states), `ar.json` (+30). Templates: new `cssd/qc.html`, `cssd/repairs.html`; `cssd/index.html`
+  (buttons, QC warnings).
+- Tests: `test_cssd_59b2_bowie_dick_gate_qc_log_and_repairs`; helper `cssd_bowie_dick`; the two 59a tests call it.
+- Docs: `API.md` (721 routes), `DATABASE.md` (236 tables), plan, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `TESTING.md`,
+  daily log, this section.
+
+### Errors Encountered & Root Cause Analysis
+1. Expected break, handled before it failed: the 59a tests start steam loads, which the new gate refuses without a
+   Bowie-Dick test → they call `cssd_bowie_dick(app)` after `login`.
+2. `load_problem` messages are built with the machine name and raised through a variable, so the coverage check can't
+   see them; their pattern keys (`{0}: record today's Bowie-Dick test …`) were added to `ar.json` by hand.
+3. **UNRESOLVED (carried):** ≈ 410 `errors.append` validation messages without Arabic.
+
+### Current System State
+- CSSD 59a–59b complete; 33 related tests pass; `i18n-missing` 0; **full suite: 289 passed in 17 min 36 s** (run
+  `.venv/Scripts/python -m pytest -q` on the code committed with this section). No new dependencies, no servers
+  running, working tree clean after the push.
+- For the hospital: record the Bowie-Dick test each morning on CSSD → Machine QC before the first steam load.
+
+### Key Decisions & Constraints
+- Only the Bowie-Dick test blocks (MOH GDIPC: daily, before the first load); weekly tests are warnings so a missed
+  record doesn't stop sterilization. Plasma / ETO sterilizers have no Bowie-Dick gate.
+- A failed QC test needs a note (failure and action).
+
+### Future Plan & Immediate Next Steps
+**Development is paused here (user, 16 Dec: "Stop the development after 59b-2").** Don't start 59c or any new phase
+until the user asks; the automatic-continuation instruction is suspended.
+1. `git log -3 --oneline`: clean tree at the 59b-2 commit.
+2. When the user resumes – **59c:** rack / shelf / bin storage with scan put-away, reservations for booked surgeries, department requests
+   (approve / allocate FEFO / acknowledge), return inspection, loaner (vendor) implant sets, SFDA / GTIN on instrument
+   and implant items.
+3. Then 59d (non-conformance / CAPA via incidents, recall workflow, dashboard, MIS), then maternity / NICU.
 

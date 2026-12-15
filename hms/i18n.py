@@ -269,7 +269,7 @@ def variable_texts():
     from .blood_bank import lab_tests as _bb_lab, processing as _bb_processing, units as _bb_units
     from .blood_bank import patient_lab as _bb_xlab, requests as _bb_req
     from . import cssd as _cssd
-    from .cssd import process as _cssd_process
+    from .cssd import process as _cssd_process, qc as _cssd_qc
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -285,7 +285,8 @@ def variable_texts():
                 | set(_cssd.MACHINE_KINDS) | set(_cssd.COPY_STATUSES) | set(_cssd.PACK_STATUSES) | set(_cssd.LOAD_STATUSES)
                 | set(_cssd.BI_RESULTS) | set(_cssd.PASS_FAIL) | set(_cssd_process.TABS.values())
                 | set(_cssd.EVENTS) | set(_cssd.LOCATION_KINDS) | set(_cssd.CHECK_STAGES) | set(_cssd.INSPECTION_RESULTS)
-                | {t for _s, t in _cssd.SEED_CHECKLIST}
+                | {t for _s, t in _cssd.SEED_CHECKLIST} | set(_cssd_qc.QC_TESTS) | set(_cssd_qc.REPAIR_STATUSES)
+                | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
@@ -321,7 +322,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "blood_bank.collection", "blood_bank.processing", "blood_bank.units", "blood_bank.lab_tests",
                    "blood_bank.requests", "blood_bank.patient_lab", "blood_bank.issue", "blood_bank.transfusion",
                    # 59: CSSD
-                   "cssd", "cssd.masters", "cssd.process")
+                   "cssd", "cssd.masters", "cssd.process", "cssd.qc")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 
