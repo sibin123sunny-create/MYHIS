@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "dental/_lab.html" import status_badge, timeline, summary %}
-{% block title %}{{ p.full_name }} · Dental chart{% endblock %}
+{% block title %}{{ p.full_name }} {{ tr("· Dental chart") }}{% endblock %}
 {% macro tooth(t) %}{% set st = states.get(t) %}
   <label class="tooth{{ ' missing' if st and st.missing }}{{ ' has-dx' if st and st.dx }}{{ ' has-plan' if st and st.plan }}{{ ' has-done' if st and st.done }}"
          title="{{ t }}{% if st %}{% for x in st.dx %} · {{ x }}{% endfor %}{% for x in st.plan %} · planned: {{ x }}{% endfor %}{% for x in st.done %} · done: {{ x }}{% endfor %}{% endif %}">
@@ -11,167 +11,167 @@
   </label>{% endmacro %}
 {% block content %}
 <div class="head">
-  <div><h1>🦷 Dental chart · {{ p.full_name }}</h1>
-    <p class="muted"><span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}
-      {% if e %} · visit <span class="mono">{{ e.encounter_no }}</span> ({{ e.encounter_type_name or e.encounter_type }}, {{ e.status }}){% else %} · no open visit{% endif %}</p></div>
+  <div><h1>{{ tr("🦷 Dental chart ·") }} {{ p.full_name }}</h1>
+    <p class="muted"><span class="mono">{{ p.mrn }}</span> · {{ age(p.date_of_birth) or '—' }} {{ tr("yrs") }}{% if p.gender %} / {{ tr(p.gender) }}{% endif %}
+      {% if e %} {{ tr("· visit") }} <span class="mono">{{ e.encounter_no }}</span> ({{ e.encounter_type_name or e.encounter_type }}, {{ e.status }}){% else %} {{ tr("· no open visit") }}{% endif %}</p></div>
   <div class="actions">
-    <a class="btn ghost" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None) }}">← EMR chart</a>
-    <a class="btn" href="{{ url_for('dental.perio', pid=p.id, eid=e.id if e else None) }}">Periodontal chart</a>
-    {% if can('emr_patients', 'print') and plan %}<a class="btn" href="{{ url_for('dental.plan_print', pid=p.id) }}" target="_blank">Print treatment plan</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('emr.chart', pid=p.id, eid=e.id if e else None) }}">{{ tr("← EMR chart") }}</a>
+    <a class="btn" href="{{ url_for('dental.perio', pid=p.id, eid=e.id if e else None) }}">{{ tr("Periodontal chart") }}</a>
+    {% if can('emr_patients', 'print') and plan %}<a class="btn" href="{{ url_for('dental.plan_print', pid=p.id) }}" target="_blank">{{ tr("Print treatment plan") }}</a>{% endif %}
   </div>
 </div>
-{% if not can_edit %}<div class="flash">{{ 'Open a visit to record dental findings.' if not e else 'This visit can no longer be changed: the chart is read-only.' }}</div>{% endif %}
+{% if not can_edit %}<div class="flash">{{ tr('Open a visit to record dental findings.') if not e else tr('This visit can no longer be changed: the chart is read-only.') }}</div>{% endif %}
 
 <section class="card" id="odontogram">
   <div class="odo-head">
-    <h2>{{ 'Primary (deciduous) teeth' if primary else 'Permanent teeth' }} <span class="muted small">FDI numbering</span></h2>
-    <a class="btn small ghost" href="{{ url_for('dental.chart', pid=p.id, eid=e.id if e else None, primary=None if primary else 1) }}">Show {{ 'permanent' if primary else 'primary' }} teeth</a>
+    <h2>{{ tr('Primary (deciduous) teeth') if primary else tr('Permanent teeth') }} <span class="muted small">{{ tr("FDI numbering") }}</span></h2>
+    <a class="btn small ghost" href="{{ url_for('dental.chart', pid=p.id, eid=e.id if e else None, primary=None if primary else 1) }}">{{ tr("Show") }} {{ 'permanent' if primary else 'primary' }} {{ tr("teeth") }}</a>
   </div>
   {% if can_edit %}
   <div class="toolbar odo-quick">
-    <span class="small muted">Select:</span>
+    <span class="small muted">{{ tr("Select:") }}</span>
     {% for name, teeth in quick.items() if (name == 'Primary – full') == primary or (not primary and name != 'Primary – full') %}
     <button type="button" class="btn small" data-teeth="{{ teeth|join(',') }}">{{ name }}</button>{% endfor %}
-    <button type="button" class="btn small ghost" data-teeth="">Clear</button>
+    <button type="button" class="btn small ghost" data-teeth="">{{ tr("Clear") }}</button>
   </div>
   {% endif %}
   <div class="odontogram">
-    <div class="arch-label">Upper · right ← → left</div>
+    <div class="arch-label">{{ tr("Upper · right ← → left") }}</div>
     <div class="arch">{% for t in (upper_p if primary else upper) %}{{ tooth(t) }}{% if loop.index == (5 if primary else 8) %}<span class="midline"></span>{% endif %}{% endfor %}</div>
     <div class="arch">{% for t in (lower_p if primary else lower) %}{{ tooth(t) }}{% if loop.index == (5 if primary else 8) %}<span class="midline"></span>{% endif %}{% endfor %}</div>
-    <div class="arch-label">Lower · right ← → left</div>
+    <div class="arch-label">{{ tr("Lower · right ← → left") }}</div>
   </div>
-  <p class="small odo-legend"><i class="m-dx"></i> diagnosis &nbsp; <i class="m-plan"></i> treatment planned &nbsp; <i class="m-done"></i> treatment done &nbsp; ✕ missing / extracted</p>
+  <p class="small odo-legend"><i class="m-dx"></i> {{ tr("diagnosis") }} &nbsp; <i class="m-plan"></i> {{ tr("treatment planned") }} &nbsp; <i class="m-done"></i> {{ tr("treatment done") }} &nbsp; ✕ {{ tr("missing / extracted") }}</p>
   {% if can_edit %}
   <form id="dentalForm" class="form grid-form" method="post" action="{{ url_for('dental.add_entry', pid=p.id) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
     <input type="hidden" name="back" value="{{ request.full_path }}">
-    <div class="label">Surfaces (optional)<div class="check-row">{% for k, v in surfaces.items() %}<label class="check" title="{{ v }}"><input type="checkbox" name="surface" value="{{ k }}"> {{ k }}</label>{% endfor %}</div></div>
-    <label>Diagnosis <select name="diagnosis_id"><option value="">—</option>{% for d in diagnoses %}<option value="{{ d.id }}">{{ d.name }}{% if d.icd_code %} ({{ d.icd_code }}){% endif %}</option>{% endfor %}</select></label>
-    <label>Treatment <select name="treatment_id"><option value="">—</option>{% for t in treatments %}<option value="{{ t.id }}">{{ t.name }}{{ ' · per tooth' if t.per_tooth }}{{ ' · lab' if t.lab_work }}</option>{% endfor %}</select></label>
-    <label>Notes <input name="notes" maxlength="300"></label>
-    <div class="form-actions"><span class="small muted" id="toothCount"></span><button class="btn primary">Add to selected teeth</button></div>
+    <div class="label">{{ tr("Surfaces (optional)") }}<div class="check-row">{% for k, v in surfaces.items() %}<label class="check" title="{{ v }}"><input type="checkbox" name="surface" value="{{ k }}"> {{ k }}</label>{% endfor %}</div></div>
+    <label>{{ tr("Diagnosis") }} <select name="diagnosis_id"><option value="">—</option>{% for d in diagnoses %}<option value="{{ d.id }}">{{ d.name }}{% if d.icd_code %} ({{ d.icd_code }}){% endif %}</option>{% endfor %}</select></label>
+    <label>{{ tr("Treatment") }} <select name="treatment_id"><option value="">—</option>{% for t in treatments %}<option value="{{ t.id }}">{{ t.name }}{{ ' · per tooth' if t.per_tooth }}{{ ' · lab' if t.lab_work }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Notes") }} <input name="notes" maxlength="300"></label>
+    <div class="form-actions"><span class="small muted" id="toothCount"></span><button class="btn primary">{{ tr("Add to selected teeth") }}</button></div>
   </form>
   {% endif %}
 </section>
 
 <div id="entries"></div>
 <section class="card">
-  <h2>Treatment plan</h2>
+  <h2>{{ tr("Treatment plan") }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Teeth</th><th>Treatment</th><th>Qty</th><th class="right">Estimate</th><th>Planned</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Teeth") }}</th><th>{{ tr("Treatment") }}</th><th>{{ tr("Qty") }}</th><th class="right">{{ tr("Estimate") }}</th><th>{{ tr("Planned") }}</th><th></th></tr></thead>
     <tbody>{% for r in plan %}
       <tr><td>{{ teeth_label(r) }}{% if r.surfaces %} <span class="muted small">{{ r.surfaces }}</span>{% endif %}</td>
-        <td>{{ r.treatment_name }}{% if r.lab_work %} <span class="badge">lab</span>{% endif %}{% if r.notes %}<div class="small muted">{{ r.notes }}</div>{% endif %}</td>
+        <td>{{ r.treatment_name }}{% if r.lab_work %} <span class="badge">{{ tr("lab") }}</span>{% endif %}{% if r.notes %}<div class="small muted">{{ r.notes }}</div>{% endif %}</td>
         <td>{{ r.qty }}</td><td class="right">{{ '%.2f'|format(r.estimate or 0) }}</td><td class="small">{{ r.created_at|nice_date }} · {{ r.by_name or '' }}</td>
         <td class="right nowrap">{% if can_edit and can('emr_patients', 'consult') %}
-          <form class="inline" method="post" action="{{ url_for('dental.done', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small primary">Done today</button></form>
-          <details class="inline-details"><summary class="btn small ghost">Cancel</summary>
+          <form class="inline" method="post" action="{{ url_for('dental.done', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small primary">{{ tr("Done today") }}</button></form>
+          <details class="inline-details"><summary class="btn small ghost">{{ tr("Cancel") }}</summary>
             <form method="post" action="{{ url_for('dental.close', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
-              <input name="reason" required maxlength="200" placeholder="Reason" aria-label="Reason"><button class="btn small danger">Cancel plan</button></form></details>
+              <input name="reason" required maxlength="200" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small danger">{{ tr("Cancel plan") }}</button></form></details>
         {% endif %}</td></tr>
-    {% else %}<tr><td colspan="6" class="muted">No planned treatment.</td></tr>{% endfor %}</tbody>
-    {% if plan %}<tfoot><tr><th colspan="3">Estimated total</th><th class="right">{{ '%.2f'|format(plan_total) }}</th><th colspan="2"></th></tr></tfoot>{% endif %}
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No planned treatment.") }}</td></tr>{% endfor %}</tbody>
+    {% if plan %}<tfoot><tr><th colspan="3">{{ tr("Estimated total") }}</th><th class="right">{{ '%.2f'|format(plan_total) }}</th><th colspan="2"></th></tr></tfoot>{% endif %}
   </table></div>
 </section>
 
 <div class="two-col">
   <section class="card">
-    <h2>Diagnoses</h2>
+    <h2>{{ tr("Diagnoses") }}</h2>
     <div class="table-wrap"><table>
-      <thead><tr><th>Teeth</th><th>Diagnosis</th><th>Since</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Teeth") }}</th><th>{{ tr("Diagnosis") }}</th><th>{{ tr("Since") }}</th><th></th></tr></thead>
       <tbody>{% for r in rows if r.kind == 'Diagnosis' and r.status == 'Active' %}
         <tr><td>{{ teeth_label(r) }}{% if r.surfaces %} <span class="muted small">{{ r.surfaces }}</span>{% endif %}</td><td>{{ r.diagnosis_name }}</td><td class="small">{{ r.created_at|nice_date }}</td>
-          <td class="right">{% if can_edit and can('emr_patients', 'consult') %}<form class="inline" method="post" action="{{ url_for('dental.close', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">Resolved</button></form>{% endif %}</td></tr>
-      {% else %}<tr><td colspan="4" class="muted">No active diagnoses.</td></tr>{% endfor %}</tbody>
+          <td class="right">{% if can_edit and can('emr_patients', 'consult') %}<form class="inline" method="post" action="{{ url_for('dental.close', xid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">{{ tr("Resolved") }}</button></form>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">{{ tr("No active diagnoses.") }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>
   <section class="card">
-    <h2>Treatment history</h2>
+    <h2>{{ tr("Treatment history") }}</h2>
     <div class="table-wrap"><table>
-      <thead><tr><th>Date</th><th>Teeth</th><th>Treatment</th><th>Order</th></tr></thead>
+      <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Teeth") }}</th><th>{{ tr("Treatment") }}</th><th>{{ tr("Order") }}</th></tr></thead>
       <tbody>{% for r in rows|reverse if r.kind == 'Treatment' and r.status in ('Done', 'Cancelled') %}
         <tr><td class="nowrap small">{{ (r.done_at or r.closed_at)|nice_date }}</td><td>{{ teeth_label(r) }}</td>
-          <td>{{ r.treatment_name }}{% if r.status == 'Cancelled' %} <span class="badge s-cancelled">cancelled</span> <span class="small muted">{{ r.closed_reason }}</span>{% else %} <span class="small muted">{{ r.done_by_name or '' }}</span>{% endif %}</td>
+          <td>{{ r.treatment_name }}{% if r.status == 'Cancelled' %} <span class="badge s-cancelled">{{ tr("cancelled") }}</span> <span class="small muted">{{ r.closed_reason }}</span>{% else %} <span class="small muted">{{ r.done_by_name or '' }}</span>{% endif %}</td>
           <td class="small mono">{{ r.order_no or '' }}{% if r.order_no %} <span class="muted">{{ 'billed' if r.bill_id else 'to bill' }}</span>{% endif %}</td></tr>
-      {% else %}<tr><td colspan="4" class="muted">Nothing done yet.</td></tr>{% endfor %}</tbody>
+      {% else %}<tr><td colspan="4" class="muted">{{ tr("Nothing done yet.") }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>
 </div>
 
 <section class="card" id="images">
-  <h2>X-rays and photos</h2>
+  <h2>{{ tr("X-rays and photos") }}</h2>
   <div class="dental-gallery">{% for im in images %}
-    <figure>{% if im.file.rsplit('.', 1)[-1].lower() == 'pdf' %}<a class="dg-pdf" href="{{ url_for('dental.image', iid=im.id) }}" target="_blank">📄 PDF</a>
+    <figure>{% if im.file.rsplit('.', 1)[-1].lower() == 'pdf' %}<a class="dg-pdf" href="{{ url_for('dental.image', iid=im.id) }}" target="_blank">{{ tr("📄 PDF") }}</a>
       {% else %}<a href="{{ url_for('dental.image', iid=im.id) }}" target="_blank"><img src="{{ url_for('dental.image', iid=im.id) }}" alt="{{ im.kind }}{{ ' teeth ' ~ im.teeth if im.teeth }}" loading="lazy"></a>{% endif %}
-      <figcaption><strong>{{ im.kind }}</strong>{% if im.teeth %} · {{ im.teeth|replace(',', ', ') }}{% endif %}<br><span class="small muted">{{ im.taken_on|nice_date }}{% if im.notes %} · {{ im.notes }}{% endif %}</span>
-        {% if can_edit and can('emr_patients', 'consult') %}<form method="post" action="{{ url_for('dental.delete_image', iid=im.id) }}" data-confirm="Remove this image (entered in error)?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">Remove</button></form>{% endif %}</figcaption></figure>
-  {% else %}<p class="muted">No images.</p>{% endfor %}</div>
+      <figcaption><strong>{{ tr(im.kind) }}</strong>{% if im.teeth %} · {{ im.teeth|replace(',', ', ') }}{% endif %}<br><span class="small muted">{{ im.taken_on|nice_date }}{% if im.notes %} · {{ im.notes }}{% endif %}</span>
+        {% if can_edit and can('emr_patients', 'consult') %}<form method="post" action="{{ url_for('dental.delete_image', iid=im.id) }}" data-confirm="{{ tr('Remove this image (entered in error)?') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</figcaption></figure>
+  {% else %}<p class="muted">{{ tr("No images.") }}</p>{% endfor %}</div>
   {% if can_edit and can('emr_patients', 'consult') %}
   <form class="toolbar" method="post" action="{{ url_for('dental.add_image', pid=p.id) }}" enctype="multipart/form-data">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
-    <select name="kind" required aria-label="Image type"><option value="">Type…</option>{% for k in image_types %}<option>{{ k }}</option>{% endfor %}</select>
-    <input name="teeth" maxlength="120" placeholder="Teeth (e.g. 36, 37)" aria-label="Teeth">
-    <input type="date" name="taken_on" value="{{ today() }}" max="{{ today() }}" aria-label="Date taken">
-    <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-label="Image file">
-    <input name="notes" maxlength="300" placeholder="Notes" aria-label="Notes">
-    <button class="btn">Upload</button>
+    <select name="kind" required aria-label="{{ tr('Image type') }}"><option value="">{{ tr("Type…") }}</option>{% for k in image_types %}<option>{{ k }}</option>{% endfor %}</select>
+    <input name="teeth" maxlength="120" placeholder="{{ tr('Teeth (e.g. 36, 37)') }}" aria-label="{{ tr('Teeth') }}">
+    <input type="date" name="taken_on" value="{{ today() }}" max="{{ today() }}" aria-label="{{ tr('Date taken') }}">
+    <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-label="{{ tr('Image file') }}">
+    <input name="notes" maxlength="300" placeholder="{{ tr('Notes') }}" aria-label="{{ tr('Notes') }}">
+    <button class="btn">{{ tr("Upload") }}</button>
   </form>
-  <p class="small muted">JPG, PNG, WEBP or PDF, up to 5 MB. DICOM studies belong in a PACS (not built yet).</p>
+  <p class="small muted">{{ tr("JPG, PNG, WEBP or PDF, up to 5 MB. DICOM studies belong in a PACS (not built yet).") }}</p>
   {% endif %}
 </section>
 
 <section class="card" id="lab">
-  <h2>Dental lab orders</h2>
+  <h2>{{ tr("Dental lab orders") }}</h2>
   {% for x in lab_orders %}{% set o = x.o %}
   <div class="lab-order">
     <div class="odo-head"><div><strong class="mono">{{ o.order_no }}</strong> · {{ o.work_type }}{% if o.teeth %} · {{ o.teeth|replace(',', ', ') }}{% endif %} {{ status_badge(o.status) }}
-      {% if o.promised_date %}<span class="small muted">promised {{ o.promised_date|nice_date }}</span>{% endif %}</div>
-      <a class="btn small ghost" href="{{ url_for('dlab.print_order', oid=o.id) }}" target="_blank">Prescription</a></div>
-    {% if o.status == 'Returned' %}<p class="error-text small">Returned by the lab: {{ o.returned_reason }}</p>{% endif %}
-    <details><summary class="small">Tracking ({{ x.events|length }} steps{% if x.tasks %}, {{ x.tasks|selectattr('status', 'equalto', 'Done')|list|length }}/{{ x.tasks|length }} lab tasks done{% endif %})</summary>
+      {% if o.promised_date %}<span class="small muted">{{ tr("promised") }} {{ o.promised_date|nice_date }}</span>{% endif %}</div>
+      <a class="btn small ghost" href="{{ url_for('dlab.print_order', oid=o.id) }}" target="_blank">{{ tr("Prescription") }}</a></div>
+    {% if o.status == 'Returned' %}<p class="error-text small">{{ tr("Returned by the lab:") }} {{ o.returned_reason }}</p>{% endif %}
+    <details><summary class="small">{{ tr("Tracking (") }}{{ x.events|length }} {{ tr("steps") }}{% if x.tasks %}, {{ x.tasks|selectattr('status', 'equalto', 'Done')|list|length }}/{{ x.tasks|length }} {{ tr("lab tasks done") }}{% endif %})</summary>
       <div class="two-col">{{ summary(o) }}{{ timeline(x.events) }}</div></details>
     {% if can('emr_patients', 'consult') %}
       {% set pending = x.tryins|selectattr('result', 'none')|list %}
       {% if o.status == 'Try-in' and pending %}{% set t = pending[0] %}
       <form class="toolbar" method="post" action="{{ url_for('dlabdoc.tryin_result', oid=o.id, tid=t.id) }}">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><strong class="small">Try-in {{ t.round }} ({{ t.stage }}):</strong>
-        <select name="result" required aria-label="Try-in result"><option value="">Result…</option>{% for k, v in tryin_results.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
-        <input name="note" maxlength="500" placeholder="Changes for the lab" aria-label="Changes for the lab"><button class="btn small primary">Send result</button></form>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><strong class="small">{{ tr("Try-in") }} {{ t.round }} ({{ t.stage }}):</strong>
+        <select name="result" required aria-label="{{ tr('Try-in result') }}"><option value="">{{ tr("Result…") }}</option>{% for k, v in tryin_results.items() %}<option value="{{ k }}">{{ tr(v) }}</option>{% endfor %}</select>
+        <input name="note" maxlength="500" placeholder="{{ tr('Changes for the lab') }}" aria-label="{{ tr('Changes for the lab') }}"><button class="btn small primary">{{ tr("Send result") }}</button></form>
       {% elif o.status == 'Dispatched' %}
       <form class="toolbar" method="post" action="{{ url_for('dlabdoc.fitted', oid=o.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <select name="outcome" aria-label="Outcome"><option value="fitted">Fitted to the patient</option><option value="back">Not acceptable – send back</option></select>
-        <input name="note" maxlength="500" placeholder="Note" aria-label="Note"><button class="btn small primary">Record</button></form>
+        <select name="outcome" aria-label="{{ tr('Outcome') }}"><option value="fitted">{{ tr("Fitted to the patient") }}</option><option value="back">{{ tr("Not acceptable – send back") }}</option></select>
+        <input name="note" maxlength="500" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn small primary">{{ tr("Record") }}</button></form>
       {% elif o.status == 'Returned' %}
       <form class="toolbar" method="post" action="{{ url_for('dlabdoc.resend', oid=o.id) }}">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="note" maxlength="500" placeholder="What was resent" aria-label="What was resent">
-        <button class="btn small">Send again</button></form>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="note" maxlength="500" placeholder="{{ tr('What was resent') }}" aria-label="{{ tr('What was resent') }}">
+        <button class="btn small">{{ tr("Send again") }}</button></form>
       {% endif %}
       {% if o.status in ('Ordered', 'Received', 'Acknowledged', 'Returned') %}
-      <details class="cancel-box"><summary class="small">Cancel lab order</summary>
+      <details class="cancel-box"><summary class="small">{{ tr("Cancel lab order") }}</summary>
         <form method="post" action="{{ url_for('dlabdoc.cancel', oid=o.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <input name="reason" required maxlength="300" placeholder="Reason" aria-label="Reason"><button class="btn danger small">Cancel</button></form></details>
+          <input name="reason" required maxlength="300" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn danger small">{{ tr("Cancel") }}</button></form></details>
       {% endif %}
     {% endif %}
   </div>
-  {% else %}<p class="muted">No lab orders.</p>{% endfor %}
+  {% else %}<p class="muted">{{ tr("No lab orders.") }}</p>{% endfor %}
   {% if can_edit and can('emr_patients', 'consult') %}
-  <details class="sub-form" {{ 'open' if request.args.get('lab') }}><summary class="btn small">New lab order</summary>
+  <details class="sub-form" {{ 'open' if request.args.get('lab') }}><summary class="btn small">{{ tr("New lab order") }}</summary>
     <form class="form grid-form" method="post" action="{{ url_for('dlabdoc.create', pid=p.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
-      <label>For treatment <select name="entry_id"><option value="">— none</option>
+      <label>{{ tr("For treatment") }} <select name="entry_id"><option value="">{{ tr("— none") }}</option>
         {% for r in rows if r.kind == 'Treatment' and r.lab_work and r.status != 'Cancelled' %}<option value="{{ r.id }}">{{ r.treatment_name }} · {{ teeth_label(r) }}</option>{% endfor %}</select></label>
-      <label>Teeth (FDI) <input name="teeth" maxlength="120" placeholder="e.g. 14, 15, 16 – blank: the treatment's teeth"></label>
-      <label><span>Work type<b class="star">*</b></span><select name="work_type" required><option value="">Choose…</option>{% for w in lab_form.works %}<option>{{ w }}</option>{% endfor %}</select></label>
-      <label>Material <select name="material"><option value="">—</option>{% for m in lab_form.materials %}<option>{{ m }}</option>{% endfor %}</select></label>
-      <label>Shade <input name="shade" maxlength="20" placeholder="e.g. A2"></label>
-      <label><span>Sent as<b class="star">*</b></span><select name="impression" required>{% for i in lab_form.impressions %}<option>{{ i }}</option>{% endfor %}</select></label>
-      <label>Priority <select name="priority">{% for pr in lab_form.priorities %}<option>{{ pr }}</option>{% endfor %}</select></label>
-      <label>Wanted by <input type="date" name="due_date" min="{{ today() }}"></label>
-      <div class="label">Items sent<div class="check-row">{% for i in lab_form.sent_items %}<label class="check"><input type="checkbox" name="items" value="{{ i }}"> {{ i }}</label>{% endfor %}</div></div>
-      <label>Instructions <textarea name="instructions" rows="2" maxlength="1000" placeholder="margins, pontic design, occlusion, special requests"></textarea></label>
-      <div class="form-actions"><button class="btn primary">Send to Dental Lab</button></div>
+      <label>{{ tr("Teeth (FDI)") }} <input name="teeth" maxlength="120" placeholder="e.g. 14, 15, 16 – blank: the treatment's teeth"></label>
+      <label><span>{{ tr("Work type") }}<b class="star">*</b></span><select name="work_type" required><option value="">{{ tr("Choose…") }}</option>{% for w in lab_form.works %}<option>{{ w }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Material") }} <select name="material"><option value="">—</option>{% for m in lab_form.materials %}<option>{{ m }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Shade") }} <input name="shade" maxlength="20" placeholder="e.g. A2"></label>
+      <label><span>{{ tr("Sent as") }}<b class="star">*</b></span><select name="impression" required>{% for i in lab_form.impressions %}<option>{{ i }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Priority") }} <select name="priority">{% for pr in lab_form.priorities %}<option>{{ pr }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Wanted by") }} <input type="date" name="due_date" min="{{ today() }}"></label>
+      <div class="label">{{ tr("Items sent") }}<div class="check-row">{% for i in lab_form.sent_items %}<label class="check"><input type="checkbox" name="items" value="{{ i }}"> {{ i }}</label>{% endfor %}</div></div>
+      <label>{{ tr("Instructions") }} <textarea name="instructions" rows="2" maxlength="1000" placeholder="{{ tr('margins, pontic design, occlusion, special requests') }}"></textarea></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("Send to Dental Lab") }}</button></div>
     </form>
   </details>
   {% endif %}

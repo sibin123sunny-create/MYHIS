@@ -1,17 +1,17 @@
 {% extends "print_base.html" %}
 {% block title %}{{ o.order_no }}{% endblock %}
-{% block subtitle %}Dental laboratory prescription{% endblock %}
+{% block subtitle %}{{ tr("Dental laboratory prescription") }}{% endblock %}
 {% block sheet %}
 <h1>{{ o.order_no }} · {{ o.work_type }}</h1>
 <dl class="kv">
-  <dt>Patient</dt><dd>{{ o.patient_name }} · {{ o.mrn }} · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %}</dd>
-  <dt>Doctor</dt><dd>{{ o.doctor_name }}{% if o.encounter_no %} · visit {{ o.encounter_no }}{% endif %}</dd>
-  <dt>Teeth (FDI)</dt><dd>{{ o.teeth|replace(',', ', ') if o.teeth else '—' }}</dd>
-  <dt>Material / shade</dt><dd>{{ o.material or '—' }} · shade {{ o.shade or '—' }}</dd>
-  <dt>Sent</dt><dd>{{ o.impression }}: {{ o.items_sent }}</dd>
-  <dt>Priority</dt><dd>{{ o.priority }}{% if o.due_date %} · wanted by {{ o.due_date|nice_date }}{% endif %}{% if o.promised_date %} · promised {{ o.promised_date|nice_date }}{% endif %}</dd>
-  <dt>Instructions</dt><dd class="pre">{{ o.instructions or '—' }}</dd>
-  <dt>Status</dt><dd>{{ o.status }}</dd>
+  <dt>{{ tr("Patient") }}</dt><dd>{{ o.patient_name }} · {{ o.mrn }} · {{ age(o.date_of_birth) or '—' }} {{ tr("yrs") }}{% if o.gender %} / {{ tr(o.gender) }}{% endif %}</dd>
+  <dt>{{ tr("Doctor") }}</dt><dd>{{ o.doctor_name }}{% if o.encounter_no %} {{ tr("· visit") }} {{ o.encounter_no }}{% endif %}</dd>
+  <dt>{{ tr("Teeth (FDI)") }}</dt><dd>{{ o.teeth|replace(',', ', ') if o.teeth else '—' }}</dd>
+  <dt>{{ tr("Material / shade") }}</dt><dd>{{ o.material or '—' }} {{ tr("· shade") }} {{ o.shade or '—' }}</dd>
+  <dt>{{ tr("Sent") }}</dt><dd>{{ o.impression }}: {{ o.items_sent }}</dd>
+  <dt>{{ tr("Priority") }}</dt><dd>{{ o.priority }}{% if o.due_date %} {{ tr("· wanted by") }} {{ o.due_date|nice_date }}{% endif %}{% if o.promised_date %} {{ tr("· promised") }} {{ o.promised_date|nice_date }}{% endif %}</dd>
+  <dt>{{ tr("Instructions") }}</dt><dd class="pre">{{ o.instructions or '—' }}</dd>
+  <dt>{{ tr("Status") }}</dt><dd>{{ tr(o.status) }}</dd>
 </dl>
-<div class="foot">Dentist: ____________________ &nbsp;&nbsp; Received by lab: ____________________ &nbsp; Date: __________</div>
+<div class="foot">{{ tr("Dentist:") }} ____________________ &nbsp;&nbsp; {{ tr("Received by lab:") }} ____________________ &nbsp; {{ tr("Date:") }} __________</div>
 {% endblock %}

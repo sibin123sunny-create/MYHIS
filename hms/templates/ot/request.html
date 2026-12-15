@@ -1,60 +1,59 @@
 {% extends "base.html" %}
 {% block title %}{{ r.request_no }} · {{ r.patient_name }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>🔪 Surgery request <span class="mono">{{ r.request_no }}</span> <span class="badge">{{ r.status }}</span></h1>
-  <p class="muted">{{ r.patient_name }} · <span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ r.gender }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %} · visit <span class="mono">{{ r.encounter_no or '' }}</span></p></div>
+<div class="head"><div><h1>{{ tr("🔪 Surgery request") }} <span class="mono">{{ r.request_no }}</span> <span class="badge">{{ tr(r.status) }}</span></h1>
+  <p class="muted">{{ r.patient_name }} · <span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ tr(r.gender) }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %} {{ tr("· visit") }} <span class="mono">{{ r.encounter_no or '' }}</span></p></div>
   <div class="actions">
-    {% if can('emr_patients') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.encounter_id) }}">Chart</a>{% endif %}
-    {% if can('ot_requests') %}<a class="btn ghost" href="{{ url_for('ot.index') }}">Surgery requests</a>{% endif %}
-    <a class="btn" href="{{ url_for('otdoc.print_estimate', rid=r.id) }}" target="_blank">Print estimate</a>
-    {% if can_write and r.status in ('Requested', 'PAC done', 'Postponed') %}<a class="btn" href="{{ url_for('otdoc.edit', rid=r.id) }}">Edit</a>{% endif %}
+    {% if can('emr_patients') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.encounter_id) }}">{{ tr("Chart") }}</a>{% endif %}
+    {% if can('ot_requests') %}<a class="btn ghost" href="{{ url_for('ot.index') }}">{{ tr("Surgery requests") }}</a>{% endif %}
+    <a class="btn" href="{{ url_for('otdoc.print_estimate', rid=r.id) }}" target="_blank">{{ tr("Print estimate") }}</a>
+    {% if can_write and r.status in ('Requested', 'PAC done', 'Postponed') %}<a class="btn" href="{{ url_for('otdoc.edit', rid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}
   </div></div>
-{% if r.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ r.cancel_reason }}</div>{% endif %}
-{% if r.status in ('Requested', 'PAC done', 'Postponed') %}<div class="flash {{ 'success' if not missing else 'warning' }}">{% if missing %}Before scheduling: {{ missing|join(' · ') }}{% else %}Ready to be scheduled.{% endif %}</div>{% endif %}
+{% if r.status == 'Cancelled' %}<div class="flash error">{{ tr("Cancelled:") }} {{ r.cancel_reason }}</div>{% endif %}
+{% if r.status in ('Requested', 'PAC done', 'Postponed') %}<div class="flash {{ 'success' if not missing else 'warning' }}">{% if missing %}{{ tr("Before scheduling:") }} {{ missing|join(' · ') }}{% else %}{{ tr("Ready to be scheduled.") }}{% endif %}</div>{% endif %}
 <div class="two-col">
-<section class="card"><h2>Operation</h2>
+<section class="card"><h2>{{ tr("Operation") }}</h2>
   <ul>{% for pr in procs %}<li>{{ '★ ' if pr.is_primary }}<strong>{{ pr.name }}</strong> <span class="mono small">{{ pr.code }}</span>{% if pr.side != 'N/A' %} – {{ pr.side }}{% endif %}</li>{% endfor %}</ul>
   <dl class="kv">
-    <dt>Diagnosis</dt><dd>{{ r.diagnosis }}</dd>
-    <dt>Surgeon</dt><dd>{{ r.surgeon_name }}{% if r.assistant_name %} · assistant {{ r.assistant_name }}{% endif %}</dd>
-    <dt>Urgency</dt><dd><span class="badge prio-{{ r.urgency|lower }}">{{ r.urgency }}</span></dd>
-    <dt>Planned</dt><dd>{{ r.planned_date|nice_date }} · {{ r.planned_minutes }} min{% if r.theatre_name %} · {{ r.theatre_name }}{% endif %}</dd>
-    {% if r.scheduled_start %}<dt>Booked</dt><dd><strong>{{ r.theatre_name }} {{ r.scheduled_start|nice_date }} {{ r.scheduled_start[11:16] }}–{{ r.scheduled_end[11:16] }}</strong>{% if r.anaesthetist_name %} · anaesthetist {{ r.anaesthetist_name }}{% endif %}</dd>{% endif %}
-    {% if r.postpone_reason %}<dt>Postponed</dt><dd>{{ r.postpone_reason }}</dd>{% endif %}
-    <dt>Anaesthesia</dt><dd>{{ r.anaesthesia_name or 'to be decided at the pre-anaesthesia check' }}</dd>
-    <dt>Room</dt><dd>{{ r.room_category_name or 'day case' }}</dd>
-    {% if r.blood_units %}<dt>Blood</dt><dd>{{ r.blood_units }} unit(s)</dd>{% endif %}
-    {% if r.implants_note %}<dt>Implants</dt><dd>{{ r.implants_note }}</dd>{% endif %}
-    {% if r.equipment_note %}<dt>Equipment</dt><dd>{{ r.equipment_note }}</dd>{% endif %}
-    {% if r.notes %}<dt>Notes</dt><dd>{{ r.notes }}</dd>{% endif %}
+    <dt>{{ tr("Diagnosis") }}</dt><dd>{{ r.diagnosis }}</dd>
+    <dt>{{ tr("Surgeon") }}</dt><dd>{{ r.surgeon_name }}{% if r.assistant_name %} {{ tr("· assistant") }} {{ r.assistant_name }}{% endif %}</dd>
+    <dt>{{ tr("Urgency") }}</dt><dd><span class="badge prio-{{ r.urgency|lower }}">{{ r.urgency }}</span></dd>
+    <dt>{{ tr("Planned") }}</dt><dd>{{ r.planned_date|nice_date }} · {{ r.planned_minutes }} {{ tr("min") }}{% if r.theatre_name %} · {{ r.theatre_name }}{% endif %}</dd>
+    {% if r.scheduled_start %}<dt>{{ tr("Booked") }}</dt><dd><strong>{{ r.theatre_name }} {{ r.scheduled_start|nice_date }} {{ r.scheduled_start[11:16] }}–{{ r.scheduled_end[11:16] }}</strong>{% if r.anaesthetist_name %} {{ tr("· anaesthetist") }} {{ r.anaesthetist_name }}{% endif %}</dd>{% endif %}
+    {% if r.postpone_reason %}<dt>{{ tr("Postponed") }}</dt><dd>{{ r.postpone_reason }}</dd>{% endif %}
+    <dt>{{ tr("Anaesthesia") }}</dt><dd>{{ r.anaesthesia_name or 'to be decided at the pre-anaesthesia check' }}</dd>
+    <dt>{{ tr("Room") }}</dt><dd>{{ r.room_category_name or 'day case' }}</dd>
+    {% if r.blood_units %}<dt>{{ tr("Blood") }}</dt><dd>{{ r.blood_units }} {{ tr("unit(s)") }}</dd>{% endif %}
+    {% if r.implants_note %}<dt>{{ tr("Implants") }}</dt><dd>{{ r.implants_note }}</dd>{% endif %}
+    {% if r.equipment_note %}<dt>{{ tr("Equipment") }}</dt><dd>{{ r.equipment_note }}</dd>{% endif %}
+    {% if r.notes %}<dt>{{ tr("Notes") }}</dt><dd>{{ r.notes }}</dd>{% endif %}
   </dl>
   {% if can_write and open_ %}
-  <details class="inline-menu"><summary class="btn small ghost">Cancel request</summary>
+  <details class="inline-menu"><summary class="btn small ghost">{{ tr("Cancel request") }}</summary>
     <form method="post" action="{{ url_for('otdoc.cancel', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input name="reason" maxlength="200" required placeholder="Reason" aria-label="Reason"><button class="btn small">Cancel request</button></form></details>
+      <input name="reason" maxlength="200" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Cancel request") }}</button></form></details>
   {% endif %}
 </section>
-<section class="card"><h2>Pre-anaesthesia check-up</h2>
-  {% if pac %}<p><strong>{{ pac.decision }}</strong> · ASA {{ pac.asa }}{{ 'E' if pac.asa_emergency }} · Mallampati {{ pac.mallampati }} · {{ pac.anaesthetist_name }} · {{ pac.created_at|nice_date }}</p>
+<section class="card"><h2>{{ tr("Pre-anaesthesia check-up") }}</h2>
+  {% if pac %}<p><strong>{{ tr(pac.decision) }}</strong> {{ tr("· ASA") }} {{ pac.asa }}{{ 'E' if pac.asa_emergency }} {{ tr("· Mallampati") }} {{ pac.mallampati }} · {{ pac.anaesthetist_name }} · {{ pac.created_at|nice_date }}</p>
     {% if pac.decision_reason %}<p class="small">{{ pac.decision_reason }}</p>{% endif %}
-    {% if pac.npo %}<p class="small"><strong>Fasting:</strong> {{ pac.npo }}{% if pac.premedication %} · <strong>Premedication:</strong> {{ pac.premedication }}{% endif %}</p>{% endif %}
-  {% else %}<p class="muted">Not done yet (Operation Theatre → Pre-anaesthesia Check).</p>{% endif %}
-  {% if can('ot_pac') %}<a class="btn small" href="{{ url_for('otpac.pac', rid=r.id) }}">Open pre-anaesthesia check</a>{% endif %}
-  <h2 id="consents">Consents</h2>
+    {% if pac.npo %}<p class="small"><strong>{{ tr("Fasting:") }}</strong> {{ pac.npo }}{% if pac.premedication %} · <strong>{{ tr("Premedication:") }}</strong> {{ pac.premedication }}{% endif %}</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("Not done yet (Operation Theatre → Pre-anaesthesia Check).") }}</p>{% endif %}
+  {% if can('ot_pac') %}<a class="btn small" href="{{ url_for('otpac.pac', rid=r.id) }}">{{ tr("Open pre-anaesthesia check") }}</a>{% endif %}
+  <h2 id="consents">{{ tr("Consents") }}</h2>
   {% set consent_mode, consent_edit = 'doc', can_write %}
   {% include "ot/_consents.html" %}
-  <p class="small muted">The anaesthesia consent is taken by the anaesthetist at the pre-anaesthesia check.</p>
+  <p class="small muted">{{ tr("The anaesthesia consent is taken by the anaesthetist at the pre-anaesthesia check.") }}</p>
 </section>
-<section class="card"><h2>Estimate</h2>
+<section class="card"><h2>{{ tr("Estimate") }}</h2>
   {% include "ot/_estimate_table.html" %}
-  <p class="small muted">Worked out {{ r.estimated_at|nice_date if r.estimated_at else '' }} with the OT Tariff of that day{% if est.snapshot.price_list_id %} and the payer's price list{% endif %}.
-    The final charge follows what is done in theatre.</p>
-  {% if can_write and open_ %}<form method="post" action="{{ url_for('otdoc.recalc', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">Recalculate with today's tariff</button></form>{% endif %}
+  <p class="small muted">{{ tr("Worked out") }} {{ r.estimated_at|nice_date if r.estimated_at else '' }} {{ tr("with the OT Tariff of that day") }}{% if est.snapshot.price_list_id %} {{ tr("and the payer's price list") }}{% endif %}{{ tr(". The final charge follows what is done in theatre.") }}</p>
+  {% if can_write and open_ %}<form method="post" action="{{ url_for('otdoc.recalc', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Recalculate with today's tariff") }}</button></form>{% endif %}
   {% set ot_pas = preauths_for(ot_request_id=r.id) %}
   {% if ot_pas or (open_ and can('ins_preauth', 'create')) %}
-  <h3>Pre-authorisation</h3>
-  {% if ot_pas %}<ul class="small">{% for pa in ot_pas %}<li>{% if can('ins_preauth') %}<a class="mono" href="{{ url_for('preauth.view', paid=pa.id) }}">{{ pa.preauth_no }}</a>{% else %}<span class="mono">{{ pa.preauth_no }}</span>{% endif %} · {{ pa.ins_company }} · <span class="badge {{ STATUS_CLASS.get(pa.status, '') }}">{{ pa.status }}</span>{% if pa.approved_amount is not none %} · approved {{ '%.2f'|format(pa.approved_amount) }}{% endif %}{% if pa.approval_no %} ({{ pa.approval_no }}){% endif %}</li>{% endfor %}</ul>{% endif %}
-  {% if open_ and can('ins_preauth', 'create') %}<p><a class="btn small" href="{{ url_for('preauth.new', ot_id=r.id) }}">Request pre-authorisation</a></p>{% endif %}
+  <h3>{{ tr("Pre-authorisation") }}</h3>
+  {% if ot_pas %}<ul class="small">{% for pa in ot_pas %}<li>{% if can('ins_preauth') %}<a class="mono" href="{{ url_for('preauth.view', paid=pa.id) }}">{{ pa.preauth_no }}</a>{% else %}<span class="mono">{{ pa.preauth_no }}</span>{% endif %} · {{ pa.ins_company }} · <span class="badge {{ STATUS_CLASS.get(pa.status, '') }}">{{ tr(pa.status) }}</span>{% if pa.approved_amount is not none %} {{ tr("· approved") }} {{ '%.2f'|format(pa.approved_amount) }}{% endif %}{% if pa.approval_no %} ({{ pa.approval_no }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if open_ and can('ins_preauth', 'create') %}<p><a class="btn small" href="{{ url_for('preauth.new', ot_id=r.id) }}">{{ tr("Request pre-authorisation") }}</a></p>{% endif %}
   {% endif %}
 </section>
 </div>

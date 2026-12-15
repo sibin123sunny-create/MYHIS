@@ -264,7 +264,7 @@ def variable_texts():
             | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
                                                                    "Discharge advised", "Discharged"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts())
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
@@ -275,7 +275,9 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "verbal_orders", "downtime", "vitals_master",
                    # 55b-4a: EMR and diagnostics
                    "emr", "diagnostics", "lab", "imaging", "clinical_notes", "critical", "allergies", "order_sets",
-                   "interactions", "lab_rejections", "assessments")
+                   "interactions", "lab_rejections", "assessments",
+                   # 55b-4b: dental and operation theatre
+                   "dental", "dental_lab", "ot", "ot_tariff", "ot_pac", "ot_schedule", "ot_case", "ot_billing")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 
@@ -380,6 +382,19 @@ def clinical_texts():
             | set(lab_rejections.STAGES) | {"Draft", "Pending", "Resulted", "Rejected", "Ordered", "Collected",
                                            "Authorised", "Notified", "Acknowledged", "Open", "Interaction",
                                            "Duplicate", "Inpatient", "Emergency", "Outpatient"})
+
+
+def surgical_texts():
+    """Values of dental and the operation theatre shown through tr() (55b-4b)."""
+    from . import dental, dental_lab, ot, ot_case, ot_pac, ot_schedule, ot_tariff
+    return (set(dental.SURFACES.values()) | set(dental.QUICK) | set(dental_lab.LAB_STATUS) | set(dental_lab.IMPRESSIONS)
+            | set(dental_lab.ITEMS) | set(dental_lab.PRIORITIES) | set(dental_lab.TRYIN_RESULTS.values())
+            | set(ot.STATUSES) | set(ot.URGENCIES) | set(ot_tariff.PARTS.values()) | set(ot_tariff.GRADES)
+            | set(ot_tariff.SIDES) | set(ot_pac.DECISIONS) | set(ot_pac.COMORBIDITIES) | set(ot_pac.KINDS.values())
+            | {t for _k, t in ot_schedule.CHECKS} | {t for _k, t in ot_case.SIGN_IN + ot_case.TIME_OUT + ot_case.SIGN_OUT}
+            | set(ot_case.AIRWAYS) | set(ot_case.DESTINATIONS)
+            | {"Active", "Resolved", "Planned", "Done", "Cancelled", "Signed", "Pending", "Withdrawn", "In-house",
+               "External"})
 
 
 def missing(code="ar"):

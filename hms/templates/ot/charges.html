@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}OT charges{% endblock %}
+{% block title %}{{ tr("OT charges") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>OT charges</h1></div>
+<div class="head"><h1>{{ tr("OT charges") }}</h1></div>
 {% macro table(rows, posted) %}
-<div class="table-wrap"><table><thead><tr><th>Operation</th><th>Patient</th><th>Surgeon</th><th class="right">Estimate</th><th class="right">{{ 'Charged' if posted else '' }}</th><th></th></tr></thead>
+<div class="table-wrap"><table><thead><tr><th>{{ tr("Operation") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Surgeon") }}</th><th class="right">{{ tr("Estimate") }}</th><th class="right">{{ tr('Charged') if posted else '' }}</th><th></th></tr></thead>
   <tbody>{% for r in rows %}{% set ch = charges.get(r.id) %}<tr>
     <td class="nowrap">{{ r.scheduled_start|nice_date if r.scheduled_start }}<div class="small muted">{{ r.theatre_name or '' }} · {{ r.status }}</div></td>
     <td>{{ r.patient_name }}<div class="small muted mono">{{ r.mrn }} · {{ r.request_no }}</div></td><td class="small">{{ r.surgeon_name }}</td>
     <td class="right">{{ '%.2f'|format(r.estimate_total or 0) }}</td>
     <td class="right">{% if ch %}{{ '%.2f'|format(ch.total) }}<div class="small muted mono">{{ ch.bill_no }}</div>{% endif %}</td>
-    <td><a class="btn small {{ '' if ch else 'primary' }}" href="{{ url_for('otbill.charge', rid=r.id) }}">{{ 'Open' if ch else 'Charge' }}</a></td></tr>
-  {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}</tbody></table></div>
+    <td><a class="btn small {{ '' if ch else 'primary' }}" href="{{ url_for('otbill.charge', rid=r.id) }}">{{ tr('Open') if ch else tr('Charge') }}</a></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
 {% endmacro %}
-<section class="card"><h2>To charge ({{ todo|length }})</h2>{{ table(todo, false) }}</section>
-<section class="card"><h2>Charged</h2>{{ table(done, true) }}</section>
+<section class="card"><h2>{{ tr("To charge (") }}{{ todo|length }})</h2>{{ table(todo, false) }}</section>
+<section class="card"><h2>{{ tr("Charged") }}</h2>{{ table(done, true) }}</section>
 {% endblock %}

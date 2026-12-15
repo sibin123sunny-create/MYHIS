@@ -1,55 +1,55 @@
 {% extends "base.html" %}
 {% import "allergies/_banner.html" as al %}
-{% block title %}Pre-anaesthesia check · {{ r.patient_name }}{% endblock %}
+{% block title %}{{ tr("Pre-anaesthesia check ·") }} {{ r.patient_name }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Pre-anaesthesia check · {{ r.patient_name }}</h1>
-  <p class="muted"><span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ r.gender }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %}
+<div class="head"><div><h1>{{ tr("Pre-anaesthesia check ·") }} {{ r.patient_name }}</h1>
+  <p class="muted"><span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ tr(r.gender) }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %}
     · <a href="{{ url_for('otdoc.view', rid=r.id) }}" class="mono">{{ r.request_no }}</a> · {{ r.status }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('otpac.index') }}">All check-ups</a></div></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('otpac.index') }}">{{ tr("All check-ups") }}</a></div></div>
 {{ al.banner(allergies, none) }}
 <section class="card"><p><strong>{% for pr in procs %}{{ pr.name }}{% if pr.side != 'N/A' %} ({{ pr.side }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</strong>
-  · {{ r.diagnosis }} · {{ r.surgeon_name }} · {{ r.urgency }} · planned {{ r.planned_date|nice_date }}, {{ r.planned_minutes }} min
-  {% if r.blood_units %} · blood {{ r.blood_units }} unit(s){% endif %}</p>
-  {% if missing %}<p class="small warn-text">Before scheduling: {{ missing|join(' · ') }}</p>{% else %}<p class="small">Ready to be scheduled.</p>{% endif %}</section>
+  · {{ r.diagnosis }} · {{ r.surgeon_name }} · {{ r.urgency }} {{ tr("· planned") }} {{ r.planned_date|nice_date }}, {{ r.planned_minutes }} {{ tr("min") }}
+  {% if r.blood_units %} {{ tr("· blood") }} {{ r.blood_units }} {{ tr("unit(s)") }}{% endif %}</p>
+  {% if missing %}<p class="small warn-text">{{ tr("Before scheduling:") }} {{ missing|join(' · ') }}</p>{% else %}<p class="small">{{ tr("Ready to be scheduled.") }}</p>{% endif %}</section>
 <div class="two-col">
 {% if can('ot_pac', 'create') and r.status in ('Requested', 'PAC done', 'Postponed') %}
 <form class="card form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>{{ 'New check-up (replaces the decision)' if pac else 'Check-up' }}</h2>
-  <label><span>Anaesthetist<b class="star">*</b></span><select name="anaesthetist_id" required>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></label>
-  <fieldset><legend>Conditions</legend>{% for c in comorbidities %}<label class="check"><input type="checkbox" name="cm_{{ loop.index0 }}" value="1"> {{ c }}</label>{% endfor %}</fieldset>
-  <label>History <textarea name="history" rows="2" maxlength="1000" placeholder="Illnesses, surgeries, previous anaesthesia"></textarea></label>
-  <label>Current medicines <input name="current_meds" maxlength="500" placeholder="e.g. Aspirin (stop 5 days before), insulin"></label>
+  <h2>{{ tr('New check-up (replaces the decision)') if pac else tr('Check-up') }}</h2>
+  <label><span>{{ tr("Anaesthetist") }}<b class="star">*</b></span><select name="anaesthetist_id" required>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></label>
+  <fieldset><legend>{{ tr("Conditions") }}</legend>{% for c in comorbidities %}<label class="check"><input type="checkbox" name="cm_{{ loop.index0 }}" value="1"> {{ tr(c) }}</label>{% endfor %}</fieldset>
+  <label>{{ tr("History") }} <textarea name="history" rows="2" maxlength="1000" placeholder="{{ tr('Illnesses, surgeries, previous anaesthesia') }}"></textarea></label>
+  <label>{{ tr("Current medicines") }} <input name="current_meds" maxlength="500" placeholder="{{ tr('e.g. Aspirin (stop 5 days before), insulin') }}"></label>
   <div class="row2">
-    <label><span>Mallampati<b class="star">*</b></span><select name="mallampati" required><option value="">Choose…</option>{% for m in mallampati %}<option>{{ m }}</option>{% endfor %}</select></label>
-    <label>Mouth opening <select name="mouth_opening"><option value="">—</option><option>Adequate</option><option>Restricted</option></select></label>
+    <label><span>{{ tr("Mallampati") }}<b class="star">*</b></span><select name="mallampati" required><option value="">{{ tr("Choose…") }}</option>{% for m in mallampati %}<option>{{ m }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Mouth opening") }} <select name="mouth_opening"><option value="">—</option><option>{{ tr("Adequate") }}</option><option>{{ tr("Restricted") }}</option></select></label>
   </div>
   <div class="row2">
-    <label>Neck movement <select name="neck_movement"><option value="">—</option><option>Normal</option><option>Restricted</option></select></label>
-    <label>Dentition <input name="dentition" maxlength="200" placeholder="e.g. loose incisor, dentures"></label>
+    <label>{{ tr("Neck movement") }} <select name="neck_movement"><option value="">—</option><option>{{ tr("Normal") }}</option><option>{{ tr("Restricted") }}</option></select></label>
+    <label>{{ tr("Dentition") }} <input name="dentition" maxlength="200" placeholder="{{ tr('e.g. loose incisor, dentures') }}"></label>
   </div>
-  <label>Vitals <input name="vitals" maxlength="200" placeholder="BP 130/80, pulse 78, SpO2 98%, weight 72 kg"></label>
-  <label>Investigations reviewed <textarea name="investigations" rows="2" maxlength="1000" placeholder="Hb, sugar, creatinine, ECG, chest X-ray, echo …"></textarea></label>
+  <label>{{ tr("Vitals") }} <input name="vitals" maxlength="200" placeholder="{{ tr('BP 130/80, pulse 78, SpO2 98%, weight 72 kg') }}"></label>
+  <label>{{ tr("Investigations reviewed") }} <textarea name="investigations" rows="2" maxlength="1000" placeholder="{{ tr('Hb, sugar, creatinine, ECG, chest X-ray, echo …') }}"></textarea></label>
   <div class="row2">
-    <label><span>ASA grade<b class="star">*</b></span><select name="asa" required><option value="">Choose…</option>{% for a in asa_grades %}<option value="{{ a }}">ASA {{ a }}</option>{% endfor %}</select></label>
-    <label class="check"><input type="checkbox" name="asa_emergency" value="1" {{ 'checked' if r.urgency == 'Emergency' }}> Emergency (E)</label>
+    <label><span>{{ tr("ASA grade") }}<b class="star">*</b></span><select name="asa" required><option value="">{{ tr("Choose…") }}</option>{% for a in asa_grades %}<option value="{{ a }}">{{ tr("ASA") }} {{ a }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="asa_emergency" value="1" {{ 'checked' if r.urgency == 'Emergency' }}> {{ tr("Emergency (E)") }}</label>
   </div>
   <div class="row2">
-    <label><span>Decision<b class="star">*</b></span><select name="decision" required>{% for d in decisions %}<option>{{ d }}</option>{% endfor %}</select></label>
-    <label>Planned anaesthesia <select name="anaesthesia_type_id"><option value="">—</option>{% for a in anaesthesia %}<option value="{{ a.id }}" {{ 'selected' if a.id == r.anaesthesia_type_id }}>{{ a.name }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("Decision") }}<b class="star">*</b></span><select name="decision" required>{% for d in decisions %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Planned anaesthesia") }} <select name="anaesthesia_type_id"><option value="">—</option>{% for a in anaesthesia %}<option value="{{ a.id }}" {{ 'selected' if a.id == r.anaesthesia_type_id }}>{{ a.name }}</option>{% endfor %}</select></label>
   </div>
-  <label>Reason (high risk, deferred, unfit) <input name="decision_reason" maxlength="300"></label>
-  <label>Fasting (NPO) <input name="npo" maxlength="300" placeholder="Nil by mouth from midnight; clear fluids until 2 h before"></label>
-  <label>Premedication <input name="premedication" maxlength="500" placeholder="e.g. Tab Pantoprazole 40 mg night before and morning"></label>
-  <label>Notes <textarea name="notes" rows="2" maxlength="500"></textarea></label>
-  <div class="form-actions"><button class="btn primary">Save check-up</button></div>
+  <label>{{ tr("Reason (high risk, deferred, unfit)") }} <input name="decision_reason" maxlength="300"></label>
+  <label>{{ tr("Fasting (NPO)") }} <input name="npo" maxlength="300" placeholder="{{ tr('Nil by mouth from midnight; clear fluids until 2 h before') }}"></label>
+  <label>{{ tr("Premedication") }} <input name="premedication" maxlength="500" placeholder="{{ tr('e.g. Tab Pantoprazole 40 mg night before and morning') }}"></label>
+  <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="500"></textarea></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save check-up") }}</button></div>
 </form>
 {% endif %}
 <section class="card">
-  <h2>Previous check-ups</h2>
-  {% for x in history %}<div class="small"><strong>{{ x.decision }}</strong> · ASA {{ x.asa }}{{ 'E' if x.asa_emergency }} · Mallampati {{ x.mallampati }} · {{ x.anaesthetist_name }} · {{ x.created_at|nice_date }} {{ x.created_at[11:16] }}
-    {% if x.comorbidities %}<br>{{ x.comorbidities }}{% endif %}{% if x.decision_reason %}<br>{{ x.decision_reason }}{% endif %}{% if x.npo %}<br>NPO: {{ x.npo }}{% endif %}</div><hr>
-  {% else %}<p class="muted">None yet.</p>{% endfor %}
-  <h2 id="consents">Consents</h2>
+  <h2>{{ tr("Previous check-ups") }}</h2>
+  {% for x in history %}<div class="small"><strong>{{ tr(x.decision) }}</strong> {{ tr("· ASA") }} {{ x.asa }}{{ 'E' if x.asa_emergency }} {{ tr("· Mallampati") }} {{ x.mallampati }} · {{ x.anaesthetist_name }} · {{ x.created_at|nice_date }} {{ x.created_at[11:16] }}
+    {% if x.comorbidities %}<br>{{ x.comorbidities }}{% endif %}{% if x.decision_reason %}<br>{{ x.decision_reason }}{% endif %}{% if x.npo %}<br>{{ tr("NPO:") }} {{ x.npo }}{% endif %}</div><hr>
+  {% else %}<p class="muted">{{ tr("None yet.") }}</p>{% endfor %}
+  <h2 id="consents">{{ tr("Consents") }}</h2>
   {% set consent_mode, consent_edit = 'pac', can('ot_pac', 'create') %}
   {% include "ot/_consents.html" %}
 </section>

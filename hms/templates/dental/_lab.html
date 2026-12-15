@@ -4,12 +4,12 @@
 {% endmacro %}
 {% macro summary(o) %}
 <dl class="kv">
-  <dt>Work</dt><dd><strong>{{ o.work_type }}</strong>{% if o.teeth %} · teeth {{ o.teeth|replace(',', ', ') }}{% endif %}</dd>
-  <dt>Material / shade</dt><dd>{{ o.material or '—' }}{% if o.shade %} · shade {{ o.shade }}{% endif %}</dd>
-  <dt>Sent as</dt><dd>{{ o.impression }} · {{ o.items_sent }}</dd>
-  {% if o.items_received %}<dt>Received</dt><dd>{{ o.items_received }}{% if o.receipt_note %} · {{ o.receipt_note }}{% endif %}</dd>{% endif %}
-  <dt>Priority / dates</dt><dd>{{ o.priority }}{% if o.due_date %} · wanted by {{ o.due_date|nice_date }}{% endif %}{% if o.promised_date %} · promised {{ o.promised_date|nice_date }}{% endif %}{% if o.remakes %} · remakes {{ o.remakes }}{% endif %}</dd>
-  {% if o.instructions %}<dt>Instructions</dt><dd class="pre">{{ o.instructions }}</dd>{% endif %}
-  {% if o.returned_reason %}<dt>Returned</dt><dd class="error-text">{{ o.returned_reason }}</dd>{% endif %}
+  <dt>{{ tr("Work") }}</dt><dd><strong>{{ o.work_type }}</strong>{% if o.teeth %} {{ tr("· teeth") }} {{ o.teeth|replace(',', ', ') }}{% endif %}</dd>
+  <dt>{{ tr("Material / shade") }}</dt><dd>{{ o.material or '—' }}{% if o.shade %} {{ tr("· shade") }} {{ o.shade }}{% endif %}</dd>
+  <dt>{{ tr("Sent as") }}</dt><dd>{{ o.impression }} · {{ o.items_sent }}</dd>
+  {% if o.items_received %}<dt>{{ tr("Received") }}</dt><dd>{{ o.items_received }}{% if o.receipt_note %} · {{ o.receipt_note }}{% endif %}</dd>{% endif %}
+  <dt>{{ tr("Priority / dates") }}</dt><dd>{{ o.priority }}{% if o.due_date %} {{ tr("· wanted by") }} {{ o.due_date|nice_date }}{% endif %}{% if o.promised_date %} {{ tr("· promised") }} {{ o.promised_date|nice_date }}{% endif %}{% if o.remakes %} {{ tr("· remakes") }} {{ o.remakes }}{% endif %}</dd>
+  {% if o.instructions %}<dt>{{ tr("Instructions") }}</dt><dd class="pre">{{ o.instructions }}</dd>{% endif %}
+  {% if o.returned_reason %}<dt>{{ tr("Returned") }}</dt><dd class="error-text">{{ o.returned_reason }}</dd>{% endif %}
 </dl>
 {% endmacro %}

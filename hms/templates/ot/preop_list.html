@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Pre-op checklist{% endblock %}
+{% block title %}{{ tr("Pre-op checklist") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Pre-op checklist</h1></div>
-<form class="toolbar" method="get"><label>From <input type="date" name="date" value="{{ day }}" data-autosubmit></label><span class="small muted">operations of this day and the next</span></form>
+<div class="head"><h1>{{ tr("Pre-op checklist") }}</h1></div>
+<form class="toolbar" method="get"><label>{{ tr("From") }} <input type="date" name="date" value="{{ day }}" data-autosubmit></label><span class="small muted">{{ tr("operations of this day and the next") }}</span></form>
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Operation</th><th>Patient</th><th>Bed</th><th>Procedure</th><th>Checklist</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Operation") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Bed") }}</th><th>{{ tr("Procedure") }}</th><th>{{ tr("Checklist") }}</th><th></th></tr></thead>
   <tbody>{% for r in rows %}{% set pre = preop.get(r.id) %}{% set a = beds[r.id] %}<tr>
     <td class="nowrap">{{ r.scheduled_start|nice_date }} {{ r.scheduled_start[11:16] }}<div class="small muted">{{ r.theatre_name }}</div></td>
     <td>{{ r.patient_name }}<div class="small muted mono">{{ r.mrn }}</div></td>
-    <td class="small">{{ (a.ward ~ ' ' ~ a.bed_no) if a else 'Day case' }}</td>
+    <td class="small">{{ (a.ward ~ ' ' ~ a.bed_no) if a else tr('Day case') }}</td>
     <td class="small">{{ r.surgeon_name }}</td>
-    <td class="small">{% if pre and pre.sent_at %}<span class="badge s-completed">Sent {{ pre.sent_at[11:16] }}</span>{% elif pre %}Started {{ pre.checked_at[11:16] }}{% else %}<span class="warn-text">Not started</span>{% endif %}</td>
-    <td><a class="btn small {{ 'primary' if not (pre and pre.sent_at) }}" href="{{ url_for('otpreop.checklist', rid=r.id) }}">Open</a></td></tr>
-  {% else %}<tr><td colspan="6" class="muted">No operations scheduled.</td></tr>{% endfor %}</tbody></table></div></section>
+    <td class="small">{% if pre and pre.sent_at %}<span class="badge s-completed">{{ tr("Sent") }} {{ pre.sent_at[11:16] }}</span>{% elif pre %}{{ tr("Started") }} {{ pre.checked_at[11:16] }}{% else %}<span class="warn-text">{{ tr("Not started") }}</span>{% endif %}</td>
+    <td><a class="btn small {{ 'primary' if not (pre and pre.sent_at) }}" href="{{ url_for('otpreop.checklist', rid=r.id) }}">{{ tr("Open") }}</a></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No operations scheduled.") }}</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

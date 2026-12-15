@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Pre-op checklist · {{ r.patient_name }}{% endblock %}
+{% block title %}{{ tr("Pre-op checklist ·") }} {{ r.patient_name }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Pre-op checklist · {{ r.patient_name }}</h1>
+<div class="head"><div><h1>{{ tr("Pre-op checklist ·") }} {{ r.patient_name }}</h1>
   <p class="muted"><span class="mono">{{ r.mrn }}</span> · {{ r.theatre_name }} {{ r.scheduled_start|nice_date if r.scheduled_start }} {{ (r.scheduled_start or '')[11:16] }} · {{ r.surgeon_name }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('otpreop.index') }}">All patients</a></div></div>
-<section class="card"><p><strong>{% for pr in procs %}{{ pr.name }}{% if pr.side != 'N/A' %} – {{ pr.side }} side{% endif %}{{ ', ' if not loop.last }}{% endfor %}</strong></p>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('otpreop.index') }}">{{ tr("All patients") }}</a></div></div>
+<section class="card"><p><strong>{% for pr in procs %}{{ pr.name }}{% if pr.side != 'N/A' %} – {{ pr.side }} {{ tr("side") }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</strong></p>
   <ul class="small">
-    {% for name, ok in facts.consents %}<li>{{ name }}: {% if ok %}<span class="ok-text">signed</span>{% else %}<span class="warn-text">not signed</span>{% endif %}</li>{% endfor %}
-    <li>Fasting ordered: {{ facts.npo or '—' }}</li><li>Premedication ordered: {{ facts.premedication or 'none' }}</li>
-    {% if facts.blood_units %}<li>Blood: {{ facts.blood_units }} unit(s) to be arranged</li>{% endif %}
+    {% for name, ok in facts.consents %}<li>{{ name }}: {% if ok %}<span class="ok-text">{{ tr("signed") }}</span>{% else %}<span class="warn-text">{{ tr("not signed") }}</span>{% endif %}</li>{% endfor %}
+    <li>{{ tr("Fasting ordered:") }} {{ facts.npo or '—' }}</li><li>{{ tr("Premedication ordered:") }} {{ facts.premedication or 'none' }}</li>
+    {% if facts.blood_units %}<li>{{ tr("Blood:") }} {{ facts.blood_units }} {{ tr("unit(s) to be arranged") }}</li>{% endif %}
   </ul>
-  {% if r.schedule_override %}<p class="small warn-text">Emergency booking: {{ r.schedule_override }}</p>{% endif %}</section>
-{% if cur and cur.sent_at %}<div class="flash success">Sent to OT {{ cur.sent_at|nice_date }} {{ cur.sent_at[11:16] }}.</div>{% endif %}
+  {% if r.schedule_override %}<p class="small warn-text">{{ tr("Emergency booking:") }} {{ r.schedule_override }}</p>{% endif %}</section>
+{% if cur and cur.sent_at %}<div class="flash success">{{ tr("Sent to OT") }} {{ cur.sent_at|nice_date }} {{ cur.sent_at[11:16] }}.</div>{% endif %}
 <form class="card form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  {% for k, label in checks %}<label class="check"><input type="checkbox" name="{{ k }}" value="1" {{ 'checked' if cur and cur[k] }} {{ 'disabled' if cur and cur.sent_at }}> {{ label }}</label>{% endfor %}
-  <label>Pre-op vitals <input name="vitals" maxlength="200" value="{{ cur.vitals if cur and cur.vitals else '' }}" placeholder="BP, pulse, temperature, SpO2, sugar"></label>
-  <label>Note <input name="note" maxlength="300" value="{{ cur.note if cur and cur.note else '' }}"></label>
+  {% for k, label in checks %}<label class="check"><input type="checkbox" name="{{ k }}" value="1" {{ 'checked' if cur and cur[k] }} {{ 'disabled' if cur and cur.sent_at }}> {{ tr(label) }}</label>{% endfor %}
+  <label>{{ tr("Pre-op vitals") }} <input name="vitals" maxlength="200" value="{{ cur.vitals if cur and cur.vitals else '' }}" placeholder="{{ tr('BP, pulse, temperature, SpO2, sugar') }}"></label>
+  <label>{{ tr("Note") }} <input name="note" maxlength="300" value="{{ cur.note if cur and cur.note else '' }}"></label>
   {% if can('ot_preop', 'edit') and r.status == 'Scheduled' and not (cur and cur.sent_at) %}
-  <div class="form-actions"><button class="btn" name="send" value="0">Save</button><button class="btn primary" name="send" value="1">Send to OT</button></div>{% endif %}
+  <div class="form-actions"><button class="btn" name="send" value="0">{{ tr("Save") }}</button><button class="btn primary" name="send" value="1">{{ tr("Send to OT") }}</button></div>{% endif %}
 </form>
 {% endblock %}

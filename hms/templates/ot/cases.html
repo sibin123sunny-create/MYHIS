@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Theatre cases{% endblock %}
+{% block title %}{{ tr("Theatre cases") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Theatre cases</h1><div class="actions"><a class="btn ghost" href="{{ url_for('otsched.index') }}">OT Schedule</a></div></div>
+<div class="head"><h1>{{ tr("Theatre cases") }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('otsched.index') }}">{{ tr("OT Schedule") }}</a></div></div>
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Booked</th><th>Theatre</th><th>Patient</th><th>Surgeon / anaesthetist</th><th>Stage</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Booked") }}</th><th>{{ tr("Theatre") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Surgeon / anaesthetist") }}</th><th>{{ tr("Stage") }}</th><th></th></tr></thead>
   <tbody>{% for r in rows %}{% set c = cases.get(r.id) %}{% set pre = preop.get(r.id) %}<tr>
     <td class="nowrap">{{ r.scheduled_start|nice_date if r.scheduled_start }} {{ (r.scheduled_start or '')[11:16] }}</td><td>{{ r.theatre_name or '—' }}</td>
     <td>{{ r.patient_name }}<div class="small muted mono">{{ r.mrn }} · {{ r.request_no }}</div></td>
     <td class="small">{{ r.surgeon_name }}<br>{{ r.anaesthetist_name or '—' }}</td>
-    <td class="small">{% if not c %}{{ 'Sent from the ward ' ~ pre.sent_at[11:16] if pre and pre.sent_at else ('Emergency booking' if r.schedule_override else 'Waiting for the ward') }}
-      {% elif r.status == 'In OT' %}<span class="badge s-checkedin">In theatre</span> since {{ c.in_room_at[11:16] }}{{ ' · operating since ' ~ c.incision_at[11:16] if c.incision_at }}
-      {% elif r.status == 'Recovery' %}<span class="badge">Recovery</span> since {{ c.recovery_in_at[11:16] }}
-      {% else %}<span class="badge s-completed">Completed</span> · to {{ (c.destination or '')|lower }}{% endif %}</td>
-    <td><a class="btn small {{ 'primary' if r.status in ('In OT', 'Recovery') or (pre and pre.sent_at) }}" href="{{ url_for('otcase.case', rid=r.id) }}">Open</a></td></tr>
-  {% else %}<tr><td colspan="6" class="muted">No operations booked.</td></tr>{% endfor %}</tbody></table></div></section>
+    <td class="small">{% if not c %}{{ 'Sent from the ward ' ~ pre.sent_at[11:16] if pre and pre.sent_at else (tr('Emergency booking') if r.schedule_override else tr('Waiting for the ward')) }}
+      {% elif r.status == 'In OT' %}<span class="badge s-checkedin">{{ tr("In theatre") }}</span> {{ tr("since") }} {{ c.in_room_at[11:16] }}{{ ' · operating since ' ~ c.incision_at[11:16] if c.incision_at }}
+      {% elif r.status == 'Recovery' %}<span class="badge">{{ tr("Recovery") }}</span> {{ tr("since") }} {{ c.recovery_in_at[11:16] }}
+      {% else %}<span class="badge s-completed">{{ tr("Completed") }}</span> {{ tr("· to") }} {{ (c.destination or '')|lower }}{% endif %}</td>
+    <td><a class="btn small {{ 'primary' if r.status in ('In OT', 'Recovery') or (pre and pre.sent_at) }}" href="{{ url_for('otcase.case', rid=r.id) }}">{{ tr("Open") }}</a></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No operations booked.") }}</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

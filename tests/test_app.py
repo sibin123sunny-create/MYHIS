@@ -10932,6 +10932,20 @@ def test_emr_and_diagnostics_pages_in_arabic(app, client):
     assert "Chief complaints" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
 
 
+def test_dental_and_operation_theatre_pages_in_arabic(app, client):
+    """55b-4b: dental chart set-up, dental lab, OT requests, check-ups, schedule, cases, tariff, charges in Arabic."""
+    login(client)
+    arabic_pages_keep_english_values(app, client, {"dental", "dentalmaster", "dlab", "dlabdoc", "ot", "otdoc", "otbill",
+                                                   "otreport", "otcase", "otpac", "otsched", "otpreop", "ottariff"}, 8)
+    tariff = client.get("/master/ot-tariff/").get_data(as_text=True)
+    assert 'dir="rtl"' in tariff and "الجراح المساعد (% من أتعاب الجراح)" in tariff
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+    assert "Assistant surgeon (% of surgeon fee)" in client.get("/master/ot-tariff/").get_data(as_text=True)
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

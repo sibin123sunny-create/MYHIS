@@ -1,14 +1,14 @@
 {% extends "print_base.html" %}
-{% block title %}Dental treatment plan · {{ p.full_name }}{% endblock %}
-{% block subtitle %}Dental treatment plan and estimate{% endblock %}
+{% block title %}{{ tr("Dental treatment plan ·") }} {{ p.full_name }}{% endblock %}
+{% block subtitle %}{{ tr("Dental treatment plan and estimate") }}{% endblock %}
 {% block sheet %}
 <h1>{{ p.full_name }}</h1>
-<p class="small">{{ p.mrn }} · {{ age(p.date_of_birth) or '—' }} yrs{% if p.gender %} / {{ p.gender }}{% endif %}</p>
-{% if dx %}<h2>Diagnoses</h2><ul>{% for r in dx %}<li>{{ teeth_label(r) }}: {{ r.diagnosis_name }}{% if r.surfaces %} ({{ r.surfaces }}){% endif %}</li>{% endfor %}</ul>{% endif %}
-<h2>Planned treatment</h2>
-<table><thead><tr><th>Teeth</th><th>Treatment</th><th>Qty</th><th class="right">Estimate</th></tr></thead>
+<p class="small">{{ p.mrn }} · {{ age(p.date_of_birth) or '—' }} {{ tr("yrs") }}{% if p.gender %} / {{ tr(p.gender) }}{% endif %}</p>
+{% if dx %}<h2>{{ tr("Diagnoses") }}</h2><ul>{% for r in dx %}<li>{{ teeth_label(r) }}: {{ r.diagnosis_name }}{% if r.surfaces %} ({{ r.surfaces }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+<h2>{{ tr("Planned treatment") }}</h2>
+<table><thead><tr><th>{{ tr("Teeth") }}</th><th>{{ tr("Treatment") }}</th><th>{{ tr("Qty") }}</th><th class="right">{{ tr("Estimate") }}</th></tr></thead>
   <tbody>{% for r in rows %}<tr><td>{{ teeth_label(r) }}{% if r.surfaces %} ({{ r.surfaces }}){% endif %}</td><td>{{ r.treatment_name }}</td><td>{{ r.qty }}</td><td class="right">{{ '%.2f'|format(r.estimate or 0) }}</td></tr>{% endfor %}</tbody>
-  <tfoot><tr><th colspan="3">Estimated total</th><th class="right">{{ '%.2f'|format(total) }}</th></tr></tfoot></table>
-<p class="small">The estimate may change if the treatment changes. Laboratory work and materials are included where listed.</p>
-<div class="foot">Dentist: ____________________ &nbsp;&nbsp; Patient: ____________________</div>
+  <tfoot><tr><th colspan="3">{{ tr("Estimated total") }}</th><th class="right">{{ '%.2f'|format(total) }}</th></tr></tfoot></table>
+<p class="small">{{ tr("The estimate may change if the treatment changes. Laboratory work and materials are included where listed.") }}</p>
+<div class="foot">{{ tr("Dentist:") }} ____________________ &nbsp;&nbsp; {{ tr("Patient:") }} ____________________</div>
 {% endblock %}

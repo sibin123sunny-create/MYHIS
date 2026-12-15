@@ -1,14 +1,13 @@
 {% extends "print_base.html" %}
-{% block title %}Surgery estimate {{ r.request_no }}{% endblock %}
-{% block subtitle %}Surgery estimate{% endblock %}
+{% block title %}{{ tr("Surgery estimate") }} {{ r.request_no }}{% endblock %}
+{% block subtitle %}{{ tr("Surgery estimate") }}{% endblock %}
 {% block sheet %}
-<h1>Surgery estimate – {{ r.request_no }}</h1>
-<p class="small"><strong>{{ r.patient_name }}</strong> · {{ r.mrn }}{% if r.gender %} · {{ r.gender }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} yrs{% endif %}
-  · surgeon {{ r.surgeon_name }} · planned {{ r.planned_date|nice_date }} · {{ r.urgency }}</p>
+<h1>{{ tr("Surgery estimate –") }} {{ r.request_no }}</h1>
+<p class="small"><strong>{{ r.patient_name }}</strong> · {{ r.mrn }}{% if r.gender %} · {{ tr(r.gender) }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} {{ tr("yrs") }}{% endif %}
+  {{ tr("· surgeon") }} {{ r.surgeon_name }} {{ tr("· planned") }} {{ r.planned_date|nice_date }} · {{ r.urgency }}</p>
 <p class="small">{% for pr in procs %}{{ pr.name }}{% if pr.side != 'N/A' %} ({{ pr.side }}){% endif %}{{ ', ' if not loop.last }}{% endfor %} · {{ r.diagnosis }}
-  · anaesthesia {{ r.anaesthesia_name or 'to be decided' }} · room {{ r.room_category_name or 'day case' }}</p>
+  {{ tr("· anaesthesia") }} {{ r.anaesthesia_name or 'to be decided' }} {{ tr("· room") }} {{ r.room_category_name or 'day case' }}</p>
 {% include "ot/_estimate_table.html" %}
-<p class="small">This is an estimate. The final bill follows the procedures actually done, the anaesthesia given, the
-  time in theatre and the room; implants, consumables, medicines, investigations and the stay are charged separately.</p>
-<div class="foot">Patient / relative: ____________________ &nbsp;&nbsp; Counselled by: ____________________</div>
+<p class="small">{{ tr("This is an estimate. The final bill follows the procedures actually done, the anaesthesia given, the time in theatre and the room; implants, consumables, medicines, investigations and the stay are charged separately.") }}</p>
+<div class="foot">{{ tr("Patient / relative:") }} ____________________ &nbsp;&nbsp; {{ tr("Counselled by:") }} ____________________</div>
 {% endblock %}

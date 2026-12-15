@@ -1,24 +1,24 @@
 {% extends "base.html" %}
 {% from "dental/_lab.html" import status_badge %}
-{% block title %}Dental Lab{% endblock %}
+{% block title %}{{ tr("Dental Lab") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Dental Lab · Cases</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('dlab.rates') }}">Rate card</a><a class="btn ghost" href="{{ url_for('dlab.costs') }}">Lab costs</a></div></div>
+<div class="head"><h1>{{ tr("Dental Lab · Cases") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dlab.rates') }}">{{ tr("Rate card") }}</a><a class="btn ghost" href="{{ url_for('dlab.costs') }}">{{ tr("Lab costs") }}</a></div></div>
 <div class="tabs-row">
-  <a class="btn small {{ 'primary' if status == 'open' else 'ghost' }}" href="{{ url_for('dlab.worklist', status='open') }}">Open</a>
-  {% for s in statuses %}<a class="btn small {{ 'primary' if status == s else 'ghost' }}" href="{{ url_for('dlab.worklist', status=s) }}">{{ s }} ({{ counts.get(s, 0) }})</a>{% endfor %}
+  <a class="btn small {{ 'primary' if status == 'open' else 'ghost' }}" href="{{ url_for('dlab.worklist', status='open') }}">{{ tr("Open") }}</a>
+  {% for s in statuses %}<a class="btn small {{ 'primary' if status == s else 'ghost' }}" href="{{ url_for('dlab.worklist', status=s) }}">{{ tr(s) }} ({{ counts.get(s, 0) }})</a>{% endfor %}
 </div>
 <form class="toolbar" method="get"><input type="hidden" name="status" value="{{ status }}">
-  <input type="search" name="q" value="{{ q }}" placeholder="Case no., patient or MRN" aria-label="Search cases"><button class="btn">Search</button></form>
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Case no., patient or MRN') }}" aria-label="{{ tr('Search cases') }}"><button class="btn">{{ tr("Search") }}</button></form>
 <div class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Case</th><th>Patient</th><th>Work</th><th>Doctor</th><th>Technicians</th><th>Due / promised</th><th>Status</th></tr></thead>
+  <thead><tr><th>{{ tr("Case") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Work") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Technicians") }}</th><th>{{ tr("Due / promised") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>{% for o in rows %}{% set when = o.promised_date or o.due_date %}
-    <tr><td><a class="mono" href="{{ url_for('dlab.case', oid=o.id) }}">{{ o.order_no }}</a>{% if o.priority == 'Urgent' %} <span class="badge s-cancelled">Urgent</span>{% endif %}</td>
+    <tr><td><a class="mono" href="{{ url_for('dlab.case', oid=o.id) }}">{{ o.order_no }}</a>{% if o.priority == 'Urgent' %} <span class="badge s-cancelled">{{ tr("Urgent") }}</span>{% endif %}</td>
       <td>{{ o.patient_name }} <span class="mono muted small">{{ o.mrn }}</span></td>
       <td>{{ o.work_type }}{% if o.teeth %} <span class="muted small">· {{ o.teeth|replace(',', ', ') }}</span>{% endif %}{% if o.material %}<div class="small muted">{{ o.material }}{% if o.shade %} · {{ o.shade }}{% endif %}</div>{% endif %}</td>
       <td>{{ o.doctor_name }}</td><td class="small">{{ techs.get(o.id, '') }}</td>
       <td class="nowrap">{% if when %}<span class="{{ 'error-text' if when < today and o.status not in ('Fitted', 'Cancelled', 'Dispatched') }}">{{ when|nice_date }}</span>{% else %}—{% endif %}</td>
       <td>{{ status_badge(o.status) }}</td></tr>
-  {% else %}<tr><td colspan="7" class="muted">No cases{{ ' match' if q else '' }}.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr('No cases match.') if q else tr('No cases.') }}</td></tr>{% endfor %}</tbody>
 </table></div></div>
 {% endblock %}

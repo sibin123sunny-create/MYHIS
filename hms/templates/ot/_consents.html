@@ -2,24 +2,24 @@
    (anaesthetist: anaesthesia); consent_edit: whether this user may act #}
 {% set back_url = url_for('otdoc.view', rid=r.id) if consent_mode == 'doc' else url_for('otpac.pac', rid=r.id) %}
 <div class="table-wrap"><table class="compact">
-  <thead><tr><th>Consent</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Consent") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
   <tbody>{% for k in needed %}{% set c = consents|selectattr('kind', 'equalto', k)|rejectattr('status', 'equalto', 'Withdrawn')|list|last %}
     <tr><td>{{ kinds[k] }}</td>
-      <td>{% if c and c.status == 'Signed' %}<span class="badge s-completed">Signed</span> <span class="small muted">{{ c.signed_on|nice_date }} · {{ c.signer_name }} ({{ c.signer_relation }}) · witness {{ c.witness }} · {{ c.doctor_name or '' }} · v{{ c.version }}</span>
-          {% elif c %}<span class="badge s-checkedin">Prepared</span>{% else %}<span class="muted">Not prepared</span>{% endif %}</td>
-      <td class="nowrap">{% if c %}<a class="btn small ghost" href="{{ url_for('otdoc.print_consent', cid=c.id) }}" target="_blank">Print</a>{% endif %}
+      <td>{% if c and c.status == 'Signed' %}<span class="badge s-completed">{{ tr("Signed") }}</span> <span class="small muted">{{ c.signed_on|nice_date }} · {{ c.signer_name }} ({{ c.signer_relation }}) · witness {{ c.witness }} · {{ c.doctor_name or '' }} · v{{ c.version }}</span>
+          {% elif c %}<span class="badge s-checkedin">{{ tr("Prepared") }}</span>{% else %}<span class="muted">{{ tr("Not prepared") }}</span>{% endif %}</td>
+      <td class="nowrap">{% if c %}<a class="btn small ghost" href="{{ url_for('otdoc.print_consent', cid=c.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
         {% if consent_edit and r.status in ('Requested', 'PAC done', 'Scheduled', 'Postponed') and ((consent_mode == 'doc' and k != 'anaesthesia') or (consent_mode == 'pac' and k == 'anaesthesia')) %}
-          {% if not c %}<form class="inline" method="post" action="{{ url_for('otdoc.prepare_consent', rid=r.id, kind=k) if consent_mode == 'doc' else url_for('otpac.prepare_consent', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">Prepare</button></form>
-          {% elif c.status == 'Pending' %}<details class="inline-menu"><summary class="btn small primary">Record signed</summary>
+          {% if not c %}<form class="inline" method="post" action="{{ url_for('otdoc.prepare_consent', rid=r.id, kind=k) if consent_mode == 'doc' else url_for('otpac.prepare_consent', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Prepare") }}</button></form>
+          {% elif c.status == 'Pending' %}<details class="inline-menu"><summary class="btn small primary">{{ tr("Record signed") }}</summary>
             <form class="form" method="post" action="{{ url_for('otdoc.sign_consent' if consent_mode == 'doc' else 'otpac.sign_consent', cid=c.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back_url }}">
-              <input name="signer_name" maxlength="100" required placeholder="Signed by" aria-label="Signed by">
-              <input name="signer_relation" maxlength="40" required placeholder="Relation (Self, wife …)" aria-label="Relation">
-              <input name="witness" maxlength="100" required placeholder="Witness" aria-label="Witness">
-              <select name="doctor_id" aria-label="Doctor">{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == r.surgeon_id }}>{{ d.full_name }}</option>{% endfor %}</select>
-              <input type="date" name="signed_on" value="{{ today() }}" max="{{ today() }}" aria-label="Signed on">
-              <button class="btn small primary">Save</button></form></details>{% endif %}
-          {% if c %}<details class="inline-menu"><summary class="btn small ghost">Withdraw</summary>
+              <input name="signer_name" maxlength="100" required placeholder="{{ tr('Signed by') }}" aria-label="{{ tr('Signed by') }}">
+              <input name="signer_relation" maxlength="40" required placeholder="{{ tr('Relation (Self, wife …)') }}" aria-label="{{ tr('Relation') }}">
+              <input name="witness" maxlength="100" required placeholder="{{ tr('Witness') }}" aria-label="{{ tr('Witness') }}">
+              <select name="doctor_id" aria-label="{{ tr('Doctor') }}">{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == r.surgeon_id }}>{{ d.full_name }}</option>{% endfor %}</select>
+              <input type="date" name="signed_on" value="{{ today() }}" max="{{ today() }}" aria-label="{{ tr('Signed on') }}">
+              <button class="btn small primary">{{ tr("Save") }}</button></form></details>{% endif %}
+          {% if c %}<details class="inline-menu"><summary class="btn small ghost">{{ tr("Withdraw") }}</summary>
             <form method="post" action="{{ url_for('otdoc.withdraw_consent' if consent_mode == 'doc' else 'otpac.withdraw_consent', cid=c.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back_url }}">
-              <input name="reason" maxlength="200" required placeholder="Reason" aria-label="Reason"><button class="btn small">Withdraw</button></form></details>{% endif %}
+              <input name="reason" maxlength="200" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Withdraw") }}</button></form></details>{% endif %}
         {% endif %}</td></tr>
   {% endfor %}</tbody></table></div>

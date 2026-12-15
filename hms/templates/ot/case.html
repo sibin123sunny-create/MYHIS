@@ -1,130 +1,130 @@
 {% extends "base.html" %}
 {% import "allergies/_banner.html" as al %}
-{% block title %}Theatre · {{ r.patient_name }}{% endblock %}
+{% block title %}{{ tr("Theatre ·") }} {{ r.patient_name }}{% endblock %}
 {% macro checklist(items, saved, editable) %}
-  {% for k, label in items %}<label class="check"><input type="checkbox" name="{{ k }}" value="1" {{ 'checked' if saved }} {{ 'disabled' if not editable }}> {{ label }}</label>{% endfor %}
+  {% for k, label in items %}<label class="check"><input type="checkbox" name="{{ k }}" value="1" {{ 'checked' if saved }} {{ 'disabled' if not editable }}> {{ tr(label) }}</label>{% endfor %}
 {% endmacro %}
 {% block content %}
 {% set edit = can('ot_case', 'edit') %}
 {% set inot = r.status == 'In OT' %}
-<div class="head"><div><h1>🔪 {{ r.patient_name }} <span class="badge">{{ r.status }}</span></h1>
-  <p class="muted"><span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ r.gender }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %}
+<div class="head"><div><h1>🔪 {{ r.patient_name }} <span class="badge">{{ tr(r.status) }}</span></h1>
+  <p class="muted"><span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ tr(r.gender) }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %}
     · <a class="mono" href="{{ url_for('otdoc.view', rid=r.id) }}">{{ r.request_no }}</a> · {{ r.theatre_name or '' }} {{ (r.scheduled_start or '')[11:16] }}
-    · {{ r.surgeon_name }}{% if r.assistant_name %} + {{ r.assistant_name }}{% endif %} · anaesthetist {{ r.anaesthetist_name or '—' }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('otcase.index') }}">All cases</a></div></div>
+    · {{ r.surgeon_name }}{% if r.assistant_name %} + {{ r.assistant_name }}{% endif %} {{ tr("· anaesthetist") }} {{ r.anaesthetist_name or '—' }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('otcase.index') }}">{{ tr("All cases") }}</a></div></div>
 {{ al.banner(allergies, none) }}
-<section class="card"><p><strong>Planned:</strong> {% for pr in procs %}{{ pr.name }}{% if pr.side != 'N/A' %} – {{ pr.side }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}
-  · {{ r.diagnosis }}{% if pac %} · ASA {{ pac.asa }}{{ 'E' if pac.asa_emergency }}, Mallampati {{ pac.mallampati }}{% endif %}
-  {% if r.blood_units %} · blood {{ r.blood_units }} unit(s){% endif %}{% if r.implants_note %} · implants: {{ r.implants_note }}{% endif %}</p>
-  <p class="small">{% if c %}In theatre {{ c.in_room_at[11:16] }}{{ ' · incision ' ~ c.incision_at[11:16] if c.incision_at }}{{ ' · surgery ended ' ~ c.surgery_end_at[11:16] if c.surgery_end_at }}{{ ' · out ' ~ c.out_of_room_at[11:16] if c.out_of_room_at }}{% if minutes %} · <strong>{{ minutes }} min in theatre</strong>{% endif %}{{ ' · recovery discharge ' ~ c.recovery_out_at[11:16] ~ ' to ' ~ c.destination|lower if c.recovery_out_at }}
-  {% elif preop and preop.sent_at %}Sent from the ward {{ preop.sent_at[11:16] }}{% elif r.schedule_override %}<span class="warn-text">Emergency booking: {{ r.schedule_override }}</span>{% else %}<span class="warn-text">The ward hasn't sent the patient yet.</span>{% endif %}</p></section>
+<section class="card"><p><strong>{{ tr("Planned:") }}</strong> {% for pr in procs %}{{ pr.name }}{% if pr.side != 'N/A' %} – {{ pr.side }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}
+  · {{ r.diagnosis }}{% if pac %} {{ tr("· ASA") }} {{ pac.asa }}{{ 'E' if pac.asa_emergency }}, Mallampati {{ pac.mallampati }}{% endif %}
+  {% if r.blood_units %} {{ tr("· blood") }} {{ r.blood_units }} {{ tr("unit(s)") }}{% endif %}{% if r.implants_note %} {{ tr("· implants:") }} {{ r.implants_note }}{% endif %}</p>
+  <p class="small">{% if c %}{{ tr("In theatre") }} {{ c.in_room_at[11:16] }}{{ ' · incision ' ~ c.incision_at[11:16] if c.incision_at }}{{ ' · surgery ended ' ~ c.surgery_end_at[11:16] if c.surgery_end_at }}{{ ' · out ' ~ c.out_of_room_at[11:16] if c.out_of_room_at }}{% if minutes %} · <strong>{{ minutes }} {{ tr("min in theatre") }}</strong>{% endif %}{{ ' · recovery discharge ' ~ c.recovery_out_at[11:16] ~ ' to ' ~ c.destination|lower if c.recovery_out_at }}
+  {% elif preop and preop.sent_at %}{{ tr("Sent from the ward") }} {{ preop.sent_at[11:16] }}{% elif r.schedule_override %}<span class="warn-text">{{ tr("Emergency booking:") }} {{ r.schedule_override }}</span>{% else %}<span class="warn-text">{{ tr("The ward hasn't sent the patient yet.") }}</span>{% endif %}</p></section>
 
 <div class="two-col">
 <form class="card form" id="sign_in" method="post" action="{{ url_for('otcase.save', rid=r.id, step='sign_in') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>1 · Sign in <span class="small muted">before anaesthesia</span></h2>
+  <h2>{{ tr("1 · Sign in") }} <span class="small muted">{{ tr("before anaesthesia") }}</span></h2>
   {{ checklist(sign_in, c, edit and not c and r.status == 'Scheduled') }}
-  {% if edit and not c and r.status == 'Scheduled' %}<label>Time in theatre <input type="datetime-local" name="in_room_at" value="{{ now }}" max="{{ now }}"></label>
-  <div class="form-actions"><button class="btn primary">Sign in</button></div>{% elif c %}<p class="small ok-text">Done {{ c.in_room_at[11:16] }}</p>{% endif %}
+  {% if edit and not c and r.status == 'Scheduled' %}<label>{{ tr("Time in theatre") }} <input type="datetime-local" name="in_room_at" value="{{ now }}" max="{{ now }}"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Sign in") }}</button></div>{% elif c %}<p class="small ok-text">{{ tr("Done") }} {{ c.in_room_at[11:16] }}</p>{% endif %}
 </form>
 <form class="card form" id="time_out" method="post" action="{{ url_for('otcase.save', rid=r.id, step='time_out') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>2 · Time out <span class="small muted">before incision</span></h2>
+  <h2>{{ tr("2 · Time out") }} <span class="small muted">{{ tr("before incision") }}</span></h2>
   {% set to = (c.time_out|fromjson) if c and c.time_out else none %}
   {{ checklist(time_out, to, edit and c and not to and inot) }}
-  {% if to %}<p class="small">Antibiotic: {{ to.antibiotic }}</p><p class="small ok-text">Incision {{ c.incision_at[11:16] }}</p>
+  {% if to %}<p class="small">{{ tr("Antibiotic:") }} {{ to.antibiotic }}</p><p class="small ok-text">{{ tr("Incision") }} {{ c.incision_at[11:16] }}</p>
   {% elif edit and c and inot %}
-  <fieldset><legend>Antibiotic prophylaxis in the last 60 minutes</legend>
-    <label class="check"><input type="radio" name="antibiotic" value="given"> Given: <input name="antibiotic_detail" maxlength="200" placeholder="Inj Cefazolin 2 g IV 09:10"></label>
-    <label class="check"><input type="radio" name="antibiotic" value="na"> Not applicable</label></fieldset>
-  <label>Incision time <input type="datetime-local" name="incision_at" value="{{ now }}" max="{{ now }}"></label>
-  <div class="form-actions"><button class="btn primary">Time out done</button></div>{% endif %}
+  <fieldset><legend>{{ tr("Antibiotic prophylaxis in the last 60 minutes") }}</legend>
+    <label class="check"><input type="radio" name="antibiotic" value="given"> {{ tr("Given:") }} <input name="antibiotic_detail" maxlength="200" placeholder="{{ tr('Inj Cefazolin 2 g IV 09:10') }}"></label>
+    <label class="check"><input type="radio" name="antibiotic" value="na"> {{ tr("Not applicable") }}</label></fieldset>
+  <label>{{ tr("Incision time") }} <input type="datetime-local" name="incision_at" value="{{ now }}" max="{{ now }}"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Time out done") }}</button></div>{% endif %}
 </form>
 </div>
 
 {% if c %}
 <div class="two-col">
 <form class="card form" id="anaesthesia" method="post" action="{{ url_for('otcase.save', rid=r.id, step='anaesthesia') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>Anaesthesia record</h2>
+  <h2>{{ tr("Anaesthesia record") }}</h2>
   {% set ro = not (edit and inot) %}
   <div class="row2">
-    <label>Anaesthesia given <select name="anaesthesia_type_id" {{ 'disabled' if ro }}>{% for a in anaesthesia %}<option value="{{ a.id }}" {{ 'selected' if a.id == c.anaesthesia_type_id }}>{{ a.name }}</option>{% endfor %}</select></label>
-    <label>Airway <select name="airway" {{ 'disabled' if ro }}><option value="">—</option>{% for x in airways %}<option {{ 'selected' if x == c.airway }}>{{ x }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Anaesthesia given") }} <select name="anaesthesia_type_id" {{ 'disabled' if ro }}>{% for a in anaesthesia %}<option value="{{ a.id }}" {{ 'selected' if a.id == c.anaesthesia_type_id }}>{{ a.name }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Airway") }} <select name="airway" {{ 'disabled' if ro }}><option value="">—</option>{% for x in airways %}<option value="{{ x }}" {{ 'selected' if x == c.airway }}>{{ tr(x) }}</option>{% endfor %}</select></label>
   </div>
-  <label>Airway detail <input name="airway_detail" maxlength="100" value="{{ c.airway_detail or '' }}" placeholder="ETT 7.5 cuffed, grade I view" {{ 'disabled' if ro }}></label>
-  <label>Agents and drugs <textarea name="agents" rows="2" maxlength="1000" placeholder="Propofol 150 mg, fentanyl 100 mcg, atracurium 35 mg, sevoflurane …" {{ 'disabled' if ro }}>{{ c.agents or '' }}</textarea></label>
+  <label>{{ tr("Airway detail") }} <input name="airway_detail" maxlength="100" value="{{ c.airway_detail or '' }}" placeholder="{{ tr('ETT 7.5 cuffed, grade I view') }}" {{ 'disabled' if ro }}></label>
+  <label>{{ tr("Agents and drugs") }} <textarea name="agents" rows="2" maxlength="1000" placeholder="{{ tr('Propofol 150 mg, fentanyl 100 mcg, atracurium 35 mg, sevoflurane …') }}" {{ 'disabled' if ro }}>{{ c.agents or '' }}</textarea></label>
   <div class="row2">
-    <label>Anaesthesia start <input type="datetime-local" name="anaesthesia_start" value="{{ (c.anaesthesia_start or '')[:16]|replace(' ', 'T') }}" max="{{ now }}" {{ 'disabled' if ro }}></label>
-    <label>Anaesthesia end <input type="datetime-local" name="anaesthesia_end" value="{{ (c.anaesthesia_end or '')[:16]|replace(' ', 'T') }}" max="{{ now }}" {{ 'disabled' if ro }}></label>
-  </div>
-  <div class="row2">
-    <label>Crystalloid (mL) <input type="number" name="crystalloid_ml" min="0" value="{{ c.crystalloid_ml if c.crystalloid_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
-    <label>Colloid (mL) <input type="number" name="colloid_ml" min="0" value="{{ c.colloid_ml if c.colloid_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Anaesthesia start") }} <input type="datetime-local" name="anaesthesia_start" value="{{ (c.anaesthesia_start or '')[:16]|replace(' ', 'T') }}" max="{{ now }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Anaesthesia end") }} <input type="datetime-local" name="anaesthesia_end" value="{{ (c.anaesthesia_end or '')[:16]|replace(' ', 'T') }}" max="{{ now }}" {{ 'disabled' if ro }}></label>
   </div>
   <div class="row2">
-    <label>Blood given (units) <input type="number" name="blood_units_given" min="0" value="{{ c.blood_units_given if c.blood_units_given is not none else '' }}" {{ 'disabled' if ro }}></label>
-    <label>Blood loss (mL) <input type="number" name="blood_loss_ml" min="0" value="{{ c.blood_loss_ml if c.blood_loss_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Crystalloid (mL)") }} <input type="number" name="crystalloid_ml" min="0" value="{{ c.crystalloid_ml if c.crystalloid_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Colloid (mL)") }} <input type="number" name="colloid_ml" min="0" value="{{ c.colloid_ml if c.colloid_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
   </div>
-  <label>Urine output (mL) <input type="number" name="urine_ml" min="0" value="{{ c.urine_ml if c.urine_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
-  <label>Notes <input name="anaesthesia_note" maxlength="500" value="{{ c.anaesthesia_note or '' }}" {{ 'disabled' if ro }}></label>
-  {% if not ro %}<div class="form-actions"><button class="btn">Save anaesthesia record</button></div>{% endif %}
+  <div class="row2">
+    <label>{{ tr("Blood given (units)") }} <input type="number" name="blood_units_given" min="0" value="{{ c.blood_units_given if c.blood_units_given is not none else '' }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Blood loss (mL)") }} <input type="number" name="blood_loss_ml" min="0" value="{{ c.blood_loss_ml if c.blood_loss_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
+  </div>
+  <label>{{ tr("Urine output (mL)") }} <input type="number" name="urine_ml" min="0" value="{{ c.urine_ml if c.urine_ml is not none else '' }}" {{ 'disabled' if ro }}></label>
+  <label>{{ tr("Notes") }} <input name="anaesthesia_note" maxlength="500" value="{{ c.anaesthesia_note or '' }}" {{ 'disabled' if ro }}></label>
+  {% if not ro %}<div class="form-actions"><button class="btn">{{ tr("Save anaesthesia record") }}</button></div>{% endif %}
 </form>
-<section class="card" id="vitals"><h2>Vitals chart</h2>
-  <div class="table-wrap"><table class="compact"><thead><tr><th>Phase</th><th>Time</th><th>BP</th><th>Pulse</th><th>SpO2</th><th>EtCO2</th><th>Pain</th><th>Aldrete</th><th>Note</th></tr></thead>
+<section class="card" id="vitals"><h2>{{ tr("Vitals chart") }}</h2>
+  <div class="table-wrap"><table class="compact"><thead><tr><th>{{ tr("Phase") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Pulse") }}</th><th>{{ tr("SpO2") }}</th><th>{{ tr("EtCO2") }}</th><th>{{ tr("Pain") }}</th><th>{{ tr("Aldrete") }}</th><th>{{ tr("Note") }}</th></tr></thead>
     <tbody>{% for v in vitals %}<tr><td class="small">{{ v.phase }}</td><td>{{ v.at[11:16] }}</td><td>{{ v.bp or '' }}</td><td>{{ v.pulse or '' }}</td><td>{{ v.spo2 or '' }}</td><td>{{ v.etco2 or '' }}</td><td>{{ v.pain if v.pain is not none else '' }}</td><td>{{ v.aldrete if v.aldrete is not none else '' }}</td><td class="small">{{ v.note or '' }}</td></tr>
-    {% else %}<tr><td colspan="9" class="muted">Nothing charted.</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<tr><td colspan="9" class="muted">{{ tr("Nothing charted.") }}</td></tr>{% endfor %}</tbody></table></div>
   {% if edit and r.status in ('In OT', 'Recovery') %}
   <form class="toolbar" method="post" action="{{ url_for('otcase.save', rid=r.id, step='vitals') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <input type="datetime-local" name="at" value="{{ now }}" max="{{ now }}" aria-label="Time">
-    <input name="bp" maxlength="15" placeholder="BP" class="w-sm" aria-label="BP"><input type="number" name="pulse" placeholder="Pulse" class="w-sm" aria-label="Pulse">
-    <input type="number" name="spo2" placeholder="SpO2" class="w-sm" aria-label="SpO2">
-    {% if inot %}<input type="number" name="etco2" placeholder="EtCO2" class="w-sm" aria-label="EtCO2">{% else %}<input type="number" name="pain" min="0" max="10" placeholder="Pain" class="w-sm" aria-label="Pain"><input type="number" name="aldrete" min="0" max="10" placeholder="Aldrete" class="w-sm" aria-label="Aldrete" required>{% endif %}
-    <input name="note" maxlength="200" placeholder="Note" aria-label="Note"><button class="btn small">Add</button></form>{% endif %}
+    <input type="datetime-local" name="at" value="{{ now }}" max="{{ now }}" aria-label="{{ tr('Time') }}">
+    <input name="bp" maxlength="15" placeholder="{{ tr('BP') }}" class="w-sm" aria-label="{{ tr('BP') }}"><input type="number" name="pulse" placeholder="{{ tr('Pulse') }}" class="w-sm" aria-label="{{ tr('Pulse') }}">
+    <input type="number" name="spo2" placeholder="{{ tr('SpO2') }}" class="w-sm" aria-label="{{ tr('SpO2') }}">
+    {% if inot %}<input type="number" name="etco2" placeholder="{{ tr('EtCO2') }}" class="w-sm" aria-label="{{ tr('EtCO2') }}">{% else %}<input type="number" name="pain" min="0" max="10" placeholder="{{ tr('Pain') }}" class="w-sm" aria-label="{{ tr('Pain') }}"><input type="number" name="aldrete" min="0" max="10" placeholder="{{ tr('Aldrete') }}" class="w-sm" aria-label="{{ tr('Aldrete') }}" required>{% endif %}
+    <input name="note" maxlength="200" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
 </section>
 </div>
 
 <form class="card form" id="op_note" method="post" action="{{ url_for('otcase.save', rid=r.id, step='op_note') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>3 · Operation note</h2>
+  <h2>{{ tr("3 · Operation note") }}</h2>
   {% set ro = not (edit and inot and c.time_out) %}
-  <p class="small muted">The procedures actually done (the final charge uses these).</p>
+  <p class="small muted">{{ tr("The procedures actually done (the final charge uses these).") }}</p>
   <table class="compact"><tbody>{% for i in range(5) %}{% set d = done[i] if i < done|length else none %}<tr>
-    <td><select name="service_id" aria-label="Procedure" {{ 'disabled' if ro }}><option value="">—</option>{% for s in services %}<option value="{{ s.id }}" {{ 'selected' if d and d.service_id == s.id }}>{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></td>
-    <td><select name="side" aria-label="Side" {{ 'disabled' if ro }}>{% for x in sides %}<option {{ 'selected' if d and d.side == x }}>{{ x }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table>
-  <label>Findings <textarea name="findings" rows="2" maxlength="2000" {{ 'disabled' if ro }}>{{ c.findings or '' }}</textarea></label>
-  <label><span>Procedure details<b class="star">*</b></span><textarea name="details" rows="4" maxlength="4000" {{ 'disabled' if ro }}>{{ c.details or '' }}</textarea></label>
+    <td><select name="service_id" aria-label="{{ tr('Procedure') }}" {{ 'disabled' if ro }}><option value="">—</option>{% for s in services %}<option value="{{ s.id }}" {{ 'selected' if d and d.service_id == s.id }}>{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></td>
+    <td><select name="side" aria-label="{{ tr('Side') }}" {{ 'disabled' if ro }}>{% for x in sides %}<option value="{{ x }}" {{ 'selected' if d and d.side == x }}>{{ tr(x) }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table>
+  <label>{{ tr("Findings") }} <textarea name="findings" rows="2" maxlength="2000" {{ 'disabled' if ro }}>{{ c.findings or '' }}</textarea></label>
+  <label><span>{{ tr("Procedure details") }}<b class="star">*</b></span><textarea name="details" rows="4" maxlength="4000" {{ 'disabled' if ro }}>{{ c.details or '' }}</textarea></label>
   <div class="row2">
-    <label>Complications <input name="complications" maxlength="1000" value="{{ c.complications or '' }}" placeholder="None" {{ 'disabled' if ro }}></label>
-    <label>Drains <input name="drains" maxlength="300" value="{{ c.drains or '' }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Complications") }} <input name="complications" maxlength="1000" value="{{ c.complications or '' }}" placeholder="{{ tr('None') }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Drains") }} <input name="drains" maxlength="300" value="{{ c.drains or '' }}" {{ 'disabled' if ro }}></label>
   </div>
   <div class="row2">
-    <label>Implants used <input name="implants" maxlength="1000" value="{{ c.implants or '' }}" placeholder="Make, size, batch / serial" {{ 'disabled' if ro }}></label>
-    <label>Specimens <input name="specimens" maxlength="500" value="{{ c.specimens or '' }}" placeholder="Appendix for histopathology" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Implants used") }} <input name="implants" maxlength="1000" value="{{ c.implants or '' }}" placeholder="{{ tr('Make, size, batch / serial') }}" {{ 'disabled' if ro }}></label>
+    <label>{{ tr("Specimens") }} <input name="specimens" maxlength="500" value="{{ c.specimens or '' }}" placeholder="{{ tr('Appendix for histopathology') }}" {{ 'disabled' if ro }}></label>
   </div>
-  <label>End of surgery <input type="datetime-local" name="surgery_end_at" value="{{ (c.surgery_end_at or now)[:16]|replace(' ', 'T') }}" max="{{ now }}" {{ 'disabled' if ro }}></label>
-  {% if not ro %}<div class="form-actions"><button class="btn primary">Save operation note</button></div>{% elif not c.time_out %}<p class="small muted">After the time out.</p>{% endif %}
+  <label>{{ tr("End of surgery") }} <input type="datetime-local" name="surgery_end_at" value="{{ (c.surgery_end_at or now)[:16]|replace(' ', 'T') }}" max="{{ now }}" {{ 'disabled' if ro }}></label>
+  {% if not ro %}<div class="form-actions"><button class="btn primary">{{ tr("Save operation note") }}</button></div>{% elif not c.time_out %}<p class="small muted">{{ tr("After the time out.") }}</p>{% endif %}
 </form>
 
 <div class="two-col">
 <form class="card form" id="sign_out" method="post" action="{{ url_for('otcase.save', rid=r.id, step='sign_out') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>4 · Sign out <span class="small muted">before leaving theatre</span></h2>
+  <h2>{{ tr("4 · Sign out") }} <span class="small muted">{{ tr("before leaving theatre") }}</span></h2>
   {% set so = (c.sign_out|fromjson) if c.sign_out else none %}
   {{ checklist(sign_out, so, edit and inot and not so) }}
-  {% if so %}<p class="small">Counts: {{ so.counts }}</p><p class="small ok-text">Out of theatre {{ c.out_of_room_at[11:16] }}</p>
+  {% if so %}<p class="small">{{ tr("Counts:") }} {{ so.counts }}</p><p class="small ok-text">{{ tr("Out of theatre") }} {{ c.out_of_room_at[11:16] }}</p>
   {% elif edit and inot %}
-  <fieldset><legend>Instrument, swab and needle counts</legend>
-    <label class="check"><input type="radio" name="counts" value="correct"> Correct</label>
-    <label class="check"><input type="radio" name="counts" value="discrepancy"> Discrepancy: <input name="counts_note" maxlength="300" placeholder="What was missing and what was done (search, X-ray)"></label></fieldset>
-  <label>Time out of theatre <input type="datetime-local" name="out_of_room_at" value="{{ now }}" max="{{ now }}"></label>
-  <div class="form-actions"><button class="btn primary">Sign out</button></div>{% endif %}
+  <fieldset><legend>{{ tr("Instrument, swab and needle counts") }}</legend>
+    <label class="check"><input type="radio" name="counts" value="correct"> {{ tr("Correct") }}</label>
+    <label class="check"><input type="radio" name="counts" value="discrepancy"> {{ tr("Discrepancy:") }} <input name="counts_note" maxlength="300" placeholder="{{ tr('What was missing and what was done (search, X-ray)') }}"></label></fieldset>
+  <label>{{ tr("Time out of theatre") }} <input type="datetime-local" name="out_of_room_at" value="{{ now }}" max="{{ now }}"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Sign out") }}</button></div>{% endif %}
 </form>
 <form class="card form" id="recovery" method="post" action="{{ url_for('otcase.save', rid=r.id, step='recovery') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>5 · Recovery</h2>
-  {% if c.recovery_out_at %}<p>Discharged {{ c.recovery_out_at[11:16] }} to <strong>{{ c.destination }}</strong>.{% if c.recovery_note %} {{ c.recovery_note }}{% endif %}</p>
+  <h2>{{ tr("5 · Recovery") }}</h2>
+  {% if c.recovery_out_at %}<p>{{ tr("Discharged") }} {{ c.recovery_out_at[11:16] }} {{ tr("to") }} <strong>{{ c.destination }}</strong>.{% if c.recovery_note %} {{ c.recovery_note }}{% endif %}</p>
   {% elif r.status == 'Recovery' and edit %}
-  <p class="small muted">Chart vitals with pain and Aldrete scores above; discharge needs Aldrete ≥ 9 (ICU excepted).</p>
-  <div class="row2"><label>To <select name="destination">{% for d in destinations %}<option>{{ d }}</option>{% endfor %}</select></label>
-    <label>Discharge time <input type="datetime-local" name="recovery_out_at" value="{{ now }}" max="{{ now }}"></label></div>
-  <label>Handover note <input name="recovery_note" maxlength="500" placeholder="Analgesia, drains, observations, diet"></label>
-  <div class="form-actions"><button class="btn primary">Discharge from recovery</button></div>
-  {% else %}<p class="muted small">After the sign out.</p>{% endif %}
+  <p class="small muted">{{ tr("Chart vitals with pain and Aldrete scores above; discharge needs Aldrete ≥ 9 (ICU excepted).") }}</p>
+  <div class="row2"><label>{{ tr("To") }} <select name="destination">{% for d in destinations %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Discharge time") }} <input type="datetime-local" name="recovery_out_at" value="{{ now }}" max="{{ now }}"></label></div>
+  <label>{{ tr("Handover note") }} <input name="recovery_note" maxlength="500" placeholder="{{ tr('Analgesia, drains, observations, diet') }}"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Discharge from recovery") }}</button></div>
+  {% else %}<p class="muted small">{{ tr("After the sign out.") }}</p>{% endif %}
 </form>
 </div>
 {% endif %}
