@@ -1776,9 +1776,9 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 52 | Closed-loop medication administration *(built — see Phase 52 above)*: scan the wristband (MRN barcode, phase 7 / ADT band) and the medicine (item barcode / GS1 GTIN on Item Master) in the MAR; five-rights check; warnings and overrides logged | 5, 47 | Barcode scanners |
 | 53 | Clinical decision support (EMRAM 5–6): *53a built* – NEWS2 computed from vitals with escalation alerts and a ward / ER board, sepsis screen (paediatric score left for later); *53b built* – order sets for CPOE (named bundles of services + medicines per diagnosis / specialty) | 5, 15 | — |
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
-| 55 | Arabic / RTL *(built — see Phase 55 above; page bodies, messages and JS strings follow as 55b)*: own translation layer, `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
+| 55 | Arabic / RTL *(built — see Phase 55 and 55b above: every module's pages, messages and scripts; IT pages stay English)*: own translation layer, `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
 | 56 | PDPL and continuity *(built – 56a privacy notice, consents, data export; 56b retention, downtime view; see above)*: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
-| 57 | Platform: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
+| 57 | Platform *(57a–57c built – disaster recovery, job worker with off-site backups, HL7 v2 hand-off; 57d PostgreSQL deferred, see above)*: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
 
 **National platforms** (one phase each, once the agreement and credentials exist): Yaqeen / Absher identity check from
 registration (phase 45 numbers), SCFHS licence verification and renewal sync (phase 45 licences), Wasfaty
@@ -1812,7 +1812,10 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 49 (ZATCA stamp & Fatoora) once onboarding completes; otherwise the hospital's review of the Arabic catalogue and the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports); 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** a Track C module the user chooses (recommended: blood bank, then CSSD), since phase 49
+   waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the
+   hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting
+   policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

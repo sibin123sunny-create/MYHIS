@@ -4865,6 +4865,8 @@ No development commits on 12 and 13 Dec.
   re-run only when the code and tests have not changed since the last passing run. 273 tests pass.
 - **Handover** (`a31e46d`, `a154768`): `handoff.md` section 08 and every project document synced for the next agent.
 - **Daily log:** found deleted from disk; the user chose to keep it and update it together with the other documents.
+- **Docs check** (user asked to check and update every project document): stale lines fixed in `CLAUDE.md`
+  (recommended next), `IMPLEMENTATION_PLAN.md` (phase 55 / 57 rows, recommended order) and `handoff.md` (current state).
 
 **Next:** the user chooses the next build (recommended: blood bank, then CSSD).
 
