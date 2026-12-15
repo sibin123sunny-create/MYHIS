@@ -1,11 +1,11 @@
 {# authorisation trail of result r (levels, who, when) #}
 <dl class="kv tight">
-  {% if r.entered_by_name or r.entered_at %}<dt>Entered</dt><dd>{{ r.entered_by_name or '' }} · {{ r.entered_at|nice_date }} {{ r.entered_at[11:16]|time12 }}</dd>{% endif %}
+  {% if r.entered_by_name or r.entered_at %}<dt>{{ tr("Entered") }}</dt><dd>{{ r.entered_by_name or '' }} · {{ r.entered_at|nice_date }} {{ r.entered_at[11:16]|time12 }}</dd>{% endif %}
   {% for n in range(1, (r.levels_required if r.status != 'Draft' else st.auth_levels) + 1) %}
     <dt>{{ level_name(st, n) }}</dt>
     <dd>{% if sig.get(n) %}✔ {{ sig[n].user_name }} · {{ sig[n].at|nice_date }} {{ sig[n].at[11:16]|time12 }}{% if sig[n].remark %} <span class="muted small">— {{ sig[n].remark }}</span>{% endif %}
-        {% else %}<span class="muted">{{ 'Waiting' if r.status == 'Pending' and n == r.level_done + 1 else '—' }}</span>{% endif %}</dd>
+        {% else %}<span class="muted">{{ tr('Waiting') if r.status == 'Pending' and n == r.level_done + 1 else '—' }}</span>{% endif %}</dd>
   {% endfor %}
 </dl>
 {% set returns = trail|selectattr('action', 'equalto', 'Returned')|list %}
-{% if returns %}<p class="muted small">Returned for correction: {% for a in returns %}{{ a.at|nice_date }} by {{ a.user_name }} ({{ a.remark }}){{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if returns %}<p class="muted small">{{ tr("Returned for correction:") }} {% for a in returns %}{{ a.at|nice_date }} {{ tr("by") }} {{ a.user_name }} ({{ a.remark }}){{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}

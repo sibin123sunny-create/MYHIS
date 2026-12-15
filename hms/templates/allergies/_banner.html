@@ -1,6 +1,6 @@
 {# Red allergy banner: the patient's active allergies (and the free-text note from registration). #}
 {% macro label(a) -%}
-<strong>{{ a.allergen }}</strong>{% if a.allergen_type == 'Drug class' %} (drug class){% elif a.allergen_type == 'Food' %} (food){% endif %}:
+<strong>{{ a.allergen }}</strong>{% if a.allergen_type == 'Drug class' %} {{ tr("(drug class)") }}{% elif a.allergen_type == 'Food' %} {{ tr("(food)") }}{% endif %}:
 {% for r in a.reactions %}{{ r.reaction }} <em>({{ r.severity }})</em>{{ ', ' if not loop.last }}{% else %}{{ a.severity }}{% endfor %}
 {%- endmacro %}
 {% macro banner(allergies, legacy=None, details=None, check=None) %}
@@ -8,16 +8,16 @@
 {% set active = allergies|selectattr('status', 'equalto', 'Active')|list %}
 {% if not active and not legacy and check %}
   {% if check.status == 'NKA' %}
-  <div class="nka-banner"><strong>✔ NKA</strong> – no known allergies <span class="small">(checked{% if check.by %} by {{ check.by }}{% endif %} {{ check.at|nice_date }})</span></div>
+  <div class="nka-banner"><strong>{{ tr("✔ NKA") }}</strong> {{ tr("– no known allergies") }} <span class="small">{{ tr("(checked") }}{% if check.by %} {{ tr("by") }} {{ check.by }}{% endif %} {{ check.at|nice_date }})</span></div>
   {% else %}
-  <div class="nka-banner unknown"><strong>Allergy status not recorded</strong> <span class="small">– ask the patient before prescribing or dispensing</span></div>
+  <div class="nka-banner unknown"><strong>{{ tr("Allergy status not recorded") }}</strong> <span class="small">{{ tr("– ask the patient before prescribing or dispensing") }}</span></div>
   {% endif %}
 {% endif %}
 {% if active or legacy %}
-<div class="allergy-banner" role="alert"><strong>⚠ Allergies</strong>
+<div class="allergy-banner" role="alert"><strong>{{ tr("⚠ Allergies") }}</strong>
   {% for a in active %}<span class="allergy-chip{{ ' severe' if a.severity in ('Severe', 'Life-threatening') }}">{{ label(a) }}</span>{% endfor %}
-  {% if legacy %}<span class="allergy-note">Registration note: {{ legacy }}</span>{% endif %}
-  {% if details %}<a class="allergy-more" href="{{ details }}">View details</a>{% endif %}
+  {% if legacy %}<span class="allergy-note">{{ tr("Registration note:") }} {{ legacy }}</span>{% endif %}
+  {% if details %}<a class="allergy-more" href="{{ details }}">{{ tr("View details") }}</a>{% endif %}
 </div>
 {% endif %}
 {% endmacro %}

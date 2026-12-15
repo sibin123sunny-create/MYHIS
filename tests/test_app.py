@@ -10890,6 +10890,48 @@ def test_ward_pages_in_arabic_keep_english_values_and_slips_are_bilingual(app, c
         db.commit()
 
 
+def arabic_pages_keep_english_values(app, client, blueprints, minimum):
+    """Arabic admin: every GET page (no URL parameters) of the blueprints renders, and no <option> submits Arabic."""
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        db.commit()
+    checked = 0
+    for rule in app.url_map.iter_rules():
+        if "GET" not in rule.methods or rule.arguments or rule.endpoint.split(".")[0] not in blueprints:
+            continue
+        r = client.get(rule.rule)
+        assert r.status_code < 500, rule.rule
+        if r.status_code != 200 or r.mimetype != "text/html":
+            continue
+        html = r.get_data(as_text=True)
+        checked += 1
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[\u0600-\u06FF]", val.group(1) if val else text), (rule.rule, attrs, text)
+    assert checked >= minimum, checked
+    return checked
+
+
+def test_emr_and_diagnostics_pages_in_arabic(app, client):
+    """55b-4a: EMR, laboratory, radiology / cardiology, notes, critical results, order sets in Arabic."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    arabic_pages_keep_english_values(app, client, {"emr", "lab", "radiology", "cardiology", "notes", "critical",
+                                                   "ordersets", "ordersetuse", "allergies", "diagmaster",
+                                                   "assessments"}, 8)
+    with app.app_context():
+        pid = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert 'dir="rtl"' in chart and "الشكاوى الرئيسية" in chart and "عرض المريض" in chart
+    assert "فحوصات مختبر مفوترة بانتظار عيناتها" in client.get("/lab/collection").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+    assert "Chief complaints" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

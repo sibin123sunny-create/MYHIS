@@ -1,30 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Workflow & PACS{% endblock %}
+{% block title %}{{ tr("Workflow & PACS") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Diagnostics Setup · Workflow &amp; PACS</h1>
-  <p class="muted">How many authorisation levels each section's results need, and their names. Give users the matching “Auth L1 / L2 / L3” privileges on the section's Result Authorisation menu (User Management).</p></div></div>
+<div class="head"><div><h1>{{ tr("Diagnostics Setup · Workflow & PACS") }}</h1>
+  <p class="muted">{{ tr("How many authorisation levels each section's results need, and their names. Give users the matching “Auth L1 / L2 / L3” privileges on the section's Result Authorisation menu (User Management).") }}</p></div></div>
 <div class="grid diag-settings">
 {% for s in rows %}
 <form method="post" class="card form">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="section" value="{{ s.section }}">
   <h2>{{ s.section }}</h2>
-  <label>Authorisation levels
+  <label>{{ tr("Authorisation levels") }}
     <select name="auth_levels">{% for n in (1, 2, 3) %}<option value="{{ n }}" {{ 'selected' if s.auth_levels == n }}>{{ n }}</option>{% endfor %}</select></label>
   {% for n in (1, 2, 3) %}
-  <label>Level {{ n }} name <input name="level{{ n }}_name" value="{{ s['level' ~ n ~ '_name'] or '' }}" maxlength="60" placeholder="{{ ['e.g. Technologist verification', 'e.g. Pathologist authorisation', 'e.g. Head of department'][n - 1] }}"></label>
+  <label>{{ tr("Level") }} {{ n }} {{ tr("name") }} <input name="level{{ n }}_name" value="{{ s['level' ~ n ~ '_name'] or '' }}" maxlength="60" placeholder="{{ ['e.g. Technologist verification', 'e.g. Pathologist authorisation', 'e.g. Head of department'][n - 1] }}"></label>
   {% endfor %}
-  <label class="check"><input type="checkbox" name="distinct_users" value="1" {{ 'checked' if s.distinct_users }}> Each level signed by a different user</label>
+  <label class="check"><input type="checkbox" name="distinct_users" value="1" {{ 'checked' if s.distinct_users }}> {{ tr("Each level signed by a different user") }}</label>
   {% if s.section == 'Laboratory' %}
-  <label>Escalate critical results not acknowledged after <span class="muted small">(minutes: they show as overdue to the supervisors)</span>
+  <label>{{ tr("Escalate critical results not acknowledged after") }} <span class="muted small">{{ tr("(minutes: they show as overdue to the supervisors)") }}</span>
     <input name="crit_escalate_min" type="number" min="5" max="1440" value="{{ s.crit_escalate_min or 30 }}" required style="max-width:8em"></label>
-  <label>Sample label size <span class="muted small">(label printer, one label per sample)</span>
+  <label>{{ tr("Sample label size") }} <span class="muted small">{{ tr("(label printer, one label per sample)") }}</span>
     <select name="label_size" style="max-width:14em">{% for k, v in label_sizes.items() %}<option value="{{ k }}" {{ 'selected' if (s.label_size or '50x25') == k }}>{{ v }}</option>{% endfor %}</select></label>
   {% endif %}
   {% if s.section in imaging %}
-  <label>PACS viewer link <span class="muted small">({accession} and {mrn} are filled in)</span>
+  <label>{{ tr("PACS viewer link") }} <span class="muted small">{{ tr("({accession} and {mrn} are filled in)") }}</span>
     <input name="pacs_url" value="{{ s.pacs_url or '' }}" maxlength="300" placeholder="https://pacs.hospital.local/viewer?accession={accession}"></label>
   {% endif %}
-  {% if can('diag_setup', 'edit') %}<div class="form-actions"><button class="btn primary">Save {{ s.section }}</button></div>{% endif %}
+  {% if can('diag_setup', 'edit') %}<div class="form-actions"><button class="btn primary">{{ tr("Save") }} {{ s.section }}</button></div>{% endif %}
 </form>
 {% endfor %}
 </div>

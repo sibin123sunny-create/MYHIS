@@ -1,22 +1,22 @@
 {% extends "print_base.html" %}
-{% block title %}Lab report {{ o.patient_name }}{% endblock %}
-{% block subtitle %}Laboratory report{% endblock %}
+{% block title %}{{ tr("Lab report") }} {{ o.patient_name }}{% endblock %}
+{% block subtitle %}{{ tr("Laboratory report") }}{% endblock %}
 {% block sheet %}
 <h1>{{ o.patient_name }}</h1>
 <dl class="kv tight">
-  <dt>MRN</dt><dd class="mono">{{ o.mrn }}</dd>
-  <dt>Age / sex</dt><dd>{{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %}</dd>
-  <dt>Visit</dt><dd class="mono">{{ o.encounter_no }} · {{ o.encounter_at|nice_date }}</dd>
-  <dt>Referred by</dt><dd>{{ o.doctor_name }}</dd>
+  <dt>{{ tr("MRN") }}</dt><dd class="mono">{{ o.mrn }}</dd>
+  <dt>{{ tr("Age / sex") }}</dt><dd>{{ age(o.date_of_birth) or '—' }} {{ tr("yrs") }}{% if o.gender %} / {{ tr(o.gender) }}{% endif %}</dd>
+  <dt>{{ tr("Visit") }}</dt><dd class="mono">{{ o.encounter_no }} · {{ o.encounter_at|nice_date }}</dd>
+  <dt>{{ tr("Referred by") }}</dt><dd>{{ o.doctor_name }}</dd>
 </dl>
 {% for part in parts %}
 {% set r = part.r %}{% set values = part['values'] %}{% set sig = part.sig %}{% set files = [] %}{% set print = true %}
 <section>
   <h2>{{ part.o.service_name }} <span class="muted small">{{ part.o.category_name }}{% if part.o.subcategory_name %} · {{ part.o.subcategory_name }}{% endif %}</span></h2>
-  <div class="muted small">Sample <span class="mono">{{ part.o.sample_no or '—' }}</span> ({{ part.o.sample_type or '' }}) · authorised {{ r.authorised_at|nice_date }} {{ r.authorised_at[11:16]|time12 }}</div>
+  <div class="muted small">{{ tr("Sample") }} <span class="mono">{{ part.o.sample_no or '—' }}</span> ({{ part.o.sample_type or '' }}) · authorised {{ r.authorised_at|nice_date }} {{ r.authorised_at[11:16]|time12 }}</div>
   {% include "diag/_result_body.html" %}
   <div class="muted small">{% for n, a in sig|dictsort %}{{ level_name(st, n) }}: {{ a.user_name }}{{ ' · ' if not loop.last }}{% endfor %}</div>
 </section>
 {% endfor %}
-<div class="foot">Values marked High / Low are outside the reference range. This is a computer-generated report, authorised electronically.</div>
+<div class="foot">{{ tr("Values marked High / Low are outside the reference range. This is a computer-generated report, authorised electronically.") }}</div>
 {% endblock %}

@@ -2,7 +2,7 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
-  <title>Sample labels · Ḥayāh</title>
+  <title>{{ tr("Sample labels · Ḥayāh") }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='common.js') }}"></script>
@@ -24,8 +24,8 @@
   </style>
 </head>
 <body{% if autoprint %} data-autoprint{% endif %}>
-  <div class="noprint"><button class="btn primary" type="button" data-print>Print</button><button class="btn ghost" type="button" data-close>Close</button>
-    <span class="muted small">{{ rows|length }} sample{{ 's' if rows|length != 1 }} · {{ copies }} cop{{ 'ies' if copies > 1 else 'y' }} each · {{ size_name }} labels: set the printer to the label size, no margins.</span></div>
+  <div class="noprint"><button class="btn primary" type="button" data-print>{{ tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ tr("Close") }}</button>
+    <span class="muted small">{{ tr('1 sample') if rows|length == 1 else tr('%(n)s samples', n=rows|length) }} · {{ tr('1 copy each') if copies == 1 else tr('%(n)s copies each', n=copies) }} · {{ size_name }} {{ tr("labels: set the printer to the label size, no margins.") }}</span></div>
   {% for s in rows %}{% for n in range(copies) %}
   <div class="sample-label">
     <div class="who">{{ s.patient_name }} · {{ age(s.date_of_birth) or '—' }}{% if s.gender %}/{{ s.gender[:1] }}{% endif %}</div>

@@ -5,22 +5,22 @@
 {% block content %}
 {% if e %}{% include "notes/_banner.html" %}{% endif %}
 <div class="head slim no-print">
-  {% if next_url %}<a href="{{ next_url }}">← Back</a>
-  {% elif can('emr_patients') %}<a href="{{ url_for('emr.chart', pid=n.patient_id, eid=n.encounter_id, tab='notes') }}">← Patient chart</a>
-  {% else %}<a href="{{ url_for('notes.nursing') }}">← Nurses notes list</a>{% endif %}
+  {% if next_url %}<a href="{{ next_url }}">{{ tr("← Back") }}</a>
+  {% elif can('emr_patients') %}<a href="{{ url_for('emr.chart', pid=n.patient_id, eid=n.encounter_id, tab='notes') }}">{{ tr("← Patient chart") }}</a>
+  {% else %}<a href="{{ url_for('notes.nursing') }}">{{ tr("← Nurses notes list") }}</a>{% endif %}
   <div class="actions">
-    {% if can_verify %}<form method="post" action="{{ url_for('notes.verify', nid=n.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">✓ Verify</button></form>{% endif %}
-    {% if can_correct %}<a class="btn" href="{{ url_for('notes.correct', nid=n.id) }}">Correct</a>{% endif %}
-    <button class="btn" type="button" data-print>Print</button>
-    {% if can_delete %}<form method="post" action="{{ url_for('notes.delete', nid=n.id) }}" class="inline" data-confirm="Remove this note as entered in error?">
+    {% if can_verify %}<form method="post" action="{{ url_for('notes.verify', nid=n.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("✓ Verify") }}</button></form>{% endif %}
+    {% if can_correct %}<a class="btn" href="{{ url_for('notes.correct', nid=n.id) }}">{{ tr("Correct") }}</a>{% endif %}
+    <button class="btn" type="button" data-print>{{ tr("Print") }}</button>
+    {% if can_delete %}<form method="post" action="{{ url_for('notes.delete', nid=n.id) }}" class="inline" data-confirm="{{ tr('Remove this note as entered in error?') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next_url }}">
-      <button class="btn danger">Delete</button></form>{% endif %}
+      <button class="btn danger">{{ tr("Delete") }}</button></form>{% endif %}
   </div>
 </div>
 <section class="card nf-form">
   <div class="card-head"><h2>{{ n.template_name }} {{ nl.status(n) }}</h2>
-    <span class="muted small">{{ types.get(n.template_type, n.template_type) }}{% if n.claim_applicable %} · claim submission{% endif %}</span></div>
-  <p class="muted small">Written by {{ n.recorded_by_name }} on {{ n.recorded_at[:10]|nice_date }} {{ n.recorded_at[11:16]|time12 }}{% if n.updated_at %} · corrected {{ n.updated_at[:10]|nice_date }} {{ n.updated_at[11:16]|time12 }}{% endif %}{% if n.verified_by_name %} · verified by {{ n.verified_by_name }} on {{ n.verified_at[:10]|nice_date }} {{ n.verified_at[11:16]|time12 }}{% endif %}</p>
+    <span class="muted small">{{ types.get(n.template_type, n.template_type) }}{% if n.claim_applicable %} {{ tr("· claim submission") }}{% endif %}</span></div>
+  <p class="muted small">{{ tr("Written by") }} {{ n.recorded_by_name }} {{ tr("on") }} {{ n.recorded_at[:10]|nice_date }} {{ n.recorded_at[11:16]|time12 }}{% if n.updated_at %} {{ tr("· corrected") }} {{ n.updated_at[:10]|nice_date }} {{ n.updated_at[11:16]|time12 }}{% endif %}{% if n.verified_by_name %} {{ tr("· verified by") }} {{ n.verified_by_name }} {{ tr("on") }} {{ n.verified_at[:10]|nice_date }} {{ n.verified_at[11:16]|time12 }}{% endif %}</p>
   {% for h in structure %}{{ nf.heading(h, vals, 'view', show_conf) }}{% endfor %}
 </section>
 {% endblock %}

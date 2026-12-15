@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% set dispatch = stage == 'dispatch' %}
-{% block title %}{{ 'Sample Dispatch' if dispatch else 'Sample Acceptance' }}{% endblock %}
+{% block title %}{{ tr('Sample Dispatch') if dispatch else tr('Sample Acceptance') }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>{{ 'Sample Dispatch' if dispatch else 'Sample Acceptance' }}</h1>
-    <p class="muted">{{ 'Collected samples to send to the laboratory. Tick the samples and dispatch.' if dispatch
-      else 'Samples received in the laboratory. Accept them for result entry, or reject a sample (haemolysed, clotted, wrong container…): its tests go back to Sample Collection.' }}</p>
+    <h1>{{ tr('Sample Dispatch') if dispatch else tr('Sample Acceptance') }}</h1>
+    <p class="muted">{{ tr('Collected samples to send to the laboratory. Tick the samples and dispatch.') if dispatch
+      else tr('Samples received in the laboratory. Accept them for result entry, or reject a sample (haemolysed, clotted, wrong container…): its tests go back to Sample Collection.') }}</p>
   </div>
 </div>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Sample no., MRN or name">
-  <button class="btn">Search</button>
-  {% if q %}<a class="btn ghost" href="{{ request.path }}">Clear</a>{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Sample no., MRN or name') }}">
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a class="btn ghost" href="{{ request.path }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 {% if rows %}<div class="toolbar scan-box">
-  <label class="small">🏷️ Scan a sample label <input id="scan-sample" autocomplete="off" placeholder="Scan or type the sample no., Enter" data-scan-pick></label>
+  <label class="small">{{ tr("🏷️ Scan a sample label") }} <input id="scan-sample" autocomplete="off" placeholder="{{ tr('Scan or type the sample no., Enter') }}" data-scan-pick></label>
   <span class="small muted" id="scan-msg" aria-live="polite"></span>
 </div>{% endif %}
 <form method="post" class="card pick-form">
@@ -23,23 +23,23 @@
   {% if rows %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th><input type="checkbox" class="pick-all" data-check-all="sample_id" aria-label="Select all"></th><th>Sample</th><th>Patient</th><th>Tests</th><th>{{ 'Collected' if dispatch else 'Collected / dispatched' }}</th>{% if not dispatch %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th><input type="checkbox" class="pick-all" data-check-all="sample_id" aria-label="{{ tr('Select all') }}"></th><th>{{ tr("Sample") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Tests") }}</th><th>{{ tr('Collected') if dispatch else tr('Collected / dispatched') }}</th>{% if not dispatch %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for s in rows %}
       <tr>
         <td><input type="checkbox" name="sample_id" value="{{ s.id }}" data-sample-no="{{ s.sample_no }}" aria-label="Sample {{ s.sample_no }}"></td>
         <td><strong class="mono">{{ s.sample_no }}</strong><div class="muted small">{{ s.sample_type }}</div></td>
-        <td>{{ s.patient_name }}<div class="muted small"><span class="mono">{{ s.mrn }}</span> · {{ age(s.date_of_birth) or '—' }} yrs{% if s.gender %} / {{ s.gender }}{% endif %}</div></td>
-        <td>{% for t in tests.get(s.id, []) %}<div>{{ t.service_name }}{% if t.priority != 'Routine' %} <span class="badge prio-{{ t.priority|lower }}">{{ t.priority }}</span>{% endif %}</div>{% endfor %}</td>
+        <td>{{ s.patient_name }}<div class="muted small"><span class="mono">{{ s.mrn }}</span> · {{ age(s.date_of_birth) or '—' }} {{ tr("yrs") }}{% if s.gender %} / {{ tr(s.gender) }}{% endif %}</div></td>
+        <td>{% for t in tests.get(s.id, []) %}<div>{{ t.service_name }}{% if t.priority != 'Routine' %} <span class="badge prio-{{ t.priority|lower }}">{{ tr(t.priority) }}</span>{% endif %}</div>{% endfor %}</td>
         <td class="small">{{ s.collected_at|nice_date }} {{ s.collected_at[11:16]|time12 }}<div class="muted">{{ s.collected_by_name or '' }}</div>
           {% if not dispatch %}<div>→ {{ s.dispatched_at[11:16]|time12 }} <span class="muted">{{ s.dispatched_by_name or '' }}</span></div>{% endif %}</td>
         {% if not dispatch %}
         <td class="right">{% if can('lab_acceptance', 'edit') %}
-          <details class="cancel-box"><summary class="small">Reject</summary>
-            <select name="reason_code" form="rj-{{ s.id }}" required aria-label="Rejection reason"><option value="">Reason…</option>
+          <details class="cancel-box"><summary class="small">{{ tr("Reject") }}</summary>
+            <select name="reason_code" form="rj-{{ s.id }}" required aria-label="{{ tr('Rejection reason') }}"><option value="">{{ tr("Reason…") }}</option>
               {% for rr in reject_reasons %}<option>{{ rr }}</option>{% endfor %}</select>
-            <input name="reason" form="rj-{{ s.id }}" maxlength="200" placeholder="Detail (optional)" style="width:10em" aria-label="Detail">
-            <button class="btn danger small" form="rj-{{ s.id }}">Reject</button>
+            <input name="reason" form="rj-{{ s.id }}" maxlength="200" placeholder="{{ tr('Detail (optional)') }}" style="width:10em" aria-label="{{ tr('Detail') }}">
+            <button class="btn danger small" form="rj-{{ s.id }}">{{ tr("Reject") }}</button>
           </details>{% endif %}</td>
         {% endif %}
       </tr>
@@ -48,9 +48,9 @@
   </table>
   </div>
   {% if can('lab_dispatch' if dispatch else 'lab_acceptance', 'edit') %}
-  <div class="form-actions"><button class="btn primary">{{ 'Dispatch ticked samples' if dispatch else 'Accept ticked samples' }}</button></div>
+  <div class="form-actions"><button class="btn primary">{{ tr('Dispatch ticked samples') if dispatch else tr('Accept ticked samples') }}</button></div>
   {% endif %}
-  {% else %}<p class="muted">{{ 'No collected samples waiting for dispatch.' if dispatch else 'No samples waiting for acceptance.' }}</p>{% endif %}
+  {% else %}<p class="muted">{{ tr('No collected samples waiting for dispatch.') if dispatch else tr('No samples waiting for acceptance.') }}</p>{% endif %}
 </form>
 {% if not dispatch %}{% for s in rows %}
 <form id="rj-{{ s.id }}" method="post" action="{{ url_for('lab.reject', sid=s.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"></form>

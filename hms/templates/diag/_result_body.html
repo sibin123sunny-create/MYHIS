@@ -1,7 +1,7 @@
 {# values / report / files of a result `r`; `print` hides links #}
 {% if values %}
 <table class="diag-values">
-  <thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Reference range</th></tr></thead>
+  <thead><tr><th>{{ tr("Test") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Unit") }}</th><th>{{ tr("Reference range") }}</th></tr></thead>
   <tbody>
   {% for v in values %}
     {% set crit = v.flag in ('HH', 'LL', 'C') %}
@@ -12,17 +12,17 @@
   </tbody>
 </table>
 {% endif %}
-{% if r.findings %}<h3 class="small-head">{{ 'Findings' if r.section != 'Laboratory' else 'Report' }}</h3><div class="pre">{{ r.findings }}</div>{% endif %}
-{% if r.impression %}<h3 class="small-head">Impression</h3><div class="pre"><strong>{{ r.impression }}</strong></div>{% endif %}
-{% if r.comment %}<h3 class="small-head">Comment</h3><div class="pre">{{ r.comment }}</div>{% endif %}
+{% if r.findings %}<h3 class="small-head">{{ tr('Findings') if r.section != 'Laboratory' else tr('Report') }}</h3><div class="pre">{{ r.findings }}</div>{% endif %}
+{% if r.impression %}<h3 class="small-head">{{ tr("Impression") }}</h3><div class="pre"><strong>{{ r.impression }}</strong></div>{% endif %}
+{% if r.comment %}<h3 class="small-head">{{ tr("Comment") }}</h3><div class="pre">{{ r.comment }}</div>{% endif %}
 {% set images = files|selectattr('kind', 'equalto', 'image')|list %}
 {% set reports = files|selectattr('kind', 'equalto', 'report')|list %}
 {% if images %}
 <div class="diag-images">
-  {% for f in images %}<figure><a href="{{ url_for('diag.file', fid=f.id) }}" target="_blank"><img src="{{ url_for('diag.file', fid=f.id) }}" alt="{{ f.original_name or 'Image' }}"></a>
+  {% for f in images %}<figure><a href="{{ url_for('diag.file', fid=f.id) }}" target="_blank"><img src="{{ url_for('diag.file', fid=f.id) }}" alt="{{ f.original_name or tr('Image') }}"></a>
     <figcaption class="muted small">{{ f.original_name or '' }}</figcaption></figure>{% endfor %}
 </div>
 {% endif %}
 {% if reports and not print %}
-<p class="small">Report file{{ 's' if reports|length > 1 }}: {% for f in reports %}<a href="{{ url_for('diag.file', fid=f.id) }}" target="_blank">{{ f.original_name or 'report.pdf' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+<p class="small">{{ tr('Report files:') if reports|length > 1 else tr('Report file:') }} {% for f in reports %}<a href="{{ url_for('diag.file', fid=f.id) }}" target="_blank">{{ f.original_name or 'report.pdf' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
 {% endif %}

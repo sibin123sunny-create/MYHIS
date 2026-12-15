@@ -1,19 +1,19 @@
 {# unacknowledged critical results of the patient on the chart (critical_alerts) #}
 {% if critical_alerts %}
 <div class="critical-banner" role="alert">
-  <div class="cb-title">‼ Critical result{{ 's' if critical_alerts|length > 1 }} – action needed</div>
+  <div class="cb-title">‼ {{ tr('Critical results') if critical_alerts|length > 1 else tr('Critical result') }} {{ tr("– action needed") }}</div>
   {% for a in critical_alerts %}
   <div class="cb-item">
     <div><strong>{{ a.service_name }}</strong>: {{ a.summary }}
-      <div class="small">Authorised {{ a.authorised_at|nice_date }} {{ a.authorised_at[11:16]|time12 }}{% if a.encounter_no %} · visit <span class="mono">{{ a.encounter_no }}</span>{% endif %}
-        {% if a.status == 'Notified' %} · lab informed {{ a.notified_to }} ({{ a.notify_method|lower }}) {{ a.notified_at[11:16]|time12 }}{% endif %}
-        · <a href="{{ url_for('emr.diag_result', rid=a.result_id) }}">View result</a></div></div>
+      <div class="small">{{ tr("Authorised") }} {{ a.authorised_at|nice_date }} {{ a.authorised_at[11:16]|time12 }}{% if a.encounter_no %} {{ tr("· visit") }} <span class="mono">{{ a.encounter_no }}</span>{% endif %}
+        {% if a.status == 'Notified' %} {{ tr("· lab informed") }} {{ a.notified_to }} ({{ a.notify_method|lower }}) {{ a.notified_at[11:16]|time12 }}{% endif %}
+        · <a href="{{ url_for('emr.diag_result', rid=a.result_id) }}">{{ tr("View result") }}</a></div></div>
     {% if can('emr_critical', 'acknowledge') %}
     <form method="post" action="{{ url_for('critical.acknowledge', aid=a.id) }}" class="cb-ack">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ request.full_path }}">
-      <input name="ack_note" maxlength="500" required placeholder="Action taken (e.g. patient called back, treatment started)" aria-label="Action taken">
-      <button class="btn small danger-solid">Acknowledge</button>
+      <input name="ack_note" maxlength="500" required placeholder="{{ tr('Action taken (e.g. patient called back, treatment started)') }}" aria-label="{{ tr('Action taken') }}">
+      <button class="btn small danger-solid">{{ tr("Acknowledge") }}</button>
     </form>
     {% endif %}
   </div>

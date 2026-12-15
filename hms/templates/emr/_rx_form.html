@@ -9,38 +9,38 @@
     <div class="fgrid">
       <div class="fld span2 rx-picker" data-search="{{ url_for('drugsearch.search') }}" data-generic="{{ url_for('drugsearch.generic_doses', gid=0)[:-1] }}">
         <div class="rx-master">
-          <label>Generic<span class="star">*</span></label>
-          <div class="icd-picker"><input type="search" class="rx-q" placeholder="Search generic or brand, e.g. Paracetamol, Adol…" autocomplete="off" aria-label="Search generic or brand"><div class="icd-list" hidden></div></div>
+          <label>{{ tr("Generic") }}<span class="star">*</span></label>
+          <div class="icd-picker"><input type="search" class="rx-q" placeholder="{{ tr('Search generic or brand, e.g. Paracetamol, Adol…') }}" autocomplete="off" aria-label="{{ tr('Search generic or brand') }}"><div class="icd-list" hidden></div></div>
           <input type="hidden" name="generic_id"><input type="hidden" name="dose_id">
-          <div class="rx-picked" hidden><strong class="rx-gname"></strong> <span class="muted small rx-gclass"></span> <button type="button" class="link small rx-change">Change</button></div>
-          <div class="rx-doses" hidden><label>Recommended dose<span class="star">*</span></label><div class="chips rx-dose-list"></div></div>
-          <div class="rx-brands" hidden><label>Brand</label><select name="item_id"><option value="">Any brand (generic prescription)</option></select></div>
-          <p class="small"><button type="button" class="link rx-free-on">Medicine not in the list? Type it</button></p>
+          <div class="rx-picked" hidden><strong class="rx-gname"></strong> <span class="muted small rx-gclass"></span> <button type="button" class="link small rx-change">{{ tr("Change") }}</button></div>
+          <div class="rx-doses" hidden><label>{{ tr("Recommended dose") }}<span class="star">*</span></label><div class="chips rx-dose-list"></div></div>
+          <div class="rx-brands" hidden><label>{{ tr("Brand") }}</label><select name="item_id"><option value="">{{ tr("Any brand (generic prescription)") }}</option></select></div>
+          <p class="small"><button type="button" class="link rx-free-on">{{ tr("Medicine not in the list? Type it") }}</button></p>
         </div>
         <div class="rx-free" hidden>
-          <label>Medicine<span class="star">*</span></label><input name="drug" maxlength="200" placeholder="e.g. Home medicine as named by the patient">
-          <p class="small"><button type="button" class="link rx-free-off">Pick from the drug master instead</button></p>
+          <label>{{ tr("Medicine") }}<span class="star">*</span></label><input name="drug" maxlength="200" placeholder="{{ tr('e.g. Home medicine as named by the patient') }}">
+          <p class="small"><button type="button" class="link rx-free-off">{{ tr("Pick from the drug master instead") }}</button></p>
         </div>
       </div>
-      <div class="fld"><label>Dose</label><input name="dose" maxlength="60" placeholder="1 tablet"></div>
-      <div class="fld"><label>Route</label><select name="route"><option value=""></option>{% for v in routes %}<option>{{ v }}</option>{% endfor %}</select></div>
-      <div class="fld"><label>Frequency</label><select name="frequency"><option value=""></option>{% for v in frequencies %}<option>{{ v }}</option>{% endfor %}</select></div>
-      <div class="fld"><label>Duration</label><input name="duration" maxlength="60" placeholder="5 days"></div>
-      {% if not rx_no_start %}<div class="fld"><label>Start date</label><input type="date" name="start_date" value="{{ today() }}"></div>{% endif %}
-      <div class="fld span2"><label>Instructions</label><input name="instructions" maxlength="200" placeholder="After food"></div>
+      <div class="fld"><label>{{ tr("Dose") }}</label><input name="dose" maxlength="60" placeholder="{{ tr('1 tablet') }}"></div>
+      <div class="fld"><label>{{ tr("Route") }}</label><select name="route"><option value=""></option>{% for v in routes %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Frequency") }}</label><select name="frequency"><option value=""></option>{% for v in frequencies %}<option>{{ v }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Duration") }}</label><input name="duration" maxlength="60" placeholder="{{ tr('5 days') }}"></div>
+      {% if not rx_no_start %}<div class="fld"><label>{{ tr("Start date") }}</label><input type="date" name="start_date" value="{{ today() }}"></div>{% endif %}
+      <div class="fld span2"><label>{{ tr("Instructions") }}</label><input name="instructions" maxlength="200" placeholder="{{ tr('After food') }}"></div>
     </div>
     <div class="allergy-warn" hidden>
-      <strong>⚠ Allergy alert: this medicine matches the patient's allergies</strong>
+      <strong>{{ tr("⚠ Allergy alert: this medicine matches the patient's allergies") }}</strong>
       <ul></ul>
-      <label><span>Reason to prescribe anyway<span class="star">*</span></span>
-        <input name="allergy_reason" maxlength="300" placeholder="e.g. Tolerated before; benefit outweighs risk"></label>
+      <label><span>{{ tr("Reason to prescribe anyway") }}<span class="star">*</span></span>
+        <input name="allergy_reason" maxlength="300" placeholder="{{ tr('e.g. Tolerated before; benefit outweighs risk') }}"></label>
     </div>
     <div class="rx-warn" hidden>
-      <strong>⚠ Check with the patient's active medicines</strong>
+      <strong>{{ tr("⚠ Check with the patient's active medicines") }}</strong>
       <ul></ul>
-      <label class="rx-warn-reason"><span>Reason to prescribe anyway<span class="star">*</span></span>
-        <input name="interaction_reason" maxlength="300" placeholder="e.g. Short course, INR to be checked on day 3"></label>
-      <p class="small muted rx-warn-info">For information only: press {{ rx_button }} again to go ahead.</p>
+      <label class="rx-warn-reason"><span>{{ tr("Reason to prescribe anyway") }}<span class="star">*</span></span>
+        <input name="interaction_reason" maxlength="300" placeholder="{{ tr('e.g. Short course, INR to be checked on day 3') }}"></label>
+      <p class="small muted rx-warn-info">{{ tr("For information only: press") }} {{ rx_button }} {{ tr("again to go ahead.") }}</p>
     </div>
     <div class="form-actions"><button class="btn primary">{{ rx_button }}</button></div>
   </form>

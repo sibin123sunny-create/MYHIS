@@ -1,43 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Nurses Notes{% endblock %}
+{% block title %}{{ tr("Nurses Notes") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Nurses notes</h1>
-  <p class="muted">{{ day|nice_date }} · notes from Master → Templates (Nurses Notes, Consent Form) for patients in clinic</p></div></div>
+<div class="head"><div><h1>{{ tr("Nurses notes") }}</h1>
+  <p class="muted">{{ day|nice_date }} {{ tr("· notes from Master → Templates (Nurses Notes, Consent Form) for patients in clinic") }}</p></div></div>
 {% set opip_endpoint, opip_view = 'notes.nursing', 'op' %}{% include "ip/_opip.html" %}
 <form class="toolbar" method="get">
   <input type="date" name="date" value="{{ day }}" data-autosubmit>
   {% if g.user.role != 'doctor' %}
   <select name="doctor_id" data-autosubmit>
-    <option value="">All doctors</option>
+    <option value="">{{ tr("All doctors") }}</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
   </select>
   {% endif %}
-  {% if not is_today %}<a class="btn ghost" href="{{ url_for('notes.nursing') }}">Today</a>{% endif %}
+  {% if not is_today %}<a class="btn ghost" href="{{ url_for('notes.nursing') }}">{{ tr("Today") }}</a>{% endif %}
 </form>
 <section class="card">
   {% if rows %}
   <div class="table-wrap"><table>
-    <thead><tr><th>Token</th><th>Patient</th><th>Doctor</th><th>Arrived</th><th>Notes</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Token") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Arrived") }}</th><th>{{ tr("Notes") }}</th><th></th></tr></thead>
     <tbody>
     {% for e in rows %}
       <tr class="{{ 'inactive' if e.status != 'Open' }}">
         <td><span class="token sm">{{ e.token_no or '' }}</span></td>
         <td><strong>{{ e.patient_name }}</strong>
-          {% if e.allergies %}<span class="badge allergy" title="{{ e.allergies }}">⚠ Allergy</span>{% endif %}
-          {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">ER</span>{% endif %}
-          <div class="muted small">{{ e.mrn }} · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}</div></td>
+          {% if e.allergies %}<span class="badge allergy" title="{{ e.allergies }}">{{ tr("⚠ Allergy") }}</span>{% endif %}
+          {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">{{ tr("ER") }}</span>{% endif %}
+          <div class="muted small">{{ e.mrn }} · {{ age(e.date_of_birth) or '—' }} {{ tr("yrs") }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}</div></td>
         <td>{{ e.doctor_name }}</td>
         <td class="nowrap">{{ e.encounter_at[11:16]|time12 }}</td>
         <td>{{ counts.get(e.id, 0) }}</td>
         <td class="nowrap right">
           {% if e.status == 'Open' and can('nursing_notes', 'create') %}
-          <a class="btn small primary" href="{{ url_for('notes.fill', eid=e.id, kind='nursing') }}">Write note</a>
-          {% else %}<a class="btn small" href="{{ url_for('notes.fill', eid=e.id, kind='nursing') }}">View</a>{% endif %}
+          <a class="btn small primary" href="{{ url_for('notes.fill', eid=e.id, kind='nursing') }}">{{ tr("Write note") }}</a>
+          {% else %}<a class="btn small" href="{{ url_for('notes.fill', eid=e.id, kind='nursing') }}">{{ tr("View") }}</a>{% endif %}
         </td>
       </tr>
     {% endfor %}
     </tbody>
   </table></div>
-  {% else %}<p class="muted">No patients in clinic on this day.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("No patients in clinic on this day.") }}</p>{% endif %}
 </section>
 {% endblock %}

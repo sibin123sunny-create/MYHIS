@@ -1,25 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Lab tests{% endblock %}
+{% block title %}{{ tr("Lab tests") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Diagnostics Setup · Lab tests</h1>
-  <p class="muted">The services of the Laboratory worklist (categories with Worklist = Laboratory in the Service Master). Set each test's sample type and result parameters with reference ranges.</p></div></div>
+<div class="head"><div><h1>{{ tr("Diagnostics Setup · Lab tests") }}</h1>
+  <p class="muted">{{ tr("The services of the Laboratory worklist (categories with Worklist = Laboratory in the Service Master). Set each test's sample type and result parameters with reference ranges.") }}</p></div></div>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Code or name">
-  <button class="btn">Search</button>
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Code or name') }}">
+  <button class="btn">{{ tr("Search") }}</button>
 </form>
 <div class="card">
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Code</th><th>Test</th><th>Sub-category</th><th>Sample type</th><th class="right">Parameters</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Sub-category") }}</th><th>{{ tr("Sample type") }}</th><th class="right">{{ tr("Parameters") }}</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="{{ 'inactive' if not r.active }}">
       <td class="mono">{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.subcategory or '' }}</td>
       <td>{{ r.sample_type or '—' }}</td>
-      <td class="right">{{ r.n_params or 'Report only' }}</td>
-      <td class="right"><a class="btn small ghost" href="{{ url_for('diagmaster.lab_test', sid=r.id) }}">Set up</a></td>
+      <td class="right">{{ r.n_params or tr('Report only') }}</td>
+      <td class="right"><a class="btn small ghost" href="{{ url_for('diagmaster.lab_test', sid=r.id) }}">{{ tr("Set up") }}</a></td>
     </tr>
-  {% else %}<tr><td colspan="6" class="muted">No lab tests. Add services to a category whose Worklist is Laboratory.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No lab tests. Add services to a category whose Worklist is Laboratory.") }}</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>

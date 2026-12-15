@@ -1,62 +1,62 @@
 {% extends "base.html" %}
-{% block title %}{{ s.name }} · Order Sets{% endblock %}
+{% block title %}{{ s.name }} {{ tr("· Order Sets") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>{{ s.name }}{% if not s.active %} <span class="badge">Inactive</span>{% endif %}</h1>
-    <p class="muted">{{ s.description or '' }}{% if s.diagnosis_codes %} · suggested for <span class="mono">{{ s.diagnosis_codes }}</span>{% endif %}{% if s.department %} · {{ s.department }}{% endif %}
-      · used {{ used }} time{{ 's' if used != 1 }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('ordersets.index') }}">All order sets</a>
-    {% if editable %}<a class="btn" href="{{ url_for('ordersets.edit', sid=s.id) }}">Edit details</a>{% endif %}</div>
+  <div><h1>{{ s.name }}{% if not s.active %} <span class="badge">{{ tr("Inactive") }}</span>{% endif %}</h1>
+    <p class="muted">{{ s.description or '' }}{% if s.diagnosis_codes %} {{ tr("· suggested for") }} <span class="mono">{{ s.diagnosis_codes }}</span>{% endif %}{% if s.department %} · {{ s.department }}{% endif %}
+      · {{ tr('used once') if used == 1 else tr('used %(n)s times', n=used) }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ordersets.index') }}">{{ tr("All order sets") }}</a>
+    {% if editable %}<a class="btn" href="{{ url_for('ordersets.edit', sid=s.id) }}">{{ tr("Edit details") }}</a>{% endif %}</div>
 </div>
 <section class="card">
-  <h2>Lines</h2>
+  <h2>{{ tr("Lines") }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Service / medicine</th><th>Details</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Service / medicine") }}</th><th>{{ tr("Details") }}</th><th></th></tr></thead>
     <tbody>{% for l in lines %}
     <tr>
       {% if l.kind == 'service' %}
-      <td><span class="badge">Service</span> <strong>{{ l.service_name }}</strong> <span class="muted small mono">{{ l.service_code }}</span>{% if not l.service_active %} <span class="badge s-cancelled">No longer active</span>{% endif %}<div class="muted small">{{ l.category }}</div></td>
-      <td class="small">Qty {{ l.qty }} · {{ l.priority or 'Routine' }}{% if l.note %} · {{ l.note }}{% endif %}</td>
+      <td><span class="badge">{{ tr("Service") }}</span> <strong>{{ l.service_name }}</strong> <span class="muted small mono">{{ l.service_code }}</span>{% if not l.service_active %} <span class="badge s-cancelled">{{ tr("No longer active") }}</span>{% endif %}<div class="muted small">{{ l.category }}</div></td>
+      <td class="small">{{ tr("Qty") }} {{ l.qty }} · {{ l.priority or tr('Routine') }}{% if l.note %} · {{ l.note }}{% endif %}</td>
       {% else %}
-      <td><span class="badge">Medicine</span> <strong>{{ l.drug }}</strong>{% if not l.dose_id %} <span class="muted small">typed</span>{% endif %}</td>
+      <td><span class="badge">{{ tr("Medicine") }}</span> <strong>{{ l.drug }}</strong>{% if not l.dose_id %} <span class="muted small">{{ tr("typed") }}</span>{% endif %}</td>
       <td class="small">{{ [l.dose, l.route, l.frequency, l.duration]|select|join(' · ') }}{% if l.instructions %} · {{ l.instructions }}{% endif %}</td>
       {% endif %}
-      <td class="right">{% if editable %}<form method="post" action="{{ url_for('ordersets.remove_line', lid=l.id) }}" class="inline" data-confirm="Remove this line from the order set?">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link">Remove</button></form>{% endif %}</td>
+      <td class="right">{% if editable %}<form method="post" action="{{ url_for('ordersets.remove_line', lid=l.id) }}" class="inline" data-confirm="{{ tr('Remove this line from the order set?') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link">{{ tr("Remove") }}</button></form>{% endif %}</td>
     </tr>
-    {% else %}<tr><td colspan="3" class="muted">No lines yet. Add services and medicines below.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="3" class="muted">{{ tr("No lines yet. Add services and medicines below.") }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% if editable %}
 <div class="two-col">
 <section class="card order-panel" data-url="{{ url_for('orders.services_json') }}">
-  <h2>Add services</h2>
+  <h2>{{ tr("Add services") }}</h2>
   <div class="chips order-cats">
-    <button type="button" class="chip on" data-cat="">All</button>
+    <button type="button" class="chip on" data-cat="">{{ tr("All") }}</button>
     {% for c in order_categories %}<button type="button" class="chip" data-cat="{{ c.id }}">{{ c.name }}</button>{% endfor %}
   </div>
-  <input type="search" class="svc-q" placeholder="Search by name or code, e.g. CBC, X-Ray chest, L005…" autocomplete="off" aria-label="Search services">
+  <input type="search" class="svc-q" placeholder="{{ tr('Search by name or code, e.g. CBC, X-Ray chest, L005…') }}" autocomplete="off" aria-label="{{ tr('Search services') }}">
   <div class="svc-results" role="listbox"></div>
   <form method="post" action="{{ url_for('ordersets.add_services', sid=s.id) }}" class="order-basket" hidden>
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h3 class="entry-h">To add</h3>
+    <h3 class="entry-h">{{ tr("To add") }}</h3>
     <div class="table-wrap"><table class="entry-rows">
-      <thead><tr><th>Service</th><th>Qty</th><th>Priority</th><th>Clinical note</th><th class="right">Price</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Service") }}</th><th>{{ tr("Qty") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr("Clinical note") }}</th><th class="right">{{ tr("Price") }}</th><th></th></tr></thead>
       <tbody></tbody>
-      <tfoot><tr><td colspan="4" class="right"><strong>Total</strong></td><td class="right"><strong class="basket-total">0.00</strong></td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="4" class="right"><strong>{{ tr("Total") }}</strong></td><td class="right"><strong class="basket-total">0.00</strong></td><td></td></tr></tfoot>
     </table></div>
-    <div class="form-actions"><button class="btn primary">Add to order set</button></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Add to order set") }}</button></div>
     <template class="basket-row"><tr><td class="grow"><input type="hidden" name="svc_id"><strong class="b-name"></strong>
         <div class="muted small b-meta"></div><div class="small b-instr"></div></td>
       <td><input name="svc_qty" type="number" min="1" max="99" value="1" class="num"></td>
       <td><select name="svc_priority">{% for x in priorities %}<option>{{ x }}</option>{% endfor %}</select></td>
-      <td><input name="svc_note" maxlength="300" placeholder="Indication…"></td>
+      <td><input name="svc_note" maxlength="300" placeholder="{{ tr('Indication…') }}"></td>
       <td class="right nowrap b-amount"></td>
-      <td><button type="button" class="link danger-link" data-remove title="Remove">✕</button></td></tr></template>
+      <td><button type="button" class="link danger-link" data-remove title="{{ tr('Remove') }}">✕</button></td></tr></template>
   </form>
 </section>
 <section class="card">
-  <h2>Add a medicine</h2>
+  <h2>{{ tr("Add a medicine") }}</h2>
   {% set rx_action, rx_title, rx_button, rx_pid, rx_no_start = url_for('ordersets.add_medicine', sid=s.id), 'Medicine', 'Add to order set', none, true %}
   {% set rx_hidden = {} %}
   {% include "emr/_rx_form.html" %}

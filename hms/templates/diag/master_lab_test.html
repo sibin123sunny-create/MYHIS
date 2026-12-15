@@ -1,34 +1,34 @@
 {% extends "base.html" %}
-{% block title %}{{ svc.name }} – set-up{% endblock %}
+{% block title %}{{ svc.name }} {{ tr("– set-up") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div><h1>{{ svc.name }} <span class="mono muted small">{{ svc.code }}</span></h1>
     <p class="muted">{{ svc.category }} · parameters are copied onto each result when it is entered, so later changes don't alter old reports.</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('diagmaster.lab_tests') }}">← Lab tests</a></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('diagmaster.lab_tests') }}">{{ tr("← Lab tests") }}</a></div>
 </div>
 <form method="post" class="card toolbar">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="form" value="sample">
-  <label class="inline-label">Sample type
-    <select name="sample_type"><option value="">— Not set —</option>
+  <label class="inline-label">{{ tr("Sample type") }}
+    <select name="sample_type"><option value="">{{ tr("— Not set —") }}</option>
       {% for s in sample_types %}<option {{ 'selected' if svc.sample_type == s }}>{{ s }}</option>{% endfor %}
     </select></label>
-  {% if can('diag_setup', 'edit') %}<button class="btn">Save</button>{% endif %}
+  {% if can('diag_setup', 'edit') %}<button class="btn">{{ tr("Save") }}</button>{% endif %}
 </form>
 <div class="list-form">
   <section class="card">
-    <h2>Result parameters</h2>
+    <h2>{{ tr("Result parameters") }}</h2>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Order</th><th>Parameter</th><th>Type</th><th>Unit</th><th>Reference</th><th>Critical</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Order") }}</th><th>{{ tr("Parameter") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Unit") }}</th><th>{{ tr("Reference") }}</th><th>{{ tr("Critical") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == pid }}">
           <td>{{ r.sort_order }}</td><td>{{ r.name }}</td>
           <td>{{ r.value_type }}{% if r.options %}<div class="muted small">{{ r.options|replace('|', ' / ') }}</div>{% endif %}</td>
-          <td>{{ r.unit or '' }}</td><td>{{ ref_range(r) or '' }}</td><td class="danger-text">{{ crit_range(r) or '' }}</td><td>{{ 'Active' if r.active else 'Inactive' }}</td>
-          <td class="right">{% if can('diag_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('diagmaster.lab_test', sid=svc.id, pid=r.id) }}">Edit</a>{% endif %}</td>
+          <td>{{ r.unit or '' }}</td><td>{{ ref_range(r) or '' }}</td><td class="danger-text">{{ crit_range(r) or '' }}</td><td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('diag_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('diagmaster.lab_test', sid=svc.id, pid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
-      {% else %}<tr><td colspan="8" class="muted">No parameters: the result is entered as a text report (e.g. histopathology).</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="8" class="muted">{{ tr("No parameters: the result is entered as a text report (e.g. histopathology).") }}</td></tr>{% endfor %}
       </tbody>
     </table>
     </div>
@@ -36,30 +36,30 @@
   {% if can('diag_setup', 'edit' if pid else 'create') %}
   <form class="card form" method="post" action="{{ url_for('diagmaster.lab_test', sid=svc.id, pid=pid) if pid else url_for('diagmaster.lab_test', sid=svc.id) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>{{ 'Edit parameter' if pid else 'Add parameter' }}</h2>
-    <label><span>Name<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80" placeholder="e.g. Haemoglobin"></label>
-    <label>Value type <select name="value_type" class="vt-select">{% for t in value_types %}<option {{ 'selected' if current.value_type == t }}>{{ t }}</option>{% endfor %}</select></label>
-    <label>Unit <input name="unit" value="{{ current.unit or '' }}" maxlength="30" placeholder="g/dL"></label>
+    <h2>{{ tr('Edit parameter') if pid else tr('Add parameter') }}</h2>
+    <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80" placeholder="{{ tr('e.g. Haemoglobin') }}"></label>
+    <label>{{ tr("Value type") }} <select name="value_type" class="vt-select">{% for t in value_types %}<option {{ 'selected' if current.value_type == t }}>{{ t }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Unit") }} <input name="unit" value="{{ current.unit or '' }}" maxlength="30" placeholder="{{ tr('g/dL') }}"></label>
     <div class="vt-numeric fgrid">
-      <div class="fld"><label>Reference low</label><input name="ref_low" value="{{ current.ref_low if current.ref_low is not none else '' }}" inputmode="decimal"></div>
-      <div class="fld"><label>Reference high</label><input name="ref_high" value="{{ current.ref_high if current.ref_high is not none else '' }}" inputmode="decimal"></div>
-      <div class="fld"><label>Critical low <span class="muted">(below)</span></label><input name="crit_low" value="{{ current.crit_low if current.crit_low is not none else '' }}" inputmode="decimal"></div>
-      <div class="fld"><label>Critical high <span class="muted">(above)</span></label><input name="crit_high" value="{{ current.crit_high if current.crit_high is not none else '' }}" inputmode="decimal"></div>
-      <p class="muted small span2">A value beyond a critical limit is a panic value: the result is flagged and, once authorised, the doctor gets a critical result alert.</p>
+      <div class="fld"><label>{{ tr("Reference low") }}</label><input name="ref_low" value="{{ current.ref_low if current.ref_low is not none else '' }}" inputmode="decimal"></div>
+      <div class="fld"><label>{{ tr("Reference high") }}</label><input name="ref_high" value="{{ current.ref_high if current.ref_high is not none else '' }}" inputmode="decimal"></div>
+      <div class="fld"><label>{{ tr("Critical low") }} <span class="muted">{{ tr("(below)") }}</span></label><input name="crit_low" value="{{ current.crit_low if current.crit_low is not none else '' }}" inputmode="decimal"></div>
+      <div class="fld"><label>{{ tr("Critical high") }} <span class="muted">{{ tr("(above)") }}</span></label><input name="crit_high" value="{{ current.crit_high if current.crit_high is not none else '' }}" inputmode="decimal"></div>
+      <p class="muted small span2">{{ tr("A value beyond a critical limit is a panic value: the result is flagged and, once authorised, the doctor gets a critical result alert.") }}</p>
     </div>
-    <label>Reference text <span class="muted small">(shown instead of low–high, e.g. “&lt; 200” or “Negative”)</span><input name="ref_text" value="{{ current.ref_text or '' }}" maxlength="80"></label>
-    <label>LOINC code <input name="loinc_code" value="{{ current.loinc_code or '' }}" maxlength="40" class="mono" placeholder="e.g. 718-7"></label>
-    <label class="vt-option">Choices <span class="muted small">(one per line)</span><textarea name="options" rows="3">{{ (current.options or '')|replace('|', '\n') }}</textarea></label>
+    <label>{{ tr("Reference text") }} <span class="muted small">(shown instead of low–high, e.g. “&lt; 200” or “Negative”)</span><input name="ref_text" value="{{ current.ref_text or '' }}" maxlength="80"></label>
+    <label>{{ tr("LOINC code") }} <input name="loinc_code" value="{{ current.loinc_code or '' }}" maxlength="40" class="mono" placeholder="e.g. 718-7"></label>
+    <label class="vt-option">{{ tr("Choices") }} <span class="muted small">{{ tr("(one per line)") }}</span><textarea name="options" rows="3">{{ (current.options or '')|replace('|', '\n') }}</textarea></label>
     {% if current.value_type == 'Option' and current.options %}
-    <div class="vt-option label">Critical choices <span class="muted small">(raise a critical result alert)</span>
+    <div class="vt-option label">{{ tr("Critical choices") }} <span class="muted small">{{ tr("(raise a critical result alert)") }}</span>
       <div class="check-row">{% for c in current.options.split('|') %}<label class="check"><input type="checkbox" name="crit_options" value="{{ c }}" {{ 'checked' if c in (current.crit_options or '').split('|') }}> {{ c }}</label>{% endfor %}</div>
     </div>
-    {% else %}<p class="vt-option muted small">Save the choices first, then mark the critical ones.</p>{% endif %}
-    <label>Order <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
-    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> Active</label>
+    {% else %}<p class="vt-option muted small">{{ tr("Save the choices first, then mark the critical ones.") }}</p>{% endif %}
+    <label>{{ tr("Order") }} <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
     <div class="form-actions">
-      {% if pid %}<a class="btn ghost" href="{{ url_for('diagmaster.lab_test', sid=svc.id) }}">Cancel</a>{% endif %}
-      <button class="btn primary">{{ 'Save' if pid else 'Add parameter' }}</button>
+      {% if pid %}<a class="btn ghost" href="{{ url_for('diagmaster.lab_test', sid=svc.id) }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if pid else tr('Add parameter') }}</button>
     </div>
   </form>
   {% endif %}

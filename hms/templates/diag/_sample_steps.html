@@ -2,35 +2,35 @@
 {% macro when(at, who) %}{% if at %}{{ at|nice_date }} {{ at[11:16]|time12 }}{% if who %} · {{ who }}{% endif %}{% endif %}{% endmacro %}
 {% macro steps(s) %}
 <ol class="sample-steps">
-  {% if s.recollect_of %}<li class="step recollect"><b>Recollection</b> of rejected sample
+  {% if s.recollect_of %}<li class="step recollect"><b>{{ tr("Recollection") }}</b> {{ tr("of rejected sample") }}
     <a class="mono" href="{{ url_for('lab.sample_view', sid=s.recollect_of) }}">{{ s.recollect_of_no }}</a></li>{% endif %}
-  <li class="step done"><b>Collected</b> <span>{{ when(s.collected_at, s.collected_by_name) }}</span></li>
-  <li class="step {{ 'done' if s.dispatched_at else 'todo' }}"><b>Dispatched</b>
-    <span>{{ when(s.dispatched_at, s.dispatched_by_name) if s.dispatched_at else 'Waiting for dispatch' }}</span></li>
+  <li class="step done"><b>{{ tr("Collected") }}</b> <span>{{ when(s.collected_at, s.collected_by_name) }}</span></li>
+  <li class="step {{ 'done' if s.dispatched_at else 'todo' }}"><b>{{ tr("Dispatched") }}</b>
+    <span>{{ when(s.dispatched_at, s.dispatched_by_name) if s.dispatched_at else tr('Waiting for dispatch') }}</span></li>
   {% if s.status == 'Rejected' %}
-  {% if s.accepted_at %}<li class="step done"><b>Accepted</b> <span>{{ when(s.accepted_at, s.accepted_by_name) }}</span></li>{% endif %}
-  <li class="step rejected"><b>Rejected</b> <span>{{ when(s.rejected_at, s.rejected_by_name) }}{% if s.rejected_stage == 'Result entry' %} · at result entry{% endif %}</span>
-    <div class="reason">Reason: {{ s.reject_reason }}</div></li>
-  <li class="step {{ 'done' if s.recollected_id else 'wait' }}"><b>{{ 'Recollected' if s.recollected_id else 'Awaiting recollection' }}</b>
-    {% if s.recollected_id %}<span>as <a class="mono" href="{{ url_for('lab.sample_view', sid=s.recollected_id) }}">{{ s.recollected_no }}</a>
+  {% if s.accepted_at %}<li class="step done"><b>{{ tr("Accepted") }}</b> <span>{{ when(s.accepted_at, s.accepted_by_name) }}</span></li>{% endif %}
+  <li class="step rejected"><b>{{ tr("Rejected") }}</b> <span>{{ when(s.rejected_at, s.rejected_by_name) }}{% if s.rejected_stage == 'Result entry' %} {{ tr("· at result entry") }}{% endif %}</span>
+    <div class="reason">{{ tr("Reason:") }} {{ s.reject_reason }}</div></li>
+  <li class="step {{ 'done' if s.recollected_id else 'wait' }}"><b>{{ tr('Recollected') if s.recollected_id else tr('Awaiting recollection') }}</b>
+    {% if s.recollected_id %}<span>{{ tr("as") }} <a class="mono" href="{{ url_for('lab.sample_view', sid=s.recollected_id) }}">{{ s.recollected_no }}</a>
       · {{ s.recollected_at|nice_date }} {{ s.recollected_at[11:16]|time12 }}</span>
-    {% else %}<span>The tests are back in Sample Collection</span>{% endif %}</li>
+    {% else %}<span>{{ tr("The tests are back in Sample Collection") }}</span>{% endif %}</li>
   {% else %}
-  <li class="step {{ 'done' if s.accepted_at else 'todo' }}"><b>Accepted</b>
-    <span>{{ when(s.accepted_at, s.accepted_by_name) if s.accepted_at else ('Waiting for acceptance' if s.dispatched_at else '—') }}</span></li>
+  <li class="step {{ 'done' if s.accepted_at else 'todo' }}"><b>{{ tr("Accepted") }}</b>
+    <span>{{ when(s.accepted_at, s.accepted_by_name) if s.accepted_at else (tr('Waiting for acceptance') if s.dispatched_at else '—') }}</span></li>
   {% endif %}
 </ol>
 {% endmacro %}
 {% macro status_badge(s) %}
 {% set cls = {'Collected': 'appt', 'Dispatched': 'walkin', 'Accepted': 'enc-closed', 'Rejected': 'recollect'} %}
-<span class="badge {{ cls.get(s.status, '') }}">{{ s.status }}</span>
-{% if s.status == 'Rejected' and not s.recollected_id %}<div class="danger-text small">Awaiting recollection</div>{% endif %}
-{% if s.recollect_of %}<div class="muted small">↺ recollection</div>{% endif %}
+<span class="badge {{ cls.get(s.status, '') }}">{{ tr(s.status) }}</span>
+{% if s.status == 'Rejected' and not s.recollected_id %}<div class="danger-text small">{{ tr("Awaiting recollection") }}</div>{% endif %}
+{% if s.recollect_of %}<div class="muted small">{{ tr("↺ recollection") }}</div>{% endif %}
 {% endmacro %}
 {% macro test_progress(t, sid) %}
-{% if t.status == 'Cancelled' %}<span class="muted">Order cancelled</span>
-{% elif t.current_sample_id and t.current_sample_id != sid %}<span class="muted">In a later sample</span>
-{% elif not t.current_sample_id %}<span class="danger-text">Waiting for a new sample</span>
-{% elif t.result_status %}Result: {{ t.result_status }}
+{% if t.status == 'Cancelled' %}<span class="muted">{{ tr("Order cancelled") }}</span>
+{% elif t.current_sample_id and t.current_sample_id != sid %}<span class="muted">{{ tr("In a later sample") }}</span>
+{% elif not t.current_sample_id %}<span class="danger-text">{{ tr("Waiting for a new sample") }}</span>
+{% elif t.result_status %}{{ tr("Result:") }} {{ t.result_status }}
 {% else %}{{ t.work_status or '—' }}{% endif %}
 {% endmacro %}

@@ -2,11 +2,11 @@
 {% block title %}{{ o.service_name }} – {{ o.patient_name }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Result entry</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('lab.results') }}">← Result Entry</a></div>
+  <h1>{{ tr("Result entry") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('lab.results') }}">{{ tr("← Result Entry") }}</a></div>
 </div>
 {% include "diag/_order_head.html" %}
-{% if r and r.returned_reason and r.status == 'Draft' %}<div class="flash error">Returned for correction: {{ r.returned_reason }}</div>{% endif %}
+{% if r and r.returned_reason and r.status == 'Draft' %}<div class="flash error">{{ tr("Returned for correction:") }} {{ r.returned_reason }}</div>{% endif %}
 {% set findings = posted.findings if posted else (r.findings if r else '') %}
 {% set comment = posted.comment if posted else (r.comment if r else '') %}
 <form method="post" class="card">
@@ -14,7 +14,7 @@
   {% if params %}
   <div class="table-wrap">
   <table class="diag-entry">
-    <thead><tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Reference range</th><th>Previous</th></tr></thead>
+    <thead><tr><th>{{ tr("Parameter") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Unit") }}</th><th>{{ tr("Reference range") }}</th><th>{{ tr("Previous") }}</th></tr></thead>
     <tbody>
     {% for p in params %}
       {% set v = current.get(p.id) %}
@@ -32,7 +32,7 @@
             <span class="flag live-flag"></span>
             {% endif %}</td>
         <td>{{ p.unit or '' }}</td>
-        <td class="muted">{{ ref_range(p) or '' }}{% if crit_range(p) %}<div class="danger-text small">Critical: {{ crit_range(p) }}</div>{% endif %}</td>
+        <td class="muted">{{ ref_range(p) or '' }}{% if crit_range(p) %}<div class="danger-text small">{{ tr("Critical:") }} {{ crit_range(p) }}</div>{% endif %}</td>
         <td class="muted small">{% if hist.get(p.id) %}{{ hist[p.id].value }}{% if hist[p.id].flag %} ({{ FLAG_LABEL.get(hist[p.id].flag, hist[p.id].flag) }}){% endif %} · {{ hist[p.id].authorised_at|nice_date }}{% endif %}</td>
       </tr>
     {% endfor %}
@@ -40,35 +40,35 @@
   </table>
   </div>
   {% else %}
-  <p class="muted small">This test has no parameters in Master → Diagnostics Setup → Lab tests: type the report below.</p>
+  <p class="muted small">{{ tr("This test has no parameters in Master → Diagnostics Setup → Lab tests: type the report below.") }}</p>
   {% endif %}
   <div class="fgrid">
-    <div class="fld span2"><label>{{ 'Report / interpretation' if params else 'Report' }}</label>
+    <div class="fld span2"><label>{{ tr('Report / interpretation') if params else tr('Report') }}</label>
       <textarea name="findings" rows="{{ 3 if params else 8 }}" {{ 'readonly' if not editable }}>{{ findings or '' }}</textarea></div>
-    <div class="fld span2"><label>Comment</label><textarea name="comment" rows="2" {{ 'readonly' if not editable }}>{{ comment or '' }}</textarea></div>
+    <div class="fld span2"><label>{{ tr("Comment") }}</label><textarea name="comment" rows="2" {{ 'readonly' if not editable }}>{{ comment or '' }}</textarea></div>
   </div>
-  <div class="flash error crit-warn" hidden>‼ Critical value entered. Check it (repeat the test if in doubt): once authorised, the doctor gets a critical result alert and the laboratory must inform them.</div>
+  <div class="flash error crit-warn" hidden>{{ tr("‼ Critical value entered. Check it (repeat the test if in doubt): once authorised, the doctor gets a critical result alert and the laboratory must inform them.") }}</div>
   {% if editable and can('lab_results', 'create') %}
   <div class="form-actions">
-    <button class="btn" name="action" value="draft">Save draft</button>
-    <button class="btn primary" name="action" value="submit">Submit for authorisation</button>
+    <button class="btn" name="action" value="draft">{{ tr("Save draft") }}</button>
+    <button class="btn primary" name="action" value="submit">{{ tr("Submit for authorisation") }}</button>
   </div>
   {% endif %}
 </form>
 {% if can_reject and can('lab_results', 'create') %}
 <details class="card reject-late">
-  <summary><strong>Problem with the sample?</strong> <span class="muted small">Reject sample <span class="mono">{{ o.sample_no }}</span> – clotted, haemolysed, insufficient…</span></summary>
+  <summary><strong>{{ tr("Problem with the sample?") }}</strong> <span class="muted small">{{ tr("Reject sample") }} <span class="mono">{{ o.sample_no }}</span> {{ tr("– clotted, haemolysed, insufficient…") }}</span></summary>
   <form method="post" action="{{ url_for('lab.reject_accepted', oid=o.id) }}" class="crit-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <select name="reason_code" required aria-label="Rejection reason"><option value="">Reason…</option>
+    <select name="reason_code" required aria-label="{{ tr('Rejection reason') }}"><option value="">{{ tr("Reason…") }}</option>
       {% for rr in reject_reasons %}<option>{{ rr }}</option>{% endfor %}</select>
-    <input name="reason" maxlength="200" placeholder="Detail (optional)" aria-label="Detail">
-    <button class="btn small danger">Reject sample</button>
+    <input name="reason" maxlength="200" placeholder="{{ tr('Detail (optional)') }}" aria-label="{{ tr('Detail') }}">
+    <button class="btn small danger">{{ tr("Reject sample") }}</button>
   </form>
-  <p class="muted small">All tests of this sample go back to Sample Collection{% if sample_tests|length > 1 %} ({{ sample_tests|join(', ') }}){% endif %}; values entered on it are cleared. The doctor's Orders tab shows the recollection.</p>
+  <p class="muted small">{{ tr("All tests of this sample go back to Sample Collection") }}{% if sample_tests|length > 1 %} ({{ sample_tests|join(', ') }}){% endif %}{{ tr("; values entered on it are cleared. The doctor's Orders tab shows the recollection.") }}</p>
 </details>
 {% endif %}
 {% if r and r.status != 'Draft' %}
-<section class="card"><h2>Authorisation</h2>{% include "diag/_trail.html" %}</section>
+<section class="card"><h2>{{ tr("Authorisation") }}</h2>{% include "diag/_trail.html" %}</section>
 {% endif %}
 {% endblock %}

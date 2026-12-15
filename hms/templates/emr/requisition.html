@@ -1,31 +1,31 @@
 {% extends "print_base.html" %}
-{% block title %}Requisition {{ order_no }}{% endblock %}
-{% block subtitle %}Service requisition · {{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}{% endblock %}
+{% block title %}{{ tr("Requisition") }} {{ order_no }}{% endblock %}
+{% block subtitle %}{{ tr("Service requisition ·") }} {{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}{% endblock %}
 {% block sheet %}
 <h1>{{ e.patient_name }}</h1>
 <dl class="kv">
-  <dt>MRN</dt><dd class="mono">{{ e.mrn }}</dd>
-  <dt>Age / Sex</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
-  <dt>Order</dt><dd class="mono">{{ order_no }}</dd>
-  <dt>Ordered</dt><dd>{{ rows[0].ordered_at|nice_date }} {{ rows[0].ordered_at[11:16]|time12 }} · {{ e.encounter_no }}</dd>
-  {% if e.allergies %}<dt>Allergies</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
-  {% if diagnoses %}<dt>Diagnosis</dt><dd>{% for d in diagnoses %}<div>{{ d.code }} – {{ d.description }}</div>{% endfor %}</dd>{% endif %}
+  <dt>{{ tr("MRN") }}</dt><dd class="mono">{{ e.mrn }}</dd>
+  <dt>{{ tr("Age / Sex") }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}</dd>
+  <dt>{{ tr("Order") }}</dt><dd class="mono">{{ order_no }}</dd>
+  <dt>{{ tr("Ordered") }}</dt><dd>{{ rows[0].ordered_at|nice_date }} {{ rows[0].ordered_at[11:16]|time12 }} · {{ e.encounter_no }}</dd>
+  {% if e.allergies %}<dt>{{ tr("Allergies") }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
+  {% if diagnoses %}<dt>{{ tr("Diagnosis") }}</dt><dd>{% for d in diagnoses %}<div>{{ d.code }} – {{ d.description }}</div>{% endfor %}</dd>{% endif %}
 </dl>
 {% for dept, items in rows|groupby('department', default='Other') %}
 <section>
   <h2>{{ dept }}</h2>
   <table class="bill-table">
-    <thead><tr><th>#</th><th>Service</th><th>Qty</th><th>Priority</th><th>Clinical note / instructions</th></tr></thead>
+    <thead><tr><th>#</th><th>{{ tr("Service") }}</th><th>{{ tr("Qty") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr("Clinical note / instructions") }}</th></tr></thead>
     <tbody>
     {% for o in items %}
       <tr class="{{ 'inactive' if o.status == 'Cancelled' }}"><td>{{ loop.index }}</td>
-        <td><strong>{{ o.service_name }}</strong> <span class="mono small">{{ o.service_code }}</span><div class="small">{{ o.category_name }}{% if o.subcategory_name %} › {{ o.subcategory_name }}{% endif %}</div>{% if o.status == 'Cancelled' %}<div class="small"><strong>CANCELLED</strong></div>{% endif %}</td>
-        <td>{{ o.qty }}</td><td>{{ o.priority }}</td>
+        <td><strong>{{ o.service_name }}</strong> <span class="mono small">{{ o.service_code }}</span><div class="small">{{ o.category_name }}{% if o.subcategory_name %} › {{ o.subcategory_name }}{% endif %}</div>{% if o.status == 'Cancelled' %}<div class="small"><strong>{{ tr("CANCELLED") }}</strong></div>{% endif %}</td>
+        <td>{{ o.qty }}</td><td>{{ tr(o.priority) }}</td>
         <td>{{ o.note or '' }}{% if instr.get(o.service_id) %}<div class="small">{{ instr[o.service_id] }}</div>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </section>
 {% endfor %}
-<div class="foot">{{ rows[0].ordered_by_name or e.doctor_name }} · Signature: ______________________</div>
+<div class="foot">{{ rows[0].ordered_by_name or e.doctor_name }} {{ tr("· Signature: ______________________") }}</div>
 {% endblock %}

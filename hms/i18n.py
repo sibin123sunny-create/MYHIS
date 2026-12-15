@@ -264,7 +264,7 @@ def variable_texts():
             | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
                                                                    "Discharge advised", "Discharged"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses | ward)
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
@@ -272,7 +272,10 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "fields",
                    # 55b-3: ward and front line
                    "nursing", "nursing_shift", "mar", "intake_output", "er", "ews", "pharmacy", "indents",
-                   "verbal_orders", "downtime", "vitals_master")
+                   "verbal_orders", "downtime", "vitals_master",
+                   # 55b-4a: EMR and diagnostics
+                   "emr", "diagnostics", "lab", "imaging", "clinical_notes", "critical", "allergies", "order_sets",
+                   "interactions", "lab_rejections", "assessments")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 
@@ -365,6 +368,18 @@ def js_catalogue(code=None):
         cat = catalogue(code)
         _js[code] = {t: cat[t] for t in sorted(js_texts()) if t in cat}
     return _js[code]
+
+
+def clinical_texts():
+    """Values of the clinical modules shown through tr() (55b-4)."""
+    from . import allergies, critical, diagnostics, emr, imaging, interactions, lab, lab_rejections
+    return (set(emr.TABS.values()) | set(diagnostics.SECTIONS) | set(diagnostics.LAB_STEPS)
+            | set(diagnostics.IMAGING_STEPS) | set(diagnostics.FLAG_LABEL.values()) | {label for _k, label, _s in imaging.TABS}
+            | set(lab.LOG_STATUSES) | set(critical.METHODS) | set(allergies.TYPES) | set(allergies.SEVERITIES)
+            | set(allergies.CLOSE_STATUS) | set(allergies.REACTIONS) | set(interactions.SEVERITIES)
+            | set(lab_rejections.STAGES) | {"Draft", "Pending", "Resulted", "Rejected", "Ordered", "Collected",
+                                           "Authorised", "Notified", "Acknowledged", "Open", "Interaction",
+                                           "Duplicate", "Inpatient", "Emergency", "Outpatient"})
 
 
 def missing(code="ar"):

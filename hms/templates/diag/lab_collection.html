@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Sample Collection{% endblock %}
+{% block title %}{{ tr("Sample Collection") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Sample Collection</h1>
-    <p class="muted">Billed lab tests waiting for their sample. Tick the tests collected and save: one sample number is made per sample type.</p>
+    <h1>{{ tr("Sample Collection") }}</h1>
+    <p class="muted">{{ tr("Billed lab tests waiting for their sample. Tick the tests collected and save: one sample number is made per sample type.") }}</p>
   </div>
 </div>
 {% if recent %}
-<div class="flash success">Collected: {% for s in recent %}<span class="mono">{{ s.sample_no }}</span> ({{ s.sample_type }}){{ ', ' if not loop.last }}{% endfor %}.
+<div class="flash success">{{ tr("Collected:") }} {% for s in recent %}<span class="mono">{{ s.sample_no }}</span> ({{ s.sample_type }}){{ ', ' if not loop.last }}{% endfor %}.
   {% if can('lab_collection', 'print') %}
   <form class="inline" method="get" action="{{ url_for('lab.labels') }}" target="_blank">
     <input type="hidden" name="ids" value="{{ recent|map(attribute='id')|join(',') }}">
-    <select name="copies" aria-label="Copies per sample">{% for n in range(1, 5) %}<option value="{{ n }}">{{ n }} label{{ 's' if n > 1 }} each</option>{% endfor %}</select>
-    <button class="btn small primary">🏷️ Print labels</button></form>{% endif %}</div>
+    <select name="copies" aria-label="{{ tr('Copies per sample') }}">{% for n in range(1, 5) %}<option value="{{ n }}">{{ tr('%(n)s labels each', n=n) if n > 1 else tr('1 label each') }}</option>{% endfor %}</select>
+    <button class="btn small primary">{{ tr("🏷️ Print labels") }}</button></form>{% endif %}</div>
 {% endif %}
 {% if rejected %}
-<div class="flash error recollect-notice">↺ {{ rejected }} test{{ 's' if rejected != 1 }} {{ 'need' if rejected != 1 else 'needs' }} a new sample: the laboratory rejected the earlier sample. They are listed first and marked <span class="badge recollect">↺ Recollect</span>.</div>
+<div class="flash error recollect-notice">↺ {{ tr('%(n)s tests need', n=rejected) if rejected != 1 else tr('1 test needs') }} {{ tr("a new sample: the laboratory rejected the earlier sample. They are listed first and marked") }} <span class="badge recollect">{{ tr("↺ Recollect") }}</span>.</div>
 {% endif %}
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, visit, order no. or test">
-  <button class="btn">Search</button>
-  {% if q %}<a class="btn ghost" href="{{ url_for('lab.collection') }}">Clear</a>{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('MRN, name, visit, order no. or test') }}">
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('lab.collection') }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 {% for tests in visits %}
 {% set o = tests[0] %}
@@ -30,23 +30,23 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="card-head">
     <div><strong>{{ o.patient_name }}</strong> <span class="mono muted small">{{ o.mrn }}</span>
-      <span class="muted small">· {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %} · visit <span class="mono">{{ o.encounter_no }}</span> · {{ o.doctor_name }}</span></div>
-    {% if redo %}<span class="badge recollect">↺ Rejected sample – collect again</span>{% endif %}
-    {% if can('lab_collection', 'create') %}<button class="btn primary small">Collect ticked</button>{% endif %}
+      <span class="muted small">· {{ age(o.date_of_birth) or '—' }} {{ tr("yrs") }}{% if o.gender %} / {{ tr(o.gender) }}{% endif %} {{ tr("· visit") }} <span class="mono">{{ o.encounter_no }}</span> · {{ o.doctor_name }}</span></div>
+    {% if redo %}<span class="badge recollect">{{ tr("↺ Rejected sample – collect again") }}</span>{% endif %}
+    {% if can('lab_collection', 'create') %}<button class="btn primary small">{{ tr("Collect ticked") }}</button>{% endif %}
   </div>
   <div class="table-wrap">
   <table>
-    <thead><tr><th></th><th>Test</th><th>Sample type</th><th>Ordered</th><th>Bill</th></tr></thead>
+    <thead><tr><th></th><th>{{ tr("Test") }}</th><th>{{ tr("Sample type") }}</th><th>{{ tr("Ordered") }}</th><th>{{ tr("Bill") }}</th></tr></thead>
     <tbody>
     {% for t in tests %}
       <tr{{ ' class="row-rejected"'|safe if t.work_note }}>
         <td><input type="checkbox" name="order_id" value="{{ t.id }}" checked aria-label="Collect {{ t.service_name }}"></td>
         <td><strong>{{ t.service_name }}</strong> <span class="mono muted small">{{ t.service_code }}</span>
-          {% if t.work_note %}<span class="badge recollect">↺ Recollect</span>{% endif %}
-          {% if t.priority != 'Routine' %}<span class="badge prio-{{ t.priority|lower }}">{{ t.priority }}</span>{% endif %}
+          {% if t.work_note %}<span class="badge recollect">{{ tr("↺ Recollect") }}</span>{% endif %}
+          {% if t.priority != 'Routine' %}<span class="badge prio-{{ t.priority|lower }}">{{ tr(t.priority) }}</span>{% endif %}
           {% if t.note %}<div class="muted small">{{ t.note }}</div>{% endif %}
-          {% if t.work_note %}<div class="danger-text small"><strong>Rejected:</strong> {{ t.work_note }}</div>{% endif %}</td>
-        <td>{{ t.sample_type or 'Not set' }}</td>
+          {% if t.work_note %}<div class="danger-text small"><strong>{{ tr("Rejected:") }}</strong> {{ t.work_note }}</div>{% endif %}</td>
+        <td>{{ t.sample_type or tr('Not set') }}</td>
         <td class="nowrap">{{ t.ordered_at|nice_date }} {{ t.ordered_at[11:16]|time12 }}<div class="muted small">{{ t.ordered_by_name or '' }}</div></td>
         <td class="mono small">{{ t.bill_no }}</td>
       </tr>
@@ -56,6 +56,6 @@
   </div>
 </form>
 {% else %}
-<div class="card"><p class="muted">{{ 'No test matches.' if q else 'No samples to collect: billed lab tests appear here.' }}</p></div>
+<div class="card"><p class="muted">{{ tr('No test matches.') if q else tr('No samples to collect: billed lab tests appear here.') }}</p></div>
 {% endfor %}
 {% endblock %}

@@ -1,19 +1,19 @@
 {% extends "print_base.html" %}
 {% import "diag/_rejection_tables.html" as rt %}
-{% block title %}Sample rejection statistics{% endblock %}
-{% block subtitle %}Laboratory · sample rejection statistics{% endblock %}
+{% block title %}{{ tr("Sample rejection statistics") }}{% endblock %}
+{% block subtitle %}{{ tr("Laboratory · sample rejection statistics") }}{% endblock %}
 {% block sheet %}
-<h1>Sample Rejection Statistics</h1>
-<p class="small">Samples collected {{ f.from.isoformat()|nice_date }} – {{ f.to.isoformat()|nice_date }}
-  {%- if f.reason %} · reason {{ f.reason }}{% endif %}{% if f.sample_type %} · {{ f.sample_type }}{% endif %}
-  {%- if f.visit %} · {{ f.visit }}{% endif %}{% if f.stage %} · at {{ f.stage }}{% endif %}
-  {%- if f.collector %} · collected by {% for u in collectors if u.id == f.collector %}{{ u.full_name }}{% endfor %}{% endif %}</p>
-<p><strong>{{ st.collected }}</strong> collected · <strong>{{ st.rejected }}</strong> rejected · rate <strong>{{ '%.1f'|format(st.rate) }}%</strong></p>
-<h2>By reason</h2>{{ rt.share_table('Reason', st.reasons, False) }}
-<h2>By sample type</h2>{{ rt.rate_table('Sample type', st.types) }}
-<h2>By collector</h2>{{ rt.rate_table('Collected by', st.collectors) }}
-<h2>By visit</h2>{{ rt.rate_table('Visit', st.visits) }}
-<h2>{{ 'By month' if st.monthly else 'By day' }}</h2>{{ rt.rate_table('Month' if st.monthly else 'Day', st.trend) }}
-<h2>Rejected samples</h2>{{ rt.sample_list(st.list, False) }}
-<div class="foot">Prepared by: ____________________ &nbsp;&nbsp; Reviewed (lab quality): ____________________</div>
+<h1>{{ tr("Sample Rejection Statistics") }}</h1>
+<p class="small">{{ tr("Samples collected") }} {{ f.from.isoformat()|nice_date }} – {{ f.to.isoformat()|nice_date }}
+  {%- if f.reason %} {{ tr("· reason") }} {{ f.reason }}{% endif %}{% if f.sample_type %} · {{ f.sample_type }}{% endif %}
+  {%- if f.visit %} · {{ f.visit }}{% endif %}{% if f.stage %} {{ tr("· at") }} {{ f.stage }}{% endif %}
+  {%- if f.collector %} {{ tr("· collected by") }} {% for u in collectors if u.id == f.collector %}{{ u.full_name }}{% endfor %}{% endif %}</p>
+<p><strong>{{ st.collected }}</strong> {{ tr("collected ·") }} <strong>{{ st.rejected }}</strong> {{ tr("rejected · rate") }} <strong>{{ '%.1f'|format(st.rate) }}%</strong></p>
+<h2>{{ tr("By reason") }}</h2>{{ rt.share_table('Reason', st.reasons, False) }}
+<h2>{{ tr("By sample type") }}</h2>{{ rt.rate_table('Sample type', st.types) }}
+<h2>{{ tr("By collector") }}</h2>{{ rt.rate_table('Collected by', st.collectors) }}
+<h2>{{ tr("By visit") }}</h2>{{ rt.rate_table('Visit', st.visits) }}
+<h2>{{ tr('By month') if st.monthly else tr('By day') }}</h2>{{ rt.rate_table('Month' if st.monthly else 'Day', st.trend) }}
+<h2>{{ tr("Rejected samples") }}</h2>{{ rt.sample_list(st.list, False) }}
+<div class="foot">{{ tr("Prepared by:") }} ____________________ &nbsp;&nbsp; {{ tr("Reviewed (lab quality):") }} ____________________</div>
 {% endblock %}

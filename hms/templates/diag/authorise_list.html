@@ -1,48 +1,48 @@
 {% extends "base.html" %}
-{% block title %}{{ section }} – Result Authorisation{% endblock %}
+{% block title %}{{ tr(section) }} {{ tr("– Result Authorisation") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>{{ section }} · Result Authorisation</h1>
-    <p class="muted">{{ st.auth_levels }} level{{ 's' if st.auth_levels > 1 }}:
+    <h1>{{ tr(section) }} {{ tr("· Result Authorisation") }}</h1>
+    <p class="muted">{{ tr('%(n)s levels:', n=st.auth_levels) if st.auth_levels > 1 else tr('1 level:') }}
       {% for n in range(1, st.auth_levels + 1) %}{{ n }}. {{ level_name(st, n) }}{{ ', ' if not loop.last }}{% endfor %}.
-      {% if mine %}You sign level{{ 's' if mine|length > 1 }} {{ mine|join(', ') }}.{% else %}You hold no authorisation level: you can look only.{% endif %}</p>
+      {% if mine %}{{ tr('You sign levels %(levels)s.', levels=mine|join(', ')) if mine|length > 1 else tr('You sign level %(levels)s.', levels=mine|join(', ')) }}{% else %}{{ tr("You hold no authorisation level: you can look only.") }}{% endif %}</p>
   </div>
 </div>
 <div class="tabs">
-  <a class="tab{{ ' on' if show != 'done' }}" href="{{ url_for(ep ~ '.authorise') }}">Awaiting authorisation</a>
-  <a class="tab{{ ' on' if show == 'done' }}" href="{{ url_for(ep ~ '.authorise', show='done') }}">Authorised</a>
+  <a class="tab{{ ' on' if show != 'done' }}" href="{{ url_for(ep ~ '.authorise') }}">{{ tr("Awaiting authorisation") }}</a>
+  <a class="tab{{ ' on' if show == 'done' }}" href="{{ url_for(ep ~ '.authorise', show='done') }}">{{ tr("Authorised") }}</a>
 </div>
 <form class="toolbar" method="get">
   <input type="hidden" name="show" value="{{ show }}">
-  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name, visit, order no. or test">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('MRN, name, visit, order no. or test') }}">
   {% if show == 'done' %}<input type="date" name="date" value="{{ day }}" data-autosubmit>{% endif %}
-  <button class="btn">Search</button>
+  <button class="btn">{{ tr("Search") }}</button>
 </form>
 <div class="card">
 {% if rows %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Service</th><th>Patient</th><th>Submitted</th><th>Stage</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Service") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Submitted") }}</th><th>{{ tr("Stage") }}</th><th></th></tr></thead>
   <tbody>
   {% for o in rows %}
     {% set n = o.level_done + 1 %}
     <tr>
       <td><strong>{{ o.service_name }}</strong> <span class="mono muted small">{{ o.service_code }}</span>
-        {% if o.priority != 'Routine' %}<span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span>{% endif %}
-        {% if o.criticals %}<span class="flag flag-crit">‼ {{ o.criticals }} critical</span>{% endif %}
+        {% if o.priority != 'Routine' %}<span class="badge prio-{{ o.priority|lower }}">{{ tr(o.priority) }}</span>{% endif %}
+        {% if o.criticals %}<span class="flag flag-crit">‼ {{ o.criticals }} {{ tr("critical") }}</span>{% endif %}
         <div class="muted small mono">{{ o.sample_no or o.accession_no or o.order_no }}</div></td>
-      <td>{{ o.patient_name }}<div class="muted small"><span class="mono">{{ o.mrn }}</span> · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %}</div></td>
+      <td>{{ o.patient_name }}<div class="muted small"><span class="mono">{{ o.mrn }}</span> · {{ age(o.date_of_birth) or '—' }} {{ tr("yrs") }}{% if o.gender %} / {{ tr(o.gender) }}{% endif %}</div></td>
       <td class="nowrap">{{ o.ordered_at|nice_date }}<div class="muted small">{{ o.doctor_name }}</div></td>
-      <td>{% if o.result_status == 'Authorised' %}<span class="badge s-completed">Authorised</span> <span class="muted small">{{ o.authorised_at[11:16]|time12 }}</span>
-          {% else %}<span class="badge {{ 's-checkedin' if n in mine else 's-scheduled' }}">Level {{ n }} of {{ o.levels_required }}</span>
+      <td>{% if o.result_status == 'Authorised' %}<span class="badge s-completed">{{ tr("Authorised") }}</span> <span class="muted small">{{ o.authorised_at[11:16]|time12 }}</span>
+          {% else %}<span class="badge {{ 's-checkedin' if n in mine else 's-scheduled' }}">{{ tr("Level") }} {{ n }} {{ tr("of") }} {{ o.levels_required }}</span>
           <div class="muted small">{{ level_name(st, n) }}</div>{% endif %}</td>
-      <td class="right"><a class="btn small {{ 'primary' if o.result_status == 'Pending' and n in mine }}" href="{{ url_for(ep ~ '.authorise_result', rid=o.result_id) }}">{{ 'Review & sign' if o.result_status == 'Pending' and n in mine else 'View' }}</a></td>
+      <td class="right"><a class="btn small {{ 'primary' if o.result_status == 'Pending' and n in mine }}" href="{{ url_for(ep ~ '.authorise_result', rid=o.result_id) }}">{{ tr('Review & sign') if o.result_status == 'Pending' and n in mine else tr('View') }}</a></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">{{ 'Nothing waiting for authorisation.' if show != 'done' else 'No results authorised on this day.' }}</p>{% endif %}
+{% else %}<p class="muted">{{ tr('Nothing waiting for authorisation.') if show != 'done' else tr('No results authorised on this day.') }}</p>{% endif %}
 </div>
 {% endblock %}

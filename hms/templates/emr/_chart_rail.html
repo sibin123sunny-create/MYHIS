@@ -1,23 +1,23 @@
 {# Right-hand icon rail of the EMR chart: the chart's sections, with their counts. #}
 {% set rail_eid = e.id if e else None %}
 {% set active_allergies = allergies|selectattr('status', 'equalto', 'Active')|list|length %}
-<nav class="chart-rail no-print" aria-label="Chart sections">
+<nav class="chart-rail no-print" aria-label="{{ tr('Chart sections') }}">
   {% for key, icon, label, n, cls in [
-      ('overview', '👤', 'Patient view', None, 'r-view'),
-      ('consultation', '🩺', 'Consultation', None, 'r-consult'),
-      ('orders', '🧪', 'CPOE – Orders (' ~ open_orders ~ ')', open_orders, 'r-cpoe'),
-      ('medications', '💊', 'Pharmacy – Medications (' ~ active_count ~ ' active)', active_count, 'r-pharm'),
-      ('reports', '🩻', 'Clinical reports (' ~ (reports|length + diag_results|length) ~ ')', reports|length + diag_results|length, 'r-rad'),
-      ('notes', '📋', 'Notes (' ~ notes|length ~ ')', notes|length, 'r-notes'),
-      ('allergies', '⚠️', 'Allergies (' ~ active_allergies ~ ')', active_allergies, 'r-allergy'),
-      ('vitals', '❤️', 'Vitals (' ~ vitals_history|length ~ ')', vitals_history|length, 'r-vitals'),
-      ('visits', '🗂️', 'Visits (' ~ visits|length ~ ')', visits|length, 'r-visits')] %}
+      ('overview', '👤', tr('Patient view'), None, 'r-view'),
+      ('consultation', '🩺', tr('Consultation'), None, 'r-consult'),
+      ('orders', '🧪', tr('CPOE – Orders') ~ ' (' ~ open_orders ~ ')', open_orders, 'r-cpoe'),
+      ('medications', '💊', tr('Pharmacy – Medications') ~ ' (' ~ active_count ~ ' ' ~ tr('active') ~ ')', active_count, 'r-pharm'),
+      ('reports', '🩻', tr('Clinical reports') ~ ' (' ~ (reports|length + diag_results|length) ~ ')', reports|length + diag_results|length, 'r-rad'),
+      ('notes', '📋', tr('Notes') ~ ' (' ~ notes|length ~ ')', notes|length, 'r-notes'),
+      ('allergies', '⚠️', tr('Allergies') ~ ' (' ~ active_allergies ~ ')', active_allergies, 'r-allergy'),
+      ('vitals', '❤️', tr('Vitals') ~ ' (' ~ vitals_history|length ~ ')', vitals_history|length, 'r-vitals'),
+      ('visits', '🗂️', tr('Visits') ~ ' (' ~ visits|length ~ ')', visits|length, 'r-visits')] %}
   <a class="rail-btn {{ cls }}{{ ' on' if tab == key }}" href="{{ url_for('emr.chart', pid=p.id, eid=rail_eid, tab=key) }}"
      data-tip="{{ label }}" aria-label="{{ label }}"{{ ' aria-current="page"' if tab == key }}>{{ icon }}{% if n %}<sup>{{ n }}</sup>{% endif %}</a>
   {% endfor %}
   {% set dn = dental_count(p.id) %}
   {% if dn or (e and 'dental' in (e.encounter_type_name or '')|lower) %}
-  <a class="rail-btn r-dental" href="{{ url_for('dental.chart', pid=p.id, eid=rail_eid) }}" data-tip="Dental chart ({{ dn }})" aria-label="Dental chart">🦷{% if dn %}<sup>{{ dn }}</sup>{% endif %}</a>
+  <a class="rail-btn r-dental" href="{{ url_for('dental.chart', pid=p.id, eid=rail_eid) }}" data-tip="{{ tr('Dental chart') }} ({{ dn }})" aria-label="{{ tr('Dental chart') }}">🦷{% if dn %}<sup>{{ dn }}</sup>{% endif %}</a>
   {% endif %}
-  <a class="rail-btn r-refresh" href="{{ request.full_path }}" data-tip="Refresh" aria-label="Refresh">🔄</a>
+  <a class="rail-btn r-refresh" href="{{ request.full_path }}" data-tip="Refresh" aria-label="{{ tr('Refresh') }}">🔄</a>
 </nav>
