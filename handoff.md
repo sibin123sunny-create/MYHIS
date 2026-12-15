@@ -47,11 +47,12 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` is clean and pushed: Phase 58a Blood Bank donor screening (`b7d1d2f`, bridges `04f724c`) and **58b-1 blood
-  collection** (Claude Code, 15 Dec: ISBT 128 DIN with check character, bag taken from the Blood Bank store, unit in
-  quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
-  and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
-  **58b-3** Laboratory Donor Tests worklist and the separation time limit.
+- `main` is clean and pushed at `043f0bb` (16 Dec): Blood Bank 58a–58c complete (donor screening → collection →
+  processing / testing / release → stock → requests, cross-match → issue, bedside check, transfusion, reactions),
+  **CSSD 59a–59b** (sets, wash / inspect / pack, sterilization loads with indicators, Bowie-Dick gate, machine QC,
+  repairs, sterile store, issue to locations or for a surgery / procedure, recall) and the **Arabic fix** for
+  validation messages plus a whole-app Arabic sweep (section 14).
+- **Development is paused after 59b-2 (user, 16 Dec):** don't start 59c or a new phase until the user asks.
 - **290 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
@@ -982,7 +983,8 @@ The user asked about the carried gap "≈ 410 validation messages without Arabic
   remain.
 
 ### Current System State
-- **Full suite: 290 passed (17 min 49 s).** No validation message without Arabic in the scanned modules;
+- **Full suite: 290 passed (17 min 49 s); re-run at the user's request on `043f0bb`: 290 passed (17 min 48 s).** No
+  validation message without Arabic in the scanned modules;
   `i18n-missing` 0; full suite
   before the push. No new dependencies; no servers running.
 

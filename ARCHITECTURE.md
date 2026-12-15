@@ -341,7 +341,10 @@ Secrets never go in git, logs, chat or the database dump shared for support.
   templates, `hmsT()` in scripts, `bi()` for bilingual patient prints. Messages stay English in the code and are
   translated when shown (`i18n.message`, with pattern keys for values). Data is stored in English (dropdowns submit
   English values); Arabic digits typed by users become 0-9 at the request (`i18n.request_class`). Coverage tests
-  require Arabic for every text the app shows, except the IT pages.
+  require Arabic for every text the app shows, except the IT pages: `tr()` / `bi()` literals in templates, messages
+  (`flash`, `RuleError`, `abort`, `json_error`, validation lists `errors` / `problems` / `warnings` / `issues` / `out`,
+  returns of `*_problem(s)` / `*_error` / `check_value`), and screen texts held in constants
+  (`screen_value_texts()`, `variable_texts()`). A message holding another message is translated one level deep.
 - **Disaster recovery (`dr.py`):** the main server writes recovery bundles (code, database copy, uploads, key,
   SHA-256 manifest); the standby **pulls** and verifies them (it is never written to by the main server), keeps
   generations and restores the newest good one into a runnable folder.

@@ -4952,7 +4952,7 @@ No development commits on 12 and 13 Dec.
 - **Whole-app Arabic sweep (user asked):** 61 more messages (problem-check helpers, warning lists, Merge Records)
   and nested messages fixed; every page opened as an Arabic user – the interface text still in English (quality
   KPIs, list titles, stage names, notes) wrapped and translated (+101 texts). What remains English is data (master
-  records, dropdown values, seeded texts) and the IT pages. Full suite 290 passed; committed and pushed.
+  records, dropdown values, seeded texts) and the IT pages. Full suite 290 passed; committed and pushed (`043f0bb`). Re-run at the user's request: 290 passed.
 - **Paused (user):** development stops after 59b-2; all documents updated (AGENTS, API, ARCHITECTURE, CLAUDE,
   DATABASE, DESIGN, GEMINI, handoff, IMPLEMENTATION_PLAN, README, TESTING, this log).
 

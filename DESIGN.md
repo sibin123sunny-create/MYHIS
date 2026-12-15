@@ -135,6 +135,8 @@ except table headers, which are uppercase captions. Never use text below 0.75rem
   languages, and Arabic digits typed by a user are stored as 0-9.
 - Write every new label in `tr()`; avoid sentence fragments glued to values – pass the value in
   (`tr("Token %(no)s", no=…)`) so Arabic can place it. Singular and plural are separate texts.
+- Text passed to a macro or kept in a constant (titles, KPI names, stage names) is shown with `tr()` / `msg()` inside
+  the macro and listed for the coverage check; never print a label as a bare `{{ value }}`.
 - Odontogram, perio chart, wristband, sample labels and CSSD pack labels stay left-to-right in both languages.
 
 ---

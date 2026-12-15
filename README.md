@@ -94,8 +94,10 @@ A doctor-linked login sees only their own appointments.
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account, print headers, messages and the front office
   (patients, appointments, encounters, billing), nursing, MAR, intake / output, ER, pharmacy, the EMR,
-  laboratory / radiology, dental, the operation theatre, IVF, blood bank (including the public e-Questionnaire), the inpatient side, insurance, reports, quality, privacy and the setup screens are in
-  Arabic; only the IT pages (backup, jobs, interfaces, audit trail) stay English. Appointment and visit slips print in both languages.
+  laboratory / radiology, dental, the operation theatre, IVF, blood bank (including the public e-Questionnaire), CSSD, the inpatient side, insurance, reports, quality, privacy and the setup screens are in
+  Arabic, including every form validation message; only the IT pages (backup, jobs, interfaces, audit trail) stay
+  English. Records the hospital keeps (master data such as ICD-10 descriptions, lab tests, services, dropdown values
+  and seeded consent / privacy texts) show as entered until they are given Arabic (planned follow-up). Appointment and visit slips print in both languages.
   Text is saved as typed in either language; Arabic digits (٠١٢…) are saved as 0-9 so numbers and codes search alike. The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
   both languages with the patient's Arabic name; consent forms take an Arabic text. The Arabic wording is a draft
   for the hospital to review (`flask --app hms i18n-missing` lists untranslated texts).
