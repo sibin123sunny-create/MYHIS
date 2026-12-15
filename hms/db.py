@@ -302,6 +302,7 @@ EXTRA_COLUMNS = [
     # Blood Bank 58c-2: a released unit recalled after its donor was blocked on a reactive result
     ("bb_units", "recall_at", "TEXT"),
     ("bb_units", "recall_reason", "TEXT"),
+    ("inv_stores", "is_cssd", "INTEGER NOT NULL DEFAULT 0"),   # CSSD sub-store: packaging, indicators, instruments (59a)
 ]
 
 
@@ -508,6 +509,7 @@ def migrate():
     had_sep_limit = "separation_hours" in {r["name"] for r in db.execute("PRAGMA table_info(bb_isbt_products)")}
     had_bb_lab = "grouping_status" in {r["name"] for r in db.execute("PRAGMA table_info(bb_collections)")}
     had_bb_issues = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bb_issues'").fetchone() is not None
+    had_cssd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cssd_sets'").fetchone() is not None
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
     had_nphies = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nphies_settings'").fetchone() is not None
@@ -944,6 +946,12 @@ def migrate():
     if not had_sep_limit:  # 58b-3: starter separation limits (FFP and platelets within 8 h of collection)
         db.execute("""UPDATE bb_isbt_products SET separation_hours = 8
                       WHERE product_code IN ('E0664', 'E0758') AND separation_hours IS NULL""")
+    from .cssd import seed as seed_cssd
+    seed_cssd(db)  # CSSD sub-store + items, packaging, machines, starter sets (phase 59a, when empty)
+    if had_users and not had_cssd:  # whoever maintains Service Master maintains CSSD Setup; processing is granted by hand
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'cssd_setup', action FROM user_privileges
+                      WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
     if had_users and not had_bb_issues:  # 58c-2: nurses who give medicines (MAR) also give blood
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'nursing_transfusion', action FROM user_privileges

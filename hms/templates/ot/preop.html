@@ -10,6 +10,8 @@
     <li>{{ tr("Fasting ordered:") }} {{ facts.npo or '—' }}</li><li>{{ tr("Premedication ordered:") }} {{ facts.premedication or 'none' }}</li>
     {% if facts.blood_units %}<li>{{ tr("Blood:") }} {{ facts.blood_units }} {{ tr("unit(s) to be arranged") }} ·
       <span class="badge {{ 'ok' if facts.blood_ready >= facts.blood_units else 'warn' }}">{{ tr("%(n)s ready in the blood bank", n=facts.blood_ready) }}</span></li>{% endif %}
+    {% if facts.sets_needed or facts.sets_issued %}<li>{{ tr("Instrument sets:") }}
+      <span class="badge {{ 'ok' if facts.sets_issued >= facts.sets_needed else 'warn' }}">{{ tr("%(n)s of %(m)s issued by CSSD", n=facts.sets_issued, m=facts.sets_needed) }}</span></li>{% endif %}
   </ul>
   {% if r.schedule_override %}<p class="small warn-text">{{ tr("Emergency booking:") }} {{ r.schedule_override }}</p>{% endif %}</section>
 {% if cur and cur.sent_at %}<div class="flash success">{{ tr("Sent to OT") }} {{ cur.sent_at|nice_date }} {{ cur.sent_at[11:16] }}.</div>{% endif %}

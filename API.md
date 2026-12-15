@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (692 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (717 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -304,6 +304,35 @@ Generated from the application's URL map. *Menu* is the menu whose `view` privil
 write actions additionally check their action privilege inside the route (§4). "Checked in the view" routes
 serve several menus (e.g. notes for EMR and Nursing) and decide access from the record.
 
+#### CSSD
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/cssd/` | `cssd.index` | cssd_process | Sterile Processing worklist by stage (`tab` dirty / washed / packed / loads / store / issued): receive, wash cycle, pack, start a load, issue to a location; expired packs banner. |
+| POST | `/cssd/receive` | `cssd.receive` | cssd_process | Receive dirty sets (`edit`): scanned `codes` (set barcode or pack number), department, note; an issued pack becomes Used (on its case's patient when issued for one). |
+| POST | `/cssd/wash` | `cssd.wash` | cssd_process | Wash / ultrasonic cycle (`edit`): `machine_id`, `cycle_no`, `result` Pass / Fail, `copy_id[]` (Pass → Washed, the copy keeps the cycle as `last_wash_id`). |
+| POST | `/cssd/pack/<int:cid>` | `cssd.pack` | cssd_process | Pack a washed set (`edit`): `count_ok` or `count_note`, `checked_by` (second person), `packaging_id`, `store_id`; the packaging item is taken from the CSSD sub-store. |
+| POST | `/cssd/load` | `cssd.new_load` | cssd_process | Start a sterilization load (`edit`): sterilizer, program, cycle, `pack_id[]`, `bi_used` + `bi_lot` (required with implants; the BI item is taken from the CSSD sub-store). |
+| GET | `/cssd/load/<int:lid>` | `cssd.load` | cssd_process | Load page: monitoring, BI, release, packs with the patients they were used on. |
+| POST | `/cssd/load/<int:lid>/result` | `cssd.load_result` | cssd_process | Load checks (`edit`): physical parameters, external / internal CI, PCD Pass / Fail (+ note); a failure fails the load (sets reprocessed); implant loads go to Quarantine. |
+| POST | `/cssd/load/<int:lid>/release` | `cssd.release` | cssd_process | Release (`release`, not the operator or checker; implant loads only after a negative BI): packs Sterile with expiry = release + packaging shelf life. |
+| POST | `/cssd/load/<int:lid>/early` | `cssd.early_release` | cssd_process | Early release of an implant load before its BI (`override`, `reason`). |
+| POST | `/cssd/load/<int:lid>/bi` | `cssd.bi` | cssd_process | BI result (`edit`): Negative / Positive (positive fails an unreleased load or recalls a released one). |
+| GET,POST | `/cssd/issue` | `cssd.issue` | cssd_process | Issue sterile packs (`issue`): `location_id`, `received_by_name`, `copy_code[]` / scanned `codes`; optional `ot_request_id` / `service_order_id` (pick list of mapped sets; the pack carries the patient and visit). |
+| POST | `/cssd/pack/<int:pid>/use` | `cssd.use` | cssd_process | Record an issued pack used on a patient by MRN (`issue`; refused for another case's patient). |
+| POST | `/cssd/expired` | `cssd.reprocess_expired` | cssd_process | Send expired sterile packs for reprocessing (`edit`). |
+| GET | `/cssd/copy/<int:cid>` | `cssd.copy` | cssd_process | A set copy: instruments, current pack, full history. |
+| GET | `/cssd/pack/<int:pid>/label` | `cssd.label` | cssd_process | Pack label 60 × 40 mm (Code 128 of the set barcode, load, expiry, implant flag; audited). |
+| GET,POST | `/master/cssd/` | `cssdmaster.sets` | cssd_setup | Instrument sets (code, name, items `qty x name [item code]`, packaging, implant flag, mapped services, copies to add). |
+| GET,POST | `/master/cssd/sets` | `cssdmaster.sets` | cssd_setup | Same. |
+| GET,POST | `/master/cssd/sets/<int:sid>` | `cssdmaster.sets` | cssd_setup | Edit a set. |
+| GET,POST | `/master/cssd/machines` | `cssdmaster.machines` | cssd_setup | Sterilizers, washers, sealers with programs and the BI item. |
+| GET,POST | `/master/cssd/machines/<int:mid>` | `cssdmaster.machines` | cssd_setup | Edit a machine. |
+| GET,POST | `/master/cssd/packaging` | `cssdmaster.packaging` | cssd_setup | Packaging types: shelf life, CSSD store item and items per pack, stock in the CSSD sub-store. |
+| GET,POST | `/master/cssd/packaging/<int:pid>` | `cssdmaster.packaging` | cssd_setup | Edit a packaging type. |
+| GET,POST | `/master/cssd/locations` | `cssdmaster.locations` | cssd_setup | Where packs go: OT theatres, OPD clinics, procedure rooms, wards, ER, dental. |
+| GET,POST | `/master/cssd/locations/<int:lid>` | `cssdmaster.locations` | cssd_setup | Edit a location. |
+
 #### ADT
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
@@ -430,6 +459,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/nursing/preop/request/<int:rid>` | `otpreop.checklist` | ot_preop | Ward pre-op checklist (edit): ticks id_band … gown, vitals, note, send=1 sends the patient to OT (all ticks, vitals and signed consents, or an emergency booking with a note). |
 | GET | `/ot/case/` | `otcase.index` | ot_case | Theatre cases: booked, in theatre, in recovery and today's completed operations with their stage. |
 | GET | `/ot/case/<int:rid>` | `otcase.case` | ot_case | The operation's page: sign in, time out, anaesthesia record, vitals chart, operation note, sign out, recovery. |
+| POST | `/ot/case/<int:rid>/cssd` | `otcase.cssd_use` | ot_case | Confirm the CSSD packs issued for the operation (`edit`): ticked `pack_id` → Used on the case (patient traceability), the rest Returned unused. |
 | POST | `/ot/case/<int:rid>/<step>` | `otcase.save` | ot_case | Record a step (edit), in order: `sign_in` (WHO checks, in_room_at; ward sent or emergency), `time_out` (checks, antibiotic given + detail / na, incision_at), `anaesthesia` (anaesthesia_type_id, airway, airway_detail, agents, start / end, fluids, blood, losses, urine), `vitals` (at, bp, pulse, spo2, etco2 / pain + aldrete in recovery), `op_note` (service_id[] / side[] done, findings, details, complications, implants, specimens, drains, surgery_end_at), `sign_out` (checks, counts correct / discrepancy + note, out_of_room_at), `recovery` (destination, recovery_out_at, note; last Aldrete ≥ 9 unless ICU). |
 | GET | `/ot/billing/` | `otbill.index` | ot_billing | Operations signed out: to charge, and charged (total, bill). |
 | GET,POST | `/ot/billing/<int:rid>` | `otbill.charge` | ot_billing | The final charge from the operation record (`ot_tariff.compute` with actual values); POST (edit): amount_<i> per line, reason when a line differs; posted once onto the IP account (admitted, no final bill) or a day-case Services bill. |

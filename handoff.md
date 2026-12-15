@@ -52,7 +52,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
   and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
   **58b-3** Laboratory Donor Tests worklist and the separation time limit.
-- **285 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **287 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -234,7 +234,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 10 (58c-2, Claude Code), then 09.** Start there; the list below is the older plan.
+> **Latest handover: section 11 (59a CSSD, Claude Code), then 10.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -741,4 +741,81 @@ reactions, returns, charging, and close the 58b gap where a donor blocked after 
    and a dated handover section after each.
 3. Then maternity / NICU, ICU, mortuary … in the plan's order; keep the 55b follow-ups and the `errors.append` Arabic
    gap on the list.
+
+---
+
+## 11 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59a CSSD
+
+### Session Metadata
+- **Date:** 16 Dec 2026. **Outgoing agent:** Claude Code (Opus 5.5). **Branch:** `main`.
+- **Commits:** `42c58ce` (58c-2) before this part; **59a** is committed right after it (*Phase 59a: CSSD …*;
+  check `git log -3 --oneline`).
+
+### Session History & Objective
+Start CSSD (phase 59, next in the plan after the Blood Bank). During the build the user asked for: (1) CSSD items
+linked to a CSSD sub-store; (2) sets sent to the OR against a surgery or procedure, sets mapped to surgery services,
+sets sent to other locations (OPDs, procedure rooms …) and "other possibilities"; (3) their own 8-phase CSSD plan
+folded into the existing plan with the Saudi references, without changing it. All three are in this part (the plan
+mapping is in `IMPLEMENTATION_PLAN.md` → Phase 59 → *CSSD roadmap*).
+
+### What Changed
+- New package `hms/cssd/`: `__init__.py` (constants, `EVENTS`, `log`, `set_copy`, `add_copies`, `pack_expiry`,
+  `take_stock`, `cssd_stores`, `seed_store`, `seed_locations`, `seed`), `masters.py` (`cssdmaster`: sets with item
+  links and service mapping, machines with BI item, packaging with store item, locations), `process.py` (`cssd`:
+  index tabs, receive, wash, pack, new_load, load, load_result, release, early_release, bi, `case_target`, issue
+  GET/POST, use, reprocess_expired, copy, label).
+- `hms/schema.sql`: `cssd_packaging`, `cssd_sets`, `cssd_set_items`, `cssd_locations`, `cssd_service_sets`,
+  `cssd_machines`, `cssd_copies`, `cssd_washes`, `cssd_loads`, `cssd_packs`, `cssd_events`.
+  `hms/db.py`: `EXTRA_COLUMNS` `inv_stores.is_cssd`; `migrate()` runs `cssd.seed` (CSSD Sub-Store, 5 items,
+  packaging, 5 machines, 4 sets × 2 copies, locations) and grants `cssd_setup` to `services` holders (`had_cssd`).
+- `hms/inventory.py` `ITEM_TYPES` + *Instrument*, *CSSD consumable*; `hms/inv_master.py` + template: CSSD flag.
+- `hms/ot_case.py` (`cssd_packs`, route `otcase.cssd_use`), `templates/ot/case.html` (packs box),
+  `hms/ot_schedule.py` (`sets_needed` / `sets_issued`), `templates/ot/preop.html`.
+- `hms/modules.py` (module *CSSD*, menus `cssd_process`, `cssd_setup`; action texts), `hms/__init__.py`,
+  `hms/merge.py`, `hms/i18n.py`, `ar.json` (+191).
+- Templates `templates/cssd/`: `_setup_tabs`, `master_sets`, `master_machines`, `master_packaging`,
+  `master_locations`, `index`, `load`, `copy`, `issue`, `pack_label`.
+- Tests: `test_cssd_59a_cycle_store_link_load_monitoring_release_issue_use_recall`,
+  `test_cssd_59a_sets_mapped_to_surgery_issued_for_the_case_and_confirmed_in_theatre`; helper `get_db_copy`.
+- Docs: `API.md` (717 routes), `DATABASE.md` (228 tables), `IMPLEMENTATION_PLAN.md`, `CLAUDE.md`, `GEMINI.md`,
+  `AGENTS.md`, `TESTING.md`, `README.md`, `ARCHITECTURE.md`, daily log, this section.
+
+### Errors Encountered & Root Cause Analysis
+1. *Error:* `AssertionError: assert 'Failed' == 'Recalled'` (test, load `lid2`). *Why:* the load-result POST reused a
+   `_csrf` token from before `relogin()` (tokens rotate at sign-in), so the result was silently refused ("Record the
+   load checks first."). *Fix:* the test passes the fresh token (`{**res, "_csrf": t}`); release posts now assert the
+   flash.
+2. *Bug (advisor review):* `pack()` looked up the wash with a join of `cssd_washes` and `cssd_events` that had no
+   link – it took the newest wash of any set. *Fix:* `wash()` stores `cssd_copies.last_wash_id` on Pass; `pack()`
+   reads it; the test checks the pack's own cycle (`W-103`).
+3. *Design fixes from the same review:* history events stored as English sentences → fixed keys (`cssd.EVENTS`,
+   shown with `tr()`), details in `note`; a pack both ticked and scanned rolled back the issue → codes de-duplicated;
+   `use()` guessed the latest encounter of the MRN (wrong for inpatients) → no guess; packs issued for a case carry
+   the case's encounter.
+4. **UNRESOLVED (carried):** ≈ 410 `errors.append` validation messages without Arabic (section 09).
+
+### Current System State
+- CSSD 59a working (both tests, related 49 tests, `i18n-missing` 0, 14 pages checked on a throwaway demo on port
+  5004 – stopped). Full suite run before the push (see the commit). No new dependencies or env vars.
+- Grant by hand: `cssd_process` (give `release` / `override` to CSSD supervisors only). `cssd_setup` comes with Service
+  Master rights. Mark the real CSSD sub-store (or use the seeded one) and stock its packaging / BI items via a store
+  request.
+
+### Key Decisions & Constraints
+- Item Master is the instrument / consumable master (no parallel item list); the CSSD sub-store is an ordinary
+  `inv_stores` sub-store with `is_cssd = 1`.
+- Two-person rules: count check at packing (second user), release by neither operator nor checker; early release
+  of implants only with `override` and a reason (MOH GDIPC, CBAHI CSS).
+- Pack labels carry no patient data (PDPL); patient links live on `cssd_packs` only.
+- The user's 8-phase plan is the checklist for 59b–59d; set versioning, inspection / packing checklists, Bowie-Dick
+  gate, racks / bins, department requests, non-conformance / CAPA and the dashboard are **planned, not built**.
+
+### Future Plan & Immediate Next Steps
+1. `git status` / `git log -3 --oneline`: clean tree at the 59a commit.
+2. **59b** (`IMPLEMENTATION_PLAN.md` → Phase 59 → CSSD roadmap, rows P1–P4): instrument master (Item Master items of
+   type Instrument, SFDA / GTIN), set version control, receipt numbers, per-instrument inspection with discrepancy and
+   repair log, packing queue with a mandatory checklist, daily Bowie-Dick / leak test gating the first steam load,
+   machine QC log. Build in parts with a full suite and a dated handover section after each.
+3. Then 59c (racks / bins, reservations, department requests, loaner sets) and 59d (non-conformance / CAPA, recall
+   workflow, dashboard, MIS), then maternity / NICU and the other roadmap modules.
 

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ l.load_no }} · {{ tr("Sterile Processing") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Load") }} <span class="mono">{{ l.load_no }}</span>
+      <span class="badge {{ 'ok' if l.status == 'Released' else ('danger' if l.status in ('Failed', 'Recalled') else 'warn') }}">{{ tr(l.status) }}</span>
+      {% if l.implant %}<span class="badge warn">{{ tr("Implants") }}</span>{% endif %}</h1>
+    <p class="muted">{{ l.machine_name }} ({{ tr(l.kind) }}) · {{ tr("cycle") }} {{ l.cycle_no }}{% if l.program %} · {{ l.program }}{% endif %}
+      · {{ tr("Started") }} {{ l.started_at|nice_date }} {{ l.started_at[11:16]|time12 }} · {{ l.started_name or '—' }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index', tab='loads') }}">{{ tr("Loads") }}</a></div>
+</div>
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("Monitoring") }}</h2>
+    {% if l.checked_at %}
+    <dl class="kv">
+      <dt>{{ tr("Physical parameters") }}</dt><dd>{{ tr('Pass') if l.physical_ok else tr('Fail') }}</dd>
+      <dt>{{ tr("External indicators") }}</dt><dd>{{ tr('Pass') if l.external_ci_ok else tr('Fail') }}</dd>
+      <dt>{{ tr("Internal indicators") }}</dt><dd>{{ tr('Pass') if l.internal_ci_ok else tr('Fail') }}</dd>
+      <dt>{{ tr("Process challenge device") }}</dt><dd>{{ tr('Pass') if l.pcd_ok else tr('Fail') }}</dd>
+      {% if l.result_note %}<dt>{{ tr("Note") }}</dt><dd>{{ l.result_note }}</dd>{% endif %}
+      <dt>{{ tr("Checked by") }}</dt><dd>{{ l.checked_name or '—' }} · {{ l.checked_at|nice_date }} {{ l.checked_at[11:16]|time12 }}</dd>
+      {% if l.released_at %}<dt>{{ tr("Released by") }}</dt><dd>{{ l.released_name or '—' }} · {{ l.released_at|nice_date }} {{ l.released_at[11:16]|time12 }}{% if l.early_release %} <span class="badge danger">{{ tr("Early release") }}</span> {{ l.early_reason }}{% endif %}</dd>{% endif %}
+    </dl>
+    {% elif l.status == 'Running' and can('cssd_process', 'edit') %}
+    <form method="post" action="{{ url_for('cssd.load_result', lid=l.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>{{ tr("Physical parameters (time, temperature, pressure printout)") }} <select name="physical_ok" required><option value="">{{ tr("Choose…") }}</option>{% for r in pass_fail %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("External chemical indicators") }} <select name="external_ci_ok" required><option value="">{{ tr("Choose…") }}</option>{% for r in pass_fail %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Internal chemical indicators") }} <select name="internal_ci_ok" required><option value="">{{ tr("Choose…") }}</option>{% for r in pass_fail %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Process challenge device") }} <select name="pcd_ok" required><option value="">{{ tr("Choose…") }}</option>{% for r in pass_fail %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Note (required on failure)") }} <input name="result_note" maxlength="300"></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("Record load result") }}</button></div>
+    </form>
+    {% endif %}
+
+    {% if l.bi_used %}
+    <h3>{{ tr("Biological indicator") }}{% if l.bi_lot %} · {{ tr("lot") }} {{ l.bi_lot }}{% endif %}</h3>
+    {% if l.bi_result == 'Pending' and can('cssd_process', 'edit') %}
+    <form method="post" action="{{ url_for('cssd.bi', lid=l.id) }}" class="inline">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <select name="bi_result" required aria-label="{{ tr('Biological indicator') }}"><option value="">{{ tr("Choose…") }}</option><option value="Negative">{{ tr("Negative") }}</option><option value="Positive">{{ tr("Positive") }}</option></select>
+      <button class="btn small">{{ tr("Record BI result") }}</button>
+    </form>
+    {% else %}<p><span class="badge {{ 'ok' if l.bi_result == 'Negative' else ('danger' if l.bi_result == 'Positive' else 'warn') }}">{{ tr(l.bi_result) }}</span>{% if l.bi_read_name %} · {{ l.bi_read_name }}{% endif %}</p>{% endif %}
+    {% endif %}
+
+    {% if l.checked_at and l.status in ('Running', 'Quarantine') and can('cssd_process', 'release') %}
+      {% if l.status == 'Running' or l.bi_result == 'Negative' %}
+      <form method="post" action="{{ url_for('cssd.release', lid=l.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Release load") }}</button></form>
+      {% endif %}
+    {% endif %}
+    {% if l.status == 'Quarantine' and l.bi_result == 'Pending' and can('cssd_process', 'override') %}
+    <details class="cancel-box"><summary class="small">{{ tr("Early release (emergency)") }}</summary>
+      <form method="post" action="{{ url_for('cssd.early_release', lid=l.id) }}" data-confirm="{{ tr('Release implants before the biological indicator result?') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="reason" required minlength="5" maxlength="300" placeholder="{{ tr('Clinical reason') }}" aria-label="{{ tr('Clinical reason') }}">
+        <button class="btn danger small">{{ tr("Release early") }}</button>
+      </form></details>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>{{ tr("Packs") }}</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Pack") }}</th><th>{{ tr("Set") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Patient") }}</th></tr></thead>
+      <tbody>{% for k in packs %}<tr>
+        <td class="mono"><a href="{{ url_for('cssd.copy', cid=k.copy_id) }}">{{ k.pack_no }}</a></td>
+        <td>{{ k.set_name }} <span class="mono muted small">{{ k.barcode }}</span></td>
+        <td><span class="badge {{ 'danger' if k.status in ('Failed', 'Recalled') else ('ok' if k.status in ('Sterile', 'Used') else 'warn') }}">{{ tr(k.status) }}</span></td>
+        <td>{% if k.patient_name %}{{ k.patient_name }} <span class="mono small">{{ k.mrn }}</span>{% else %}—{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    </div>
+    {% if l.status == 'Recalled' and packs|selectattr('status', 'equalto', 'Used')|list %}
+    <div class="flash error">{{ tr("Packs from this recalled load were already used on the patients listed: inform their doctors and infection control.") }}</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

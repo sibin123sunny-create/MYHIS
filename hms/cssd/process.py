@@ -1,0 +1,540 @@
+"""CSSD → Sterile Processing (phase 59a): the set copy's cycle and the sterilization loads.
+
+    Receive dirty (scan, from a department; an issued pack becomes Used / Returned unused) → Wash (washer /
+    ultrasonic cycle, Pass / Fail) → Pack (count checked with a second person, packaging) → Load (sterilizer,
+    program, cycle, BI – required when a pack holds implants) → Result (physical parameters, external / internal
+    chemical indicators, process challenge device: any failure fails the load, its sets go back to reprocessing) →
+    Release by someone other than the operator (implant loads stay in Quarantine until the BI reads negative; an
+    early release needs `override` and a reason) → Sterile store (expiry = release + packaging shelf life) → Issue to a
+    department → Use on a patient (MRN) → back to Receive.
+A positive BI fails an unreleased load or recalls a released one (its packs not yet used are recalled; packs already
+used are listed with their patients on the load page).
+
+Blueprint `cssd` (/cssd, menu `cssd_process` view / edit / release / override / issue).
+"""
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+
+from ..db import audit, get_db
+from ..errors import RuleError
+from ..modules import require, requires
+from . import (
+    BI_RESULTS, PASS_FAIL, STERILIZERS, WASHERS, cssd_stores, log, next_load_no, next_pack_no, now_str, pack_expiry,
+    set_copy, take_stock,
+)
+
+
+def _store(db, back):
+    """The CSSD sub-store chosen on the form (or the only one)."""
+    stores = cssd_stores(db)
+    sid = request.form.get("store_id", type=int)
+    st = next((x for x in stores if x["id"] == sid), None) or (stores[0] if len(stores) == 1 else None)
+    if st is None:
+        raise RuleError("Choose the CSSD sub-store (Master → Stores & Taxes: mark a sub-store as CSSD).", back=back)
+    return st
+
+bp = Blueprint("cssd", __name__, url_prefix="/cssd")
+
+TABS = {"dirty": "Dirty", "washed": "Washed", "packed": "Packed", "loads": "Loads", "store": "Sterile store",
+        "issued": "Issued"}
+
+COPY_SQL = """SELECT c.*, s.code, s.name AS set_name, s.implant, s.packaging_id, k.pack_no, k.status AS pack_status,
+                     k.expires_at, k.load_id, COALESCE(lo.name, d.name) AS issued_to_name, k.issued_at,
+                     pt.mrn AS case_mrn, pt.full_name AS case_patient
+              FROM cssd_copies c JOIN cssd_sets s ON s.id = c.set_id LEFT JOIN cssd_packs k ON k.id = c.pack_id
+              LEFT JOIN departments d ON d.id = k.issued_to LEFT JOIN cssd_locations lo ON lo.id = k.location_id
+              LEFT JOIN patients pt ON pt.id = k.patient_id"""
+
+
+def _copy_by_code(db, code):
+    code = "".join((code or "").split()).upper()
+    c = db.execute(f"{COPY_SQL} WHERE upper(c.barcode) = ?", (code,)).fetchone()
+    if c is None:  # a pack number scanned instead
+        c = db.execute(f"{COPY_SQL} WHERE upper(k.pack_no) = ?", (code,)).fetchone()
+    return c
+
+
+def _codes(raw):
+    return [x for x in "".join(ch if ch.isalnum() or ch == "-" else " " for ch in (raw or "")).split() if x]
+
+
+@bp.route("/")
+@requires("cssd_process", "view")
+def index():
+    db = get_db()
+    tab = request.args.get("tab") if request.args.get("tab") in TABS else "dirty"
+    status = {"dirty": "Dirty", "washed": "Washed", "packed": "Packed", "store": "Sterile", "issued": "Issued"}.get(tab)
+    rows = db.execute(f"{COPY_SQL} WHERE c.status = ? ORDER BY s.name, c.barcode", (status,)).fetchall() if status else []
+    loads = db.execute("""SELECT l.*, m.name AS machine_name, (SELECT COUNT(*) FROM cssd_packs p WHERE p.load_id = l.id) AS packs
+                          FROM cssd_loads l JOIN cssd_machines m ON m.id = l.machine_id
+                          ORDER BY CASE l.status WHEN 'Running' THEN 0 WHEN 'Quarantine' THEN 1 ELSE 2 END, l.started_at DESC
+                          LIMIT 100""").fetchall() if tab == "loads" else []
+    counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM cssd_copies GROUP BY status")}
+    counts["loads"] = db.execute("SELECT COUNT(*) FROM cssd_loads WHERE status IN ('Running', 'Quarantine')").fetchone()[0]
+    expired = db.execute("SELECT COUNT(*) FROM cssd_packs WHERE status = 'Sterile' AND expires_at < ?", (now_str(),)).fetchone()[0]
+    machines = db.execute("SELECT * FROM cssd_machines WHERE active = 1 ORDER BY kind, name").fetchall()
+    return render_template("cssd/index.html", tab=tab, tabs=TABS, rows=rows, loads=loads, counts=counts, expired=expired,
+                           washers=[m for m in machines if m["kind"] in WASHERS],
+                           sterilizers=[m for m in machines if m["kind"] in STERILIZERS],
+                           packagings=db.execute("SELECT * FROM cssd_packaging WHERE active = 1 ORDER BY name").fetchall(),
+                           departments=db.execute("SELECT id, name FROM departments WHERE active = 1 ORDER BY name").fetchall(),
+                           locations=db.execute("SELECT * FROM cssd_locations WHERE active = 1 ORDER BY kind, name").fetchall(),
+                           users=db.execute("""SELECT id, full_name FROM users WHERE active = 1 AND id != ? AND username IS NOT NULL
+                                               ORDER BY full_name""", (g.user["id"],)).fetchall(),
+                           pass_fail=PASS_FAIL, now=now_str(), stores=cssd_stores(db))
+
+
+@bp.route("/receive", methods=("POST",))
+@requires("cssd_process", "edit")
+def receive():
+    db = get_db()
+    back = url_for("cssd.index", tab="dirty")
+    dept = request.form.get("department_id", type=int) or None
+    note = " ".join((request.form.get("note") or "").split())[:200] or None
+    codes = _codes(request.form.get("codes"))
+    if not codes:
+        raise RuleError("Scan or type the set barcodes received.", back=back)
+    n = 0
+    for code in codes:
+        c = _copy_by_code(db, code)
+        if c is None:
+            raise RuleError(f"No set with barcode {code}.", back=back)
+        if c["status"] in ("Dirty", "Retired"):
+            continue
+        if c["pack_id"] and c["pack_status"] in ("Issued", "Sterile"):
+            new = "Used" if c["pack_status"] == "Issued" else "Returned unused"
+            db.execute("""UPDATE cssd_packs SET status = ?, used_at = COALESCE(used_at, CASE WHEN ? = 'Used' THEN ? END)
+                          WHERE id = ? AND status IN ('Issued', 'Sterile')""", (new, new, now_str(), c["pack_id"]))
+        set_copy(db, c["id"], "Dirty", None)
+        log(db, c["id"], "Received dirty", c["pack_id"], dept, note, g.user["id"])
+        n += 1
+    audit("cssd_receive", "cssd_copy", None, f"{n} sets")
+    db.commit()
+    flash(f"{n} sets received for reprocessing.", "success")
+    return redirect(back)
+
+
+@bp.route("/wash", methods=("POST",))
+@requires("cssd_process", "edit")
+def wash():
+    db = get_db()
+    back = url_for("cssd.index", tab="dirty")
+    f = request.form
+    m = db.execute("SELECT * FROM cssd_machines WHERE id = ? AND active = 1", (f.get("machine_id", type=int),)).fetchone()
+    if m is None or m["kind"] not in WASHERS:
+        raise RuleError("Choose the washer-disinfector or ultrasonic cleaner.", back=back)
+    cycle = " ".join((f.get("cycle_no") or "").split())[:30]
+    result = f.get("result") or ""
+    if not cycle or result not in PASS_FAIL:
+        raise RuleError("Enter the cycle number and its result.", back=back)
+    ids = [int(x) for x in f.getlist("copy_id") if x.isdigit()]
+    copies = [db.execute("SELECT * FROM cssd_copies WHERE id = ? AND status = 'Dirty'", (i,)).fetchone() for i in ids]
+    if not ids or None in copies:
+        raise RuleError("Tick the dirty sets in this cycle.", back=back)
+    wid = db.execute("INSERT INTO cssd_washes (machine_id, cycle_no, result, note, done_by) VALUES (?, ?, ?, ?, ?)",
+                     (m["id"], cycle, result, " ".join((f.get("note") or "").split())[:200] or None, g.user["id"])).lastrowid
+    for c in copies:
+        if result == "Pass":
+            set_copy(db, c["id"], "Washed")
+            db.execute("UPDATE cssd_copies SET last_wash_id = ? WHERE id = ?", (wid, c["id"]))
+        log(db, c["id"], "Washed" if result == "Pass" else "Wash failed", note=f"{m['name']} · {cycle}",
+            user_id=g.user["id"])
+    audit("cssd_wash", "cssd_wash", wid, result)
+    db.commit()
+    flash(f"{len(copies)} sets washed." if result == "Pass" else "Wash failed: the sets stay dirty – wash them again.",
+          "success" if result == "Pass" else "error")
+    return redirect(back)
+
+
+@bp.route("/pack/<int:cid>", methods=("POST",))
+@requires("cssd_process", "edit")
+def pack(cid):
+    db = get_db()
+    back = url_for("cssd.index", tab="washed")
+    c = db.execute(f"{COPY_SQL} WHERE c.id = ?", (cid,)).fetchone()
+    if c is None:
+        abort(404)
+    if c["status"] != "Washed":
+        raise RuleError("Only a washed set can be packed.", back=back)
+    f = request.form
+    count_ok = f.get("count_ok") == "1"
+    note = " ".join((f.get("count_note") or "").split())[:200] or None
+    if not count_ok and not note:
+        raise RuleError("Note what is missing or damaged when the count is not complete.", back=back)
+    checker = db.execute("SELECT id FROM users WHERE id = ? AND active = 1", (f.get("checked_by", type=int),)).fetchone()
+    if checker is None or checker["id"] == g.user["id"]:
+        raise RuleError("Choose the second person who checked the count (not yourself).", back=back)
+    pkg = f.get("packaging_id", type=int) or c["packaging_id"]
+    pkg_row = db.execute("SELECT * FROM cssd_packaging WHERE id = ? AND active = 1", (pkg,)).fetchone() if pkg else None
+    if pkg_row is None:
+        raise RuleError("Choose the packaging.", back=back)
+    store = _store(db, back)
+    pack_no = next_pack_no(db)
+    pid = db.execute("""INSERT INTO cssd_packs (pack_no, copy_id, set_id, wash_id, packaging_id, store_id, count_ok,
+                                                count_note, packed_by, checked_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (pack_no, cid, c["set_id"], c["last_wash_id"], pkg, store["id"], 1 if count_ok else 0,
+                      note, g.user["id"], checker["id"])).lastrowid
+    take_stock(db, store["id"], pkg_row["item_id"], pkg_row["item_qty"], "CSSD packing", pack_no, pid, back)
+    set_copy(db, cid, "Packed", pid)
+    log(db, cid, "Packed", pid, note=None if count_ok else note, user_id=g.user["id"])
+    audit("cssd_pack", "cssd_pack", pid)
+    db.commit()
+    flash(f"Set {c['barcode']} packed.", "success")
+    return redirect(back)
+
+
+@bp.route("/load", methods=("POST",))
+@requires("cssd_process", "edit")
+def new_load():
+    db = get_db()
+    back = url_for("cssd.index", tab="packed")
+    f = request.form
+    m = db.execute("SELECT * FROM cssd_machines WHERE id = ? AND active = 1", (f.get("machine_id", type=int),)).fetchone()
+    if m is None or m["kind"] not in STERILIZERS:
+        raise RuleError("Choose the sterilizer.", back=back)
+    cycle = " ".join((f.get("cycle_no") or "").split())[:30]
+    if not cycle:
+        raise RuleError("Enter the sterilizer's cycle number.", back=back)
+    program = f.get("program") or None
+    if program and program not in (m["programs"] or "").split("|"):
+        raise RuleError("Choose one of the sterilizer's programs.", back=back)
+    ids = [int(x) for x in f.getlist("pack_id") if x.isdigit()]
+    packs = [db.execute("""SELECT k.*, s.implant FROM cssd_packs k JOIN cssd_sets s ON s.id = k.set_id
+                           WHERE k.id = ? AND k.status = 'Packed'""", (i,)).fetchone() for i in ids]
+    if not ids or None in packs:
+        raise RuleError("Tick the packed sets in this load.", back=back)
+    implant = 1 if any(p["implant"] for p in packs) else 0
+    bi_used = 1 if f.get("bi_used") == "1" else 0
+    bi_lot = " ".join((f.get("bi_lot") or "").split())[:40] or None
+    if implant and not bi_used:
+        raise RuleError("A load with implants needs a biological indicator (it is released only after a negative BI).",
+                        back=back)
+    if bi_used and not bi_lot:
+        raise RuleError("Enter the biological indicator lot.", back=back)
+    store = _store(db, back) if bi_used and m["bi_item_id"] else None
+    load_no = next_load_no(db)
+    lid = db.execute("""INSERT INTO cssd_loads (load_no, machine_id, program, cycle_no, implant, bi_used, bi_lot, bi_result,
+                                                store_id, started_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (load_no, m["id"], program, cycle, implant, bi_used, bi_lot,
+                      "Pending" if bi_used else None, store["id"] if store else None, g.user["id"])).lastrowid
+    if store:
+        take_stock(db, store["id"], m["bi_item_id"], 1, "CSSD indicator", load_no, lid, back)
+    for p in packs:
+        db.execute("UPDATE cssd_packs SET status = 'In load', load_id = ? WHERE id = ?", (lid, p["id"]))
+        set_copy(db, p["copy_id"], "In load")
+        log(db, p["copy_id"], "Loaded", p["id"], note=f"{m['name']} · {cycle}", user_id=g.user["id"])
+    audit("cssd_load", "cssd_load", lid, f"{len(packs)} packs")
+    db.commit()
+    flash(f"Load started with {len(packs)} packs.", "success")
+    return redirect(url_for("cssd.load", lid=lid))
+
+
+def _load(db, lid):
+    l = db.execute("""SELECT l.*, m.name AS machine_name, m.kind, su.full_name AS started_name, cu.full_name AS checked_name,
+                             ru.full_name AS released_name, bu.full_name AS bi_read_name
+                      FROM cssd_loads l JOIN cssd_machines m ON m.id = l.machine_id LEFT JOIN users su ON su.id = l.started_by
+                      LEFT JOIN users cu ON cu.id = l.checked_by LEFT JOIN users ru ON ru.id = l.released_by
+                      LEFT JOIN users bu ON bu.id = l.bi_read_by WHERE l.id = ?""", (lid,)).fetchone()
+    if l is None:
+        abort(404)
+    return l
+
+
+def _load_packs(db, lid):
+    return db.execute("""SELECT k.*, c.barcode, s.name AS set_name, s.implant, p.full_name AS patient_name, p.mrn
+                         FROM cssd_packs k JOIN cssd_copies c ON c.id = k.copy_id JOIN cssd_sets s ON s.id = k.set_id
+                         LEFT JOIN patients p ON p.id = k.patient_id WHERE k.load_id = ? ORDER BY k.id""", (lid,)).fetchall()
+
+
+@bp.route("/load/<int:lid>")
+@requires("cssd_process", "view")
+def load(lid):
+    db = get_db()
+    return render_template("cssd/load.html", l=_load(db, lid), packs=_load_packs(db, lid), pass_fail=PASS_FAIL,
+                           bi_results=BI_RESULTS, now=now_str())
+
+
+def _fail_packs(db, lid, status, why, event):
+    """Packs of a failed / recalled load: not yet used ones go back to reprocessing."""
+    for k in _load_packs(db, lid):
+        if k["status"] in ("Used", "Returned unused", "Failed", "Recalled", "Expired"):
+            continue
+        db.execute("UPDATE cssd_packs SET status = ? WHERE id = ?", (status, k["id"]))
+        if k["status"] != "Issued":
+            set_copy(db, k["copy_id"], "Dirty", None)
+        log(db, k["copy_id"], event, k["id"], note=why, user_id=g.user["id"])
+
+
+@bp.route("/load/<int:lid>/result", methods=("POST",))
+@requires("cssd_process", "edit")
+def load_result(lid):
+    db = get_db()
+    l = _load(db, lid)
+    back = url_for("cssd.load", lid=lid)
+    if l["status"] != "Running" or l["checked_at"]:
+        raise RuleError("The load result is already recorded.", back=back)
+    vals = {k: request.form.get(k) for k in ("physical_ok", "external_ci_ok", "internal_ci_ok", "pcd_ok")}
+    if any(v not in PASS_FAIL for v in vals.values()):
+        raise RuleError("Record every check: physical parameters, external and internal indicators, PCD.", back=back)
+    ok = all(v == "Pass" for v in vals.values())
+    note = " ".join((request.form.get("result_note") or "").split())[:300] or None
+    if not ok and not note:
+        raise RuleError("Describe the failure.", back=back)
+    status = "Running" if ok and not l["implant"] else ("Quarantine" if ok else "Failed")
+    db.execute(f"""UPDATE cssd_loads SET {', '.join(k + ' = ?' for k in vals)}, result_note = ?, checked_at = ?, checked_by = ?,
+                   status = ? WHERE id = ?""",
+               [1 if v == "Pass" else 0 for v in vals.values()] + [note, now_str(), g.user["id"], status, lid])
+    if not ok:
+        _fail_packs(db, lid, "Failed", note, "Load failed")
+    elif status == "Quarantine":
+        for k in _load_packs(db, lid):
+            db.execute("UPDATE cssd_packs SET status = 'Quarantine' WHERE id = ?", (k["id"],))
+            set_copy(db, k["copy_id"], "Quarantine")
+    audit("cssd_load_result", "cssd_load", lid, "pass" if ok else f"fail: {note}")
+    db.commit()
+    flash("Load failed: its sets go back to reprocessing." if not ok else
+          ("Implant load quarantined until the biological indicator reads negative." if status == "Quarantine" else
+           "Checks passed. Another person releases the load."), "error" if not ok else "success")
+    return redirect(back)
+
+
+def _release(db, l, early=False, reason=None):
+    now = now_str()
+    db.execute("""UPDATE cssd_loads SET status = 'Released', released_at = ?, released_by = ?, early_release = ?,
+                  early_reason = ? WHERE id = ?""", (now, g.user["id"], 1 if early else 0, reason, l["id"]))
+    for k in _load_packs(db, l["id"]):
+        pkg = db.execute("SELECT * FROM cssd_packaging WHERE id = ?", (k["packaging_id"],)).fetchone()
+        db.execute("UPDATE cssd_packs SET status = 'Sterile', sterilized_at = ?, expires_at = ? WHERE id = ?",
+                   (now, pack_expiry(now, pkg), k["id"]))
+        set_copy(db, k["copy_id"], "Sterile")
+        log(db, k["copy_id"], "Early release" if early else "Released sterile", k["id"], note=reason, user_id=g.user["id"])
+
+
+@bp.route("/load/<int:lid>/release", methods=("POST",))
+@requires("cssd_process", "release")
+def release(lid):
+    db = get_db()
+    l = _load(db, lid)
+    back = url_for("cssd.load", lid=lid)
+    if not l["checked_at"] or l["status"] not in ("Running", "Quarantine"):
+        raise RuleError("Record the load checks first.", back=back)
+    if l["status"] == "Quarantine" and l["bi_result"] != "Negative":
+        raise RuleError("This implant load waits for a negative biological indicator.", back=back)
+    if g.user["id"] in (l["started_by"], l["checked_by"]):
+        raise RuleError("The load is released by someone other than the operator who ran or checked it.", back=back)
+    _release(db, l)
+    audit("cssd_release", "cssd_load", lid)
+    db.commit()
+    flash("Load released: the packs are in the sterile store.", "success")
+    return redirect(back)
+
+
+@bp.route("/load/<int:lid>/early", methods=("POST",))
+@requires("cssd_process", "override")
+def early_release(lid):
+    db = get_db()
+    l = _load(db, lid)
+    back = url_for("cssd.load", lid=lid)
+    if l["status"] != "Quarantine" or l["bi_result"] != "Pending":
+        raise RuleError("Early release is only for an implant load waiting for its biological indicator.", back=back)
+    reason = " ".join((request.form.get("reason") or "").split())[:300]
+    if len(reason) < 5:
+        raise RuleError("Give the clinical reason for releasing before the biological indicator result.", back=back)
+    if g.user["id"] in (l["started_by"], l["checked_by"]):
+        raise RuleError("The load is released by someone other than the operator who ran or checked it.", back=back)
+    _release(db, l, True, reason)
+    audit("cssd_early_release", "cssd_load", lid, reason)
+    db.commit()
+    flash("Load released early. Record the biological indicator result when it is read.", "error")
+    return redirect(back)
+
+
+@bp.route("/load/<int:lid>/bi", methods=("POST",))
+@requires("cssd_process", "edit")
+def bi(lid):
+    db = get_db()
+    l = _load(db, lid)
+    back = url_for("cssd.load", lid=lid)
+    if not l["bi_used"] or l["bi_result"] != "Pending":
+        raise RuleError("No biological indicator is waiting to be read.", back=back)
+    result = request.form.get("bi_result")
+    if result not in ("Negative", "Positive"):
+        raise RuleError("Choose Negative or Positive.", back=back)
+    db.execute("UPDATE cssd_loads SET bi_result = ?, bi_read_at = ?, bi_read_by = ? WHERE id = ?",
+               (result, now_str(), g.user["id"], lid))
+    if result == "Positive":
+        if l["status"] == "Released":
+            db.execute("UPDATE cssd_loads SET status = 'Recalled' WHERE id = ?", (lid,))
+            _fail_packs(db, lid, "Recalled", "Positive biological indicator", "Recalled")
+        else:
+            db.execute("UPDATE cssd_loads SET status = 'Failed' WHERE id = ?", (lid,))
+            _fail_packs(db, lid, "Failed", "Positive biological indicator", "Load failed")
+    audit("cssd_bi", "cssd_load", lid, result)
+    db.commit()
+    flash("Biological indicator negative." if result == "Negative" else
+          "POSITIVE biological indicator: the load is failed / recalled. Check the packs already used on patients.",
+          "success" if result == "Negative" else "error")
+    return redirect(back)
+
+
+def case_target(db, ot_request_id=None, order_id=None):
+    """The surgery or procedure a pack is issued for: patient, visit, location hint and the mapped sets."""
+    if ot_request_id:
+        r = db.execute("""SELECT r.id, r.request_no AS ref, r.patient_id, r.encounter_id, r.theatre_id, r.scheduled_start,
+                                 p.full_name AS patient_name, p.mrn
+                          FROM ot_requests r JOIN patients p ON p.id = r.patient_id
+                          WHERE r.id = ? AND r.status NOT IN ('Cancelled', 'Completed')""", (ot_request_id,)).fetchone()
+        services = [x["service_id"] for x in db.execute("SELECT service_id FROM ot_request_procedures WHERE request_id = ?",
+                                                         (ot_request_id,))]
+    elif order_id:
+        r = db.execute("""SELECT o.id, o.order_no AS ref, o.patient_id, o.encounter_id, NULL AS theatre_id,
+                                 NULL AS scheduled_start, p.full_name AS patient_name, p.mrn, o.service_id
+                          FROM service_orders o JOIN patients p ON p.id = o.patient_id
+                          WHERE o.id = ? AND o.status != 'Cancelled'""", (order_id,)).fetchone()
+        services = [r["service_id"]] if r and r["service_id"] else []
+    else:
+        return None
+    if r is None:
+        return None
+    need = db.execute(f"""SELECT s.id, s.code, s.name, SUM(m.qty) AS qty,
+                                 (SELECT COUNT(*) FROM cssd_copies c JOIN cssd_packs k ON k.id = c.pack_id
+                                  WHERE c.set_id = s.id AND c.status = 'Sterile' AND k.expires_at >= ?) AS sterile
+                          FROM cssd_service_sets m JOIN cssd_sets s ON s.id = m.set_id
+                          WHERE m.service_id IN ({','.join('?' * len(services)) or 'NULL'}) AND s.active = 1
+                          GROUP BY s.id ORDER BY s.name""", [now_str(), *services]).fetchall()
+    return {"row": r, "need": need, "kind": "ot" if ot_request_id else "order"}
+
+
+@bp.route("/issue", methods=("GET", "POST"))
+@requires("cssd_process", "issue")
+def issue():
+    db = get_db()
+    ot_id = request.values.get("ot_request_id", type=int)
+    order_id = request.values.get("service_order_id", type=int)
+    target = case_target(db, ot_id, order_id)
+    if (ot_id or order_id) and target is None:
+        abort(404)
+    back = url_for("cssd.issue", ot_request_id=ot_id, service_order_id=order_id) if target else url_for("cssd.index", tab="store")
+    locations = db.execute("SELECT * FROM cssd_locations WHERE active = 1 ORDER BY kind, name").fetchall()
+    if request.method == "GET":
+        sterile = db.execute(f"{COPY_SQL} WHERE c.status = 'Sterile' AND k.expires_at >= ? ORDER BY s.name, c.barcode",
+                             (now_str(),)).fetchall()
+        default_loc = None
+        if target and target["row"]["theatre_id"]:
+            loc = db.execute("SELECT id FROM cssd_locations WHERE theatre_id = ? AND active = 1",
+                             (target["row"]["theatre_id"],)).fetchone()
+            default_loc = loc["id"] if loc else None
+        cases = db.execute("""SELECT r.id, r.request_no, r.scheduled_start, p.full_name AS patient_name, p.mrn, t.name AS theatre_name
+                              FROM ot_requests r JOIN patients p ON p.id = r.patient_id LEFT JOIN ot_theatres t ON t.id = r.theatre_id
+                              WHERE r.status IN ('Scheduled', 'In OT') AND r.scheduled_start IS NOT NULL
+                              ORDER BY r.scheduled_start LIMIT 50""").fetchall()
+        return render_template("cssd/issue.html", target=target, sterile=sterile, locations=locations, cases=cases,
+                               default_loc=default_loc, ot_id=ot_id, order_id=order_id,
+                               need_ids={n["id"] for n in target["need"]} if target else set())
+    loc = db.execute("SELECT * FROM cssd_locations WHERE id = ? AND active = 1", (request.form.get("location_id", type=int),)).fetchone()
+    if loc is None:
+        raise RuleError("Choose where the packs go.", back=back)
+    who = " ".join((request.form.get("received_by_name") or "").split())[:80]
+    if not who:
+        raise RuleError("Enter who collects the sets.", back=back)
+    codes = list(dict.fromkeys(x.upper() for x in _codes(request.form.get("codes")) + request.form.getlist("copy_code") if x))
+    if not codes:
+        raise RuleError("Scan the packs to issue.", back=back)
+    now, n = now_str(), 0
+    case = target["row"] if target else None
+    dept = loc["department_id"]
+    if dept is None and loc["clinic_id"]:
+        dept = db.execute("SELECT department_id FROM clinics WHERE id = ?", (loc["clinic_id"],)).fetchone()[0]
+    for code in codes:
+        c = _copy_by_code(db, code)
+        if c is None or c["status"] != "Sterile" or c["pack_status"] != "Sterile":
+            raise RuleError(f"{code} is not a sterile pack in the store.", back=back)
+        if c["expires_at"] and c["expires_at"] < now:
+            raise RuleError(f"{code} has expired: send it for reprocessing.", back=back)
+        db.execute("""UPDATE cssd_packs SET status = 'Issued', issued_to = ?, location_id = ?, issued_at = ?, issued_by = ?,
+                             received_by_name = ?, ot_request_id = ?, service_order_id = ?, patient_id = ?, encounter_id = ?
+                      WHERE id = ?""",
+                   (dept, loc["id"], now, g.user["id"], who, ot_id if case else None, order_id if case else None,
+                    case["patient_id"] if case else None, case["encounter_id"] if case else None, c["pack_id"]))
+        set_copy(db, c["id"], "Issued")
+        log(db, c["id"], "Issued", c["pack_id"], dept,
+            f"{loc['name']} · {who}" + (f" · {case['ref']} · {case['mrn']}" if case else ""), g.user["id"])
+        n += 1
+    audit("cssd_issue", "cssd_pack", None, f"{n} packs → {loc['name']}" + (f" ({case['ref']})" if case else ""))
+    db.commit()
+    flash(f"{n} packs issued.", "success")
+    return redirect(url_for("cssd.index", tab="issued"))
+
+
+@bp.route("/pack/<int:pid>/use", methods=("POST",))
+@requires("cssd_process", "issue")
+def use(pid):
+    db = get_db()
+    k = db.execute("SELECT * FROM cssd_packs WHERE id = ?", (pid,)).fetchone()
+    if k is None:
+        abort(404)
+    back = url_for("cssd.copy", cid=k["copy_id"])
+    if k["status"] != "Issued":
+        raise RuleError("Only an issued pack can be recorded as used.", back=back)
+    mrn = "".join((request.form.get("mrn") or "").split())
+    p = db.execute("SELECT id FROM patients WHERE mrn = ? COLLATE NOCASE AND deleted = 0", (mrn,)).fetchone()
+    if p is None:
+        raise RuleError(f"No patient with MRN {mrn}.", back=back)
+    if k["patient_id"] and k["patient_id"] != p["id"]:
+        raise RuleError("This pack was issued for another patient's case.", back=back)
+    db.execute("""UPDATE cssd_packs SET status = 'Used', used_at = ?, used_by = ?, patient_id = ? WHERE id = ?""",
+               (now_str(), g.user["id"], p["id"], pid))
+    log(db, k["copy_id"], "Used", pid, note=mrn, user_id=g.user["id"])
+    audit("cssd_use", "cssd_pack", pid, mrn)
+    db.commit()
+    flash("Use recorded: the pack is traceable to the patient.", "success")
+    return redirect(back)
+
+
+@bp.route("/expired", methods=("POST",))
+@requires("cssd_process", "edit")
+def reprocess_expired():
+    db = get_db()
+    rows = db.execute("SELECT * FROM cssd_packs WHERE status = 'Sterile' AND expires_at < ?", (now_str(),)).fetchall()
+    for k in rows:
+        db.execute("UPDATE cssd_packs SET status = 'Expired' WHERE id = ?", (k["id"],))
+        set_copy(db, k["copy_id"], "Dirty", None)
+        log(db, k["copy_id"], "Expired", k["id"], user_id=g.user["id"])
+    audit("cssd_expired", "cssd_pack", None, f"{len(rows)} packs")
+    db.commit()
+    flash(f"{len(rows)} expired packs sent for reprocessing.", "success")
+    return redirect(url_for("cssd.index", tab="dirty"))
+
+
+@bp.route("/copy/<int:cid>")
+@requires("cssd_process", "view")
+def copy(cid):
+    db = get_db()
+    c = db.execute(f"{COPY_SQL} WHERE c.id = ?", (cid,)).fetchone()
+    if c is None:
+        abort(404)
+    events = db.execute("""SELECT e.*, u.full_name AS user_name, d.name AS department_name, k.pack_no FROM cssd_events e
+                           LEFT JOIN users u ON u.id = e.by_user LEFT JOIN departments d ON d.id = e.department_id
+                           LEFT JOIN cssd_packs k ON k.id = e.pack_id WHERE e.copy_id = ? ORDER BY e.id DESC""", (cid,)).fetchall()
+    items = db.execute("SELECT * FROM cssd_set_items WHERE set_id = ? ORDER BY sort, id", (c["set_id"],)).fetchall()
+    pk = db.execute("SELECT * FROM cssd_packs WHERE id = ?", (c["pack_id"],)).fetchone() if c["pack_id"] else None
+    return render_template("cssd/copy.html", c=c, events=events, items=items, pk=pk, now=now_str())
+
+
+@bp.route("/pack/<int:pid>/label")
+@requires("cssd_process", "view")
+def label(pid):
+    from ..barcode import code128_svg
+    db = get_db()
+    k = db.execute("""SELECT k.*, c.barcode, s.name AS set_name, s.implant, l.load_no, m.name AS machine_name, l.cycle_no,
+                             u.full_name AS packed_name
+                      FROM cssd_packs k JOIN cssd_copies c ON c.id = k.copy_id JOIN cssd_sets s ON s.id = k.set_id
+                      LEFT JOIN cssd_loads l ON l.id = k.load_id LEFT JOIN cssd_machines m ON m.id = l.machine_id
+                      LEFT JOIN users u ON u.id = k.packed_by WHERE k.id = ?""", (pid,)).fetchone()
+    if k is None:
+        abort(404)
+    audit("print_label", "cssd_pack", pid)
+    db.commit()
+    return render_template("cssd/pack_label.html", k=k, bar=code128_svg(k["barcode"], height=40, module=1.0),
+                           autoprint=not request.args.get("preview"))

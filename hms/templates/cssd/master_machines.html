@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD Setup · Machines") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD Setup · Machines") }}</h1>
+    <p class="muted">{{ tr("Sterilizers, washers and sealers with their programs.") }}</p></div>
+  {% include "cssd/_setup_tabs.html" %}
+</div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Machine") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Programs") }}</th><th>{{ tr("Biological indicator") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == mid }}">
+          <td><strong>{{ r.name }}</strong>{% if r.location %}<div class="muted small">{{ r.location }}</div>{% endif %}</td>
+          <td>{{ tr(r.kind) }}</td>
+          <td class="small">{{ (r.programs or '').replace('|', ' · ') or '—' }}</td>
+          <td class="small">{{ r.bi_item or '—' }}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('cssd_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('cssdmaster.machines', mid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('cssd_setup', 'edit' if mid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('cssdmaster.machines', mid=mid) if mid else url_for('cssdmaster.machines') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit machine') if mid else tr('Add machine') }}</h2>
+    <label>{{ tr("Name") }} <input name="name" value="{{ current.name or '' }}" required maxlength="80"></label>
+    <label>{{ tr("Type") }}
+      <select name="kind">{% for k in kinds %}<option value="{{ k }}" {{ 'selected' if k == current.kind }}>{{ tr(k) }}</option>{% endfor %}</select>
+    </label>
+    <label>{{ tr("Programs (one per line)") }} <textarea name="programs" rows="3">{{ (current.programs or '').replace('|', '\n') }}</textarea></label>
+    <label>{{ tr("Biological indicator item (CSSD sub-store)") }}
+      <select name="bi_item_id"><option value="">—</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if i.id == current.bi_item_id }}>{{ i.brand_name }}{% if i.code %} [{{ i.code }}]{% endif %}</option>{% endfor %}</select>
+    </label>
+    <label>{{ tr("Location") }} <input name="location" value="{{ current.location or '' }}" maxlength="80"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if mid %}<a class="btn ghost" href="{{ url_for('cssdmaster.machines') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr("Save") }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

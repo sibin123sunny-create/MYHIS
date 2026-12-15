@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <title>{{ tr("Sterile pack label · Ḥayāh") }}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  <style>
+    @page { size: 60mm 40mm; margin: 0; }
+    body { background: #fff; color: #000; margin: 0; }
+    .noprint { margin: 12px; display: flex; gap: 8px; }
+    .pk { box-sizing: border-box; width: 60mm; height: 40mm; padding: 1.5mm 2mm; font-family: Arial, Helvetica, sans-serif;
+          font-size: 7pt; line-height: 1.15; border: 1px dashed #999; margin: 0 12px; display: flex; flex-direction: column; overflow: hidden; }
+    .pk .name { font-weight: 700; font-size: 8.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pk .code { text-align: center; }
+    .pk .code svg { max-width: 100%; height: auto; }
+    .pk .mono { font-family: "Courier New", monospace; font-weight: 700; }
+    .pk .warn { font-weight: 700; border: 1px solid #000; padding: 0 2px; }
+    @media print { .noprint { display: none; } .pk { border: 0; margin: 0; } }
+  </style>
+</head>
+<body{% if autoprint %} data-autoprint{% endif %}>
+  <div class="noprint"><button class="btn primary" type="button" data-print>{{ tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ tr("Close") }}</button></div>
+  <div class="pk">
+    <div class="name">{{ k.set_name }}</div>
+    <div class="code">{{ bar }}</div>
+    <div><span class="mono">{{ k.barcode }}</span> · Pack <span class="mono">{{ k.pack_no }}</span></div>
+    <div>Packed {{ k.packed_at[:16] }} · {{ k.packed_name or '' }}</div>
+    <div>{% if k.load_no %}Load {{ k.load_no }} · {{ k.machine_name }} cycle {{ k.cycle_no }}{% else %}Not yet sterilized{% endif %}</div>
+    <div>{% if k.expires_at %}<strong>Sterile until {{ k.expires_at[:10] }}</strong>{% else %}<span class="warn">NOT STERILE YET</span>{% endif %}{% if k.implant %} · <span class="warn">IMPLANTS</span>{% endif %}</div>
+  </div>
+</body>
+</html>

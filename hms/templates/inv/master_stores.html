@@ -14,7 +14,7 @@
           <td>{% if r.store_type == 'Sub' %}<span class="muted">↳ </span>{% endif %}<strong>{{ r.name }}</strong></td>
           <td class="mono">{{ r.code or '' }}</td><td>{{ tr('Main store') if r.store_type == 'Main' else tr('Sub-store') }}</td>
           <td>{{ r.main_store or '' }}</td>
-          <td>{% if r.pharmacy_panel %}<span class="badge appt">{{ panels[r.pharmacy_panel] }}</span>{% endif %}{% if r.is_blood_bank %}<span class="badge ok">{{ tr("Blood bank") }}</span>{% endif %}</td>
+          <td>{% if r.pharmacy_panel %}<span class="badge appt">{{ panels[r.pharmacy_panel] }}</span>{% endif %}{% if r.is_blood_bank %}<span class="badge ok">{{ tr("Blood bank") }}</span>{% endif %}{% if r.is_cssd %}<span class="badge ok">{{ tr("CSSD") }}</span>{% endif %}</td>
           <td class="right">{{ r.items }}</td><td class="right nowrap">{{ '%.2f'|format(r.value) }}</td>
           <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
           <td class="right">{% if can('inv_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('invmaster.stores', sid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
@@ -38,6 +38,7 @@
     <label>{{ tr("Department") }} <select name="department_id"><option value=""></option>
       {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
     <label class="check"><input type="checkbox" name="is_blood_bank" value="1" {{ 'checked' if current.is_blood_bank }}> {{ tr("Blood bank sub-store (holds empty blood bags)") }}</label>
+    <label class="check"><input type="checkbox" name="is_cssd" value="1" {{ 'checked' if current.is_cssd }}> {{ tr("CSSD sub-store (instruments, sterilization packaging and indicators)") }}</label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
     <div class="form-actions">
       {% if sid %}<a class="btn ghost" href="{{ url_for('invmaster.stores') }}">{{ tr("Cancel") }}</a>{% endif %}

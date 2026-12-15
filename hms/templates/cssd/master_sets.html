@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD Setup · Instrument sets") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD Setup · Instrument sets") }}</h1>
+    <p class="muted">{{ tr("Each set lists its instruments and counts; every physical copy has its own barcode.") }}</p></div>
+  {% include "cssd/_setup_tabs.html" %}
+</div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Set") }}</th><th>{{ tr("Packaging") }}</th><th class="right">{{ tr("Pieces") }}</th><th class="right">{{ tr("Copies") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == sid }}">
+          <td class="mono">{{ r.code }}</td>
+          <td><strong>{{ r.name_ar if lang() == 'ar' and r.name_ar else r.name }}</strong>{% if r.implant %} <span class="badge warn">{{ tr("Implants") }}</span>{% endif %}
+            {% if r.department_name %}<div class="muted small">{{ r.department_name }}</div>{% endif %}
+            {% if r.services %}<div class="muted small">{{ tr("For:") }} {{ r.services }}</div>{% endif %}</td>
+          <td>{{ r.packaging_name or '—' }}</td>
+          <td class="right">{{ r.pieces or 0 }}</td>
+          <td class="right">{{ r.copies }}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('cssd_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('cssdmaster.sets', sid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('cssd_setup', 'edit' if sid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('cssdmaster.sets', sid=sid) if sid else url_for('cssdmaster.sets') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit set') if sid else tr('Add set') }}</h2>
+    <label>{{ tr("Code") }} <input name="code" value="{{ current.code or '' }}" required maxlength="20" class="mono"></label>
+    <label>{{ tr("Name") }} <input name="name" value="{{ current.name or '' }}" required maxlength="100"></label>
+    <label>{{ tr("Arabic name") }} <input name="name_ar" value="{{ current.name_ar or '' }}" maxlength="100" dir="rtl"></label>
+    <label>{{ tr("Department") }}
+      <select name="department_id"><option value="">—</option>{% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select>
+    </label>
+    <label>{{ tr("Packaging") }}
+      <select name="packaging_id"><option value="">—</option>{% for p in packagings %}<option value="{{ p.id }}" {{ 'selected' if p.id == current.packaging_id }}>{{ p.name }}</option>{% endfor %}</select>
+    </label>
+    <label>{{ tr("Instruments (one per line: quantity x name, optional [item code])") }}
+      <textarea name="items" rows="8" required placeholder="2 x Mayo scissors [INS-012]">{{ current.items_text or '' }}</textarea></label>
+    <label>{{ tr("Used for services (surgery, procedures, dental)") }}
+      <select name="service_id" multiple size="6">{% for v in services %}<option value="{{ v.id }}" {{ 'selected' if v.id in current.service_ids }}>{{ v.category }}: {{ v.name }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="implant" value="1" {{ 'checked' if current.implant }}> {{ tr("Contains implants (the load waits for a negative biological indicator)") }}</label>
+    <label>{{ tr("Copies to add") }} <input type="number" name="add_copies" min="0" max="20" value="{{ current.add_copies if current.add_copies is defined and current.add_copies is not none else 0 }}"></label>
+    <label>{{ tr("Notes") }} <input name="notes" value="{{ current.notes or '' }}" maxlength="300"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if sid %}<a class="btn ghost" href="{{ url_for('cssdmaster.sets') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr("Save") }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

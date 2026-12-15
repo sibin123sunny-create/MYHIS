@@ -13363,3 +13363,286 @@ def bb58c_reserve(client, app, rid, unit_ids):
         for x in pend:
             data[f"method_{x}"], data[f"result_{x}"] = "Immediate spin", "Compatible"
         client.post(f"/blood-bank/requests/{rid}/crossmatch", data=data)
+
+
+def test_cssd_59a_cycle_store_link_load_monitoring_release_issue_use_recall(client, app):
+    """59a: set master with Item Master links; wash → pack (second person, packaging taken from the CSSD sub-store)
+    → load (BI required with implants, BI item taken) → result (failure reprocesses) → implant quarantine until a
+    negative BI, release by another person, early release only with override → sterile store → issue → use on a
+    patient → receive dirty; a positive BI recalls a released load; expired packs go back to reprocessing."""
+    from hms.inventory import stock_in
+    login(client)
+    make_user(client, app, "cssdsup", ["cssd_process:view", "cssd_process:release", "cssd_process:override"])
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        db = get_db()
+        store = db.execute("SELECT id FROM inv_stores WHERE is_cssd = 1").fetchone()["id"]
+        items = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM drug_items WHERE code LIKE 'CSSD-%'")}
+        copies = {r["barcode"]: r["id"] for r in db.execute("SELECT id, barcode FROM cssd_copies")}
+        washer = db.execute("SELECT id FROM cssd_machines WHERE kind = 'Washer-disinfector'").fetchone()["id"]
+        steam = db.execute("SELECT * FROM cssd_machines WHERE kind = 'Steam'").fetchone()
+        sup = db.execute("SELECT id FROM users WHERE username = 'cssdsup'").fetchone()["id"]
+        pid1 = db.execute("SELECT id, mrn FROM patients ORDER BY id LIMIT 1").fetchone()
+    assert {"CSSD-POUCH", "CSSD-WRAP", "CSSD-FILTER", "CSSD-BI-STEAM"} <= set(items) and steam["bi_item_id"] == items["CSSD-BI-STEAM"]
+
+    # set master: an unknown item code is refused; a known one links the instrument to Item Master
+    t = token(client, "/master/cssd/sets")
+    base = {"_csrf": t, "code": "EYE-MIN", "name": "Eye minor set", "add_copies": "1", "active": "1"}
+    r = client.post("/master/cssd/sets", data={**base, "items": "2 x Iris scissors [NOPE-1]"}, follow_redirects=True)
+    assert "No active item with code NOPE-1" in r.get_data(as_text=True)
+    client.post("/master/cssd/sets", data={**base, "items": "2 x Iris scissors\n1 x Lid speculum [CSSD-POUCH]"})
+    with app.app_context():
+        db = get_db()
+        eye = db.execute("SELECT id FROM cssd_sets WHERE code = 'EYE-MIN'").fetchone()["id"]
+        assert [(r_["qty"], r_["item_id"]) for r_ in db.execute("SELECT * FROM cssd_set_items WHERE set_id = ? ORDER BY sort", (eye,))] \
+            == [(2, None), (1, items["CSSD-POUCH"])]
+        assert db.execute("SELECT barcode FROM cssd_copies WHERE set_id = ?", (eye,)).fetchone()[0] == "EYE-MIN-01"
+
+    lap, ortho = copies["LAP-MAJ-01"], copies["ORTHO-IMP-01"]
+    t = token(client, "/cssd/")
+    # wash: a failed cycle leaves the sets dirty, a passed one washes them
+    client.post("/cssd/wash", data={"_csrf": t, "machine_id": str(washer), "cycle_no": "W-101", "result": "Fail",
+                                    "copy_id": [str(lap), str(ortho)]})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM cssd_copies WHERE id = ?", (lap,)).fetchone()[0] == "Dirty"
+    client.post("/cssd/wash", data={"_csrf": t, "machine_id": str(washer), "cycle_no": "W-102", "result": "Pass",
+                                    "copy_id": [str(lap), str(ortho)]})
+
+    # pack: a second person checks the count; the packaging must be in the CSSD sub-store
+    r = client.post(f"/cssd/pack/{lap}", data={"_csrf": t, "count_ok": "1", "checked_by": "1"}, follow_redirects=True)
+    assert "not yourself" in r.get_data(as_text=True)
+    r = client.post(f"/cssd/pack/{lap}", data={"_csrf": t, "count_ok": "1", "checked_by": str(sup)}, follow_redirects=True)
+    assert "Not enough SMS sterilization wrap" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        for code, qty in (("CSSD-WRAP", 10), ("CSSD-FILTER", 5), ("CSSD-BI-STEAM", 5), ("CSSD-POUCH", 10)):
+            stock_in(db, store, items[code], qty, "GRN", "TEST", None, "LOT1", (date.today() + timedelta(days=300)).isoformat(), 1)
+        db.commit()
+    for cid in (lap, ortho):
+        client.post(f"/cssd/pack/{cid}", data={"_csrf": t, "count_ok": "1", "checked_by": str(sup)})
+    with app.app_context():
+        db = get_db()
+        wraps = db.execute("SELECT SUM(qty) FROM stock_batches WHERE store_id = ? AND item_id = ?", (store, items["CSSD-WRAP"])).fetchone()[0]
+        assert wraps == 8  # double wrap takes two sheets
+        packs = {r_["copy_id"]: r_["id"] for r_ in db.execute("SELECT id, copy_id FROM cssd_packs")}
+
+    # load: implants need a BI and its lot; the BI comes out of the CSSD store
+    load = {"_csrf": t, "machine_id": str(steam["id"]), "program": "134 °C 4 min (wrapped)", "cycle_no": "C-501",
+            "pack_id": [str(packs[lap]), str(packs[ortho])]}
+    r = client.post("/cssd/load", data=load, follow_redirects=True)
+    assert "needs a biological indicator" in r.get_data(as_text=True)
+    r = client.post("/cssd/load", data={**load, "bi_used": "1"}, follow_redirects=True)
+    assert "Enter the biological indicator lot." in r.get_data(as_text=True)
+    r = client.post("/cssd/load", data={**load, "bi_used": "1", "bi_lot": "BI-7788"})
+    lid = int(r.headers["Location"].rsplit("/", 1)[1])
+    with app.app_context():
+        assert get_db().execute("SELECT SUM(qty) FROM stock_batches WHERE store_id = ? AND item_id = ?",
+                                (store, items["CSSD-BI-STEAM"])).fetchone()[0] == 4
+
+    # a failed check fails the load: the sets go back to reprocessing
+    res = {"_csrf": t, "physical_ok": "Pass", "external_ci_ok": "Pass", "internal_ci_ok": "Fail", "pcd_ok": "Pass"}
+    r = client.post(f"/cssd/load/{lid}/result", data=res, follow_redirects=True)
+    assert "Describe the failure." in r.get_data(as_text=True)
+    client.post(f"/cssd/load/{lid}/result", data={**res, "result_note": "Internal CI not changed in ORTHO set"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM cssd_loads WHERE id = ?", (lid,)).fetchone()[0] == "Failed"
+        assert {r_[0] for r_ in db.execute("SELECT status FROM cssd_copies WHERE id IN (?, ?)", (lap, ortho))} == {"Dirty"}
+
+    # again: wash, pack, load; checks pass → the implant load waits for the BI
+    client.post("/cssd/wash", data={"_csrf": t, "machine_id": str(washer), "cycle_no": "W-103", "result": "Pass",
+                                    "copy_id": [str(lap), str(ortho)]})
+    for cid in (lap, ortho):
+        client.post(f"/cssd/pack/{cid}", data={"_csrf": t, "count_ok": "1", "checked_by": str(sup)})
+    with app.app_context():
+        packs = {r_["copy_id"]: r_["id"] for r_ in get_db().execute("SELECT id, copy_id FROM cssd_packs WHERE status = 'Packed'")}
+    r = client.post("/cssd/load", data={**load, "cycle_no": "C-502", "bi_used": "1", "bi_lot": "BI-7788",
+                                        "pack_id": [str(packs[lap]), str(packs[ortho])]})
+    lid = int(r.headers["Location"].rsplit("/", 1)[1])
+    client.post(f"/cssd/load/{lid}/result", data={**res, "_csrf": t, "internal_ci_ok": "Pass"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM cssd_loads WHERE id = ?", (lid,)).fetchone()[0] == "Quarantine"
+    r = client.post(f"/cssd/load/{lid}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "waits for a negative biological indicator" in r.get_data(as_text=True)
+    r = client.post(f"/cssd/load/{lid}/early", data={"_csrf": t, "reason": "Emergency fixation"}, follow_redirects=True)
+    assert "someone other than the operator" in r.get_data(as_text=True)
+    client.post(f"/cssd/load/{lid}/bi", data={"_csrf": t, "bi_result": "Negative"})
+    r = client.post(f"/cssd/load/{lid}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "someone other than the operator" in r.get_data(as_text=True)
+    relogin(client, "cssdsup")
+    t = token(client, f"/cssd/load/{lid}")
+    client.post(f"/cssd/load/{lid}/release", data={"_csrf": t})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM cssd_loads WHERE id = ?", (lid,)).fetchone()[0] == "Released"
+        k = db.execute("SELECT * FROM cssd_packs WHERE copy_id = ? ORDER BY id DESC", (lap,)).fetchone()
+        assert k["status"] == "Sterile" and k["expires_at"][:10] == (date.today() + timedelta(days=30)).isoformat()
+    assert "IMPLANTS" in client.get(f"/cssd/pack/{packs[ortho]}/label?preview=1").get_data(as_text=True)
+
+    # issue to a department, use on a patient, receive back dirty
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/cssd/?tab=store")
+    with app.app_context():
+        loc = get_db().execute("SELECT id FROM cssd_locations WHERE kind = 'Procedure room'").fetchone()["id"]
+    r = client.post("/cssd/issue", data={"_csrf": t, "copy_code": ["LAP-MAJ-01"], "location_id": str(loc)}, follow_redirects=True)
+    assert "Enter who collects the sets." in r.get_data(as_text=True)
+    # ticked and scanned at once: issued once
+    r = client.post("/cssd/issue", data={"_csrf": t, "codes": "LAP-MAJ-01 ORTHO-IMP-01", "copy_code": ["LAP-MAJ-01"],
+                                         "location_id": str(loc), "received_by_name": "OT nurse Amal"}, follow_redirects=True)
+    assert "2 packs issued." in r.get_data(as_text=True)
+    r = client.post(f"/cssd/pack/{k['id']}/use", data={"_csrf": t, "mrn": "NO-SUCH"}, follow_redirects=True)
+    assert "No patient with MRN" in r.get_data(as_text=True)
+    client.post(f"/cssd/pack/{k['id']}/use", data={"_csrf": t, "mrn": pid1["mrn"]})
+    client.post("/cssd/receive", data={"_csrf": t, "codes": "LAP-MAJ-01, ORTHO-IMP-01", "department_id": "1"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status, patient_id FROM cssd_packs WHERE id = ?", (k["id"],)).fetchone()[:] == ("Used", pid1["id"])
+        assert db.execute("SELECT status FROM cssd_packs WHERE id = ?", (packs[ortho],)).fetchone()[0] == "Used"
+        assert db.execute("SELECT status FROM cssd_copies WHERE id = ?", (lap,)).fetchone()[0] == "Dirty"
+        assert len(db.execute("SELECT id FROM cssd_events WHERE copy_id = ?", (lap,)).fetchall()) >= 8
+    hist = client.get(f"/cssd/copy/{lap}").get_data(as_text=True)
+    assert "Used" in hist and pid1["mrn"] in hist and "W-103" in hist
+    with app.app_context():
+        db = get_db()
+        k_wash = db.execute("SELECT w.cycle_no FROM cssd_packs k JOIN cssd_washes w ON w.id = k.wash_id WHERE k.id = ?",
+                            (k["id"],)).fetchone()[0]
+        assert k_wash == "W-103"  # the pack keeps its own wash cycle
+
+    # a positive BI on a released load recalls its packs not yet used
+    mn = copies["MINOR-01"]
+    client.post("/cssd/wash", data={"_csrf": t, "machine_id": str(washer), "cycle_no": "W-104", "result": "Pass", "copy_id": [str(mn)]})
+    client.post(f"/cssd/pack/{mn}", data={"_csrf": t, "count_ok": "1", "checked_by": str(sup)})
+    with app.app_context():
+        pk = get_db().execute("SELECT id FROM cssd_packs WHERE copy_id = ? AND status = 'Packed'", (mn,)).fetchone()["id"]
+    r = client.post("/cssd/load", data={"_csrf": t, "machine_id": str(steam["id"]), "cycle_no": "C-503", "bi_used": "1",
+                                        "bi_lot": "BI-7789", "pack_id": [str(pk)]})
+    lid2 = int(r.headers["Location"].rsplit("/", 1)[1])
+    client.post(f"/cssd/load/{lid2}/result", data={**res, "_csrf": t, "internal_ci_ok": "Pass"})
+    relogin(client, "cssdsup")
+    t = token(client, f"/cssd/load/{lid2}")
+    r = client.post(f"/cssd/load/{lid2}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "Load released" in r.get_data(as_text=True), re.findall(r'class="flash[^"]*">([^<]*)', r.get_data(as_text=True))
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, f"/cssd/load/{lid2}")
+    client.post(f"/cssd/load/{lid2}/bi", data={"_csrf": t, "bi_result": "Positive"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM cssd_loads WHERE id = ?", (lid2,)).fetchone()[0] == "Recalled"
+        assert db.execute("SELECT status FROM cssd_packs WHERE id = ?", (pk,)).fetchone()[0] == "Recalled"
+        assert db.execute("SELECT status FROM cssd_copies WHERE id = ?", (mn,)).fetchone()[0] == "Dirty"
+
+    # expired sterile packs go back to reprocessing
+    eye_c = copies.get("EYE-MIN-01") or get_db_copy(app, "EYE-MIN-01")
+    client.post("/cssd/wash", data={"_csrf": t, "machine_id": str(washer), "cycle_no": "W-105", "result": "Pass", "copy_id": [str(eye_c)]})
+    client.post(f"/cssd/pack/{eye_c}", data={"_csrf": t, "count_ok": "1", "checked_by": str(sup), "packaging_id": "1"})
+    with app.app_context():
+        pk2 = get_db().execute("SELECT id FROM cssd_packs WHERE copy_id = ? AND status = 'Packed'", (eye_c,)).fetchone()["id"]
+    r = client.post("/cssd/load", data={"_csrf": t, "machine_id": str(steam["id"]), "cycle_no": "C-504", "pack_id": [str(pk2)]})
+    lid3 = int(r.headers["Location"].rsplit("/", 1)[1])
+    client.post(f"/cssd/load/{lid3}/result", data={**res, "_csrf": t, "internal_ci_ok": "Pass"})
+    relogin(client, "cssdsup")
+    t = token(client, f"/cssd/load/{lid3}")
+    client.post(f"/cssd/load/{lid3}/release", data={"_csrf": t})
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE cssd_packs SET expires_at = datetime('now', 'localtime', '-1 day') WHERE id = ?", (pk2,))
+        db.commit()
+    relogin(client, "admin", "admin-pass-123")
+    assert "sterile packs have expired" in client.get("/cssd/?tab=store").get_data(as_text=True)
+    t = token(client, "/cssd/")
+    client.post("/cssd/expired", data={"_csrf": t})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM cssd_packs WHERE id = ?", (pk2,)).fetchone()[0] == "Expired"
+
+    # Arabic: the CSSD pages post English values
+    arabic_pages_keep_english_values(app, client, {"cssd", "cssdmaster"}, 4)
+    for page_url in (f"/cssd/load/{lid}", f"/cssd/copy/{lap}", "/cssd/?tab=washed", "/cssd/?tab=packed", "/cssd/?tab=store"):
+        html = client.get(page_url).get_data(as_text=True)
+        assert 'dir="rtl"' in html
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[؀-ۿ]", val.group(1) if val else text), (page_url, attrs, text)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
+def get_db_copy(app, barcode):
+    """CSSD test helper: a set copy's id by barcode."""
+    with app.app_context():
+        return get_db().execute("SELECT id FROM cssd_copies WHERE barcode = ?", (barcode,)).fetchone()["id"]
+
+
+def test_cssd_59a_sets_mapped_to_surgery_issued_for_the_case_and_confirmed_in_theatre(client, app):
+    """59a: a set mapped to the surgery service is listed when issuing for the operation; the pack carries the
+    patient, goes to the theatre's location, shows on the ward checklist and is confirmed used on the theatre case."""
+    login(client)
+    make_user(client, app, "cssdsup2", ["cssd_process:view", "cssd_process:release"])
+    relogin(client, "admin", "admin-pass-123")
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        db = get_db()
+        s001 = db.execute("SELECT id FROM services WHERE code = 'S001'").fetchone()[0]
+        lap_set = db.execute("SELECT * FROM cssd_sets WHERE code = 'LAP-MAJ'").fetchone()
+        items = "\n".join(f"{r['qty']} x {r['name']}" for r in db.execute("SELECT * FROM cssd_set_items WHERE set_id = ?",
+                                                                          (lap_set["id"],)))
+        store = db.execute("SELECT id FROM inv_stores WHERE is_cssd = 1").fetchone()["id"]
+        wrap = db.execute("SELECT id FROM drug_items WHERE code = 'CSSD-WRAP'").fetchone()["id"]
+        from hms.inventory import stock_in
+        stock_in(db, store, wrap, 10, "GRN", "TEST", None, "LOT1", (date.today() + timedelta(days=300)).isoformat(), 1)
+        washer = db.execute("SELECT id FROM cssd_machines WHERE kind = 'Washer-disinfector'").fetchone()["id"]
+        steam = db.execute("SELECT id FROM cssd_machines WHERE kind = 'Steam'").fetchone()["id"]
+        sup = db.execute("SELECT id FROM users WHERE username = 'cssdsup2'").fetchone()["id"]
+        cid = db.execute("SELECT id FROM cssd_copies WHERE barcode = 'LAP-MAJ-02'").fetchone()["id"]
+        patient = db.execute("SELECT patient_id, encounter_id FROM ot_requests WHERE id = ?", (rid,)).fetchone()
+        db.commit()
+    t = token(client, f"/master/cssd/sets/{lap_set['id']}")
+    r = client.post(f"/master/cssd/sets/{lap_set['id']}", data={"_csrf": t, "code": "LAP-MAJ", "name": lap_set["name"],
+                                                               "items": items, "packaging_id": str(lap_set["packaging_id"]),
+                                                               "service_id": [str(s001)], "active": "1"}, follow_redirects=True)
+    assert "For:" in r.get_data(as_text=True)
+    # sterilize one copy
+    t = token(client, "/cssd/")
+    client.post("/cssd/wash", data={"_csrf": t, "machine_id": str(washer), "cycle_no": "W-1", "result": "Pass", "copy_id": [str(cid)]})
+    client.post(f"/cssd/pack/{cid}", data={"_csrf": t, "count_ok": "1", "checked_by": str(sup)})
+    with app.app_context():
+        pk = get_db().execute("SELECT id FROM cssd_packs WHERE copy_id = ?", (cid,)).fetchone()["id"]
+    r = client.post("/cssd/load", data={"_csrf": t, "machine_id": str(steam), "cycle_no": "C-1", "pack_id": [str(pk)]})
+    lid = int(r.headers["Location"].rsplit("/", 1)[1])
+    client.post(f"/cssd/load/{lid}/result", data={"_csrf": t, "physical_ok": "Pass", "external_ci_ok": "Pass",
+                                                  "internal_ci_ok": "Pass", "pcd_ok": "Pass"})
+    relogin(client, "cssdsup2")
+    t = token(client, f"/cssd/load/{lid}")
+    client.post(f"/cssd/load/{lid}/release", data={"_csrf": t})
+    relogin(client, "admin", "admin-pass-123")
+
+    # issue for the surgery: the mapped set is listed with its sterile count; the theatre's location is preselected
+    page = client.get(f"/cssd/issue?ot_request_id={rid}").get_data(as_text=True)
+    assert "Major laparotomy set" in page and "LAP-MAJ-02" in page and "LAP-MAJ-01" not in page
+    with app.app_context():
+        ot_loc = get_db().execute("""SELECT l.id FROM cssd_locations l JOIN ot_theatres t ON t.id = l.theatre_id
+                                     WHERE t.name = 'OT 1'""").fetchone()["id"]
+    assert f'value="{ot_loc}" selected' in page
+    t = token(client, f"/cssd/issue?ot_request_id={rid}")
+    client.post("/cssd/issue", data={"_csrf": t, "ot_request_id": str(rid), "copy_code": ["LAP-MAJ-02"],
+                                     "location_id": str(ot_loc), "received_by_name": "OT tech Faisal"})
+    with app.app_context():
+        k = get_db().execute("SELECT * FROM cssd_packs WHERE id = ?", (pk,)).fetchone()
+        assert (k["status"], k["patient_id"], k["encounter_id"], k["ot_request_id"], k["location_id"]) == \
+            ("Issued", patient["patient_id"], patient["encounter_id"], rid, ot_loc)
+    assert "1 of 1 issued by CSSD" in client.get(f"/nursing/preop/request/{rid}").get_data(as_text=True)
+
+    # theatre: the nurse confirms the pack opened on the patient
+    ot_through_theatre(client, app, rid, [("S001", "N/A")], minutes=60)
+    case = client.get(f"/ot/case/{rid}").get_data(as_text=True)
+    assert "Sterile instrument packs" in case and "LAP-MAJ-02" in case
+    t = token(client, f"/ot/case/{rid}")
+    client.post(f"/ot/case/{rid}/cssd", data={"_csrf": t, "pack_id": [str(pk)]})
+    with app.app_context():
+        db = get_db()
+        k = db.execute("SELECT * FROM cssd_packs WHERE id = ?", (pk,)).fetchone()
+        assert k["status"] == "Used" and k["ot_case_id"] == db.execute("SELECT id FROM ot_cases WHERE request_id = ?",
+                                                                       (rid,)).fetchone()[0]
+    # a recall of that load now lists the patient
+    assert patient["patient_id"] and "Used" in client.get(f"/cssd/load/{lid}").get_data(as_text=True)

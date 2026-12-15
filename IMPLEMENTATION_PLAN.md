@@ -89,7 +89,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
 | 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation with time limits, TTI / ABO testing (Laboratory Donor Tests or Blood Bank entry) with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
 | 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
-| 59 | CSSD: instrument sets, decontamination → packing → sterilization loads with Bowie-Dick / CI / BI, load release and implant quarantine, sterile store, OT / ward distribution, use on the patient (traceability), QC tests, recall of failed loads (59a process, 59b QC, traceability and recall) | 37–41, 54b |
+| 59 | CSSD (user's 8-phase plan): 59a sets, process, loads with CI / PCD / BI, implant quarantine, release, sterile store, issue to locations / for a surgery, use on the patient, recall (built) · 59b instrument master, set versions, inspection and packing checklists, Bowie-Dick and machine QC · 59c racks / bins, reservations, department requests, loaner sets · 59d non-conformance / CAPA, recall workflow, dashboard and MIS | 37–41, 54a–54b |
 
 ---
 
@@ -1589,7 +1589,7 @@ each pushed after a full test run.
 
 ---
 
-## Phase 59 — CSSD (central sterile services) — in progress
+## Phase 59 — CSSD (central sterile services) — 59a built, 59b next
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
 sterilization records Saudi MOH / CBAHI require, and a failed load can be recalled to the patients it reached.
@@ -1624,6 +1624,56 @@ AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biolo
 - **Done when:** a set goes dirty → washed → packed → sterilized → released → issued → used on a patient → back, the
   sterilizer cannot run without today's Bowie-Dick, implant loads wait for the BI, and a failed BI lists every pack and
   patient to recall.
+
+- **59a as built (user, 16 Dec):** besides the cycle above – CSSD **sub-store link** (`inv_stores.is_cssd`, seeded
+  *CSSD Sub-Store* under the General Main Store; packaging items per pack and the BI per load are taken first expiry
+  first, refused without stock; set items may carry an Item Master code `[CODE]`; item types *Instrument*, *CSSD
+  consumable*), **sets mapped to surgery / procedure / dental services** (`cssd_service_sets`), **locations**
+  (`cssd_locations`: OT theatres, OPD clinics, procedure rooms, wards, ER, dental – seeded from the theatre, clinic and
+  station masters), **issue for a surgery** (`ot_request_id`) **or a procedure order** (`service_order_id`): pick list
+  of the mapped sets with sterile counts, the pack carries patient and visit, the theatre's location preselected;
+  the theatre nurse confirms packs opened on the patient on the OT case (`otcase.cssd_use`, `ot_case_id`), the ward
+  pre-op checklist shows "n of m sets issued by CSSD"; events stored as fixed keys (`cssd.EVENTS`); the pack keeps its
+  own wash cycle (`cssd_copies.last_wash_id`).
+
+### CSSD roadmap – the user's 8-phase plan (16 Dec) mapped onto 59a–59d
+
+The user's phase plan (masters → receiving → packing → sterilization → sterile inventory → distribution → traceability
+→ reports / go-live) is kept as the checklist; what 59a already covers is marked, the rest is scheduled. Key design
+rule kept from it: the **standard composition** of a set (master, versioned) is separate from the **actual
+instruments** found in a physical set (operational check at inspection / packing).
+
+| User phase | Built in 59a | Planned |
+|---|---|---|
+| P1 Master configuration | Set master (code, name, department, packaging, implant flag), composition with standard quantities, physical set copies with barcodes, machines with programs, packaging with shelf life, locations, service mapping | **59b:** instrument category master and instrument master (Item Master items of type *Instrument*, SFDA device registration / GTIN – UDI for implants), **set version control** (`cssd_set_versions`: a revision keeps the old composition; each physical copy and pack records the version it was checked against), checklist master (inspection / packing items per set type) |
+| P2 Receiving & processing | Receive dirty from a department / location (scan), wash / ultrasonic cycle Pass / Fail with machine and cycle | **59b:** receipt number per batch received (`cssd_receipts`, CSR…), cleaning method and operator (manual / ultrasonic / washer), **inspection against the set's composition version** per instrument (present / missing / damaged → discrepancy record and the instrument repair / replacement log), drying confirmation |
+| P3 Packing | Pack with a second person checking the count, packaging from the CSSD store, pack number, Code 128 label | **59b:** packing queue of inspection-approved sets only, per-instrument quantity verification (expected vs actual, from the version), mandatory configurable packing checklist (cannot pack until every item is ticked), missing / damaged recorded on the pack |
+| P4 Sterilization | Load with sterilizer / program / cycle, physical parameters, external / internal CI, PCD, BI (required with implants), failure → reprocess, implant quarantine until a negative BI, release by another person, early release with override + reason, positive BI → recall | **59b:** daily **Bowie-Dick** / leak test per steam sterilizer gating the first load (MOH GDIPC), BI incubation read-out time, load compatibility (steam vs low-temperature packaging), machine QC log (washer soil test, ultrasonic foil test, sealer seal check weekly) |
+| P5 Sterile inventory | Sterile store list with expiry, expired packs back to reprocessing | **59c:** rack / shelf / bin hierarchy (`cssd_bins`), put-away by scan, transfers between bins, **reservations** for a booked surgery (auto-suggest from the OT schedule and the service mapping), stock movement history, par levels per location |
+| P6 Distribution & return | Issue to a location (scan / tick), issue for a surgery / procedure order with the patient, use confirmed on the OT case or by MRN, return dirty → reprocess, returned unused recorded | **59c:** **department requests** (`cssd_requests`: ward / OPD / OT asks for sets, approve / reject, allocate eligible packs FEFO), acknowledgement of receipt at the destination (scan), return inspection (used / unused, pack integrity), loaner (vendor) sets for implants with receipt / return to the vendor |
+| P7 Traceability & quality | Per-copy history (`cssd_events`), pack → load → patient, load recall listing patients the packs were used on | **59d:** pack lifecycle report (search by pack, set, load, patient), quarantine screen, **non-conformance** records with corrective / preventive action (linked to the Quality incidents module, phase 54a), recall workflow with notification list (doctors, infection control) and closure, audit report by user |
+| P8 Reports & go-live | Audit rows on every step (NCA ECC chain) | **59d:** CSSD dashboard (by stage, overdue BI, expiring packs, loads per sterilizer), MIS (receiving, processing turnaround, sterilization failures, BI / Bowie-Dick failure rates, packs per department), consumables usage from the CSSD sub-store, sterilizer / washer data import (printout file or machine interface – vendor-dependent), roles, UAT checklist |
+
+**Saudi requirements applied across 59b–59d** (chosen per the standing instruction):
+- **MOH GDIPC** *Guidelines for Central Sterile Processing* (2021): daily Bowie-Dick before the first load; physical
+  parameters checked and initialled every cycle; BI daily per steam sterilizer and in every implant load; no release
+  with wrong parameters; computerised tracking and tracing with recall; sterilization records kept **at least one
+  year** (implant traceability for the life of the patient record – no CSSD rows deleted; `retention` never purges
+  them).
+- **CBAHI** CSS chapter: CSSD supervisor licensed by **SCFHS** in medical sterilization, 20–50 % of staff licensed
+  (59d: staff licence check through `practitioner_licences` for release / supervisor actions); PPE and immunisation
+  are policies outside the system; unloading checks (packs intact, dry, indicators changed) on the load result.
+- **SFDA**: instruments and implants registered (MDNR); implant GTIN / UDI captured on the pack and on the OT case
+  (59b instrument master, 59c loaner sets) so a field safety notice can find the patients.
+- **HIMSS EMRAM**: closed-loop traceability – scan at every step, pack linked to the patient's encounter (built for
+  OT / procedure issue in 59a).
+- **NCA ECC / SDAIA PDPL**: every step audited in the hash-chained log; pack labels carry no patient identifiers
+  (the link lives in the database only).
+- **Acceptance criteria** (user's table) used as the done-when of each part: composition versions preserved (59b);
+  receive with discrepancy tracking (59b); no packing without the checklist (59b); no release of a failed or
+  unapproved load (59a ✓); every released pack located by rack / shelf / bin (59c); issue and return by Pack ID
+  (59a ✓); a Pack ID traced from processing to its destination and back (59a ✓, report 59d); reports reconcile
+  with the transactions (59d).
 
 ---
 

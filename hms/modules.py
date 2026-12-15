@@ -49,11 +49,11 @@ ACTION_HELP = {
     "export": "export a patient's personal data (PDPL)",
     "run": "run retention, recovery bundles or scheduled jobs by hand",
     "resend": "resend or skip interface (HL7) messages",
-    "release": "release tested blood from quarantine to stock (not the person who entered the results)",
-    "override": "ask for or verify (second person) a manual release of blood before testing is complete; emergency issue without cross-match",
+    "release": "release tested blood from quarantine to stock (not the person who entered the results); release a sterilization load (not its operator)",
+    "override": "ask for or verify (second person) a manual release of blood before testing is complete; emergency issue without cross-match; early release of an implant load before its biological indicator",
     "discard": "discard blood units with a reason",
     "authorise": "authorise blood bank test results entered by another lab user (Donor Tests, Cross-match)",
-    "issue": "issue reserved blood to the ward (Blood Requests)",
+    "issue": "issue reserved blood to the ward (Blood Requests); issue sterile packs and record their use (CSSD)",
     "approve": "approve or reject purchase requests, purchase orders, goods receipts, purchase returns and supplier invoices; "
                "issue store requests from the main store",
 }
@@ -284,6 +284,15 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
         ],
     },
+    "cssd": {
+        "title": "CSSD",
+        "desc": "Central sterile services: instrument sets, washing, packing, sterilization loads, sterile store",
+        "icon": "🧼",
+        "menu": [
+            {"key": "cssd_process", "label": "Sterile Processing", "endpoint": "cssd.index", "blueprints": ["cssd"],
+             "actions": ["view", "edit", "release", "override", "issue"]},
+        ],
+    },
     "blood_bank": {
         "title": "Blood Bank",
         "desc": "Donors, screening, collection, processing, stock, cross-matching and blood issue",
@@ -461,6 +470,12 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
             {"key": "ot_tariff", "label": "OT Tariff", "endpoint": "ottariff.index", "blueprints": ["ottariff"],
              "actions": ["view", "edit"]},
+            {"key": "cssd_setup", "label": "CSSD Setup", "endpoint": "cssdmaster.sets", "blueprints": ["cssdmaster"],
+             "actions": ["view", "create", "edit"],
+             "children": [{"label": "Instrument sets", "endpoint": "cssdmaster.sets"},
+                          {"label": "Machines", "endpoint": "cssdmaster.machines"},
+                          {"label": "Packaging", "endpoint": "cssdmaster.packaging"},
+                          {"label": "Locations", "endpoint": "cssdmaster.locations"}]},
             {"key": "bb_master", "label": "Blood Bank Setup", "endpoint": "bbmaster.products", "blueprints": ["bbmaster"],
              "actions": ["view", "create", "edit"],
              "children": [{"label": "ISBT Products", "endpoint": "bbmaster.products"},

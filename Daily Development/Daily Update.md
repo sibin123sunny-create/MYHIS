@@ -4931,6 +4931,12 @@ No development commits on 12 and 13 Dec.
   blocked and logged), vitals, completion within 4 h, reactions → blood bank investigation (severe → incident),
   recall of issued units when a donor is blocked. Blood Bank 58a–58c complete.
 
-**Next:** CSSD (phase 59), then the other roadmap modules.
+- **58c-2 pushed** (`42c58ce`, 285 tests): Blood Bank complete.
+- **Phase 59a – CSSD:** sets, copies, wash → pack → sterilization load with indicators → release → sterile store →
+  issue → use → back dirty; CSSD sub-store link (user), sets mapped to surgery / procedure services, locations,
+  issue for a surgery with the patient confirmed on the OT case (user); the user's 8-phase CSSD plan mapped onto
+  59b–59d with MOH GDIPC / CBAHI / SFDA / SCFHS / EMRAM points (user).
+
+**Next:** CSSD 59b (instrument master, set versions, checklists, Bowie-Dick), then 59c–59d.
 
 ---

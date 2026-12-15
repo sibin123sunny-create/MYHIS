@@ -176,6 +176,12 @@ def _checklist_facts(db, r):
                                          JOIN bb_units u ON u.id = x.unit_id
                                          WHERE q.ot_request_id = ? AND q.status = 'Open' AND x.status = 'Authorised'
                                            AND x.result = 'Compatible' AND u.status IN ('Reserved', 'Issued')""",
+                                      (r["id"],)).fetchone()[0],
+            # instrument sets mapped to the operation's procedures and packs CSSD issued for it (59a)
+            "sets_needed": db.execute("""SELECT COALESCE(SUM(m.qty), 0) FROM cssd_service_sets m
+                                         JOIN ot_request_procedures p ON p.service_id = m.service_id WHERE p.request_id = ?""",
+                                      (r["id"],)).fetchone()[0],
+            "sets_issued": db.execute("SELECT COUNT(*) FROM cssd_packs WHERE ot_request_id = ? AND status IN ('Issued', 'Used')",
                                       (r["id"],)).fetchone()[0]}
 
 

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD Setup · Packaging") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD Setup · Packaging") }}</h1>
+    <p class="muted">{{ tr("Each pack takes its packaging items from the CSSD sub-store; the shelf life sets the pack's expiry.") }}</p></div>
+  {% include "cssd/_setup_tabs.html" %}
+</div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Packaging") }}</th><th class="right">{{ tr("Shelf life") }}</th><th>{{ tr("Store item") }}</th><th class="right">{{ tr("CSSD stock") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == pid }}">
+          <td><strong>{{ r.name }}</strong></td>
+          <td class="right">{{ r.shelf_life_days }} {{ tr("days") }}</td>
+          <td class="small">{% if r.item_name %}{{ r.item_qty }} × {{ r.item_name }}{% if r.item_code %} <span class="mono muted">[{{ r.item_code }}]</span>{% endif %}{% else %}—{% endif %}</td>
+          <td class="right">{{ '%g'|format(stock.get(r.item_id, 0)) if r.item_id else '—' }}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('cssd_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('cssdmaster.packaging', pid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('cssd_setup', 'edit' if pid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('cssdmaster.packaging', pid=pid) if pid else url_for('cssdmaster.packaging') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit packaging') if pid else tr('Add packaging') }}</h2>
+    <label>{{ tr("Name") }} <input name="name" value="{{ current.name or '' }}" required maxlength="80"></label>
+    <label>{{ tr("Shelf life (days)") }} <input type="number" name="shelf_life_days" min="1" max="730" value="{{ current.shelf_life_days or 30 }}" required></label>
+    <label>{{ tr("Store item used per pack") }}
+      <select name="item_id"><option value="">—</option>{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if i.id == current.item_id }}>{{ i.brand_name }}{% if i.code %} [{{ i.code }}]{% endif %}</option>{% endfor %}</select>
+    </label>
+    <label>{{ tr("Items per pack") }} <input type="number" name="item_qty" min="1" max="10" value="{{ current.item_qty or 1 }}"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if pid %}<a class="btn ghost" href="{{ url_for('cssdmaster.packaging') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr("Save") }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 217 tables, 21 domains |
+| Size today | 228 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -66,8 +66,9 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
-| Inventory and purchasing | inv_stores (+ is_blood_bank), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
+| Inventory and purchasing | inv_stores (+ is_blood_bank, is_cssd), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
+| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events | `cssd/` | CSSD, Master |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -402,6 +403,195 @@ each table.
 
 
 ### Identity, access and audit
+
+#### `cssd_copies`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| barcode | TEXT | no |  | unique |
+| set_id | INTEGER | no |  | → cssd_sets |
+| status | TEXT | no | 'Dirty' |  |
+| pack_id | INTEGER | yes |  |  |
+| last_wash_id | INTEGER | yes |  |  |
+| location | TEXT | yes |  |  |
+| updated_at | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+Indexes: `(set_id)`, `(status)`.
+
+#### `cssd_events`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| copy_id | INTEGER | no |  | → cssd_copies |
+| pack_id | INTEGER | yes |  | → cssd_packs |
+| event | TEXT | no |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| note | TEXT | yes |  |  |
+| at | TEXT | no | datetime('now', 'localtime') |  |
+| by_user | INTEGER | yes |  | → users |
+
+Indexes: `(copy_id)`.
+
+#### `cssd_loads`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| load_no | TEXT | no |  | unique |
+| machine_id | INTEGER | no |  | → cssd_machines |
+| program | TEXT | yes |  |  |
+| cycle_no | TEXT | no |  |  |
+| implant | INTEGER | no | 0 |  |
+| bi_used | INTEGER | no | 0 |  |
+| bi_lot | TEXT | yes |  |  |
+| store_id | INTEGER | yes |  | → inv_stores |
+| status | TEXT | no | 'Running' |  |
+| physical_ok | INTEGER | yes |  |  |
+| external_ci_ok | INTEGER | yes |  |  |
+| internal_ci_ok | INTEGER | yes |  |  |
+| pcd_ok | INTEGER | yes |  |  |
+| bi_result | TEXT | yes |  |  |
+| bi_read_at | TEXT | yes |  |  |
+| bi_read_by | INTEGER | yes |  | → users |
+| result_note | TEXT | yes |  |  |
+| started_at | TEXT | no | datetime('now', 'localtime') |  |
+| started_by | INTEGER | yes |  | → users |
+| checked_at | TEXT | yes |  |  |
+| checked_by | INTEGER | yes |  | → users |
+| released_at | TEXT | yes |  |  |
+| released_by | INTEGER | yes |  | → users |
+| early_release | INTEGER | no | 0 |  |
+| early_reason | TEXT | yes |  |  |
+
+Indexes: `(machine_id, started_at)`.
+
+#### `cssd_locations`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| kind | TEXT | no |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| theatre_id | INTEGER | yes |  | → ot_theatres |
+| clinic_id | INTEGER | yes |  | → clinics |
+| station_id | INTEGER | yes |  | → ip_stations |
+| active | INTEGER | no | 1 |  |
+
+#### `cssd_machines`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| kind | TEXT | no |  |  |
+| programs | TEXT | yes |  |  |
+| bi_item_id | INTEGER | yes |  | → drug_items |
+| location | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `cssd_packaging`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| shelf_life_days | INTEGER | no | 30 |  |
+| item_id | INTEGER | yes |  | → drug_items |
+| item_qty | INTEGER | no | 1 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `cssd_packs`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| pack_no | TEXT | no |  | unique |
+| copy_id | INTEGER | no |  | → cssd_copies |
+| set_id | INTEGER | no |  | → cssd_sets |
+| wash_id | INTEGER | yes |  | → cssd_washes |
+| packaging_id | INTEGER | yes |  | → cssd_packaging |
+| store_id | INTEGER | yes |  | → inv_stores |
+| count_ok | INTEGER | no | 1 |  |
+| count_note | TEXT | yes |  |  |
+| packed_at | TEXT | no | datetime('now', 'localtime') |  |
+| packed_by | INTEGER | yes |  | → users |
+| checked_by | INTEGER | yes |  | → users |
+| load_id | INTEGER | yes |  | → cssd_loads |
+| sterilized_at | TEXT | yes |  |  |
+| expires_at | TEXT | yes |  |  |
+| status | TEXT | no | 'Packed' |  |
+| issued_to | INTEGER | yes |  | → departments |
+| location_id | INTEGER | yes |  | → cssd_locations |
+| ot_request_id | INTEGER | yes |  | → ot_requests |
+| service_order_id | INTEGER | yes |  | → service_orders |
+| issued_at | TEXT | yes |  |  |
+| issued_by | INTEGER | yes |  | → users |
+| received_by_name | TEXT | yes |  |  |
+| used_at | TEXT | yes |  |  |
+| used_by | INTEGER | yes |  | → users |
+| patient_id | INTEGER | yes |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| ot_case_id | INTEGER | yes |  | → ot_cases |
+
+Indexes: `(copy_id)`, `(load_id)`, `(patient_id)`, `(status)`, `(ot_request_id)`, `(service_order_id)`.
+
+#### `cssd_service_sets`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| service_id | INTEGER | no |  | → services |
+| set_id | INTEGER | no |  | → cssd_sets |
+| qty | INTEGER | no | 1 |  |
+
+Unique: `(service_id, set_id)`.
+
+Indexes: `(set_id)`.
+
+#### `cssd_set_items`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| set_id | INTEGER | no |  | → cssd_sets |
+| name | TEXT | no |  |  |
+| qty | INTEGER | no | 1 |  |
+| item_id | INTEGER | yes |  | → drug_items |
+| sort | INTEGER | no | 0 |  |
+
+Indexes: `(set_id)`.
+
+#### `cssd_sets`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| code | TEXT | no |  | unique |
+| name | TEXT | no |  |  |
+| name_ar | TEXT | yes |  |  |
+| department_id | INTEGER | yes |  | → departments |
+| packaging_id | INTEGER | yes |  | → cssd_packaging |
+| implant | INTEGER | no | 0 |  |
+| notes | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+#### `cssd_washes`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| machine_id | INTEGER | no |  | → cssd_machines |
+| cycle_no | TEXT | no |  |  |
+| result | TEXT | no |  |  |
+| note | TEXT | yes |  |  |
+| done_at | TEXT | no | datetime('now', 'localtime') |  |
+| done_by | INTEGER | yes |  | → users |
 
 #### `users`
 
@@ -2076,8 +2266,6 @@ Indexes: `(dose_id)`.
 
 #### `inv_stores`
 
-Stores: Main or Sub (`main_store_id`), pharmacy panel OP / IP.
-
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | id | INTEGER | no |  | PK |
@@ -2090,6 +2278,7 @@ Stores: Main or Sub (`main_store_id`), pharmacy panel OP / IP.
 | main_store_id | INTEGER | yes |  | → inv_stores |
 | pharmacy_panel | TEXT | yes |  |  |
 | is_blood_bank | INTEGER | no | 0 |  |
+| is_cssd | INTEGER | no | 0 |  |
 
 #### `tax_groups`
 

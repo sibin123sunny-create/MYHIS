@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **10**) comes first.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **11**) comes first.
 
 ## Current state (updated 15 Dec 2026)
 
@@ -70,7 +70,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 285 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 287 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -553,6 +553,22 @@ The module list further down is the full target roadmap; this section records wh
   Blood / transfusion); blood bank closes it with investigation + outcome (`bbissue.reactions`). Blocking a donor now
   discards Reserved units (cross-match cancelled) and sets `bb_units.recall_at` / `recall_reason` on Issued /
   Transfused ones (start refused while recalled). `merge.MOVE` + retention cover `bb_issues` / `bb_reactions`.
+- **CSSD** (phase 59a; package `hms/cssd/`: `__init__.py` constants / seed / helpers, `masters.py` blueprint
+  `cssdmaster` `/master/cssd` menu `cssd_setup` view / create / edit – granted on upgrade to `services` holders –,
+  `process.py` blueprint `cssd` `/cssd` menu `cssd_process` view / edit / release / override / issue in a new *CSSD*
+  module, granted by hand): sets (`cssd_sets` + `cssd_set_items` with optional Item Master link `[CODE]`, implant
+  flag, packaging), physical copies `cssd_copies` (barcode `CODE-01`, status Dirty → Washed → Packed → In load →
+  Quarantine / Sterile → Issued → Dirty), `cssd_washes` (Pass sets `last_wash_id`), `cssd_packs` (PK…, second-person
+  count check, packaging item taken from the CSSD sub-store via `cssd.take_stock` → `inventory.issue_fefo`),
+  `cssd_loads` (LD…, physical / external CI / internal CI / PCD; BI required with implants, its item taken; failure →
+  reprocess; implant → Quarantine until BI Negative; release by someone other than operator / checker; early release
+  `override` + reason; positive BI fails or recalls), `cssd_events` (fixed keys `cssd.EVENTS`, details in `note`),
+  `cssd_locations` (seeded from theatres / clinics / stations / ER), `cssd_service_sets` (sets per Surgery / OP
+  Procedures / Dental service), issue to a location or for an `ot_request_id` / `service_order_id` (pack carries the
+  patient; `cssd.case_target`), OT case box *Sterile instrument packs* (`otcase.cssd_use` → Used + `ot_case_id`), ward
+  pre-op fact `sets_needed` / `sets_issued`. `inv_stores.is_cssd` (Stores & Taxes; seeded *CSSD Sub-Store*), item types
+  *Instrument* / *CSSD consumable*. `merge.MOVE` covers `cssd_packs.patient_id`. The user's 8-phase CSSD plan is mapped
+  onto 59b–59d in `IMPLEMENTATION_PLAN.md`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -615,13 +631,13 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: CSSD (phase 59; Blood Bank 58a–58c is complete), then the other roadmap modules in the plan's
-  recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Recommended next: CSSD 59b (instrument master, set versions, inspection / packing checklists, Bowie-Dick and
+  machine QC), then 59c–59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
-Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`).

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ c.barcode }} · {{ c.set_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ c.set_name }} <span class="mono muted">{{ c.barcode }}</span> <span class="badge">{{ tr(c.status) }}</span></h1>
+    <p class="muted">{% if c.pack_no %}{{ tr("Pack") }} <span class="mono">{{ c.pack_no }}</span>{% if c.expires_at %} · {{ tr("Expires") }} {{ c.expires_at|nice_date }}{% endif %}{% endif %}</p></div>
+  <div class="actions">
+    {% if c.pack_id %}<a class="btn" href="{{ url_for('cssd.label', pid=c.pack_id) }}" target="_blank">{{ tr("Pack label") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a>
+  </div>
+</div>
+{% if pk and pk.status == 'Issued' and can('cssd_process', 'issue') %}
+<form method="post" action="{{ url_for('cssd.use', pid=pk.id) }}" class="card form narrow">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Record use on a patient") }}</h2>
+  <label>{{ tr("Patient MRN") }} <input name="mrn" required class="mono" dir="ltr"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Record use") }}</button></div>
+</form>
+{% endif %}
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("Instruments") }}</h2>
+    <ul>{% for i in items %}<li>{{ i.qty }} × {{ i.name }}</li>{% endfor %}</ul>
+  </section>
+  <section class="card">
+    <h2>{{ tr("History") }}</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Event") }}</th><th>{{ tr("Pack") }}</th><th>{{ tr("By") }}</th></tr></thead>
+      <tbody>{% for e in events %}<tr>
+        <td>{{ e.at|nice_date }} {{ e.at[11:16]|time12 }}</td>
+        <td>{{ tr(e.event) }}{% if e.department_name %} · {{ e.department_name }}{% endif %}{% if e.note %}<div class="muted small">{{ e.note }}</div>{% endif %}</td>
+        <td class="mono small">{{ e.pack_no or '' }}</td>
+        <td>{{ e.user_name or '—' }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Issue sterile packs") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Issue sterile packs") }}</h1>
+    <p class="muted">{{ tr("For a surgery or procedure the packs are linked to the patient; the sets mapped to its services are listed first.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index', tab='store') }}">{{ tr("Sterile store") }}</a></div>
+</div>
+<section class="card">
+  <form method="get" action="{{ url_for('cssd.issue') }}" class="inline" data-autosubmit>
+    <label>{{ tr("Surgery") }}
+      <select name="ot_request_id"><option value="">{{ tr("Not for a surgery") }}</option>
+        {% for c in cases %}<option value="{{ c.id }}" {{ 'selected' if c.id == ot_id }}>{{ c.request_no }} · {{ c.patient_name }} ({{ c.mrn }}) · {{ c.scheduled_start|nice_date }} {{ c.scheduled_start[11:16]|time12 }}{% if c.theatre_name %} · {{ c.theatre_name }}{% endif %}</option>{% endfor %}
+      </select></label>
+    <noscript><button class="btn small">{{ tr("Show") }}</button></noscript>
+  </form>
+  {% if target %}
+  <p><strong>{{ target.row.patient_name }}</strong> <span class="mono">{{ target.row.mrn }}</span> · <span class="mono">{{ target.row.ref }}</span></p>
+  {% if target.need %}
+  <table>
+    <thead><tr><th>{{ tr("Sets needed") }}</th><th class="right">{{ tr("Qty") }}</th><th class="right">{{ tr("Sterile in store") }}</th></tr></thead>
+    <tbody>{% for n in target.need %}<tr><td>{{ n.name }} <span class="mono muted small">{{ n.code }}</span></td><td class="right">{{ n.qty }}</td>
+      <td class="right">{% if n.sterile >= n.qty %}<span class="badge ok">{{ n.sterile }}</span>{% else %}<span class="badge danger">{{ n.sterile }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">{{ tr("No sets are mapped to this case's services (CSSD Setup → Instrument sets).") }}</p>{% endif %}
+  {% endif %}
+</section>
+<form method="post" action="{{ url_for('cssd.issue') }}" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if ot_id %}<input type="hidden" name="ot_request_id" value="{{ ot_id }}">{% endif %}
+  {% if order_id %}<input type="hidden" name="service_order_id" value="{{ order_id }}">{% endif %}
+  {% if sterile %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th><input type="checkbox" data-check-all="copy_code" aria-label="{{ tr('All') }}"></th><th>{{ tr("Set") }}</th><th>{{ tr("Barcode") }}</th><th>{{ tr("Expires") }}</th></tr></thead>
+    <tbody>{% for c in sterile %}{% if not target or c.set_id in need_ids %}
+      <tr><td><input type="checkbox" name="copy_code" value="{{ c.barcode }}" aria-label="{{ c.barcode }}"></td><td>{{ c.set_name }}</td>
+        <td class="mono">{{ c.barcode }}</td><td>{{ c.expires_at|nice_date }}</td></tr>{% endif %}{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No sterile packs in the store.") }}</p>{% endif %}
+  <div class="grid">
+    <label>{{ tr("Or scan packs") }} <input name="codes" class="mono" dir="ltr"></label>
+    <label>{{ tr("Issue to") }} <select name="location_id" required><option value="">{{ tr("Choose…") }}</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if l.id == default_loc }}>{{ l.name }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Collected by") }} <input name="received_by_name" required maxlength="80"></label>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Issue packs") }}</button></div>
+</form>
+{% endblock %}

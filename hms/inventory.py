@@ -17,7 +17,8 @@ from flask import g
 from .db import finite_float
 from .diagnostics import next_no
 
-ITEM_TYPES = ["Medicine", "Consumable", "Surgical", "Implant", "Lab reagent", "Blood bag", "General"]
+ITEM_TYPES = ["Medicine", "Consumable", "Surgical", "Implant", "Lab reagent", "Blood bag", "Instrument",
+              "CSSD consumable", "General"]
 UOMS = ["Tablet", "Capsule", "Bottle", "Vial", "Ampoule", "Tube", "Sachet", "Piece", "Box", "Pack", "Pair", "Roll",
         "Kit", "ml", "Litre", "g", "kg"]
 PAYMENT_MODES = ["Bank transfer", "Cheque", "Cash", "Card", "Other"]

@@ -1,7 +1,7 @@
 # Ḥayāh — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
-EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests, cross-match, issue and transfusion), purchase & inventory, IVF
+EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests, cross-match, issue and transfusion), CSSD (instrument sets, washing, packing, sterilization loads with indicators, sterile store, issue to locations and surgeries), purchase & inventory, IVF
 management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
@@ -135,6 +135,15 @@ A doctor-linked login sees only their own appointments.
   runs with vital signs before, at 15 minutes and at the end, within 4 hours of issue; a reaction stops it and goes
   to the blood bank for investigation (severe ones also as an incident). A donor blocked after release recalls the
   units already issued.
+- **CSSD** (phase 59a) – *Master → CSSD Setup*: instrument sets with their instruments and counts (optionally
+  linked to Item Master), the surgery / procedure / dental services each set is used for, physical copies with
+  barcodes, sterilizers / washers / sealers, packaging with shelf life, locations (OT theatres, OPD clinics,
+  procedure rooms, wards, ER). *CSSD → Sterile Processing*: receive dirty sets → wash cycle → pack (second person
+  checks the count; packaging taken from the CSSD sub-store) → sterilization load with physical parameters,
+  chemical indicators, PCD and biological indicator (required for implants; implant loads wait for a negative BI)
+  → released by someone other than the operator → sterile store (expiry from the packaging) → issued to a location
+  or for a booked surgery / procedure (the pack carries the patient) → confirmed used on the OT case → back dirty. A
+  positive BI recalls the load and lists the patients its packs were used on. Grant *Sterile Processing* by hand.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -766,5 +775,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** CSSD, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** CSSD 59b–59d (instrument master, set versions, checklists, racks, department requests, quality), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

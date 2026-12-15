@@ -3375,3 +3375,179 @@ CREATE TABLE IF NOT EXISTS bb_bedside_logs (
     at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_bb_bedside_logs_issue_id ON bb_bedside_logs(issue_id);
+
+-- CSSD (phase 59a): instrument sets, machines, packaging; set copies moving dirty → washed → packed → sterilized →
+-- released → issued → used; sterilization loads with their monitoring; every step logged per copy.
+CREATE TABLE IF NOT EXISTS cssd_packaging (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    shelf_life_days INTEGER NOT NULL DEFAULT 30,
+    item_id         INTEGER REFERENCES drug_items(id),  -- pouch / wrap / filter taken from the CSSD sub-store per pack
+    item_qty        INTEGER NOT NULL DEFAULT 1,
+    active          INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS cssd_sets (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    code          TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    name          TEXT    NOT NULL,
+    name_ar       TEXT,
+    department_id INTEGER REFERENCES departments(id),
+    packaging_id  INTEGER REFERENCES cssd_packaging(id),
+    implant       INTEGER NOT NULL DEFAULT 0,          -- contains implants: the load waits for a negative BI
+    notes         TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS cssd_set_items (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    set_id  INTEGER NOT NULL REFERENCES cssd_sets(id),
+    name    TEXT    NOT NULL,
+    qty     INTEGER NOT NULL DEFAULT 1,
+    item_id INTEGER REFERENCES drug_items(id),          -- the instrument in Item Master (CSSD sub-store)
+    sort    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_set_items_set_id ON cssd_set_items(set_id);
+
+-- Where packs are sent: OT theatres, OPD clinics, procedure rooms, wards, ER … (seeded from those masters)
+CREATE TABLE IF NOT EXISTS cssd_locations (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    kind          TEXT    NOT NULL CHECK (kind IN ('OT theatre', 'OPD clinic', 'Procedure room', 'Ward', 'ER', 'Dental',
+                                                   'Other')),
+    department_id INTEGER REFERENCES departments(id),
+    theatre_id    INTEGER REFERENCES ot_theatres(id),
+    clinic_id     INTEGER REFERENCES clinics(id),
+    station_id    INTEGER REFERENCES ip_stations(id),
+    active        INTEGER NOT NULL DEFAULT 1
+);
+
+-- Sets a surgery / procedure service needs (pick list when issuing for a case)
+CREATE TABLE IF NOT EXISTS cssd_service_sets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    service_id INTEGER NOT NULL REFERENCES services(id),
+    set_id     INTEGER NOT NULL REFERENCES cssd_sets(id),
+    qty        INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (service_id, set_id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_service_sets_set_id ON cssd_service_sets(set_id);
+
+CREATE TABLE IF NOT EXISTS cssd_machines (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    kind     TEXT    NOT NULL CHECK (kind IN ('Steam', 'ETO', 'Plasma', 'Washer-disinfector', 'Ultrasonic', 'Sealer')),
+    programs TEXT,                                     -- e.g. "134 °C 4 min|121 °C 20 min" (separated by |)
+    bi_item_id INTEGER REFERENCES drug_items(id),      -- biological indicator taken from the CSSD sub-store per load
+    location TEXT,
+    active   INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS cssd_copies (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    barcode    TEXT    NOT NULL UNIQUE,                -- set code + "-" + copy number, e.g. LAP-MAJ-03
+    set_id     INTEGER NOT NULL REFERENCES cssd_sets(id),
+    status     TEXT    NOT NULL DEFAULT 'Dirty'
+               CHECK (status IN ('Dirty', 'Washed', 'Packed', 'In load', 'Quarantine', 'Sterile', 'Issued', 'Retired')),
+    pack_id    INTEGER,                                -- current pack (cssd_packs.id) while packed / sterile / issued
+    last_wash_id INTEGER,                              -- the passed wash cycle before packing (cssd_washes.id)
+    location   TEXT,
+    updated_at TEXT,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_copies_set_id ON cssd_copies(set_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_copies_status ON cssd_copies(status);
+
+CREATE TABLE IF NOT EXISTS cssd_washes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id  INTEGER NOT NULL REFERENCES cssd_machines(id),
+    cycle_no    TEXT    NOT NULL,
+    result      TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
+    note        TEXT,
+    done_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    done_by     INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS cssd_loads (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    load_no          TEXT    NOT NULL UNIQUE,          -- LD2026000001
+    machine_id       INTEGER NOT NULL REFERENCES cssd_machines(id),
+    program          TEXT,
+    cycle_no         TEXT    NOT NULL,
+    implant          INTEGER NOT NULL DEFAULT 0,
+    bi_used          INTEGER NOT NULL DEFAULT 0,
+    bi_lot           TEXT,
+    store_id         INTEGER REFERENCES inv_stores(id),
+    status           TEXT    NOT NULL DEFAULT 'Running'
+                     CHECK (status IN ('Running', 'Released', 'Quarantine', 'Failed', 'Recalled')),
+    physical_ok      INTEGER,
+    external_ci_ok   INTEGER,
+    internal_ci_ok   INTEGER,
+    pcd_ok           INTEGER,
+    bi_result        TEXT    CHECK (bi_result IN ('Pending', 'Negative', 'Positive')),
+    bi_read_at       TEXT,
+    bi_read_by       INTEGER REFERENCES users(id),
+    result_note      TEXT,
+    started_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    started_by       INTEGER REFERENCES users(id),
+    checked_at       TEXT,
+    checked_by       INTEGER REFERENCES users(id),
+    released_at      TEXT,
+    released_by      INTEGER REFERENCES users(id),
+    early_release    INTEGER NOT NULL DEFAULT 0,
+    early_reason     TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_loads_machine ON cssd_loads(machine_id, started_at);
+
+CREATE TABLE IF NOT EXISTS cssd_packs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    pack_no       TEXT    NOT NULL UNIQUE,             -- PK2026000001
+    copy_id       INTEGER NOT NULL REFERENCES cssd_copies(id),
+    set_id        INTEGER NOT NULL REFERENCES cssd_sets(id),
+    wash_id       INTEGER REFERENCES cssd_washes(id),
+    packaging_id  INTEGER REFERENCES cssd_packaging(id),
+    store_id      INTEGER REFERENCES inv_stores(id),   -- CSSD sub-store the packaging was taken from
+    count_ok      INTEGER NOT NULL DEFAULT 1,
+    count_note    TEXT,
+    packed_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    packed_by     INTEGER REFERENCES users(id),
+    checked_by    INTEGER REFERENCES users(id),        -- second person checking the count (CBAHI)
+    load_id       INTEGER REFERENCES cssd_loads(id),
+    sterilized_at TEXT,
+    expires_at    TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Packed'
+                  CHECK (status IN ('Packed', 'In load', 'Quarantine', 'Sterile', 'Failed', 'Issued', 'Used', 'Expired',
+                                    'Recalled', 'Returned unused')),
+    issued_to     INTEGER REFERENCES departments(id),
+    location_id   INTEGER REFERENCES cssd_locations(id),
+    ot_request_id INTEGER REFERENCES ot_requests(id),   -- issued for this surgery (patient known at issue)
+    service_order_id INTEGER REFERENCES service_orders(id),  -- issued for this procedure order
+    issued_at     TEXT,
+    issued_by     INTEGER REFERENCES users(id),
+    received_by_name TEXT,
+    used_at       TEXT,
+    used_by       INTEGER REFERENCES users(id),
+    patient_id    INTEGER REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    ot_case_id    INTEGER REFERENCES ot_cases(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_packs_copy_id ON cssd_packs(copy_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_packs_load_id ON cssd_packs(load_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_packs_patient_id ON cssd_packs(patient_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_packs_status ON cssd_packs(status);
+CREATE INDEX IF NOT EXISTS ix_cssd_packs_ot_request_id ON cssd_packs(ot_request_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_packs_service_order_id ON cssd_packs(service_order_id);
+
+CREATE TABLE IF NOT EXISTS cssd_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    copy_id       INTEGER NOT NULL REFERENCES cssd_copies(id),
+    pack_id       INTEGER REFERENCES cssd_packs(id),
+    event         TEXT    NOT NULL,
+    department_id INTEGER REFERENCES departments(id),
+    note          TEXT,
+    at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    by_user       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_events_copy_id ON cssd_events(copy_id);
+

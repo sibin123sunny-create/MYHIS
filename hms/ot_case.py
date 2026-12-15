@@ -118,7 +118,44 @@ def case(rid):
                            sign_out=SIGN_OUT, airways=AIRWAYS, destinations=DESTINATIONS,
                            anaesthesia=anaesthesia_types(db), services=surgery_services(db),
                            sides=["N/A", "Left", "Right", "Bilateral"], minutes=actual_minutes(c),
-                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"))
+                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"), cssd_packs=cssd_packs(db, rid))
+
+
+def cssd_packs(db, rid):
+    """Sterile packs CSSD issued for this surgery (59a)."""
+    return db.execute("""SELECT k.*, c.barcode, s.name AS set_name, s.implant FROM cssd_packs k
+                         JOIN cssd_copies c ON c.id = k.copy_id JOIN cssd_sets s ON s.id = k.set_id
+                         WHERE k.ot_request_id = ? ORDER BY s.name, c.barcode""", (rid,)).fetchall()
+
+
+@bp.route("/<int:rid>/cssd", methods=("POST",))
+@requires("ot_case", "edit")
+def cssd_use(rid):
+    """The theatre nurse confirms which issued packs were opened on the patient (traceability for recalls)."""
+    from .cssd import log, now_str
+    db = get_db()
+    back = url_for("otcase.case", rid=rid)
+    c = get_case(db, rid)
+    if c is None:
+        raise RuleError("Open the theatre case first.", back=back)
+    used = {int(x) for x in request.form.getlist("pack_id") if x.isdigit()}
+    issued = [k for k in cssd_packs(db, rid) if k["status"] == "Issued"]
+    if not issued:
+        raise RuleError("No issued packs are waiting to be confirmed.", back=back)
+    n = 0
+    for k in issued:
+        if k["id"] in used:
+            db.execute("""UPDATE cssd_packs SET status = 'Used', used_at = ?, used_by = ?, ot_case_id = ? WHERE id = ?""",
+                       (now_str(), g.user["id"], c["id"], k["id"]))
+            log(db, k["copy_id"], "Used", k["id"], note=f"OT case {c['id']}", user_id=g.user["id"])
+            n += 1
+        else:
+            db.execute("UPDATE cssd_packs SET status = 'Returned unused' WHERE id = ?", (k["id"],))
+            log(db, k["copy_id"], "Returned unused", k["id"], user_id=g.user["id"])
+    audit("cssd_use", "ot_case", c["id"], f"{n} packs used")
+    db.commit()
+    flash(f"{n} packs recorded as used on the patient.", "success")
+    return redirect(back)
 
 
 @bp.route("/<int:rid>/<step>", methods=("POST",))

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Sterile Processing") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Sterile Processing") }}</h1>
+    <p class="muted">{{ tr("Instrument sets from dirty return to sterile use, with every sterilization load monitored.") }}</p></div>
+</div>
+{% if expired %}<div class="flash error">{{ tr("%(n)s sterile packs have expired.", n=expired) }}
+  {% if can('cssd_process', 'edit') %}<form method="post" action="{{ url_for('cssd.reprocess_expired') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Send for reprocessing") }}</button></form>{% endif %}</div>{% endif %}
+{% if not stores %}<div class="flash error">{{ tr("No CSSD sub-store is marked yet. Set one in Master → Stores & Taxes.") }}</div>{% endif %}
+<div class="tabs">
+  {% for k, label in tabs.items() %}
+  {% set n = counts.get('loads') if k == 'loads' else counts.get({'dirty': 'Dirty', 'washed': 'Washed', 'packed': 'Packed', 'store': 'Sterile', 'issued': 'Issued'}[k]) %}
+  <a class="tab{{ ' on' if tab == k }}" href="{{ url_for('cssd.index', tab=k) }}">{{ tr(label) }}{% if n %} <span class="badge recollect">{{ n }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+
+{% if tab == 'dirty' and can('cssd_process', 'edit') %}
+<form method="post" action="{{ url_for('cssd.receive') }}" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Receive dirty sets") }}</h2>
+  <div class="grid">
+    <label>{{ tr("Scan set barcodes") }} <textarea name="codes" rows="2" class="mono" dir="ltr" required></textarea></label>
+    <label>{{ tr("From department") }} <select name="department_id"><option value="">—</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+  </div>
+  <label>{{ tr("Note (missing or damaged instruments)") }} <input name="note" maxlength="200"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Receive") }}</button></div>
+</form>
+{% endif %}
+
+<section class="card">
+  {% if tab == 'loads' %}
+    {% if loads %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Load") }}</th><th>{{ tr("Sterilizer") }}</th><th>{{ tr("Started") }}</th><th class="right">{{ tr("Packs") }}</th><th>{{ tr("BI") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+      <tbody>
+      {% for l in loads %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('cssd.load', lid=l.id) }}">{{ l.load_no }}</a>{% if l.implant %} <span class="badge warn">{{ tr("Implants") }}</span>{% endif %}</td>
+          <td>{{ l.machine_name }} · {{ tr("cycle") }} {{ l.cycle_no }}</td>
+          <td>{{ l.started_at|nice_date }} {{ l.started_at[11:16]|time12 }}</td>
+          <td class="right">{{ l.packs }}</td>
+          <td>{{ tr(l.bi_result) if l.bi_result else '—' }}</td>
+          <td><span class="badge {{ 'ok' if l.status == 'Released' else ('danger' if l.status in ('Failed', 'Recalled') else 'warn') }}">{{ tr(l.status) }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted">{{ tr("Nothing here.") }}</p>{% endif %}
+  {% elif rows %}
+    <form method="post" id="cssdBatch" action="{{ url_for('cssd.wash') if tab == 'dirty' else (url_for('cssd.new_load') if tab == 'packed' else url_for('cssd.issue')) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    </form>
+    <div class="table-wrap">
+    <table>
+      <thead><tr>{% if tab in ('dirty', 'packed', 'store') %}<th><input type="checkbox" data-check-all="{{ 'copy_id' if tab == 'dirty' else ('pack_id' if tab == 'packed' else 'copy_code') }}" aria-label="{{ tr('All') }}"></th>{% endif %}
+        <th>{{ tr("Set") }}</th><th>{{ tr("Barcode") }}</th>{% if tab in ('packed', 'store', 'issued') %}<th>{{ tr("Pack") }}</th>{% endif %}{% if tab in ('store', 'issued') %}<th>{{ tr("Expires") }}</th>{% endif %}{% if tab == 'issued' %}<th>{{ tr("Issued to") }}</th>{% endif %}<th></th></tr></thead>
+      <tbody>
+      {% for c in rows %}
+        <tr>
+          {% if tab == 'dirty' %}<td><input type="checkbox" name="copy_id" value="{{ c.id }}" form="cssdBatch" aria-label="{{ c.barcode }}"></td>
+          {% elif tab == 'packed' %}<td><input type="checkbox" name="pack_id" value="{{ c.pack_id }}" form="cssdBatch" aria-label="{{ c.barcode }}"></td>
+          {% elif tab == 'store' %}<td><input type="checkbox" name="copy_code" value="{{ c.barcode }}" form="cssdBatch" aria-label="{{ c.barcode }}"></td>{% endif %}
+          <td>{{ c.set_name }}{% if c.implant %} <span class="badge warn">{{ tr("Implants") }}</span>{% endif %}</td>
+          <td class="mono"><a href="{{ url_for('cssd.copy', cid=c.id) }}">{{ c.barcode }}</a></td>
+          {% if tab in ('packed', 'store', 'issued') %}<td class="mono">{{ c.pack_no or '—' }}</td>{% endif %}
+          {% if tab in ('store', 'issued') %}<td>{% if c.expires_at %}{{ c.expires_at|nice_date }}{% if c.expires_at < now %} <span class="badge danger">{{ tr("Expired") }}</span>{% endif %}{% else %}—{% endif %}</td>{% endif %}
+          {% if tab == 'issued' %}<td>{{ c.issued_to_name or '—' }}{% if c.case_mrn %}<div class="muted small">{{ c.case_patient }} · <span class="mono">{{ c.case_mrn }}</span></div>{% endif %}</td>{% endif %}
+          <td class="right">
+            {% if tab == 'washed' and can('cssd_process', 'edit') %}
+            <details class="cancel-box"><summary class="small">{{ tr("Pack") }}</summary>
+              <form method="post" action="{{ url_for('cssd.pack', cid=c.id) }}" class="form">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <label class="check"><input type="checkbox" name="count_ok" value="1" checked> {{ tr("Count complete and instruments intact") }}</label>
+                <label>{{ tr("Note if not complete") }} <input name="count_note" maxlength="200"></label>
+                <label>{{ tr("Count checked by") }} <select name="checked_by" required><option value="">{{ tr("Choose…") }}</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select></label>
+                <label>{{ tr("Packaging") }} <select name="packaging_id">{% for p in packagings %}<option value="{{ p.id }}" {{ 'selected' if p.id == c.packaging_id }}>{{ p.name }}</option>{% endfor %}</select></label>
+                {% if stores|length > 1 %}<label>{{ tr("CSSD store") }} <select name="store_id">{% for s in stores %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>{% endif %}
+                <button class="btn small primary">{{ tr("Pack") }}</button>
+              </form></details>
+            {% elif tab in ('packed', 'store', 'issued') and c.pack_id %}<a class="btn small ghost" href="{{ url_for('cssd.label', pid=c.pack_id) }}" target="_blank">{{ tr("Label") }}</a>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+
+    {% if tab == 'dirty' and can('cssd_process', 'edit') %}
+    <div class="form grid">
+      <label>{{ tr("Washer") }} <select name="machine_id" form="cssdBatch" required>{% for m in washers %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Cycle number") }} <input name="cycle_no" form="cssdBatch" required maxlength="30"></label>
+      <label>{{ tr("Result") }} <select name="result" form="cssdBatch">{% for r in pass_fail %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="form-actions"><button class="btn primary" form="cssdBatch">{{ tr("Record wash cycle") }}</button></div>
+    {% elif tab == 'packed' and can('cssd_process', 'edit') %}
+    <div class="form grid">
+      <label>{{ tr("Sterilizer") }} <select name="machine_id" form="cssdBatch" required>{% for m in sterilizers %}<option value="{{ m.id }}">{{ m.name }} ({{ tr(m.kind) }})</option>{% endfor %}</select></label>
+      <label>{{ tr("Program") }} <select name="program" form="cssdBatch"><option value="">—</option>{% for m in sterilizers %}{% for p in (m.programs or '').split('|') if p %}<option value="{{ p }}">{{ m.name }}: {{ p }}</option>{% endfor %}{% endfor %}</select></label>
+      <label>{{ tr("Cycle number") }} <input name="cycle_no" form="cssdBatch" required maxlength="30"></label>
+      <label class="check"><input type="checkbox" name="bi_used" value="1" form="cssdBatch"> {{ tr("Biological indicator in this load (required with implants)") }}</label>
+      <label>{{ tr("BI lot") }} <input name="bi_lot" form="cssdBatch" maxlength="40"></label>
+      {% if stores|length > 1 %}<label>{{ tr("CSSD store") }} <select name="store_id" form="cssdBatch">{% for s in stores %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>{% endif %}
+    </div>
+    <div class="form-actions"><button class="btn primary" form="cssdBatch">{{ tr("Start load") }}</button></div>
+    {% elif tab == 'store' and can('cssd_process', 'issue') %}
+    <div class="form grid">
+      <label>{{ tr("Or scan packs") }} <input name="codes" form="cssdBatch" class="mono" dir="ltr"></label>
+      <label>{{ tr("Issue to") }} <select name="location_id" form="cssdBatch" required><option value="">{{ tr("Choose…") }}</option>{% for l in locations %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Collected by") }} <input name="received_by_name" form="cssdBatch" required maxlength="80"></label>
+    </div>
+    <div class="form-actions"><a class="btn ghost" href="{{ url_for('cssd.issue') }}">{{ tr("Issue for a surgery or procedure") }}</a>
+      <button class="btn primary" form="cssdBatch">{{ tr("Issue packs") }}</button></div>
+    {% endif %}
+  {% else %}
+    <p class="muted">{{ tr("Nothing here.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

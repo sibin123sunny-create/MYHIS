@@ -54,6 +54,7 @@ MOVE = [
     ("bb_patient_samples", "patient_id", "blood bank samples"),
     ("bb_issues", "patient_id", "blood issued"),
     ("bb_reactions", "patient_id", "transfusion reactions"),
+    ("cssd_packs", "patient_id", "sterile packs used"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}

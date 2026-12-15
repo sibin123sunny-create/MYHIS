@@ -128,4 +128,22 @@
 </form>
 </div>
 {% endif %}
+{% if cssd_packs %}
+<section class="card">
+  <h2>{{ tr("Sterile instrument packs") }}</h2>
+  <form method="post" action="{{ url_for('otcase.cssd_use', rid=r.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <table>
+      <thead><tr><th>{{ tr("Opened on the patient") }}</th><th>{{ tr("Set") }}</th><th>{{ tr("Pack") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+      <tbody>{% for k in cssd_packs %}<tr>
+        <td>{% if k.status == 'Issued' %}<input type="checkbox" name="pack_id" value="{{ k.id }}" checked aria-label="{{ k.barcode }}">{% endif %}</td>
+        <td>{{ k.set_name }}{% if k.implant %} <span class="badge warn">{{ tr("Implants") }}</span>{% endif %}</td>
+        <td class="mono">{{ k.pack_no }} · {{ k.barcode }}</td>
+        <td><span class="badge {{ 'danger' if k.status == 'Recalled' else '' }}">{{ tr(k.status) }}</span></td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    {% if edit and c and cssd_packs|selectattr('status', 'equalto', 'Issued')|list %}<div class="form-actions"><button class="btn primary">{{ tr("Confirm packs used") }}</button></div>{% endif %}
+  </form>
+</section>
+{% endif %}
 {% endblock %}

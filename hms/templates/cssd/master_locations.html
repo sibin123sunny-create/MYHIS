@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD Setup · Locations") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD Setup · Locations") }}</h1>
+    <p class="muted">{{ tr("Where sterile packs are sent: OT theatres, OPD clinics, procedure rooms, wards and the ER.") }}</p></div>
+  {% include "cssd/_setup_tabs.html" %}
+</div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Location") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Department") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == lid }}">
+          <td><strong>{{ r.name }}</strong>{% if r.theatre_name %}<div class="muted small">{{ r.theatre_name }}</div>{% endif %}</td>
+          <td>{{ tr(r.kind) }}</td>
+          <td>{{ r.department_name or '—' }}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('cssd_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('cssdmaster.locations', lid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('cssd_setup', 'edit' if lid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('cssdmaster.locations', lid=lid) if lid else url_for('cssdmaster.locations') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit location') if lid else tr('Add location') }}</h2>
+    <label>{{ tr("Name") }} <input name="name" value="{{ current.name or '' }}" required maxlength="80"></label>
+    <label>{{ tr("Type") }}
+      <select name="kind">{% for k in kinds %}<option value="{{ k }}" {{ 'selected' if k == current.kind }}>{{ tr(k) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Department") }}
+      <select name="department_id"><option value="">—</option>{% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id }}>{{ d.name }}</option>{% endfor %}</select></label>
+    <label>{{ tr("OT theatre") }}
+      <select name="theatre_id"><option value="">—</option>{% for t in theatres %}<option value="{{ t.id }}" {{ 'selected' if t.id == current.theatre_id }}>{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if lid %}<a class="btn ghost" href="{{ url_for('cssdmaster.locations') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr("Save") }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
