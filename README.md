@@ -86,6 +86,9 @@ A doctor-linked login sees only their own appointments.
 - **Scheduled Jobs** – a background worker makes the recovery bundle every hour and copies it to NAS / SAN folders
   and S3-compatible cloud storage (with retries and a red warning when a copy is behind), and writes the downtime
   sheet; intervals, on / off and *Run now* on the page.
+- **Interfaces (HL7)** – registrations, visits, admissions, transfers, discharges and service orders go as HL7 v2
+  messages to an integration engine (e.g. Mirth Connect) over MLLP, in order, with retries; failed messages can be
+  sent again or skipped (channels set with `HMS_HL7_CHANNELS` on the server).
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account and print headers are in Arabic (other page text
   stays English for now). The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
@@ -660,6 +663,7 @@ hms/
   dr.py            disaster recovery: recovery bundles, standby pull / verify / restore, Backup & Recovery page
   offsite.py       off-site copies of bundles: NAS / SAN folders, S3-compatible storage (SigV4)
   jobs.py          background job worker (`flask worker`), Scheduled Jobs page
+  hl7.py           HL7 v2 outbox to the integration engine (ADT, ORM over MLLP), Interfaces (HL7) page
   nursing_shift.py Nursing: patient assignment, my patients, shift notes, handover
   mar.py           Nursing → Medication Chart (MAR), Master → Dose Times
   intake_output.py Nursing → Intake / Output

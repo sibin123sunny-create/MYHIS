@@ -148,7 +148,7 @@ VIEW_LOG = {
     "otdoc.view": ("ot_request", "rid"), "otcase.case": ("ot_request", "rid"), "claims.view": ("insurance_claim", "cid"),
     "nphies_msg.view": ("nphies_message", "mid"), "incidents.view": ("incident", "iid"),
     "lab.entry": ("service_order", "oid"), "radiology.report": ("service_order", "oid"),
-    "cardiology.report": ("service_order", "oid"),
+    "cardiology.report": ("service_order", "oid"), "hl7.view": ("hl7_message", "mid"),
 }
 
 

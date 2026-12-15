@@ -13,6 +13,8 @@ Jobs:
 - `dr_bundle` – a recovery bundle (`dr.run_bundle`) and its copies to every off-site target (`offsite.copy_pending`,
   which also retries bundles missed earlier); default every `HMS_DR_INTERVAL_HOURS` (1 h). Fails when a copy fails.
 - `downtime_export` – the whole-hospital downtime sheet (`downtime.export`), hourly.
+- `hl7_send` – HL7 v2 messages from the outbox to the integration engine (`hl7.send_pending`), every minute; a run
+  with nothing to send leaves no `job_runs` row. Runs are kept `RUNS_KEPT_DAYS` (90).
 
 The retention job is destructive and is never scheduled here (Data Retention page or `retention-run --apply`)."""
 import os
@@ -54,11 +56,24 @@ def _job_downtime(db):
     return os.path.basename(path)
 
 
-# key: (label, default minutes or callable, function(db) -> message; raises on failure)
+def _job_hl7(db):
+    from . import hl7
+    if not hl7.channels():
+        return None
+    out = hl7.send_pending(db)
+    if not any(out.values()):
+        return None
+    return f"sent {out['sent']}, to retry {out['error']}, failed {out['failed']}"
+
+
+# key: (label, default minutes or callable, function(db) -> message, or None when there was nothing to do (no
+# job_runs row then); raises on failure)
 JOBS = {
     "dr_bundle": ("Recovery bundle and off-site copies", lambda: int(_interval_hours() * 60), _job_dr_bundle),
     "downtime_export": ("Downtime sheet", lambda: 60, _job_downtime),
+    "hl7_send": ("HL7 messages to the integration engine", lambda: 1, _job_hl7),
 }
+RUNS_KEPT_DAYS = 90
 
 
 def _interval_hours():
@@ -105,8 +120,11 @@ def run_job(db, key, worker, source="Worker", now=None):
         current_app.logger.warning("job %s failed: %s", key, message)
     every = row["every_minutes"]
     nxt = now + timedelta(minutes=every if ok else min(every, RETRY_MINUTES))
-    db.execute("""INSERT INTO job_runs (job_key, started_at, finished_at, ok, message, source, worker)
-                  VALUES (?, ?, ?, ?, ?, ?, ?)""", (key, started, now_str(), 1 if ok else 0, message[:1000], source, worker))
+    if message is None:
+        message = "nothing to do"
+    else:
+        db.execute("""INSERT INTO job_runs (job_key, started_at, finished_at, ok, message, source, worker)
+                      VALUES (?, ?, ?, ?, ?, ?, ?)""", (key, started, now_str(), 1 if ok else 0, message[:1000], source, worker))
     db.execute("""UPDATE scheduled_jobs SET last_run_at = ?, last_ok = ?, last_message = ?, next_run_at = ?,
                   lease_until = NULL, lease_by = NULL WHERE key = ?""",
                (started, 1 if ok else 0, message[:1000], now_str(nxt), key))
@@ -130,6 +148,7 @@ def run_due(db, worker=None, now=None):
 
 
 def heartbeat(db, worker, now=None):
+    db.execute("DELETE FROM job_runs WHERE started_at < ?", (now_str((now or datetime.now()) - timedelta(days=RUNS_KEPT_DAYS)),))
     db.execute("""INSERT INTO job_worker (id, last_seen, worker) VALUES (1, ?, ?)
                   ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen, worker = excluded.worker""",
                (now_str(now), worker))
@@ -165,8 +184,8 @@ def save():
             every = int(request.form.get(f"every_{k}", row["every_minutes"]))
         except ValueError:
             every = 0
-        if every < 5 or every > 7 * 24 * 60:
-            flash(f"“{j['label']}”: enter an interval between 5 minutes and 7 days.", "error")
+        if every < 1 or every > 7 * 24 * 60:
+            flash(f"“{j['label']}”: enter an interval between 1 minute and 7 days.", "error")
             return redirect(url_for("jobs.index"))
         active = 1 if request.form.get(f"active_{k}") else 0
         if (every, active) != (row["every_minutes"], row["active"]):

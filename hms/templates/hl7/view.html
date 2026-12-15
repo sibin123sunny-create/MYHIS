@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ m.msg_type }} {{ m.control_id }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ m.msg_type }} <span class="muted mono">{{ m.control_id }}</span></h1>
+  <p class="muted">{{ m.mrn or '' }} {{ m.full_name or '' }} · channel {{ m.channel }} · created {{ m.created_at }}</p></div>
+  <div><a class="btn" href="{{ url_for('hl7.index') }}">All messages</a></div></div>
+
+<section class="card">
+  <dl class="kv">
+    <dt>Status</dt><dd>{{ m.status }}{% if m.sent_at %} · sent {{ m.sent_at }}{% endif %}</dd>
+    <dt>Attempts</dt><dd>{{ m.attempts }}{% if m.status == 'Error' %} · next try {{ m.next_attempt_at }}{% endif %}</dd>
+    <dt>Answer</dt><dd>{{ m.ack_code or '—' }} {{ m.last_error or '' }}</dd>
+  </dl>
+  {% if can('hl7', 'resend') %}
+  <div class="toolbar">
+    {% if m.status in ('Failed', 'Error', 'Skipped') %}
+    <form method="post" action="{{ url_for('hl7.resend', mid=m.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">Send again</button></form>
+    {% endif %}
+    {% if m.status in ('Pending', 'Error', 'Failed') %}
+    <form method="post" action="{{ url_for('hl7.skip', mid=m.id) }}" class="toolbar"
+          data-confirm="Skip this message? The other system will not receive it.">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input name="reason" maxlength="200" placeholder="Why (e.g. entered there by hand)" required aria-label="Reason">
+      <button class="btn danger">Skip</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="card"><h2>Message</h2>
+  <pre class="hl7-msg" dir="ltr">{% for s in segments %}{{ s }}
+{% endfor %}</pre>
+</section>
+{% endblock %}

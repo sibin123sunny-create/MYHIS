@@ -289,6 +289,9 @@ def create_encounter(db, pid, data, appt=None, bill=True):
     eid = db.execute(f"INSERT INTO encounters ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                      list(cols.values())).lastrowid
     audit("create", "encounter", eid)
+    if data["encounter_type"] != "IP":
+        from .hl7 import emit
+        emit(db, "A04", pid, eid)
     if bill:
         from .billing import create_for_encounter
         create_for_encounter(db, eid)

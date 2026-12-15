@@ -1184,3 +1184,5 @@ tr.inc-sentinel td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .badge.danger { background: var(--danger-soft); color: var(--danger); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
 .dr-target { overflow-wrap: anywhere; min-width: 10rem; }
+.hl7-msg { font-family: var(--mono, monospace); font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--bg); padding: .8rem; border-radius: 8px; margin: 0; }

@@ -253,6 +253,8 @@ def create():
                 db.execute("UPDATE patients SET photo = ? WHERE id = ?", (photo, pid))
             save_lists(db, pid, lists)
             audit("create", "patient", pid)
+            from .hl7 import emit
+            emit(db, "A28", pid)
             for w in id_warnings:
                 flash(w, "warning")
             if appt:
@@ -336,6 +338,8 @@ def edit(pid):
             )
             save_lists(db, pid, new_lists)
             audit("update", "patient", pid)
+            from .hl7 import emit
+            emit(db, "A31", pid)
             for w in id_warnings:
                 flash(w, "warning")
             db.commit()

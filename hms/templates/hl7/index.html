@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Interfaces (HL7){% endblock %}
+{% block content %}
+<div class="head"><div><h1>Interfaces (HL7)</h1>
+  <p class="muted">HL7 v2 messages the HIS sends to the integration engine (e.g. Mirth Connect): registrations, visits,
+    admissions, transfers, discharges and service orders. The background worker sends them every minute over MLLP and
+    keeps each channel in order; a message the engine rejects is set aside as <strong>Failed</strong> for you to look at.</p></div></div>
+
+<section class="card"><h2>Channels</h2>
+  <p class="muted small">Set on the server (<span class="mono">HMS_HL7_CHANNELS</span>), not on this page. Sending facility: <span class="mono">{{ facility }}</span>.</p>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Channel</th><th>Address</th><th>Messages</th>{% for s in STATUSES %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for c in chans %}
+  <tr><td><strong>{{ c.name }}</strong>{% if c.receiving_app %} <span class="muted small">→ {{ c.receiving_app }}{% if c.receiving_facility %} / {{ c.receiving_facility }}{% endif %}</span>{% endif %}</td>
+    <td class="mono small">{{ c.host }}:{{ c.port }}</td><td class="small">{{ (c.events or ['ADT', 'ORM'])|join(', ') }}</td>
+    {% for s in STATUSES %}{% set n = counts.get(c.name ~ '|' ~ s, 0) %}
+    <td>{% if n and s in ('Error', 'Failed') %}<a class="badge danger" href="{{ url_for('hl7.index', status=s, channel=c.name) }}">{{ n }}</a>{% else %}{{ n }}{% endif %}</td>{% endfor %}</tr>
+  {% else %}<tr><td colspan="{{ 3 + STATUSES|length }}"><span class="badge warn">None configured</span> No message is queued until a channel is set.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    <label>Status <select name="status" data-autosubmit style="width:auto"><option value="">All</option>
+      {% for s in STATUSES %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}</select></label>
+    <label>Channel <select name="channel" data-autosubmit style="width:auto"><option value="">All</option>
+      {% for c in chans %}<option {{ 'selected' if c.name == channel }}>{{ c.name }}</option>{% endfor %}</select></label>
+    <span class="grow muted small">Newest 200</span>
+  </form>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Created</th><th>Message</th><th>Patient</th><th>Channel</th><th>Status</th><th>Attempts</th><th>Last answer</th></tr></thead>
+  <tbody>{% for m in rows %}
+  <tr><td class="nowrap small">{{ m.created_at }}</td>
+    <td><a href="{{ url_for('hl7.view', mid=m.id) }}">{{ m.msg_type }}</a> <span class="muted small mono">{{ m.control_id }}</span></td>
+    <td class="mono small">{{ m.mrn or '—' }}</td><td>{{ m.channel }}</td>
+    <td>{% if m.status == 'Sent' %}<span class="badge ok">Sent</span>{% elif m.status in ('Error', 'Failed') %}<span class="badge danger">{{ m.status }}</span>{% elif m.status == 'Pending' %}<span class="badge warn">Pending</span>{% else %}<span class="badge">{{ m.status }}</span>{% endif %}</td>
+    <td>{{ m.attempts }}</td>
+    <td class="small">{{ m.ack_code or '' }} {{ m.last_error or '' }}{% if m.status == 'Error' %}<div class="muted">next try {{ m.next_attempt_at }}</div>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No messages.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

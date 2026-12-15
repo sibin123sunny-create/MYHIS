@@ -246,6 +246,8 @@ Secrets are set on the server only: never in git, templates, JavaScript, URLs or
 | `HMS_SECRET_KEY` | Production | Signs session cookies and CSRF tokens. If unset, a random key is created once in `instance/secret_key` |
 | `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, a random one is printed and also written to a note file in `instance/`: change it after the first sign-in and delete that file |
 | `HMS_HTTPS` | Production behind HTTPS | `1` makes cookies Secure and adds HSTS |
+| `HMS_HL7_CHANNELS` | Optional | HL7 v2 channels to the integration engine, JSON: `[{"name", "host", "port", "events": ["ADT", "ORM"], "receiving_app", "receiving_facility", "timeout"}]` |
+| `HMS_HL7_FACILITY` | Optional | Sending facility in MSH-4 (default HAYAH) |
 | `HMS_DR_DIR` | Optional | Recovery bundle folder (default `instance/dr-bundles`); share it read-only with the standby |
 | `HMS_BACKUP_FOLDERS` | Optional | Off-site copies of recovery bundles: NAS / SAN folders separated by `;` |
 | `HMS_BACKUP_S3_ENDPOINT`, `HMS_BACKUP_S3_BUCKET`, `HMS_BACKUP_S3_REGION`, `HMS_BACKUP_S3_ACCESS_KEY`, `HMS_BACKUP_S3_SECRET_KEY` | Optional | S3-compatible storage for off-site copies (a write-only key: PutObject, no delete / list). Optional `HMS_BACKUP_S3_PREFIX` (`hayah/`), `HMS_BACKUP_S3_SSE` (`AES256`), `HMS_BACKUP_S3_LOCK_MODE` + `HMS_BACKUP_S3_LOCK_DAYS` (Object Lock), `HMS_BACKUP_S3_ADDRESSING` (`path` / `virtual`) |
@@ -900,6 +902,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/admin/recovery/dismiss` | `dr.dismiss` | dr_backup | Stop showing the restore notice to users (edit; audited `dr_banner_dismissed`). |
 | GET | `/admin/jobs/` | `jobs.index` | jobs | Scheduled Jobs: worker heartbeat, jobs (interval, on / off, next and last run), recent runs. |
 | POST | `/admin/jobs/save` | `jobs.save` | jobs | Save `every_<key>` (5 min – 7 days) and `active_<key>` (edit; audited `jobs_settings`). |
+| GET | `/admin/hl7/` | `hl7.index` | hl7 | Interfaces (HL7): channels (from `HMS_HL7_CHANNELS`) with message counts per status, messages (`status`, `channel`; newest 200). |
+| GET | `/admin/hl7/<int:mid>` | `hl7.view` | hl7 | One message: status, attempts, ACK, segments (holds patient data; audited `view`). |
+| POST | `/admin/hl7/<int:mid>/resend` | `hl7.resend` | hl7 | Put a Failed / Error / Skipped message back to Pending (resend; audited `hl7_resend`). |
+| POST | `/admin/hl7/<int:mid>/skip` | `hl7.skip` | hl7 | Skip a Pending / Error / Failed message with `reason` (resend; audited `hl7_skip`). |
 | POST | `/admin/jobs/<key>/run` | `jobs.run_now` | jobs | Run a job now under its lease (run; refused while a worker holds it; audited `job_run_now`). |
 | GET | `/quality/kpis/print` | `kpis.print_view` | quality_kpis | Print of the KPIs (print; audited). |
 

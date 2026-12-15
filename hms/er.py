@@ -123,6 +123,8 @@ def quick():
                               1 if unknown else 0, 1 if (age is not None and not f.get("date_of_birth")) else 0,
                               g.user["id"])).lastrowid
             audit("create", "patient", pid)
+            from .hl7 import emit
+            emit(db, "A28", pid)
             d, t = pair
             data = {"doctor_id": d["id"], "payer_type": "Self pay", "insurance_id": None, "referral_source": None,
                     "referred_by": f.get("brought_by", "").strip()[:100] or None,

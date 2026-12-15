@@ -25,7 +25,7 @@
     <thead><tr><th>Job</th><th>Every (minutes)</th><th>On</th><th>Next run</th><th>Last run</th><th></th></tr></thead>
     <tbody>{% for j in jobs %}{% set r = j.row %}
     <tr><td><strong>{{ j.label }}</strong> <span class="muted small mono">{{ j.key }}</span></td>
-      <td><input type="number" min="5" max="10080" name="every_{{ j.key }}" value="{{ r.every_minutes }}" style="width:6rem" {{ 'disabled' if ro }} aria-label="Interval in minutes"></td>
+      <td><input type="number" min="1" max="10080" name="every_{{ j.key }}" value="{{ r.every_minutes }}" style="width:6rem" {{ 'disabled' if ro }} aria-label="Interval in minutes"></td>
       <td><input type="checkbox" name="active_{{ j.key }}" value="1" {{ 'checked' if r.active }} {{ 'disabled' if ro }} aria-label="Switched on"></td>
       <td class="nowrap small">{{ r.next_run_at if r.active else '—' }}{% if r.lease_until %}<div class="muted small">running ({{ r.lease_by }})</div>{% endif %}</td>
       <td class="small">{% if r.last_run_at %}{% if r.last_ok %}<span class="badge ok">OK</span>{% else %}<span class="badge danger">Failed</span>{% endif %}

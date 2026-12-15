@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import audit, get_db
+from ..hl7 import emit as hl7_emit
 from ..modules import require, requires
 
 from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS, REQ_SQL, _flash_errors, adt,
@@ -172,6 +173,7 @@ def admit():
                               + (f"; {kept} paid / discounted ER bill{'s' if kept != 1 else ''} kept as issued." if kept
                                  else "."), "success")
             audit("create", "admission", aid)
+            hl7_emit(db, "A01", admission_id=aid)
             db.commit()
             note = gender_note(db, bed, patient["gender"])
             if note:
@@ -332,6 +334,7 @@ def transfer(aid):
             flash(f"Note: {note} Move the patient when a bed in a same-gender room is free.", "warning")
         asked = close_transfer_request(db, aid, "Done", stay_id=sid)
         audit("transfer", "admission", aid)
+        hl7_emit(db, "A02", admission_id=aid)
         db.commit()
         flash(msg + (" The transfer request from the ward is done." if asked else ""), "success")
     return _back(aid)
@@ -436,6 +439,7 @@ def discharge(aid):
                    (at, g.user["id"], aid))
         db.execute("UPDATE encounters SET status = 'Closed', closed_at = ? WHERE id = ?", (at, a["encounter_id"]))
         audit("discharge", "admission", aid)
+        hl7_emit(db, "A03", admission_id=aid)
         db.commit()
         flash(f"{a['patient_name']} discharged; {bed_label(a)} goes to housekeeping for cleaning.", "success")
     return _back(aid)
@@ -477,6 +481,7 @@ def cancel_admission(aid):
         if a["request_id"]:
             db.execute("UPDATE admission_requests SET status = 'Requested', admission_id = NULL WHERE id = ?", (a["request_id"],))
         audit("cancel", "admission", aid)
+        hl7_emit(db, "A11", admission_id=aid)
         db.commit()
         flash(f"Admission {a['encounter_no']} cancelled; the bed " +
               ("goes to housekeeping for cleaning" if a["arrived_at"] else "is free") +

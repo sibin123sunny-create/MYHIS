@@ -455,6 +455,8 @@ MODULES = {
              "actions": ["view", "run", "edit"]},
             {"key": "jobs", "label": "Scheduled Jobs", "endpoint": "jobs.index", "blueprints": ["jobs"],
              "actions": ["view", "run", "edit"]},
+            {"key": "hl7", "label": "Interfaces (HL7)", "endpoint": "hl7.index", "blueprints": ["hl7"],
+             "actions": ["view", "resend"]},
         ],
     },
 }

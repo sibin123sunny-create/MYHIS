@@ -131,6 +131,8 @@ def place_services(db, e, rows, repeat=False):
                           g.user["id"], list_id)).lastrowid
         audit("create", "service_order", oid)
         placed.append(oid)
+    from .hl7 import emit
+    emit(db, "O01", e["patient_id"], e["id"], order_ids=placed)
     return order_no, placed, []
 
 

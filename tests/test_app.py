@@ -17,7 +17,8 @@ def app(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.sqlite"), "SECRET_KEY": "test",
                       "UPLOAD_DIR": str(tmp_path / "up"), "DOWNTIME_DIR": str(tmp_path / "downtime"),
                       "DR_DIR": str(tmp_path / "dr"), "DR_STORE": str(tmp_path / "drs"),
-                      "DR_MARKER": str(tmp_path / "dr_restored.json"), "BACKUP_FOLDERS": []})
+                      "DR_MARKER": str(tmp_path / "dr_restored.json"), "BACKUP_FOLDERS": [],
+                      "HL7_CHANNELS": []})
     with app.app_context():
         init_db(admin_password="admin-pass-123")
         seed_demo()
@@ -11419,7 +11420,9 @@ def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_pat
     with app.app_context():
         db = get_db()
         assert {r["key"]: r["every_minutes"] for r in db.execute("SELECT * FROM scheduled_jobs")} == \
-            {"dr_bundle": 60, "downtime_export": 60}
+            {"dr_bundle": 60, "downtime_export": 60, "hl7_send": 1}
+        db.execute("UPDATE scheduled_jobs SET active = 0 WHERE key = 'hl7_send'")
+        db.commit()
         db.execute("UPDATE scheduled_jobs SET lease_until = ? WHERE key = 'downtime_export'",
                    (jobs.now_str(now + timedelta(minutes=5)),))  # another worker holds it
         db.commit()
@@ -11452,14 +11455,15 @@ def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_pat
     assert "Running" in page and "OK" in page
     # schedule: validation, switching off, run now
     t = token(client, "/admin/jobs/")
-    r = client.post("/admin/jobs/save", data={"_csrf": t, "every_dr_bundle": "2", "active_dr_bundle": "1",
-                                              "every_downtime_export": "60", "active_downtime_export": "1"}, follow_redirects=True)
-    assert "between 5 minutes and 7 days" in r.get_data(as_text=True)
+    r = client.post("/admin/jobs/save", data={"_csrf": t, "every_dr_bundle": "0", "active_dr_bundle": "1",
+                                              "every_downtime_export": "60", "active_downtime_export": "1",
+                                              "every_hl7_send": "1"}, follow_redirects=True)
+    assert "between 1 minute and 7 days" in r.get_data(as_text=True)
     client.post("/admin/jobs/save", data={"_csrf": t, "every_dr_bundle": "30", "active_dr_bundle": "1",
-                                          "every_downtime_export": "60"})
+                                          "every_downtime_export": "60", "every_hl7_send": "1"})
     with app.app_context():
         rows = {r["key"]: (r["every_minutes"], r["active"]) for r in get_db().execute("SELECT * FROM scheduled_jobs")}
-    assert rows == {"dr_bundle": (30, 1), "downtime_export": (60, 0)}
+    assert rows == {"dr_bundle": (30, 1), "downtime_export": (60, 0), "hl7_send": (1, 0)}
     assert "every 0.5 h" in client.get("/admin/recovery/").get_data(as_text=True)
     r = client.post("/admin/jobs/downtime_export/run", data={"_csrf": t}, follow_redirects=True)
     assert "Downtime sheet: downtime-" in r.get_data(as_text=True)
@@ -11468,3 +11472,141 @@ def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_pat
     make_user(client, app, "jobclerk", ["patients:view"])
     relogin(client, "jobclerk")
     assert client.get("/admin/jobs/").status_code == 403
+
+
+class MLLPStub:
+    """An integration engine for tests (phase 57c): receives MLLP frames, keeps them, answers with `mode`
+    (AA, AE, AR, or 'drop' to close without an answer)."""
+
+    def __init__(self):
+        import socket
+        import threading
+        self.mode, self.received = "AA", []
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(5)
+        self.port = self.sock.getsockname()[1]
+        self.alive = True
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while self.alive:
+            try:
+                conn, _a = self.sock.accept()
+            except OSError:
+                return
+            with conn:
+                buf = b""
+                while not buf.endswith(b"\x1c\r"):
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+                msg = buf.strip(b"\x0b\x1c\r").decode("utf-8")
+                self.received.append(msg)
+                if self.mode == "drop":
+                    continue
+                ctl = msg.split("\r")[0].split("|")[9]
+                ack = f"MSH|^~\\&|MIRTH|LAB|HAYAH|HAYAH|20261215||ACK|A{ctl}|P|2.5.1\rMSA|{self.mode}|{ctl}|test answer\r"
+                conn.sendall(b"\x0b" + ack.encode() + b"\x1c\r")
+
+    def close(self):
+        self.alive = False
+        self.sock.close()
+
+
+def test_hl7_events_outbox_mllp_ack_order_and_retry(client, app):
+    from datetime import datetime, timedelta
+    from hms import hl7
+    login(client)
+    assert hl7.esc("a|b^c&d~e\\f") == "a\\F\\b\\S\\c\\T\\d\\R\\e\\E\\f"
+    # no channel: nothing is queued
+    t = token(client, "/patients/new")
+    client.post("/patients/new", data={"_csrf": t, **BASIC, "first_name": "Nochan", "last_name": "Person"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM hl7_messages").fetchone()[0] == 0
+    stub = MLLPStub()
+    try:
+        app.config["HL7_CHANNELS"] = [{"name": "mirth", "host": "127.0.0.1", "port": stub.port, "events": ["ADT", "ORM"],
+                                       "receiving_app": "MIRTH", "receiving_facility": "LAB", "timeout": 5}]
+        client.post("/patients/new", data={"_csrf": t, **BASIC, "first_name": "Hl7", "last_name": "Person|Pipe"})
+        pid, ipe, adm = admit_for_test(client, app)
+        with app.app_context():
+            db = get_db()
+            lab = db.execute("SELECT id FROM services WHERE category_id IN (SELECT id FROM service_categories WHERE name = 'Laboratory') LIMIT 1").fetchone()[0]
+        order_services(client, pid, ipe, [str(lab)])
+        with app.app_context():
+            db = get_db()
+            rows = db.execute("SELECT * FROM hl7_messages ORDER BY id").fetchall()
+            assert [r["msg_type"] for r in rows] == ["ADT^A28", "ADT^A04", "ADT^A01", "ORM^O01"]
+            assert all(r["status"] == "Pending" for r in rows)
+            a28 = rows[0]["payload"]
+            assert a28.startswith("MSH|^~\\&|HAYAH|HAYAH|MIRTH|LAB|") and "ADT^A28^ADT_A05" in a28
+            assert "Person\\F\\Pipe^Hl7" in a28  # escaped name
+            a01 = rows[2]["payload"].split("\r")
+            pv1 = next(x for x in a01 if x.startswith("PV1")).split("|")
+            assert pv1[2] == "I" and ("M-01" in pv1[3] or "F-01" in pv1[3]) and pv1[19]
+            orm = rows[3]["payload"]
+            assert "ORC|NW|" in orm and "OBR|1|" in orm
+            # the engine accepts everything
+            out = hl7.send_pending(db)
+            assert out == {"sent": 4, "error": 0, "failed": 0}
+            assert [m.split("\r")[0].split("|")[8] for m in stub.received] == \
+                ["ADT^A28^ADT_A05", "ADT^A04^ADT_A01", "ADT^A01^ADT_A01", "ORM^O01^ORM_O01"]
+            assert {r["status"] for r in db.execute("SELECT status FROM hl7_messages")} == {"Sent"}
+            # an application error holds the channel (order matters) and is retried with backoff
+            hl7.emit(db, "A31", pid)
+            hl7.emit(db, "A02", admission_id=adm["id"])
+            db.commit()
+            stub.mode = "AE"
+            assert hl7.send_pending(db) == {"sent": 0, "error": 1, "failed": 0}
+            st = [r["status"] for r in db.execute("SELECT status FROM hl7_messages ORDER BY id DESC LIMIT 2")]
+            assert st == ["Pending", "Error"]
+            stub.mode = "AA"
+            assert hl7.send_pending(db)["sent"] == 0  # not due yet
+            assert hl7.send_pending(db, now=datetime.now() + timedelta(minutes=3))["sent"] == 2
+            # the engine is down: Error; a rejection: Failed, which doesn't hold the channel
+            stub.mode = "drop"
+            hl7.emit(db, "A31", pid)
+            db.commit()
+            assert hl7.send_pending(db)["error"] == 1
+            stub.mode = "AR"
+            hl7.emit(db, "A31", pid)
+            db.commit()
+            later = datetime.now() + timedelta(hours=2)
+            assert hl7.send_pending(db, now=later) == {"sent": 0, "error": 0, "failed": 2}
+            failed = db.execute("SELECT id FROM hl7_messages WHERE status = 'Failed' ORDER BY id").fetchall()
+            mid = failed[0]["id"]
+        # the page, a message, send again, skip
+        page = client.get("/admin/hl7/").get_data(as_text=True)
+        assert "mirth" in page and "127.0.0.1" in page and "ORM^O01" in page
+        assert "ADT^A31" in client.get("/admin/hl7/?status=Failed").get_data(as_text=True)
+        v = client.get(f"/admin/hl7/{mid}").get_data(as_text=True)
+        assert "PID|1||" in v and "Send again" in v
+        tk = token(client, f"/admin/hl7/{mid}")
+        client.post(f"/admin/hl7/{mid}/resend", data={"_csrf": tk})
+        r = client.post(f"/admin/hl7/{failed[1]['id']}/skip", data={"_csrf": tk, "reason": ""}, follow_redirects=True)
+        assert "Enter why" in r.get_data(as_text=True)
+        client.post(f"/admin/hl7/{failed[1]['id']}/skip", data={"_csrf": tk, "reason": "Entered in the LIS by hand"})
+        stub.mode = "AA"
+        with app.app_context():
+            db = get_db()
+            assert hl7.send_pending(db)["sent"] == 1
+            st = {r["id"]: r["status"] for r in db.execute("SELECT id, status FROM hl7_messages")}
+            assert st[mid] == "Sent" and st[failed[1]["id"]] == "Skipped"
+            acts = {r[0] for r in db.execute("SELECT action FROM audit_log WHERE entity = 'hl7_message'")}
+            assert {"view", "hl7_resend", "hl7_skip"} <= acts
+            # the worker job sends what is due
+            from hms import jobs
+            hl7.emit(db, "A31", pid)
+            db.commit()
+            db.execute("UPDATE scheduled_jobs SET active = 0 WHERE key != 'hl7_send'")
+            db.execute("UPDATE scheduled_jobs SET next_run_at = '2000-01-01 00:00:00'")
+            db.commit()
+            res = jobs.run_due(db, "w")
+            assert res == [("hl7_send", True, "sent 1, to retry 0, failed 0")]
+    finally:
+        stub.close()
+    make_user(client, app, "hl7clerk", ["patients:view"])
+    relogin(client, "hl7clerk")
+    assert client.get("/admin/hl7/").status_code == 403

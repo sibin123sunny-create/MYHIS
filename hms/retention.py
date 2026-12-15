@@ -8,7 +8,7 @@ CBAHI record-keeping rules, its own policy) and switches the rule on.
 - `patients` – patients with no activity (registration, visit, appointment, bill) for the period are **anonymised**:
   identity, contact and next-of-kin fields cleared, the name replaced, the date of birth kept as the year only,
   identification documents and photos removed, insurance policy / member numbers cleared (policies, eligibility checks,
-  pre-authorisations, claims), NPHIES message bodies and booking guest name / phone of the patient cleared. The clinical record stays, under the MRN. Never a patient with an open visit or admission, an
+  pre-authorisations, claims), NPHIES message bodies, HL7 message payloads and booking guest name / phone of the patient cleared. The clinical record stays, under the MRN. Never a patient with an open visit or admission, an
   unpaid bill, an open claim, an active IVF couple or frozen embryos, an active isolation, or a **retention hold**
   (`patients.retention_hold`, e.g. a legal case) – the dry run lists each with its reason.
 - `nphies_messages` – request / response bodies of NPHIES messages older than the period are cleared (the log row
@@ -124,6 +124,7 @@ def anonymise(db, pid, by=None):
     db.execute(f"UPDATE patient_insurance SET {', '.join(f'{c} = NULL' for c in INSURANCE_IDS)} WHERE patient_id = ?", (pid,))
     db.execute("UPDATE patient_privacy_consents SET guardian_name = NULL WHERE patient_id = ?", (pid,))
     db.execute("UPDATE nphies_messages SET request_json = NULL, response_json = NULL WHERE patient_id = ?", (pid,))
+    db.execute("UPDATE hl7_messages SET payload = '(cleared: patient anonymised)' WHERE patient_id = ?", (pid,))
     db.execute("UPDATE appointments SET guest_name = NULL, guest_phone = NULL WHERE patient_id = ?", (pid,))
     for table in ("insurance_claims", "insurance_preauths"):
         db.execute(f"UPDATE {table} SET ins_policy_number = NULL, ins_membership_no = NULL WHERE patient_id = ?", (pid,))

@@ -3422,6 +3422,29 @@ One row per background job (phase 57b, `jobs.JOBS`; seeded).
 | source | TEXT | no | 'Worker' | Worker / Screen |
 | worker | TEXT | yes |  |  |
 
+#### `hl7_messages`
+
+HL7 v2 outbox (phase 57c, `hl7.py`): one row per message per channel.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| channel | TEXT | no |  | `HMS_HL7_CHANNELS` name (index with status) |
+| event | TEXT | no |  | A01 A02 A03 A04 A11 A28 A31 O01 |
+| msg_type | TEXT | no |  | ADT^A01 … ORM^O01 |
+| control_id | TEXT | no |  | MSH-10, unique |
+| patient_id | INTEGER | yes |  | → patients (index; `merge.MOVE`) |
+| encounter_id | INTEGER | yes |  | → encounters |
+| admission_id | INTEGER | yes |  | → admissions |
+| payload | TEXT | no |  | the message (cleared when the patient is anonymised) |
+| status | TEXT | no | 'Pending' | Pending / Sent / Error / Failed / Skipped |
+| attempts | INTEGER | no | 0 |  |
+| next_attempt_at | TEXT | yes |  | backoff after an error |
+| ack_code | TEXT | yes |  | MSA-1 |
+| last_error | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| sent_at | TEXT | yes |  |  |
+
 #### `job_worker`
 
 Heartbeat of the background worker (one row, id = 1): `last_seen`, `worker`.

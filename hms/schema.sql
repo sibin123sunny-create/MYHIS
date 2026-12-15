@@ -2900,6 +2900,27 @@ CREATE TABLE IF NOT EXISTS job_runs (
     worker      TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_job_runs_job_key ON job_runs(job_key);
+-- HL7 v2 outbox (phase 57c, hms/hl7.py): one row per message per channel
+CREATE TABLE IF NOT EXISTS hl7_messages (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel         TEXT    NOT NULL,                      -- HMS_HL7_CHANNELS name
+    event           TEXT    NOT NULL,                      -- A01, A02, A03, A04, A11, A28, A31, O01
+    msg_type        TEXT    NOT NULL,                      -- ADT^A01, ORM^O01
+    control_id      TEXT    NOT NULL UNIQUE,               -- MSH-10
+    patient_id      INTEGER REFERENCES patients(id),
+    encounter_id    INTEGER REFERENCES encounters(id),
+    admission_id    INTEGER REFERENCES admissions(id),
+    payload         TEXT    NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'Pending',    -- Pending, Sent, Error, Failed, Skipped
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TEXT,
+    ack_code        TEXT,                                  -- MSA-1
+    last_error      TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    sent_at         TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_hl7_messages_channel ON hl7_messages(channel, status);
+CREATE INDEX IF NOT EXISTS ix_hl7_messages_patient_id ON hl7_messages(patient_id);
 CREATE TABLE IF NOT EXISTS job_worker (
     id        INTEGER PRIMARY KEY CHECK (id = 1),
     last_seen TEXT    NOT NULL,

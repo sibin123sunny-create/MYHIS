@@ -41,6 +41,7 @@ MOVE = [
     ("insurance_preauths", "patient_id", "Pre-authorisations"),
     ("insurance_claims", "patient_id", "Insurance claims"),
     ("nphies_messages", "patient_id", "NPHIES messages"),
+    ("hl7_messages", "patient_id", "HL7 messages"),
     ("insurance_eligibilities", "patient_id", "Eligibility checks"),
     ("mar_scan_logs", "patient_id", "MAR barcode scans"),
     ("ews_alerts", "patient_id", "early warning alerts"),
