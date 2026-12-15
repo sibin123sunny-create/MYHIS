@@ -348,7 +348,8 @@ Completed the Saudi readiness NPHIES track (Phases 50–51, `MockTransport` simu
   `6677a50` Arabic digits → 0-9 · `7faa066` 55b-3 ward / front line · `0c3d3f9` 55b-4a EMR + diagnostics ·
   `35195b2` 55b-4b dental + OT · `fc18cb3` 55b-4c IVF · `502eb2d` 55b-5a inpatients · `45f60f8` 55b-5b insurance /
   reports / quality / privacy.
-- **Final commit of the session:** 55b-5c (setup screens + inventory, the commit after `45f60f8`); see `git log -1`.
+- **Last feature commit:** `3502b24` (`Phase 55b-5c: Arabic for the setup screens and inventory; whole-app option check`),
+  pushed; a docs-only handover commit (`ARCHITECTURE.md`, this file) follows it.
 
 ### Session History & Objective
 1. Phase 57 (platform): the user asked for a backup server to run the HIS after a crash / ransomware (57a), then
@@ -408,7 +409,8 @@ Completed the Saudi readiness NPHIES track (Phases 50–51, `MockTransport` simu
   `test_setup_screens_in_arabic_and_no_page_submits_arabic_values` (walks every no-argument page, 193 pages);
   helper `arabic_pages_keep_english_values(app, client, blueprints, minimum)`; helpers `S3Stub`, `MLLPStub`.
 - **Docs:** `API.md`, `DATABASE.md`, `CLAUDE.md`, `README.md` (DR runbook), `IMPLEMENTATION_PLAN.md` (57a–d, 55b
-  sections), `GEMINI.md` (test count), this file.
+  sections), `GEMINI.md` (test count, Arabic and testing rules), `ARCHITECTURE.md` (section 9 external services,
+  section 11 settings, new section 11a language / recovery / jobs), this file.
 
 ### Errors Encountered & Root Cause Analysis
 1. **Error:** `assert '1 patient to bill' in …` (`test_emr_service_orders_billed_at_front_office`, `tests/test_app.py`

@@ -280,6 +280,8 @@ Needed only when other systems connect (LIS analysers, PACS, insurance, national
 | Email / SMS / WhatsApp reminders | Future | One `notify` module with a provider adapter; outgoing messages queued in a table and sent by a background job, so a provider outage never blocks a user action |
 | PACS / DICOM viewer | Future | Store study links / accession numbers; open the vendor's viewer |
 | LIS analysers | Future | HL7 v2 over MLLP via a small interface listener writing to the same result tables |
+| Integration engine (e.g. Mirth) – outbound HL7 v2 | Built (phase 57c) | `hl7.py`: ADT A28 / A31 / A04 / A01 / A02 / A03 / A11 and ORM^O01 queued in `hl7_messages` at the event (never raises), sent by the job worker over MLLP with ACKs, in order per channel, backoff; channels from `HMS_HL7_CHANNELS` |
+| Off-site backup storage (NAS / SAN folder, S3-compatible cloud) | Built (phase 57b) | `offsite.py`: verified folder copies and S3 PUT with stdlib SigV4; uncopied bundles are never pruned; targets only from the environment, never a web page |
 | Payment gateway | Future | Hosted payment page; only gateway reference ids stored, never card data |
 | Insurance / NPHIES / national platforms | Built (phases 50–51, `MockTransport` + `HttpTransport` awaiting CHI onboarding) | FHIR R4 client in `nphies_fhir.py` + `nphies.py`, with request / response logs (`nphies_messages`) |
 | ZATCA Fatoora (e-invoice clearance / reporting) | Partly: invoices generated (phase 48); stamp and API in phase 49 | Signed XML sent per invoice; status and retries per invoice; billing keeps working when Fatoora is down |
@@ -316,6 +318,10 @@ notes):
 | Session lifetime | App config | 8 hours |
 | Hospital name, address, logo, timezone, MRN format | Database (Settings) | Set in Master → Settings |
 | Feature switches (e.g. authorisation levels per section) | Database settings tables | Per module defaults |
+| `HMS_DR_DIR`, `HMS_DR_INTERVAL_HOURS` | Environment | `instance/dr-bundles`, 1 hour (recovery bundles, phase 57a) |
+| `HMS_BACKUP_FOLDERS` (`;`-separated), `HMS_BACKUP_S3_*` (bucket, endpoint, region, keys, prefix, lock days) | Environment | none (no off-site copy) |
+| `HMS_HL7_CHANNELS` (JSON), `HMS_HL7_FACILITY` | Environment | none (HL7 off) |
+| User language (`users.language`, English / Arabic) | Database | English |
 
 Environments:
 - **Development:** `flask --app hms run --debug`, local `instance/`.
@@ -327,6 +333,21 @@ Environments:
 Secrets never go in git, logs, chat or the database dump shared for support.
 
 ---
+
+## 11a. Language, recovery and background jobs (phases 55–57)
+
+- **Language (`i18n.py`, no library):** catalogue `hms/translations/ar.json` keyed by the English text; `tr()` in
+  templates, `hmsT()` in scripts, `bi()` for bilingual patient prints. Messages stay English in the code and are
+  translated when shown (`i18n.message`, with pattern keys for values). Data is stored in English (dropdowns submit
+  English values); Arabic digits typed by users become 0-9 at the request (`i18n.request_class`). Coverage tests
+  require Arabic for every text the app shows, except the IT pages.
+- **Disaster recovery (`dr.py`):** the main server writes recovery bundles (code, database copy, uploads, key,
+  SHA-256 manifest); the standby **pulls** and verifies them (it is never written to by the main server), keeps
+  generations and restores the newest good one into a runnable folder.
+- **Job worker (`jobs.py`, `flask --app hms worker`):** one process runs scheduled jobs (`scheduled_jobs` with a lease,
+  `job_runs`, heartbeat): recovery bundle + off-site copy, downtime sheet, HL7 sending. The web app never waits on it.
+- **PostgreSQL (57d):** deferred; SQLite with WAL plus the recovery bundles meets the need until scale, automatic
+  switch-over or hosting policy requires a database server.
 
 ## 12. Error handling and logging
 
