@@ -62,7 +62,7 @@
     {% if c.abo_group %}
       <p><strong class="bb-group">{{ donor_group_text(c.abo_group, c.rh_d) }}</strong>
         {% if c.grouping_status != 'Authorised' %}<span class="badge warn">{{ tr("Awaiting lab authorisation") }}</span>{% endif %}
-        <span class="muted small">{{ tr("by") }} {{ c.grouped_name or '—' }} · {{ c.grouped_at|nice_date }} {{ c.grouped_at[11:16]|time12 }}</span></p>
+        {% if c.grouped_at %}<span class="muted small">{{ tr("by") }} {{ c.grouped_name or '—' }} · {{ c.grouped_at|nice_date }} {{ c.grouped_at[11:16]|time12 }}</span>{% endif %}</p>
       {% if c.grouping_note %}<p class="muted small">{{ c.grouping_note }}</p>{% endif %}
       {% if c.blood_group and donor_group_text(c.abo_group, c.rh_d) != c.blood_group %}
       <div class="flash error">{{ tr("The tested group differs from the donor's recorded group.") }}</div>

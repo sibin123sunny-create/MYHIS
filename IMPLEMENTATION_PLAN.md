@@ -2,7 +2,7 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest. Phases 0–58b are written up below as built (12–13 wait for a confirmed LIS / PACS
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–58c are written up below as built (12–13 wait for a confirmed LIS / PACS
 vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phase
 49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order).
@@ -88,7 +88,8 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
 | 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
 | 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation with time limits, TTI / ABO testing (Laboratory Donor Tests or Blood Bank entry) with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
-| 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1, built); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
+| 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
+| 59 | CSSD: instrument sets, decontamination → packing → sterilization loads with Bowie-Dick / CI / BI, load release and implant quarantine, sterile store, OT / ward distribution, use on the patient (traceability), QC tests, recall of failed loads (59a process, 59b QC, traceability and recall) | 37–41, 54b |
 
 ---
 
@@ -1538,7 +1539,7 @@ test run.
 
 ---
 
-## Phase 58c — Blood Bank: requests, cross-match, issue and transfusion — 58c-1 done, 58c-2 next
+## Phase 58c — Blood Bank: requests, cross-match, issue and transfusion — done
 
 **Goal:** a doctor asks for blood for a patient (from the EMR chart or the surgery request); the patient's sample is
 grouped and screened, compatible released units are cross-matched and reserved, issued to the ward, checked at the
@@ -1570,7 +1571,8 @@ each pushed after a full test run.
   so two users can't take the same unit); returned or incompatible → back to stock. Blood Bank menu *Blood Requests*
   (`bb_requests` view / edit / issue / override, granted by hand); Laboratory menu *Cross-match* (`lab_crossmatch`
   view / edit / authorise, granted by hand).
-- **58c-2 – issue to transfusion:** issue reserved units (sample valid, cross-match authorised, unit not expired;
+- **58c-2 – issue to transfusion (built; test `test_blood_bank_58c_issue_bedside_check_transfusion_reaction_return_recall`,
+  helpers `bb58c_ready_request`, `bb58c_reserve`):** issue reserved units (sample valid, cross-match authorised, unit not expired;
   units released untested need an explicit acknowledgement) with the receiver's name and an issue slip; charge on
   issue via the product's linked service (`orders.place_services`, IP → `post_orders`; a billing refusal never
   blocks an emergency issue – flagged *not charged*), refunded on a timely return. Emergency issue without
@@ -1584,6 +1586,44 @@ each pushed after a full test run.
 - **Done when:** blood is requested, grouped (with the historical and two-sample checks), cross-matched, reserved,
   issued, checked at the bedside, transfused with vitals, and reactions / returns are recorded; incompatible or
   wrong-patient blood can't get through.
+
+---
+
+## Phase 59 — CSSD (central sterile services) — in progress
+
+**Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
+sterilization records Saudi MOH / CBAHI require, and a failed load can be recalled to the patients it reached.
+Sources (chosen without asking, per the user's standing instruction): MOH General Directorate of Infection Prevention
+and Control (GDIPC) *Guidelines for Central Sterile Processing* (2021) and *Approved CSSD Supplies, Equipment, Design
+and Civil Requirements* (2021); CBAHI hospital standards chapter *Central Sterile Service Department (CSS)*;
+AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biological indicators).
+
+- **Rules taken from the sources:** Bowie-Dick test every day a dynamic-air-removal steam sterilizer is used, before
+  the first load; a failed test stops the sterilizer. Physical parameters (time, temperature, pressure) checked and
+  initialled at the end of every cycle – a load with wrong parameters is not released. Chemical indicator in every
+  pack (internal) and on it (external); process challenge device per load. Biological indicator daily for each steam
+  sterilizer (weekly at least) and in **every load containing implants** – an implant load stays in quarantine until
+  the BI is negative (documented early release only in an emergency, by the supervisor, with a reason). A positive BI
+  recalls every load of that sterilizer since the last negative BI. Washer-disinfector soil test, ultrasonic foil
+  test, sealer seal check weekly. Records kept at least one year; a computerised tracking and tracing system with
+  recall. Packs: event-related sterility with a shelf-life date per packaging type (setting).
+- **59a – sets and process** (`hms/cssd/`, menus in a new *CSSD* module, granted by hand; Master → *CSSD Setup*
+  granted on upgrade to `bb_master` / `services` holders): masters – instrument sets / trays (items and counts,
+  department, implant flag), sterilizers and washers (type Steam / ETO / Plasma / Washer-disinfector / Ultrasonic,
+  programs), packaging types (shelf life days). Each physical set copy (`cssd_set_copies`, barcode) moves through:
+  Received dirty (from OT / ward, count checked, missing / damaged noted) → Washed (washer cycle) → Packed (count,
+  inspector, CI inside, pack label with Code 128, expiry) → Loaded on a sterilization load (`cssd_loads`: sterilizer,
+  program, cycle number, operator) → load result (physical parameters OK, external / internal CI, PCD, BI if any) →
+  Released (sterile store) / Quarantined (implant or BI pending) / Failed (back to packing) → Issued to OT / ward →
+  Used on a patient (OT case or ward) → back to Received dirty. Two-person release of a load (operator ≠ releaser).
+- **59b – QC, traceability, recall:** QC log per machine (Bowie-Dick, leak test, BI with incubation read-out, washer
+  soil test, ultrasonic foil test, sealer check) gating use (no Bowie-Dick today → no steam load); BI result on the
+  load; a positive BI or failed physical result recalls the loads since the last negative BI with the patients who
+  received their packs (OT case usage), an incident and a notification list; expired packs back to reprocessing;
+  reports (loads per sterilizer, BI / Bowie-Dick failures, turnaround, packs per department).
+- **Done when:** a set goes dirty → washed → packed → sterilized → released → issued → used on a patient → back, the
+  sterilizer cannot run without today's Bowie-Dick, implant loads wait for the BI, and a failed BI lists every pack and
+  patient to recall.
 
 ---
 
@@ -1889,7 +1929,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58b are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58c are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1944,7 +1984,7 @@ reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnos
 
 ### Track C — roadmap modules (`CLAUDE.md` target roadmap)
 
-Blood bank (58a screening and 58b collection / processing / stock built; 58c cross-match, issue and transfusion monitoring – links to OT blood requests and ER) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
+Blood bank (58a–58c built: screening, collection, processing, stock, requests, cross-match, issue, transfusion) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
 partograph, delivery, birth registration, APGAR, growth charts) · ICU (scores, ventilator charting, device data) ·
 Mortuary · Oncology (regimens, cycles, toxicity, tumour board) · Rehabilitation · Dietary · Home care · Patient portal
 and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets).
@@ -1953,7 +1993,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** continue Blood Bank (58c cross-match, issue, transfusion monitoring) or another Track C module (CSSD), since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** CSSD (phase 59), then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

@@ -13125,3 +13125,241 @@ def bb58c_stock(app, specs):
                                   (din + code, din, cid, eid, prod["id"], code, prod["name"], abo, rh)).lastrowid)
         db.commit()
     return ids
+
+
+def test_blood_bank_58c_issue_bedside_check_transfusion_reaction_return_recall(client, app):
+    """58c-2: issue with charging, slip, bedside two-person check (wrong patient / unit blocked and logged), start with
+    vitals, end (unit transfused), reaction → stopped + incident + investigation, timely / late return (charge
+    reversed), emergency issue without cross-match, recall of an issued unit when its donor is blocked."""
+    login(client)
+    make_user(client, app, "txnurse", ["nursing_transfusion:view", "nursing_transfusion:edit"])
+    make_user(client, app, "txnurse2", ["nursing_transfusion:view"])
+    relogin(client, "admin", "admin-pass-123")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_settings SET result_source = 'Blood Bank' WHERE id = 1")
+        svc = db.execute("SELECT id FROM services WHERE active = 1 AND category_id NOT IN "
+                         "(SELECT id FROM service_categories WHERE name = 'Surgery') ORDER BY id LIMIT 1").fetchone()[0]
+        db.execute("UPDATE bb_isbt_products SET service_id = ? WHERE product_code = 'E0154'", (svc,))
+        db.commit()
+        nurse2 = db.execute("SELECT id FROM users WHERE username = 'txnurse2'").fetchone()[0]
+    u = bb58c_stock(app, [("O", "Positive", "E0154"), ("AB", "Positive", "E0664"), ("O", "Negative", "E0154"),
+                          ("O", "Negative", "E0154"), ("A", "Positive", "E0154"), ("AB", "Negative", "E0664")])
+    eid = enc_id(check_in(client, 1))
+    rid = bb58c_ready_request(client, app, eid, {"Red Cells": 1, "Plasma": 1}, [u[0], u[1]])
+    url = f"/emr/blood/request/{rid}"
+    with app.app_context():
+        xms = {r_["unit_id"]: r_["id"] for r_ in get_db().execute("SELECT * FROM bb_crossmatches WHERE request_id = ?", (rid,))}
+        mrn = get_db().execute("SELECT p.mrn FROM bb_requests r JOIN patients p ON p.id = r.patient_id WHERE r.id = ?",
+                               (rid,)).fetchone()[0]
+
+    # issue: the receiver's name is required; red cells charged (service linked), plasma not (no service)
+    t = token(client, url)
+    r = client.post(f"/blood-bank/issue/request/{rid}", data={"_csrf": t, "xm_id": [str(xms[u[0]]), str(xms[u[1]])]},
+                    follow_redirects=True)
+    assert "Enter who collects the blood" in r.get_data(as_text=True)
+    r = client.post(f"/blood-bank/issue/request/{rid}", data={"_csrf": t, "xm_id": [str(xms[u[0]]), str(xms[u[1]])],
+                                                              "received_by_name": "Porter Saleh"})
+    assert "/slip" in r.headers["Location"]
+    slip = client.get(r.headers["Location"] + "&preview=1").get_data(as_text=True)
+    assert "BLOOD ISSUE SLIP" in slip and "Porter Saleh" in slip
+    with app.app_context():
+        db = get_db()
+        iss = {r_["unit_id"]: r_ for r_ in db.execute("SELECT * FROM bb_issues WHERE request_id = ?", (rid,))}
+        assert db.execute("SELECT status FROM bb_units WHERE id = ?", (u[0],)).fetchone()[0] == "Issued"
+        assert iss[u[0]]["order_id"] and db.execute("SELECT encounter_id FROM service_orders WHERE id = ?",
+                                                    (iss[u[0]]["order_id"],)).fetchone()[0] == eid
+        assert iss[u[1]]["order_id"] is None and "no linked service" in iss[u[1]]["charge_note"]
+        din0 = db.execute("SELECT din FROM bb_units WHERE id = ?", (u[0],)).fetchone()[0]
+    red, plasma = iss[u[0]]["id"], iss[u[1]]["id"]
+
+    # bedside check: wrong patient and wrong unit are blocked and logged; a second nurse is required
+    relogin(client, "txnurse")
+    assert "Porter" not in client.get("/nursing/transfusion/").get_data(as_text=True)
+    t = token(client, f"/nursing/transfusion/{red}")
+    chk = {"_csrf": t, "scan_mrn": mrn, "scan_unit": f"={din0}00", "product_code": "E0154",
+           "second_checker_id": str(nurse2), "chk_identity": "1", "chk_group": "1", "chk_expiry": "1"}
+    r = client.post(f"/nursing/transfusion/{red}/check", data={**chk, "scan_mrn": "MRN-WRONG"}, follow_redirects=True)
+    assert "WRONG PATIENT" in r.get_data(as_text=True)
+    r = client.post(f"/nursing/transfusion/{red}/check", data={**chk, "product_code": "E0664"}, follow_redirects=True)
+    assert "WRONG UNIT" in r.get_data(as_text=True)
+    r = client.post(f"/nursing/transfusion/{red}/check", data={**chk, "second_checker_id": ""}, follow_redirects=True)
+    assert "second nurse" in r.get_data(as_text=True)
+    with app.app_context():
+        logs = [r_["result"] for r_ in get_db().execute("SELECT result FROM bb_bedside_logs WHERE issue_id = ? ORDER BY id", (red,))]
+        assert logs == ["Wrong patient", "Wrong unit"]
+    r = client.post(f"/nursing/transfusion/{red}/start", data={"_csrf": t, "temperature": "36.8"}, follow_redirects=True)
+    assert "Do the bedside check first." in r.get_data(as_text=True)
+    client.post(f"/nursing/transfusion/{red}/check", data=chk)
+    vit = {"temperature": "36.8", "pulse": "80", "bp_systolic": "118", "bp_diastolic": "74", "resp_rate": "16", "spo2": "98"}
+    r = client.post(f"/nursing/transfusion/{red}/start", data={"_csrf": t, "temperature": "36.8"}, follow_redirects=True)
+    assert "at least temperature, pulse and blood pressure" in r.get_data(as_text=True)
+    client.post(f"/nursing/transfusion/{red}/start", data={"_csrf": t, **vit})
+    client.post(f"/nursing/transfusion/{red}/vitals", data={"_csrf": t, "stage": "15 min", **vit})
+    client.post(f"/nursing/transfusion/{red}/end", data={"_csrf": t, "volume_ml": "280", **vit})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bb_issues WHERE id = ?", (red,)).fetchone()[0] == "Completed"
+        assert db.execute("SELECT status FROM bb_units WHERE id = ?", (u[0],)).fetchone()[0] == "Transfused"
+        assert [r_[0] for r_ in db.execute("SELECT stage FROM bb_transfusion_vitals WHERE issue_id = ? ORDER BY id", (red,))] \
+            == ["Pre", "15 min", "Post"]
+        din1 = db.execute("SELECT din FROM bb_units WHERE id = ?", (u[1],)).fetchone()[0]
+
+    # plasma: started, then a severe reaction stops it, reports an incident, the blood bank investigates
+    t = token(client, f"/nursing/transfusion/{plasma}")
+    client.post(f"/nursing/transfusion/{plasma}/check", data={**chk, "_csrf": t, "scan_unit": din1, "product_code": "E0664"})
+    client.post(f"/nursing/transfusion/{plasma}/start", data={"_csrf": t, **vit})
+    client.post(f"/nursing/transfusion/{plasma}/reaction", data={"_csrf": t, "reaction_type": "Anaphylaxis",
+                                                                 "severity": "Severe", "symptoms": "Wheeze, hypotension 80/40",
+                                                                 "actions": "Stopped, adrenaline given", "volume_ml": "60",
+                                                                 "bp_systolic": "80", "bp_diastolic": "40"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bb_issues WHERE id = ?", (plasma,)).fetchone()[0] == "Stopped"
+        rx = db.execute("SELECT * FROM bb_reactions WHERE issue_id = ?", (plasma,)).fetchone()
+        assert rx["status"] == "Open" and rx["severity"] == "Severe"
+        inc = db.execute("SELECT * FROM incidents WHERE category = 'Blood / transfusion'").fetchone()
+        assert inc["sentinel"] == 1 and inc["harm"] == "Severe"
+    relogin(client, "admin", "admin-pass-123")
+    assert "Anaphylaxis" in client.get("/blood-bank/issue/reactions").get_data(as_text=True)
+    t = token(client, f"/blood-bank/issue/reactions/{rx['id']}")
+    r = client.post(f"/blood-bank/issue/reactions/{rx['id']}", data={"_csrf": t, "investigation": "DAT negative"},
+                    follow_redirects=True)
+    assert "investigation and the outcome" in r.get_data(as_text=True)
+    client.post(f"/blood-bank/issue/reactions/{rx['id']}", data={"_csrf": t, "investigation": "DAT negative, no haemolysis",
+                                                                "outcome": "Allergic (anaphylactic) – probable"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_reactions WHERE id = ?", (rx["id"],)).fetchone()[0] == "Closed"
+
+    # returns: in time with the cold chain → stock (charge reversed); late → discarded
+    rid2 = bb58c_ready_request(client, app, eid, {"Red Cells": 3}, [u[2]])
+    with app.app_context():
+        x2 = get_db().execute("SELECT id FROM bb_crossmatches WHERE request_id = ? AND unit_id = ?", (rid2, u[2])).fetchone()[0]
+    t = token(client, f"/emr/blood/request/{rid2}")
+    client.post(f"/blood-bank/issue/request/{rid2}", data={"_csrf": t, "xm_id": str(x2), "received_by_name": "Nurse Hala"})
+    with app.app_context():
+        i2 = get_db().execute("SELECT * FROM bb_issues WHERE request_id = ?", (rid2,)).fetchone()
+    client.post(f"/blood-bank/issue/{i2['id']}/return", data={"_csrf": t, "reason": "Surgery postponed", "cold_chain": "1"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bb_units WHERE id = ?", (u[2],)).fetchone()[0] == "Available"
+        assert db.execute("SELECT status FROM service_orders WHERE id = ?", (i2["order_id"],)).fetchone()[0] == "Cancelled"
+        assert db.execute("SELECT status FROM bb_issues WHERE id = ?", (i2["id"],)).fetchone()[0] == "Returned"
+    bb58c_reserve(client, app, rid2, [u[2]])
+    with app.app_context():
+        x3 = get_db().execute("SELECT id FROM bb_crossmatches WHERE request_id = ? AND unit_id = ? AND status = 'Authorised'",
+                              (rid2, u[2])).fetchone()[0]
+    client.post(f"/blood-bank/issue/request/{rid2}", data={"_csrf": t, "xm_id": str(x3), "received_by_name": "Nurse Hala"})
+    with app.app_context():
+        db = get_db()
+        i3 = db.execute("SELECT id FROM bb_issues WHERE request_id = ? AND status = 'Issued'", (rid2,)).fetchone()[0]
+        db.execute("UPDATE bb_issues SET issued_at = datetime('now', 'localtime', '-2 hours') WHERE id = ?", (i3,))
+        db.commit()
+    r = client.post(f"/blood-bank/issue/{i3}/return", data={"_csrf": t, "reason": "Not used", "cold_chain": "1"},
+                    follow_redirects=True)
+    assert "Unit discarded" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_units WHERE id = ?", (u[2],)).fetchone()[0] == "Discarded"
+
+    # recall: the donor of an issued unit is blocked on a reactive result → the unit is recalled, the start refused
+    bb58c_reserve(client, app, rid2, [u[3]])
+    with app.app_context():
+        db = get_db()
+        x4 = db.execute("SELECT id FROM bb_crossmatches WHERE request_id = ? AND unit_id = ?", (rid2, u[3])).fetchone()[0]
+        cid4 = db.execute("SELECT collection_id FROM bb_units WHERE id = ?", (u[3],)).fetchone()[0]
+        test = db.execute("SELECT * FROM bb_tti_tests ORDER BY id LIMIT 1").fetchone()
+        don4 = db.execute("SELECT donation_id FROM bb_collections WHERE id = ?", (cid4,)).fetchone()[0]
+        tr_id = db.execute("""INSERT INTO bb_donation_tests (donation_id, collection_id, test_id, test_code, test_name, result,
+                                                             attempt, entered_by, status)
+                              VALUES (?, ?, ?, ?, ?, 'Reactive', 1, 1, 'Authorised')""",
+                           (don4, cid4, test["id"], test["code"], test["name"])).lastrowid
+        db.commit()
+    client.post(f"/blood-bank/issue/request/{rid2}", data={"_csrf": t, "xm_id": str(x4), "received_by_name": "Nurse Hala"})
+    t = token(client, f"/blood-bank/processing/{cid4}")
+    r = client.post(f"/blood-bank/processing/{cid4}/decision/{tr_id}", data={"_csrf": t, "choice": "block",
+                                                                             "block_type": "Permanent"}, follow_redirects=True)
+    assert "flagged for recall" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT recall_at FROM bb_units WHERE id = ?", (u[3],)).fetchone()[0] is not None
+        i4 = db.execute("SELECT id FROM bb_issues WHERE unit_id = ?", (u[3],)).fetchone()[0]
+        din3 = db.execute("SELECT din FROM bb_units WHERE id = ?", (u[3],)).fetchone()[0]
+    relogin(client, "txnurse")
+    t = token(client, f"/nursing/transfusion/{i4}")
+    assert "Recalled" in client.get(f"/nursing/transfusion/{i4}").get_data(as_text=True)
+    client.post(f"/nursing/transfusion/{i4}/check", data={**chk, "_csrf": t, "scan_unit": din3})
+    r = client.post(f"/nursing/transfusion/{i4}/start", data={"_csrf": t, **vit}, follow_redirects=True)
+    assert "The unit is recalled" in r.get_data(as_text=True)
+
+    # emergency issue without cross-match: Emergency requests only; group O red cells / AB plasma
+    relogin(client, "admin", "admin-pass-123")
+    eid3 = enc_id(check_in(client, 2))
+    t = token(client, f"/emr/blood/request/new?eid={eid3}")
+    r = client.post(f"/emr/blood/request/new?eid={eid3}", data={"_csrf": t, "eid": str(eid3), "units_Red Cells": "1",
+                                                               "units_Plasma": "1", "priority": "Emergency",
+                                                               "indication": "Major trauma, haemorrhagic shock", "doctor_id": "1"})
+    rid3 = int(r.headers["Location"].rsplit("/", 1)[1])
+    page = client.get(f"/emr/blood/request/{rid3}").get_data(as_text=True)
+    assert "Emergency issue without cross-match" in page
+    t = token(client, f"/emr/blood/request/{rid3}")
+    r = client.post(f"/blood-bank/issue/request/{rid3}/emergency", data={"_csrf": t, "unit_id": str(u[4]),
+                                                                         "reason": "Haemorrhagic shock", "received_by_name": "ER nurse"},
+                    follow_redirects=True)
+    assert "must be group O" in r.get_data(as_text=True)
+    r = client.post(f"/blood-bank/issue/request/{rid3}/emergency", data={"_csrf": t, "unit_id": [str(u[5])],
+                                                                         "reason": "Haemorrhagic shock", "received_by_name": "ER nurse"},
+                    follow_redirects=True)
+    assert "EMERGENCY – NOT CROSS-MATCHED" in r.get_data(as_text=True)
+    with app.app_context():
+        e3 = get_db().execute("SELECT * FROM bb_issues WHERE request_id = ?", (rid3,)).fetchone()
+        assert e3["emergency"] == 1 and e3["crossmatch_id"] is None
+    t = token(client, f"/emr/blood/request/{rid}")
+    client.post(f"/blood-bank/issue/request/{rid}/complete", data={"_csrf": t})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_requests WHERE id = ?", (rid,)).fetchone()[0] == "Completed"
+
+    # Arabic
+    arabic_pages_keep_english_values(app, client, {"bbtx", "bbissue"}, 2)
+    for page_url in (f"/nursing/transfusion/{i4}", f"/emr/blood/request/{rid3}", f"/blood-bank/issue/reactions/{rx['id']}"):
+        html = client.get(page_url).get_data(as_text=True)
+        assert 'dir="rtl"' in html
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[؀-ۿ]", val.group(1) if val else text), (page_url, attrs, text)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
+def bb58c_ready_request(client, app, eid, items, unit_ids):
+    """Blood Bank test helper (setting Blood Bank): a request on visit `eid` with `items` {category: units}, a valid
+    authorised sample (group A+, screen negative) and `unit_ids` reserved and cross-matched compatible. Returns its id."""
+    t = token(client, f"/emr/blood/request/new?eid={eid}")
+    data = {"_csrf": t, "eid": str(eid), "priority": "Routine", "indication": "Anaemia", "doctor_id": "1",
+            "consent_confirmed": "1", **{f"units_{c}": str(n) for c, n in items.items()}}
+    r = client.post(f"/emr/blood/request/new?eid={eid}", data=data)
+    rid = int(r.headers["Location"].rsplit("/", 1)[1])
+    taken = (datetime.now() - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M")
+    client.post(f"/blood-bank/requests/{rid}/sample", data={"_csrf": t, "taken_at": taken, "taken_by_name": "Nurse Hala",
+                                                           "label_checked": "1"})
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM bb_patient_samples WHERE request_id = ? ORDER BY id DESC", (rid,)).fetchone()[0]
+    client.post(f"/blood-bank/requests/sample/{sid}/result", data={"_csrf": t, "abo_group": "A", "rh_d": "Positive",
+                                                                   "antibody_screen": "Negative"})
+    bb58c_reserve(client, app, rid, unit_ids)
+    return rid
+
+
+def bb58c_reserve(client, app, rid, unit_ids):
+    """Blood Bank test helper: reserve units on a request and cross-match the red cells compatible (Immediate spin)."""
+    t = token(client, f"/emr/blood/request/{rid}")
+    client.post(f"/blood-bank/requests/{rid}/select", data={"_csrf": t, "unit_id": [str(x) for x in unit_ids]})
+    with app.app_context():
+        pend = [r_["id"] for r_ in get_db().execute("SELECT id FROM bb_crossmatches WHERE request_id = ? AND status = 'Pending'",
+                                                    (rid,))]
+    if pend:
+        data = {"_csrf": t}
+        for x in pend:
+            data[f"method_{x}"], data[f"result_{x}"] = "Immediate spin", "Compatible"
+        client.post(f"/blood-bank/requests/{rid}/crossmatch", data=data)

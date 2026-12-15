@@ -234,6 +234,8 @@ MODULES = {
                            "wardnursing.receive"], "actions": ["view", "create"]},
             {"key": "nursing_mar", "label": "Medication Chart (MAR)", "endpoint": "mar.station", "blueprints": ["mar"],
              "actions": ["view", "create", "delete", "print"]},
+            {"key": "nursing_transfusion", "label": "Blood Transfusion", "endpoint": "bbtx.index", "blueprints": ["bbtx"],
+             "actions": ["view", "edit"]},
             {"key": "nursing_io", "label": "Intake / Output", "endpoint": "io.station", "blueprints": ["io"],
              "actions": ["view", "create", "delete", "print"]},
             {"key": "nursing_verbal", "label": "Verbal Orders", "endpoint": "verbal.station", "blueprints": ["verbal"],
@@ -296,7 +298,7 @@ MODULES = {
             {"key": "bb_stock", "label": "Blood Stock", "endpoint": "bbstock.index",
              "blueprints": ["bbstock"], "actions": ["view", "discard", "print"]},
             {"key": "bb_requests", "label": "Blood Requests", "endpoint": "bbreq.index",
-             "blueprints": ["bbreq"], "actions": ["view", "edit", "issue", "override"]},
+             "blueprints": ["bbreq", "bbissue"], "actions": ["view", "edit", "issue", "override"]},
         ],
     },
     "service_mgmt": {

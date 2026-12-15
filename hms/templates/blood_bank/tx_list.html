@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Transfusion") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Transfusion") }}</h1>
+    <p class="muted">{{ tr("Blood issued to the wards: bedside check, transfusion and vital signs.") }}</p></div>
+</div>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Unit") }}</th><th>{{ tr("Issued") }}</th><th>{{ tr("Start before") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for i in rows %}
+      {% set dl = deadline(i) %}
+      <tr>
+        <td><a href="{{ url_for('bbtx.view', iid=i.id) }}">{{ i.patient_name }}</a> <span class="mono muted small">{{ i.mrn }}</span></td>
+        <td class="mono nowrap" dir="ltr">{{ din_display(i.din) }} {{ i.product_code }}</td>
+        <td>{{ i.issued_at|nice_date }} {{ i.issued_at[11:16]|time12 }}</td>
+        <td>{% if i.status == 'Issued' %}{{ dl[11:16]|time12 }}{% if dl < now %} <span class="badge danger">{{ tr("Too late") }}</span>{% endif %}{% else %}—{% endif %}</td>
+        <td><span class="badge {{ 'danger' if i.status == 'Stopped' else ('ok' if i.status == 'Completed' else 'warn') }}">{{ tr(i.status) }}</span>
+          {% if i.recall_at %}<span class="badge danger">{{ tr("Recalled") }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No blood issued to the wards.") }}</p>{% endif %}
+</section>
+{% endblock %}

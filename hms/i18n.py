@@ -278,6 +278,8 @@ def variable_texts():
                 | set(blood_bank.REQUEST_PRIORITIES) | set(blood_bank.REQUEST_CATEGORIES) | set(blood_bank.ANTIBODY_SCREENS)
                 | set(blood_bank.XM_METHODS) | set(blood_bank.XM_RESULTS) | set(blood_bank.SAMPLE_STATUSES)
                 | set(blood_bank.XM_STATUSES) | set(_bb_req.TABS.values()) | set(_bb_xlab.TABS.values())
+                | set(blood_bank.ISSUE_STATUSES) | set(blood_bank.VITAL_STAGES) | set(blood_bank.REACTION_TYPES)
+                | set(blood_bank.REACTION_SEVERITIES)
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
@@ -311,7 +313,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "blood_bank", "blood_bank.masters", "blood_bank.donors",
                    # 58b: Blood Bank collection, processing and stock
                    "blood_bank.collection", "blood_bank.processing", "blood_bank.units", "blood_bank.lab_tests",
-                   "blood_bank.requests", "blood_bank.patient_lab")
+                   "blood_bank.requests", "blood_bank.patient_lab", "blood_bank.issue", "blood_bank.transfusion")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

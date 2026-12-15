@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **09**) comes first.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **10**) comes first.
 
 ## Current state (updated 15 Dec 2026)
 
@@ -70,7 +70,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 284 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 285 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -538,7 +538,21 @@ The module list further down is the full target roadmap; this section records wh
   group-selected (Authorised at once); `release_expired_reservations` frees units when the sample is older than
   `sample_valid_hours` (72). Patient results follow `result_source` like donor tests (Laboratory → Cross-match worklist,
   second user authorises). `merge.MOVE` + `retention` (open request blocks) cover `bb_requests` / `bb_patient_samples`.
-  Issue, bedside check and transfusion follow in 58c-2 (unit statuses Reserved / Issued / Transfused / Returned exist).
+  58c-2 (`issue.py` blueprint `bbissue` `/blood-bank/issue` on menu `bb_requests`; `transfusion.py` blueprint `bbtx`
+  `/nursing/transfusion` menu `nursing_transfusion` view / edit in Nursing, granted on upgrade to `nursing_mar`
+  holders): `bb_issues` (BIS; issue only Reserved units with an authorised compatible cross-match on a valid sample,
+  not expired / recalled, untested acknowledged; guarded Reserved → Issued; charge on issue via the product's
+  `service_id` → `orders.place_services(repeat=True)` + IP `post_orders`, a refusal only notes *not charged*), emergency
+  issue (`override`, Emergency requests: O red cells – RhD-negative unless known RhD-positive / male / ≥ 50 – AB
+  plasma, `crossmatch_id` NULL), A5 issue slip, return (`return_minutes` + cold chain → stock, else discarded; charge
+  reversed by `uncharge`: IP `unpost_order`, OP order cancelled, billed OP noted), complete request. Bedside:
+  wristband MRN + `=DIN00` scan + product code + second nurse (another active user) + three confirmations; wrong
+  patient / unit refused and logged (`bb_bedside_logs`, committed before the RuleError); start within
+  `completion_hours` with pre vitals (`bb_transfusion_vitals` Pre / 15 min / During / Post), end → unit Transfused,
+  `over_time`; reaction → `bb_reactions` (Stopped), severe / life-threatening also a sentinel incident (category
+  Blood / transfusion); blood bank closes it with investigation + outcome (`bbissue.reactions`). Blocking a donor now
+  discards Reserved units (cross-match cancelled) and sets `bb_units.recall_at` / `recall_reason` on Issued /
+  Transfused ones (start refused while recalled). `merge.MOVE` + retention cover `bb_issues` / `bb_reactions`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -601,8 +615,8 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: Blood Bank 58c-2 (issue, bedside two-person check, transfusion monitoring, reactions, returns,
-  charging; 58a–58c-1 are built), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Recommended next: CSSD (phase 59; Blood Bank 58a–58c is complete), then the other roadmap modules in the plan's
+  recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.

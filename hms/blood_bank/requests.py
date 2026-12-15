@@ -121,7 +121,18 @@ def page_context(db, r):
     st = request_state(db, r)
     pg = patient_group(db, r["patient_id"])
     abo, rh, universal = selection_group(db, r["patient_id"])
-    return {"r": r, "st": st, "pg": pg, "universal": universal, "cands": candidates(db, r, st),
+    from .issue import emergency_units
+    issues = db.execute("""SELECT i.*, u.din, u.product_code, u.product_name, u.recall_at, u.recall_reason,
+                                  iu.full_name AS issued_name,
+                                  (SELECT COUNT(*) FROM bb_reactions x WHERE x.issue_id = i.id) AS reactions
+                           FROM bb_issues i JOIN bb_units u ON u.id = i.unit_id LEFT JOIN users iu ON iu.id = i.issued_by
+                           WHERE i.request_id = ? ORDER BY i.id""", (r["id"],)).fetchall()
+    issuable = [x for x in st["xms"] if x["status"] == "Authorised" and x["result"] == "Compatible"
+                and x["unit_status"] == "Reserved"]
+    return {"issues": issues, "issuable": issuable,
+            "emergency_units": emergency_units(db, r) if r["priority"] == "Emergency" and r["status"] == "Open" else [],
+            "return_minutes": bb_setting(db, "return_minutes") or 30,
+            "r": r, "st": st, "pg": pg, "universal": universal, "cands": candidates(db, r, st),
             "source": result_source(db), "valid_hours": bb_setting(db, "sample_valid_hours") or 72,
             "abo_groups": ABO_GROUPS, "rh_types": RH_TYPES, "screens": ANTIBODY_SCREENS, "methods": XM_METHODS,
             "xm_results": XM_RESULTS, "din_display": din_display, "donor_group_text": donor_group_text,

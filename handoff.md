@@ -52,7 +52,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
   and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock;
   **58b-3** Laboratory Donor Tests worklist and the separation time limit.
-- **284 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **285 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -234,7 +234,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 09 (15 Dec evening, Claude Code).** Start there; the list below is the older plan.
+> **Latest handover: section 10 (58c-2, Claude Code), then 09.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -665,3 +665,80 @@ Uncommitted (58c-1):
    (block-after-release → discard Reserved, recall flag on Issued / Transfused; stock discard / expired cover Reserved).
 3. Then CSSD, maternity / NICU, ICU, mortuary … in the plan's *Recommended order*, choosing Saudi-recommended options.
 4. After every part: tests, `i18n-missing` = 0, demo check, docs (incl. a dated section here), full suite, push.
+
+---
+
+## 10 · Session Handover — 2026-12-15/16 night (Claude Code → next agent): phase 58c-2
+
+### Session Metadata
+- **Date / time:** 15–16 Dec 2026, after section 09 (continued automatically per the user's standing instruction).
+- **Outgoing agent:** Claude Code (Opus 5.5). **Branch:** `main`.
+- **Commits:** `f0c2e48` (58c-1) was the last before this part; **58c-2** is committed right after it
+  (*Phase 58c-2: blood issue, bedside check, transfusion, reactions, returns*; check `git log -3 --oneline`).
+
+### Session History & Objective
+Finish the Blood Bank: issue reserved blood to the ward, the bedside two-person check, transfusion monitoring,
+reactions, returns, charging, and close the 58b gap where a donor blocked after release left issued units untouched.
+
+### What Changed
+- `hms/blood_bank/issue.py` (new, blueprint `bbissue` `/blood-bank/issue`, on menu `bb_requests`): `charge` /
+  `uncharge`, `emergency_allowed` / `emergency_units`, routes issue, emergency, slip, return_unit, complete, reactions,
+  reaction (close with investigation).
+- `hms/blood_bank/transfusion.py` (new, blueprint `bbtx` `/nursing/transfusion`, menu `nursing_transfusion` in the
+  Nursing module): index, view, check (scan wristband + bag + product + second nurse; logs), start, vitals, end,
+  reaction (+ `report_incident` → sentinel incident for Severe / Life-threatening).
+- `hms/blood_bank/__init__.py`: `ISSUE_STATUSES`, `VITAL_STAGES`, `REACTION_TYPES`, `REACTION_SEVERITIES`.
+- `hms/blood_bank/requests.py`: `page_context` adds issues, issuable cross-matches, emergency units, return minutes.
+- `hms/blood_bank/processing.py` `decision()`: Block also discards Reserved units (cross-match cancelled) and sets
+  `bb_units.recall_at` / `recall_reason` on Issued / Transfused units (flash asks to inform the doctors).
+- `hms/blood_bank/units.py`: discard accepts Reserved (cancels its cross-match); Expired tab / counts include Reserved.
+- `hms/schema.sql`: `bb_issues`, `bb_transfusion_vitals`, `bb_reactions`, `bb_bedside_logs`; `hms/db.py`:
+  `EXTRA_COLUMNS` `bb_units.recall_at`, `recall_reason`; `had_bb_issues` grant of `nursing_transfusion` (view, edit) to
+  `nursing_mar` holders.
+- `hms/modules.py` (menu `nursing_transfusion`; `bb_requests` blueprints + `bbissue`), `hms/__init__.py`,
+  `hms/merge.py` (`bb_issues`, `bb_reactions`), `hms/retention.py` (open reaction blocks), `hms/i18n.py`, `ar.json`.
+- Templates (new): `blood_bank/issue_slip.html`, `reactions.html`, `reaction.html`, `tx_list.html`, `tx_view.html`;
+  changed: `request_view.html` (issue / emergency / issued table / return / complete), `requests_list.html`
+  (reactions link), `processing_view.html` (grouping time guard), `stock.html`, `unit_view.html` (recall, Reserved).
+- `tests/test_app.py`: `test_blood_bank_58c_issue_bedside_check_transfusion_reaction_return_recall`; helpers
+  `bb58c_ready_request`, `bb58c_reserve`.
+- Docs: `API.md` (692 routes), `DATABASE.md` (217 tables), `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `TESTING.md`,
+  `README.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md` (58c done; next CSSD phase 59), daily log, this section.
+
+### Errors Encountered & Root Cause Analysis
+1. *Error:* `TypeError: 'NoneType' object is not subscriptable` at `processing_view.html:65` (`c.grouped_at[11:16]`).
+   *Why:* a grouping without a time (test stock helper; possible for migrated rows). *Fix:* the line is shown only
+   `{% if c.grouped_at %}`.
+2. *Error:* `assert 'without cross-match' in …` failed after the emergency issue. *Why:* the route redirects to the
+   issue slip (no flash shown there). *Fix:* the test asserts the slip's `EMERGENCY – NOT CROSS-MATCHED`.
+3. Design check: `incidents` has no create helper (reports are inserted in the route) → `transfusion.report_incident`
+   inserts the row itself (category *Blood / transfusion*, harm Severe, sentinel, `rca_due` = today + `RCA_DAYS`).
+4. **UNRESOLVED (carried):** ≈ 410 `errors.append` validation messages app-wide without Arabic (see section 09).
+
+### Current System State
+- Blood Bank 58a–58c complete; tests for this part pass with the related ones (merge, retention, routes, menus,
+  i18n); `i18n-missing` = 0; full suite run before the push (see the commit). No servers running; no new
+  dependencies or env vars. New settings used: `bb_settings.completion_hours` (4), `return_minutes` (30).
+- Grant by hand: `bb_requests` (issue / override for senior staff); `nursing_transfusion` is granted on upgrade to
+  MAR nurses.
+
+### Key Decisions & Constraints
+- Charge on **issue** (Saudi hospitals bill blood on issue); reversed on a timely or late return (wasted blood is not
+  charged to the patient); a billing refusal never blocks an issue (`charge_note` *Not charged: …*).
+- Emergency release follows BSH / AABB practice (O RhD-negative unless known positive / male / ≥ 50; AB plasma).
+- Bedside check = CBAHI / JCI two-person independent check: scans + a second active user; failures logged and the
+  log committed before refusing. Start within 4 h of issue; return within 30 min in the cool box.
+- Severe reactions also become sentinel incidents (CBAHI / MOH haemovigilance reporting).
+- Rejected: storing a separate transfusion table (one `bb_issues` row carries issue + bedside + transfusion state).
+
+### Future Plan & Immediate Next Steps
+1. `git status` / `git log -3 --oneline`: clean tree at the 58c-2 commit.
+2. **Phase 59 – CSSD** (central sterile supply), the next module in `IMPLEMENTATION_PLAN.md` → *Recommended order*:
+   write the plan entry first (instrument sets / trays, decontamination → cleaning → packing → sterilisation cycles
+   with physical / chemical / biological indicators and load release, OT / ward distribution and returns, batch
+   traceability to patients via the OT case, recall of a failed load; Saudi MOH / CBAHI infection-control rules,
+   AAMI ST79 / ISO 17665 for steam), choose recommended defaults without asking, build in parts with a full suite
+   and a dated handover section after each.
+3. Then maternity / NICU, ICU, mortuary … in the plan's order; keep the 55b follow-ups and the `errors.append` Arabic
+   gap on the list.
+

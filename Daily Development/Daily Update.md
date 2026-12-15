@@ -4925,6 +4925,12 @@ No development commits on 12 and 13 Dec.
   over every group), guarded reservation, cross-match (IAT with a positive screen), Laboratory → Cross-match.
 - User: continue the next phases automatically, picking recommended options for the Saudi market.
 
-**Next:** 58c-2 (issue, bedside check, transfusion, reactions, returns, charging), then CSSD.
+- **58c-1 pushed** (`f0c2e48`, 284 tests) with the handover (section 09) the user asked for after every part.
+- **Phase 58c-2 – issue and transfusion:** issue with charging and slip, emergency issue without cross-match, returns
+  (30 min, cool box; charge reversed), Nursing → Blood Transfusion bedside two-person scan check (wrong patient / unit
+  blocked and logged), vitals, completion within 4 h, reactions → blood bank investigation (severe → incident),
+  recall of issued units when a donor is blocked. Blood Bank 58a–58c complete.
+
+**Next:** CSSD (phase 59), then the other roadmap modules.
 
 ---

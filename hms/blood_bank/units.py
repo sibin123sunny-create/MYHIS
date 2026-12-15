@@ -44,7 +44,7 @@ def index():
     where = {"available": ("u.status = 'Available' AND u.expires_at >= ?", [now]),
              "expiring": ("u.status = 'Available' AND u.expires_at >= ? AND u.expires_at < ?", [now, soon]),
              "quarantine": ("u.status = 'Quarantine' AND u.expires_at >= ?", [now]),
-             "expired": ("u.status IN ('Available', 'Quarantine') AND u.expires_at < ?", [now]),
+             "expired": ("u.status IN ('Available', 'Quarantine', 'Reserved') AND u.expires_at < ?", [now]),
              "discarded": ("u.status = 'Discarded'", [])}[tab]
     product = request.args.get("product", type=int)
     group = request.args.get("group") or ""
@@ -68,7 +68,7 @@ def index():
     counts = {k: db.execute(f"SELECT COUNT(*) FROM bb_units u WHERE {w}", p).fetchone()[0]
               for k, (w, p) in {"expiring": (
                   "u.status = 'Available' AND u.expires_at >= ? AND u.expires_at < ?", [now, soon]),
-                  "expired": ("u.status IN ('Available', 'Quarantine') AND u.expires_at < ?", [now])}.items()}
+                  "expired": ("u.status IN ('Available', 'Quarantine', 'Reserved') AND u.expires_at < ?", [now])}.items()}
     products = db.execute("SELECT id, product_code, name FROM bb_isbt_products ORDER BY sort_order, product_code").fetchall()
     return render_template("blood_bank/stock.html", rows=rows, tab=tab, tabs=TABS, grid=grid, groups=GROUPS,
                            counts=counts, products=products, product=product, group=group, now=now, soon=soon,
@@ -92,7 +92,7 @@ def discard(uid):
     db = get_db()
     u = _unit(db, uid)
     back = request.form.get("back") == "list" and url_for("bbstock.index", tab="expired") or url_for("bbstock.unit", uid=uid)
-    if u["status"] not in ("Available", "Quarantine"):
+    if u["status"] not in ("Available", "Quarantine", "Reserved"):
         raise RuleError("Only a unit in stock or in quarantine can be discarded.", back=back)
     reason = request.form.get("reason") or ""
     note = " ".join((request.form.get("note") or "").split())[:200]
@@ -101,6 +101,8 @@ def discard(uid):
     if reason == "Other" and not note:
         raise RuleError("Describe the reason for discarding.", back=back)
     text = reason + (f": {note}" if note else "")
+    db.execute("""UPDATE bb_crossmatches SET status = 'Cancelled', note = 'Unit discarded'
+                  WHERE unit_id = ? AND status IN ('Pending', 'Entered', 'Authorised')""", (uid,))
     db.execute("""UPDATE bb_units SET status = 'Discarded', discarded_at = ?, discarded_by = ?, discard_reason = ?
                   WHERE id = ?""", (now_str(), g.user["id"], text, uid))
     audit("discard", "bb_unit", uid, text)

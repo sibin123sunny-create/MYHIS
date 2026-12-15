@@ -5,7 +5,8 @@
   <div>
     <h1><span class="mono" dir="ltr">{{ din_text }} <span class="bb-check">{{ check }}</span> {{ u.product_code }}</span>
       <span class="badge {{ STATUS_CLASS.get(u.status, '') }}">{{ tr(u.status) }}</span>{% if u.untested and u.status == 'Available' %} <span class="badge danger">{{ tr("Untested") }}</span>{% endif %}
-      {% if u.status in ('Available', 'Quarantine') and u.expires_at < now %}<span class="badge danger">{{ tr("Expired") }}</span>{% endif %}</h1>
+      {% if u.status in ('Available', 'Quarantine', 'Reserved') and u.expires_at < now %}<span class="badge danger">{{ tr("Expired") }}</span>{% endif %}</h1>
+    {% if u.recall_at %}<div class="flash error">{{ tr("Recalled:") }} {{ u.recall_reason }} ({{ u.recall_at|nice_date }})</div>{% endif %}
     <p class="muted">{{ u.product_name }} · {{ tr("Donor:") }} {{ u.donor_name }} <span class="mono">{{ u.donor_no }}</span></p>
   </div>
   <div class="actions">
@@ -28,7 +29,7 @@
       {% if u.released_at %}<dt>{{ tr("Released") }}</dt><dd>{{ u.released_name or '—' }} · {{ u.released_at|nice_date }} {{ u.released_at[11:16]|time12 }}</dd>{% endif %}
       {% if u.discarded_at %}<dt>{{ tr("Discarded") }}</dt><dd>{{ u.discarded_name or '—' }} · {{ u.discarded_at|nice_date }} — {{ u.discard_reason }}</dd>{% endif %}
     </dl>
-    {% if u.status in ('Available', 'Quarantine') and can('bb_stock', 'discard') %}
+    {% if u.status in ('Available', 'Quarantine', 'Reserved') and can('bb_stock', 'discard') %}
     <details class="cancel-box">
       <summary class="small">{{ tr("Discard unit") }}</summary>
       <form method="post" action="{{ url_for('bbstock.discard', uid=u.id) }}" class="form" data-confirm="{{ tr('Discard this unit? It cannot be undone.') }}">

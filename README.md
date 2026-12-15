@@ -1,7 +1,7 @@
 # Ḥayāh — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
-EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests and cross-match), purchase & inventory, IVF
+EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests, cross-match, issue and transfusion), purchase & inventory, IVF
 management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
@@ -127,7 +127,14 @@ A doctor-linked login sees only their own appointments.
   on *Cross-match*, authorised by a second user) – a group differing from the patient's earlier one is refused as a
   possible wrong-blood-in-tube; until two separately taken samples agree only group O red cells and AB plasma are
   offered; compatible units are reserved (each unit once) and cross-matched (IAT when the screen is positive); a
-  sample older than 72 hours frees its reservations. Issue and transfusion follow in 58c-2.
+  sample older than 72 hours frees its reservations. *Issue* (58c-2): cross-matched units go to the ward with an
+  issue slip and are charged to the visit (inpatients: IP account); Emergency requests may get group O red cells /
+  AB plasma without cross-match (authorised staff, reason recorded); unused units come back within 30 minutes in the
+  cool box (else discarded) and the charge is reversed. *Nursing → Blood Transfusion*: the bedside check scans the
+  wristband and the bag label with a second nurse (a wrong patient or unit is blocked and logged), the transfusion
+  runs with vital signs before, at 15 minutes and at the end, within 4 hours of issue; a reaction stops it and goes
+  to the blood bank for investigation (severe ones also as an incident). A donor blocked after release recalls the
+  units already issued.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -744,7 +751,8 @@ hms/
                    collection (ISBT 128 DIN, bag use, units in quarantine, bag labels), processing (separation,
                    grouping, TTI results, reactive decision, release, manual release), units (blood stock),
                    lab_tests (Laboratory → Donor Tests: receive, enter, authorise), requests (blood requests,
-                   patient samples, compatibility, reservation, cross-match), patient_lab (Laboratory → Cross-match)
+                   patient samples, compatibility, reservation, cross-match), patient_lab (Laboratory → Cross-match),
+                   issue (issue, emergency issue, slip, return, charging, reactions), transfusion (Nursing bedside)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```
@@ -758,5 +766,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** blood bank (issue, bedside check and transfusion in 58c-2), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** CSSD, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Transfusion Reactions") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Transfusion Reactions") }}</h1>
+    <p class="muted">{{ tr("Reactions reported at the bedside, for the blood bank to investigate.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbreq.index') }}">{{ tr("Blood Requests") }}</a></div>
+</div>
+<div class="tabs">
+  <a class="tab{{ ' on' if show == 'open' }}" href="{{ url_for('bbissue.reactions', show='open') }}">{{ tr("Open") }}</a>
+  <a class="tab{{ ' on' if show == 'all' }}" href="{{ url_for('bbissue.reactions', show='all') }}">{{ tr("All") }}</a>
+</div>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Reported") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Unit") }}</th><th>{{ tr("Reaction") }}</th><th>{{ tr("Severity") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+      <tr>
+        <td><a href="{{ url_for('bbissue.reaction', xid=x.id) }}">{{ x.reported_at|nice_date }} {{ x.reported_at[11:16]|time12 }}</a></td>
+        <td>{{ x.patient_name }} <span class="mono muted small">{{ x.mrn }}</span></td>
+        <td class="mono nowrap" dir="ltr">{{ din_display(x.din) }} {{ x.product_code }}</td>
+        <td>{{ tr(x.reaction_type) }}</td>
+        <td><span class="badge {{ 'danger' if x.severity in ('Severe', 'Life-threatening') else 'warn' }}">{{ tr(x.severity) }}</span></td>
+        <td>{{ tr(x.status) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("Nothing here.") }}</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Transfusion") }} · {{ i.patient_name }}{% endblock %}
+{% block content %}
+{% set edit = can('nursing_transfusion', 'edit') %}
+{% macro vitals_fields() %}
+<div class="grid">
+  <label>T (°C) <input type="number" name="temperature" step="0.1" min="30" max="45"></label>
+  <label>{{ tr("Pulse") }} <input type="number" name="pulse" min="20" max="250"></label>
+  <label>{{ tr("BP systolic") }} <input type="number" name="bp_systolic" min="40" max="300"></label>
+  <label>{{ tr("BP diastolic") }} <input type="number" name="bp_diastolic" min="20" max="200"></label>
+  <label>{{ tr("Resp. rate") }} <input type="number" name="resp_rate" min="4" max="80"></label>
+  <label>SpO₂ (%) <input type="number" name="spo2" min="40" max="100"></label>
+</div>
+{% endmacro %}
+<div class="head">
+  <div>
+    <h1>{{ i.patient_name }} <span class="mono muted">{{ i.mrn }}</span>
+      <span class="badge {{ 'danger' if i.status == 'Stopped' else ('ok' if i.status == 'Completed' else 'warn') }}">{{ tr(i.status) }}</span></h1>
+    <p class="muted"><span class="mono" dir="ltr">{{ din_text }} <span class="bb-check">{{ check }}</span> {{ i.product_code }}</span> {{ i.product_name }}
+      · <strong dir="ltr">{{ donor_group_text(i.abo_group, i.rh_d) }}</strong> · {{ tr("Issue") }} {{ i.issue_no }} · {{ i.issued_at|nice_date }} {{ i.issued_at[11:16]|time12 }}
+      · {{ tr("Expires") }} {{ i.expires_at|nice_date }} {{ i.expires_at[11:16]|time12 }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbtx.index') }}">{{ tr("Blood Transfusion") }}</a></div>
+</div>
+{% if i.recall_at %}<div class="flash error">{{ tr("Recalled:") }} {{ i.recall_reason }} — {{ tr("do not transfuse; return the unit to the blood bank.") }}</div>{% endif %}
+{% if i.emergency %}<div class="flash error">{{ tr("Emergency issue: not cross-matched.") }}</div>{% endif %}
+{% if i.untested %}<div class="flash error">{{ tr("This unit was released before its infection tests were complete.") }}</div>{% endif %}
+
+<section class="card">
+  <h2>{{ tr("1. Bedside check (two people)") }}</h2>
+  {% if i.checked_at %}
+    <p><span class="badge ok">{{ tr("Passed") }}</span> {{ i.checked_name or '—' }} + {{ i.second_name or '—' }} · {{ i.checked_at|nice_date }} {{ i.checked_at[11:16]|time12 }}</p>
+  {% elif i.status == 'Issued' and edit %}
+  <form method="post" action="{{ url_for('bbtx.check', iid=i.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="grid">
+      <label>{{ tr("Scan the patient's wristband") }} <input name="scan_mrn" required autocomplete="off" class="mono" dir="ltr"></label>
+      <label>{{ tr("Scan the blood bag label") }} <input name="scan_unit" required autocomplete="off" class="mono" dir="ltr"></label>
+      <label>{{ tr("Product code on the bag") }} <input name="product_code" required maxlength="10" class="mono" dir="ltr"></label>
+      <label>{{ tr("Second nurse checking with you") }}
+        <select name="second_checker_id" required>
+          <option value="">{{ tr("Choose…") }}</option>
+          {% for n in nurses %}<option value="{{ n.id }}">{{ n.full_name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" name="chk_identity" value="1"> {{ tr("Patient identity confirmed (asked name and date of birth, wristband)") }}</label>
+    <label class="check"><input type="checkbox" name="chk_group" value="1"> {{ tr("Blood group and compatibility match the issue slip") }}</label>
+    <label class="check"><input type="checkbox" name="chk_expiry" value="1"> {{ tr("Expiry checked; bag intact, no clots or discolouration") }}</label>
+    <div class="form-actions"><button class="btn primary">{{ tr("Confirm bedside check") }}</button></div>
+  </form>
+  {% else %}<p class="muted">—</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("2. Transfusion") }}</h2>
+  {% if vitals %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Stage") }}</th><th>{{ tr("Time") }}</th><th>T °C</th><th>{{ tr("Pulse") }}</th><th>BP</th><th>RR</th><th>SpO₂</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>{% for v in vitals %}<tr><td>{{ tr(v.stage) }}</td><td>{{ v.recorded_at[11:16]|time12 }}</td><td>{{ v.temperature or '—' }}</td><td>{{ v.pulse or '—' }}</td><td dir="ltr">{{ v.bp_systolic or '—' }}/{{ v.bp_diastolic or '—' }}</td><td>{{ v.resp_rate or '—' }}</td><td>{{ v.spo2 or '—' }}</td><td>{{ v.recorded_name or '—' }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if i.status == 'Issued' and edit and i.checked_at %}
+    <p class="muted small">{{ tr("Start before") }} {{ deadline|nice_date }} {{ deadline[11:16]|time12 }}.</p>
+    <form method="post" action="{{ url_for('bbtx.start', iid=i.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h3>{{ tr("Vital signs before the transfusion") }}</h3>
+      {{ vitals_fields() }}
+      <div class="form-actions"><button class="btn primary">{{ tr("Start transfusion") }}</button></div>
+    </form>
+  {% elif i.status == 'In progress' and edit %}
+    <form method="post" action="{{ url_for('bbtx.vitals', iid=i.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h3>{{ tr("Vital signs") }}</h3>
+      <label>{{ tr("Stage") }} <select name="stage"><option value="15 min">{{ tr("15 min") }}</option><option value="During">{{ tr("During") }}</option></select></label>
+      {{ vitals_fields() }}
+      <div class="form-actions"><button class="btn">{{ tr("Record vital signs") }}</button></div>
+    </form>
+    <form method="post" action="{{ url_for('bbtx.end', iid=i.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h3>{{ tr("End of transfusion") }}</h3>
+      {{ vitals_fields() }}
+      <label>{{ tr("Volume given (mL)") }} <input type="number" name="volume_ml" min="1" max="1000" value="{{ i.unit_ml or '' }}" required></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("End transfusion") }}</button></div>
+    </form>
+  {% elif i.status in ('Completed', 'Stopped') %}
+    <p>{{ tr("Ended") }} {{ i.ended_at|nice_date }} {{ i.ended_at[11:16]|time12 }}{% if i.volume_ml %} · {{ i.volume_ml }} mL{% endif %}{% if i.over_time %} <span class="badge warn">{{ tr("Over time") }}</span>{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("3. Transfusion reaction") }}</h2>
+  {% for x in reactions %}
+    <div class="flash error">{{ tr(x.reaction_type) }} · {{ tr(x.severity) }} · {{ x.reported_at|nice_date }} {{ x.reported_at[11:16]|time12 }} — {{ x.symptoms }}{% if x.status == 'Closed' %} · {{ tr("Investigated:") }} {{ x.outcome }}{% endif %}</div>
+  {% endfor %}
+  {% if i.status in ('In progress', 'Completed') and edit %}
+  <details class="cancel-box"{% if i.status == 'In progress' %} open{% endif %}>
+    <summary>{{ tr("Report a reaction (stops the transfusion)") }}</summary>
+    <form method="post" action="{{ url_for('bbtx.reaction', iid=i.id) }}" class="form" data-confirm="{{ tr('Stop the transfusion and report a reaction?') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="grid">
+        <label>{{ tr("Reaction") }}
+          <select name="reaction_type" required><option value="">{{ tr("Choose…") }}</option>{% for t in types %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select>
+        </label>
+        <label>{{ tr("Severity") }}
+          <select name="severity" required><option value="">{{ tr("Choose…") }}</option>{% for t in severities %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select>
+        </label>
+        <label>{{ tr("Volume given (mL)") }} <input type="number" name="volume_ml" min="0" max="1000"></label>
+      </div>
+      <label>{{ tr("Signs and symptoms") }} <input name="symptoms" required maxlength="500"></label>
+      <label>{{ tr("Actions taken") }} <input name="actions" maxlength="500" placeholder="{{ tr('e.g. stopped, line kept open with saline, doctor informed') }}"></label>
+      {{ vitals_fields() }}
+      <div class="form-actions"><button class="btn danger">{{ tr("Stop and report") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}

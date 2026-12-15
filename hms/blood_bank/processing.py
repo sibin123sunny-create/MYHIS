@@ -356,9 +356,20 @@ def decision(cid, rid):
     reason = note or f"TTI {r['result'].lower()}: {r['test_name']}"
     db.execute("""UPDATE bb_donation_tests SET decision = 'Block', decision_note = ?, decided_at = ?, decided_by = ?
                   WHERE id = ?""", (reason, now_str(), g.user["id"], rid))
+    # reserved units (released untested) lose their cross-match; issued / transfused ones are recalled (58c-2)
+    for x in db.execute("""SELECT x.id FROM bb_crossmatches x JOIN bb_units u ON u.id = x.unit_id
+                           WHERE u.collection_id = ? AND u.status = 'Reserved' AND x.status != 'Cancelled'""", (cid,)).fetchall():
+        db.execute("UPDATE bb_crossmatches SET status = 'Cancelled', note = 'Donor blocked: unit discarded' WHERE id = ?",
+                   (x["id"],))
     discarded = db.execute("""UPDATE bb_units SET status = 'Discarded', discarded_at = ?, discarded_by = ?, discard_reason = ?
-                              WHERE collection_id = ? AND status IN ('Quarantine', 'Available')""",
+                              WHERE collection_id = ? AND status IN ('Quarantine', 'Available', 'Reserved')""",
                            (now_str(), g.user["id"], reason, cid)).rowcount
+    recalled = db.execute("""UPDATE bb_units SET recall_at = ?, recall_reason = ?
+                             WHERE collection_id = ? AND status IN ('Issued', 'Transfused') AND recall_at IS NULL""",
+                          (now_str(), reason, cid)).rowcount
+    if recalled:
+        flash(f"{recalled} units of this donation were already issued or transfused: they are flagged for recall – "
+              f"inform the patients' doctors.", "error")
     apply_block(db, c["donor_id"], block_type, reason, days=days, source="TTI reactive",
                 donation_id=c["donation_id"], user_id=g.user["id"])
     audit("tti_block", "bb_collection", cid, f"{block_type}: {reason}; {discarded} units discarded")

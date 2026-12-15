@@ -57,7 +57,7 @@
         <td dir="ltr">{% if u.abo_group %}{{ u.abo_group }}{{ '+' if u.rh_d == 'Positive' else '-' }}{% else %}—{% endif %}</td>
         <td class="right">{{ u.volume_ml or '—' }}{% if u.volume_ml %} mL{% endif %}</td>
         <td>{{ u.expires_at|nice_date }} {{ u.expires_at[11:16]|time12 }}
-          {% if u.status in ('Available', 'Quarantine') and u.expires_at < now %}<span class="badge danger">{{ tr("Expired") }}</span>
+          {% if u.status in ('Available', 'Quarantine', 'Reserved') and u.expires_at < now %}<span class="badge danger">{{ tr("Expired") }}</span>
           {% elif u.status == 'Available' and u.expires_at < soon %}<span class="badge warn">{{ tr("Expiring soon") }}</span>{% endif %}</td>
         <td><span class="badge {{ STATUS_CLASS.get(u.status, '') }}">{{ tr(u.status) }}</span>{% if u.untested and u.status == 'Available' %} <span class="badge danger">{{ tr("Untested") }}</span>{% endif %}{% if u.discard_reason %} <span class="muted small">{{ u.discard_reason }}</span>{% endif %}</td>
         <td class="right">

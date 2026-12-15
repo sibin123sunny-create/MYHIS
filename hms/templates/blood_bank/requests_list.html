@@ -4,6 +4,7 @@
 <div class="head">
   <div><h1>{{ tr("Blood Requests") }}</h1>
     <p class="muted">{{ tr("Patients' blood requests: sample, group, cross-match and reserved units.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbissue.reactions') }}">{{ tr("Transfusion Reactions") }}</a></div>
 </div>
 <div class="tabs">
   {% for k, label in tabs.items() %}<a class="tab{{ ' on' if tab == k }}" href="{{ url_for('bbreq.index', tab=k) }}">{{ tr(label) }}</a>{% endfor %}

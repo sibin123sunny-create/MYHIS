@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <title>{{ tr("Blood issue slip · Ḥayāh") }}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  <style>
+    @page { size: A5 landscape; margin: 10mm; }
+    body { background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 10pt; margin: 0; }
+    .noprint { margin: 12px; display: flex; gap: 8px; }
+    .slip { padding: 6mm; }
+    .slip h1 { font-size: 14pt; margin: 0 0 4px; }
+    .slip table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+    .slip th, .slip td { border: 1px solid #000; padding: 3px 5px; text-align: left; font-size: 9pt; }
+    .slip .mono { font-family: "Courier New", monospace; font-weight: 700; }
+    .slip .check { border: 1.5px solid #000; padding: 0 3px; }
+    .slip .warn { font-weight: 700; border: 1.5px solid #000; padding: 2px 4px; display: inline-block; margin: 2px 0; }
+    .slip .sig { display: flex; gap: 24px; margin-top: 14px; }
+    .slip .sig div { flex: 1; border-top: 1px solid #000; padding-top: 2px; font-size: 8pt; }
+    @media print { .noprint { display: none; } }
+  </style>
+</head>
+<body{% if autoprint %} data-autoprint{% endif %}>
+  <div class="noprint"><button class="btn primary" type="button" data-print>{{ tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ tr("Close") }}</button></div>
+  <div class="slip">
+    <h1>BLOOD ISSUE SLIP · {{ r.request_no }}</h1>
+    <div><strong>{{ r.patient_name }}</strong> · MRN <span class="mono">{{ r.mrn }}</span> · DOB {{ r.date_of_birth or '—' }} · {{ r.gender or '' }}
+      · Patient group: <strong>{% if pg.abo %}{{ donor_group_text(pg.abo, pg.rh) }}{% else %}NOT KNOWN{% endif %}</strong></div>
+    <table>
+      <thead><tr><th>Issue</th><th>Unit (DIN)</th><th>Product</th><th>Group</th><th>Expires</th><th>Cross-match</th><th>Issued / to</th></tr></thead>
+      <tbody>
+      {% for i in rows %}
+        <tr>
+          <td class="mono">{{ i.issue_no }}</td>
+          <td class="mono">{{ din_display(i.din) }} <span class="check">{{ check(i.din) }}</span></td>
+          <td>{{ i.product_code }} {{ i.product_name }}{% if i.volume_ml %} · {{ i.volume_ml }} mL{% endif %}</td>
+          <td><strong>{{ donor_group_text(i.abo_group, i.rh_d) }}</strong></td>
+          <td>{{ i.expires_at[:16] }}</td>
+          <td>{% if i.emergency %}<span class="warn">EMERGENCY – NOT CROSS-MATCHED</span>{% elif i.method %}{{ i.result }} ({{ i.method }}){% else %}Group-selected{% endif %}
+            {% if i.untested_ack %}<div class="warn">RELEASED BEFORE TESTING COMPLETE</div>{% endif %}</td>
+          <td>{{ i.issued_at[:16] }} · {{ i.issued_name or '' }} → {{ i.received_by_name }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div>Bedside: two staff check the patient's wristband against this slip and the bag label (name, MRN, DIN, group,
+      expiry) before starting. Start within {{ completion }} hours of issue; record vital signs before, at 15 minutes and
+      at the end. Stop at once and call the doctor and the blood bank if a reaction is suspected.</div>
+    <div class="sig"><div>Issued by (blood bank)</div><div>Received by</div><div>Checked by (1)</div><div>Checked by (2)</div></div>
+  </div>
+</body>
+</html>

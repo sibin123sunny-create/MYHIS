@@ -299,6 +299,9 @@ EXTRA_COLUMNS = [
     ("bb_settings", "two_sample_rule", "INTEGER NOT NULL DEFAULT 1"),
     ("bb_settings", "completion_hours", "INTEGER NOT NULL DEFAULT 4"),
     ("bb_settings", "return_minutes", "INTEGER NOT NULL DEFAULT 30"),
+    # Blood Bank 58c-2: a released unit recalled after its donor was blocked on a reactive result
+    ("bb_units", "recall_at", "TEXT"),
+    ("bb_units", "recall_reason", "TEXT"),
 ]
 
 
@@ -504,6 +507,7 @@ def migrate():
     had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
     had_sep_limit = "separation_hours" in {r["name"] for r in db.execute("PRAGMA table_info(bb_isbt_products)")}
     had_bb_lab = "grouping_status" in {r["name"] for r in db.execute("PRAGMA table_info(bb_collections)")}
+    had_bb_issues = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bb_issues'").fetchone() is not None
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
     had_nphies = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nphies_settings'").fetchone() is not None
@@ -940,6 +944,11 @@ def migrate():
     if not had_sep_limit:  # 58b-3: starter separation limits (FFP and platelets within 8 h of collection)
         db.execute("""UPDATE bb_isbt_products SET separation_hours = 8
                       WHERE product_code IN ('E0664', 'E0758') AND separation_hours IS NULL""")
+    if had_users and not had_bb_issues:  # 58c-2: nurses who give medicines (MAR) also give blood
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'nursing_transfusion', action FROM user_privileges
+                      WHERE menu = 'nursing_mar' AND action IN ('view', 'create')""")
+        db.execute("""UPDATE user_privileges SET action = 'edit' WHERE menu = 'nursing_transfusion' AND action = 'create'""")
     if not had_bb_lab:  # groupings recorded in the Blood Bank before lab authorisation existed count as authorised
         db.execute("""UPDATE bb_collections SET grouping_status = 'Authorised', grouping_authorised_by = grouped_by,
                       grouping_authorised_at = grouped_at WHERE abo_group IS NOT NULL AND grouping_status IS NULL""")

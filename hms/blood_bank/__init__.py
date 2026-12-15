@@ -44,6 +44,13 @@ ANTIBODY_SCREENS = ["Negative", "Positive"]
 XM_METHODS = ["Immediate spin", "IAT", "Electronic"]
 XM_RESULTS = ["Compatible", "Incompatible"]
 SAMPLE_STATUSES = ["Received", "Entered", "Authorised", "Returned", "Rejected"]
+# Phase 58c-2: issue and transfusion
+ISSUE_STATUSES = ["Issued", "In progress", "Completed", "Stopped", "Returned"]
+VITAL_STAGES = ["Pre", "15 min", "During", "Post"]
+REACTION_TYPES = ["Febrile non-haemolytic", "Allergic (mild)", "Anaphylaxis", "Acute haemolytic",
+                  "Transfusion-associated circulatory overload (TACO)", "Transfusion-related acute lung injury (TRALI)",
+                  "Septic / bacterial contamination", "Hypotensive", "Other"]
+REACTION_SEVERITIES = ["Mild", "Moderate", "Severe", "Life-threatening"]
 XM_STATUSES = ["Pending", "Entered", "Authorised", "Cancelled"]
 # red cells: which donor ABO groups a recipient can receive; plasma is the reverse
 RED_CELL_ABO = {"O": {"O"}, "A": {"A", "O"}, "B": {"B", "O"}, "AB": {"A", "B", "AB", "O"}}

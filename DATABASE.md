@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 213 tables, 21 domains |
+| Size today | 217 tables, 21 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -67,7 +67,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores (+ is_blood_bank), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
-| Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches | `blood_bank/` | Blood Bank, Master |
+| Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -390,7 +390,7 @@ Recorded so they are fixed deliberately, not copied into new tables:
 | Money stored as REAL | Always round at write; becomes `numeric(12,2)` on PostgreSQL |
 | `users` holds both employees and logins; `role` keeps legacy values (`receptionist`, `doctor`) next to privileges | Keep; privileges decide access. Split into `employees` + `logins` only if HR features need it |
 | Legacy columns kept for old data: `patients.allergies` (free text, superseded by `patient_allergies`), `ip_beds.room_no` (superseded by `ip_rooms`) | Read-only; drop with an expand / contract migration once no screen uses them |
-| Remaining Blood Bank workflows (58c cross-match, issue, transfusion) & future Roadmap modules | Design tables in §13 before implementing, following §2 |
+| Future Roadmap modules (CSSD, maternity / NICU, ICU, …) | Design tables in §13 before implementing, following §2 |
 
 ---
 
@@ -4471,6 +4471,20 @@ Indexes: `(status, planned_date)`; `(patient_id)`.
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
 
+#### `bb_bedside_logs`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| issue_id | INTEGER | no |  | → bb_issues |
+| user_id | INTEGER | yes |  | → users |
+| scanned_mrn | TEXT | yes |  |  |
+| scanned_unit | TEXT | yes |  |  |
+| result | TEXT | no |  |  |
+| at | TEXT | no | datetime('now', 'localtime') |  |
+
+Indexes: `(issue_id)`.
+
 #### `bb_collections`
 
 | Column | Type | Null | Default | Key |
@@ -4646,6 +4660,42 @@ Indexes: `(patient_id)`; `UNIQUE (id_type, id_number)`.
 | created_by | INTEGER | yes |  | → users |
 | separation_hours | INTEGER | yes |  |  |
 
+#### `bb_issues`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| issue_no | TEXT | no |  | unique |
+| request_id | INTEGER | no |  | → bb_requests |
+| unit_id | INTEGER | no |  | → bb_units |
+| crossmatch_id | INTEGER | yes |  | → bb_crossmatches |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| emergency | INTEGER | no | 0 |  |
+| emergency_reason | TEXT | yes |  |  |
+| untested_ack | INTEGER | no | 0 |  |
+| received_by_name | TEXT | no |  |  |
+| issued_at | TEXT | no | datetime('now', 'localtime') |  |
+| issued_by | INTEGER | yes |  | → users |
+| order_id | INTEGER | yes |  | → service_orders |
+| charge_note | TEXT | yes |  |  |
+| status | TEXT | no | 'Issued' |  |
+| returned_at | TEXT | yes |  |  |
+| returned_by | INTEGER | yes |  | → users |
+| return_reason | TEXT | yes |  |  |
+| returned_to_stock | INTEGER | yes |  |  |
+| checked_at | TEXT | yes |  |  |
+| checked_by | INTEGER | yes |  | → users |
+| second_checker_id | INTEGER | yes |  | → users |
+| started_at | TEXT | yes |  |  |
+| started_by | INTEGER | yes |  | → users |
+| ended_at | TEXT | yes |  |  |
+| ended_by | INTEGER | yes |  | → users |
+| volume_ml | INTEGER | yes |  |  |
+| over_time | INTEGER | no | 0 |  |
+
+Indexes: `(request_id)`, `(patient_id)`, `(status, issued_at)`.
+
 #### `bb_manual_releases`
 
 | Column | Type | Null | Default | Key |
@@ -4782,6 +4832,27 @@ Indexes: `(donation_id)`.
 
 Indexes: `(isbt_product_id, sort_order)`.
 
+#### `bb_reactions`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| issue_id | INTEGER | no |  | → bb_issues |
+| patient_id | INTEGER | no |  | → patients |
+| reaction_type | TEXT | no |  |  |
+| severity | TEXT | no |  |  |
+| symptoms | TEXT | no |  |  |
+| actions | TEXT | yes |  |  |
+| reported_at | TEXT | no | datetime('now', 'localtime') |  |
+| reported_by | INTEGER | yes |  | → users |
+| status | TEXT | no | 'Open' |  |
+| investigation | TEXT | yes |  |  |
+| outcome | TEXT | yes |  |  |
+| closed_at | TEXT | yes |  |  |
+| closed_by | INTEGER | yes |  | → users |
+
+Indexes: `(issue_id)`, `(patient_id)`.
+
 #### `bb_request_items`
 
 | Column | Type | Null | Default | Key |
@@ -4831,6 +4902,24 @@ Indexes: `(patient_id)`, `(status, created_at)`.
 | completion_hours | INTEGER | no | 4 |  |
 | return_minutes | INTEGER | no | 30 |  |
 
+#### `bb_transfusion_vitals`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| issue_id | INTEGER | no |  | → bb_issues |
+| stage | TEXT | no |  |  |
+| temperature | REAL | yes |  |  |
+| pulse | INTEGER | yes |  |  |
+| bp_systolic | INTEGER | yes |  |  |
+| bp_diastolic | INTEGER | yes |  |  |
+| resp_rate | INTEGER | yes |  |  |
+| spo2 | INTEGER | yes |  |  |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| recorded_by | INTEGER | yes |  | → users |
+
+Indexes: `(issue_id)`.
+
 #### `bb_tti_tests`
 
 | Column | Type | Null | Default | Key |
@@ -4873,5 +4962,7 @@ Indexes: `(patient_id)`, `(status, created_at)`.
 | created_by | INTEGER | yes |  | → users |
 | untested | INTEGER | no | 0 |  |
 | manual_release_id | INTEGER | yes |  | → bb_manual_releases |
+| recall_at | TEXT | yes |  |  |
+| recall_reason | TEXT | yes |  |  |
 
 Indexes: `(collection_id)`, `(status, isbt_product_id)`.

@@ -98,6 +98,7 @@ BLOCKS = [
                                WHERE b.patient_id = p.id AND d.status IN ('Registered', 'Questionnaire sent',
                                  'Questionnaire filled', 'Questionnaire verified', 'Exam passed'))"""),
     ("Open blood request", "EXISTS (SELECT 1 FROM bb_requests WHERE patient_id = p.id AND status = 'Open')"),
+    ("Open transfusion reaction", "EXISTS (SELECT 1 FROM bb_reactions WHERE patient_id = p.id AND status = 'Open')"),
 ]
 
 

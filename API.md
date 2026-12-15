@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (678 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (692 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -373,6 +373,20 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/blood-bank/requests/<int:rid>/select` | `bbreq.select_units` | bb_requests | Reserve units (`edit`) the patient may receive (compatibility, two-sample rule) within the requested counts; guarded so a unit is reserved once; red cells / whole blood wait for a cross-match, other components are group-selected. |
 | POST | `/blood-bank/requests/<int:rid>/crossmatch` | `bbreq.crossmatch` | bb_requests | Cross-match results (`edit`, setting *Blood Bank*): method (IAT when the screen is positive) and result; incompatible frees the unit. |
 | POST | `/blood-bank/requests/crossmatch/<int:xid>/cancel` | `bbreq.cancel_xm` | bb_requests | Release a reserved unit back to stock (`edit`). |
+| POST | `/blood-bank/issue/request/<int:rid>` | `bbissue.issue` | bb_requests | Issue reserved units with an authorised compatible cross-match on a valid sample (`issue`): consent confirmed (or Emergency), not expired / recalled, `untested_<xm>` acknowledgement for units released untested, `received_by_name`; guarded Reserved → Issued; charged via the product's service (OP order / IP account) or *not charged* noted; redirects to the slip. |
+| POST | `/blood-bank/issue/request/<int:rid>/emergency` | `bbissue.emergency` | bb_requests | Emergency issue without cross-match (`override`, Emergency requests, `reason`): group O red cells (RhD-negative unless known RhD-positive, male or ≥ 50), AB plasma, any platelets / cryo. |
+| GET | `/blood-bank/issue/request/<int:rid>/slip` | `bbissue.slip` | bb_requests | Issue slip (A5, `ids` = issues, else all; audited): patient, group, units with DIN + check character, cross-match / EMERGENCY / untested flags, bedside instructions, signatures. |
+| POST | `/blood-bank/issue/<int:iid>/return` | `bbissue.return_unit` | bb_requests | Return a unit not yet started (`edit`, `reason`, `cold_chain`): within `return_minutes` with the cold chain → stock, else discarded; the charge is reversed (IP line removed, unbilled OP order cancelled, billed OP noted for refund). |
+| POST | `/blood-bank/issue/request/<int:rid>/complete` | `bbissue.complete` | bb_requests | Complete a request (`edit`); reserved units not issued go back to stock. |
+| GET | `/blood-bank/issue/reactions` | `bbissue.reactions` | bb_requests | Transfusion reactions: Open / All. |
+| GET,POST | `/blood-bank/issue/reactions/<int:xid>` | `bbissue.reaction` | bb_requests | Reaction report with vitals; close with investigation and outcome (`edit`). |
+| GET | `/nursing/transfusion/` | `bbtx.index` | nursing_transfusion | Blood issued to the wards (to start, running, ended today) with the start-before time. |
+| GET | `/nursing/transfusion/<int:iid>` | `bbtx.view` | nursing_transfusion | Bedside check, transfusion with vital signs, reaction report. |
+| POST | `/nursing/transfusion/<int:iid>/check` | `bbtx.check` | nursing_transfusion | Bedside two-person check (`edit`): `scan_mrn` (wristband), `scan_unit` (`=DIN00` / DIN), `product_code`, `second_checker_id` (another active user), three confirmations; wrong patient / unit refused and logged (`bb_bedside_logs`). |
+| POST | `/nursing/transfusion/<int:iid>/start` | `bbtx.start` | nursing_transfusion | Start after the check (`edit`): not recalled / expired, within `completion_hours` of issue; pre vitals (temperature, pulse, BP required). |
+| POST | `/nursing/transfusion/<int:iid>/vitals` | `bbtx.vitals` | nursing_transfusion | Vital signs at 15 min / during (`edit`). |
+| POST | `/nursing/transfusion/<int:iid>/end` | `bbtx.end` | nursing_transfusion | End (`edit`): post vitals, `volume_ml`; unit Transfused; `over_time` past the completion window. |
+| POST | `/nursing/transfusion/<int:iid>/reaction` | `bbtx.reaction` | nursing_transfusion | Reaction (`edit`): type, severity, symptoms, actions, vitals; stops a running transfusion; severe / life-threatening also reported as a sentinel incident (Blood / transfusion). |
 
 #### EMR
 

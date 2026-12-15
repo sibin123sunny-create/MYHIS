@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Transfusion reaction") }} · {{ x.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Transfusion reaction") }} <span class="badge {{ 'danger' if x.severity in ('Severe', 'Life-threatening') else 'warn' }}">{{ tr(x.severity) }}</span>
+      <span class="badge">{{ tr(x.status) }}</span></h1>
+    <p class="muted">{{ x.patient_name }} <span class="mono">{{ x.mrn }}</span> · <span class="mono" dir="ltr">{{ din_display(x.din) }} {{ x.product_code }}</span> {{ x.product_name }} · {{ tr("Issue") }} {{ x.issue_no }}</p></div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('bbreqdoc.view', rid=x.request_id) }}">{{ tr("Blood request") }}</a>
+    <a class="btn ghost" href="{{ url_for('bbissue.reactions') }}">{{ tr("Transfusion Reactions") }}</a>
+  </div>
+</div>
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("Report") }}</h2>
+    <dl class="kv">
+      <dt>{{ tr("Reaction") }}</dt><dd>{{ tr(x.reaction_type) }}</dd>
+      <dt>{{ tr("Signs and symptoms") }}</dt><dd>{{ x.symptoms }}</dd>
+      <dt>{{ tr("Actions taken") }}</dt><dd>{{ x.actions or '—' }}</dd>
+      <dt>{{ tr("Reported by") }}</dt><dd>{{ x.reported_name or '—' }} · {{ x.reported_at|nice_date }} {{ x.reported_at[11:16]|time12 }}</dd>
+    </dl>
+    <h3>{{ tr("Vital signs") }}</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Stage") }}</th><th>{{ tr("Time") }}</th><th>T °C</th><th>{{ tr("Pulse") }}</th><th>BP</th><th>RR</th><th>SpO₂</th></tr></thead>
+      <tbody>{% for v in vitals %}<tr><td>{{ tr(v.stage) }}</td><td>{{ v.recorded_at[11:16]|time12 }}</td><td>{{ v.temperature or '—' }}</td><td>{{ v.pulse or '—' }}</td><td dir="ltr">{{ v.bp_systolic or '—' }}/{{ v.bp_diastolic or '—' }}</td><td>{{ v.resp_rate or '—' }}</td><td>{{ v.spo2 or '—' }}</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </section>
+  <section class="card">
+    <h2>{{ tr("Investigation") }}</h2>
+    {% if x.status == 'Closed' %}
+      <dl class="kv"><dt>{{ tr("Investigation") }}</dt><dd>{{ x.investigation }}</dd><dt>{{ tr("Outcome") }}</dt><dd>{{ x.outcome }}</dd>
+        <dt>{{ tr("Closed by") }}</dt><dd>{{ x.closed_name or '—' }} · {{ x.closed_at|nice_date }}</dd></dl>
+    {% elif can('bb_requests', 'edit') %}
+    <form method="post" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <p class="muted small">{{ tr("Repeat the patient's group and cross-match on the post-reaction sample, direct antiglobulin test, culture of the bag if sepsis is suspected, and inform the treating doctor.") }}</p>
+      <label>{{ tr("Investigation") }} <textarea name="investigation" rows="4" required maxlength="1000"></textarea></label>
+      <label>{{ tr("Outcome / imputability") }} <input name="outcome" required maxlength="300"></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("Close investigation") }}</button></div>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

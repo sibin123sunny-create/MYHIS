@@ -3293,3 +3293,85 @@ CREATE TABLE IF NOT EXISTS bb_crossmatches (
 );
 CREATE INDEX IF NOT EXISTS ix_bb_crossmatches_request_id ON bb_crossmatches(request_id);
 CREATE INDEX IF NOT EXISTS ix_bb_crossmatches_unit_id ON bb_crossmatches(unit_id);
+
+-- Blood Bank (phase 58c-2): issue to the ward, bedside two-person check, transfusion monitoring, reactions, returns.
+CREATE TABLE IF NOT EXISTS bb_issues (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_no          TEXT    NOT NULL UNIQUE,                 -- BIS2026000001
+    request_id        INTEGER NOT NULL REFERENCES bb_requests(id),
+    unit_id           INTEGER NOT NULL REFERENCES bb_units(id),
+    crossmatch_id     INTEGER REFERENCES bb_crossmatches(id),  -- NULL: emergency issue without cross-match
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id      INTEGER REFERENCES encounters(id),
+    emergency         INTEGER NOT NULL DEFAULT 0,
+    emergency_reason  TEXT,
+    untested_ack      INTEGER NOT NULL DEFAULT 0,
+    received_by_name  TEXT    NOT NULL,
+    issued_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    issued_by         INTEGER REFERENCES users(id),
+    order_id          INTEGER REFERENCES service_orders(id),
+    charge_note       TEXT,
+    status            TEXT    NOT NULL DEFAULT 'Issued'
+                      CHECK (status IN ('Issued', 'In progress', 'Completed', 'Stopped', 'Returned')),
+    returned_at       TEXT,
+    returned_by       INTEGER REFERENCES users(id),
+    return_reason     TEXT,
+    returned_to_stock INTEGER,
+    checked_at        TEXT,
+    checked_by        INTEGER REFERENCES users(id),
+    second_checker_id INTEGER REFERENCES users(id),
+    started_at        TEXT,
+    started_by        INTEGER REFERENCES users(id),
+    ended_at          TEXT,
+    ended_by          INTEGER REFERENCES users(id),
+    volume_ml         INTEGER,
+    over_time         INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_bb_issues_request_id ON bb_issues(request_id);
+CREATE INDEX IF NOT EXISTS ix_bb_issues_patient_id ON bb_issues(patient_id);
+CREATE INDEX IF NOT EXISTS ix_bb_issues_status ON bb_issues(status, issued_at);
+
+CREATE TABLE IF NOT EXISTS bb_transfusion_vitals (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_id     INTEGER NOT NULL REFERENCES bb_issues(id),
+    stage        TEXT    NOT NULL CHECK (stage IN ('Pre', '15 min', 'During', 'Post')),
+    temperature  REAL,
+    pulse        INTEGER,
+    bp_systolic  INTEGER,
+    bp_diastolic INTEGER,
+    resp_rate    INTEGER,
+    spo2         INTEGER,
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_transfusion_vitals_issue_id ON bb_transfusion_vitals(issue_id);
+
+CREATE TABLE IF NOT EXISTS bb_reactions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_id      INTEGER NOT NULL REFERENCES bb_issues(id),
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    reaction_type TEXT    NOT NULL,
+    severity      TEXT    NOT NULL CHECK (severity IN ('Mild', 'Moderate', 'Severe', 'Life-threatening')),
+    symptoms      TEXT    NOT NULL,
+    actions       TEXT,
+    reported_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    reported_by   INTEGER REFERENCES users(id),
+    status        TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Closed')),
+    investigation TEXT,
+    outcome       TEXT,
+    closed_at     TEXT,
+    closed_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_reactions_issue_id ON bb_reactions(issue_id);
+CREATE INDEX IF NOT EXISTS ix_bb_reactions_patient_id ON bb_reactions(patient_id);
+
+CREATE TABLE IF NOT EXISTS bb_bedside_logs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_id     INTEGER NOT NULL REFERENCES bb_issues(id),
+    user_id      INTEGER REFERENCES users(id),
+    scanned_mrn  TEXT,
+    scanned_unit TEXT,
+    result       TEXT    NOT NULL,
+    at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_bb_bedside_logs_issue_id ON bb_bedside_logs(issue_id);
