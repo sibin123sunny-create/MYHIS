@@ -4879,12 +4879,16 @@ No development commits on 12 and 13 Dec.
 - **Documentation audit (all 12 project docs, `770aa3a`):** verified every table/column count (`203` tables, `21` domains in `DATABASE.md`),
   route/JSON/download references (`API.md`), CSP/env/engine/test descriptions (`ARCHITECTURE.md`, `AGENTS.md`, `TESTING.md`),
   and phase status (`CLAUDE.md`, `GEMINI.md`, `handoff.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `DESIGN.md`, `Daily Update.md`).
-- **Phase 58a UI check & bridge cleanup:** visually walked through all Blood Bank 58a screens on a throwaway DB (`860px`,
+- **Phase 58a UI check & bridge cleanup (`04f724c`):** visually walked through all Blood Bank 58a screens on a throwaway DB (`860px`,
   light mode + CSS dark tokens, keyboard tab order, RTL Arabic e-Questionnaire) and cleared the remaining 58a→58b bridges:
   added Blood Bank donation statuses to `inventory.STATUS_CLASS`, added `bbdonor.cancel_donation` (`POST /blood-bank/donors/donation/<eid>/cancel`)
   with reason/audit/public-link closure, added the patient profile shortcut to `bbdonor.create` / `bbdonor.view` with document pre-fill,
   and updated `retention.py` to block anonymising patients with open blood donations and clear linked `bb_donors` PII safely.
   `i18n-missing` = 0 and all 278 tests pass.
+- **Post-58a documentation sync (all 12 project docs):** audited all 12 docs against `04f724c` (`203` tables / `21` domains in
+  `DATABASE.md`, `640` routes / `799` method routes / `11` `@json_endpoint` views in `API.md`, `278` tests across guides),
+  updated stale counts/retention/bridge summaries in `API.md`, `CLAUDE.md`, `README.md`, `IMPLEMENTATION_PLAN.md`, `handoff.md`,
+  and `Daily Update.md`, and re-verified `test_route_catalogue_in_api_md_matches_the_app`.
 
 **Next:** continue Blood Bank (58b–58c: collection, component separation, TTI/ABO release, cross-match, issue, transfusion), then CSSD.
 

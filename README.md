@@ -77,8 +77,8 @@ A doctor-linked login sees only their own appointments.
 - **Data retention** – a schedule of how long patient records, NPHIES message bodies, sign-in attempts and downtime
   snapshots are kept (every rule off until the hospital enters its periods and their basis); a dry run shows what is
   due and which patients are kept and why (hold for a legal case, open visit, unpaid bill, open claim, frozen
-  embryos, isolation); applying anonymises inactive patients (identity cleared, clinical record kept under the MRN),
-  from the screen or a scheduled `flask --app hms retention-run --apply`.
+  embryos, isolation, open blood donation); applying anonymises inactive patients (identity cleared including linked
+  blood donor PII, clinical record kept under the MRN), from the screen or a scheduled `flask --app hms retention-run --apply`.
 - **Downtime View** – for every inpatient and ER patient: location, allergies, isolation, active medicines,
   diagnoses, last vitals and results of the last 72 hours, to print or download as one file that opens without the
   system; `flask --app hms downtime-export` writes it on a schedule.
@@ -102,10 +102,11 @@ A doctor-linked login sees only their own appointments.
 - **Blood Bank (Donor Screening)** – Master → *Blood Bank Setup* configures ISBT 128 products, conditional
   questionnaires (main + sub-questions with automatic temporary or permanent deferral rules) and empty blood bag types
   linked to Blood Bank sub-stores. *Blood Bank → Donors & Screening* registers donors (Saudi ID / Iqama validation,
-  optional patient MRN link, 56-day interval and permanent/temporary deferral checks), generates expiring single-use
-  public e-Questionnaire links (bilingual EN/AR with PDPL consent and no donor PII) or supports staff manual entry,
-  verifies deferral flags (permanent flags cannot be passed or downgraded), and records physical examinations against
-  MOH/CBAHI thresholds.
+  optional patient MRN link with shortcut & document pre-fill from the patient profile, 56-day interval and
+  permanent/temporary deferral checks), generates expiring single-use public e-Questionnaire links (bilingual EN/AR
+  with PDPL consent and no donor PII) or supports staff manual entry, verifies deferral flags (permanent flags cannot
+  be passed or downgraded), supports cancelling open screening episodes with reason, and records physical examinations
+  against MOH/CBAHI thresholds.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.

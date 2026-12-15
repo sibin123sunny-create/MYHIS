@@ -414,9 +414,10 @@ The module list further down is the full target roadmap; this section records wh
   login_attempts, downtime_files; seeded off, placeholder periods, basis required to switch on), dry run on the page,
   apply on the page or `flask --app hms retention-run [--apply]`, `retention_runs`; `anonymise()` clears every
   `patients` TEXT column not in `KEEP`, documents / photos, insurance ids (policies, eligibility, pre-auth, claims),
-  NPHIES bodies, booking guest name / phone (untouched: audit chain, e-invoices, signed consent records, staff free
-  text); merge refuses anonymised records (`NOT_COPIED` has the stamp); blocked by `BLOCKS` (hold `patients.retention_hold`, open visit / admission, unpaid bill, open claim,
-  IVF, isolation). `downtime.py` (blueprint `downtime` /downtime, menu `downtime` view / print in Nursing, granted on
+  NPHIES bodies, booking guest name / phone, linked `bb_donors` identity fields (untouched: audit chain, e-invoices,
+  signed consent records, staff free text); `LAST_ACTIVITY` includes `bb_donors` / `bb_donations`, merge refuses
+  anonymised records (`NOT_COPIED` has the stamp); blocked by `BLOCKS` (hold `patients.retention_hold`, open visit /
+  admission, unpaid bill, open claim, IVF, isolation, open blood donation). `downtime.py` (blueprint `downtime` /downtime, menu `downtime` view / print in Nursing, granted on
   upgrade to `nursing_triage` / `emr_patients` view holders): `snapshot()` per inpatient / open ER visit; self-contained
   `downtime/sheet.html`; `flask --app hms downtime-export [--to]` (config `DOWNTIME_DIR`, tests set it to tmp).
 - **Disaster recovery** (phase 57a, `dr.py`, blueprint `dr` /admin/recovery, menu `dr_backup` view / run / edit in
