@@ -328,6 +328,9 @@ STATUS_CLASS = {"Draft": "", "Pending": "note-pending", "Open": "note-pending", 
                 "Closed": "enc-closed", "Partly paid": "appt", "Paid": "note-verified", "Rejected": "allergy",
                 "Validated": "appt", "Sent": "note-pending", "Acknowledged": "note-verified", "Error": "allergy",
                 "Eligible": "note-verified", "Ineligible": "allergy",
+                "Registered": "appt", "Questionnaire sent": "note-pending", "Questionnaire filled": "note-pending",
+                "Questionnaire verified": "appt", "Exam passed": "note-verified", "Deferred": "allergy",
+                "Collected": "note-verified",
                 "Cancelled": "enc-cancelled"}
 
 

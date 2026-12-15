@@ -140,7 +140,7 @@ def _valid_answer(q, val):
 
 def _save_questionnaire(db, e, f, mode, user_id=None, link_id=None):
     """Validate and save answers for main + triggered sub-questions; returns (qid, errors)."""
-    if e["status"] in ("Questionnaire verified", "Exam passed", "Collected", "Cancelled"):
+    if e["status"] in ("Questionnaire verified", "Exam passed", "Deferred", "Collected", "Cancelled"):
         return None, ["This donation's questionnaire can no longer be edited."]
     tree = _questions_tree(db, e["isbt_product_id"])
     if not tree:
@@ -250,11 +250,20 @@ def create():
     pid = request.args.get("patient_id", type=int)
     current = {"donor_type": "Voluntary", "id_type": "Saudi National ID"}
     if pid:
+        existing = db.execute("SELECT id FROM bb_donors WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        if existing and request.method == "GET":
+            return redirect(url_for("bbdonor.view", did=existing["id"]))
         pat = db.execute("SELECT * FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone()
         if pat:
             current.update({"patient_id": pat["id"], "full_name": pat["full_name"], "full_name_ar": pat["full_name_ar"],
                             "gender": pat["gender"], "date_of_birth": pat["date_of_birth"], "phone": pat["phone"],
                             "email": pat["email"], "nationality": pat["nationality"], "blood_group": pat["blood_group"]})
+            doc = db.execute("""SELECT doc_type, doc_value FROM patient_documents
+                                WHERE patient_id = ? AND deleted = 0 ORDER BY sort, id""", (pid,)).fetchall()
+            for r in doc:
+                if r["doc_type"] in DONOR_ID_TYPES:
+                    current.update({"id_type": r["doc_type"], "id_number": r["doc_value"]})
+                    break
     if request.method == "POST":
         d, errors = _read_donor(db, request.form)
         if errors:
@@ -488,6 +497,24 @@ def verify_questionnaire(eid):
         flash(f"Donor deferred ({btype.lower()}" + (f" until {until}" if until else "") + ").", "success")
     else:
         raise RuleError("Choose Verify & pass or Defer.", back=back)
+    return redirect(back)
+
+
+@bp.route("/donation/<int:eid>/cancel", methods=("POST",))
+@requires("bb_donors", "edit")
+def cancel_donation(eid):
+    db = get_db()
+    e = _donation(db, eid)
+    back = url_for("bbdonor.donation_view", eid=eid)
+    if e["status"] in ("Deferred", "Collected", "Cancelled"):
+        raise RuleError("Only open screening episodes before collection or deferral can be cancelled.", back=back)
+    reason = " ".join((request.form.get("cancel_reason") or "").split())[:200]
+    if not reason:
+        raise RuleError("Enter the reason for cancelling this donation screening.", back=back)
+    db.execute("UPDATE bb_donations SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, eid))
+    audit("cancel", "bb_donation", eid, reason)
+    db.commit()
+    flash(f"Donation screening {e['donation_no']} cancelled.", "success")
     return redirect(back)
 
 

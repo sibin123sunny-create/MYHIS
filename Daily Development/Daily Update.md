@@ -4876,9 +4876,15 @@ No development commits on 12 and 13 Dec.
   and `Choice` answers against configured options on both public and manual forms (main + sub-questions), and blocked
   downgrading a `Permanent` questionnaire deferral flag to `Temporary` during verification (also hiding `Temporary` in
   `donation.html`). Added workflow tests and Arabic translations; `i18n-missing` = 0 and all 277 tests pass.
-- **Documentation audit (all 12 project docs):** verified every table/column count (`203` tables, `21` domains in `DATABASE.md`),
+- **Documentation audit (all 12 project docs, `770aa3a`):** verified every table/column count (`203` tables, `21` domains in `DATABASE.md`),
   route/JSON/download references (`API.md`), CSP/env/engine/test descriptions (`ARCHITECTURE.md`, `AGENTS.md`, `TESTING.md`),
   and phase status (`CLAUDE.md`, `GEMINI.md`, `handoff.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `DESIGN.md`, `Daily Update.md`).
+- **Phase 58a UI check & bridge cleanup:** visually walked through all Blood Bank 58a screens on a throwaway DB (`860px`,
+  light mode + CSS dark tokens, keyboard tab order, RTL Arabic e-Questionnaire) and cleared the remaining 58a→58b bridges:
+  added Blood Bank donation statuses to `inventory.STATUS_CLASS`, added `bbdonor.cancel_donation` (`POST /blood-bank/donors/donation/<eid>/cancel`)
+  with reason/audit/public-link closure, added the patient profile shortcut to `bbdonor.create` / `bbdonor.view` with document pre-fill,
+  and updated `retention.py` to block anonymising patients with open blood donations and clear linked `bb_donors` PII safely.
+  `i18n-missing` = 0 and all 278 tests pass.
 
 **Next:** continue Blood Bank (58b–58c: collection, component separation, TTI/ABO release, cross-match, issue, transfusion), then CSSD.
 

@@ -60,7 +60,7 @@ The module list further down is the full target roadmap; this section records wh
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
   `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 277 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 278 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -478,8 +478,10 @@ The module list further down is the full target roadmap; this section records wh
   inter-donation interval and permanent/temporary deferrals (`bb_donor_blocks`), issues single-use 24h public
   e-Questionnaire links (`bb_questionnaire_links`, no donor PII, `static/bb_questionnaire.js`, 404 on invalid/used/expired
   tokens) plus manual entry (`_valid_answer` enforces `Yes/No` and configured `Choice` values), verifies questionnaires
-  (refusing `pass` or `Temporary` downgrade on `Permanent` flags), and records MOH/CBAHI physical exams (`bb_physical_exams`,
-  auto-deferring out-of-range weight/Hb/BP/pulse/temp/arm findings). Collection, component separation, TTI/ABO release and
+  (refusing `pass` or `Temporary` downgrade on `Permanent` flags), supports cancelling open screening episodes (`cancel_donation`),
+  and records MOH/CBAHI physical exams (`bb_physical_exams`, auto-deferring out-of-range weight/Hb/BP/pulse/temp/arm
+  findings). Patient profiles link to `bbdonor.create` / `bbdonor.view`, and `retention` anonymises linked `bb_donors` PII
+  while blocking anonymisation during open donation screening. Collection, component separation, TTI/ABO release and
   transfusion follow in 58b–58c.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`

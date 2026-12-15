@@ -1,7 +1,7 @@
 # Ḥayāh – test strategy
 
 How the system is tested, what each layer protects, and what to add with each feature.
-Run everything with `.venv/Scripts/python -m pytest -q` (277 tests, about 14–17 minutes; keep it passing). The full
+Run everything with `.venv/Scripts/python -m pytest -q` (278 tests, about 14–17 minutes; keep it passing). The full
 suite runs before every push (a module `-k` subset once missed a failure in another module's test).
 
 ## 1. Layers

@@ -47,9 +47,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` is clean and pushed (last feature commit `b7d1d2f`: Phase 58a Blood Bank donor-screening foundation plus
-  donor-safety validation & permanent-deferral lock fixes, followed by the 12-document sync).
-- **277 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- `main` is clean and pushed (Phase 58a Blood Bank donor screening, safety fixes, and 58b bridges: status badges,
+  screening cancellation, patient → donor shortcut, and PDPL retention for linked donors).
+- **278 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -232,9 +232,9 @@ instance/             dev database, uploads, logs (never committed)
 ## 06 · Next step
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
-   manual screening, deferral blocking, physical exam) finished and hardened (Yes/No & Choice answer validation,
-   permanent-deferral downgrade prevention) with all 277 tests passing; all 12 project docs audited and synced;
-   committed and pushed to `origin/main`.
+   manual screening, deferral blocking, physical exam) finished, hardened, browser-checked, and cleared of its 58b
+   bridges (`STATUS_CLASS` pill mapping, screening cancel route, patient → donor shortcut, and PDPL retention
+   anonymisation/blocking for `bb_donors`) with all 278 tests passing; committed and pushed to `origin/main`.
    Next: Blood Bank phases 58b–58c (collection, component processing, TTI/ABO release, cross-match, issue, transfusion),
    then CSSD.
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.

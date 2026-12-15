@@ -30,6 +30,8 @@
     {% if can('patients', 'print') %}<a class="btn" href="{{ url_for('patients.print_card', pid=p.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
     {% if can('patients', 'edit') %}<a class="btn" href="{{ url_for('patients.edit', pid=p.id) }}">{{ tr("Edit") }}</a>{% endif %}
     {% if can('patient_merge', 'merge') %}<a class="btn ghost" href="{{ url_for('merge.page', dup=p.id) if p.unidentified else url_for('merge.page', keep=p.id) }}">{{ tr("Merge duplicate…") }}</a>{% endif %}
+    {% if bb_donor and can('bb_donors') %}<a class="btn ghost" href="{{ url_for('bbdonor.view', did=bb_donor.id) }}">{{ tr("Blood donor") }} ({{ bb_donor.donor_no }})</a>
+    {% elif not bb_donor and can('bb_donors', 'create') and not p.unidentified and not p.anonymised_at %}<a class="btn ghost" href="{{ url_for('bbdonor.create', patient_id=p.id) }}">{{ tr("Register as blood donor") }}</a>{% endif %}
     {% if can('encounters', 'create') %}<a class="btn" href="{{ url_for('encounters.create', patient_id=p.id) }}">{{ tr("New encounter") }}</a>{% endif %}
     {% if can('appointments', 'create') %}<a class="btn primary" href="{{ url_for('appointments.create', patient_id=p.id) }}">{{ tr("Book appointment") }}</a>{% endif %}
   </div>

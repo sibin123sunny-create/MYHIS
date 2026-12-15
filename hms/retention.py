@@ -79,7 +79,9 @@ def cutoff(rule_row, now=None):
 LAST_ACTIVITY = """MAX(p.created_at, COALESCE(p.updated_at, ''),
     COALESCE((SELECT MAX(encounter_at) FROM encounters WHERE patient_id = p.id), ''),
     COALESCE((SELECT MAX(appt_date) FROM appointments WHERE patient_id = p.id), ''),
-    COALESCE((SELECT MAX(bill_at) FROM bills WHERE patient_id = p.id), ''))"""
+    COALESCE((SELECT MAX(bill_at) FROM bills WHERE patient_id = p.id), ''),
+    COALESCE((SELECT MAX(d.created_at) FROM bb_donations d JOIN bb_donors b ON b.id = d.donor_id WHERE b.patient_id = p.id), ''),
+    COALESCE((SELECT MAX(COALESCE(updated_at, created_at)) FROM bb_donors WHERE patient_id = p.id), ''))"""
 
 BLOCKS = [
     ("Retention hold", "p.retention_hold IS NOT NULL"),
@@ -91,6 +93,9 @@ BLOCKS = [
     ("Frozen embryos", """EXISTS (SELECT 1 FROM ivf_embryos e JOIN ivf_couples c ON c.id = e.couple_id
                           WHERE (c.female_id = p.id OR c.male_id = p.id) AND e.status = 'Frozen')"""),
     ("In isolation", "EXISTS (SELECT 1 FROM patient_isolations WHERE patient_id = p.id AND ended_at IS NULL)"),
+    ("Open blood donation", """EXISTS (SELECT 1 FROM bb_donations d JOIN bb_donors b ON b.id = d.donor_id
+                               WHERE b.patient_id = p.id AND d.status IN ('Registered', 'Questionnaire sent',
+                                 'Questionnaire filled', 'Questionnaire verified', 'Exam passed'))"""),
 ]
 
 
@@ -129,6 +134,12 @@ def anonymise(db, pid, by=None):
     for table in ("insurance_claims", "insurance_preauths"):
         db.execute(f"UPDATE {table} SET ins_policy_number = NULL, ins_membership_no = NULL WHERE patient_id = ?", (pid,))
     db.execute("UPDATE insurance_eligibilities SET ins_policy_number = NULL WHERE patient_id = ?", (pid,))
+    db.execute("""UPDATE bb_donors
+                  SET id_number = 'ANON-' || id, full_name = ?, full_name_ar = NULL,
+                      date_of_birth = CASE WHEN length(date_of_birth) >= 4 THEN substr(date_of_birth, 1, 4) || '-01-01' ELSE '1900-01-01' END,
+                      phone = '', email = NULL, nationality = NULL, address = NULL, notes = NULL,
+                      updated_at = datetime('now', 'localtime'), updated_by = ?
+                  WHERE patient_id = ?""", (ANON_NAME, by, pid))
     audit("anonymise", "patient", pid, "retention")
 
 

@@ -378,8 +378,11 @@ def view(pid):
            WHERE e.patient_id = ? ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
     from .nphies import eligibilities_for
     eligibilities = eligibilities_for(get_db(), pid, limit=5)
+    bb_donor = get_db().execute(
+        "SELECT id, donor_no, status FROM bb_donors WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)
+    ).fetchone()
     return render_template("patients/view.html", p=p, appts=appts, lists=lists, cfg=get_cfg(), F=F,
-                           encounters=encounters, eligibilities=eligibilities)
+                           encounters=encounters, eligibilities=eligibilities, bb_donor=bb_donor)
 
 
 @bp.route("/<int:pid>/delete", methods=("POST",))

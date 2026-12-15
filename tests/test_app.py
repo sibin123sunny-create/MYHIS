@@ -12228,3 +12228,119 @@ def test_blood_bank_questionnaire_choice_yesno_validation_and_permanent_deferral
         assert db.execute("SELECT status, deferral_type FROM bb_donations WHERE id = ?", (eid,)).fetchone()["deferral_type"] == "Permanent"
         assert db.execute("SELECT status FROM bb_donors WHERE id = ?", (did,)).fetchone()["status"] == "Permanent block"
 
+
+def test_blood_bank_bridges_status_cancel_patient_shortcut_and_retention(client, app):
+    login(client)
+    # 1. Patient -> Donor shortcut, document pre-fill, and direct link once registered
+    t = token(client, "/patients/new")
+    import json as _json
+    client.post("/patients/new", data={
+        "_csrf": t, **BASIC, "first_name": "Kareem", "last_name": "Saleh",
+        "phone": "0554443322", "documents_json": _json.dumps([{"doc_type": "Passport", "doc_value": "P551122"}]),
+    })
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM patients WHERE first_name = 'Kareem' AND last_name = 'Saleh'").fetchone()["id"]
+        wb = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0312'").fetchone()["id"]
+
+    pat_html = client.get(f"/patients/{pid}").get_data(as_text=True)
+    assert f"/blood-bank/donors/new?patient_id={pid}" in pat_html and "Register as blood donor" in pat_html
+
+    donor_form = client.get(f"/blood-bank/donors/new?patient_id={pid}").get_data(as_text=True)
+    assert "Kareem Saleh" in donor_form and 'value="P551122"' in donor_form and '<option value="Passport" selected>' in donor_form
+
+    t = token(client, "/blood-bank/donors/new")
+    r = client.post("/blood-bank/donors/new", data={
+        "_csrf": t, "patient_id": str(pid), "id_type": "Passport", "id_number": "P551122",
+        "full_name": "Kareem Saleh", "gender": "Male", "date_of_birth": "1990-01-01",
+        "phone": "0554443322", "blood_group": "O+", "donor_type": "Voluntary",
+    }, follow_redirects=True)
+    assert "registered." in r.get_data(as_text=True)
+    with app.app_context():
+        did = get_db().execute("SELECT id FROM bb_donors WHERE patient_id = ?", (pid,)).fetchone()["id"]
+
+    # Patient view now links directly to the donor profile, and /new?patient_id redirects there
+    pat_html = client.get(f"/patients/{pid}").get_data(as_text=True)
+    assert f"/blood-bank/donors/{did}" in pat_html and "Register as blood donor" not in pat_html
+    redir = client.get(f"/blood-bank/donors/new?patient_id={pid}")
+    assert redir.status_code == 302 and f"/blood-bank/donors/{did}" in redir.headers["Location"]
+
+    # 2. STATUS_CLASS pill mapping + cancel screening route + public link lock
+    t = token(client, f"/blood-bank/donors/{did}")
+    client.post(f"/blood-bank/donors/{did}/screen", data={"_csrf": t, "isbt_product_id": str(wb)})
+    with app.app_context():
+        eid = get_db().execute("SELECT id FROM bb_donations WHERE donor_id = ? ORDER BY id DESC LIMIT 1", (did,)).fetchone()["id"]
+
+    reg_view = client.get(f"/blood-bank/donors/donation/{eid}").get_data(as_text=True)
+    assert 'badge appt' in reg_view and "Cancel screening" in reg_view
+
+    t = token(client, f"/blood-bank/donors/donation/{eid}")
+    client.post(f"/blood-bank/donors/donation/{eid}/eq-link", data={"_csrf": t})
+    with app.app_context():
+        tok = get_db().execute("SELECT token FROM bb_questionnaire_links WHERE donation_id = ?", (eid,)).fetchone()["token"]
+    sent_view = client.get(f"/blood-bank/donors/donation/{eid}").get_data(as_text=True)
+    assert 'badge note-pending' in sent_view and f"/blood-bank/eq/{tok}" in sent_view
+
+    # Empty cancel reason refused
+    r = client.post(f"/blood-bank/donors/donation/{eid}/cancel", data={"_csrf": t, "cancel_reason": ""}, follow_redirects=True)
+    assert "Enter the reason for cancelling this donation screening." in r.get_data(as_text=True)
+
+    # Valid cancel moves status to Cancelled, hides link, returns 404 on public e-Questionnaire, and audits
+    r = client.post(f"/blood-bank/donors/donation/{eid}/cancel",
+                    data={"_csrf": t, "cancel_reason": "Donor left early"}, follow_redirects=True)
+    cancel_view = r.get_data(as_text=True)
+    assert "cancelled." in cancel_view and "Donor left early" in cancel_view
+    assert 'badge enc-cancelled' in cancel_view and f"/blood-bank/eq/{tok}" not in cancel_view
+    assert app.test_client().get(f"/blood-bank/eq/{tok}").status_code == 404
+
+    # Cannot re-cancel a cancelled donation
+    r = client.post(f"/blood-bank/donors/donation/{eid}/cancel",
+                    data={"_csrf": t, "cancel_reason": "Again"}, follow_redirects=True)
+    assert "Only open screening episodes" in r.get_data(as_text=True)
+
+    # 3. PDPL retention blocks open donations and anonymises linked bb_donors PII safely (no unique clash)
+    p_open = rt_old_patient(app, "OLD-BB1")
+    p_an1 = rt_old_patient(app, "OLD-BB2")
+    p_an2 = rt_old_patient(app, "OLD-BB3")
+    with app.app_context():
+        db = get_db()
+        d_open = db.execute("""INSERT INTO bb_donors (donor_no, patient_id, id_type, id_number, full_name, gender,
+                                                      date_of_birth, phone, email, address, blood_group, created_at)
+                               VALUES ('BBD20100001', ?, 'Passport', 'P100001', 'Old Donor One', 'Female',
+                                       '1950-06-15', '0500000001', 'd1@example.com', '1 St', 'A+', '2010-01-01 10:00:00')""",
+                            (p_open,)).lastrowid
+        db.execute("""INSERT INTO bb_donations (donation_no, donor_id, isbt_product_id, status, created_at)
+                      VALUES ('DON20100001', ?, ?, 'Registered', '2010-01-01 10:00:00')""", (d_open, wb))
+        d_an1 = db.execute("""INSERT INTO bb_donors (donor_no, patient_id, id_type, id_number, full_name, gender,
+                                                     date_of_birth, phone, email, address, blood_group, status, created_at)
+                              VALUES ('BBD20100002', ?, 'Passport', 'P100002', 'Old Donor Two', 'Female',
+                                      '1950-06-15', '0500000002', 'd2@example.com', '2 St', 'O-', 'Permanent block', '2010-01-01 10:00:00')""",
+                           (p_an1,)).lastrowid
+        d_an2 = db.execute("""INSERT INTO bb_donors (donor_no, patient_id, id_type, id_number, full_name, gender,
+                                                     date_of_birth, phone, email, address, blood_group, created_at)
+                              VALUES ('BBD20100003', ?, 'Passport', 'P100003', 'Old Donor Three', 'Female',
+                                      '1950-06-15', '0500000003', 'd3@example.com', '3 St', 'B+', '2010-01-01 10:00:00')""",
+                           (p_an2,)).lastrowid
+        db.commit()
+
+    rt_rules(client, active_patients="1", basis_patients="Hospital policy (test)")
+    dry = client.get("/privacy/retention/").get_data(as_text=True)
+    assert "Open blood donation" in dry
+    client.post("/privacy/retention/run", data={"_csrf": token(client, "/privacy/retention/")})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT full_name FROM bb_donors WHERE id = ?", (d_open,)).fetchone()["full_name"] == "Old Donor One"
+        for did_a, exp_bg, exp_st in ((d_an1, "O-", "Permanent block"), (d_an2, "B+", "Eligible")):
+            row = db.execute("SELECT * FROM bb_donors WHERE id = ?", (did_a,)).fetchone()
+            assert row["full_name"] == "Anonymised patient" and row["id_number"] == f"ANON-{did_a}"
+            assert row["phone"] == "" and row["email"] is None and row["address"] is None
+            assert row["date_of_birth"] == "1950-01-01" and row["blood_group"] == exp_bg and row["status"] == exp_st
+
+    # Access check: cancel route requires bb_donors:edit
+    make_user(client, app, "bbviewer", ["bb_donors:view"])
+    relogin(client, "bbviewer")
+    t = token(client, "/blood-bank/donors/")
+    assert client.post(f"/blood-bank/donors/donation/{eid}/cancel",
+                       data={"_csrf": t, "cancel_reason": "No edit priv"}).status_code == 403
+
+

@@ -15,6 +15,8 @@
 
 {% if e.status == 'Deferred' %}
 <div class="flash error"><strong>{{ tr("Deferred") }}</strong> ({{ tr(e.deferral_type or 'Temporary') }}{% if e.deferral_until %} · {{ tr("Until") }} {{ e.deferral_until|nice_date }}{% endif %}): {{ e.deferral_reason }}</div>
+{% elif e.status == 'Cancelled' %}
+<div class="flash error">{{ tr("Cancelled:") }}{% if e.cancel_reason %} {{ e.cancel_reason }}{% endif %}</div>
 {% elif e.status == 'Exam passed' %}
 <div class="flash success">{{ tr("Physical examination passed. Donor is ready for blood collection (phase 58b).") }}</div>
 {% endif %}
@@ -36,10 +38,11 @@
       <div class="alert">
         <div><strong>{{ tr("e-Questionnaire link") }}</strong>
           {% if link.used_at %}· <span class="badge ok">{{ tr("Submitted") }}</span>
+          {% elif e.status not in ('Registered', 'Questionnaire sent', 'Questionnaire filled') %}· <span class="badge">{{ tr("Closed") }}</span>
           {% elif link.expires_at < now_str %}· <span class="badge danger">{{ tr("Expired") }}</span>
           {% else %}· <span class="badge">{{ tr("Active until") }} {{ link.expires_at }}</span>{% endif %}
         </div>
-        {% if not link.used_at and link.expires_at >= now_str %}
+        {% if not link.used_at and link.expires_at >= now_str and e.status in ('Registered', 'Questionnaire sent', 'Questionnaire filled') %}
           <div class="mono small bb-eq-url"><a href="{{ eq_url }}" target="_blank">{{ eq_url }}</a></div>
         {% endif %}
       </div>
@@ -118,6 +121,18 @@
       <p><a class="btn {{ 'primary' if e.status == 'Questionnaire verified' else '' }}" href="{{ url_for('bbdonor.physical_exam', eid=e.id) }}">{{ tr('Record physical exam') if not exam else tr('Update physical exam') }}</a></p>
     {% elif not exam %}
       <p class="muted">{{ tr("Verify the questionnaire first to unlock physical examination.") }}</p>
+    {% endif %}
+
+    {% if e.status not in ('Deferred', 'Collected', 'Cancelled') and can('bb_donors', 'edit') %}
+    <details class="cancel-box">
+      <summary class="small">{{ tr("Cancel screening") }}</summary>
+      <form method="post" action="{{ url_for('bbdonor.cancel_donation', eid=e.id) }}"
+            data-confirm="{{ tr('Cancel this donation screening? It cannot be reopened.') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="cancel_reason" required maxlength="200" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}">
+        <button class="btn danger small">{{ tr("Cancel screening") }}</button>
+      </form>
+    </details>
     {% endif %}
   </section>
 </div>

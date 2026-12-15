@@ -346,6 +346,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/blood-bank/donors/donation/<int:eid>/eq-link` | `bbdonor.send_eq_link` | bb_donors | Generate a single-use 24h public e-Questionnaire token link (`edit`). |
 | GET,POST | `/blood-bank/donors/donation/<int:eid>/questionnaire` | `bbdonor.fill_questionnaire` | bb_donors | Staff manual questionnaire entry with conditional sub-questions, Yes/No & Choice validation, and PDPL consent (`edit`). |
 | POST | `/blood-bank/donors/donation/<int:eid>/verify` | `bbdonor.verify_questionnaire` | bb_donors | Verify donor questionnaire: `pass` or `defer` with permanent/temporary block creation (permanent flags cannot be passed or downgraded to temporary) (`verify`). |
+| POST | `/blood-bank/donors/donation/<int:eid>/cancel` | `bbdonor.cancel_donation` | bb_donors | Cancel an open screening episode before collection or deferral with `cancel_reason` (`edit`). |
 | GET,POST | `/blood-bank/donors/donation/<int:eid>/exam` | `bbdonor.physical_exam` | bb_donors | Physical examination (weight, Hb, BP, pulse, temperature, arm check); auto-passes or auto-defers (`edit`). |
 
 #### EMR
