@@ -1,46 +1,46 @@
 {% macro panel(rows, urls, can_edit, can_print, doctors, signer_names, back, highlight=None) %}
 <section class="card" id="consents">
-  <h2>Consents</h2>
+  <h2>{{ tr("Consents") }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Consent</th><th>Signed by</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Consent") }}</th><th>{{ tr("Signed by") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>{% for r in rows if r.template and r.template.active %}{% set x = r.latest %}
       <tr class="{{ 'selected' if x and x.id == highlight }}">
-        <td>{{ r.template.title }}{% if not r.template.required %} <span class="muted small">(optional)</span>{% endif %}
-          {% if x and x.embryos_max %}<div class="small muted">at most {{ x.embryos_max }} embryo(s)</div>{% endif %}
-          {% if x and x.storage_years %}<div class="small muted">storage {{ x.storage_years }} year(s)</div>{% endif %}</td>
+        <td>{{ r.template.title }}{% if not r.template.required %} <span class="muted small">{{ tr("(optional)") }}</span>{% endif %}
+          {% if x and x.embryos_max %}<div class="small muted">{{ tr("at most") }} {{ x.embryos_max }} {{ tr("embryo(s)") }}</div>{% endif %}
+          {% if x and x.storage_years %}<div class="small muted">{{ tr("storage") }} {{ x.storage_years }} {{ tr("year(s)") }}</div>{% endif %}</td>
         <td class="small">{% for s in r.signers %}{{ signer_names[s] }}{{ ', ' if not loop.last }}{% endfor %}</td>
-        <td>{% if not x %}<span class="badge s-scheduled">Not prepared</span>
-          {% elif x.status == 'Signed' and x.valid_until and x.valid_until < today() %}<span class="badge s-cancelled">Expired</span> <span class="small muted">{{ x.valid_until|nice_date }} – prepare a new one</span>
-          {% elif x.status == 'Signed' %}<span class="badge s-completed">Signed</span>{% if x.valid_until %} <span class="small {{ 'error-text' if x.valid_until <= soon_date() }}">valid until {{ x.valid_until|nice_date }}</span>{% endif %} <span class="small muted">{{ x.signed_on|nice_date }} · witness {{ x.witness }}{% if x.doctor_name %} · {{ x.doctor_name }}{% endif %}{% if x.file %} · <a href="{{ url_for('ivfconsent.scan', xid=x.id) }}">scan</a>{% endif %} · v{{ x.version }}</span>
-          {% elif x.status == 'Pending' %}<span class="badge s-checkedin">Awaiting signature</span> <span class="small muted">prepared {{ x.created_at|nice_date }}</span>
-          {% else %}<span class="badge s-cancelled">Withdrawn</span> <span class="small muted">{{ x.withdraw_reason }}</span>{% endif %}</td>
+        <td>{% if not x %}<span class="badge s-scheduled">{{ tr("Not prepared") }}</span>
+          {% elif x.status == 'Signed' and x.valid_until and x.valid_until < today() %}<span class="badge s-cancelled">{{ tr("Expired") }}</span> <span class="small muted">{{ x.valid_until|nice_date }} {{ tr("– prepare a new one") }}</span>
+          {% elif x.status == 'Signed' %}<span class="badge s-completed">{{ tr("Signed") }}</span>{% if x.valid_until %} <span class="small {{ 'error-text' if x.valid_until <= soon_date() }}">{{ tr("valid until") }} {{ x.valid_until|nice_date }}</span>{% endif %} <span class="small muted">{{ x.signed_on|nice_date }} {{ tr("· witness") }} {{ x.witness }}{% if x.doctor_name %} · {{ x.doctor_name }}{% endif %}{% if x.file %} · <a href="{{ url_for('ivfconsent.scan', xid=x.id) }}">{{ tr("scan") }}</a>{% endif %} · v{{ x.version }}</span>
+          {% elif x.status == 'Pending' %}<span class="badge s-checkedin">{{ tr("Awaiting signature") }}</span> <span class="small muted">{{ tr("prepared") }} {{ x.created_at|nice_date }}</span>
+          {% else %}<span class="badge s-cancelled">{{ tr("Withdrawn") }}</span> <span class="small muted">{{ x.withdraw_reason }}</span>{% endif %}</td>
         <td class="right nowrap">
-          {% if x and x.status != 'Withdrawn' and can_print %}<a class="btn small" href="{{ url_for('ivfconsent.print_consent', xid=x.id) }}" target="_blank">Print</a>{% endif %}
+          {% if x and x.status != 'Withdrawn' and can_print %}<a class="btn small" href="{{ url_for('ivfconsent.print_consent', xid=x.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
           {% if can_edit and (not x or x.status == 'Withdrawn' or (x.status == 'Signed' and x.valid_until and x.valid_until < today())) %}
           <form class="inline" method="post" action="{{ urls[r.kind] }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back }}">
             {% if r.extra %}<input type="number" name="{{ r.extra[0] }}" min="{{ r.extra[2] }}" max="{{ r.extra[3] }}" step="1" required class="w-sm" aria-label="{{ r.extra[1] }}" placeholder="{{ r.extra[1] }}" title="{{ r.extra[1] }}">{% endif %}
-            <button class="btn small">Prepare</button>
+            <button class="btn small">{{ tr("Prepare") }}</button>
           </form>{% endif %}
         </td></tr>
       {% if can_edit and x and x.status == 'Pending' %}
       <tr><td colspan="4">
         <form class="toolbar" method="post" action="{{ url_for('ivfconsent.sign', xid=x.id) }}" enctype="multipart/form-data">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <label>Signed on <input type="date" name="signed_on" value="{{ today() }}" max="{{ today() }}" required></label>
-          {% for s in r.signers %}<label class="check"><input type="checkbox" name="signed_{{ s }}" value="1" required> {{ signer_names[s] }} signed</label>{% endfor %}
-          <input name="witness" required maxlength="100" placeholder="Witness name" aria-label="Witness name">
-          <select name="doctor_id" required aria-label="Doctor"><option value="">Doctor…</option>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select>
-          <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="Scan of the signed copy">
-          <button class="btn primary small">Record signature</button>
+          <label>{{ tr("Signed on") }} <input type="date" name="signed_on" value="{{ today() }}" max="{{ today() }}" required></label>
+          {% for s in r.signers %}<label class="check"><input type="checkbox" name="signed_{{ s }}" value="1" required> {{ signer_names[s] }} {{ tr("signed") }}</label>{% endfor %}
+          <input name="witness" required maxlength="100" placeholder="{{ tr('Witness name') }}" aria-label="{{ tr('Witness name') }}">
+          <select name="doctor_id" required aria-label="{{ tr('Doctor') }}"><option value="">{{ tr("Doctor…") }}</option>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select>
+          <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="{{ tr('Scan of the signed copy') }}">
+          <button class="btn primary small">{{ tr("Record signature") }}</button>
         </form></td></tr>
       {% endif %}
       {% if can_edit and x and x.status in ('Pending', 'Signed') %}
-      <tr><td colspan="4"><details class="cancel-box"><summary class="small">Withdraw {{ r.template.title|lower }}</summary>
-        <form method="post" action="{{ url_for('ivfconsent.withdraw', xid=x.id) }}" data-confirm="Withdraw this consent? Steps that need it will be refused.">
+      <tr><td colspan="4"><details class="cancel-box"><summary class="small">{{ tr("Withdraw") }} {{ r.template.title|lower }}</summary>
+        <form method="post" action="{{ url_for('ivfconsent.withdraw', xid=x.id) }}" data-confirm="{{ tr('Withdraw this consent? Steps that need it will be refused.') }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <input name="reason" required maxlength="300" placeholder="Reason" aria-label="Reason">
-          <button class="btn danger small">Withdraw</button></form></details></td></tr>
+          <input name="reason" required maxlength="300" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}">
+          <button class="btn danger small">{{ tr("Withdraw") }}</button></form></details></td></tr>
       {% endif %}
     {% endfor %}</tbody>
   </table></div>

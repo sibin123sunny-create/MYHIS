@@ -1,50 +1,49 @@
 {% extends "base.html" %}
 {% from "ivf/_partner.html" import partner with context %}
-{% block title %}Link a couple{% endblock %}
+{% block title %}{{ tr("Link a couple") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Link a couple (IVF)</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('ivf.index') }}">Back to couples</a></div></div>
-<p class="muted">Register each partner first (Front Office → Patient Registration), then link them here. A patient can be
-  in one active couple at a time.</p>
+<div class="head"><h1>{{ tr("Link a couple (IVF)") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivf.index') }}">{{ tr("Back to couples") }}</a></div></div>
+<p class="muted">{{ tr("Register each partner first (Front Office → Patient Registration), then link them here. A patient can be in one active couple at a time.") }}</p>
 <div class="two-col">
   <section class="card">
-    <h2>Female partner</h2>
+    <h2>{{ tr("Female partner") }}</h2>
     {% if female %}{{ partner(female, 'Patient') }}
-      <a class="btn small ghost" href="{{ url_for('ivf.create', male_id=male.id if male else None, gender='Female') }}">Change</a>
-    {% else %}<p class="muted">Search below for the female partner.</p>{% endif %}
+      <a class="btn small ghost" href="{{ url_for('ivf.create', male_id=male.id if male else None, gender='Female') }}">{{ tr("Change") }}</a>
+    {% else %}<p class="muted">{{ tr("Search below for the female partner.") }}</p>{% endif %}
   </section>
   <section class="card">
-    <h2>Male partner</h2>
+    <h2>{{ tr("Male partner") }}</h2>
     {% if male %}{{ partner(male, 'Patient') }}
-      <a class="btn small ghost" href="{{ url_for('ivf.create', female_id=female.id if female else None, gender='Male') }}">Change</a>
-    {% else %}<p class="muted">Search below for the male partner.</p>{% endif %}
+      <a class="btn small ghost" href="{{ url_for('ivf.create', female_id=female.id if female else None, gender='Male') }}">{{ tr("Change") }}</a>
+    {% else %}<p class="muted">{{ tr("Search below for the male partner.") }}</p>{% endif %}
   </section>
 </div>
 
 {% if not female or not male %}
 <section class="card">
-  <h2>Find the {{ 'female' if need == 'Female' else 'male' }} partner</h2>
+  <h2>{{ tr("Find the") }} {{ 'female' if need == 'Female' else 'male' }} {{ tr("partner") }}</h2>
   <form class="toolbar" method="get" action="{{ url_for('ivf.create') }}">
     {% if female %}<input type="hidden" name="female_id" value="{{ female.id }}">{% endif %}
     {% if male %}<input type="hidden" name="male_id" value="{{ male.id }}">{% endif %}
     <input type="hidden" name="gender" value="{{ need }}">
-    <input type="search" name="q" value="{{ q }}" placeholder="Name, phone or MRN" aria-label="Search patient" autofocus>
-    <button class="btn">Search</button>
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Name, phone or MRN') }}" aria-label="{{ tr('Search patient') }}" autofocus>
+    <button class="btn">{{ tr("Search") }}</button>
     {% if not female and not male %}
-    <a class="btn ghost" href="{{ url_for('ivf.create', gender='Male' if need == 'Female' else 'Female') }}">Search {{ 'male' if need == 'Female' else 'female' }} patients instead</a>
+    <a class="btn ghost" href="{{ url_for('ivf.create', gender='Male' if need == 'Female' else tr('Female')) }}">{{ tr("Search") }} {{ 'male' if need == 'Female' else 'female' }} {{ tr("patients instead") }}</a>
     {% endif %}
   </form>
   {% if q %}
   <div class="table-wrap"><table>
-    <thead><tr><th>Patient</th><th>Age</th><th>Phone</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Age") }}</th><th>{{ tr("Phone") }}</th><th></th></tr></thead>
     <tbody>
     {% for p in results %}
       <tr><td>{{ p.full_name }} <span class="mono muted small">{{ p.mrn }}</span></td>
           <td>{{ age(p.date_of_birth) or '—' }}</td><td>{{ p.phone or '—' }}</td>
-          <td class="right">{% if p.linked_to %}<span class="muted small">In couple {{ p.linked_to }}</span>{% else %}
-            <a class="btn small" href="{{ url_for('ivf.create', female_id=p.id if need == 'Female' else (female.id if female else None), male_id=p.id if need == 'Male' else (male.id if male else None)) }}">Choose</a>{% endif %}</td></tr>
+          <td class="right">{% if p.linked_to %}<span class="muted small">{{ tr("In couple") }} {{ p.linked_to }}</span>{% else %}
+            <a class="btn small" href="{{ url_for('ivf.create', female_id=p.id if need == 'Female' else (female.id if female else None), male_id=p.id if need == 'Male' else (male.id if male else None)) }}">{{ tr("Choose") }}</a>{% endif %}</td></tr>
     {% else %}
-      <tr><td colspan="4" class="muted">No {{ need|lower }} patients match “{{ q }}”.{% if q|length < 2 %} Type at least 2 characters.{% endif %}</td></tr>
+      <tr><td colspan="4" class="muted">{{ tr("No") }} {{ need|lower }} {{ tr("patients match “") }}{{ q }}”.{% if q|length < 2 %} {{ tr("Type at least 2 characters.") }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -57,10 +56,10 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="female_id" value="{{ female.id }}">
   <input type="hidden" name="male_id" value="{{ male.id }}">
-  <h2>Couple details</h2>
-  <label>Married since <input type="date" name="married_since" value="{{ form.married_since }}" max="{{ today() }}"></label>
-  <label>Notes <textarea name="notes" rows="2" maxlength="500" placeholder="e.g. referred by, years trying to conceive">{{ form.notes }}</textarea></label>
-  <div class="form-actions"><button class="btn primary">Link couple</button></div>
+  <h2>{{ tr("Couple details") }}</h2>
+  <label>{{ tr("Married since") }} <input type="date" name="married_since" value="{{ form.married_since }}" max="{{ today() }}"></label>
+  <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="500" placeholder="{{ tr('e.g. referred by, years trying to conceive') }}">{{ form.notes }}</textarea></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Link couple") }}</button></div>
 </form>
 {% endif %}
 {% endblock %}

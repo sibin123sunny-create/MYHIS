@@ -1,25 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Cryo Storage{% endblock %}
+{% block title %}{{ tr("Cryo Storage") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Embryology &amp; Cryo Storage</h1>
-  <div class="actions"><button class="btn" type="button" data-print>Print list</button></div></div>
-<p class="muted">Frozen embryos by tank, canister and position. Embryos are graded, frozen and thawed on the treatment cycle
-  page (Treatment Cycles → cycle → Embryology).</p>
+<div class="head"><h1>{{ tr("Embryology & Cryo Storage") }}</h1>
+  <div class="actions"><button class="btn" type="button" data-print>{{ tr("Print list") }}</button></div></div>
+<p class="muted">{{ tr("Frozen embryos by tank, canister and position. Embryos are graded, frozen and thawed on the treatment cycle page (Treatment Cycles → cycle → Embryology).") }}</p>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Couple, cycle, name or device label" aria-label="Search frozen embryos">
-  <select name="tank" data-autosubmit><option value="">All tanks</option>{% for t in tanks %}<option {{ 'selected' if t == tank }}>{{ t }}</option>{% endfor %}</select>
-  <button class="btn">Search</button>
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Couple, cycle, name or device label') }}" aria-label="{{ tr('Search frozen embryos') }}">
+  <select name="tank" data-autosubmit><option value="">{{ tr("All tanks") }}</option>{% for t in tanks %}<option {{ 'selected' if t == tank }}>{{ t }}</option>{% endfor %}</select>
+  <button class="btn">{{ tr("Search") }}</button>
 </form>
 <div class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Tank / canister / position</th><th>Device</th><th>Embryo</th><th>Grade</th><th>Couple</th><th>Frozen</th><th>Days stored</th></tr></thead>
+  <thead><tr><th>{{ tr("Tank / canister / position") }}</th><th>{{ tr("Device") }}</th><th>{{ tr("Embryo") }}</th><th>{{ tr("Grade") }}</th><th>{{ tr("Couple") }}</th><th>{{ tr("Frozen") }}</th><th>{{ tr("Days stored") }}</th></tr></thead>
   <tbody>{% for e in rows %}
     <tr><td><strong>{{ e.tank }}</strong> / {{ e.canister }} / {{ e.position }}</td><td class="mono">{{ e.device_label }}</td>
-      <td><a class="mono" href="{{ url_for('ivfcycle.view', cid=e.cycle_id) }}#embryology">{{ e.cycle_no }}-E{{ e.embryo_no }}</a> <span class="muted small">{{ e.insemination }}</span>{% if e.egg_donor_id %} <span class="badge" title="Donor eggs">DE</span>{% endif %}{% if e.sperm_donor_id %} <span class="badge" title="Donor sperm">DS</span>{% endif %}</td>
+      <td><a class="mono" href="{{ url_for('ivfcycle.view', cid=e.cycle_id) }}#embryology">{{ e.cycle_no }}-E{{ e.embryo_no }}</a> <span class="muted small">{{ e.insemination }}</span>{% if e.egg_donor_id %} <span class="badge" title="{{ tr('Donor eggs') }}">{{ tr("DE") }}</span>{% endif %}{% if e.sperm_donor_id %} <span class="badge" title="{{ tr('Donor sperm') }}">{{ tr("DS") }}</span>{% endif %}</td>
       <td>{{ e.day5 or e.day3 or e.day1 or '—' }}</td>
-      <td><span class="mono">{{ e.couple_no }}</span> · {{ e.female_name }} <span class="mono muted small">{{ e.female_mrn }}</span> &amp; {{ e.male_name }}</td>
+      <td><span class="mono">{{ e.couple_no }}</span> · {{ e.female_name }} <span class="mono muted small">{{ e.female_mrn }}</span> {{ tr("&") }} {{ e.male_name }}</td>
       <td class="nowrap">{{ e.frozen_at|nice_date }}</td>
       <td>{{ e.days if e.days is not none else '—' }}</td></tr>
-  {% else %}<tr><td colspan="7" class="muted">No frozen embryos{{ ' match' if q or tank else '' }}.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr('No frozen embryos match.') if q or tank else tr('No frozen embryos.') }}</td></tr>{% endfor %}</tbody>
 </table></div>
-<p class="small muted">{{ rows|length }} frozen embryo(s).</p></div>
+<p class="small muted">{{ rows|length }} {{ tr("frozen embryo(s).") }}</p></div>
 {% endblock %}

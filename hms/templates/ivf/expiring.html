@@ -1,30 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Expiry reminders{% endblock %}
+{% block title %}{{ tr("Expiry reminders") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>IVF expiry reminders</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('ivfcycle.index') }}">Treatment cycles</a></div></div>
-<form class="toolbar" method="get"><label>Due within <input type="number" name="days" value="{{ days }}" min="1" max="365" class="w-sm"> days</label>
-  <button class="btn">Show</button></form>
-<p class="muted">Consents that end (forms with a validity period, embryo storage by the years agreed), donor screening, and
-  quarantined donor sperm due for a retest. Expired items are red: their step is refused until renewed.</p>
-<section class="card"><h2>Consents ({{ x.consents|length }})</h2>
-  <div class="table-wrap"><table><thead><tr><th>Valid until</th><th>Consent</th><th>For</th><th></th></tr></thead>
+<div class="head"><h1>{{ tr("IVF expiry reminders") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivfcycle.index') }}">{{ tr("Treatment cycles") }}</a></div></div>
+<form class="toolbar" method="get"><label>{{ tr("Due within") }} <input type="number" name="days" value="{{ days }}" min="1" max="365" class="w-sm"> {{ tr("days") }}</label>
+  <button class="btn">{{ tr("Show") }}</button></form>
+<p class="muted">{{ tr("Consents that end (forms with a validity period, embryo storage by the years agreed), donor screening, and quarantined donor sperm due for a retest. Expired items are red: their step is refused until renewed.") }}</p>
+<section class="card"><h2>{{ tr("Consents (") }}{{ x.consents|length }})</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Valid until") }}</th><th>{{ tr("Consent") }}</th><th>{{ tr("For") }}</th><th></th></tr></thead>
     <tbody>{% for c in x.consents %}<tr><td class="nowrap {{ 'error-text' if c.valid_until < today }}">{{ c.valid_until|nice_date }}{{ ' – expired' if c.valid_until < today }}</td>
-      <td>{{ c.title }}{% if c.storage_years %} <span class="small muted">({{ c.storage_years }} yr storage)</span>{% endif %}</td>
-      <td>{% if c.cycle_id %}<span class="mono">{{ c.cycle_no }}</span> · {{ c.female_name }} <span class="small muted">{{ c.couple_no }}</span>{% else %}Donor <span class="mono">{{ c.donor_code }}</span>{% endif %}</td>
-      <td>{% if c.cycle_id %}<a class="btn small ghost" href="{{ url_for('ivfcycle.view', cid=c.cycle_id) }}#consents">Open cycle</a>{% elif can('ivf_donors') %}<a class="btn small ghost" href="{{ url_for('ivfdonor.view', did=c.donor_id) }}#consents">Open donor</a>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="4" class="muted">Nothing due.</td></tr>{% endfor %}</tbody></table></div></section>
+      <td>{{ c.title }}{% if c.storage_years %} <span class="small muted">({{ c.storage_years }} {{ tr("yr storage)") }}</span>{% endif %}</td>
+      <td>{% if c.cycle_id %}<span class="mono">{{ c.cycle_no }}</span> · {{ c.female_name }} <span class="small muted">{{ c.couple_no }}</span>{% else %}{{ tr("Donor") }} <span class="mono">{{ c.donor_code }}</span>{% endif %}</td>
+      <td>{% if c.cycle_id %}<a class="btn small ghost" href="{{ url_for('ivfcycle.view', cid=c.cycle_id) }}#consents">{{ tr("Open cycle") }}</a>{% elif can('ivf_donors') %}<a class="btn small ghost" href="{{ url_for('ivfdonor.view', did=c.donor_id) }}#consents">{{ tr("Open donor") }}</a>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">{{ tr("Nothing due.") }}</td></tr>{% endfor %}</tbody></table></div></section>
 <div class="two-col">
-  <section class="card"><h2>Donor screening ({{ x.donors|length }})</h2>
-    <div class="table-wrap"><table><thead><tr><th>Valid until</th><th>Donor</th><th></th></tr></thead>
+  <section class="card"><h2>{{ tr("Donor screening (") }}{{ x.donors|length }})</h2>
+    <div class="table-wrap"><table><thead><tr><th>{{ tr("Valid until") }}</th><th>{{ tr("Donor") }}</th><th></th></tr></thead>
       <tbody>{% for d in x.donors %}<tr><td class="{{ 'error-text' if d.screening_valid_until < today }}">{{ d.screening_valid_until|nice_date }}</td>
         <td class="mono">{{ d.donor_code }} <span class="small muted">{{ 'egg' if d.donor_type == 'Oocyte' else 'sperm' }}</span></td>
-        <td>{% if can('ivf_donors') %}<a class="btn small ghost" href="{{ url_for('ivfdonor.view', did=d.id) }}#screening">Retest</a>{% endif %}</td></tr>
-      {% else %}<tr><td colspan="3" class="muted">Nothing due.</td></tr>{% endfor %}</tbody></table></div></section>
-  <section class="card"><h2>Sperm vials due for retest ({{ x.vials|length }})</h2>
-    <div class="table-wrap"><table><thead><tr><th>Quarantine until</th><th>Vial</th><th></th></tr></thead>
+        <td>{% if can('ivf_donors') %}<a class="btn small ghost" href="{{ url_for('ivfdonor.view', did=d.id) }}#screening">{{ tr("Retest") }}</a>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">{{ tr("Nothing due.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+  <section class="card"><h2>{{ tr("Sperm vials due for retest (") }}{{ x.vials|length }})</h2>
+    <div class="table-wrap"><table><thead><tr><th>{{ tr("Quarantine until") }}</th><th>{{ tr("Vial") }}</th><th></th></tr></thead>
       <tbody>{% for v in x.vials %}<tr><td>{{ v.quarantine_until|nice_date }}</td><td class="mono">{{ v.label }}</td>
-        <td>{% if can('ivf_donors') %}<a class="btn small ghost" href="{{ url_for('ivfdonor.view', did=v.donor_id) }}#samples">Open donor</a>{% endif %}</td></tr>
-      {% else %}<tr><td colspan="3" class="muted">Nothing due.</td></tr>{% endfor %}</tbody></table></div></section>
+        <td>{% if can('ivf_donors') %}<a class="btn small ghost" href="{{ url_for('ivfdonor.view', did=v.donor_id) }}#samples">{{ tr("Open donor") }}</a>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">{{ tr("Nothing due.") }}</td></tr>{% endfor %}</tbody></table></div></section>
 </div>
 {% endblock %}

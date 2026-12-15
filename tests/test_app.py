@@ -10946,6 +10946,28 @@ def test_dental_and_operation_theatre_pages_in_arabic(app, client):
     assert "Assistant surgeon (% of surgeon fee)" in client.get("/master/ot-tariff/").get_data(as_text=True)
 
 
+def test_ivf_pages_in_arabic(app, client):
+    """55b-4c: IVF couples, cycles, embryology, lab, donors, packages and consent forms in Arabic."""
+    login(client)
+    couple = ivf_couple(client, app)
+    cid = int(start_cycle(client, couple, "ICSI").headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    arabic_pages_keep_english_values(app, client, {"ivf", "ivfcycle", "embryology", "ivflab", "ivfpkg", "ivfdonor",
+                                                   "ivfconsent", "ivfconsentforms"}, 6)
+    cycles = client.get("/ivf/cycles/").get_data(as_text=True)
+    assert 'dir="rtl"' in cycles and "دورات العلاج" in cycles
+    for page in (f"/ivf/cycles/{cid}", f"/ivf/cycles/new?couple_id={couple}", f"/service/ivf-lab/{cid}"):
+        assert client.get(page).status_code == 200, page
+        html = client.get(page).get_data(as_text=True)
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[\u0600-\u06FF]", val.group(1) if val else text), (page, attrs, text)
+    assert "البروتوكول" in client.get(f"/ivf/cycles/{cid}").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

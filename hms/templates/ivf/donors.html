@@ -1,27 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Donors{% endblock %}
+{% block title %}{{ tr("Donors") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Donors</h1>
-  <div class="actions">{% if can('ivf_donors', 'create') %}<a class="btn" href="{{ url_for('ivfdonor.create', type='Sperm') }}">Register sperm donor</a>
-    <a class="btn primary" href="{{ url_for('ivfdonor.create', type='Oocyte') }}">Register egg donor</a>{% endif %}</div></div>
-<p class="muted">Donors are anonymous to recipients: cycles show only the donor code and characteristics. A donor is used only
-  when eligible (complete, normal screening), within the screening validity and under the use limit.</p>
+<div class="head"><h1>{{ tr("Donors") }}</h1>
+  <div class="actions">{% if can('ivf_donors', 'create') %}<a class="btn" href="{{ url_for('ivfdonor.create', type='Sperm') }}">{{ tr("Register sperm donor") }}</a>
+    <a class="btn primary" href="{{ url_for('ivfdonor.create', type='Oocyte') }}">{{ tr("Register egg donor") }}</a>{% endif %}</div></div>
+<p class="muted">{{ tr("Donors are anonymous to recipients: cycles show only the donor code and characteristics. A donor is used only when eligible (complete, normal screening), within the screening validity and under the use limit.") }}</p>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ f.q }}" placeholder="Donor code, name or phone" aria-label="Search donors">
-  <select name="type" data-autosubmit><option value="">Egg and sperm</option>{% for t in types %}<option value="{{ t }}" {{ 'selected' if f.type == t }}>{{ 'Egg (oocyte)' if t == 'Oocyte' else t }}</option>{% endfor %}</select>
-  <select name="status" data-autosubmit><option value="">Any status</option>{% for s in statuses %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}</select>
-  <select name="blood_group" data-autosubmit><option value="">Any blood group</option>{% for b in blood_groups %}<option {{ 'selected' if f.blood_group == b }}>{{ b }}</option>{% endfor %}</select>
-  <button class="btn">Search</button>
+  <input type="search" name="q" value="{{ f.q }}" placeholder="{{ tr('Donor code, name or phone') }}" aria-label="{{ tr('Search donors') }}">
+  <select name="type" data-autosubmit><option value="">{{ tr("Egg and sperm") }}</option>{% for t in types %}<option value="{{ t }}" {{ 'selected' if f.type == t }}>{{ tr('Egg (oocyte)') if t == 'Oocyte' else t }}</option>{% endfor %}</select>
+  <select name="status" data-autosubmit><option value="">{{ tr("Any status") }}</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ tr(s) }}</option>{% endfor %}</select>
+  <select name="blood_group" data-autosubmit><option value="">{{ tr("Any blood group") }}</option>{% for b in blood_groups %}<option {{ 'selected' if f.blood_group == b }}>{{ b }}</option>{% endfor %}</select>
+  <button class="btn">{{ tr("Search") }}</button>
 </form>
 <div class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Donor</th><th>Type</th><th>Age</th><th>Blood group</th><th>Height</th><th>Ethnicity / education</th><th>Used</th><th>Vials</th><th>Screening valid</th><th>Status</th></tr></thead>
+  <thead><tr><th>{{ tr("Donor") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Age") }}</th><th>{{ tr("Blood group") }}</th><th>{{ tr("Height") }}</th><th>{{ tr("Ethnicity / education") }}</th><th>{{ tr("Used") }}</th><th>{{ tr("Vials") }}</th><th>{{ tr("Screening valid") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>{% for d in rows %}
     <tr><td><a class="mono" href="{{ url_for('ivfdonor.view', did=d.id) }}">{{ d.donor_code }}</a></td>
-      <td>{{ 'Egg' if d.donor_type == 'Oocyte' else 'Sperm' }}</td><td>{{ age(d.date_of_birth) }}</td><td>{{ d.blood_group or '—' }}</td>
+      <td>{{ tr('Egg') if d.donor_type == 'Oocyte' else tr('Sperm') }}</td><td>{{ age(d.date_of_birth) }}</td><td>{{ d.blood_group or '—' }}</td>
       <td>{{ '%g cm'|format(d.height_cm) if d.height_cm else '—' }}</td><td>{{ d.ethnicity or '' }}{% if d.education %} · {{ d.education }}{% endif %}</td>
       <td>{{ d.used }} / {{ d.use_limit }}</td><td>{{ d.vials if d.donor_type == 'Sperm' else '' }}</td>
       <td class="nowrap">{% if d.screening_valid_until %}<span class="{{ 'error-text' if d.screening_valid_until < today }}">{{ d.screening_valid_until|nice_date }}</span>{% else %}—{% endif %}</td>
-      <td><span class="badge {{ 's-completed' if d.status == 'Eligible' else ('s-cancelled' if d.status in ('Not eligible', 'Retired') else 's-scheduled') }}">{{ d.status }}</span></td></tr>
-  {% else %}<tr><td colspan="10" class="muted">No donors{{ ' match' if f.q or f.type or f.status or f.blood_group else ' yet' }}.</td></tr>{% endfor %}</tbody>
+      <td><span class="badge {{ 's-completed' if d.status == 'Eligible' else ('s-cancelled' if d.status in ('Not eligible', 'Retired') else 's-scheduled') }}">{{ tr(d.status) }}</span></td></tr>
+  {% else %}<tr><td colspan="10" class="muted">{{ tr('No donors match.') if f.q or f.type or f.status or f.blood_group else tr('No donors yet.') }}</td></tr>{% endfor %}</tbody>
 </table></div></div>
 {% endblock %}

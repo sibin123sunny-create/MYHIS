@@ -1,39 +1,38 @@
 {% extends "base.html" %}
-{% block title %}IVF Couples{% endblock %}
+{% block title %}{{ tr("IVF Couples") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Couples</h1>
+  <h1>{{ tr("Couples") }}</h1>
   <div class="actions">
-    {% if can('ivf_couples', 'create') %}<a class="btn primary" href="{{ url_for('ivf.create') }}">Link a couple</a>{% endif %}
+    {% if can('ivf_couples', 'create') %}<a class="btn primary" href="{{ url_for('ivf.create') }}">{{ tr("Link a couple") }}</a>{% endif %}
   </div>
 </div>
-<p class="muted">Each partner is registered as a patient of their own; a couple links them. A couple visit (encounter type
-  marked <em>Couple visit</em>, e.g. IVF) opens an encounter for both partners, billed once on the female partner.</p>
+<p class="muted">{{ tr("Each partner is registered as a patient of their own; a couple links them. A couple visit (encounter type marked") }} <em>{{ tr("Couple visit") }}</em>{{ tr(", e.g. IVF) opens an encounter for both partners, billed once on the female partner.") }}</p>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Couple no., name or MRN" aria-label="Search couples">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Couple no., name or MRN') }}" aria-label="{{ tr('Search couples') }}">
   <select name="status" data-autosubmit>
-    <option value="Active" {{ 'selected' if status == 'Active' }}>Active</option>
-    <option value="Unlinked" {{ 'selected' if status == 'Unlinked' }}>Unlinked</option>
-    <option value="All" {{ 'selected' if status not in ('Active', 'Unlinked') }}>All</option>
+    <option value="Active" {{ 'selected' if status == 'Active' }}>{{ tr("Active") }}</option>
+    <option value="Unlinked" {{ 'selected' if status == 'Unlinked' }}>{{ tr("Unlinked") }}</option>
+    <option value="All" {{ 'selected' if status not in ('Active', 'Unlinked') }}>{{ tr("All") }}</option>
   </select>
-  <button class="btn">Search</button>
+  <button class="btn">{{ tr("Search") }}</button>
 </form>
 <div class="card">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Couple</th><th>Female partner</th><th>Male partner</th><th>Linked</th><th>Couple visits</th><th>Status</th></tr></thead>
+    <thead><tr><th>{{ tr("Couple") }}</th><th>{{ tr("Female partner") }}</th><th>{{ tr("Male partner") }}</th><th>{{ tr("Linked") }}</th><th>{{ tr("Couple visits") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>
     {% for c in rows %}
       <tr>
         <td><a class="mono" href="{{ url_for('ivf.view', cid=c.id) }}">{{ c.couple_no }}</a></td>
-        <td>{{ c.female_name }} <span class="mono muted small">{{ c.female_mrn }}</span>{% if c.female_dob %} <span class="muted small">· {{ age(c.female_dob) }} yrs</span>{% endif %}</td>
-        <td>{{ c.male_name }} <span class="mono muted small">{{ c.male_mrn }}</span>{% if c.male_dob %} <span class="muted small">· {{ age(c.male_dob) }} yrs</span>{% endif %}</td>
+        <td>{{ c.female_name }} <span class="mono muted small">{{ c.female_mrn }}</span>{% if c.female_dob %} <span class="muted small">· {{ age(c.female_dob) }} {{ tr("yrs") }}</span>{% endif %}</td>
+        <td>{{ c.male_name }} <span class="mono muted small">{{ c.male_mrn }}</span>{% if c.male_dob %} <span class="muted small">· {{ age(c.male_dob) }} {{ tr("yrs") }}</span>{% endif %}</td>
         <td class="nowrap">{{ c.created_at|nice_date }}</td>
         <td>{{ c.visits }}</td>
-        <td><span class="badge {{ 's-completed' if c.status == 'Active' else 's-cancelled' }}">{{ c.status }}</span></td>
+        <td><span class="badge {{ 's-completed' if c.status == 'Active' else 's-cancelled' }}">{{ tr(c.status) }}</span></td>
       </tr>
     {% else %}
-      <tr><td colspan="6" class="muted">No couples{{ ' match' if q else ' yet' }}.</td></tr>
+      <tr><td colspan="6" class="muted">{{ tr('No couples match.') if q else tr('No couples yet.') }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

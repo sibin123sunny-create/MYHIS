@@ -264,7 +264,7 @@ def variable_texts():
             | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
                                                                    "Discharge advised", "Discharged"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts())
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
@@ -277,7 +277,9 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "emr", "diagnostics", "lab", "imaging", "clinical_notes", "critical", "allergies", "order_sets",
                    "interactions", "lab_rejections", "assessments",
                    # 55b-4b: dental and operation theatre
-                   "dental", "dental_lab", "ot", "ot_tariff", "ot_pac", "ot_schedule", "ot_case", "ot_billing")
+                   "dental", "dental_lab", "ot", "ot_tariff", "ot_pac", "ot_schedule", "ot_case", "ot_billing",
+                   # 55b-4c: IVF
+                   "ivf", "ivf_cycles", "ivf_lab", "ivf_billing", "ivf_donors", "ivf_consents")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 
@@ -395,6 +397,19 @@ def surgical_texts():
             | set(ot_case.AIRWAYS) | set(ot_case.DESTINATIONS)
             | {"Active", "Resolved", "Planned", "Done", "Cancelled", "Signed", "Pending", "Withdrawn", "In-house",
                "External"})
+
+
+def ivf_texts():
+    """Values of IVF shown through tr() (55b-4c)."""
+    from . import ivf_billing, ivf_consents, ivf_cycles, ivf_donors, ivf_lab
+    return (set(ivf_cycles.CYCLE_TYPES) | set(ivf_cycles.STATUS_LABEL.values()) | set(ivf_cycles.SPERM_SOURCES)
+            | set(ivf_cycles.DIFFICULTY) | set(ivf_cycles.DAY1) | set(ivf_cycles.END_STATES) | set(ivf_cycles.END_STATES.values())
+            | set(ivf_lab.SPERM_SOURCES) | set(ivf_lab.PREP_METHODS) | set(ivf_lab.BOOKING_KINDS)
+            | set(ivf_billing.STAGES.values()) | set(ivf_donors.DONOR_TYPES) | set(ivf_donors.STATUSES)
+            | set(ivf_consents.SIGNERS.values()) | {v[0] for v in ivf_consents.KINDS.values()}
+            | {"Active", "Unlinked", "Planned", "Stimulation", "Culture", "Transferred", "Completed", "Cancelled",
+               "Frozen", "Used", "Discarded", "Arrested", "Prepared", "Signed", "Withdrawn", "Pending", "Booked", "Done",
+               "Normal", "Abnormal", "Released", "Quarantine"})
 
 
 def missing(code="ar"):

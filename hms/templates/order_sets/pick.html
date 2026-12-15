@@ -30,7 +30,7 @@
         {% if l.kind == 'service' %}
         <td><strong>{{ l.service_name }}</strong> <span class="muted small">{{ l.category }}</span>
           {% if done %}<div class="small warn-text">{{ tr("Already ordered in this visit") }}</div>{% elif not l.service_active %}<div class="small warn-text">{{ tr("No longer active") }}</div>{% endif %}</td>
-        <td class="small">{{ tr("Qty") }} {{ l.qty }} · <select name="priority_{{ l.id }}" aria-label="{{ tr('Priority') }}">{% for x in priorities %}<option {{ 'selected' if x == (l.priority or tr('Routine')) }}>{{ x }}</option>{% endfor %}</select>{% if l.note %} · {{ l.note }}{% endif %}</td>
+        <td class="small">{{ tr("Qty") }} {{ l.qty }} · <select name="priority_{{ l.id }}" aria-label="{{ tr('Priority') }}">{% for x in priorities %}<option {{ 'selected' if x == (l.priority or 'Routine') }}>{{ x }}</option>{% endfor %}</select>{% if l.note %} · {{ l.note }}{% endif %}</td>
         {% else %}
         <td><strong>{{ l.drug }}</strong> <span class="badge">{{ tr("Medicine") }}</span></td>
         <td class="small">{{ [l.dose, l.route, l.frequency, l.duration]|select|join(' · ') }}{% if l.instructions %} · {{ l.instructions }}{% endif %}</td>

@@ -1,30 +1,30 @@
 {% extends "base.html" %}
-{% block title %}{{ d.donor_code if d else 'Register donor' }}{% endblock %}
+{% block title %}{{ d.donor_code if d else tr('Register donor') }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ 'Edit donor ' ~ d.donor_code if d else 'Register donor' }}</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('ivfdonor.view', did=d.id) if d else url_for('ivfdonor.index') }}">Cancel</a></div></div>
+<div class="head"><h1>{{ 'Edit donor ' ~ d.donor_code if d else tr('Register donor') }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivfdonor.view', did=d.id) if d else url_for('ivfdonor.index') }}">{{ tr("Cancel") }}</a></div></div>
 <form class="card form" method="post" action="{{ url_for('ivfdonor.view', did=d.id) if d else url_for('ivfdonor.create') }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="grid-form">
-    <label><span>Donor type<b class="star">*</b></span><select name="donor_type" required>
-      {% for t in types %}<option value="{{ t }}" {{ 'selected' if form.donor_type == t }}>{{ 'Egg (oocyte)' if t == 'Oocyte' else 'Sperm' }}</option>{% endfor %}</select></label>
-    <label><span>Name (confidential)<b class="star">*</b></span><input name="full_name" value="{{ form.full_name or '' }}" required maxlength="100"></label>
-    <label>Phone <input name="phone" value="{{ form.phone or '' }}" maxlength="30"></label>
-    <label>ID / passport number <input name="id_number" value="{{ form.id_number or '' }}" maxlength="40"></label>
-    <label><span>Date of birth<b class="star">*</b></span><input type="date" name="date_of_birth" value="{{ form.date_of_birth or '' }}" max="{{ today() }}" required></label>
-    <label>Blood group <select name="blood_group"><option value="">—</option>{% for b in blood_groups %}<option {{ 'selected' if form.blood_group == b }}>{{ b }}</option>{% endfor %}</select></label>
-    <label>Height (cm) <input type="number" step="any" min="100" max="230" name="height_cm" value="{{ form.height_cm if form.height_cm is not none else '' }}"></label>
-    <label>Weight (kg) <input type="number" step="any" min="30" max="200" name="weight_kg" value="{{ form.weight_kg if form.weight_kg is not none else '' }}"></label>
-    <label>Complexion <input name="complexion" value="{{ form.complexion or '' }}" maxlength="30" placeholder="e.g. fair, wheatish"></label>
-    <label>Eye colour <input name="eye_colour" value="{{ form.eye_colour or '' }}" maxlength="30"></label>
-    <label>Hair colour <input name="hair_colour" value="{{ form.hair_colour or '' }}" maxlength="30"></label>
-    <label>Ethnicity <input name="ethnicity" value="{{ form.ethnicity or '' }}" maxlength="40"></label>
-    <label>Education <input name="education" value="{{ form.education or '' }}" maxlength="60"></label>
-    <label>Occupation <input name="occupation" value="{{ form.occupation or '' }}" maxlength="60"></label>
-    <label><span>Use limit (cycles)<b class="star">*</b></span><input type="number" name="use_limit" min="1" max="50" step="1" value="{{ form.use_limit or 1 }}" required>
-      <span class="small muted">Set by your centre's policy and the law that applies to you.</span></label>
+    <label><span>{{ tr("Donor type") }}<b class="star">*</b></span><select name="donor_type" required>
+      {% for t in types %}<option value="{{ t }}" {{ 'selected' if form.donor_type == t }}>{{ tr('Egg (oocyte)') if t == 'Oocyte' else tr('Sperm') }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("Name (confidential)") }}<b class="star">*</b></span><input name="full_name" value="{{ form.full_name or '' }}" required maxlength="100"></label>
+    <label>{{ tr("Phone") }} <input name="phone" value="{{ form.phone or '' }}" maxlength="30"></label>
+    <label>{{ tr("ID / passport number") }} <input name="id_number" value="{{ form.id_number or '' }}" maxlength="40"></label>
+    <label><span>{{ tr("Date of birth") }}<b class="star">*</b></span><input type="date" name="date_of_birth" value="{{ form.date_of_birth or '' }}" max="{{ today() }}" required></label>
+    <label>{{ tr("Blood group") }} <select name="blood_group"><option value="">—</option>{% for b in blood_groups %}<option {{ 'selected' if form.blood_group == b }}>{{ b }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Height (cm)") }} <input type="number" step="any" min="100" max="230" name="height_cm" value="{{ form.height_cm if form.height_cm is not none else '' }}"></label>
+    <label>{{ tr("Weight (kg)") }} <input type="number" step="any" min="30" max="200" name="weight_kg" value="{{ form.weight_kg if form.weight_kg is not none else '' }}"></label>
+    <label>{{ tr("Complexion") }} <input name="complexion" value="{{ form.complexion or '' }}" maxlength="30" placeholder="{{ tr('e.g. fair, wheatish') }}"></label>
+    <label>{{ tr("Eye colour") }} <input name="eye_colour" value="{{ form.eye_colour or '' }}" maxlength="30"></label>
+    <label>{{ tr("Hair colour") }} <input name="hair_colour" value="{{ form.hair_colour or '' }}" maxlength="30"></label>
+    <label>{{ tr("Ethnicity") }} <input name="ethnicity" value="{{ form.ethnicity or '' }}" maxlength="40"></label>
+    <label>{{ tr("Education") }} <input name="education" value="{{ form.education or '' }}" maxlength="60"></label>
+    <label>{{ tr("Occupation") }} <input name="occupation" value="{{ form.occupation or '' }}" maxlength="60"></label>
+    <label><span>{{ tr("Use limit (cycles)") }}<b class="star">*</b></span><input type="number" name="use_limit" min="1" max="50" step="1" value="{{ form.use_limit or 1 }}" required>
+      <span class="small muted">{{ tr("Set by your centre's policy and the law that applies to you.") }}</span></label>
   </div>
-  <label>Notes <textarea name="notes" rows="2" maxlength="500">{{ form.notes or '' }}</textarea></label>
-  <div class="form-actions"><button class="btn primary">{{ 'Save' if d else 'Register donor' }}</button></div>
+  <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="500">{{ form.notes or '' }}</textarea></label>
+  <div class="form-actions"><button class="btn primary">{{ tr('Save') if d else tr('Register donor') }}</button></div>
 </form>
 {% endblock %}

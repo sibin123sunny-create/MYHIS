@@ -1,42 +1,42 @@
 {% extends "base.html" %}
-{% block title %}New treatment cycle{% endblock %}
+{% block title %}{{ tr("New treatment cycle") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>New treatment cycle · <span class="mono">{{ couple.couple_no }}</span></h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('ivf.view', cid=couple.id) }}">Back to couple</a></div></div>
-<p class="muted">{{ couple.female_name }} <span class="mono">{{ couple.female_mrn }}</span> &amp; {{ couple.male_name }} <span class="mono">{{ couple.male_mrn }}</span></p>
-{% if other %}<div class="flash error">Open cycle {{ other.cycle_no }}: complete or cancel it before starting another. <a href="{{ url_for('ivfcycle.view', cid=other.id) }}">Open it</a></div>{% endif %}
+<div class="head"><h1>{{ tr("New treatment cycle ·") }} <span class="mono">{{ couple.couple_no }}</span></h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivf.view', cid=couple.id) }}">{{ tr("Back to couple") }}</a></div></div>
+<p class="muted">{{ couple.female_name }} <span class="mono">{{ couple.female_mrn }}</span> {{ tr("&") }} {{ couple.male_name }} <span class="mono">{{ couple.male_mrn }}</span></p>
+{% if other %}<div class="flash error">{{ tr("Open cycle") }} {{ other.cycle_no }}: {{ tr('complete or cancel it before starting another.') }} <a href="{{ url_for('ivfcycle.view', cid=other.id) }}">{{ tr("Open it") }}</a></div>{% endif %}
 <form class="card form narrow" method="post" action="{{ url_for('ivfcycle.create') }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="couple_id" value="{{ couple.id }}">
   <input type="hidden" name="back" value="{{ request.full_path }}">
-  <label><span>Cycle type<b class="star">*</b></span>
+  <label><span>{{ tr("Cycle type") }}<b class="star">*</b></span>
     <select name="cycle_type" required>
-      {% for t in types %}<option {{ 'disabled' if t == 'FET' and not frozen }}>{{ t }}</option>{% endfor %}
+      {% for t in types %}<option value="{{ t }}" {{ 'disabled' if t == 'FET' and not frozen }}>{{ tr(t) }}</option>{% endfor %}
     </select>
-    <span class="small muted">FET thaws the couple's frozen embryos ({{ frozen }} in storage). IUI has no embryos.</span></label>
-  <label><span>Doctor<b class="star">*</b></span>
-    <select name="doctor_id" required><option value="">Choose…</option>
+    <span class="small muted">{{ tr("FET thaws the couple's frozen embryos (%(n)s in storage). IUI has no embryos.", n=frozen) }}</span></label>
+  <label><span>{{ tr("Doctor") }}<b class="star">*</b></span>
+    <select name="doctor_id" required><option value="">{{ tr("Choose…") }}</option>
       {% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></label>
   <div class="row2">
-    <label>Eggs <select name="egg_donor_id"><option value="">Own eggs</option>
-      {% for d in egg_donors %}<option value="{{ d.id }}">Donor {{ d.donor_code }} · {{ d.blood_group or '' }}</option>{% endfor %}</select></label>
-    <label>Sperm <select name="sperm_donor_id"><option value="">Partner's sperm</option>
-      {% for d in sperm_donors %}<option value="{{ d.id }}">Donor {{ d.donor_code }} · {{ d.blood_group or '' }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Eggs") }} <select name="egg_donor_id"><option value="">{{ tr("Own eggs") }}</option>
+      {% for d in egg_donors %}<option value="{{ d.id }}">{{ tr("Donor") }} {{ d.donor_code }} · {{ d.blood_group or '' }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Sperm") }} <select name="sperm_donor_id"><option value="">{{ tr("Partner's sperm") }}</option>
+      {% for d in sperm_donors %}<option value="{{ d.id }}">{{ tr("Donor") }} {{ d.donor_code }} · {{ d.blood_group or '' }}</option>{% endfor %}</select></label>
   </div>
-  <p class="small muted">Only eligible donors with valid screening, under their use limit (and with frozen vials, for sperm) are offered.
-    {% if can('ivf_donors') %}<a href="{{ url_for('ivfdonor.index') }}">Donors</a>{% endif %}</p>
+  <p class="small muted">{{ tr("Only eligible donors with valid screening, under their use limit (and with frozen vials, for sperm) are offered.") }}
+    {% if can('ivf_donors') %}<a href="{{ url_for('ivfdonor.index') }}">{{ tr("Donors") }}</a>{% endif %}</p>
   <div class="row2">
-    <label>Payer <select name="payer_type">{% for p in payers %}<option {{ 'selected' if p == payer.payer_type }}>{{ p }}</option>{% endfor %}</select></label>
-    <label>Insurance (female partner) <select name="insurance_id"><option value="">—</option>
+    <label>{{ tr("Payer") }} <select name="payer_type">{% for p in payers %}<option value="{{ p }}" {{ 'selected' if p == payer.payer_type }}>{{ tr(p) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Insurance (female partner)") }} <select name="insurance_id"><option value="">—</option>
       {% for i in insurances %}<option value="{{ i.id }}" {{ 'selected' if i.id == payer.insurance_id }}>{{ i.ins_company }}{% if i.ins_policy_number %} · {{ i.ins_policy_number }}{% endif %}</option>{% endfor %}</select></label>
   </div>
-  <label>Billing package <select name="package_id"><option value="">None (add later)</option>
+  <label>{{ tr("Billing package") }} <select name="package_id"><option value="">{{ tr("None (add later)") }}</option>
     {% for p in packages %}<option value="{{ p.id }}">{{ p.name }} ({{ p.cycle_type }})</option>{% endfor %}</select>
-    <span class="small muted">The package must be for the cycle type; its start charge goes on the IVF bill at once.</span></label>
-  <label>Protocol <select name="protocol"><option value="">—</option>{% for p in protocols %}<option>{{ p }}</option>{% endfor %}</select></label>
-  <label>LMP (last menstrual period) <input type="date" name="lmp_date" max="{{ today() }}"></label>
-  <label>Stimulation / preparation start <input type="date" name="start_date"></label>
-  <label>Plan notes <textarea name="plan_notes" rows="3" maxlength="1000" placeholder="e.g. AMH, AFC, drugs and doses planned"></textarea></label>
-  <div class="form-actions"><button class="btn primary" {{ 'disabled' if other }}>Start cycle</button></div>
+    <span class="small muted">{{ tr("The package must be for the cycle type; its start charge goes on the IVF bill at once.") }}</span></label>
+  <label>{{ tr("Protocol") }} <select name="protocol"><option value="">—</option>{% for p in protocols %}<option value="{{ p }}">{{ tr(p) }}</option>{% endfor %}</select></label>
+  <label>{{ tr("LMP (last menstrual period)") }} <input type="date" name="lmp_date" max="{{ today() }}"></label>
+  <label>{{ tr("Stimulation / preparation start") }} <input type="date" name="start_date"></label>
+  <label>{{ tr("Plan notes") }} <textarea name="plan_notes" rows="3" maxlength="1000" placeholder="{{ tr('e.g. AMH, AFC, drugs and doses planned') }}"></textarea></label>
+  <div class="form-actions"><button class="btn primary" {{ 'disabled' if other }}>{{ tr("Start cycle") }}</button></div>
 </form>
 {% endblock %}

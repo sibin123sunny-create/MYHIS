@@ -2,8 +2,8 @@
 <dl class="kv">
   <dt>{{ role }}</dt><dd>{% if can('patients') %}<a href="{{ url_for('patients.view', pid=p.id) }}">{{ p.full_name }}</a>{% else %}{{ p.full_name }}{% endif %}
     <span class="mono muted">{{ p.mrn }}</span></dd>
-  <dt>Age / Sex</dt><dd>{{ age(p.date_of_birth) or '—' }}{% if p.gender %} / {{ p.gender }}{% endif %}</dd>
-  <dt>Phone</dt><dd>{{ p.phone or '—' }}</dd>
-  {% if p.blood_group %}<dt>Blood group</dt><dd>{{ p.blood_group }}</dd>{% endif %}
+  <dt>{{ tr("Age / Sex") }}</dt><dd>{{ age(p.date_of_birth) or '—' }}{% if p.gender %} / {{ tr(p.gender) }}{% endif %}</dd>
+  <dt>{{ tr("Phone") }}</dt><dd>{{ p.phone or '—' }}</dd>
+  {% if p.blood_group %}<dt>{{ tr("Blood group") }}</dt><dd>{{ p.blood_group }}</dd>{% endif %}
 </dl>
 {% endmacro %}

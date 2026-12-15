@@ -1637,7 +1637,7 @@ and can be withdrawn, and a patient's own data can be handed over on request.
   records naming staff) – as a JSON download; audited `privacy_export`. Hand it over only after checking identity.
 - **Merge:** `patient_privacy_consents` is in `merge.MOVE`.
 
-## Phase 55b — Arabic for messages, scripts and page bodies — in slices (55b-1 to 55b-3, 55b-4a and 55b-4b done)
+## Phase 55b — Arabic for messages, scripts and page bodies — in slices (55b-1 to 55b-4 done)
 
 **Goal:** an Arabic user works in Arabic beyond the shell: messages, script texts and module pages, a slice of
 modules at a time (2,900 page texts and ~1,150 messages in all; IT pages such as Backup & Recovery, Scheduled Jobs and
@@ -1672,7 +1672,13 @@ Interfaces stay English).
   anaesthesia check-up and consents, scheduling, ward pre-op checklist, theatre case (WHO checklist, anaesthesia record,
   operation note, recovery), charges, reports, OT Tariff; their messages, statuses, decisions, checklist items,
   airways, sides, grades. Dropdowns that had no value now send the English value.
-- **Next slices:** 55b-4c IVF; 55b-5 setup screens (master, inventory) and
+- **55b-4c IVF (done).** Couples, treatment cycles (monitoring, trigger, retrieval, embryology, transfer, outcome),
+  cryo storage, IVF lab (worklist, lab sheet, procedure rooms), donors and vials, packages, consents and consent
+  forms, expiry reminders; their messages, cycle types, statuses, sperm sources, Day 1 findings, stages and signers.
+  IVF dropdowns send English values. Also fixed in this part: three comparisons that the expression wrapper had
+  translated (`x == (value or tr('Default'))`, so the default wasn't selected in Arabic) and a hidden field on the
+  IVF lab sheet that would have posted the Arabic sperm source.
+- **Next slices:** 55b-5 setup screens (master, inventory) and
   inpatient (ADT, IP chart, IP billing). Dropdown-list values (hospital data), Arabic plural
   forms and Hijri dates (needs an Umm al-Qura table) are left for later.
 - **Arabic digits (done):** Arabic-Indic (٠–٩) and Eastern Arabic-Indic (۰–۹) digits and the Arabic decimal point
@@ -1683,7 +1689,7 @@ Interfaces stay English).
 - **Tests:** `test_messages_and_script_texts_follow_the_users_language`,
   `test_arabic_digits_typed_by_users_are_saved_and_searched_as_western_digits`,
   `test_ward_pages_in_arabic_keep_english_values_and_slips_are_bilingual`, `test_emr_and_diagnostics_pages_in_arabic`
-  (helper `arabic_pages_keep_english_values`), `test_dental_and_operation_theatre_pages_in_arabic`; the catalogue test covers messages and script
+  (helper `arabic_pages_keep_english_values`), `test_dental_and_operation_theatre_pages_in_arabic`, `test_ivf_pages_in_arabic`; the catalogue test covers messages and script
   texts.
 
 ## Phase 55 — Arabic / right-to-left interface — done
@@ -1788,7 +1794,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** 55b-4c onwards (IVF, then inpatient and setup screens; 55b-1 to 55b-4b are built); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** 55b-5 (inpatient: ADT, IP chart, IP billing; setup screens; 55b-1 to 55b-4 are built); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

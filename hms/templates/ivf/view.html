@@ -5,76 +5,75 @@
 <div class="head">
   <div>
     <h1>👫 <span class="mono">{{ c.couple_no }}</span>
-      <span class="badge {{ 's-completed' if c.status == 'Active' else 's-cancelled' }}">{{ c.status }}</span></h1>
-    <p class="muted">{{ c.female_name }} &amp; {{ c.male_name }} · linked {{ c.created_at|nice_date }}{% if c.created_by_name %} by {{ c.created_by_name }}{% endif %}</p>
+      <span class="badge {{ 's-completed' if c.status == 'Active' else 's-cancelled' }}">{{ tr(c.status) }}</span></h1>
+    <p class="muted">{{ c.female_name }} {{ tr("&") }} {{ c.male_name }} {{ tr("· linked") }} {{ c.created_at|nice_date }}{% if c.created_by_name %} {{ tr("by") }} {{ c.created_by_name }}{% endif %}</p>
   </div>
   <div class="actions">
-    <a class="btn ghost" href="{{ url_for('ivf.index') }}">Back to couples</a>
-    {% if c.status == 'Active' and can('ivf_cycles', 'create') %}<a class="btn" href="{{ url_for('ivfcycle.create', couple_id=c.id) }}">Start treatment cycle</a>{% endif %}
-    {% if c.status == 'Active' and can('encounters', 'create') %}<a class="btn primary" href="{{ url_for('encounters.create', patient_id=c.female_id) }}">New couple visit</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('ivf.index') }}">{{ tr("Back to couples") }}</a>
+    {% if c.status == 'Active' and can('ivf_cycles', 'create') %}<a class="btn" href="{{ url_for('ivfcycle.create', couple_id=c.id) }}">{{ tr("Start treatment cycle") }}</a>{% endif %}
+    {% if c.status == 'Active' and can('encounters', 'create') %}<a class="btn primary" href="{{ url_for('encounters.create', patient_id=c.female_id) }}">{{ tr("New couple visit") }}</a>{% endif %}
   </div>
 </div>
-{% if c.status == 'Unlinked' %}<div class="flash error">Unlinked {{ c.unlinked_at|nice_date }}{% if c.unlinked_by_name %} by {{ c.unlinked_by_name }}{% endif %}: {{ c.unlink_reason }}</div>{% endif %}
+{% if c.status == 'Unlinked' %}<div class="flash error">{{ tr("Unlinked") }} {{ c.unlinked_at|nice_date }}{% if c.unlinked_by_name %} {{ tr("by") }} {{ c.unlinked_by_name }}{% endif %}: {{ c.unlink_reason }}</div>{% endif %}
 <div class="two-col">
-  <section class="card"><h2>Female partner</h2>{{ partner(female, 'Patient') }}</section>
-  <section class="card"><h2>Male partner</h2>{{ partner(male, 'Patient') }}</section>
+  <section class="card"><h2>{{ tr("Female partner") }}</h2>{{ partner(female, 'Patient') }}</section>
+  <section class="card"><h2>{{ tr("Male partner") }}</h2>{{ partner(male, 'Patient') }}</section>
 </div>
 
 {% if can('ivf_cycles') %}
 <section class="card">
-  <h2>Treatment cycles</h2>
+  <h2>{{ tr("Treatment cycles") }}</h2>
   {% set cycles = couple_cycles(c.id) %}
   {% if cycles %}
   <div class="table-wrap"><table>
-    <thead><tr><th>Cycle</th><th>Type</th><th>Started</th><th>Doctor</th><th>Embryos</th><th>Outcome</th><th>Status</th></tr></thead>
+    <thead><tr><th>{{ tr("Cycle") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Started") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Embryos") }}</th><th>{{ tr("Outcome") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>{% for x in cycles %}
-      <tr><td><a class="mono" href="{{ url_for('ivfcycle.view', cid=x.id) }}">{{ x.cycle_no }}</a></td><td>{{ x.cycle_type }}</td>
+      <tr><td><a class="mono" href="{{ url_for('ivfcycle.view', cid=x.id) }}">{{ x.cycle_no }}</a></td><td>{{ tr(x.cycle_type) }}</td>
         <td class="nowrap">{{ (x.start_date or x.created_at)|nice_date }}</td><td>{{ x.doctor_name }}</td><td>{{ x.embryos or '—' }}</td>
-        <td>{% if x.clinical_pregnancy == 'Yes' %}Clinical pregnancy{% elif x.beta_result %}Test {{ x.beta_result|lower }}{% elif x.no_transfer_reason %}No transfer{% else %}—{% endif %}</td>
-        <td><span class="badge {{ 'enc-open' if x.status not in ('Completed', 'Cancelled') else ('enc-closed' if x.status == 'Completed' else 'enc-cancelled') }}">{{ x.status }}</span></td></tr>
+        <td>{% if x.clinical_pregnancy == 'Yes' %}{{ tr("Clinical pregnancy") }}{% elif x.beta_result %}{{ tr("Test") }} {{ x.beta_result|lower }}{% elif x.no_transfer_reason %}{{ tr("No transfer") }}{% else %}—{% endif %}</td>
+        <td><span class="badge {{ 'enc-open' if x.status not in ('Completed', 'Cancelled') else ('enc-closed' if x.status == 'Completed' else 'enc-cancelled') }}">{{ tr(x.status) }}</span></td></tr>
     {% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="muted">No treatment cycles yet.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("No treatment cycles yet.") }}</p>{% endif %}
 </section>
 {% endif %}
 <div class="two-col">
   <section class="card">
-    <h2>Couple visits</h2>
+    <h2>{{ tr("Couple visits") }}</h2>
     {% if visits %}
     <div class="table-wrap"><table>
-      <thead><tr><th>Encounter</th><th>Date</th><th>Partner</th><th>Type · Doctor</th><th>Fee</th><th>Status</th></tr></thead>
+      <thead><tr><th>{{ tr("Encounter") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Partner") }}</th><th>{{ tr("Type · Doctor") }}</th><th>{{ tr("Fee") }}</th><th>{{ tr("Status") }}</th></tr></thead>
       <tbody>{% for v in visits %}
         <tr><td><a class="mono" href="{{ url_for('encounters.view', eid=v.id) }}">{{ v.encounter_no }}</a></td>
             <td class="nowrap">{{ v.encounter_at|nice_date }}</td>
-            <td>{{ v.patient_name }} <span class="muted small">{{ v.gender }}</span></td>
+            <td>{{ v.patient_name }} <span class="muted small">{{ tr(v.gender) }}</span></td>
             <td>{{ v.encounter_type_name or v.visit_type }} · {{ v.doctor_name }}</td>
             <td>{{ '%.2f'|format(v.fee) if v.fee is not none else '—' }}</td>
-            <td><span class="badge enc-{{ v.status|lower }}">{{ v.status }}</span></td></tr>
+            <td><span class="badge enc-{{ v.status|lower }}">{{ tr(v.status) }}</span></td></tr>
       {% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">No couple visits yet. Open one from <em>New couple visit</em> with an encounter type marked
-      Couple visit (Master → Encounter Types; each doctor's fee in Personnel → Doctors).</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No couple visits yet. Open one from") }} <em>{{ tr("New couple visit") }}</em> {{ tr("with an encounter type marked Couple visit (Master → Encounter Types; each doctor's fee in Personnel → Doctors).") }}</p>{% endif %}
   </section>
   <section class="card">
-    <h2>Couple details</h2>
+    <h2>{{ tr("Couple details") }}</h2>
     {% if can('ivf_couples', 'edit') and c.status == 'Active' %}
     <form class="form" method="post" action="{{ url_for('ivf.view', cid=c.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <label>Married since <input type="date" name="married_since" value="{{ c.married_since or '' }}" max="{{ today() }}"></label>
-      <label>Notes <textarea name="notes" rows="3" maxlength="500">{{ c.notes or '' }}</textarea></label>
-      <div class="form-actions"><button class="btn">Save details</button></div>
+      <label>{{ tr("Married since") }} <input type="date" name="married_since" value="{{ c.married_since or '' }}" max="{{ today() }}"></label>
+      <label>{{ tr("Notes") }} <textarea name="notes" rows="3" maxlength="500">{{ c.notes or '' }}</textarea></label>
+      <div class="form-actions"><button class="btn">{{ tr("Save details") }}</button></div>
     </form>
     <details class="cancel-box">
-      <summary class="small">Unlink couple (separated, or linked in error)</summary>
-      <form method="post" action="{{ url_for('ivf.unlink', cid=c.id) }}" data-confirm="Unlink this couple? Its visits are kept.">
+      <summary class="small">{{ tr("Unlink couple (separated, or linked in error)") }}</summary>
+      <form method="post" action="{{ url_for('ivf.unlink', cid=c.id) }}" data-confirm="{{ tr('Unlink this couple? Its visits are kept.') }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input name="reason" required maxlength="200" placeholder="Reason">
-        <button class="btn danger small">Unlink couple</button>
+        <input name="reason" required maxlength="200" placeholder="{{ tr('Reason') }}">
+        <button class="btn danger small">{{ tr("Unlink couple") }}</button>
       </form>
     </details>
     {% else %}
-    <dl class="kv"><dt>Married since</dt><dd>{{ c.married_since|nice_date or '—' }}</dd>
-      <dt>Notes</dt><dd class="pre">{{ c.notes or '—' }}</dd></dl>
+    <dl class="kv"><dt>{{ tr("Married since") }}</dt><dd>{{ c.married_since|nice_date or '—' }}</dd>
+      <dt>{{ tr("Notes") }}</dt><dd class="pre">{{ c.notes or '—' }}</dd></dl>
     {% endif %}
   </section>
 </div>

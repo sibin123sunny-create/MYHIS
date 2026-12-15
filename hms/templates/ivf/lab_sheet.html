@@ -1,141 +1,141 @@
 {% extends "base.html" %}
-{% block title %}{{ c.cycle_no }} · IVF Lab{% endblock %}
+{% block title %}{{ c.cycle_no }} {{ tr("· IVF Lab") }}{% endblock %}
 {% block content %}
 {% set edit = can('ivflab', 'edit') %}
 {% macro csrf() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('ivflab.sheet', cid=c.id) }}">{% endmacro %}
-{% macro witness_field() %}<label><span>Witness<b class="star">*</b></span><select name="witness_id" required><option value="">Second person…</option>
+{% macro witness_field() %}<label><span>{{ tr("Witness") }}<b class="star">*</b></span><select name="witness_id" required><option value="">{{ tr("Second person…") }}</option>
   {% for s in staff if s.id != g.user.id %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select></label>{% endmacro %}
-{% macro room_field(current=None) %}<label><span>Procedure room<b class="star">*</b></span><select name="room" required><option value="">Choose…</option>
+{% macro room_field(current=None) %}<label><span>{{ tr("Procedure room") }}<b class="star">*</b></span><select name="room" required><option value="">{{ tr("Choose…") }}</option>
   {% for r in rooms %}<option {{ 'selected' if r == current }}>{{ r }}</option>{% endfor %}</select></label>{% endmacro %}
 <div class="head">
-  <div><h1>🧬 IVF Lab · <span class="mono">{{ c.cycle_no }}</span> {{ c.cycle_type }} <span class="badge">{{ c.status }}</span></h1>
-    <p class="muted">{{ c.female_name }} <span class="mono">{{ c.female_mrn }}</span> &amp; {{ c.male_name }} <span class="mono">{{ c.male_mrn }}</span> · couple {{ c.couple_no }} · {{ c.doctor_name }}
-      {% if c.egg_donor_code %} · donor eggs {{ c.egg_donor_code }}{% endif %}{% if c.sperm_donor_code %} · donor sperm {{ c.sperm_donor_code }}{% endif %}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('ivflab.worklist') }}">Worklist</a>
-    {% if can('ivf_cycles') %}<a class="btn" href="{{ url_for('ivfcycle.view', cid=c.id) }}">Cycle page</a>{% endif %}</div>
+  <div><h1>{{ tr("🧬 IVF Lab ·") }} <span class="mono">{{ c.cycle_no }}</span> {{ c.cycle_type }} <span class="badge">{{ tr(c.status) }}</span></h1>
+    <p class="muted">{{ c.female_name }} <span class="mono">{{ c.female_mrn }}</span> {{ tr("&") }} {{ c.male_name }} <span class="mono">{{ c.male_mrn }}</span> {{ tr("· couple") }} {{ c.couple_no }} · {{ c.doctor_name }}
+      {% if c.egg_donor_code %} {{ tr("· donor eggs") }} {{ c.egg_donor_code }}{% endif %}{% if c.sperm_donor_code %} {{ tr("· donor sperm") }} {{ c.sperm_donor_code }}{% endif %}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ivflab.worklist') }}">{{ tr("Worklist") }}</a>
+    {% if can('ivf_cycles') %}<a class="btn" href="{{ url_for('ivfcycle.view', cid=c.id) }}">{{ tr("Cycle page") }}</a>{% endif %}</div>
 </div>
 
-<section class="card" id="bookings"><h2>Procedure-room bookings</h2>
-  <div class="table-wrap"><table><thead><tr><th>Procedure</th><th>Room</th><th>When</th><th>Status</th><th></th></tr></thead>
-    <tbody>{% for b in bookings %}<tr><td>{{ b.kind }}</td><td>{{ b.room }}</td><td class="nowrap">{{ b.start_at|nice_date }} {{ b.start_at[11:16] }}–{{ b.end_at[11:16] }}</td>
+<section class="card" id="bookings"><h2>{{ tr("Procedure-room bookings") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Procedure") }}</th><th>{{ tr("Room") }}</th><th>{{ tr("When") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>{% for b in bookings %}<tr><td>{{ tr(b.kind) }}</td><td>{{ b.room }}</td><td class="nowrap">{{ b.start_at|nice_date }} {{ b.start_at[11:16] }}–{{ b.end_at[11:16] }}</td>
       <td>{{ b.status }}{% if b.cancel_reason %} <span class="small muted">{{ b.cancel_reason }}</span>{% endif %}</td>
       <td>{% if edit and b.status == 'Booked' %}<form class="toolbar" method="post" action="{{ url_for('ivflab.cancel_booking', bid=b.id) }}">{{ csrf() }}
-        <input name="reason" required maxlength="200" placeholder="Reason" aria-label="Reason"><button class="btn small ghost">Cancel</button></form>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="5" class="muted">No bookings.</td></tr>{% endfor %}</tbody></table></div>
+        <input name="reason" required maxlength="200" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small ghost">{{ tr("Cancel") }}</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">{{ tr("No bookings.") }}</td></tr>{% endfor %}</tbody></table></div>
   {% if edit and c.status not in ('Completed', 'Cancelled', 'Transferred') %}
   <form class="toolbar" method="post" action="{{ url_for('ivflab.book', cid=c.id) }}">{{ csrf() }}
-    <select name="kind" required aria-label="Procedure">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select>
-    <select name="room" required aria-label="Room"><option value="">Room…</option>{% for r in rooms %}<option>{{ r }}</option>{% endfor %}</select>
-    <input type="datetime-local" name="start_at" required aria-label="Start" value="{{ opu_due.strftime('%Y-%m-%dT%H:%M') if opu_due else '' }}">
-    <input type="number" name="minutes" value="30" min="10" max="240" step="5" class="w-sm" aria-label="Minutes" title="Minutes">
-    <input name="notes" maxlength="200" placeholder="Notes" aria-label="Notes">
-    <button class="btn">Book room</button>
-    <a class="btn ghost" href="{{ url_for('ivflab.rooms') }}">Room schedule</a>
+    <select name="kind" required aria-label="{{ tr('Procedure') }}">{% for k in kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select>
+    <select name="room" required aria-label="{{ tr('Room') }}"><option value="">{{ tr("Room…") }}</option>{% for r in rooms %}<option>{{ r }}</option>{% endfor %}</select>
+    <input type="datetime-local" name="start_at" required aria-label="{{ tr('Start') }}" value="{{ opu_due.strftime('%Y-%m-%dT%H:%M') if opu_due else '' }}">
+    <input type="number" name="minutes" value="30" min="10" max="240" step="5" class="w-sm" aria-label="{{ tr('Minutes') }}" title="{{ tr('Minutes') }}">
+    <input name="notes" maxlength="200" placeholder="{{ tr('Notes') }}" aria-label="{{ tr('Notes') }}">
+    <button class="btn">{{ tr("Book room") }}</button>
+    <a class="btn ghost" href="{{ url_for('ivflab.rooms') }}">{{ tr("Room schedule") }}</a>
   </form>
   {% endif %}
 </section>
 
 {% if c.cycle_type != 'FET' %}
-<section class="card" id="sperm"><h2>1 · Sperm collection and preparation</h2>
-  <div class="table-wrap"><table><thead><tr><th>Sample</th><th>Source</th><th>Collected</th><th>Before (vol · M/mL · motility · normal)</th><th>Prepared (method · M/mL · motility)</th><th>By / witness</th><th>Status</th></tr></thead>
-    <tbody>{% for s in samples %}<tr><td class="mono">{{ s.sample_no }}</td><td>{{ s.source }}{% if s.vial %} <span class="small mono">{{ s.vial }}</span>{% endif %}{% if s.abstinence_days is not none %}<div class="small muted">abstinence {{ s.abstinence_days }} d</div>{% endif %}</td>
+<section class="card" id="sperm"><h2>{{ tr("1 · Sperm collection and preparation") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Sample") }}</th><th>{{ tr("Source") }}</th><th>{{ tr("Collected") }}</th><th>{{ tr("Before (vol · M/mL · motility · normal)") }}</th><th>{{ tr("Prepared (method · M/mL · motility)") }}</th><th>{{ tr("By / witness") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>{% for s in samples %}<tr><td class="mono">{{ s.sample_no }}</td><td>{{ s.source }}{% if s.vial %} <span class="small mono">{{ s.vial }}</span>{% endif %}{% if s.abstinence_days is not none %}<div class="small muted">{{ tr("abstinence") }} {{ s.abstinence_days }} d</div>{% endif %}</td>
       <td class="small nowrap">{{ s.collected_at|nice_date }} {{ s.collected_at[11:16]|time12 }}</td>
-      <td class="small">{{ s.volume_ml if s.volume_ml is not none else '—' }} mL · {{ s.conc_m if s.conc_m is not none else '—' }} · {{ s.motility_pre if s.motility_pre is not none else '—' }}% · {{ s.morphology_pct if s.morphology_pct is not none else '—' }}%</td>
+      <td class="small">{{ s.volume_ml if s.volume_ml is not none else '—' }} {{ tr("mL ·") }} {{ s.conc_m if s.conc_m is not none else '—' }} · {{ s.motility_pre if s.motility_pre is not none else '—' }}% · {{ s.morphology_pct if s.morphology_pct is not none else '—' }}%</td>
       <td class="small">{{ s.prep_method or '—' }} · {{ s.conc_post if s.conc_post is not none else '—' }} · {{ s.motility_post if s.motility_post is not none else '—' }}%</td>
-      <td class="small">{{ s.embryologist }} / {{ s.witness }}</td><td>{{ s.status }}</td></tr>
-    {% else %}<tr><td colspan="7" class="muted">No sample yet.</td></tr>{% endfor %}</tbody></table></div>
+      <td class="small">{{ s.embryologist }} / {{ s.witness }}</td><td>{{ tr(s.status) }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No sample yet.") }}</td></tr>{% endfor %}</tbody></table></div>
   {% if edit and c.status not in ('Completed', 'Cancelled', 'Transferred') %}
-  <details class="sub-form" {{ 'open' if not samples }}><summary class="btn small">Record sample</summary>
+  <details class="sub-form" {{ 'open' if not samples }}><summary class="btn small">{{ tr("Record sample") }}</summary>
   <form class="form grid-form" method="post" action="{{ url_for('ivflab.sperm', cid=c.id) }}">{{ csrf() }}
-    <label><span>Source<b class="star">*</b></span><select name="source" required>{% for s in sources %}<option {{ 'selected' if c.sperm_donor_id and s == 'Donor vial' }}>{{ s }}</option>{% endfor %}</select></label>
-    {% if c.sperm_donor_id and not c.sperm_sample_id %}<label>Donor vial <select name="donor_sample_id"><option value="">Choose…</option>{% for v in vials %}<option value="{{ v.id }}">{{ v.label }} · {{ v.tank }}/{{ v.canister }}/{{ v.position }}</option>{% endfor %}</select></label>{% endif %}
-    <label><span>Collected / thawed at<b class="star">*</b></span><input type="datetime-local" name="collected_at" value="{{ now }}" max="{{ now }}" required></label>
-    <label>Abstinence (days) <input type="number" name="abstinence_days" min="0" max="30" step="1"></label>
-    <label>Volume (mL) <input type="number" name="volume_ml" step="any" min="0"></label>
-    <label>Concentration (M/mL) <input type="number" name="conc_m" step="any" min="0"></label>
-    <label>Progressive motility % <input type="number" name="motility_pre" step="any" min="0" max="100"></label>
-    <label>Normal forms % <input type="number" name="morphology_pct" step="any" min="0" max="100"></label>
-    <label>Preparation <select name="prep_method"><option value="">—</option>{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select></label>
-    <label>After prep (M/mL) <input type="number" name="conc_post" step="any" min="0"></label>
-    <label>After prep motility % <input type="number" name="motility_post" step="any" min="0" max="100"></label>
-    <label>Notes <input name="notes" maxlength="300"></label>
+    <label><span>{{ tr("Source") }}<b class="star">*</b></span><select name="source" required>{% for s in sources %}<option value="{{ s }}" {{ 'selected' if c.sperm_donor_id and s == 'Donor vial' }}>{{ tr(s) }}</option>{% endfor %}</select></label>
+    {% if c.sperm_donor_id and not c.sperm_sample_id %}<label>{{ tr("Donor vial") }} <select name="donor_sample_id"><option value="">{{ tr("Choose…") }}</option>{% for v in vials %}<option value="{{ v.id }}">{{ v.label }} · {{ v.tank }}/{{ v.canister }}/{{ v.position }}</option>{% endfor %}</select></label>{% endif %}
+    <label><span>{{ tr("Collected / thawed at") }}<b class="star">*</b></span><input type="datetime-local" name="collected_at" value="{{ now }}" max="{{ now }}" required></label>
+    <label>{{ tr("Abstinence (days)") }} <input type="number" name="abstinence_days" min="0" max="30" step="1"></label>
+    <label>{{ tr("Volume (mL)") }} <input type="number" name="volume_ml" step="any" min="0"></label>
+    <label>{{ tr("Concentration (M/mL)") }} <input type="number" name="conc_m" step="any" min="0"></label>
+    <label>{{ tr("Progressive motility %") }} <input type="number" name="motility_pre" step="any" min="0" max="100"></label>
+    <label>{{ tr("Normal forms %") }} <input type="number" name="morphology_pct" step="any" min="0" max="100"></label>
+    <label>{{ tr("Preparation") }} <select name="prep_method"><option value="">—</option>{% for m in methods %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("After prep (M/mL)") }} <input type="number" name="conc_post" step="any" min="0"></label>
+    <label>{{ tr("After prep motility %") }} <input type="number" name="motility_post" step="any" min="0" max="100"></label>
+    <label>{{ tr("Notes") }} <input name="notes" maxlength="300"></label>
     {{ witness_field() }}
-    <div class="form-actions"><button class="btn primary">Record sample</button></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record sample") }}</button></div>
   </form></details>
   {% endif %}
 </section>
 {% endif %}
 
 {% if retrieval %}
-<section class="card" id="collection"><h2>2 · Egg collection (OPU)</h2>
+<section class="card" id="collection"><h2>{{ tr("2 · Egg collection (OPU)") }}</h2>
   {% if c.opu_at %}
-  <dl class="kv"><dt>Done</dt><dd>{{ c.opu_at|nice_date }} {{ c.opu_at[11:16]|time12 }} · {{ c.opu_room or '—' }} · {{ c.opu_doctor_name }}</dd>
-    <dt>Eggs</dt><dd><strong>{{ c.oocytes }}</strong>{% for k in ('mii', 'mi', 'gv', 'degenerated') %}{% if c[k] is not none %} · {{ k|upper if k != 'degenerated' else 'degenerated' }} {{ c[k] }}{% endif %}{% endfor %}</dd>
-    <dt>Embryologist / witness</dt><dd>{{ people.get(c.opu_embryologist_id, '—') }} / {{ people.get(c.opu_witness_id, '—') }}</dd></dl>
+  <dl class="kv"><dt>{{ tr("Done") }}</dt><dd>{{ c.opu_at|nice_date }} {{ c.opu_at[11:16]|time12 }} · {{ c.opu_room or '—' }} · {{ c.opu_doctor_name }}</dd>
+    <dt>{{ tr("Eggs") }}</dt><dd><strong>{{ c.oocytes }}</strong>{% for k in ('mii', 'mi', 'gv', 'degenerated') %}{% if c[k] is not none %} · {{ k|upper if k != 'degenerated' else 'degenerated' }} {{ c[k] }}{% endif %}{% endfor %}</dd>
+    <dt>{{ tr("Embryologist / witness") }}</dt><dd>{{ people.get(c.opu_embryologist_id, '—') }} / {{ people.get(c.opu_witness_id, '—') }}</dd></dl>
   {% elif c.status == 'Stimulation' and edit %}
-  {% if opu_due %}<p class="small">Trigger {{ c.trigger_at|nice_date }} {{ c.trigger_at[11:16]|time12 }} · collection due about <strong>{{ opu_due.strftime('%d %b %H:%M') }}</strong>.</p>{% else %}<p class="small error-text">No trigger recorded on the cycle.</p>{% endif %}
+  {% if opu_due %}<p class="small">{{ tr("Trigger") }} {{ c.trigger_at|nice_date }} {{ c.trigger_at[11:16]|time12 }} {{ tr("· collection due about") }} <strong>{{ opu_due.strftime('%d %b %H:%M') }}</strong>.</p>{% else %}<p class="small error-text">{{ tr("No trigger recorded on the cycle.") }}</p>{% endif %}
   <form class="form grid-form" method="post" action="{{ url_for('ivflab.collection', cid=c.id) }}">{{ csrf() }}
     {{ room_field(opu_room) }}
-    <label><span>Collected at<b class="star">*</b></span><input type="datetime-local" name="opu_at" value="{{ now }}" max="{{ now }}" required></label>
+    <label><span>{{ tr("Collected at") }}<b class="star">*</b></span><input type="datetime-local" name="opu_at" value="{{ now }}" max="{{ now }}" required></label>
     <input type="hidden" name="opu_doctor_id" value="{{ c.doctor_id }}">
-    <label><span>Eggs found<b class="star">*</b></span><input type="number" name="oocytes" min="0" max="100" step="1" required></label>
-    <label>MII <input type="number" name="mii" min="0" max="100" step="1"></label>
-    <label>MI <input type="number" name="mi" min="0" max="100" step="1"></label>
-    <label>GV <input type="number" name="gv" min="0" max="100" step="1"></label>
-    <label>Degenerated <input type="number" name="degenerated" min="0" max="100" step="1"></label>
+    <label><span>{{ tr("Eggs found") }}<b class="star">*</b></span><input type="number" name="oocytes" min="0" max="100" step="1" required></label>
+    <label>{{ tr("MII") }} <input type="number" name="mii" min="0" max="100" step="1"></label>
+    <label>{{ tr("MI") }} <input type="number" name="mi" min="0" max="100" step="1"></label>
+    <label>{{ tr("GV") }} <input type="number" name="gv" min="0" max="100" step="1"></label>
+    <label>{{ tr("Degenerated") }} <input type="number" name="degenerated" min="0" max="100" step="1"></label>
     <input type="hidden" name="sperm_source" value="{{ 'Donor' if c.sperm_donor_id else 'Partner – fresh' }}">
-    {% if c.sperm_donor_id and not c.sperm_sample_id %}<label>Donor vial <select name="sperm_sample_id" required><option value="">Choose…</option>{% for v in vials %}<option value="{{ v.id }}">{{ v.label }}</option>{% endfor %}</select></label>{% endif %}
-    <label>Notes <input name="opu_notes" maxlength="500"></label>
+    {% if c.sperm_donor_id and not c.sperm_sample_id %}<label>{{ tr("Donor vial") }} <select name="sperm_sample_id" required><option value="">{{ tr("Choose…") }}</option>{% for v in vials %}<option value="{{ v.id }}">{{ v.label }}</option>{% endfor %}</select></label>{% endif %}
+    <label>{{ tr("Notes") }} <input name="opu_notes" maxlength="500"></label>
     {{ witness_field() }}
-    <div class="form-actions"><button class="btn primary">Record egg collection</button></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record egg collection") }}</button></div>
   </form>
-  {% else %}<p class="muted">After stimulation and the trigger.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("After stimulation and the trigger.") }}</p>{% endif %}
 </section>
 
-<section class="card" id="insemination"><h2>3 · Insemination (IVF / ICSI)</h2>
-  <div class="table-wrap"><table><thead><tr><th>Time</th><th>IVF</th><th>ICSI</th><th>Sperm sample</th><th>Embryologist / witness</th></tr></thead>
+<section class="card" id="insemination"><h2>{{ tr("3 · Insemination (IVF / ICSI)") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("IVF") }}</th><th>{{ tr("ICSI") }}</th><th>{{ tr("Sperm sample") }}</th><th>{{ tr("Embryologist / witness") }}</th></tr></thead>
     <tbody>{% for i in insems %}<tr><td class="small nowrap">{{ i.inseminated_at|nice_date }} {{ i.inseminated_at[11:16]|time12 }}</td><td>{{ i.ivf_count }}</td><td>{{ i.icsi_count }}</td>
       <td class="mono small">{{ i.sample_no }}</td><td class="small">{{ i.embryologist }} / {{ i.witness }}</td></tr>
-    {% else %}<tr><td colspan="5" class="muted">Not inseminated yet.</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<tr><td colspan="5" class="muted">{{ tr("Not inseminated yet.") }}</td></tr>{% endfor %}</tbody></table></div>
   {% set ready = samples|rejectattr('status', 'equalto', 'Discarded')|list %}
   {% if edit and c.status == 'Culture' and c.oocytes %}
   <form class="form grid-form" method="post" action="{{ url_for('ivflab.insemination', cid=c.id) }}">{{ csrf() }}
-    <label><span>Sperm sample<b class="star">*</b></span><select name="sperm_sample_id" required><option value="">Choose…</option>{% for s in ready %}<option value="{{ s.id }}">{{ s.sample_no }} · {{ s.source }}</option>{% endfor %}</select></label>
-    <label><span>Inseminated at<b class="star">*</b></span><input type="datetime-local" name="inseminated_at" value="{{ now }}" max="{{ now }}" required></label>
-    {% if c.cycle_type in ('IVF', 'IVF + ICSI') %}<label>Eggs by IVF <input type="number" name="ivf_count" min="0" max="60" step="1"></label>{% endif %}
-    {% if c.cycle_type in ('ICSI', 'IVF + ICSI') %}<label>Eggs by ICSI (MII) <input type="number" name="icsi_count" min="0" max="60" step="1"></label>{% endif %}
-    <label>Notes <input name="notes" maxlength="300"></label>
+    <label><span>{{ tr("Sperm sample") }}<b class="star">*</b></span><select name="sperm_sample_id" required><option value="">{{ tr("Choose…") }}</option>{% for s in ready %}<option value="{{ s.id }}">{{ s.sample_no }} · {{ s.source }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("Inseminated at") }}<b class="star">*</b></span><input type="datetime-local" name="inseminated_at" value="{{ now }}" max="{{ now }}" required></label>
+    {% if c.cycle_type in ('IVF', 'IVF + ICSI') %}<label>{{ tr("Eggs by IVF") }} <input type="number" name="ivf_count" min="0" max="60" step="1"></label>{% endif %}
+    {% if c.cycle_type in ('ICSI', 'IVF + ICSI') %}<label>{{ tr("Eggs by ICSI (MII)") }} <input type="number" name="icsi_count" min="0" max="60" step="1"></label>{% endif %}
+    <label>{{ tr("Notes") }} <input name="notes" maxlength="300"></label>
     {{ witness_field() }}
-    <div class="form-actions"><button class="btn primary">Record insemination</button></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record insemination") }}</button></div>
   </form>
-  {% if not ready %}<p class="small error-text">Record the prepared sperm sample first.</p>{% endif %}
+  {% if not ready %}<p class="small error-text">{{ tr("Record the prepared sperm sample first.") }}</p>{% endif %}
   {% endif %}
 </section>
 {% endif %}
 
-<section class="card" id="embryos"><h2>4 · Embryos – fertilisation, culture, freezing</h2>
-  <div class="table-wrap"><table><thead><tr><th>Embryo</th><th>Method</th><th>Day 1</th><th>Day 3</th><th>Day 5</th><th>Status</th></tr></thead>
+<section class="card" id="embryos"><h2>{{ tr("4 · Embryos – fertilisation, culture, freezing") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Embryo") }}</th><th>{{ tr("Method") }}</th><th>{{ tr("Day 1") }}</th><th>{{ tr("Day 3") }}</th><th>{{ tr("Day 5") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>{% for e in embryos %}<tr><td class="mono">{{ e.cycle_no }}-E{{ e.embryo_no }}</td><td>{{ e.insemination }}</td><td>{{ e.day1 or '—' }}</td><td>{{ e.day3 or '—' }}</td><td>{{ e.day5 or '—' }}</td>
       <td>{{ e.status }}{% if e.status == 'Frozen' %} <span class="small muted">{{ e.tank }}/{{ e.canister }}/{{ e.position }}</span>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="6" class="muted">No embryos.</td></tr>{% endfor %}</tbody></table></div>
-  {% if can('ivf_cycles') and embryos %}<p class="small"><a href="{{ url_for('ivfcycle.view', cid=c.id) }}#embryology">Grade, freeze or discard on the cycle's embryology →</a></p>{% endif %}
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No embryos.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('ivf_cycles') and embryos %}<p class="small"><a href="{{ url_for('ivfcycle.view', cid=c.id) }}#embryology">{{ tr("Grade, freeze or discard on the cycle's embryology →") }}</a></p>{% endif %}
 </section>
 
-<section class="card" id="transfer"><h2>5 · {{ 'Insemination (IUI)' if c.cycle_type == 'IUI' else 'Embryo transfer' }}</h2>
+<section class="card" id="transfer"><h2>5 · {{ tr('Insemination (IUI)') if c.cycle_type == 'IUI' else tr('Embryo transfer') }}</h2>
   {% if c.et_at %}
-  <dl class="kv"><dt>Done</dt><dd>{{ c.et_at|nice_date }} {{ c.et_at[11:16]|time12 }} · {{ c.et_room or '—' }} · {{ c.et_doctor_name }}{% if c.cycle_type != 'IUI' %} · {{ c.et_count }} embryo(s){% endif %}</dd>
-    <dt>Embryologist / witness</dt><dd>{{ people.get(c.et_embryologist_id, '—') }} / {{ people.get(c.et_witness_id, '—') }}</dd></dl>
+  <dl class="kv"><dt>{{ tr("Done") }}</dt><dd>{{ c.et_at|nice_date }} {{ c.et_at[11:16]|time12 }} · {{ c.et_room or '—' }} · {{ c.et_doctor_name }}{% if c.cycle_type != 'IUI' %} · {{ c.et_count }} {{ tr("embryo(s)") }}{% endif %}</dd>
+    <dt>{{ tr("Embryologist / witness") }}</dt><dd>{{ people.get(c.et_embryologist_id, '—') }} / {{ people.get(c.et_witness_id, '—') }}</dd></dl>
   {% elif edit and ((c.cycle_type == 'IUI' and c.status == 'Stimulation') or (c.cycle_type != 'IUI' and c.status == 'Culture')) %}
   <form class="form grid-form" method="post" action="{{ url_for('ivflab.transfer', cid=c.id) }}">{{ csrf() }}
-    {% if c.cycle_type != 'IUI' %}<div class="label">Embryos loaded<div class="check-row">{% for e in embryos if e.status == 'Culture' and e.current_cycle_id == c.id %}<label class="check"><input type="checkbox" name="embryo_id" value="{{ e.id }}"> {{ e.cycle_no }}-E{{ e.embryo_no }} · {{ e.day5 or e.day3 or e.day1 or 'not graded' }}</label>{% endfor %}</div></div>{% endif %}
-    {% if c.cycle_type == 'IUI' and c.sperm_donor_id and not c.sperm_sample_id %}<label>Donor vial <select name="sperm_sample_id" required><option value="">Choose…</option>{% for v in vials %}<option value="{{ v.id }}">{{ v.label }}</option>{% endfor %}</select></label>{% endif %}
+    {% if c.cycle_type != 'IUI' %}<div class="label">{{ tr("Embryos loaded") }}<div class="check-row">{% for e in embryos if e.status == 'Culture' and e.current_cycle_id == c.id %}<label class="check"><input type="checkbox" name="embryo_id" value="{{ e.id }}"> {{ e.cycle_no }}-E{{ e.embryo_no }} · {{ e.day5 or e.day3 or e.day1 or 'not graded' }}</label>{% endfor %}</div></div>{% endif %}
+    {% if c.cycle_type == 'IUI' and c.sperm_donor_id and not c.sperm_sample_id %}<label>{{ tr("Donor vial") }} <select name="sperm_sample_id" required><option value="">{{ tr("Choose…") }}</option>{% for v in vials %}<option value="{{ v.id }}">{{ v.label }}</option>{% endfor %}</select></label>{% endif %}
     {{ room_field(et_room) }}
-    <label><span>Time<b class="star">*</b></span><input type="datetime-local" name="et_at" value="{{ now }}" max="{{ now }}" required></label>
+    <label><span>{{ tr("Time") }}<b class="star">*</b></span><input type="datetime-local" name="et_at" value="{{ now }}" max="{{ now }}" required></label>
     <input type="hidden" name="et_doctor_id" value="{{ c.doctor_id }}">
-    <label>Notes <input name="et_notes" maxlength="500"></label>
+    <label>{{ tr("Notes") }} <input name="et_notes" maxlength="500"></label>
     {{ witness_field() }}
-    <div class="form-actions"><button class="btn primary">Record {{ 'insemination' if c.cycle_type == 'IUI' else 'transfer' }}</button></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record") }} {{ 'insemination' if c.cycle_type == 'IUI' else 'transfer' }}</button></div>
   </form>
-  {% else %}<p class="muted">{{ 'After monitoring.' if c.cycle_type == 'IUI' else 'When embryos are in culture.' }}</p>{% endif %}
+  {% else %}<p class="muted">{{ tr('After monitoring.') if c.cycle_type == 'IUI' else tr('When embryos are in culture.') }}</p>{% endif %}
 </section>
 {% endblock %}

@@ -115,7 +115,7 @@
         {% for c in complaints %}
           <tr data-id="{{ c.complaint_id }}"><td class="grow"><input type="hidden" name="cc_id" value="{{ c.complaint_id or '' }}">{{ c.name }}</td>
             <td class="nowrap">{{ tr("for") }} <input name="cc_dur" type="number" min="1" max="999" class="num" value="{{ c.duration or '' }}" placeholder="–">
-              <select name="cc_unit">{% for u in duration_units %}<option {{ 'selected' if u == (c.duration_unit or tr('Days')) }}>{{ u }}</option>{% endfor %}</select></td>
+              <select name="cc_unit">{% for u in duration_units %}<option {{ 'selected' if u == (c.duration_unit or 'Days') }}>{{ u }}</option>{% endfor %}</select></td>
             <td><button type="button" class="link danger-link" data-remove title="{{ tr('Remove') }}">✕</button></td></tr>
         {% endfor %}
         </tbody>
