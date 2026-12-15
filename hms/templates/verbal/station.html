@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Verbal Orders{% endblock %}
+{% block title %}{{ tr("Verbal Orders") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Verbal Orders</h1>
-  <p class="muted">{% if station %}{{ station.name }} · orders taken from a doctor by phone or in person, verified by that doctor later{% else %}Choose the nursing station{% endif %}</p></div></div>
+<div class="head"><div><h1>{{ tr("Verbal Orders") }}</h1>
+  <p class="muted">{% if station %}{{ station.name }} · {{ tr("orders taken from a doctor by phone or in person, verified by that doctor later") }}{% else %}{{ tr("Choose the nursing station") }}{% endif %}</p></div></div>
 <form class="toolbar" method="get">
-  <label class="small">Nursing station
-  <select name="station_id" data-autosubmit><option value="">Choose…</option>
+  <label class="small">{{ tr("Nursing station") }}
+  <select name="station_id" data-autosubmit><option value="">{{ tr("Choose…") }}</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
 </form>
 {% if station %}
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Bed</th><th>Patient</th><th>Doctor</th><th>Awaiting verification</th><th>Last verbal order</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Awaiting verification") }}</th><th>{{ tr("Last verbal order") }}</th><th></th></tr></thead>
   <tbody>{% for a in rows %}{% set c = counts.get(a.id) %}
   <tr>
     <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
-    <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">⚠ Allergy</span>{% endif %}<div class="muted small">{{ a.mrn }}</div></td>
+    <td><strong>{{ a.patient_name }}</strong>{% if a.allergies %} <span class="badge allergy" title="{{ a.allergies }}">{{ tr("⚠ Allergy") }}</span>{% endif %}<div class="muted small">{{ a.mrn }}</div></td>
     <td class="small">{{ a.doctor_name }}</td>
-    <td>{% if c and c[0] %}<span class="badge s-checkedin">{{ c[0] }} pending</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{% if c and c[0] %}<span class="badge s-checkedin">{{ tr("%(n)s pending", n=c[0]) }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="small">{{ (c[1]|nice_date ~ ' ' ~ c[1][11:16]|time12) if c else '—' }}</td>
-    <td><a class="btn small" href="{{ url_for('verbal.patient', aid=a.id) }}">Take order</a></td>
+    <td><a class="btn small" href="{{ url_for('verbal.patient', aid=a.id) }}">{{ tr("Take order") }}</a></td>
   </tr>
-  {% else %}<tr><td colspan="6" class="muted">No inpatients in this station.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No inpatients in this station.") }}</td></tr>{% endfor %}</tbody>
 </table></div></section>
 {% endif %}
 {% endblock %}

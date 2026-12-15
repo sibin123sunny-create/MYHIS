@@ -1,36 +1,36 @@
 {% extends "base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
-{% block title %}Vitals · {{ e.patient_name }}{% endblock %}
+{% block title %}{{ tr("Vitals") }} · {{ e.patient_name }}{% endblock %}
 {% block content %}
 <div class="pt-banner">
   <div class="pt-banner-main">
     <h1>{{ e.patient_name }}</h1>
-    <div class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}{% if e.blood_group %} · {{ e.blood_group }}{% endif %}</div>
-    {% if e.allergies %}<div class="badge allergy">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
+    <div class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} {{ tr("yrs") }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}{% if e.blood_group %} · {{ e.blood_group }}{% endif %}</div>
+    {% if e.allergies %}<div class="badge allergy">{{ tr("⚠ Allergies:") }} {{ e.allergies }}</div>{% endif %}
   </div>
   <div class="pt-banner-enc">
     {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
-    <div><div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></div>
+    <div><div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ tr(e.status) }}</span></div>
       <div class="muted small">{{ e.doctor_name }}{% if e.chief_complaint %} · {{ e.chief_complaint }}{% endif %}</div></div>
   </div>
 </div>
-<div class="head slim"><a href="{{ url_for('nursing.index') }}">← Vitals list</a></div>
+<div class="head slim"><a href="{{ url_for('nursing.index') }}">{{ tr("← Vitals list") }}</a></div>
 {% set iso_pid = e.patient_id %}{% include "infection/_banner.html" %}
-{% if e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}</div>{% endif %}
+{% if e.doctor_note %}<div class="doctor-note">📝 <strong>{{ tr("Note from front office:") }}</strong> {{ e.doctor_note }}</div>{% endif %}
 
 <div class="two-col">
   <section class="card">
-    <div class="card-head"><h2>Record vitals</h2>
+    <div class="card-head"><h2>{{ tr("Record vitals") }}</h2>
       {% if cats|length > 1 and e.status == 'Open' %}
       <form method="get" class="inline">
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-        <label class="inline-label">Category
+        <label class="inline-label">{{ tr("Category") }}
           <select name="category_id" data-autosubmit>
             {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if cat and c.id == cat.id }}>{{ c.name }}{{ ' (triage)' if c.triage }}</option>{% endfor %}
           </select></label>
-        <noscript><button class="btn small">Change</button></noscript>
+        <noscript><button class="btn small">{{ tr("Change") }}</button></noscript>
       </form>{% endif %}</div>
-    {% if not cat %}<p class="muted">No vital categories are set up. An administrator adds them under Master → Vital Category.</p>
+    {% if not cat %}<p class="muted">{{ tr("No vital categories are set up. An administrator adds them under Master → Vital Category.") }}</p>
     {% elif e.status == 'Open' and can('nursing_triage', 'create') %}
     {% set codes = params|map(attribute='code')|list %}
     {% set bp_req = params|selectattr('code', 'in', ['bp_systolic', 'bp_diastolic'])|selectattr('is_mandatory')|list|length > 0 %}
@@ -40,13 +40,13 @@
       <input type="hidden" name="category_id" value="{{ cat.id }}">
       <div class="fgrid">
         {% if cat.triage %}
-        <div class="fld span2"><label>Triage level</label>
-          <select name="triage_level" autofocus><option value=""></option>{% for k, l in triage_levels.items() %}<option value="{{ k }}" {{ 'selected' if form.triage_level|string == k|string }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="fld span2"><label>{{ tr("Triage level") }}</label>
+          <select name="triage_level" autofocus><option value=""></option>{% for k, l in triage_levels.items() %}<option value="{{ k }}" {{ 'selected' if form.triage_level|string == k|string }}>{{ tr(l) }}</option>{% endfor %}</select></div>
         {% endif %}
         {% for p in params %}
         {% if p.code == 'bp_systolic' and 'bp_diastolic' in codes %}
-        <div class="fld span2"><label>Blood pressure ({{ p.unit }}){% if bp_req %}<b class="star">*</b>{% endif %}</label>
-          <div class="bp-pair"><input name="bp_systolic" inputmode="numeric" value="{{ form.bp_systolic or '' }}" placeholder="Systolic"{{ ' required' if bp_req }}{{ ' autofocus' if not cat.triage and loop.first }}><span>/</span><input name="bp_diastolic" inputmode="numeric" value="{{ form.bp_diastolic or '' }}" placeholder="Diastolic"{{ ' required' if bp_req }}></div></div>
+        <div class="fld span2"><label>{{ tr("Blood pressure") }} ({{ p.unit }}){% if bp_req %}<b class="star">*</b>{% endif %}</label>
+          <div class="bp-pair"><input name="bp_systolic" inputmode="numeric" value="{{ form.bp_systolic or '' }}" placeholder="{{ tr('Systolic') }}"{{ ' required' if bp_req }}{{ ' autofocus' if not cat.triage and loop.first }}><span>/</span><input name="bp_diastolic" inputmode="numeric" value="{{ form.bp_diastolic or '' }}" placeholder="{{ tr('Diastolic') }}"{{ ' required' if bp_req }}></div></div>
         {% elif p.code == 'bp_diastolic' and 'bp_systolic' in codes %}
         {% elif p.code == 'temperature' and p.input_type == 'number' %}
         <div class="fld"><label>{{ p.name }}{% if p.is_mandatory %}<b class="star">*</b>{% endif %}</label>
@@ -63,32 +63,32 @@
             {%- if p.is_mandatory %} required{% endif %}
             {%- if not cat.triage and loop.first %} autofocus{% endif %}></div>
         {% if p.code in ('weight_kg', 'height_cm') and 'weight_kg' in codes and 'height_cm' in codes and (codes|select('in', ['weight_kg', 'height_cm'])|list)[-1] == p.code %}
-        <div class="fld"><label>BMI</label><input id="bmi" disabled></div>
+        <div class="fld"><label>{{ tr("BMI") }}</label><input id="bmi" disabled></div>
         {% endif %}
         {% endif %}
         {% endfor %}
-        <div class="fld span4"><label>Nursing notes</label><textarea name="notes" rows="2" maxlength="500" placeholder="e.g. Patient anxious, came with relative">{{ form.notes or '' }}</textarea></div>
+        <div class="fld span4"><label>{{ tr("Nursing notes") }}</label><textarea name="notes" rows="2" maxlength="500" placeholder="{{ tr('e.g. Patient anxious, came with relative') }}">{{ form.notes or '' }}</textarea></div>
       </div>
-      <p class="muted small">Leave blank what wasn't measured{% if params|selectattr('is_mandatory')|list %} (<b class="star">*</b> is required){% endif %}. Values outside the normal range are flagged for the doctor.</p>
-      <div class="form-actions"><button class="btn primary">Save vitals</button></div>
+      <p class="muted small">{{ tr("Leave blank what wasn't measured") }}{% if params|selectattr('is_mandatory')|list %} (<b class="star">*</b> {{ tr("is required)") }}{% endif %}{{ tr(". Values outside the normal range are flagged for the doctor.") }}</p>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save vitals") }}</button></div>
     </form>
-    {% elif e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; vitals can't be added.</p>
-    {% else %}<p class="muted">Recording vitals needs the Nursing → Vitals → Create privilege.</p>{% endif %}
+    {% elif e.status != 'Open' %}<p class="muted">{{ tr("This encounter is %(status)s; vitals can't be added.", status=tr(e.status)) }}</p>
+    {% else %}<p class="muted">{{ tr("Recording vitals needs the Nursing → Vitals → Create privilege.") }}</p>{% endif %}
   </section>
   <section class="card">
-    <h2>Previous vitals</h2>
+    <h2>{{ tr("Previous vitals") }}</h2>
     {% for v in history %}
       <div class="vt-hist">
         <div class="small"><strong>{{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}</strong>
           <span class="muted">{{ v.encounter_no or '' }}{% if v.category_name %} · {{ v.category_name }}{% endif %}{% if v.recorded_by_name %} · {{ v.recorded_by_name }}{% endif %}</span>
           {% if can('nursing_triage', 'delete') and v.encounter_id == e.id %}
-          <form method="post" action="{{ url_for('nursing.delete', vid=v.id) }}" class="inline" data-confirm="Remove this set (entered in error)?">
-            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">Remove</button>
+          <form method="post" action="{{ url_for('nursing.delete', vid=v.id) }}" class="inline" data-confirm="{{ tr('Remove this set (entered in error)?') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">{{ tr("Remove") }}</button>
           </form>{% endif %}</div>
         {{ vt.triage(v.triage_level) }} {{ vt.line(v) }}
         {% if v.notes %}<div class="muted small">{{ v.notes }}</div>{% endif %}
       </div>
-    {% else %}<p class="muted">No vitals recorded for this patient yet.</p>{% endfor %}
+    {% else %}<p class="muted">{{ tr("No vitals recorded for this patient yet.") }}</p>{% endfor %}
   </section>
 </div>
 {% endblock %}

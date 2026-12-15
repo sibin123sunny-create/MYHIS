@@ -1,22 +1,22 @@
 {% extends "print_base.html" %}
 {% import "nursing/_vitals.html" as vt with context %}
-{% block title %}Shift handover {{ station.name if station else '' }}{% endblock %}
-{% block subtitle %}Shift handover · {{ shift }} shift, {{ shift_day|nice_date }}{% endblock %}
+{% block title %}{{ tr("Shift handover") }} {{ station.name if station else '' }}{% endblock %}
+{% block subtitle %}{{ tr("Shift handover") }} · {{ tr("%(shift)s shift, %(date)s", shift=shift, date=shift_day|nice_date) }}{% endblock %}
 {% block sheet %}
-<h1>Shift Handover – {{ station.name if station else 'no station chosen' }}</h1>
-<p class="small">{{ shift }} shift, {{ shift_day|nice_date }} · {{ rows|length }} inpatient{{ 's' if rows|length != 1 }} · printed {{ printed_at|nice_date }} {{ printed_at[11:16]|time12 }}</p>
+<h1>{{ tr("Shift Handover") }} – {{ station.name if station else tr('no station chosen') }}</h1>
+<p class="small">{{ tr("%(shift)s shift, %(date)s", shift=shift, date=shift_day|nice_date) }} · {{ (tr("1 inpatient") if rows|length == 1 else tr("%(n)s inpatients", n=rows|length)) }} · {{ tr("printed %(when)s", when=(printed_at|nice_date) ~ " " ~ (printed_at[11:16]|time12)) }}</p>
 <table>
-  <thead><tr><th>Bed</th><th>Patient</th><th>Nurse</th><th>Latest vitals</th><th>Last shift note</th><th>Next shift</th></tr></thead>
+  <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Nurse") }}</th><th>{{ tr("Latest vitals") }}</th><th>{{ tr("Last shift note") }}</th><th>{{ tr("Next shift") }}</th></tr></thead>
   <tbody>{% for a in rows %}{% set c = assigned.get(a.id) %}{% set n = last_note.get(a.id) %}{% set v = vit.get(a.encounter_id) %}
     <tr>
       <td><strong>{{ a.bed_no }}</strong><div class="small">{{ a.ward }}</div></td>
-      <td><strong>{{ a.patient_name }}</strong><div class="small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %} · day {{ days(a) }}</div>
-        <div class="small">{{ a.doctor_name }}{% if a.allergies %} · <strong>ALLERGY: {{ a.allergies }}</strong>{% endif %}{% if a.status == 'Discharge advised' %} · discharge advised{% endif %}</div></td>
+      <td><strong>{{ a.patient_name }}</strong><div class="small">{{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} {{ tr("yrs") }}{% if a.gender %} / {{ tr(a.gender) }}{% endif %} · {{ tr("day %(n)s", n=days(a)) }}</div>
+        <div class="small">{{ a.doctor_name }}{% if a.allergies %} · <strong>{{ tr("ALLERGY:") }} {{ a.allergies }}</strong>{% endif %}{% if a.status == 'Discharge advised' %} {{ tr("· discharge advised") }}{% endif %}</div></td>
       <td class="small">{{ c.nurse_name if c else '—' }}</td>
       <td class="small">{% if v %}{{ vt.line(v) }}<div>{{ v.recorded_at[11:16]|time12 }}</div>{% else %}—{% endif %}</td>
       <td class="small">{% if n %}{{ n.condition }}<div><em>{{ n.shift }} {{ n.shift_date|nice_date }} · {{ n.by_name }}</em></div>{% else %}—{% endif %}</td>
       <td class="small">{{ n.pending if n and n.pending else '' }}</td>
     </tr>{% endfor %}</tbody>
 </table>
-<div class="foot">Outgoing nurse: ____________________ &nbsp;&nbsp; Incoming nurse: ____________________</div>
+<div class="foot">{{ tr("Outgoing nurse:") }} ____________________ &nbsp;&nbsp; {{ tr("Incoming nurse:") }} ____________________</div>
 {% endblock %}

@@ -1,43 +1,43 @@
 {% extends "base.html" %}
-{% block title %}ER flags · {{ p.full_name }}{% endblock %}
+{% block title %}{{ tr("ER flags") }} · {{ p.full_name }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ p.full_name }} · ER</h1>
   <p class="muted"><span class="mono">{{ e.encounter_no }}</span> · {{ e.status }}{% if e.er_bay %} · {{ e.er_bay }}{% endif %}{% if e.er_disposition %} · {{ e.er_disposition }}{% endif %}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('er.board') }}">ER Board</a></div></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('er.board') }}">{{ tr("ER Board") }}</a></div></div>
 {% set editing = e.status == 'Open' and can('er_board', 'edit') %}
 <div class="two-col">
-<section class="card"><h2>Flags</h2>
+<section class="card"><h2>{{ tr("Flags") }}</h2>
   {% if editing %}
   <form class="form" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <label class="check"><input type="checkbox" name="er_trauma" value="1" {{ 'checked' if e.er_trauma }}> Trauma case</label>
-    <label class="check"><input type="checkbox" name="er_mlc" value="1" {{ 'checked' if e.er_mlc }} {{ 'disabled' if e.er_mlc }}> Medico-legal case (MLC)</label>
+    <label class="check"><input type="checkbox" name="er_trauma" value="1" {{ 'checked' if e.er_trauma }}> {{ tr("Trauma case") }}</label>
+    <label class="check"><input type="checkbox" name="er_mlc" value="1" {{ 'checked' if e.er_mlc }} {{ 'disabled' if e.er_mlc }}> {{ tr("Medico-legal case (MLC)") }}</label>
     {% if e.er_mlc %}<input type="hidden" name="er_mlc" value="1">{% endif %}
-    <label>MLC / police intimation number <input name="er_mlc_no" maxlength="60" value="{{ e.er_mlc_no or '' }}"></label>
-    <label>Police informed (station / officer, when) <input name="er_mlc_note" maxlength="300" value="{{ e.er_mlc_note or '' }}"></label>
-    <div class="form-actions"><button class="btn primary">Save flags</button></div>
+    <label>{{ tr("MLC / police intimation number") }} <input name="er_mlc_no" maxlength="60" value="{{ e.er_mlc_no or '' }}"></label>
+    <label>{{ tr("Police informed (station / officer, when)") }} <input name="er_mlc_note" maxlength="300" value="{{ e.er_mlc_note or '' }}"></label>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save flags") }}</button></div>
   </form>
   {% else %}
-  <dl class="kv"><dt>Trauma</dt><dd>{{ 'Yes' if e.er_trauma else 'No' }}</dd><dt>Medico-legal</dt><dd>{{ 'Yes' if e.er_mlc else 'No' }}{% if e.er_mlc_no %} · {{ e.er_mlc_no }}{% endif %}{% if e.er_mlc_note %}<br>{{ e.er_mlc_note }}{% endif %}</dd></dl>
+  <dl class="kv"><dt>{{ tr("Trauma") }}</dt><dd>{{ tr('Yes') if e.er_trauma else tr('No') }}</dd><dt>{{ tr("Medico-legal") }}</dt><dd>{{ tr('Yes') if e.er_mlc else tr('No') }}{% if e.er_mlc_no %} · {{ e.er_mlc_no }}{% endif %}{% if e.er_mlc_note %}<br>{{ e.er_mlc_note }}{% endif %}</dd></dl>
   {% endif %}
 </section>
-<section class="card"><h2>Code Blue</h2>
+<section class="card"><h2>{{ tr("Code Blue") }}</h2>
   {% for c in codes %}
   <div class="{{ 'alert er-code' if not c.ended_at }}">
-    <p><strong>{{ 'Running' if not c.ended_at else c.outcome }}</strong> · {{ c.location }} · called {{ c.called_at|nice_date }} {{ c.called_at[11:16] }} by {{ c.called_by_name or '' }}{% if c.ended_at %} · ended {{ c.ended_at[11:16] }} · leader {{ c.team_leader }}{% if c.team %} · team {{ c.team }}{% endif %}{% endif %}</p>
+    <p><strong>{{ tr('Running') if not c.ended_at else c.outcome }}</strong> · {{ c.location }} · called {{ c.called_at|nice_date }} {{ c.called_at[11:16] }} by {{ c.called_by_name or '' }}{% if c.ended_at %} · ended {{ c.ended_at[11:16] }} · leader {{ c.team_leader }}{% if c.team %} · team {{ c.team }}{% endif %}{% endif %}</p>
     {% if c.notes %}<p class="small pre">{{ c.notes }}</p>{% endif %}
     {% if not c.ended_at and can('er_board', 'edit') %}
     <form class="form" method="post" action="{{ url_for('er.end_code_blue', cid=c.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <label><span>Outcome<b class="star">*</b></span><select name="outcome" required><option value="">Choose…</option>{% for o in outcomes %}<option>{{ o }}</option>{% endfor %}</select></label>
-      <label><span>Team leader<b class="star">*</b></span><input name="team_leader" maxlength="100" required></label>
-      <label>Team <input name="team" maxlength="300" placeholder="Doctors, nurses, anaesthetist"></label>
-      <label>Notes <textarea name="notes" rows="2" maxlength="500" placeholder="Rhythm, shocks, drugs, times"></textarea></label>
-      <div class="form-actions"><button class="btn primary">End Code Blue</button></div>
+      <label><span>{{ tr("Outcome") }}<b class="star">*</b></span><select name="outcome" required><option value="">{{ tr("Choose…") }}</option>{% for o in outcomes %}<option>{{ o }}</option>{% endfor %}</select></label>
+      <label><span>{{ tr("Team leader") }}<b class="star">*</b></span><input name="team_leader" maxlength="100" required></label>
+      <label>{{ tr("Team") }} <input name="team" maxlength="300" placeholder="{{ tr('Doctors, nurses, anaesthetist') }}"></label>
+      <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="500" placeholder="{{ tr('Rhythm, shocks, drugs, times') }}"></textarea></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("End Code Blue") }}</button></div>
     </form>{% endif %}
   </div>
-  {% else %}<p class="muted">No Code Blue for this visit.</p>{% endfor %}
+  {% else %}<p class="muted">{{ tr("No Code Blue for this visit.") }}</p>{% endfor %}
   {% if editing and not (codes and not codes[0].ended_at) %}
   <form method="post" action="{{ url_for('er.code_blue', eid=e.id) }}" data-confirm="Call a Code Blue for {{ p.full_name }} now?">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn danger">🔴 Call Code Blue</button></form>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn danger">{{ tr("🔴 Call Code Blue") }}</button></form>
   {% endif %}
 </section>
 </div>

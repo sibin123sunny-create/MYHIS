@@ -254,13 +254,25 @@ def variable_texts():
                 | set(insurance.CLAIM_STATUSES) | {"Eligible", "Ineligible", "Error", "Pending"}
                 | set(billing.BILL_TYPES) | {"Self pay", "Insurance", "Corporate"} | set(encounters.TYPES.values())
                 | {"Male", "Female", "Other", "Inactive", "Deceased"} | {f.label for f in FIELDS})
+    from . import er, ews, mar, nursing
+    from .inventory import PANELS
+    from .ipd import PRIORITIES as ADMISSION_PRIORITIES
+    from .orders import PRIORITIES as ORDER_PRIORITIES
+    ward = (set(nursing.TRIAGE_LEVELS.values()) | set(nursing.TABS.values()) | set(mar.STATUSES) | set(mar.KINDS) | set(er.ARRIVAL_MODES)
+            | set(er.DISPOSITIONS) | set(er.DISPOSITIONS.values()) | {"Admitted"} | set(er.CODE_OUTCOMES)
+            | set(ews.RISKS) | set(ews.RESPONSE.values()) | {"Incomplete", "Not scored"} | set(PANELS.values())
+            | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
+                                                                   "Discharge advised", "Discharged"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses)
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward)
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
 MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "appointments", "encounters", "billing",
-                   "fields")
+                   "fields",
+                   # 55b-3: ward and front line
+                   "nursing", "nursing_shift", "mar", "intake_output", "er", "ews", "pharmacy", "indents",
+                   "verbal_orders", "downtime", "vitals_master")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

@@ -1,17 +1,17 @@
 {# Verbal orders table: rows, overdue(v); show_patient, select (checkboxes) #}
 <div class="table-wrap"><table class="compact">
-  <thead><tr>{% if select %}<th><input type="checkbox" data-check-all="ids" aria-label="Tick all"></th>{% endif %}
-    <th>Ordered</th>{% if show_patient %}<th>Patient</th>{% endif %}<th>Order</th><th>Doctor</th><th>Taken by</th><th>Status</th></tr></thead>
+  <thead><tr>{% if select %}<th><input type="checkbox" data-check-all="ids" aria-label="{{ tr('Tick all') }}"></th>{% endif %}
+    <th>{{ tr("Ordered") }}</th>{% if show_patient %}<th>{{ tr("Patient") }}</th>{% endif %}<th>{{ tr("Order") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Taken by") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>{% for v in rows %}
     <tr class="{{ 'warn' if overdue(v) }}">
-      {% if select %}<td><input type="checkbox" name="ids" value="{{ v.id }}" aria-label="Verify"></td>{% endif %}
+      {% if select %}<td><input type="checkbox" name="ids" value="{{ v.id }}" aria-label="{{ tr('Verify') }}"></td>{% endif %}
       <td class="nowrap small">{{ v.ordered_at|nice_date }} {{ v.ordered_at[11:16]|time12 }}</td>
       {% if show_patient %}<td><a href="{{ url_for('emr.chart', pid=v.patient_id, eid=v.encounter_id) }}"><strong>{{ v.patient_name }}</strong></a><div class="muted small">{{ v.mrn }}</div></td>{% endif %}
       <td>{{ '💊' if v.kind == 'Medicine' else '🧪' }} {{ v.description }}
-        {% if v.order_status == 'Cancelled' or v.med_status == 'Stopped' %}<span class="badge s-cancelled">{{ 'Cancelled' if v.order_status == 'Cancelled' else 'Stopped' }}</span>{% endif %}</td>
+        {% if v.order_status == 'Cancelled' or v.med_status == 'Stopped' %}<span class="badge s-cancelled">{{ tr('Cancelled') if v.order_status == 'Cancelled' else tr('Stopped') }}</span>{% endif %}</td>
       <td class="small">{{ v.doctor_name }}</td><td class="small">{{ v.nurse_name or '' }}</td>
-      <td class="small">{% if v.status == 'Verified' %}<span class="badge s-completed">Verified</span> {{ v.verified_at|nice_date }} {{ v.verified_at[11:16]|time12 }}{% if v.verify_note %}<div class="muted">{{ v.verify_note }}</div>{% endif %}
-        {% else %}<span class="badge {{ 's-cancelled' if overdue(v) else 's-checkedin' }}">{{ 'Overdue' if overdue(v) else 'Awaiting verification' }}</span>{% endif %}</td>
+      <td class="small">{% if v.status == 'Verified' %}<span class="badge s-completed">{{ tr("Verified") }}</span> {{ v.verified_at|nice_date }} {{ v.verified_at[11:16]|time12 }}{% if v.verify_note %}<div class="muted">{{ v.verify_note }}</div>{% endif %}
+        {% else %}<span class="badge {{ 's-cancelled' if overdue(v) else 's-checkedin' }}">{{ tr('Overdue') if overdue(v) else tr('Awaiting verification') }}</span>{% endif %}</td>
     </tr>
-  {% else %}<tr><td colspan="{{ 7 if select else 6 }}" class="muted">No verbal orders.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="{{ 7 if select else 6 }}" class="muted">{{ tr("No verbal orders.") }}</td></tr>{% endfor %}</tbody>
 </table></div>

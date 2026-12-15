@@ -1,48 +1,48 @@
 {% extends "base.html" %}
 {% import "ews/_badge.html" as ews with context %}
-{% block title %}Early Warning{% endblock %}
+{% block title %}{{ tr("Early Warning") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Early Warning</h1>
-  <p class="muted">NEWS2 of each patient's latest vitals, highest risk first. Patients under 16 and incomplete sets are not scored.</p></div>
+<div class="head"><div><h1>{{ tr("Early Warning") }}</h1>
+  <p class="muted">{{ tr("NEWS2 of each patient's latest vitals, highest risk first. Patients under 16 and incomplete sets are not scored.") }}</p></div>
 </div>
 <div class="tabs">
-  <a class="tab{{ ' on' if area == 'ward' }}" href="{{ url_for('ews.board') }}">Ward</a>
-  <a class="tab{{ ' on' if area == 'er' }}" href="{{ url_for('ews.board', area='er') }}">Emergency</a>
+  <a class="tab{{ ' on' if area == 'ward' }}" href="{{ url_for('ews.board') }}">{{ tr("Ward") }}</a>
+  <a class="tab{{ ' on' if area == 'er' }}" href="{{ url_for('ews.board', area='er') }}">{{ tr("Emergency") }}</a>
 </div>
 {% if area == 'ward' %}
 <form class="toolbar" method="get">
-  <label class="small">Nursing station
-  <select name="station_id" data-autosubmit><option value="">Choose…</option>
+  <label class="small">{{ tr("Nursing station") }}
+  <select name="station_id" data-autosubmit><option value="">{{ tr("Choose…") }}</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
 </form>
 {% endif %}
 {% if area == 'er' or station %}
 <div class="stats">
   {% for r in risks|reverse %}<div class="stat"><div class="n">{{ counts[r] }}</div><div class="l">{{ r }}</div></div>{% endfor %}
-  <div class="stat"><div class="n">{{ counts.sepsis }}</div><div class="l">Sepsis screen positive</div></div>
-  <div class="stat"><div class="n">{{ counts.overdue }}</div><div class="l">Observations overdue</div></div>
-  <div class="stat"><div class="n">{{ counts.none }}</div><div class="l">No vitals yet</div></div>
+  <div class="stat"><div class="n">{{ counts.sepsis }}</div><div class="l">{{ tr("Sepsis screen positive") }}</div></div>
+  <div class="stat"><div class="n">{{ counts.overdue }}</div><div class="l">{{ tr("Observations overdue") }}</div></div>
+  <div class="stat"><div class="n">{{ counts.none }}</div><div class="l">{{ tr("No vitals yet") }}</div></div>
 </div>
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>{{ 'Bay' if area == 'er' else 'Bed' }}</th><th>Patient</th><th>NEWS2</th>
+  <thead><tr><th>{{ tr('Bay') if area == 'er' else tr('Bed') }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("NEWS2") }}</th>
     {% for code, label in inputs %}<th class="small ews-pts" title="{{ label }} (points)">{{ short[code] }}</th>{% endfor %}
-    <th>Next observations</th><th>Open alerts</th><th></th></tr></thead>
+    <th>{{ tr("Next observations") }}</th><th>{{ tr("Open alerts") }}</th><th></th></tr></thead>
   <tbody>{% for p in rows %}{% set s = p.ews %}{% set pts = (s.detail.points if s else {}) or {} %}
   <tr class="ews-row {{ EWS_RISK_CLASS[s.ews_risk] if s }}">
     <td class="small">{{ p.place or '—' }}</td>
     <td><strong>{{ p.patient_name }}</strong>{% for iso in isolations_of(p.patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}<div class="muted small">{{ p.mrn }} · <span class="mono">{{ p.encounter_no }}</span> · {{ p.doctor_name }}</div></td>
-    <td class="nowrap">{% if s %}{{ ews.badge(s) }}<div class="muted small">{{ s.recorded_at|nice_date }} {{ s.recorded_at[11:16]|time12 }}</div>{% else %}<span class="muted">No vitals</span>{% endif %}</td>
+    <td class="nowrap">{% if s %}{{ ews.badge(s) }}<div class="muted small">{{ s.recorded_at|nice_date }} {{ s.recorded_at[11:16]|time12 }}</div>{% else %}<span class="muted">{{ tr("No vitals") }}</span>{% endif %}</td>
     {% for code, label in inputs %}<td class="small ews-pts p{{ pts.get(code, '') }}">{{ pts.get(code, '—') }}</td>{% endfor %}
-    <td class="small nowrap">{% if s and s.due_at %}<span class="{{ 'warn-text' if s.overdue }}">{{ 'Overdue since' if s.overdue else 'Due' }} {{ s.due_at.strftime('%d %b %H:%M') }}</span>{% else %}—{% endif %}</td>
+    <td class="small nowrap">{% if s and s.due_at %}<span class="{{ 'warn-text' if s.overdue }}">{{ tr('Overdue since') if s.overdue else tr('Due') }} {{ s.due_at.strftime('%d %b %H:%M') }}</span>{% else %}—{% endif %}</td>
     <td class="small">{% for a in p.alerts %}<div>{{ a.summary }}</div>{% else %}—{% endfor %}</td>
-    <td>{% if can('nursing_triage', 'create') %}<a class="btn small" href="{{ url_for('nursing.record', eid=p.encounter_id, next=request.full_path) }}">Record vitals</a>{% endif %}</td>
+    <td>{% if can('nursing_triage', 'create') %}<a class="btn small" href="{{ url_for('nursing.record', eid=p.encounter_id, next=request.full_path) }}">{{ tr("Record vitals") }}</a>{% endif %}</td>
   </tr>
-  {% else %}<tr><td colspan="{{ inputs|length + 6 }}" class="muted">{{ 'No open ER visits.' if area == 'er' else 'No inpatients in this station.' }}</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="{{ inputs|length + 6 }}" class="muted">{{ tr('No open ER visits.') if area == 'er' else tr('No inpatients in this station.') }}</td></tr>{% endfor %}</tbody>
 </table></div></section>
 <section class="card small">
-  <h2>Clinical response (NEWS2)</h2>
+  <h2>{{ tr("Clinical response (NEWS2)") }}</h2>
   <ul>{% for r in risks %}<li><span class="badge ews {{ EWS_RISK_CLASS[r] }}">{{ r }}</span> {{ response[r] }}</li>{% endfor %}</ul>
-  <p class="muted">Sepsis screen: NEWS2 5 or more with a temperature of 36.0 °C or less or 38.1 °C or more, or an infection diagnosis on the visit. Scale 1 SpO₂ only.</p>
+  <p class="muted">{{ tr("Sepsis screen: NEWS2 5 or more with a temperature of 36.0 °C or less or 38.1 °C or more, or an infection diagnosis on the visit. Scale 1 SpO₂ only.") }}</p>
 </section>
 {% endif %}
 {% endblock %}

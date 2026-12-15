@@ -10849,6 +10849,47 @@ def test_arabic_digits_typed_by_users_are_saved_and_searched_as_western_digits(a
     assert pay["amount"] == 50 and pay["reference"] == "رقم 77"
 
 
+def test_ward_pages_in_arabic_keep_english_values_and_slips_are_bilingual(app, client):
+    """55b-3: nursing, MAR, I/O, ER, EWS, pharmacy, indents, verbal orders and downtime pages in Arabic; their forms
+    still submit English values; the appointment slip, visit slip and token screen print in both languages."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        db.commit()
+    blueprints = {"nursing", "wardnursing", "mar", "io", "er", "ews", "pharmacy", "ippharmacy", "indent", "verbal",
+                  "downtime"}
+    checked = 0
+    for rule in app.url_map.iter_rules():
+        if "GET" not in rule.methods or rule.arguments or rule.endpoint.split(".")[0] not in blueprints:
+            continue
+        r = client.get(rule.rule)
+        assert r.status_code < 500, rule.rule
+        if r.status_code != 200 or r.mimetype != "text/html":
+            continue
+        html = r.get_data(as_text=True)
+        checked += 1
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[\u0600-\u06FF]", val.group(1) if val else text), (rule.rule, attrs, text)
+    assert checked >= 10
+    board = client.get("/er/").get_data(as_text=True)
+    assert "+ تسجيل سريع" in board and 'dir="rtl"' in board
+    assert "اختر محطة التمريض" in client.get("/nursing/mar/").get_data(as_text=True)
+    # slips handed to patients: both languages, English layout, whoever prints them
+    slip = client.get("/appointments/1/print").get_data(as_text=True)
+    assert 'dir="ltr"' in slip and "قسيمة الموعد · Appointment slip" in slip and "الطبيب · Doctor" in slip
+    visit = client.get(f"/encounters/{eid}/print").get_data(as_text=True)
+    assert 'dir="ltr"' in visit and "رقم الدور · Token" in visit and "visit slip" in visit and "قسيمة زيارة" in visit
+    screen = client.get("/encounters/token-display").get_data(as_text=True)
+    assert 'dir="ltr"' in screen and "يُنادى الآن · Now calling" in screen
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

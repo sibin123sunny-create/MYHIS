@@ -1,18 +1,20 @@
 {% extends "print_base.html" %}
-{% block title %}{{ tr("Appointment slip") }}{% endblock %}
-{% block subtitle %}{{ tr("Appointment slip") }}{% endblock %}
+{% set patient_print = true %}{# handed to the patient: bilingual, English layout, whoever prints it #}
+{% block title %}{{ bi("Appointment slip") }}{% endblock %}
+{% block subtitle %}{{ bi("Appointment slip") }}{% endblock %}
 {% block sheet %}
-<h1>{{ a.patient_name }}</h1>
-<dl class="kv">
-  <dt>{{ tr("MRN") }}</dt><dd class="mono">{{ a.mrn or tr('Not registered – please register at the front desk') }}</dd>
-  <dt>{{ tr("Age / Sex") }}</dt><dd>{{ (age(a.date_of_birth) if a.patient_id else a.guest_age) or '—' }}{% if a.gender %} / {{ tr(a.gender) }}{% endif %}</dd>
-  {% if a.phone %}<dt>{{ tr("Mobile") }}</dt><dd>{{ a.phone }}</dd>{% endif %}
-  <dt>{{ tr("Doctor") }}</dt><dd>{{ a.doctor_name }}</dd>
-  <dt>{{ tr("Date") }}</dt><dd><strong>{{ a.appt_date|nice_date }}</strong></dd>
-  <dt>{{ tr("Time") }}</dt><dd><strong>{{ a.appt_time|time12 }}</strong></dd>
-  <dt>{{ tr("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
-  <dt>{{ tr("Status") }}</dt><dd>{{ tr(a.status) }}</dd>
-  <dt>{{ tr("Consultation fee") }}</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
+{% set pname_ar = name_ar(a.mrn) %}
+<h1>{{ a.patient_name }}{% if pname_ar %} <span class="pt-name-ar" lang="ar" dir="rtl">· {{ pname_ar }}</span>{% endif %}</h1>
+<dl class="kv bi">
+  <dt>{{ bi("MRN") }}</dt><dd class="mono">{{ a.mrn or bi('Not registered – please register at the front desk') }}</dd>
+  <dt>{{ bi("Age / Sex") }}</dt><dd>{{ (age(a.date_of_birth) if a.patient_id else a.guest_age) or '—' }}{% if a.gender %} / {{ bi(a.gender) }}{% endif %}</dd>
+  {% if a.phone %}<dt>{{ bi("Mobile") }}</dt><dd>{{ a.phone }}</dd>{% endif %}
+  <dt>{{ bi("Doctor") }}</dt><dd>{{ a.doctor_name }}</dd>
+  <dt>{{ bi("Date") }}</dt><dd><strong>{{ a.appt_date|nice_date }}</strong></dd>
+  <dt>{{ bi("Time") }}</dt><dd><strong>{{ a.appt_time|time12 }}</strong></dd>
+  <dt>{{ bi("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
+  <dt>{{ bi("Status") }}</dt><dd>{{ bi(a.status) }}</dd>
+  <dt>{{ bi("Consultation fee") }}</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
 </dl>
-<div class="foot">{{ tr("Please arrive 15 minutes before your appointment time and bring this slip.") }}</div>
+<div class="foot">{{ bi("Please arrive 15 minutes before your appointment time and bring this slip.") }}</div>
 {% endblock %}

@@ -5,7 +5,7 @@
 {%- endmacro %}
 
 {% macro triage(level) -%}
-  {%- if level %}<span class="badge triage t{{ level }}" title="Triage level">{{ TRIAGE_LEVELS[level] }}</span>{% endif -%}
+  {%- if level %}<span class="badge triage t{{ level }}" title="{{ tr('Triage level') }}">{{ tr(TRIAGE_LEVELS[level]) }}</span>{% endif -%}
 {%- endmacro %}
 
 {# One-line summary for lists (height is left out; BMI is shown). #}
@@ -26,7 +26,7 @@
   {% endfor %}
 </div>
 {% if v.ews_risk %}<div class="ews-line">{{ ewsb.badge(v) }}</div>{% endif %}
-<div class="small muted">{{ triage(v.triage_level) }}{% if v.category_name %} {{ v.category_name }} ·{% endif %} Recorded {{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} by {{ v.recorded_by_name }}{% endif %}</div>
+<div class="small muted">{{ triage(v.triage_level) }}{% if v.category_name %} {{ v.category_name }} ·{% endif %} {{ tr("Recorded") }} {{ v.recorded_at|nice_date }} {{ v.recorded_at[11:16]|time12 }}{% if v.recorded_by_name %} by {{ v.recorded_by_name }}{% endif %}</div>
 {% if v.notes %}<div class="small pre">{{ v.notes }}</div>{% endif %}
 {%- endmacro %}
 
@@ -35,7 +35,7 @@
 {% set cols = vital_columns(sets) %}
 <div class="table-wrap">
 <table class="vt-table">
-  <thead><tr><th>When</th><th>Category</th>{% for code, short, unit in cols %}<th title="{{ unit }}">{{ short }}{% if unit and code != 'bp' %} <span class="muted small">{{ unit }}</span>{% endif %}</th>{% endfor %}<th>Triage</th><th>NEWS2</th></tr></thead>
+  <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Category") }}</th>{% for code, short, unit in cols %}<th title="{{ unit }}">{{ short }}{% if unit and code != 'bp' %} <span class="muted small">{{ unit }}</span>{% endif %}</th>{% endfor %}<th>{{ tr("Triage") }}</th><th>{{ tr("NEWS2") }}</th></tr></thead>
   <tbody>
   {% for v in sets %}
     <tr>

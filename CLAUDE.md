@@ -454,7 +454,8 @@ The module list further down is the full target roadmap; this section records wh
   (invoice, discharge summary, prescription, OT / IVF consents with `body_ar`, band) are bilingual and fixed: they set
   `{% set patient_print = true %}` (print_base calls `pin_lang("en")`: LTR, English dates, whoever prints). Translated so far:
   shell, menus, sign-in, account, error, print header, messages and scripts, the front office (patients,
-  appointments, encounters, billing, dashboard; 55b-2). Don't name a template variable `tr`, `bi`, `ar` or `L`.
+  appointments, encounters, billing, dashboard; 55b-2), ward and front line (nursing, MAR, I/O, ER, EWS, pharmacy,
+  indents, verbal orders, downtime; 55b-3). Appointment / visit slips and the token screen are patient prints. Don't name a template variable `tr`, `bi`, `ar` or `L`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -516,8 +517,8 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b Arabic for the remaining page bodies
-  (front office done) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: **55b-3** (ward / front line), phase 49 once ZATCA onboarding completes.
+  (front office, ward done) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
+  Recommended next: **55b-4** (clinical modules), phase 49 once ZATCA onboarding completes.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.

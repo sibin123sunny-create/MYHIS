@@ -1,25 +1,24 @@
 {% extends "base.html" %}
-{% block title %}ER disposition{% endblock %}
+{% block title %}{{ tr("ER disposition") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>ER disposition · {{ p.full_name }}</h1>
-  <p class="muted"><span class="mono">{{ e.encounter_no }}</span> · arrived {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16] }}{% if e.er_bay %} · {{ e.er_bay }}{% endif %}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('er.board') }}">ER Board</a></div></div>
+<div class="head"><div><h1>{{ tr("ER disposition") }} · {{ p.full_name }}</h1>
+  <p class="muted"><span class="mono">{{ e.encounter_no }}</span> · {{ tr("arrived") }} {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16] }}{% if e.er_bay %} · {{ e.er_bay }}{% endif %}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('er.board') }}">{{ tr("ER Board") }}</a></div></div>
 {% if e.er_disposition %}
 <section class="card"><p><strong>{{ e.er_disposition }}</strong> {{ e.er_disposition_at|nice_date }} {{ (e.er_disposition_at or '')[11:16] }}</p>
   {% if e.er_disposition_note %}<p class="pre">{{ e.er_disposition_note }}</p>{% endif %}</section>
-{% elif e.status != 'Open' %}<div class="flash">This visit is {{ e.status|lower }}.</div>
-{% elif req %}<div class="flash">An admission request ({{ req.priority }}) is waiting for ADT: the visit leaves the ER as <strong>Admitted</strong>
-  when ADT admits the patient. To send the patient elsewhere, cancel the request on the chart first.</div>
+{% elif e.status != 'Open' %}<div class="flash">{{ tr("This visit is %(status)s.", status=tr(e.status)) }}</div>
+{% elif req %}<div class="flash">{{ tr("An admission request (%(priority)s) is waiting for ADT: the visit leaves the ER as", priority=tr(req.priority)) }} <strong>{{ tr("Admitted") }}</strong>
+  {{ tr("when ADT admits the patient. To send the patient elsewhere, cancel the request on the chart first.") }}</div>
 {% else %}
 <form class="card form" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <fieldset><legend>How does the patient leave the ER?</legend>
-    {% for d, need in dispositions.items() %}<label class="check"><input type="radio" name="disposition" value="{{ d }}" required> <strong>{{ d }}</strong> <span class="small muted">– {{ need }}</span></label>{% endfor %}
+  <fieldset><legend>{{ tr("How does the patient leave the ER?") }}</legend>
+    {% for d, need in dispositions.items() %}<label class="check"><input type="radio" name="disposition" value="{{ d }}" required> <strong>{{ tr(d) }}</strong> <span class="small muted">– {{ tr(need) }}</span></label>{% endfor %}
   </fieldset>
-  <label><span>Note<b class="star">*</b></span><textarea name="note" rows="3" maxlength="500" required></textarea></label>
-  <p class="small muted">To admit: <a href="{{ url_for('emr.chart', pid=p.id, eid=e.id) }}">request admission on the chart</a> (priority Emergency); ADT admits from the request.
-    Deceased also sets the patient's status to Deceased.</p>
-  <div class="form-actions"><button class="btn primary" data-confirm="Close the ER visit with this disposition?">Record disposition and close visit</button></div>
+  <label><span>{{ tr("Note") }}<b class="star">*</b></span><textarea name="note" rows="3" maxlength="500" required></textarea></label>
+  <p class="small muted">{{ tr("To admit:") }} <a href="{{ url_for('emr.chart', pid=p.id, eid=e.id) }}">{{ tr("request admission on the chart") }}</a> {{ tr("(priority Emergency); ADT admits from the request. Deceased also sets the patient's status to Deceased.") }}</p>
+  <div class="form-actions"><button class="btn primary" data-confirm="{{ tr('Close the ER visit with this disposition?') }}">{{ tr("Record disposition and close visit") }}</button></div>
 </form>
 {% endif %}
 {% endblock %}

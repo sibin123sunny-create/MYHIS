@@ -19,11 +19,10 @@
 </style>
 </head>
 <body{% if live %} data-autoprint{% endif %}>
-{% if live %}<div class="noprint"><button type="button" data-print>Print</button> <button type="button" data-close>Close</button></div>{% endif %}
+{% if live %}<div class="noprint"><button type="button" data-print>{{ tr("Print") }}</button> <button type="button" data-close>{{ tr("Close") }}</button></div>{% endif %}
 <h1>Downtime snapshot – {{ scope }}</h1>
 <div class="meta">Ḥayāh · as of {{ now.strftime('%Y-%m-%d %H:%M') }} · {{ items|length }} patient(s) · results of the last {{ RESULT_HOURS }} hours</div>
-<div class="warn">Read-only copy for system downtime. Check anything changed since the time above with the team. Confidential patient
-  information: keep on hospital machines and destroy printed copies after use.</div>
+<div class="warn">{{ tr("Read-only copy for system downtime. Check anything changed since the time above with the team. Confidential patient information: keep on hospital machines and destroy printed copies after use.") }}</div>
 {% include "downtime/_cards.html" %}
 </body>
 </html>

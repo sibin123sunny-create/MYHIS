@@ -1,63 +1,61 @@
 {% extends "base.html" %}
 {% import "ews/_badge.html" as ewsb with context %}
-{% block title %}ER Board{% endblock %}
+{% block title %}{{ tr("ER Board") }}{% endblock %}
 {% block content %}
 <div class="head" id="erBoard" data-refresh="60">
-  <div><h1>🚑 ER Board</h1>
-    <p class="muted">{{ rows|length }} in the department · {{ today_count }} ER visit{{ 's' if today_count != 1 }} today · updated {{ now.strftime('%H:%M') }} (every minute)</p></div>
+  <div><h1>{{ tr("🚑 ER Board") }}</h1>
+    <p class="muted">{{ tr("%(n)s in the department", n=rows|length) }} · {{ (tr("1 ER visit today") if today_count == 1 else tr("%(n)s ER visits today", n=today_count)) }} · {{ tr("updated %(time)s (every minute)", time=now.strftime('%H:%M')) }}</p></div>
   <div class="actions">
-    {% if can('er_board', 'register') %}<a class="btn primary" href="{{ url_for('er.quick') }}">+ Quick registration</a>{% endif %}
-    {% if can('encounters', 'create') %}<a class="btn ghost" href="{{ url_for('encounters.create') }}">ER visit for a registered patient</a>{% endif %}
+    {% if can('er_board', 'register') %}<a class="btn primary" href="{{ url_for('er.quick') }}">{{ tr("+ Quick registration") }}</a>{% endif %}
+    {% if can('encounters', 'create') %}<a class="btn ghost" href="{{ url_for('encounters.create') }}">{{ tr("ER visit for a registered patient") }}</a>{% endif %}
   </div>
 </div>
-{% for c in active_codes %}<div class="alert er-code">🔴 <strong>CODE BLUE</strong> · {{ c.location }} · {{ c.patient_name }} · called {{ c.called_at[11:16] }}
-  <a class="btn small" href="{{ url_for('er.details', eid=c.encounter_id) }}">Open</a></div>{% endfor %}
+{% for c in active_codes %}<div class="alert er-code">🔴 <strong>{{ tr("CODE BLUE") }}</strong> · {{ c.location }} · {{ c.patient_name }} · called {{ c.called_at[11:16] }}
+  <a class="btn small" href="{{ url_for('er.details', eid=c.encounter_id) }}">{{ tr("Open") }}</a></div>{% endfor %}
 <div class="er-counts">
-  <span class="er-pill t0">Not triaged <b>{{ counts[0] }}</b></span>
-  {% for lvl, label in levels.items() %}<span class="er-pill t{{ lvl }}">{{ label }} <b>{{ counts[lvl] }}</b></span>{% endfor %}
+  <span class="er-pill t0">{{ tr("Not triaged") }} <b>{{ counts[0] }}</b></span>
+  {% for lvl, label in levels.items() %}<span class="er-pill t{{ lvl }}">{{ tr(label) }} <b>{{ counts[lvl] }}</b></span>{% endfor %}
 </div>
 <section class="card">
   <div class="table-wrap"><table class="er-board">
-    <thead><tr><th>Triage</th><th>Arrived</th><th>Waiting</th><th>Patient</th><th>Complaint</th><th>Bay</th><th>Doctor</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Triage") }}</th><th>{{ tr("Arrived") }}</th><th>{{ tr("Waiting") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Complaint") }}</th><th>{{ tr("Bay") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>{% for r in rows %}
       <tr class="{{ 'late' if r.late }}">
         <td><span class="er-pill t{{ r.triage or 0 }}">{{ r.triage or '—' }}</span>{% if ews.get(r.id) %}<div>{{ ewsb.badge(ews[r.id], small=true) }}</div>{% endif %}</td>
         <td class="nowrap">{{ r.encounter_at[11:16] }}{% if r.er_arrival_mode and r.er_arrival_mode != 'Walk-in' %}<br><span class="small muted">{{ r.er_arrival_mode }}</span>{% endif %}</td>
         <td class="nowrap {{ 'error-text' if r.late }}">{% if r.waited >= 60 %}{{ r.waited // 60 }} h {{ r.waited % 60 }} min{% else %}{{ r.waited }} min{% endif %}</td>
-        <td><a href="{{ url_for('patients.view', pid=r.patient_id) }}">{{ r.full_name }}</a>{% if r.unidentified %} <span class="badge s-cancelled">Unidentified</span>{% endif %}{% if r.er_trauma %} <span class="badge s-cancelled">Trauma</span>{% endif %}{% if r.er_mlc %} <span class="badge prio-emergency">MLC</span>{% endif %}{% for iso in isolations_of(r.patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}
+        <td><a href="{{ url_for('patients.view', pid=r.patient_id) }}">{{ r.full_name }}</a>{% if r.unidentified %} <span class="badge s-cancelled">{{ tr("Unidentified") }}</span>{% endif %}{% if r.er_trauma %} <span class="badge s-cancelled">{{ tr("Trauma") }}</span>{% endif %}{% if r.er_mlc %} <span class="badge prio-emergency">{{ tr("MLC") }}</span>{% endif %}{% for iso in isolations_of(r.patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}
           <br><span class="small muted"><span class="mono">{{ r.mrn }}</span> · {{ r.gender or '' }}{% if r.date_of_birth %} · {{ '~' if r.estimated_age }}{{ age(r.date_of_birth) }} y{% endif %} · <span class="mono">{{ r.encounter_no }}</span></span></td>
         <td class="small">{{ r.chief_complaint or '' }}</td>
         <td>{% if can('er_board', 'edit') %}<form class="inline" method="post" action="{{ url_for('er.set_bay', eid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-            <select name="er_bay" data-autosubmit aria-label="Bay"><option value="">—</option>{% for b in bays %}<option {{ 'selected' if b == r.er_bay }}>{{ b }}</option>{% endfor %}</select></form>
+            <select name="er_bay" data-autosubmit aria-label="{{ tr('Bay') }}"><option value="">—</option>{% for b in bays %}<option {{ 'selected' if b == r.er_bay }}>{{ b }}</option>{% endfor %}</select></form>
           {% else %}{{ r.er_bay or '—' }}{% endif %}</td>
         <td class="small">{{ r.doctor_name }}</td>
-        <td class="small">{% if r.adm_request %}<span class="badge s-checkedin">Admission requested</span><br>{% if r.adm_ack %}ADT acknowledged {{ r.adm_ack[11:16] }} · {{ r.adm_ack.split('|')[1] }}{% else %}<span class="warn-text">Waiting for ADT · {{ r.adm_wait }} min</span>{% endif %}{% elif r.emr_completed_at %}Seen{% elif r.last_vitals %}Vitals {{ r.last_vitals[11:16] }}{% else %}Waiting for triage{% endif %}</td>
+        <td class="small">{% if r.adm_request %}<span class="badge s-checkedin">{{ tr("Admission requested") }}</span><br>{% if r.adm_ack %}{{ tr("ADT acknowledged") }} {{ r.adm_ack[11:16] }} · {{ r.adm_ack.split('|')[1] }}{% else %}<span class="warn-text">Waiting for ADT · {{ r.adm_wait }} min</span>{% endif %}{% elif r.emr_completed_at %}{{ tr("Seen") }}{% elif r.last_vitals %}Vitals {{ r.last_vitals[11:16] }}{% else %}{{ tr("Waiting for triage") }}{% endif %}</td>
         <td class="nowrap">
-          {% if can('nursing_triage', 'create') %}<a class="btn small {{ 'primary' if r.triage is none else 'ghost' }}" href="{{ url_for('nursing.record', eid=r.id, next=url_for('er.board')) }}">Triage / vitals</a>{% endif %}
-          {% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.id) }}">Chart</a>{% endif %}
-          {% if can('nursing_verbal', 'create') %}<a class="btn small ghost" href="{{ url_for('verbal.er_patient', eid=r.id) }}">Verbal order</a>{% endif %}
-          <a class="btn small ghost" href="{{ url_for('er.details', eid=r.id) }}">Flags / Code Blue</a>
-          {% if can('er_board', 'edit') and not r.adm_request %}<a class="btn small ghost" href="{{ url_for('er.disposition', eid=r.id) }}">Disposition</a>{% endif %}
-          {% if r.unidentified and can('er_board', 'register') %}<a class="btn small ghost" href="{{ url_for('er.identify', pid=r.patient_id) }}">Identify</a>{% endif %}
+          {% if can('nursing_triage', 'create') %}<a class="btn small {{ 'primary' if r.triage is none else 'ghost' }}" href="{{ url_for('nursing.record', eid=r.id, next=url_for('er.board')) }}">{{ tr("Triage / vitals") }}</a>{% endif %}
+          {% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=r.patient_id, eid=r.id) }}">{{ tr("Chart") }}</a>{% endif %}
+          {% if can('nursing_verbal', 'create') %}<a class="btn small ghost" href="{{ url_for('verbal.er_patient', eid=r.id) }}">{{ tr("Verbal order") }}</a>{% endif %}
+          <a class="btn small ghost" href="{{ url_for('er.details', eid=r.id) }}">{{ tr("Flags / Code Blue") }}</a>
+          {% if can('er_board', 'edit') and not r.adm_request %}<a class="btn small ghost" href="{{ url_for('er.disposition', eid=r.id) }}">{{ tr("Disposition") }}</a>{% endif %}
+          {% if r.unidentified and can('er_board', 'register') %}<a class="btn small ghost" href="{{ url_for('er.identify', pid=r.patient_id) }}">{{ tr("Identify") }}</a>{% endif %}
         </td>
       </tr>
-    {% else %}<tr><td colspan="9" class="muted">No patients in the emergency department.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="9" class="muted">{{ tr("No patients in the emergency department.") }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  <p class="small muted">Order: not triaged first, then triage level (1 = resuscitation), then arrival. Red rows have waited longer than
-    their level allows (2: 10 min, 3: 30 min, 4: 60 min, 5: 120 min) and the doctor hasn't completed the EMR yet.
-    Admission: request it on the chart; the visit leaves the board when ADT admits the patient.</p>
+  <p class="small muted">{{ tr("Order: not triaged first, then triage level (1 = resuscitation), then arrival. Red rows have waited longer than their level allows (2: 10 min, 3: 30 min, 4: 60 min, 5: 120 min) and the doctor hasn't completed the EMR yet. Admission: request it on the chart; the visit leaves the board when ADT admits the patient.") }}</p>
 </section>
-{% if moving %}<section class="card"><h2>Admitted, waiting to move to the ward ({{ moving|length }})</h2>
-  <div class="table-wrap"><table><thead><tr><th>Admitted</th><th>Patient</th><th>ER bay</th><th>Bed</th><th>Admission</th></tr></thead>
+{% if moving %}<section class="card"><h2>{{ tr("Admitted, waiting to move to the ward") }} ({{ moving|length }})</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Admitted") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("ER bay") }}</th><th>{{ tr("Bed") }}</th><th>{{ tr("Admission") }}</th></tr></thead>
     <tbody>{% for w in moving %}<tr><td class="nowrap">{{ w.a.admitted_at[11:16] }}</td><td>{{ w.a.patient_name }}</td><td>{{ w.er.er_bay or '—' }}</td>
       <td><strong>{{ w.bed }}</strong> <span class="small muted">{{ w.a.station or '' }}</span></td><td class="mono">{{ w.a.encounter_no }}</td></tr>{% endfor %}</tbody></table></div>
-  <p class="small muted">The ER bay stays held until the ward nurse marks the patient arrived in the bed (Nursing → IP list).</p></section>{% endif %}
-{% if today_codes %}<section class="card"><h2>Code Blue today ({{ today_codes|length }})</h2>
-  <div class="table-wrap"><table><thead><tr><th>Called</th><th>Ended</th><th>Where</th><th>Patient</th><th>Outcome</th><th>Team leader</th></tr></thead>
+  <p class="small muted">{{ tr("The ER bay stays held until the ward nurse marks the patient arrived in the bed (Nursing → IP list).") }}</p></section>{% endif %}
+{% if today_codes %}<section class="card"><h2>{{ tr("Code Blue today") }} ({{ today_codes|length }})</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Called") }}</th><th>{{ tr("Ended") }}</th><th>{{ tr("Where") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Outcome") }}</th><th>{{ tr("Team leader") }}</th></tr></thead>
     <tbody>{% for c in today_codes %}<tr><td>{{ c.called_at[11:16] }}</td><td>{{ c.ended_at[11:16] if c.ended_at else 'running' }}</td><td>{{ c.location }}</td>
       <td><a href="{{ url_for('er.details', eid=c.encounter_id) }}">{{ c.patient_name }}</a></td><td>{{ c.outcome or '' }}</td><td>{{ c.team_leader or '' }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
-{% if left %}<section class="card"><h2>Left the ER today ({{ left|length }})</h2>
-  <div class="table-wrap"><table><thead><tr><th>Time</th><th>Patient</th><th>Visit</th><th>Disposition</th><th>Note</th></tr></thead>
+{% if left %}<section class="card"><h2>{{ tr("Left the ER today") }} ({{ left|length }})</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Disposition") }}</th><th>{{ tr("Note") }}</th></tr></thead>
     <tbody>{% for l in left %}<tr><td class="nowrap">{{ l.er_disposition_at[11:16] }}</td><td><a href="{{ url_for('patients.view', pid=l.patient_id) }}">{{ l.full_name }}</a></td>
       <td class="mono">{{ l.encounter_no }}</td><td><span class="badge {{ 's-cancelled' if l.er_disposition in ('LAMA', 'Absconded', 'Deceased') else 's-completed' }}">{{ l.er_disposition }}</span></td>
       <td class="small">{{ l.er_disposition_note or '' }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}

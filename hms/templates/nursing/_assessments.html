@@ -14,17 +14,17 @@
     <div class="small"><strong>{{ a.recorded_at|nice_date }} {{ a.recorded_at[11:16]|time12 }}</strong>
       <span class="muted">{{ a.encounter_no or '' }}{% if a.recorded_by_name %} · {{ a.recorded_by_name }}{% endif %}</span>
       {% if e and can('nursing_assessments', 'delete') and a.encounter_id == e.id %}
-      <form method="post" action="{{ url_for('assessments.delete', aid=a.id) }}" class="inline" data-confirm="Remove this assessment (entered in error)?">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">Remove</button>
+      <form method="post" action="{{ url_for('assessments.delete', aid=a.id) }}" class="inline" data-confirm="{{ tr('Remove this assessment (entered in error)?') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger-link small">{{ tr("Remove") }}</button>
       </form>{% endif %}</div>
     {{ badge(a) }}
-    <details class="small"><summary>Answers</summary>
+    <details class="small"><summary>{{ tr("Answers") }}</summary>
       <table class="compact">
         {% for x in a.answers %}<tr><td>{{ x.question }}</td><td>{{ x.answer }}</td><td class="right">{{ x.score|score }}</td></tr>{% endfor %}
-        <tr><td colspan="2"><strong>Total</strong></td><td class="right"><strong>{{ a.total_score|score }}</strong></td></tr>
+        <tr><td colspan="2"><strong>{{ tr("Total") }}</strong></td><td class="right"><strong>{{ a.total_score|score }}</strong></td></tr>
       </table>
     </details>
     {% if a.notes %}<div class="muted small">{{ a.notes }}</div>{% endif %}
   </div>
-{% else %}<p class="muted">No assessments recorded for this patient yet.</p>{% endfor %}
+{% else %}<p class="muted">{{ tr("No assessments recorded for this patient yet.") }}</p>{% endfor %}
 {%- endmacro %}

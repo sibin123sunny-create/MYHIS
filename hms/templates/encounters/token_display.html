@@ -1,14 +1,14 @@
-<!doctype html>
+<!doctype html>{{ pin_lang("en") }}{# a screen for patients: bilingual, fixed layout #}
 <html lang="{{ lang() }}" dir="{{ text_dir() }}">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="refresh" content="8">
-  <title>{{ tr("Now calling · Ḥayāh") }}</title>
+  <title>{{ bi("Now calling · Ḥayāh") }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="token-screen">
-  <header><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""> {{ tr("Now calling") }} <span class="clock">{{ today()|nice_date }}</span></header>
+  <header><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""> {{ bi("Now calling") }} <span class="clock">{{ today()|nice_date }}</span></header>
   {% if rows %}
   <div class="token-board">
     {% for r in rows %}
@@ -20,7 +20,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="token-empty">{{ tr("Please wait to be called.") }}</p>
+  <p class="token-empty">{{ bi("Please wait to be called.") }}</p>
   {% endif %}
 </body>
 </html>

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% import "nursing/_ward_patient.html" as wp with context %}
 {% import "allergies/_banner.html" as al %}
-{% block title %}Verbal order · {{ p.patient_name }}{% endblock %}
+{% block title %}{{ tr("Verbal order") }} · {{ p.patient_name }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Verbal order</h1>
-  <p class="muted">{% if a %}<a href="{{ url_for('verbal.station') }}">← All patients</a>{% else %}<a href="{{ url_for('er.board') }}">← ER Board</a>{% endif %} · services and medicines ordered by a doctor by phone or in person; the order takes effect now and the doctor verifies it within 24 hours</p></div></div>
+<div class="head"><div><h1>{{ tr("Verbal order") }}</h1>
+  <p class="muted">{% if a %}<a href="{{ url_for('verbal.station') }}">{{ tr("← All patients") }}</a>{% else %}<a href="{{ url_for('er.board') }}">{{ tr("← ER Board") }}</a>{% endif %} {{ tr("· services and medicines ordered by a doctor by phone or in person; the order takes effect now and the doctor verifies it within 24 hours") }}</p></div></div>
 <section class="card wp-card"><div class="wp-top">{% if a %}{{ wp.head(a) }}{% else %}<div class="wp-head"><span class="wp-bed">{{ e.er_bay or 'ER' }}</span>
-    <div><strong>{{ e.patient_name }}</strong><div class="muted small">{{ e.mrn }} · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %} · {{ e.encounter_no }} · {{ e.doctor_name }}</div></div></div>{% endif %}</div>
+    <div><strong>{{ e.patient_name }}</strong><div class="muted small">{{ e.mrn }} · {{ age(e.date_of_birth) or '—' }} {{ tr("yrs") }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %} · {{ e.encounter_no }} · {{ e.doctor_name }}</div></div></div>{% endif %}</div>
   {{ al.banner(allergies, p.allergies, check=allergy_nka) }}
 </section>
 
@@ -14,34 +14,34 @@
 {% elif can('nursing_verbal', 'create') %}
 <div class="two-col">
 <section class="card order-panel" data-url="{{ url_for('orders.services_json') }}" data-eid="{{ e.id }}">
-  <h2>Services</h2>
+  <h2>{{ tr("Services") }}</h2>
   <div class="chips order-cats">
-    <button type="button" class="chip on" data-cat="">All</button>
+    <button type="button" class="chip on" data-cat="">{{ tr("All") }}</button>
     {% for c in order_categories %}<button type="button" class="chip" data-cat="{{ c.id }}">{{ c.name }}</button>{% endfor %}
   </div>
-  <input type="search" class="svc-q" placeholder="Search by name or code, e.g. CBC, X-Ray chest, L005…" autocomplete="off" aria-label="Search services">
+  <input type="search" class="svc-q" placeholder="{{ tr('Search by name or code, e.g. CBC, X-Ray chest, L005…') }}" autocomplete="off" aria-label="{{ tr('Search services') }}">
   <div class="svc-results" role="listbox"></div>
   <form method="post" action="{{ svc_url }}" class="order-basket" hidden>
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h3 class="entry-h">To order</h3>
+    <h3 class="entry-h">{{ tr("To order") }}</h3>
     <div class="table-wrap"><table class="entry-rows">
-      <thead><tr><th>Service</th><th>Qty</th><th>Priority</th><th>Clinical note</th><th class="right">Amount</th><th></th></tr></thead>
+      <thead><tr><th>{{ tr("Service") }}</th><th>{{ tr("Qty") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr("Clinical note") }}</th><th class="right">{{ tr("Amount") }}</th><th></th></tr></thead>
       <tbody></tbody>
-      <tfoot><tr><td colspan="4" class="right"><strong>Total</strong></td><td class="right"><strong class="basket-total">0.00</strong></td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="4" class="right"><strong>{{ tr("Total") }}</strong></td><td class="right"><strong class="basket-total">0.00</strong></td><td></td></tr></tfoot>
     </table></div>
     {% include "verbal/_who.html" %}
-    <div class="form-actions"><button class="btn primary">Place verbal order</button></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Place verbal order") }}</button></div>
     <template class="basket-row"><tr><td class="grow"><input type="hidden" name="svc_id"><strong class="b-name"></strong>
         <div class="muted small b-meta"></div><div class="small b-instr"></div></td>
       <td><input name="svc_qty" type="number" min="1" max="99" value="1" class="num"></td>
       <td><select name="svc_priority">{% for x in priorities %}<option>{{ x }}</option>{% endfor %}</select></td>
-      <td><input name="svc_note" maxlength="300" placeholder="Indication…"></td>
+      <td><input name="svc_note" maxlength="300" placeholder="{{ tr('Indication…') }}"></td>
       <td class="right nowrap b-amount"></td>
-      <td><button type="button" class="link danger-link" data-remove title="Remove">✕</button></td></tr></template>
+      <td><button type="button" class="link danger-link" data-remove title="{{ tr('Remove') }}">✕</button></td></tr></template>
   </form>
 </section>
 <section class="card">
-  <h2>Medicine</h2>
+  <h2>{{ tr("Medicine") }}</h2>
   {% set rx_action, rx_title, rx_button, rx_pid, rx_no_start = med_url, 'Medicine ordered', 'Place verbal order', e.patient_id, true %}
   {% set rx_hidden, rx_extra = {}, "verbal/_who.html" %}
   {% include "emr/_rx_form.html" %}
@@ -51,7 +51,7 @@
 {% endif %}
 
 <section class="card">
-  <h2 class="card-title">Verbal orders of this {{ 'admission' if a else 'ER visit' }}</h2>
+  <h2 class="card-title">{{ tr('Verbal orders of this admission') if a else tr('Verbal orders of this ER visit') }}</h2>
   {% set show_patient, select = false, false %}
   {% include "verbal/_list.html" %}
 </section>

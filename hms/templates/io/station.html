@@ -1,28 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Intake / Output{% endblock %}
+{% block title %}{{ tr("Intake / Output") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Intake / Output</h1>
-  <p class="muted">{% if station %}{{ station.name }} · fluid day {{ frm.strftime('%d %b %H:%M') }} – {{ to.strftime('%d %b %H:%M') }}{% else %}Choose the nursing station{% endif %}</p></div></div>
+<div class="head"><div><h1>{{ tr("Intake / Output") }}</h1>
+  <p class="muted">{% if station %}{{ station.name }} · {{ tr("fluid day") }} {{ frm.strftime('%d %b %H:%M') }} – {{ to.strftime('%d %b %H:%M') }}{% else %}{{ tr("Choose the nursing station") }}{% endif %}</p></div></div>
 <form class="toolbar" method="get">
-  <label class="small">Nursing station
-  <select name="station_id" data-autosubmit><option value="">Choose…</option>
+  <label class="small">{{ tr("Nursing station") }}
+  <select name="station_id" data-autosubmit><option value="">{{ tr("Choose…") }}</option>
     {% for s in stations %}<option value="{{ s.id }}" {{ 'selected' if station and s.id == station.id }}>{{ s.name }}</option>{% endfor %}</select></label>
 </form>
 {% if station %}
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Bed</th><th>Patient</th><th>Nurse</th><th class="right">Intake (mL)</th><th class="right">Output (mL)</th><th class="right">Balance today</th><th class="right">Since admission</th><th>Last entry</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Nurse") }}</th><th class="right">{{ tr("Intake (mL)") }}</th><th class="right">{{ tr("Output (mL)") }}</th><th class="right">{{ tr("Balance today") }}</th><th class="right">{{ tr("Since admission") }}</th><th>{{ tr("Last entry") }}</th><th></th></tr></thead>
   <tbody>{% for x in rows %}{% set a = x.a %}{% set b = x.b %}
   <tr>
     <td><strong>{{ a.bed_no }}</strong><div class="muted small">{{ a.ward }}</div></td>
     <td><strong>{{ a.patient_name }}</strong><div class="muted small">{{ a.mrn }} · {{ a.doctor_name }}</div></td>
-    <td class="small">{% if x.nurse %}{% if x.nurse.nurse_id == g.user.id %}<span class="badge my-pt">My patient</span>{% else %}{{ x.nurse.nurse_name }}{% endif %}{% else %}—{% endif %}</td>
+    <td class="small">{% if x.nurse %}{% if x.nurse.nurse_id == g.user.id %}<span class="badge my-pt">{{ tr("My patient") }}</span>{% else %}{{ x.nurse.nurse_name }}{% endif %}{% else %}—{% endif %}</td>
     <td class="right">{{ '%g'|format(b.intake) }}</td><td class="right">{{ '%g'|format(b.output) }}</td>
     <td class="right io-bal {{ 'io-pos' if b.balance > 0 else 'io-neg' if b.balance < 0 }}">{{ '%+g'|format(b.balance) if b.balance else '0' }}</td>
     <td class="right small {{ 'io-pos' if b.cumulative > 0 else 'io-neg' if b.cumulative < 0 }}">{{ '%+g'|format(b.cumulative) if b.cumulative else '0' }}</td>
     <td class="small">{{ (b.last|nice_date ~ ' ' ~ b.last[11:16]|time12) if b.last else '—' }}</td>
-    <td><a class="btn small" href="{{ url_for('io.patient', aid=a.id) }}">Open chart</a></td>
+    <td><a class="btn small" href="{{ url_for('io.patient', aid=a.id) }}">{{ tr("Open chart") }}</a></td>
   </tr>
-  {% else %}<tr><td colspan="9" class="muted">No inpatients in this station.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="9" class="muted">{{ tr("No inpatients in this station.") }}</td></tr>{% endfor %}</tbody>
 </table></div></section>
 {% endif %}
 {% endblock %}

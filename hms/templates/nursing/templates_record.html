@@ -1,39 +1,39 @@
 {% extends "base.html" %}
 {% import "nursing/_assessments.html" as asm with context %}
-{% block title %}Vital templates · {{ e.patient_name }}{% endblock %}
+{% block title %}{{ tr("Vital templates") }} · {{ e.patient_name }}{% endblock %}
 {% block content %}
 <div class="pt-banner">
   <div class="pt-banner-main">
     <h1>{{ e.patient_name }}</h1>
-    <div class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} yrs{% if e.gender %} / {{ e.gender }}{% endif %}{% if e.blood_group %} · {{ e.blood_group }}{% endif %}</div>
-    {% if e.allergies %}<div class="badge allergy">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
+    <div class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} {{ tr("yrs") }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}{% if e.blood_group %} · {{ e.blood_group }}{% endif %}</div>
+    {% if e.allergies %}<div class="badge allergy">{{ tr("⚠ Allergies:") }} {{ e.allergies }}</div>{% endif %}
   </div>
   <div class="pt-banner-enc">
     {% if e.token_no %}<span class="token big">{{ e.token_no }}</span>{% endif %}
-    <div><div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></div>
+    <div><div><span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ tr(e.status) }}</span></div>
       <div class="muted small">{{ e.doctor_name }}{% if e.chief_complaint %} · {{ e.chief_complaint }}{% endif %}</div></div>
   </div>
 </div>
-<div class="head slim"><a href="{{ url_for('assessments.index') }}">← Vital templates list</a></div>
-{% if e.doctor_note %}<div class="doctor-note">📝 <strong>Note from front office:</strong> {{ e.doctor_note }}</div>{% endif %}
+<div class="head slim"><a href="{{ url_for('assessments.index') }}">{{ tr("← Vital templates list") }}</a></div>
+{% if e.doctor_note %}<div class="doctor-note">📝 <strong>{{ tr("Note from front office:") }}</strong> {{ e.doctor_note }}</div>{% endif %}
 
 <div class="two-col">
   <section class="card">
-    <div class="card-head"><h2>{{ t.name if t else 'Fill a template' }}</h2>
+    <div class="card-head"><h2>{{ t.name if t else tr('Fill a template') }}</h2>
       {% if templates and e.status == 'Open' %}
       <form method="get" class="inline">
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-        <label class="inline-label">Template
+        <label class="inline-label">{{ tr("Template") }}
           <select name="template_id" data-autosubmit>
-            <option value="">Choose…</option>
+            <option value="">{{ tr("Choose…") }}</option>
             {% for x in templates %}<option value="{{ x.id }}" {{ 'selected' if t and x.id == t.id }}>{{ x.name }}</option>{% endfor %}
           </select></label>
-        <noscript><button class="btn small">Open</button></noscript>
+        <noscript><button class="btn small">{{ tr("Open") }}</button></noscript>
       </form>{% endif %}</div>
-    {% if e.status != 'Open' %}<p class="muted">This encounter is {{ e.status|lower }}; templates can't be filled in.</p>
-    {% elif not can('nursing_assessments', 'create') %}<p class="muted">Filling templates needs the Nursing → Vital Templates → Create privilege.</p>
-    {% elif not templates %}<p class="muted">No vital templates are set up. An administrator adds them under Master → Vital Templates.</p>
-    {% elif not t %}<p class="muted">Choose a template above.</p>
+    {% if e.status != 'Open' %}<p class="muted">{{ tr("This encounter is %(status)s; templates can't be filled in.", status=tr(e.status)) }}</p>
+    {% elif not can('nursing_assessments', 'create') %}<p class="muted">{{ tr("Filling templates needs the Nursing → Vital Templates → Create privilege.") }}</p>
+    {% elif not templates %}<p class="muted">{{ tr("No vital templates are set up. An administrator adds them under Master → Vital Templates.") }}</p>
+    {% elif not t %}<p class="muted">{{ tr("Choose a template above.") }}</p>
     {% else %}
     {% if t.description %}<p class="muted small">{{ t.description }}</p>{% endif %}
     <form method="post" class="assess-form">
@@ -48,14 +48,14 @@
         {% endfor %}
       </fieldset>
       {% endfor %}
-      <div class="assess-total">Total score <b id="total">0</b> <span id="result" class="vt"></span></div>
-      <label>Notes <textarea name="notes" rows="2" maxlength="500">{{ notes }}</textarea></label>
-      <div class="form-actions"><button class="btn primary">Save</button></div>
+      <div class="assess-total">{{ tr("Total score") }} <b id="total">0</b> <span id="result" class="vt"></span></div>
+      <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="500">{{ notes }}</textarea></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
     </form>
     {% endif %}
   </section>
   <section class="card">
-    <h2>Previous assessments</h2>
+    <h2>{{ tr("Previous assessments") }}</h2>
     {{ asm.history(history, e) }}
   </section>
 </div>

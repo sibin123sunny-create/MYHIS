@@ -1,24 +1,24 @@
 {% extends "print_base.html" %}
 {% block title %}Intake / Output {{ a.patient_name }} {{ day.isoformat() }}{% endblock %}
-{% block subtitle %}Intake / output chart · {{ day.isoformat()|nice_date }}{% endblock %}
+{% block subtitle %}{{ tr("Intake / output chart") }} · {{ day.isoformat()|nice_date }}{% endblock %}
 {% block sheet %}
-<h1>Intake / Output Chart – {{ frm.strftime('%d %b %Y %H:%M') }} to {{ to.strftime('%d %b %Y %H:%M') }}</h1>
-<p class="small"><strong>{{ a.patient_name }}</strong> · {{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} yrs{% if a.gender %} / {{ a.gender }}{% endif %}
-  · bed {{ a.bed_no }}, {{ a.ward }} · {{ a.doctor_name }} · admitted {{ a.admitted_at|nice_date }} (day {{ days(a) }})</p>
+<h1>{{ tr("Intake / Output Chart") }} – {{ frm.strftime('%d %b %Y %H:%M') }} – {{ to.strftime('%d %b %Y %H:%M') }}</h1>
+<p class="small"><strong>{{ a.patient_name }}</strong> · {{ a.mrn }} · {{ age(a.date_of_birth) or '—' }} {{ tr("yrs") }}{% if a.gender %} / {{ tr(a.gender) }}{% endif %}
+  · {{ tr("bed %(bed)s, %(ward)s", bed=a.bed_no, ward=a.ward) }} · {{ a.doctor_name }} · {{ tr("admitted %(date)s", date=a.admitted_at|nice_date) }} ({{ tr("day %(n)s", n=days(a)) }})</p>
 <table>
-  <thead><tr><th>Time</th><th>Intake</th><th class="right">mL</th><th>Output</th><th class="right">mL</th><th>Note</th><th>By</th></tr></thead>
+  <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Intake") }}</th><th class="right">{{ tr("mL") }}</th><th>{{ tr("Output") }}</th><th class="right">{{ tr("mL") }}</th><th>{{ tr("Note") }}</th><th>{{ tr("By") }}</th></tr></thead>
   <tbody>{% for x in rows %}
     <tr><td>{{ x.measured_at[11:16] }}</td>
       {% if x.direction == 'Intake' %}<td>{{ x.category }}{% if x.detail %} – {{ x.detail }}{% endif %}</td><td class="right">{{ '%g'|format(x.volume_ml) }}</td><td></td><td></td>
       {% else %}<td></td><td></td><td>{{ x.category }}{% if x.detail %} – {{ x.detail }}{% endif %}</td><td class="right">{{ '%g'|format(x.volume_ml) }}</td>{% endif %}
       <td class="small">{{ x.note or '' }}</td><td class="small">{{ x.by_name or '' }}</td></tr>
-  {% else %}<tr><td colspan="7">Nothing recorded.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="7">{{ tr("Nothing recorded.") }}</td></tr>{% endfor %}</tbody>
 </table>
 <table>
-  <thead><tr><th>Shift</th><th class="right">Intake</th><th class="right">Output</th><th class="right">Balance</th></tr></thead>
+  <thead><tr><th>{{ tr("Shift") }}</th><th class="right">{{ tr("Intake") }}</th><th class="right">{{ tr("Output") }}</th><th class="right">{{ tr("Balance") }}</th></tr></thead>
   <tbody>{% for name, t, _rs in shifts %}<tr><td>{{ name }}</td><td class="right">{{ '%g'|format(t.intake) }}</td><td class="right">{{ '%g'|format(t.output) }}</td><td class="right">{{ '%+g'|format(t.balance) if t.balance else '0' }}</td></tr>{% endfor %}
-    <tr><th>24 hours</th><th class="right">{{ '%g'|format(tot.intake) }}</th><th class="right">{{ '%g'|format(tot.output) }}</th><th class="right">{{ '%+g'|format(tot.balance) if tot.balance else '0' }}</th></tr></tbody>
+    <tr><th>{{ tr("24 hours") }}</th><th class="right">{{ '%g'|format(tot.intake) }}</th><th class="right">{{ '%g'|format(tot.output) }}</th><th class="right">{{ '%+g'|format(tot.balance) if tot.balance else '0' }}</th></tr></tbody>
 </table>
-<p class="small">Cumulative balance since admission: <strong>{{ '%+g'|format(cum) if cum else '0' }} mL</strong> · printed {{ printed_at|nice_date }} {{ printed_at[11:16]|time12 }}</p>
-<div class="foot">Nurse: ____________________ &nbsp;&nbsp; Checked by: ____________________</div>
+<p class="small">{{ tr("Cumulative balance since admission:") }} <strong>{{ '%+g'|format(cum) if cum else '0' }} mL</strong> · {{ tr("printed %(when)s", when=(printed_at|nice_date) ~ " " ~ (printed_at[11:16]|time12)) }}</p>
+<div class="foot">{{ tr("Nurse:") }} ____________________ &nbsp;&nbsp; {{ tr("Checked by:") }} ____________________</div>
 {% endblock %}

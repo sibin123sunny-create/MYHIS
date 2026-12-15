@@ -1,36 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Early Warning Alerts{% endblock %}
+{% block title %}{{ tr("Early Warning Alerts") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Early Warning Alerts</h1>
-  <p class="muted">Vitals of your patients with a NEWS2 score that calls for a doctor's review, or a positive sepsis screen. Acknowledge each one with the action taken.</p></div></div>
+<div class="head"><div><h1>{{ tr("Early Warning Alerts") }}</h1>
+  <p class="muted">{{ tr("Vitals of your patients with a NEWS2 score that calls for a doctor's review, or a positive sepsis screen. Acknowledge each one with the action taken.") }}</p></div></div>
 <div class="tabs">
-  <a class="tab{{ ' on' if show == 'open' }}" href="{{ url_for('ews.doctor_list', show='open', q=q or None) }}">To acknowledge</a>
-  <a class="tab{{ ' on' if show == 'done' }}" href="{{ url_for('ews.doctor_list', show='done', q=q or None) }}">Acknowledged / superseded</a>
+  <a class="tab{{ ' on' if show == 'open' }}" href="{{ url_for('ews.doctor_list', show='open', q=q or None) }}">{{ tr("To acknowledge") }}</a>
+  <a class="tab{{ ' on' if show == 'done' }}" href="{{ url_for('ews.doctor_list', show='done', q=q or None) }}">{{ tr("Acknowledged / superseded") }}</a>
 </div>
 <form class="toolbar" method="get">
   <input type="hidden" name="show" value="{{ show }}">
-  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or visit" aria-label="Search">
-  <button class="btn">Search</button>
-  {% if q %}<a class="btn ghost" href="{{ url_for('ews.doctor_list', show=show) }}">Clear</a>{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('MRN, name or visit') }}" aria-label="{{ tr('Search') }}">
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('ews.doctor_list', show=show) }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 {% for a in rows %}
 <div class="card critical-card status-{{ a.status|lower }}">
   <div class="card-head">
     <div><strong>{{ a.patient_name }}</strong> <span class="muted small">{{ a.mrn }} · <span class="mono">{{ a.encounter_no or '' }}</span> · {{ a.doctor_name or '' }}</span>
-      <div><span class="badge ews {{ EWS_RISK_CLASS[a.risk] }}">{{ a.risk }}</span>{% if a.sepsis %} <span class="badge ews ews-sepsis">Sepsis?</span>{% endif %} {{ a.summary }}</div>
-      <div class="small muted">Vitals {{ a.recorded_at|nice_date }} {{ a.recorded_at[11:16]|time12 }} · {{ response.get(a.risk, '') }}</div></div>
-    <a class="btn small ghost" href="{{ url_for('emr.chart', pid=a.patient_id) }}">Open chart</a>
+      <div><span class="badge ews {{ EWS_RISK_CLASS[a.risk] }}">{{ tr(a.risk) }}</span>{% if a.sepsis %} <span class="badge ews ews-sepsis">{{ tr("Sepsis?") }}</span>{% endif %} {{ a.summary }}</div>
+      <div class="small muted">{{ tr("Vitals") }} {{ a.recorded_at|nice_date }} {{ a.recorded_at[11:16]|time12 }} · {{ tr(response.get(a.risk, '')) }}</div></div>
+    <a class="btn small ghost" href="{{ url_for('emr.chart', pid=a.patient_id) }}">{{ tr("Open chart") }}</a>
   </div>
   {% if a.status == 'Open' and can('emr_ews', 'acknowledge') %}
   <form method="post" action="{{ url_for('ews.acknowledge', aid=a.id) }}" class="toolbar">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="back" value="{{ request.full_path }}">
-    <input name="ack_note" maxlength="500" required placeholder="Action taken" aria-label="Action taken" class="grow">
-    <button class="btn small danger-solid">Acknowledge</button>
+    <input name="ack_note" maxlength="500" required placeholder="{{ tr('Action taken') }}" aria-label="{{ tr('Action taken') }}" class="grow">
+    <button class="btn small danger-solid">{{ tr("Acknowledge") }}</button>
   </form>
   {% elif a.status == 'Acknowledged' %}
-  <p class="small">Acknowledged by {{ a.acknowledged_by_name }} {{ a.acknowledged_at|nice_date }} {{ a.acknowledged_at[11:16]|time12 }}: {{ a.action_taken }}</p>
-  {% elif a.status == 'Superseded' %}<p class="small muted">Superseded by a later alert on the same visit.</p>{% endif %}
+  <p class="small">{{ tr("Acknowledged by %(name)s", name=a.acknowledged_by_name) }} {{ a.acknowledged_at|nice_date }} {{ a.acknowledged_at[11:16]|time12 }}: {{ a.action_taken }}</p>
+  {% elif a.status == 'Superseded' %}<p class="small muted">{{ tr("Superseded by a later alert on the same visit.") }}</p>{% endif %}
 </div>
-{% else %}<p class="muted">{{ 'No open alerts.' if show == 'open' else 'Nothing here.' }}</p>{% endfor %}
+{% else %}<p class="muted">{{ tr('No open alerts.') if show == 'open' else tr('Nothing here.') }}</p>{% endfor %}
 {% endblock %}

@@ -1,18 +1,18 @@
 {% extends "print_base.html" %}
 {% from "inv/_inv.html" import money %}
-{% block title %}Indent {{ x.indent_no }}{% endblock %}
-{% block subtitle %}Patient indent · {{ x.indent_no }}{% endblock %}
+{% block title %}{{ tr("Indent") }} {{ x.indent_no }}{% endblock %}
+{% block subtitle %}{{ tr("Patient indent") }} · {{ x.indent_no }}{% endblock %}
 {% block sheet %}
-<h1>Patient Indent {{ x.indent_no }}</h1>
-<p class="small"><strong>{{ x.patient_name }}</strong> · {{ x.mrn }} · {{ x.station }} · issued from {{ x.store }} · IP account {{ x.bill_no }}
+<h1>{{ tr("Patient Indent") }} {{ x.indent_no }}</h1>
+<p class="small"><strong>{{ x.patient_name }}</strong> · {{ x.mrn }} · {{ x.station }} · {{ tr("issued from %(store)s", store=x.store) }} · {{ tr("IP account %(no)s", no=x.bill_no) }}
   · {{ x.created_at|nice_date }} {{ x.created_at[11:16]|time12 }} · {{ x.created_name or '' }}</p>
 <table>
-  <thead><tr><th>#</th><th>Item</th><th class="right">Quantity</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
+  <thead><tr><th>#</th><th>{{ tr("Item") }}</th><th class="right">{{ tr("Quantity") }}</th><th class="right">{{ tr("Rate") }}</th><th class="right">{{ tr("Amount") }}</th></tr></thead>
   <tbody>{% for l in lines %}<tr><td>{{ loop.index }}</td><td>{{ l.brand_name }}</td><td class="right">{{ '%g'|format(l.qty) }} {{ l.uom or '' }}</td>
     <td class="right">{{ money(l.rate) }}</td><td class="right">{{ money(l.amount) }}</td></tr>{% endfor %}
-    <tr><th colspan="4" class="right">Total charged</th><th class="right">{{ money(lines|sum(attribute='amount')) }}</th></tr></tbody>
+    <tr><th colspan="4" class="right">{{ tr("Total charged") }}</th><th class="right">{{ money(lines|sum(attribute='amount')) }}</th></tr></tbody>
 </table>
-{% if x.remarks %}<p class="small">Remarks: {{ x.remarks }}</p>{% endif %}
-<p class="small">Replacement request: {{ x.req_no or '—' }}</p>
-<div class="foot">Issued by: ____________________ &nbsp;&nbsp; Received by: ____________________</div>
+{% if x.remarks %}<p class="small">{{ tr("Remarks:") }} {{ x.remarks }}</p>{% endif %}
+<p class="small">{{ tr("Replacement request:") }} {{ x.req_no or '—' }}</p>
+<div class="foot">{{ tr("Issued by:") }} ____________________ &nbsp;&nbsp; {{ tr("Received by:") }} ____________________</div>
 {% endblock %}

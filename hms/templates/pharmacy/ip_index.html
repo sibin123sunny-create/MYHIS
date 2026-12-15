@@ -1,75 +1,75 @@
 {% extends "base.html" %}
 {% from "inv/_inv.html" import money %}
-{% block title %}Pharmacy – Inpatient Panel{% endblock %}
+{% block title %}{{ tr("Pharmacy – Inpatient Panel") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Inpatient Panel</h1>
-    <p class="muted">Issue the doctors' medicine orders for admitted patients onto their IP accounts, or find a patient to issue items.</p>
+    <h1>{{ tr("Inpatient Panel") }}</h1>
+    <p class="muted">{{ tr("Issue the doctors' medicine orders for admitted patients onto their IP accounts, or find a patient to issue items.") }}</p>
   </div>
   {% include "pharmacy/_store.html" %}
 </div>
 {% if not store %}
-<div class="card"><p>No active store is linked to the Inpatient Panel. Set the pharmacy panel on a store in Master → Stores &amp; Taxes.</p></div>
+<div class="card"><p>{{ tr("No active store is linked to the Inpatient Panel. Set the pharmacy panel on a store in Master → Stores & Taxes.") }}</p></div>
 {% else %}
 <section class="card">
-  <div class="card-head"><h2>Medicine orders of admitted patients</h2>
+  <div class="card-head"><h2>{{ tr("Medicine orders of admitted patients") }}</h2>
     <div class="tabs sub" style="margin:0;border:0">
-      <a class="tab{{ ' on' if show == 'pending' }}" href="{{ url_for('ippharmacy.index', show='pending') }}">Waiting</a>
-      <a class="tab{{ ' on' if show == 'all' }}" href="{{ url_for('ippharmacy.index', show='all') }}">All inpatients</a></div></div>
+      <a class="tab{{ ' on' if show == 'pending' }}" href="{{ url_for('ippharmacy.index', show='pending') }}">{{ tr("Waiting") }}</a>
+      <a class="tab{{ ' on' if show == 'all' }}" href="{{ url_for('ippharmacy.index', show='all') }}">{{ tr("All inpatients") }}</a></div></div>
   {% if orders %}
   <div class="table-wrap"><table>
-    <thead><tr><th>Bed</th><th>Patient</th><th>Doctor</th><th class="right">Waiting</th><th class="right">Issued</th><th>Last order</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Bed") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Doctor") }}</th><th class="right">{{ tr("Waiting") }}</th><th class="right">{{ tr("Issued") }}</th><th>{{ tr("Last order") }}</th><th></th></tr></thead>
     <tbody>{% for o in orders %}
       <tr>
         <td><strong>{{ o.bed_no or '—' }}</strong><div class="muted small">{{ o.ward or '' }}</div></td>
-        <td><strong>{{ o.patient_name }}</strong>{% if o.allergy_list or o.allergies %} <a class="badge allergy" href="{{ url_for('ippharmacy.allergies', pid=o.patient_id, back=request.full_path) }}" title="Allergies: {{ o.allergy_list or o.allergies }}">⚠ Allergy</a>{% elif o.allergy_status == 'NKA' %} <span class="badge nka" title="No known allergies">NKA</span>{% endif %}
-          <div class="muted small">{{ o.mrn }} · {{ age(o.date_of_birth) or '—' }} yrs{% if o.gender %} / {{ o.gender }}{% endif %} · <span class="mono">{{ o.encounter_no }}</span>{% if o.final_at %} · <span class="warn-text">final bill prepared</span>{% endif %}</div></td>
+        <td><strong>{{ o.patient_name }}</strong>{% if o.allergy_list or o.allergies %} <a class="badge allergy" href="{{ url_for('ippharmacy.allergies', pid=o.patient_id, back=request.full_path) }}" title="Allergies: {{ o.allergy_list or o.allergies }}">{{ tr("⚠ Allergy") }}</a>{% elif o.allergy_status == 'NKA' %} <span class="badge nka" title="{{ tr('No known allergies') }}">{{ tr("NKA") }}</span>{% endif %}
+          <div class="muted small">{{ o.mrn }} · {{ age(o.date_of_birth) or '—' }} {{ tr("yrs") }}{% if o.gender %} / {{ tr(o.gender) }}{% endif %} · <span class="mono">{{ o.encounter_no }}</span>{% if o.final_at %} · <span class="warn-text">{{ tr("final bill prepared") }}</span>{% endif %}</div></td>
         <td>{{ o.doctor_name }}</td>
         <td class="right">{% if o.pending %}<span class="badge s-checkedin">{{ o.pending }}</span>{% else %}0{% endif %}</td>
         <td class="right">{{ o.dispensed or 0 }}</td>
         <td class="nowrap small">{{ (o.last_order|nice_date ~ ' ' ~ o.last_order[11:16]|time12) if o.last_order else '—' }}</td>
-        <td class="right"><a class="btn small{{ ' primary' if o.pending }}" href="{{ url_for('ippharmacy.dispense', eid=o.encounter_id) }}">{{ 'Issue' if o.pending else 'Open' }}</a></td>
+        <td class="right"><a class="btn small{{ ' primary' if o.pending }}" href="{{ url_for('ippharmacy.dispense', eid=o.encounter_id) }}">{{ tr('Issue') if o.pending else tr('Open') }}</a></td>
       </tr>
     {% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="muted">{{ 'No medicine orders waiting.' if show == 'pending' else 'No patients admitted.' }}</p>{% endif %}
+  {% else %}<p class="muted">{{ tr('No medicine orders waiting.') if show == 'pending' else tr('No patients admitted.') }}</p>{% endif %}
 </section>
 
-<h2>Issue without an order</h2>
+<h2>{{ tr("Issue without an order") }}</h2>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone">
-  <button class="btn">Search</button>
-  {% if q %}<a class="btn ghost" href="{{ url_for('ippharmacy.index') }}">Clear</a>{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('MRN, name or phone') }}">
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('ippharmacy.index') }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 {% if q %}
 <div class="card">
   {% if patients %}
   <div class="table-wrap"><table>
-    <thead><tr><th>MRN</th><th>Patient</th><th>Age / sex</th><th>Phone</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("MRN") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Age / sex") }}</th><th>{{ tr("Phone") }}</th><th></th></tr></thead>
     <tbody>{% for p in patients %}
-      <tr><td class="mono">{{ p.mrn }}</td><td><strong>{{ p.full_name }}</strong>{% if p.allergy_list or p.allergies %} <a class="badge allergy" href="{{ url_for('ippharmacy.allergies', pid=p.id, back=request.full_path) }}" title="Allergies: {{ p.allergy_list or p.allergies }}">⚠ Allergy</a>{% elif p.allergy_status == 'NKA' %} <span class="badge nka" title="No known allergies">NKA</span>{% else %} <span class="badge nka-unknown" title="Allergy status not recorded">Allergies ?</span>{% endif %}</td>
-        <td>{{ age(p.date_of_birth) or '—' }}{% if p.gender %} / {{ p.gender }}{% endif %}</td><td>{{ p.phone or '' }}</td>
-        <td class="right">{% if can('pharmacy_ip', 'create') %}<a class="btn small primary" href="{{ url_for('ippharmacy.issue', pid=p.id) }}">Issue items</a>{% endif %}</td></tr>
+      <tr><td class="mono">{{ p.mrn }}</td><td><strong>{{ p.full_name }}</strong>{% if p.allergy_list or p.allergies %} <a class="badge allergy" href="{{ url_for('ippharmacy.allergies', pid=p.id, back=request.full_path) }}" title="Allergies: {{ p.allergy_list or p.allergies }}">{{ tr("⚠ Allergy") }}</a>{% elif p.allergy_status == 'NKA' %} <span class="badge nka" title="{{ tr('No known allergies') }}">{{ tr("NKA") }}</span>{% else %} <span class="badge nka-unknown" title="{{ tr('Allergy status not recorded') }}">{{ tr("Allergies ?") }}</span>{% endif %}</td>
+        <td>{{ age(p.date_of_birth) or '—' }}{% if p.gender %} / {{ tr(p.gender) }}{% endif %}</td><td>{{ p.phone or '' }}</td>
+        <td class="right">{% if can('pharmacy_ip', 'create') %}<a class="btn small primary" href="{{ url_for('ippharmacy.issue', pid=p.id) }}">{{ tr("Issue items") }}</a>{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="muted">No patients match.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("No patients match.") }}</p>{% endif %}
 </div>
 {% endif %}
 <div class="card">
-  <form class="toolbar" method="get"><h2 style="margin:0">Invoices from {{ store.name }}</h2>
+  <form class="toolbar" method="get"><h2 style="margin:0">{{ tr("Invoices from %(store)s", store=store.name) }}</h2>
     <input type="date" name="date" value="{{ day }}" data-autosubmit></form>
   {% if bills %}
   <div class="table-wrap"><table>
-    <thead><tr><th>Invoice</th><th>Time</th><th>Patient</th><th class="right">Net</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Invoice") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th><th class="right">{{ tr("Net") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>{% for b in bills %}
       <tr><td class="mono">{{ b.bill_no }}</td><td>{{ b.bill_at[11:16]|time12 }}</td>
         <td>{{ b.patient_name }} <span class="muted small">{{ b.mrn }}</span></td>
-        <td class="right">{{ money(b.net) }}</td><td>{{ b.status }}</td>
-        <td class="right"><a class="btn small" href="{{ url_for('ippharmacy.view', bid=b.id) }}">Open</a></td></tr>
+        <td class="right">{{ money(b.net) }}</td><td>{{ tr(b.status) }}</td>
+        <td class="right"><a class="btn small" href="{{ url_for('ippharmacy.view', bid=b.id) }}">{{ tr("Open") }}</a></td></tr>
     {% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="muted">No invoices on {{ day|nice_date }}.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("No invoices on %(date)s.", date=day|nice_date) }}</p>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

@@ -5,18 +5,18 @@
 
 {% macro recorded(x) %}
 <div class="mar-rec small">{{ badge(x.status) }}
-  {% if x.given_at %}at {{ x.given_at[11:16]|time12 }}{% endif %}{% if x.dose %} · {{ x.dose }}{% endif %}{% if x.route %} · {{ x.route }}{% endif %}
+  {% if x.given_at %}{{ tr("at %(time)s", time=x.given_at[11:16]|time12) }}{% endif %}{% if x.dose %} · {{ x.dose }}{% endif %}{% if x.route %} · {{ x.route }}{% endif %}
   · {{ x.by_name }}{% if x.reason %}<div class="muted">{{ x.reason }}</div>{% endif %}
   {% if x.allergy_note %}<div class="mar-allergy">⚠ {{ x.allergy_note }}</div>{% endif %}
   {% if x.patient_scanned and x.med_scanned and not x.barcode_warnings %}
-  <div class="mar-verified">✓ Barcode verified{% if x.scanned_brand %} · {{ x.scanned_brand }}{% endif %}</div>
+  <div class="mar-verified">{{ tr("✓ Barcode verified") }}{% if x.scanned_brand %} · {{ x.scanned_brand }}{% endif %}</div>
   {% elif x.barcode_warnings %}
-  <div class="mar-allergy">⚠ Barcode warning: {{ x.barcode_warnings }}{% if x.override_reason %} (Override: {{ x.override_reason }}){% endif %}</div>
+  <div class="mar-allergy">⚠ {{ tr("Barcode warning:") }} {{ x.barcode_warnings }}{% if x.override_reason %} ({{ tr("Override:") }} {{ x.override_reason }}){% endif %}</div>
   {% endif %}
   {% if can('nursing_mar', 'delete') %}
   <form method="post" action="{{ url_for('mar.delete', xid=x.id) }}" class="inline"
-        data-confirm="Remove this dose entry (entered in error)?">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger small">Remove</button></form>
+        data-confirm="{{ tr('Remove this dose entry (entered in error)?') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="link danger small">{{ tr("Remove") }}</button></form>
   {% endif %}
 </div>
 {% endmacro %}
@@ -29,18 +29,18 @@
   <input type="hidden" name="patient_scan_code" value="">
   <input type="hidden" name="med_scan_code" value="">
   {% if at %}<input type="hidden" name="scheduled_at" value="{{ at.strftime('%Y-%m-%d %H:%M:%S') }}">
-  <label>Outcome <select name="status">{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Outcome") }} <select name="status">{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select></label>
   {% else %}<input type="hidden" name="status" value="Given">{% endif %}
-  <label>Time given <input name="given_time" type="time" value="{{ now_hm }}" {{ 'required' if not at }}></label>
-  <label>Dose <input name="dose" value="{{ m.dose or '' }}" data-prescribed="{{ m.dose or '' }}" maxlength="60" size="10"></label>
-  <label>Route <select name="route" data-prescribed="{{ m.route or '' }}">{% for r in routes %}<option {{ 'selected' if r == m.route }}>{{ r }}</option>{% endfor %}
+  <label>{{ tr("Time given") }} <input name="given_time" type="time" value="{{ now_hm }}" {{ 'required' if not at }}></label>
+  <label>{{ tr("Dose") }} <input name="dose" value="{{ m.dose or '' }}" data-prescribed="{{ m.dose or '' }}" maxlength="60" size="10"></label>
+  <label>{{ tr("Route") }} <select name="route" data-prescribed="{{ m.route or '' }}">{% for r in routes %}<option {{ 'selected' if r == m.route }}>{{ r }}</option>{% endfor %}
     {% if m.route and m.route not in routes %}<option selected>{{ m.route }}</option>{% endif %}</select></label>
-  {% if at %}<label class="grow">Reason (held / refused / missed) <input name="reason" maxlength="300"></label>{% endif %}
-  {% if allergy %}<label class="grow mar-allergy">⚠ Allergy: {{ allergy|join('; ') }} – reason to give anyway
+  {% if at %}<label class="grow">{{ tr("Reason (held / refused / missed)") }} <input name="reason" maxlength="300"></label>{% endif %}
+  {% if allergy %}<label class="grow mar-allergy">⚠ {{ tr("Allergy:") }} {{ allergy|join('; ') }} – {{ tr("reason to give anyway") }}
     <input name="allergy_reason" maxlength="300"></label>{% endif %}
   <div class="mar-form-scan small muted" data-mar-form-status></div>
-  <label class="grow mar-allergy" data-mar-override-wrap hidden>⚠ Barcode warning override reason
-    <input name="override_reason" maxlength="300" placeholder="Why is this being given despite the warning?"></label>
-  <button class="btn primary small">Save</button>
+  <label class="grow mar-allergy" data-mar-override-wrap hidden>{{ tr("⚠ Barcode warning override reason") }}
+    <input name="override_reason" maxlength="300" placeholder="{{ tr('Why is this being given despite the warning?') }}"></label>
+  <button class="btn primary small">{{ tr("Save") }}</button>
 </form>
 {% endmacro %}

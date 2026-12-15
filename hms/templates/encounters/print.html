@@ -1,22 +1,24 @@
 {% extends "print_base.html" %}
+{% set patient_print = true %}{# handed to the patient: bilingual, English layout, whoever prints it #}
 {% block title %}{{ e.encounter_no }}{% endblock %}
-{% block subtitle %}{{ tr("%(type)s visit slip", type=tr(types[e.encounter_type])) }}{% endblock %}
+{% block subtitle %}{{ ar("%(type)s visit slip", type=ar(types[e.encounter_type])) }} · {{ tr("%(type)s visit slip", type=types[e.encounter_type]) }}{% endblock %}
 {% block sheet %}
-{% if e.token_no %}<div class="token-slip"><span>{{ tr("Token") }}</span><strong>{{ e.token_no }}</strong><span>{{ e.doctor_name }}</span></div>{% endif %}
-<h1>{{ e.patient_name }}</h1>
-<dl class="kv">
-  <dt>{{ tr("Encounter no.") }}</dt><dd class="mono"><strong>{{ e.encounter_no }}</strong></dd>
-  <dt>{{ tr("MRN") }}</dt><dd class="mono">{{ e.mrn }}</dd>
-  <dt>{{ tr("Age / Sex") }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}</dd>
-  <dt>{{ tr("Date & time") }}</dt><dd>{{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</dd>
-  <dt>{{ tr("Doctor") }}</dt><dd>{{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}</dd>
-  <dt>{{ tr("Visit") }}</dt><dd>{% if e.encounter_type_name %}{{ e.encounter_type_name }} · {% endif %}{{ e.visit_type }}</dd>
-  {% set cp = couple_partner(e) %}{% if cp and cp.enc %}<dt>{{ tr("Couple visit") }}</dt><dd>{{ cp.couple_no }} · {{ tr("partner") }} {{ cp.enc.full_name }} ({{ cp.enc.encounter_no }})</dd>{% endif %}
-  <dt>{{ tr("Payer") }}</dt><dd>{{ tr(e.payer_type) if e.payer_type else '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
-  {% if bill %}<dt>{{ tr("Bill") }}</dt><dd class="mono">{{ bill.bill_no }} · {{ '%.2f'|format(bill.net) }} ({{ tr(bill.status) }})</dd>{% endif %}
-  {% if e.allergies %}<dt>{{ tr("Allergies") }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
-  <dt>{{ tr("Chief complaint") }}</dt><dd>{{ e.chief_complaint or '' }}</dd>
+{% if e.token_no %}<div class="token-slip"><span>{{ bi("Token") }}</span><strong>{{ e.token_no }}</strong><span>{{ e.doctor_name }}</span></div>{% endif %}
+{% set pname_ar = name_ar(e.mrn) %}
+<h1>{{ e.patient_name }}{% if pname_ar %} <span class="pt-name-ar" lang="ar" dir="rtl">· {{ pname_ar }}</span>{% endif %}</h1>
+<dl class="kv bi">
+  <dt>{{ bi("Encounter no.") }}</dt><dd class="mono"><strong>{{ e.encounter_no }}</strong></dd>
+  <dt>{{ bi("MRN") }}</dt><dd class="mono">{{ e.mrn }}</dd>
+  <dt>{{ bi("Age / Sex") }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ bi(e.gender) }}{% endif %}</dd>
+  <dt>{{ bi("Date & time") }}</dt><dd>{{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</dd>
+  <dt>{{ bi("Doctor") }}</dt><dd>{{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}</dd>
+  <dt>{{ bi("Visit") }}</dt><dd>{% if e.encounter_type_name %}{{ e.encounter_type_name }} · {% endif %}{{ e.visit_type }}</dd>
+  {% set cp = couple_partner(e) %}{% if cp and cp.enc %}<dt>{{ bi("Couple visit") }}</dt><dd>{{ cp.couple_no }} · {{ bi("partner") }} {{ cp.enc.full_name }} ({{ cp.enc.encounter_no }})</dd>{% endif %}
+  <dt>{{ bi("Payer") }}</dt><dd>{{ bi(e.payer_type) if e.payer_type else '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
+  {% if bill %}<dt>{{ bi("Bill") }}</dt><dd class="mono">{{ bill.bill_no }} · {{ '%.2f'|format(bill.net) }} ({{ bi(bill.status) }})</dd>{% endif %}
+  {% if e.allergies %}<dt>{{ bi("Allergies") }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
+  <dt>{{ bi("Chief complaint") }}</dt><dd>{{ e.chief_complaint or '' }}</dd>
 </dl>
-<section><h2>{{ tr("Doctor's notes") }}</h2><div style="min-height: 260px">{{ e.notes or '' }}</div></section>
-<div class="foot">{{ tr("Signature: ______________________") }}</div>
+<section><h2>{{ bi("Doctor's notes") }}</h2><div style="min-height: 260px">{{ e.notes or '' }}</div></section>
+<div class="foot">{{ bi("Signature: ______________________") }}</div>
 {% endblock %}

@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Identify patient{% endblock %}
+{% block title %}{{ tr("Identify patient") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>Identify {{ p.full_name }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('er.board') }}">ER Board</a></div></div>
-<p class="muted">MRN <span class="mono">{{ p.mrn }}</span> and every visit, order and result stay on this record; only the details change.</p>
+<div class="head"><h1>{{ tr("Identify %(name)s", name=p.full_name) }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('er.board') }}">{{ tr("ER Board") }}</a></div></div>
+<p class="muted">{{ tr("MRN") }} <span class="mono">{{ p.mrn }}</span> {{ tr("and every visit, order and result stay on this record; only the details change.") }}</p>
 <form class="card form" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="row2">
-    <label><span>First name<b class="star">*</b></span><input name="first_name" maxlength="60" required value="{{ form.first_name or '' }}"></label>
-    <label><span>Last name<b class="star">*</b></span><input name="last_name" maxlength="60" required value="{{ form.last_name or '' }}"></label>
+    <label><span>{{ tr("First name") }}<b class="star">*</b></span><input name="first_name" maxlength="60" required value="{{ form.first_name or '' }}"></label>
+    <label><span>{{ tr("Last name") }}<b class="star">*</b></span><input name="last_name" maxlength="60" required value="{{ form.last_name or '' }}"></label>
   </div>
   <div class="row2">
-    <label><span>Gender<b class="star">*</b></span><select name="gender" required>{% for x in genders %}<option {{ 'selected' if x == form.gender }}>{{ x }}</option>{% endfor %}</select></label>
-    <label>Date of birth <input type="date" name="date_of_birth" value="{{ form.date_of_birth or '' }}"></label>
+    <label><span>{{ tr("Gender") }}<b class="star">*</b></span><select name="gender" required>{% for x in genders %}<option {{ 'selected' if x == form.gender }}>{{ x }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Date of birth") }} <input type="date" name="date_of_birth" value="{{ form.date_of_birth or '' }}"></label>
   </div>
-  <label>Mobile <input name="phone" maxlength="20" value="{{ form.phone or '' }}"></label>
+  <label>{{ tr("Mobile") }} <input name="phone" maxlength="20" value="{{ form.phone or '' }}"></label>
   <div class="row2">
-    <label>ID document <select name="doc_type"><option value="">—</option>{% for x in doc_types %}<option {{ 'selected' if x == form.doc_type }}>{{ x }}</option>{% endfor %}</select></label>
-    <label>ID number <input name="doc_value" maxlength="40" value="{{ form.doc_value or '' }}" placeholder="National ID, Iqama, passport…"></label>
+    <label>{{ tr("ID document") }} <select name="doc_type"><option value="">—</option>{% for x in doc_types %}<option {{ 'selected' if x == form.doc_type }}>{{ x }}</option>{% endfor %}</select></label>
+    <label>{{ tr("ID number") }} <input name="doc_value" maxlength="40" value="{{ form.doc_value or '' }}" placeholder="{{ tr('National ID, Iqama, passport…') }}"></label>
   </div>
   {% set other = dup or id_holder %}
-  {% if other and can('patient_merge', 'merge') %}<p><a class="btn" href="{{ url_for('merge.page', keep=other.id, dup=p.id) }}">Merge {{ p.mrn }} into {{ other.mrn }} {{ other.full_name }}</a></p>{% endif %}
-  {% if confirm %}<label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> Same details anyway (keep both records)</label>{% endif %}
-  <div class="form-actions"><button class="btn primary">Save identity</button></div>
+  {% if other and can('patient_merge', 'merge') %}<p><a class="btn" href="{{ url_for('merge.page', keep=other.id, dup=p.id) }}">{{ tr("Merge %(a)s into %(b)s", a=p.mrn, b=other.mrn) }} {{ other.full_name }}</a></p>{% endif %}
+  {% if confirm %}<label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> {{ tr("Same details anyway (keep both records)") }}</label>{% endif %}
+  <div class="form-actions"><button class="btn primary">{{ tr("Save identity") }}</button></div>
 </form>
 {% endblock %}

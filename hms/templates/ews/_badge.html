@@ -3,8 +3,8 @@
 {%- if v and v.ews_risk -%}
 {%- set d = ews_detail(v) -%}
 <span class="badge ews {{ EWS_RISK_CLASS[v.ews_risk] }}" title="{% if v.ews_score is not none %}NEWS2 {{ v.ews_score }} – {{ v.ews_risk }} risk{% for code, pts in (d.points or {}).items() %}; {{ EWS_LABEL[code] }} {{ pts }}{% endfor %}{% elif v.ews_risk == 'Incomplete' %}NEWS2 not scored – missing {% for c in d.missing or [] %}{{ EWS_LABEL[c] }}{{ ', ' if not loop.last }}{% endfor %}{% else %}NEWS2 is not used under 16{% endif %}">
-  {%- if v.ews_score is not none %}NEWS2 {{ v.ews_score }}{% if not small %} · {{ v.ews_risk }}{% endif %}{% elif v.ews_risk == 'Incomplete' %}NEWS2 incomplete{% else %}NEWS2 n/a{% endif -%}
+  {%- if v.ews_score is not none %}NEWS2 {{ v.ews_score }}{% if not small %} · {{ v.ews_risk }}{% endif %}{% elif v.ews_risk == 'Incomplete' %}{{ tr("NEWS2 incomplete") }}{% else %}{{ tr("NEWS2 n/a") }}{% endif -%}
 </span>
-{%- if v.ews_sepsis %} <span class="badge ews ews-sepsis" title="Sepsis screen positive: {{ d.sepsis }}">Sepsis?</span>{% endif -%}
+{%- if v.ews_sepsis %} <span class="badge ews ews-sepsis" title="Sepsis screen positive: {{ d.sepsis }}">{{ tr("Sepsis?") }}</span>{% endif -%}
 {%- endif -%}
 {%- endmacro %}
