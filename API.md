@@ -14,12 +14,12 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (≈ 320 routes, §15) |
-| Page-helper JSON | The application's own JavaScript | JSON over GET | Built (8 endpoints, §5) |
-| Protected files | Staff browsers | Image / PDF download | Built (6 endpoints, §6) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (639 routes, §15) |
+| Page-helper JSON | The application's own JavaScript | JSON over GET | Built (11 `@json_endpoint` helpers, §5) |
+| Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
-| Integration API `/api/v1/` | LIS, PACS, insurance, national platforms, portal / mobile | JSON, HL7 v2, FHIR R4 | Future (§8) |
-| Outbound integrations | SMS / email / WhatsApp, payment gateway, PACS viewer | Provider APIs | Future (§9) |
+| Integration API `/api/v1/` | LIS, PACS, portal / mobile | JSON, HL7 v2, FHIR R4 | Future (§8) |
+| Outbound integrations | HL7 v2 MLLP, NPHIES FHIR R4, PACS viewer; SMS / payment | Provider APIs & transport outboxes | Partial (HL7 v2 / NPHIES / PACS built; SMS / payment future, §9) |
 | Inbound webhooks | Payment gateway, SMS delivery receipts | JSON + signature | Future (§10) |
 
 ---
@@ -51,7 +51,8 @@ is defined here (§8) but is built only when the first integration needs it.
 | CSRF | Every POST carries the session's token: form field `_csrf`, or header `X-CSRF-Token` for script calls. Missing / wrong token → 400 |
 | Lockout | 5 failed sign-ins per username (since its last success) or 20 per address within 15 minutes lock sign-in for 15 minutes after the last failure; the message is the same for unknown usernames |
 | Future (machines) | API keys for `/api/v1/` (§8.2); never session cookies |
-| Future (people) | TOTP second factor for administrators and remote access; LDAP / SSO mapped to the same privileges |
+| MFA (people) | Built: TOTP second factor (`/login/verify`, `/account/two-step`), configurable policy (`Off` / `Administrators` / `Everyone`) |
+| Future (people) | LDAP / SSO mapped to the same privileges |
 
 ---
 
@@ -85,13 +86,14 @@ Read-only, called by the application's own scripts, same session and privileges 
 | Method + path | Used by | Access | Query parameters | Response |
 |---|---|---|---|---|
 | `GET /appointments/slots` | Booking form | Appointments menu | `doctor_id`, `date` | `["09:00", "09:15", …]` free slots |
-| `GET /appointments/patient-search` | Booking, registration | Appointments menu | `q` (≥ 2 chars: name, Arabic name, MRN, phone) | `[{id, mrn, name, phone}]`, max 10 |
+| `GET /appointments/patient-search`, `GET /encounters/patient-search` | Booking, registration | Appointments / Encounters menu | `q` (≥ 2 chars: name, Arabic name, MRN, phone) | `[{id, mrn, name, phone}]`, max 10 |
 | `GET /emr/drugs/search` | Prescribing picker | `emr_patients:view` | `q` (generic or brand) | `{results: [{id, name, drug_class} or {id, name, brand, dose_label, dose_id, item_id}]}`, max 20 |
 | `GET /emr/drugs/generic/<gid>` | Prescribing picker | `emr_patients:view` | — | `{id, name, drug_class, doses: [{id, label, route, dose, frequency, duration, brands: [{id, name, manufacturer, pack, price}]}]}` |
 | `GET /emr/allergies/patient/<pid>/check` | Prescribing, before save | `emr_patients:view` + chart access | `generic_id` or `drug` (free text) | `{matches: ["Penicillin (drug class): Rash (Moderate)"], alerts: [{kind: "Interaction" / "Duplicate", severity, with, text, advice, reason}]}` |
 | `GET /emr/icd10` | Diagnosis picker | `emr_patients:view` | `q` (empty = user's most used) | `{frequent: bool, results: [{id, code, description}]}` |
 | `GET /emr/orders/services` | Order picker | `emr_patients:view` | `q`, `category_id` | `{results: [{id, code, name, category, subcategory, department, price, instructions}]}` |
 | `GET /inventory/api/items` | Purchase / stock / pharmacy / patient indent line editors | Any inventory menu, a pharmacy panel or Patient Indent | `q`, `store_id`, `vendor_id` | `{results: [{id, code, name, …, stock, rate, discount_pct, sale}]}` |
+| `GET /nursing/mar/<aid>/scan-check` | Barcode MAR scanner (`mar_scan.js`) | `mar_mar:view` + admission access | `patient`, `item` (MRN/wristband or drug/batch barcode) | `{ok, patient_ok, item_ok, …}` five-rights match details |
 
 Also HTML fragments for in-page loading: `GET /emr/encounter/<eid>/note-form` (a template's form, inline in
 the consultation step).
@@ -122,7 +124,7 @@ Rules for these endpoints:
 
 - Files are stored under `instance/uploads/` with generated names and served only through these views (never
   as static files), with `nosniff`. Uploads accept only listed types (JPG, PNG, WebP, PDF) and sizes (5 MB;
-  32 MB for the ICD-10 import); oversized → 413 page.
+  32 MB for the ICD-10 import, 64 MB for code-set imports); oversized → 413 page.
 - Print views (admission slip, wristband, requisition, prescription, invoice, lab / imaging report, census)
   are GET pages that need the menu's `print` action where defined; each print is audited.
 
@@ -196,8 +198,8 @@ Built only when a real integration starts; until then no machine endpoints exist
 | SMS / WhatsApp / email | Appointment reminders, results-ready notices | Future | `notify` module with one adapter per provider; messages written to an outbox table and sent by a worker; status Pending → Sent / Failed with retries |
 | Payment gateway | Online / card payments | Future | Hosted payment page or terminal; Ḥayāh stores only the gateway's reference and amount — never card data |
 | PACS viewer | Open images for an accession | Built (link) | `diag_settings` holds the viewer URL pattern; the browser opens it; no server-to-server call |
-| LIS analysers | Orders out, results in | Future | HL7 v2 listener (§8.1) |
-| Insurance / NPHIES / national platforms | Eligibility, pre-authorisation, claims | Future | FHIR client per platform, outbox + interface log |
+| LIS / ADT / RIS interfaces | Orders out, results & ADT feeds | Built (`hl7_outbox`) | HL7 v2 MLLP outbox (`ADT^A01/A02/A03`, `ORM^O01`) with TCP sender (`HMS_HL7_CHANNELS`) |
+| Insurance / NPHIES | Eligibility, pre-authorisation, claims | Built (`nphies_messages`) | FHIR R4 `Bundle` builder + transport adapter (`Simulated` sandbox / HTTPS endpoint) |
 
 Fault tolerance for every outbound call:
 - Never inside the user's request when it can wait: write to the outbox in the same transaction, send from the
@@ -235,7 +237,7 @@ Only for providers that must call back (payment results, SMS delivery receipts).
 | Page and JSON requests per session | e.g. 300 / minute; 429 page beyond | Reverse proxy (add with HTTPS) |
 | Integration API | Per API key, e.g. 60 requests / minute, burst 120; `429` with `Retry-After` | Application or proxy (future) |
 | Webhooks | Per provider, e.g. 120 / minute | Proxy (future) |
-| Uploads | 5 MB per file (32 MB ICD-10 import) | Application (built) |
+| Uploads | 5 MB per file (32 MB ICD-10 import, 64 MB code-set imports) | Application (built) |
 
 ---
 
@@ -246,8 +248,9 @@ Secrets are set on the server only: never in git, templates, JavaScript, URLs or
 | Variable | Needed | Purpose |
 |---|---|---|
 | `HMS_SECRET_KEY` | Production | Signs session cookies and CSRF tokens. If unset, a random key is created once in `instance/secret_key` |
-| `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, a random one is printed and also written to a note file in `instance/`: change it after the first sign-in and delete that file |
+| `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, `init-db` prompts interactively with hidden input; it is never printed or written to a file |
 | `HMS_HTTPS` | Production behind HTTPS | `1` makes cookies Secure and adds HSTS |
+| `HMS_PROXY_COUNT` | Behind reverse proxy | Number of trusted reverse proxies in front of WSGI (enables `ProxyFix` for client IP / scheme) |
 | `HMS_HL7_CHANNELS` | Optional | HL7 v2 channels to the integration engine, JSON: `[{"name", "host", "port", "events": ["ADT", "ORM"], "receiving_app", "receiving_facility", "timeout"}]` |
 | `HMS_HL7_FACILITY` | Optional | Sending facility in MSH-4 (default HAYAH) |
 | `HMS_DR_DIR` | Optional | Recovery bundle folder (default `instance/dr-bundles`); share it read-only with the standby |
@@ -324,6 +327,22 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/adt/requests/<int:rid>/cancel` | `adt.cancel_request` | adt_requests | Cancel request |
 | GET | `/adt/transfers` | `adt.transfers` | adt_transfers | Transfer requests from the ward: waiting (priority order; Transfer opens the admission's form pre-filled) and done / rejected in 7 days. |
 | POST | `/adt/transfers/<int:tid>/reject` | `adt.reject_transfer` | adt_transfers | Reject a transfer request with a note the ward sees (edit). |
+
+#### Blood Bank
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/blood-bank/donors/` | `bbdonor.index` | bb_donors | Active screening queue and registered donor registry (`q`, `status`, `blood_group` filters). |
+| GET,POST | `/blood-bank/donors/new` | `bbdonor.create` | bb_donors | Register a blood donor (create): Saudi National ID / Iqama validation, optional patient MRN link, ABO/Rh, donor type. |
+| GET,POST | `/blood-bank/donors/<int:did>` | `bbdonor.view` | bb_donors | Donor profile: demographics, active blocks, screening history (`edit` updates demographics). |
+| POST | `/blood-bank/donors/<int:did>/block` | `bbdonor.block` | bb_donors | Apply permanent or temporary donor deferral block (`edit`). |
+| POST | `/blood-bank/donors/<int:did>/unblock` | `bbdonor.unblock` | bb_donors | Lift a donor deferral block early with reason (`edit`). |
+| POST | `/blood-bank/donors/<int:did>/screen` | `bbdonor.start_screening` | bb_donors | Start a new donation screening episode for an eligible donor against an ISBT product (`create`). |
+| GET | `/blood-bank/donors/donation/<int:eid>` | `bbdonor.donation_view` | bb_donors | Donation screening summary: e-Questionnaire link/answers, verification controls, and physical exam status. |
+| POST | `/blood-bank/donors/donation/<int:eid>/eq-link` | `bbdonor.send_eq_link` | bb_donors | Generate a single-use 24h public e-Questionnaire token link (`edit`). |
+| GET,POST | `/blood-bank/donors/donation/<int:eid>/questionnaire` | `bbdonor.fill_questionnaire` | bb_donors | Staff manual questionnaire entry with conditional sub-questions, Yes/No & Choice validation, and PDPL consent (`edit`). |
+| POST | `/blood-bank/donors/donation/<int:eid>/verify` | `bbdonor.verify_questionnaire` | bb_donors | Verify donor questionnaire: `pass` or `defer` with permanent/temporary block creation (permanent flags cannot be passed or downgraded to temporary) (`verify`). |
+| GET,POST | `/blood-bank/donors/donation/<int:eid>/exam` | `bbdonor.physical_exam` | bb_donors | Physical examination (weight, Hb, BP, pulse, temperature, arm check); auto-passes or auto-defers (`edit`). |
 
 #### EMR
 
@@ -678,6 +697,13 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
 |---|---|---|---|---|
+| GET,POST | `/master/blood-bank/` | `bbmaster.products` | bb_master | Blood Bank ISBT Product Master landing view (`create` / `edit`). |
+| GET,POST | `/master/blood-bank/products` | `bbmaster.products` | bb_master | List, add, or toggle ISBT 128 product definitions (code, shelf life, storage temp, screening flags). |
+| GET,POST | `/master/blood-bank/products/<int:pid>` | `bbmaster.products` | bb_master | Edit an existing ISBT product definition. |
+| GET,POST | `/master/blood-bank/questions` | `bbmaster.questions` | bb_master | Manage donor health questionnaire questions, conditional sub-questions, and auto-deferral rules per ISBT product. |
+| GET,POST | `/master/blood-bank/questions/<int:qid>` | `bbmaster.questions` | bb_master | Edit an existing questionnaire question or sub-question. |
+| GET,POST | `/master/blood-bank/bags` | `bbmaster.bags` | bb_master | Blood Bag Master linking bag types to ISBT products and empty blood bag store items (`Blood bag`). |
+| GET,POST | `/master/blood-bank/bags/<int:bid>` | `bbmaster.bags` | bb_master | Edit a Blood Bag Master definition. |
 | GET,POST | `/master/clinics` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/clinics/<int:cid>` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/complaints` | `clinicalmaster.complaints` | chief_complaints | Complaints |
@@ -981,6 +1007,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/diagnostics/file/<int:fid>` | `diag.file` | checked in the view (by context) | An image or report file of a result (staff of the section; doctors once authorised). |
 | GET | `/inventory/api/items` | `invapi.items` | checked in the view (by context) | Items |
 | GET,POST | `/login` | `auth.login` | public | Login |
+| GET,POST | `/blood-bank/eq/<token>` | `bbeq.fill` | public (token-gated) | Donor self-service e-Questionnaire via single-use 24h token link (no donor PII shown; validates Yes/No & Choice answers; marks token used on submit). |
 | POST | `/logout` | `auth.logout` | any signed-in user | Logout (audited) |
 | GET,POST | `/login/verify` | `auth.mfa` | public (a pending sign-in) | Second sign-in step: `code` (6-digit TOTP), or enrolment when the policy requires it; expires 5 minutes after the password; wrong codes count towards the lockout |
 | POST | `/language` | `i18n.set_language` | public | Interface language: `language` (`en` / `ar`), `next` (safe path). Signed in: saved as `users.language` (audited `set_language`); before sign-in: this browser's session, kept as the user's language at sign-in |

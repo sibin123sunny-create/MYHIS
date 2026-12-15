@@ -17,18 +17,19 @@ from flask import g
 from .db import finite_float
 from .diagnostics import next_no
 
-ITEM_TYPES = ["Medicine", "Consumable", "Surgical", "Implant", "Lab reagent", "General"]
+ITEM_TYPES = ["Medicine", "Consumable", "Surgical", "Implant", "Lab reagent", "Blood bag", "General"]
 UOMS = ["Tablet", "Capsule", "Bottle", "Vial", "Ampoule", "Tube", "Sachet", "Piece", "Box", "Pack", "Pair", "Roll",
         "Kit", "ml", "Litre", "g", "kg"]
 PAYMENT_MODES = ["Bank transfer", "Cheque", "Cash", "Card", "Other"]
 MONEY = 2
 
 PANELS = {"OP": "Outpatient Panel", "IP": "Inpatient Panel"}
-# (name, code, type, supplied by, pharmacy panel)
-SEED_STORES = [("Pharmacy Main Store", "PHMAIN", "Main", None, None),
-               ("General Main Store", "GENMAIN", "Main", None, None),
-               ("Outpatient Pharmacy Store", "OPPH", "Sub", "Pharmacy Main Store", "OP"),
-               ("Inpatient Pharmacy Store", "IPPH", "Sub", "Pharmacy Main Store", "IP")]
+# (name, code, type, supplied by, pharmacy panel, is_blood_bank)
+SEED_STORES = [("Pharmacy Main Store", "PHMAIN", "Main", None, None, 0),
+               ("General Main Store", "GENMAIN", "Main", None, None, 0),
+               ("Outpatient Pharmacy Store", "OPPH", "Sub", "Pharmacy Main Store", "OP", 0),
+               ("Inpatient Pharmacy Store", "IPPH", "Sub", "Pharmacy Main Store", "IP", 0),
+               ("Blood Bank Sub-Store", "BBSTORE", "Sub", "General Main Store", None, 1)]
 OLD_SEED = {"Main Store", "OP Pharmacy", "OT Store", "Lab Store"}
 STOCK_TABLES = ["stock_batches", "purchase_requests", "rfqs", "purchase_orders", "grns", "stock_transfers",
                 "stock_adjustments", "purchase_returns", "stock_entries", "store_requests"]
@@ -45,10 +46,10 @@ SEED_TAXES = [
 
 
 def seed_stores(db):
-    for name, code, kind, main, panel in SEED_STORES:
+    for name, code, kind, main, panel, is_bb in SEED_STORES:
         main_id = db.execute("SELECT id FROM inv_stores WHERE name = ?", (main,)).fetchone()[0] if main else None
-        db.execute("""INSERT INTO inv_stores (name, code, store_type, main_store_id, pharmacy_panel, is_pharmacy)
-                      VALUES (?, ?, ?, ?, ?, ?)""", (name, code, kind, main_id, panel, 1 if panel else 0))
+        db.execute("""INSERT INTO inv_stores (name, code, store_type, main_store_id, pharmacy_panel, is_pharmacy, is_blood_bank)
+                      VALUES (?, ?, ?, ?, ?, ?, ?)""", (name, code, kind, main_id, panel, 1 if panel else 0, is_bb))
 
 
 def seed_inventory(db):

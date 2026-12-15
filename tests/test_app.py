@@ -4072,7 +4072,9 @@ def test_every_route_needs_sign_in(app):
         url = re.sub(r"<(?:\w+:)?\w+>", "1", rule.rule)
         for method in sorted(rule.methods - {"HEAD", "OPTIONS"}):
             r = c.open(url, method=method)
-            if getattr(app.view_functions[rule.endpoint], "json_endpoint", False):  # script helpers: 401 JSON
+            if rule.endpoint == "bbeq.fill":  # public donor link: invalid/missing token must 404 (valid token tested below)
+                ok = r.status_code == 404
+            elif getattr(app.view_functions[rule.endpoint], "json_endpoint", False):  # script helpers: 401 JSON
                 ok = r.status_code == 401 and r.is_json and r.json["ok"] is False
             else:
                 ok = r.status_code == 302 and "/login" in r.headers.get("Location", "")
@@ -11857,3 +11859,372 @@ def test_hl7_events_outbox_mllp_ack_order_and_retry(client, app):
     make_user(client, app, "hl7clerk", ["patients:view"])
     relogin(client, "hl7clerk")
     assert client.get("/admin/hl7/").status_code == 403
+
+
+def test_blood_bank_masters_isbt_questions_subquestions_and_bag_store_link(client, app):
+    login(client)
+    # Blood Bank sub-store seeded & toggleable in Master -> Stores & Taxes
+    stores_page = client.get("/master/inventory/stores").get_data(as_text=True)
+    assert "Blood Bank Sub-Store" in stores_page and "Blood bank" in stores_page
+    t = token(client, "/master/inventory/stores")
+    r = client.post("/master/inventory/stores", data={
+        "_csrf": t, "name": "Backup BB Store", "code": "BBS2", "store_type": "Sub",
+        "main_store_id": "2", "is_blood_bank": "1", "active": "1",
+    }, follow_redirects=True)
+    assert "Backup BB Store saved." in r.get_data(as_text=True)
+
+    # Create a Blood bag item in Item Master and stock it into the Blood Bank sub-store
+    t = token(client, "/master/drugs/items")
+    r = client.post("/master/drugs/items", data={
+        "_csrf": t, "code": "BAG-QUAD", "brand_name": "Quadruple Bag 450 mL",
+        "item_type": "Blood bag", "uom": "Piece", "pack": "Each", "price": "0", "active": "1", "track_expiry": "1",
+    }, follow_redirects=True)
+    assert "Quadruple Bag 450 mL" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        bb_store = db.execute("SELECT id FROM inv_stores WHERE code = 'BBSTORE'").fetchone()["id"]
+        bag_item = db.execute("SELECT id FROM drug_items WHERE code = 'BAG-QUAD'").fetchone()["id"]
+    t = token(client, "/stock/entries/new")
+    client.post("/stock/entries/new", data={
+        "_csrf": t, "store_id": bb_store, "item_id": [str(bag_item)], "batch_no": ["LOT-BB1"],
+        "expiry_date": ["2028-12-31"], "qty": ["12"], "cost_rate": ["25"], "sale_price": ["0"],
+    })
+
+    # ISBT Product Master
+    t = token(client, "/master/blood-bank/products")
+    r = client.post("/master/blood-bank/products", data={
+        "_csrf": t, "product_code": "E0312X", "name": "Whole Blood Leukoreduced", "name_ar": "دم كامل مفلتر",
+        "category": "Whole Blood", "is_whole_blood": "1", "shelf_life_days": "35", "shelf_life_hours": "0",
+        "temp_min": "2.0", "temp_max": "6.0", "default_volume_ml": "450", "sort_order": "60", "active": "1",
+    }, follow_redirects=True)
+    assert "ISBT product E0312X saved." in r.get_data(as_text=True)
+    with app.app_context():
+        prod_id = get_db().execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0312X'").fetchone()["id"]
+
+    # Main question + conditional sub-question + temporary deferral
+    t = token(client, f"/master/blood-bank/questions?product_id={prod_id}")
+    client.post("/master/blood-bank/questions", data={
+        "_csrf": t, "isbt_product_id": str(prod_id), "question_text": "Any recent travel?",
+        "answer_type": "Yes/No", "deferral_type": "None", "required": "1", "sort_order": "10", "active": "1",
+    })
+    with app.app_context():
+        parent_id = get_db().execute("SELECT id FROM bb_questions WHERE isbt_product_id = ? AND parent_question_id IS NULL",
+                                     (prod_id,)).fetchone()["id"]
+    r = client.post("/master/blood-bank/questions", data={
+        "_csrf": t, "isbt_product_id": str(prod_id), "parent_question_id": str(parent_id), "trigger_answer": "Yes",
+        "question_text": "Travel to Yellow Fever zone?", "answer_type": "Yes/No",
+        "deferral_type": "Temporary", "deferral_answer": "Yes", "deferral_days": "90",
+        "deferral_reason": "Yellow fever exposure", "required": "1", "sort_order": "11", "active": "1",
+    }, follow_redirects=True)
+    assert "Question saved." in r.get_data(as_text=True)
+    assert "If Yes:" in r.get_data(as_text=True)
+
+    # Link empty blood bag to store item and ISBT product; shows BB sub-store stock
+    t = token(client, "/master/blood-bank/bags")
+    r = client.post("/master/blood-bank/bags", data={
+        "_csrf": t, "name": "Quad Bag Leukoreduced", "bag_system": "Quadruple",
+        "item_id": str(bag_item), "isbt_product_id": str(prod_id), "volume_ml": "450",
+        "anticoagulant": "CPD/SAGM", "active": "1",
+    }, follow_redirects=True)
+    page = r.get_data(as_text=True)
+    assert "Blood bag Quad Bag Leukoreduced saved." in page and "12" in page
+
+
+def test_blood_bank_donor_screening_equestionnaire_blocking_and_exam(client, app):
+    login(client)
+    # Invalid Saudi National ID refused
+    t = token(client, "/blood-bank/donors/new")
+    r = client.post("/blood-bank/donors/new", data={
+        "_csrf": t, "id_type": "Saudi National ID", "id_number": "1000000001", "full_name": "Bad Check Digit",
+        "gender": "Male", "date_of_birth": "1995-05-10", "phone": "0500000001",
+    }, follow_redirects=True)
+    assert "check digit" in r.get_data(as_text=True)
+
+    # Valid Saudi National ID (1000000008 passes Luhn check)
+    r = client.post("/blood-bank/donors/new", data={
+        "_csrf": t, "id_type": "Saudi National ID", "id_number": "1000000008", "full_name": "Tariq Al-Harbi",
+        "full_name_ar": "طارق الحربي", "gender": "Male", "date_of_birth": "1992-03-14", "phone": "0551112233",
+        "blood_group": "O+", "donor_type": "Voluntary",
+    }, follow_redirects=True)
+    assert "registered." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        d1 = db.execute("SELECT id FROM bb_donors WHERE id_number = '1000000008'").fetchone()["id"]
+        wb = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0312'").fetchone()["id"]
+        qs = {row["question_text"]: row["id"] for row in db.execute(
+            "SELECT id, question_text FROM bb_questions WHERE isbt_product_id = ?", (wb,))}
+
+    # Start screening and generate public e-Questionnaire link
+    t = token(client, f"/blood-bank/donors/{d1}")
+    client.post(f"/blood-bank/donors/{d1}/screen", data={"_csrf": t, "isbt_product_id": str(wb)})
+    with app.app_context():
+        don1 = get_db().execute("SELECT id FROM bb_donations WHERE donor_id = ? ORDER BY id DESC LIMIT 1", (d1,)).fetchone()["id"]
+    t = token(client, f"/blood-bank/donors/donation/{don1}")
+    r = client.post(f"/blood-bank/donors/donation/{don1}/eq-link", data={"_csrf": t}, follow_redirects=True)
+    assert "e-Questionnaire link generated." in r.get_data(as_text=True)
+    with app.app_context():
+        tok = get_db().execute("SELECT token FROM bb_questionnaire_links WHERE donation_id = ?", (don1,)).fetchone()["token"]
+
+    # Unauthenticated donor accesses public link; no donor PII exposed; bad token returns 404
+    pub = app.test_client()
+    assert pub.get("/blood-bank/eq/does-not-exist").status_code == 404
+    eq_page = pub.get(f"/blood-bank/eq/{tok}").get_data(as_text=True)
+    assert "Blood Donor e-Questionnaire" in eq_page and "1000000008" not in eq_page and "0551112233" not in eq_page
+
+    # Donor submits e-Questionnaire with Yellow Fever sub-question = Yes (90-day temp deferral)
+    t_pub = token(pub, f"/blood-bank/eq/{tok}")
+    r = pub.post(f"/blood-bank/eq/{tok}", data={
+        "_csrf": t_pub,
+        f"q_{qs['Are you feeling well and healthy today?']}": "Yes",
+        f"q_{qs['Have you ever tested positive for HIV, Hepatitis B, or Hepatitis C?']}": "No",
+        f"q_{qs['Have you been diagnosed with or exposed to Yellow Fever or Malaria recently?']}": "Yes",
+        f"q_{qs['Diagnosed with Yellow Fever in the last 3 months?']}": "Yes",
+        f"q_{qs['Travel to a malaria-endemic area or malaria treatment in the last 12 months?']}": "No",
+        f"q_{qs['Are you currently taking any medications or antibiotics?']}": "No",
+        "pdpl_consent": "1",
+    })
+    assert r.status_code == 200 and "submitted for verification" in r.get_data(as_text=True)
+    assert pub.get(f"/blood-bank/eq/{tok}").status_code == 404  # single-use token
+
+    # Verify questionnaire -> defer (temporary 90-day block applied to donor)
+    t = token(client, f"/blood-bank/donors/donation/{don1}")
+    r = client.post(f"/blood-bank/donors/donation/{don1}/verify", data={
+        "_csrf": t, "decision": "defer", "deferral_type": "Temporary", "deferral_days": "90",
+        "deferral_reason": "Yellow fever diagnosis (3-month temporary deferral)",
+    }, follow_redirects=True)
+    assert "Donor deferred" in r.get_data(as_text=True)
+    with app.app_context():
+        d_row = get_db().execute("SELECT status, blocked_until FROM bb_donors WHERE id = ?", (d1,)).fetchone()
+        assert d_row["status"] == "Temporary block" and d_row["blocked_until"] is not None
+
+    # Blocked donor cannot start a new screening until unblocked
+    t = token(client, f"/blood-bank/donors/{d1}")
+    r = client.post(f"/blood-bank/donors/{d1}/screen", data={"_csrf": t, "isbt_product_id": str(wb)}, follow_redirects=True)
+    assert "temporarily blocked" in r.get_data(as_text=True)
+    client.post(f"/blood-bank/donors/{d1}/unblock", data={"_csrf": t, "reason": "Verified travel error"})
+
+    # Second screening: manual questionnaire with HIV positive -> cannot pass, permanent block applied
+    client.post(f"/blood-bank/donors/{d1}/screen", data={"_csrf": t, "isbt_product_id": str(wb)})
+    with app.app_context():
+        don2 = get_db().execute("SELECT id FROM bb_donations WHERE donor_id = ? ORDER BY id DESC LIMIT 1", (d1,)).fetchone()["id"]
+    t = token(client, f"/blood-bank/donors/donation/{don2}/questionnaire")
+    client.post(f"/blood-bank/donors/donation/{don2}/questionnaire", data={
+        "_csrf": t,
+        f"q_{qs['Are you feeling well and healthy today?']}": "Yes",
+        f"q_{qs['Have you ever tested positive for HIV, Hepatitis B, or Hepatitis C?']}": "Yes",
+        f"q_{qs['Specify test or diagnosis details']}": "HIV positive test",
+        f"q_{qs['Have you been diagnosed with or exposed to Yellow Fever or Malaria recently?']}": "No",
+        f"q_{qs['Are you currently taking any medications or antibiotics?']}": "No",
+        "pdpl_consent": "1",
+    })
+    t = token(client, f"/blood-bank/donors/donation/{don2}")
+    r = client.post(f"/blood-bank/donors/donation/{don2}/verify", data={"_csrf": t, "decision": "pass"}, follow_redirects=True)
+    assert "Permanent deferral rule triggered" in r.get_data(as_text=True)
+    client.post(f"/blood-bank/donors/donation/{don2}/verify", data={
+        "_csrf": t, "decision": "defer", "deferral_type": "Permanent", "deferral_reason": "Reactive TTI history (HIV / HBV / HCV)",
+    })
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_donors WHERE id = ?", (d1,)).fetchone()["status"] == "Permanent block"
+
+    # Female donor passes questionnaire, fails physical exam (Hb 11.8 < 12.5 g/dL) -> auto-deferred; then male donor passes
+    t = token(client, "/blood-bank/donors/new")
+    client.post("/blood-bank/donors/new", data={
+        "_csrf": t, "id_type": "Passport", "id_number": "P998877", "full_name": "Sara Al-Qahtani",
+        "gender": "Female", "date_of_birth": "1996-07-01", "phone": "0552223344", "blood_group": "A+",
+    })
+    client.post("/blood-bank/donors/new", data={
+        "_csrf": t, "id_type": "Passport", "id_number": "P998878", "full_name": "Omar Al-Ghamdi",
+        "gender": "Male", "date_of_birth": "1990-01-20", "phone": "0553334455", "blood_group": "O+",
+    })
+    with app.app_context():
+        db = get_db()
+        df_id = db.execute("SELECT id FROM bb_donors WHERE id_number = 'P998877'").fetchone()["id"]
+        dm_id = db.execute("SELECT id FROM bb_donors WHERE id_number = 'P998878'").fetchone()["id"]
+    for did_x, hb_val, exp_status in ((df_id, "11.8", "Deferred"), (dm_id, "14.2", "Exam passed")):
+        t = token(client, f"/blood-bank/donors/{did_x}")
+        client.post(f"/blood-bank/donors/{did_x}/screen", data={"_csrf": t, "isbt_product_id": str(wb)})
+        with app.app_context():
+            eid_x = get_db().execute("SELECT id FROM bb_donations WHERE donor_id = ? ORDER BY id DESC LIMIT 1", (did_x,)).fetchone()["id"]
+        t = token(client, f"/blood-bank/donors/donation/{eid_x}/questionnaire")
+        client.post(f"/blood-bank/donors/donation/{eid_x}/questionnaire", data={
+            "_csrf": t,
+            f"q_{qs['Are you feeling well and healthy today?']}": "Yes",
+            f"q_{qs['Have you ever tested positive for HIV, Hepatitis B, or Hepatitis C?']}": "No",
+            f"q_{qs['Have you been diagnosed with or exposed to Yellow Fever or Malaria recently?']}": "No",
+            f"q_{qs['Are you currently taking any medications or antibiotics?']}": "No",
+            "pdpl_consent": "1",
+        })
+        t = token(client, f"/blood-bank/donors/donation/{eid_x}")
+        client.post(f"/blood-bank/donors/donation/{eid_x}/verify", data={"_csrf": t, "decision": "pass"})
+        t = token(client, f"/blood-bank/donors/donation/{eid_x}/exam")
+        client.post(f"/blood-bank/donors/donation/{eid_x}/exam", data={
+            "_csrf": t, "bp_systolic": "120", "bp_diastolic": "78", "pulse": "74", "temperature": "36.7",
+            "weight_kg": "68", "hemoglobin": hb_val, "hematocrit": "42", "arm_inspection": "Clear",
+        })
+        with app.app_context():
+            assert get_db().execute("SELECT status FROM bb_donations WHERE id = ?", (eid_x,)).fetchone()["status"] == exp_status
+
+
+def test_blood_bank_58a_access_migration_and_arabic(client, app, tmp_path):
+    login(client)
+    make_user(client, app, "bbnurse", ["bb_donors:view", "bb_donors:create", "bb_donors:edit"])
+    relogin(client, "bbnurse")
+    assert client.get("/blood-bank/donors/").status_code == 200
+    assert client.get("/master/blood-bank/products").status_code == 403
+    # verify requires bb_donors:verify
+    t = token(client, "/blood-bank/donors/new")
+    assert client.post("/blood-bank/donors/donation/1/verify", data={"_csrf": t, "decision": "pass"}).status_code == 403
+
+    # Arabic check for all Blood Bank master & donor screens
+    relogin(client, "admin", "admin-pass-123")
+    arabic_pages_keep_english_values(app, client, {"bbmaster", "bbdonor"}, 4)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+    # Migration on an old-shape database without Blood Bank tables / inv_stores.is_blood_bank
+    old_db = tmp_path / "old_bb.sqlite"
+    import sqlite3
+    conn = sqlite3.connect(old_db)
+    conn.executescript("""
+        CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, full_name TEXT NOT NULL,
+                            password_hash TEXT, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
+        CREATE TABLE user_privileges (user_id INTEGER NOT NULL, menu TEXT NOT NULL, action TEXT NOT NULL,
+                                      PRIMARY KEY (user_id, menu, action));
+        CREATE TABLE inv_stores (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, code TEXT,
+                                 store_type TEXT NOT NULL DEFAULT 'Sub', is_pharmacy INTEGER NOT NULL DEFAULT 0,
+                                 department_id INTEGER, active INTEGER NOT NULL DEFAULT 1);
+        INSERT INTO users (id, username, full_name, role) VALUES (1, 'admin', 'Admin', 'admin');
+        INSERT INTO users (id, username, full_name, role) VALUES (2, 'svc', 'Service Mgr', 'receptionist');
+        INSERT INTO user_privileges VALUES (2, 'services', 'view'), (2, 'services', 'edit');
+    """)
+    conn.commit()
+    conn.close()
+    migrated_app = create_app({"TESTING": True, "DATABASE": str(old_db)})
+    with migrated_app.app_context():
+        db = get_db()
+        cols = {r["name"] for r in db.execute("PRAGMA table_info(inv_stores)")}
+        assert "is_blood_bank" in cols
+        assert db.execute("SELECT COUNT(*) FROM bb_isbt_products").fetchone()[0] >= 5
+        assert db.execute("SELECT COUNT(*) FROM bb_questions").fetchone()[0] >= 5
+        assert db.execute("SELECT COUNT(*) FROM bb_bag_types").fetchone()[0] >= 1
+        privs = {(r["menu"], r["action"]) for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = 2")}
+        assert ("bb_master", "view") in privs and ("bb_master", "edit") in privs
+        assert ("bb_donors", "view") not in privs
+
+
+def test_blood_bank_questionnaire_choice_yesno_validation_and_permanent_deferral_lock(client, app):
+    login(client)
+    # Add a Choice question with a Temporary deferral rule onto Whole Blood (E0312)
+    with app.app_context():
+        db = get_db()
+        wb = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0312'").fetchone()["id"]
+    t = token(client, f"/master/blood-bank/questions?product_id={wb}")
+    r = client.post("/master/blood-bank/questions", data={
+        "_csrf": t, "isbt_product_id": str(wb), "question_text": "Recent dental or surgical procedure?",
+        "answer_type": "Choice", "choices": "None|Cleaning|Extraction",
+        "deferral_type": "Temporary", "deferral_answer": "Extraction", "deferral_days": "7",
+        "deferral_reason": "Recent tooth extraction", "required": "1", "sort_order": "50", "active": "1",
+    }, follow_redirects=True)
+    assert "Question saved." in r.get_data(as_text=True)
+
+    # Register donor and start screening + generate public e-Questionnaire link
+    t = token(client, "/blood-bank/donors/new")
+    client.post("/blood-bank/donors/new", data={
+        "_csrf": t, "id_type": "Passport", "id_number": "P774411", "full_name": "Nasser Al-Otaibi",
+        "gender": "Male", "date_of_birth": "1991-06-15", "phone": "0557778899", "blood_group": "B+",
+    })
+    with app.app_context():
+        db = get_db()
+        did = db.execute("SELECT id FROM bb_donors WHERE id_number = 'P774411'").fetchone()["id"]
+        qs = {row["question_text"]: row["id"] for row in db.execute(
+            "SELECT id, question_text FROM bb_questions WHERE isbt_product_id = ?", (wb,))}
+    t = token(client, f"/blood-bank/donors/{did}")
+    client.post(f"/blood-bank/donors/{did}/screen", data={"_csrf": t, "isbt_product_id": str(wb)})
+    with app.app_context():
+        eid = get_db().execute("SELECT id FROM bb_donations WHERE donor_id = ? ORDER BY id DESC LIMIT 1", (did,)).fetchone()["id"]
+    t = token(client, f"/blood-bank/donors/donation/{eid}")
+    client.post(f"/blood-bank/donors/donation/{eid}/eq-link", data={"_csrf": t})
+    with app.app_context():
+        tok = get_db().execute("SELECT token FROM bb_questionnaire_links WHERE donation_id = ?", (eid,)).fetchone()["token"]
+
+    pub = app.test_client()
+    t_pub = token(pub, f"/blood-bank/eq/{tok}")
+    base_answers = {
+        "_csrf": t_pub,
+        f"q_{qs['Are you feeling well and healthy today?']}": "Yes",
+        f"q_{qs['Have you ever tested positive for HIV, Hepatitis B, or Hepatitis C?']}": "No",
+        f"q_{qs['Have you been diagnosed with or exposed to Yellow Fever or Malaria recently?']}": "No",
+        f"q_{qs['Are you currently taking any medications or antibiotics?']}": "No",
+        f"q_{qs['Recent dental or surgical procedure?']}": "None",
+        "pdpl_consent": "1",
+    }
+
+    # 1. Public e-Questionnaire must reject arbitrary text on Yes/No questions (cannot bypass deferral rules)
+    bad_yesno = {**base_answers, f"q_{qs['Have you ever tested positive for HIV, Hepatitis B, or Hepatitis C?']}": "Maybe"}
+    r = pub.post(f"/blood-bank/eq/{tok}", data=bad_yesno)
+    assert r.status_code == 200 and "Choose a valid answer for:" in r.get_data(as_text=True)
+
+    # 2. Public e-Questionnaire must reject arbitrary text on Choice questions
+    bad_choice = {**base_answers, f"q_{qs['Recent dental or surgical procedure?']}": "Other procedure"}
+    r = pub.post(f"/blood-bank/eq/{tok}", data=bad_choice)
+    assert r.status_code == 200 and "Choose a valid answer for:" in r.get_data(as_text=True)
+
+    # 3. Sub-question Yes/No validation must also reject invalid values
+    bad_sub = {
+        **base_answers,
+        f"q_{qs['Have you been diagnosed with or exposed to Yellow Fever or Malaria recently?']}": "Yes",
+        f"q_{qs['Diagnosed with Yellow Fever in the last 3 months?']}": "Bypass",
+        f"q_{qs['Travel to a malaria-endemic area or malaria treatment in the last 12 months?']}": "No",
+    }
+    r = pub.post(f"/blood-bank/eq/{tok}", data=bad_sub)
+    assert r.status_code == 200 and "Choose a valid answer for:" in r.get_data(as_text=True)
+
+    # Nothing saved and token remains usable after rejected attempts
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bb_donations WHERE id = ?", (eid,)).fetchone()["status"] == "Questionnaire sent"
+        assert db.execute("SELECT COUNT(*) FROM bb_questionnaires WHERE donation_id = ?", (eid,)).fetchone()[0] == 0
+        assert db.execute("SELECT used_at FROM bb_questionnaire_links WHERE token = ?", (tok,)).fetchone()["used_at"] is None
+
+    # Staff manual fill endpoint also enforces Choice / Yes/No validation
+    t_man = token(client, f"/blood-bank/donors/donation/{eid}/questionnaire")
+    r = client.post(f"/blood-bank/donors/donation/{eid}/questionnaire", data={
+        **base_answers, "_csrf": t_man, f"q_{qs['Recent dental or surgical procedure?']}": "Invalid",
+    })
+    assert r.status_code == 200 and "Choose a valid answer for:" in r.get_data(as_text=True)
+
+    # 4. Valid submission with Permanent deferral trigger (HIV/HBV/HCV = Yes)
+    perm_answers = {**base_answers, f"q_{qs['Have you ever tested positive for HIV, Hepatitis B, or Hepatitis C?']}": "Yes"}
+    r = pub.post(f"/blood-bank/eq/{tok}", data=perm_answers)
+    assert r.status_code == 200 and "submitted for verification" in r.get_data(as_text=True)
+
+    # Donation view hides Temporary deferral option and Verify & pass when Permanent rule is triggered
+    view_html = client.get(f"/blood-bank/donors/donation/{eid}").get_data(as_text=True)
+    assert 'value="Temporary"' not in view_html and 'value="pass"' not in view_html
+
+    # 5. Verifier cannot downgrade a Permanent questionnaire flag to Temporary
+    t_ver = token(client, f"/blood-bank/donors/donation/{eid}")
+    r = client.post(f"/blood-bank/donors/donation/{eid}/verify", data={
+        "_csrf": t_ver, "decision": "defer", "deferral_type": "Temporary",
+        "deferral_days": "7", "deferral_reason": "Attempted downgrade",
+    }, follow_redirects=True)
+    assert "cannot downgrade to temporary deferral" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bb_donations WHERE id = ?", (eid,)).fetchone()["status"] == "Questionnaire filled"
+        assert db.execute("SELECT status FROM bb_donors WHERE id = ?", (did,)).fetchone()["status"] == "Eligible"
+        assert db.execute("SELECT COUNT(*) FROM bb_donor_blocks WHERE donor_id = ?", (did,)).fetchone()[0] == 0
+
+    # Permanent deferral succeeds and permanently blocks the donor
+    r = client.post(f"/blood-bank/donors/donation/{eid}/verify", data={
+        "_csrf": t_ver, "decision": "defer", "deferral_type": "Permanent",
+    }, follow_redirects=True)
+    assert "Donor deferred (permanent)" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status, deferral_type FROM bb_donations WHERE id = ?", (eid,)).fetchone()["deferral_type"] == "Permanent"
+        assert db.execute("SELECT status FROM bb_donors WHERE id = ?", (did,)).fetchone()["status"] == "Permanent block"
+

@@ -149,6 +149,7 @@ VIEW_LOG = {
     "nphies_msg.view": ("nphies_message", "mid"), "incidents.view": ("incident", "iid"),
     "lab.entry": ("service_order", "oid"), "radiology.report": ("service_order", "oid"),
     "cardiology.report": ("service_order", "oid"), "hl7.view": ("hl7_message", "mid"),
+    "bbdonor.view": ("bb_donor", "did"), "bbdonor.donation_view": ("bb_donation", "eid"),
 }
 
 

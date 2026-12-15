@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Register donor") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Register donor") }}</h1></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbdonor.index') }}">{{ tr("Back") }}</a></div>
+</div>
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if current.patient_id %}<input type="hidden" name="patient_id" value="{{ current.patient_id }}">{% endif %}
+  <div class="grid">
+    <label><span>{{ tr("ID type") }}<b class="star">*</b></span><select name="id_type" required>{% for t in id_types %}<option value="{{ t }}" {{ 'selected' if current.id_type == t }}>{{ tr(t) }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("ID number") }}<b class="star">*</b></span><input name="id_number" value="{{ current.id_number or '' }}" required maxlength="40" class="mono"></label>
+    <label><span>{{ tr("Full name") }}<b class="star">*</b></span><input name="full_name" value="{{ current.full_name or '' }}" required maxlength="120"></label>
+    <label>{{ tr("Full name (Arabic)") }} <input name="full_name_ar" value="{{ current.full_name_ar or '' }}" maxlength="120"></label>
+    <label><span>{{ tr("Gender") }}<b class="star">*</b></span><select name="gender" required><option value=""></option>
+      <option value="Male" {{ 'selected' if current.gender == 'Male' }}>{{ tr("Male") }}</option>
+      <option value="Female" {{ 'selected' if current.gender == 'Female' }}>{{ tr("Female") }}</option>
+    </select></label>
+    <label><span>{{ tr("Date of birth") }}<b class="star">*</b></span><input type="date" name="date_of_birth" value="{{ current.date_of_birth or '' }}" required></label>
+    <label><span>{{ tr("Phone") }}<b class="star">*</b></span><input name="phone" value="{{ current.phone or '' }}" required maxlength="30"></label>
+    <label>{{ tr("Email") }} <input type="email" name="email" value="{{ current.email or '' }}" maxlength="100"></label>
+    <label>{{ tr("Nationality") }} <input name="nationality" value="{{ current.nationality or '' }}" maxlength="60"></label>
+    <label>{{ tr("Blood group") }} <select name="blood_group"><option value="">{{ tr("Unknown") }}</option>
+      {% for bg in blood_groups %}<option value="{{ bg }}" {{ 'selected' if current.blood_group == bg }}>{{ bg }}</option>{% endfor %}
+    </select></label>
+    <label>{{ tr("Donor type") }} <select name="donor_type">{% for dt in donor_types %}<option value="{{ dt }}" {{ 'selected' if current.donor_type == dt }}>{{ tr(dt) }}</option>{% endfor %}</select></label>
+  </div>
+  <label>{{ tr("Address") }} <input name="address" value="{{ current.address or '' }}" maxlength="200"></label>
+  <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="300">{{ current.notes or '' }}</textarea></label>
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('bbdonor.index') }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr("Register donor") }}</button>
+  </div>
+</form>
+{% endblock %}

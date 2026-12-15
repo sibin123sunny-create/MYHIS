@@ -264,8 +264,15 @@ def variable_texts():
             | set(ews.RISKS) | set(ews.RESPONSE.values()) | {"Incomplete", "Not scored"} | set(PANELS.values())
             | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
                                                                    "Discharge advised", "Discharged"})
+    from . import blood_bank
+    from .blood_bank.donors import DONOR_ID_TYPES
+    bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
+                | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
+                | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
+                | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
+                   "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts() | management_texts() | setup_texts())
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | bb_texts | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts() | management_texts() | setup_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
@@ -290,7 +297,9 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "master", "services", "drugs", "clinical_master", "vitals_master", "form_templates", "encounter_types",
                    "price_lists", "codesets", "einvoice", "settings", "users", "employees", "doctors", "identity",
                    "recycle", "inventory", "inv_master", "purchase", "receiving", "payables", "stock", "vendors",
-                   "consignment", "diag_master", "interactions")
+                   "consignment", "diag_master", "interactions",
+                   # 58a: Blood Bank
+                   "blood_bank", "blood_bank.masters", "blood_bank.donors")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

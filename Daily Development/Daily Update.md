@@ -4867,7 +4867,16 @@ No development commits on 12 and 13 Dec.
 - **Daily log:** found deleted from disk; the user chose to keep it and update it together with the other documents.
 - **Docs check** (user asked to check and update every project document): stale lines fixed in `CLAUDE.md`
   (recommended next), `IMPLEMENTATION_PLAN.md` (phase 55 / 57 rows, recommended order) and `handoff.md` (current state).
+- **Phase 58a (Blood Bank foundation):** built `hms/blood_bank/` (`masters.py`, `donors.py`, `bb_questionnaire.js`,
+  11 `bb_*` tables, `inv_stores.is_blood_bank` sub-store link): Master → *Blood Bank Setup* (ISBT 128 products,
+  conditional questionnaires + sub-questions with auto-deferral rules, empty blood bags linked to Blood Bank sub-stores);
+  *Blood Bank → Donors & Screening* (donor registration with Saudi ID/Iqama check, 56-day interval & permanent/temporary
+  blocks, expiring single-use public e-Questionnaire token without PII, manual questionnaire entry, verification, and
+  MOH/CBAHI physical exam thresholds). During review, fixed two donor-safety bypasses in `donors.py`: validated `Yes/No`
+  and `Choice` answers against configured options on both public and manual forms (main + sub-questions), and blocked
+  downgrading a `Permanent` questionnaire deferral flag to `Temporary` during verification (also hiding `Temporary` in
+  `donation.html`). Added workflow tests and Arabic translations; `i18n-missing` = 0 and all 277 tests pass.
 
-**Next:** the user chooses the next build (recommended: blood bank, then CSSD).
+**Next:** continue Blood Bank (58b–58c: collection, component separation, TTI/ABO release, cross-match, issue, transfusion), then CSSD.
 
 ---

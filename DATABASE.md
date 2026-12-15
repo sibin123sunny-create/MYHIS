@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 109 tables, 14 domains |
+| Size today | 203 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -66,7 +66,9 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
-| Inventory and purchasing | inv_stores, tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
+| Inventory and purchasing | inv_stores (+ is_blood_bank), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
+| Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams | `blood_bank/` | Blood Bank, Master |
+| Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
 
@@ -273,15 +275,6 @@ appear on upgraded databases where the column was added later:
 Not indexed on purpose: the many `*_by` user columns (only displayed, never filtered) and references to small
 master tables (departments, clinics, tax groups, vital parameters).
 
----|---|
-| `pr_lines(pr_id)`, `rfq_lines(rfq_id)`, `po_lines(po_id)`, `grn_lines(grn_id)`, `purchase_return_lines(return_id)`, `store_request_lines(request_id)`, `tax_components(group_id)` | Opening any purchasing document |
-| `service_orders(bill_id)`, `service_orders(sample_id)`, `bill_items(order_id)`, `bill_items(medication_id)`, `dispense_batches(bill_item_id)` | Billing, lab collection list, invoice cancel / returns |
-| `lab_samples(encounter_id)`, `medications(encounter_id)`, `admissions(patient_id)` | Chart and ADT views |
-| `audit_log(entity, entity_id)`, `audit_log(at)` | Record history, audit reports |
-| `stock_moves(batch_id)` | Batch traceability |
-
-Not indexed on purpose: the many `*_by` user columns (only displayed, never filtered) and small master tables.
-
 ---
 
 ## 8. Authorisation and row-level rules
@@ -397,7 +390,7 @@ Recorded so they are fixed deliberately, not copied into new tables:
 | Money stored as REAL | Always round at write; becomes `numeric(12,2)` on PostgreSQL |
 | `users` holds both employees and logins; `role` keeps legacy values (`receptionist`, `doctor`) next to privileges | Keep; privileges decide access. Split into `employees` + `logins` only if HR features need it |
 | Legacy columns kept for old data: `patients.allergies` (free text, superseded by `patient_allergies`), `ip_beds.room_no` (superseded by `ip_rooms`) | Read-only; drop with an expand / contract migration once no screen uses them |
-| Future modules (discharge summary, MAR, housekeeping, transfer requests, payer price lists) | Design their tables here first, following §2 |
+| Remaining Blood Bank clinical workflows (phases 58b–58c) & future Roadmap modules | Design tables in §13 before implementing, following §2 |
 
 ---
 
@@ -431,8 +424,10 @@ Employees; those with `can_login = 1` are logins (username, password hash, role)
 | phone | TEXT | yes |  |  |
 | email | TEXT | yes |  |  |
 | can_login | INTEGER | no | 1 |  |
-
-- Checks: `CHECK (role IN ('admin', 'receptionist', 'doctor'))`
+| mfa_secret | TEXT | yes |  |  |
+| mfa_enabled_at | TEXT | yes |  |  |
+| mfa_last_step | INTEGER | yes |  |  |
+| language | TEXT | no | 'en' |  |
 
 #### `user_privileges`
 
@@ -458,8 +453,12 @@ Append-only trail: who did which action to which entity, when.
 | entity | TEXT | no |  |  |
 | entity_id | INTEGER | yes |  |  |
 | at | TEXT | no | datetime('now', 'localtime') |  |
+| ip | TEXT | yes |  |  |
+| detail | TEXT | yes |  |  |
+| prev_hash | TEXT | yes |  |  |
+| hash | TEXT | yes |  |  |
 
-- Indexes: ix_audit_log_at (at); ix_audit_log_entity_entity_id (entity, entity_id)
+Indexes: `(at)`; `(entity, entity_id)`.
 
 #### `login_attempts`
 
@@ -591,29 +590,62 @@ Retrieval (`opu_*`, egg counts, sperm), transfer (`et_*`; IUI: insemination), ou
 | id | INTEGER | no |  | PK |
 | cycle_no | TEXT | no |  | unique |
 | couple_id | INTEGER | no |  | → ivf_couples |
-| female_id / male_id | INTEGER | no |  | → patients |
+| female_id | INTEGER | no |  | → patients |
+| male_id | INTEGER | no |  | → patients |
 | doctor_id | INTEGER | no |  | → doctors |
-| cycle_type | TEXT | no |  | IVF / ICSI / IVF + ICSI / FET / IUI |
-| protocol, lmp_date, start_date, plan_notes | TEXT | yes |  | protocol from the `ivf_protocol` list |
+| cycle_type | TEXT | no |  |  |
+| protocol | TEXT | yes |  |  |
+| lmp_date | TEXT | yes |  |  |
+| start_date | TEXT | yes |  |  |
+| plan_notes | TEXT | yes |  |  |
 | status | TEXT | no | 'Planned' |  |
-| trigger_at, trigger_drug | TEXT | yes |  |  |
-| opu_at, opu_doctor_id | TEXT, INTEGER | yes |  | → doctors |
-| oocytes, mii, mi, gv, degenerated | INTEGER | yes |  |  |
-| sperm_source, sperm_count, sperm_motility, opu_notes | TEXT, REAL | yes |  |  |
-| et_at, et_doctor_id, et_count, et_difficulty, et_notes | | yes |  | → doctors |
-| beta_date, beta_value, beta_result, clinical_pregnancy, sacs, outcome_notes | | yes |  |  |
-| no_transfer_reason, completed_at, cancel_reason, cancelled_at | TEXT | yes |  |  |
-| created_at, created_by, updated_at, updated_by | | | | → users |
+| trigger_at | TEXT | yes |  |  |
+| trigger_drug | TEXT | yes |  |  |
+| opu_at | TEXT | yes |  |  |
+| opu_doctor_id | INTEGER | yes |  | → doctors |
+| oocytes | INTEGER | yes |  |  |
+| mii | INTEGER | yes |  |  |
+| mi | INTEGER | yes |  |  |
+| gv | INTEGER | yes |  |  |
+| degenerated | INTEGER | yes |  |  |
+| sperm_source | TEXT | yes |  |  |
+| sperm_count | REAL | yes |  |  |
+| sperm_motility | REAL | yes |  |  |
+| opu_notes | TEXT | yes |  |  |
+| et_at | TEXT | yes |  |  |
+| et_doctor_id | INTEGER | yes |  | → doctors |
+| et_count | INTEGER | yes |  |  |
+| et_difficulty | TEXT | yes |  |  |
+| et_notes | TEXT | yes |  |  |
+| beta_date | TEXT | yes |  |  |
+| beta_value | REAL | yes |  |  |
+| beta_result | TEXT | yes |  |  |
+| clinical_pregnancy | TEXT | yes |  |  |
+| sacs | INTEGER | yes |  |  |
+| outcome_notes | TEXT | yes |  |  |
+| no_transfer_reason | TEXT | yes |  |  |
+| completed_at | TEXT | yes |  |  |
+| cancel_reason | TEXT | yes |  |  |
+| cancelled_at | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
 | package_id | INTEGER | yes |  | → ivf_packages |
-| payer_type, insurance_id | TEXT, INTEGER | yes |  | IVF bill payer (→ patient_insurance of the female partner) |
-| bill_id | INTEGER | yes |  | → bills (the cycle's IVF bill) |
-| egg_donor_id / sperm_donor_id | INTEGER | yes |  | → ivf_donors |
-| sperm_sample_id | INTEGER | yes |  | → ivf_donor_samples (vial thawed at retrieval / IUI) |
-| opu_room, opu_embryologist_id, opu_witness_id | TEXT, INTEGER | yes |  | IVF Lab egg collection (→ users) |
-| et_room, et_embryologist_id, et_witness_id | TEXT, INTEGER | yes |  | IVF Lab transfer (→ users) |
+| bill_id | INTEGER | yes |  | → bills |
+| egg_donor_id | INTEGER | yes |  | → ivf_donors |
+| sperm_donor_id | INTEGER | yes |  | → ivf_donors |
+| sperm_sample_id | INTEGER | yes |  | → ivf_donor_samples |
+| opu_room | TEXT | yes |  |  |
+| opu_embryologist_id | INTEGER | yes |  | → users |
+| opu_witness_id | INTEGER | yes |  | → users |
+| et_room | TEXT | yes |  |  |
+| et_embryologist_id | INTEGER | yes |  | → users |
+| et_witness_id | INTEGER | yes |  | → users |
+| payer_type | TEXT | yes |  |  |
+| insurance_id | INTEGER | yes |  | → patient_insurance |
 
-- Checks: cycle_type, status, beta_result (Positive / Negative), clinical_pregnancy (Yes / No)
-- Indexes: ix_ivf_cycles_couple_id (couple_id)
+Indexes: `(couple_id)`.
 
 #### `ivf_packages`, `ivf_package_items`, `ivf_charges`
 
@@ -704,9 +736,29 @@ notes, created_at; `ivf_embryos.insemination_id` links each embryo to its insemi
 
 #### `ivf_scans`
 
-Monitoring visits of a cycle (stimulation or FET endometrial preparation): date, stimulation day (from the start
-date when blank), E2 / LH / P4, endometrium mm, follicle sizes per ovary (mm, comma separated), medication, notes.
-Removed in error with `deleted` / `deleted_by` / `deleted_at`. Index on cycle_id.
+Monitoring visits of a cycle (stimulation or FET endometrial preparation).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| cycle_id | INTEGER | no |  | → ivf_cycles |
+| scan_date | TEXT | no |  |  |
+| stim_day | INTEGER | yes |  |  |
+| e2 | REAL | yes |  |  |
+| lh | REAL | yes |  |  |
+| p4 | REAL | yes |  |  |
+| endometrium_mm | REAL | yes |  |  |
+| follicles_right | TEXT | yes |  |  |
+| follicles_left | TEXT | yes |  |  |
+| medication | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_by | INTEGER | yes |  | → users |
+| deleted_at | TEXT | yes |  |  |
+
+Indexes: `(cycle_id)`.
 
 #### `ivf_embryos`
 
@@ -714,7 +766,38 @@ Embryos, numbered per cycle (IVF2026000001-E3). `cycle_id` = the cycle that made
 using it (the same, or the FET cycle that thawed it); `couple_id` keeps it with the couple. Insemination IVF / ICSI;
 grades `day1` (2PN …), `day3`, `day5`; status Culture → Transferred / Frozen (`frozen_at`, `device_label`, `tank`,
 `canister`, `position`) / Discarded (`discard_reason`) / Arrested; a thawed embryo returns to Culture with `thawed_at`.
-Unique (cycle_id, embryo_no); indexes on cycle_id, current_cycle_id, (couple_id, status).
+Unique (cycle_id, embryo_no); indexes on cycle_id, current_cycle_id, (couple_id, status)..
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| cycle_id | INTEGER | no |  | → ivf_cycles |
+| current_cycle_id | INTEGER | no |  | → ivf_cycles |
+| couple_id | INTEGER | no |  | → ivf_couples |
+| embryo_no | INTEGER | no |  |  |
+| insemination | TEXT | no |  |  |
+| day1 | TEXT | yes |  |  |
+| day3 | TEXT | yes |  |  |
+| day5 | TEXT | yes |  |  |
+| status | TEXT | no | 'Culture' |  |
+| frozen_at | TEXT | yes |  |  |
+| device_label | TEXT | yes |  |  |
+| tank | TEXT | yes |  |  |
+| canister | TEXT | yes |  |  |
+| position | TEXT | yes |  |  |
+| thawed_at | TEXT | yes |  |  |
+| discard_reason | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+| insemination_id | INTEGER | yes |  | → ivf_inseminations |
+| frozen_by | INTEGER | yes |  | → users |
+| frozen_witness_id | INTEGER | yes |  | → users |
+| thawed_by | INTEGER | yes |  | → users |
+| thaw_witness_id | INTEGER | yes |  | → users |
+
+Indexes: `(couple_id, status)`; `(current_cycle_id)`; `(cycle_id)`.
 
 #### `field_settings`
 
@@ -758,6 +841,17 @@ Patient master: MRN, names (EN / AR), demographics, contacts, next of kin, aller
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
 | updated_at | TEXT | yes |  |  |
+| unidentified | INTEGER | no | 0 |  |
+| merged_into_id | INTEGER | yes |  | → patients |
+| merged_at | TEXT | yes |  |  |
+| merged_by | INTEGER | yes |  | → users |
+| merge_reason | TEXT | yes |  |  |
+| estimated_age | INTEGER | no | 0 |  |
+| anonymised_at | TEXT | yes |  |  |
+| anonymised_by | INTEGER | yes |  | → users |
+| retention_hold | TEXT | yes |  |  |
+| retention_hold_by | INTEGER | yes |  | → users |
+| retention_hold_at | TEXT | yes |  |  |
 | allergy_status | TEXT | yes |  |  |
 | allergy_checked_by | INTEGER | yes |  | → users |
 | allergy_checked_at | TEXT | yes |  |  |
@@ -845,7 +939,7 @@ Patient master: MRN, names (EN / AR), demographics, contacts, next of kin, aller
 | deleted_at | TEXT | yes |  |  |
 | deleted_by | INTEGER | yes |  | → users |
 
-- Indexes: idx_patients_deleted (deleted); idx_patients_name (full_name); idx_patients_phone (phone)
+Indexes: `(deleted)`; `(full_name)`; `(phone)`.
 
 #### `patient_documents`
 
@@ -948,7 +1042,7 @@ A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
 | encounter_no | TEXT | no |  | unique |
 | encounter_type | TEXT | no | 'OP' |  |
 | patient_id | INTEGER | no |  | → patients |
-| appointment_id | INTEGER | yes |  | → appointments · unique |
+| appointment_id | INTEGER | yes |  | → appointments, unique |
 | doctor_id | INTEGER | no |  | → doctors |
 | department_id | INTEGER | yes |  | → departments |
 | clinic_id | INTEGER | yes |  | → clinics |
@@ -970,20 +1064,25 @@ A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
 | doctor_note | TEXT | yes |  |  |
 | doctor_note_by | INTEGER | yes |  | → users |
 | doctor_note_at | TEXT | yes |  |  |
+| encounter_type_id | INTEGER | yes |  | → encounter_types |
+| encounter_type_name | TEXT | yes |  |  |
+| er_bay | TEXT | yes |  |  |
+| er_arrival_mode | TEXT | yes |  |  |
+| er_trauma | INTEGER | no | 0 |  |
+| er_mlc | INTEGER | no | 0 |  |
+| er_mlc_no | TEXT | yes |  |  |
+| er_mlc_note | TEXT | yes |  |  |
+| er_disposition | TEXT | yes |  |  |
+| er_disposition_note | TEXT | yes |  |  |
+| er_disposition_at | TEXT | yes |  |  |
+| er_disposition_by | INTEGER | yes |  | → users |
+| couple_id | INTEGER | yes |  | → ivf_couples |
+| partner_encounter_id | INTEGER | yes |  | → encounters |
 | complaint_text | TEXT | yes |  |  |
 | emr_completed_at | TEXT | yes |  |  |
 | emr_completed_by | INTEGER | yes |  | → users |
-| encounter_type_id | INTEGER | yes |  | → encounter_types |
-| encounter_type_name | TEXT | yes |  |  |
-| couple_id | INTEGER | yes |  | → ivf_couples |
-| partner_encounter_id | INTEGER | yes |  | → encounters |
 
-- A couple visit is two encounters (one per partner) with the same `couple_id`, doctor, type and token, pointing at
-  each other through `partner_encounter_id`; only the female partner's has a consultation bill.
-- `encounter_type` is the type's OP / ER (IP for admissions); `encounter_type_name` is copied when the visit is
-  opened; `visit_type` is Follow-up for a follow-up type, else New.
-- Checks: `CHECK (encounter_type IN ('OP', 'ER', 'IP'))`; `CHECK (visit_type IN ('New', 'Follow-up'))`; `CHECK (status IN ('Open', 'Closed', 'Cancelled'))`
-- Indexes: idx_enc_doctor_day (doctor_id, encounter_at); idx_enc_patient (patient_id); uq_enc_appointment (appointment_id); encounter_type_id; couple_id
+Indexes: `(couple_id)`; `(encounter_type_id)`; `(doctor_id, encounter_at)`; `(patient_id)`.
 
 #### `encounter_complaints`
 
@@ -1019,8 +1118,9 @@ ICD-10 diagnoses of an encounter (code and text copied; primary / secondary, pro
 | sort_order | INTEGER | no | 0 |  |
 | created_by | INTEGER | yes |  | → users |
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
+| code_system | TEXT | no | 'ICD-10' |  |
 
-- Indexes: idx_diagnoses_patient (patient_id); idx_enc_diagnoses (encounter_id)
+Indexes: `(patient_id)`; `(encounter_id)`.
 
 ### Billing
 
@@ -1045,12 +1145,12 @@ IVB). Gross, discount, net, paid, status.
 | cancel_reason | TEXT | yes |  |  |
 | bill_at | TEXT | no | datetime('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
+| transferred_to_bill_id | INTEGER | yes |  | → bills |
 | bill_type | TEXT | no | 'Consultation' |  |
-| store_id | INTEGER | yes |  | → inv_stores |
 | price_list_id | INTEGER | yes |  | → price_lists |
+| store_id | INTEGER | yes |  | → inv_stores |
 
-- Checks: `CHECK (status IN ('Unpaid', 'Partly paid', 'Paid', 'Cancelled'))`
-- Indexes: idx_bill_day (bill_at); idx_bill_encounter (encounter_id); idx_bill_patient (patient_id)
+Indexes: `(bill_at)`; `(encounter_id)`; `(patient_id)`.
 
 #### `bill_items`
 
@@ -1065,13 +1165,15 @@ Invoice lines; service, medication or stock item with copied name, quantity and 
 | qty | REAL | no | 1 |  |
 | rate | REAL | no | 0 |  |
 | amount | REAL | no | 0 |  |
+| code_system | TEXT | yes |  |  |
+| item_code | TEXT | yes |  |  |
+| from_bill_id | INTEGER | yes |  | → bills |
+| er_encounter_id | INTEGER | yes |  | → encounters |
 | order_id | INTEGER | yes |  | → service_orders |
 | medication_id | INTEGER | yes |  | → medications |
 | item_id | INTEGER | yes |  | → drug_items |
-| code_system | TEXT | yes |  | SBS / SFDA snapshot |
-| item_code | TEXT | yes |  | snapshotted code |
 
-- Indexes: idx_bill_items (bill_id); ix_bill_items_medication_id (medication_id); ix_bill_items_order_id (order_id)
+Indexes: `(medication_id)`; `(order_id)`; `(bill_id)`.
 
 #### `payments`
 
@@ -1553,9 +1655,10 @@ ICD-10 codes (seeded subset, CSV import).
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | id | INTEGER | no |  | PK |
-| code | TEXT | no |  | unique |
+| code | TEXT | no |  |  |
 | description | TEXT | no |  |  |
 | active | INTEGER | no | 1 |  |
+| code_system | TEXT | no | 'ICD-10' |  |
 
 #### `drug_interactions`
 
@@ -1623,9 +1726,12 @@ Orderable services with code and price.
 | price | REAL | no | 0 |  |
 | instructions | TEXT | yes |  |  |
 | active | INTEGER | no | 1 |  |
+| sbs_code | TEXT | yes |  |  |
+| surgery_grade | TEXT | yes |  |  |
+| surgery_minutes | INTEGER | yes |  |  |
 | sample_type | TEXT | yes |  |  |
 
-- Indexes: idx_services_category (category_id, subcategory_id)
+Indexes: `(category_id, subcategory_id)`.
 
 #### `service_orders`
 
@@ -1725,11 +1831,12 @@ Result parameters of a lab service: unit, reference and critical ranges, options
 | ref_text | TEXT | yes |  |  |
 | sort_order | INTEGER | no | 0 |  |
 | active | INTEGER | no | 1 |  |
+| loinc_code | TEXT | yes |  |  |
 | crit_low | REAL | yes |  |  |
 | crit_high | REAL | yes |  |  |
 | crit_options | TEXT | yes |  |  |
 
-- Indexes: idx_lab_params_service (service_id, sort_order)
+Indexes: `(service_id, sort_order)`.
 
 #### `diag_resources`
 
@@ -1960,9 +2067,10 @@ Item Master: medicines (brands of a dose) and every other stocked item; tax grou
 | hsn_code | TEXT | yes |  |  |
 | reorder_level | REAL | no | 0 |  |
 | track_expiry | INTEGER | no | 1 |  |
-| barcode | TEXT | yes |  | item barcode / GTIN |
+| barcode | TEXT | yes |  | unique |
+| sfda_code | TEXT | yes |  |  |
 
-- Indexes: idx_drug_items_dose (dose_id); uq_drug_items_barcode (barcode COLLATE NOCASE) WHERE barcode IS NOT NULL
+Indexes: `(dose_id)`.
 
 ### Inventory and purchasing
 
@@ -1981,6 +2089,7 @@ Stores: Main or Sub (`main_store_id`), pharmacy panel OP / IP.
 | active | INTEGER | no | 1 |  |
 | main_store_id | INTEGER | yes |  | → inv_stores |
 | pharmacy_panel | TEXT | yes |  |  |
+| is_blood_bank | INTEGER | no | 0 |  |
 
 #### `tax_groups`
 
@@ -2514,9 +2623,8 @@ Bed categories: charge basis (per day / per hour), rate, minimum hours, deposit.
 | deposit_required | INTEGER | no | 0 |  |
 | deposit_amount | REAL | no | 0 |  |
 | active | INTEGER | no | 1 |  |
-| sbs_code | TEXT | yes |  | Saudi Billing System code |
-
-- Checks: `CHECK (charge_basis IN ('Per day', 'Per hour'))`
+| sbs_code | TEXT | yes |  |  |
+| surgery_pct | REAL | no | 0 |  |
 
 #### `ip_buildings`
 
@@ -2626,9 +2734,10 @@ Doctor's request for admission from the EMR.
 | admission_id | INTEGER | yes |  | → admissions |
 | requested_by | INTEGER | yes |  | → users |
 | requested_at | TEXT | no | datetime('now', 'localtime') |  |
+| acknowledged_at | TEXT | yes |  |  |
+| acknowledged_by | INTEGER | yes |  | → users |
 
-- Checks: `CHECK (priority IN ('Routine', 'Urgent', 'Emergency'))`; `CHECK (status IN ('Requested', 'Admitted', 'Cancelled'))`
-- Indexes: idx_adm_req_status (status, requested_at); ix_admission_requests_patient_id (patient_id)
+Indexes: `(patient_id)`; `(status, requested_at)`.
 
 #### `admission_request_orders`
 
@@ -3073,11 +3182,11 @@ Per-bill breakdown of each remittance; links each settled amount to the `payment
 | claim_bill_id | INTEGER | no |  | → insurance_claim_bills |
 | bill_id | INTEGER | no |  | → bills |
 | payment_id | INTEGER | yes |  | → payments |
-| paid_amount, disallowed_amount | REAL | no | 0 |  |
+| paid_amount | REAL | no | 0 |  |
+| disallowed_amount | REAL | no | 0 |  |
 | denial_reason | TEXT | yes |  |  |
-| denial_code | TEXT | yes |  | CHI denial code |
 
-- Indexes: ix_insurance_remittance_lines_remittance_id (remittance_id)
+Indexes: `(remittance_id)`.
 
 #### `nphies_settings`
 
@@ -3447,7 +3556,1106 @@ HL7 v2 outbox (phase 57c, `hl7.py`): one row per message per channel.
 
 #### `job_worker`
 
-Heartbeat of the background worker (one row, id = 1): `last_seen`, `worker`.
+Heartbeat of the background worker (one row, id = 1).
 
-`patients` (phase 56b): `anonymised_at`, `anonymised_by` (→ users) – set by the retention job; `retention_hold` (why
-the record must be kept), `retention_hold_by` (→ users), `retention_hold_at`.
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| last_seen | TEXT | no |  |  |
+| worker | TEXT | yes |  |  |
+
+### Compliance & licences
+
+#### `code_catalogue`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| system | TEXT | no |  |  |
+| code | TEXT | no |  |  |
+| display | TEXT | no |  |  |
+| active | INTEGER | no | 1 |  |
+
+#### `compliance_settings`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| require_doctor_licence | INTEGER | no | 0 |  |
+| licence_warn_days | INTEGER | no | 60 |  |
+| diagnosis_code_system | TEXT | no | 'ICD-10' |  |
+| idle_minutes | INTEGER | no | 30 |  |
+| mfa_policy | TEXT | no | 'Off' |  |
+| audit_key_fp | TEXT | yes |  |  |
+
+#### `patient_merges`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| keep_id | INTEGER | no |  | → patients |
+| dup_id | INTEGER | no |  | → patients |
+| keep_mrn | TEXT | no |  |  |
+| dup_mrn | TEXT | no |  |  |
+| reason | TEXT | no |  |  |
+| moved | TEXT | no |  |  |
+| merged_at | TEXT | no | datetime('now', 'localtime') |  |
+| merged_by | INTEGER | yes |  | → users |
+
+#### `practitioner_licences`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| user_id | INTEGER | no |  | → users |
+| authority | TEXT | no | 'SCFHS' |  |
+| licence_no | TEXT | no |  |  |
+| classification | TEXT | yes |  |  |
+| specialty | TEXT | yes |  |  |
+| valid_from | TEXT | yes |  |  |
+| valid_to | TEXT | yes |  |  |
+| verified_by | INTEGER | yes |  | → users |
+| verified_at | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+
+Indexes: `(user_id)`.
+
+#### `price_list_packages`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| list_id | INTEGER | no |  | → price_lists |
+| package_item_id | INTEGER | no |  | → ivf_package_items |
+| price | REAL | no |  |  |
+
+#### `price_list_surgery_packages`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| list_id | INTEGER | no |  | → price_lists |
+| service_id | INTEGER | no |  | → services |
+| price | REAL | no |  |  |
+
+### Dental & periodontology
+
+#### `dental_diagnoses`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| icd_code | TEXT | yes |  |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `dental_entries`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | no |  | → encounters |
+| kind | TEXT | no |  |  |
+| teeth | TEXT | no |  |  |
+| scope | TEXT | no |  |  |
+| surfaces | TEXT | yes |  |  |
+| diagnosis_id | INTEGER | yes |  | → dental_diagnoses |
+| diagnosis_name | TEXT | yes |  |  |
+| treatment_id | INTEGER | yes |  | → dental_treatments |
+| treatment_name | TEXT | yes |  |  |
+| per_tooth | INTEGER | yes |  |  |
+| lab_work | INTEGER | no | 0 |  |
+| marks_missing | INTEGER | no | 0 |  |
+| diagnosis_entry_id | INTEGER | yes |  | → dental_entries |
+| qty | INTEGER | yes |  |  |
+| estimate | REAL | yes |  |  |
+| status | TEXT | no |  |  |
+| notes | TEXT | yes |  |  |
+| done_at | TEXT | yes |  |  |
+| done_by | INTEGER | yes |  | → users |
+| done_encounter_id | INTEGER | yes |  | → encounters |
+| service_order_id | INTEGER | yes |  | → service_orders |
+| closed_reason | TEXT | yes |  |  |
+| closed_by | INTEGER | yes |  | → users |
+| closed_at | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Indexes: `(patient_id)`.
+
+#### `dental_images`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| kind | TEXT | no |  |  |
+| teeth | TEXT | yes |  |  |
+| taken_on | TEXT | no |  |  |
+| notes | TEXT | yes |  |  |
+| file | TEXT | no |  |  |
+| original_name | TEXT | yes |  |  |
+| uploaded_by | INTEGER | yes |  | → users |
+| uploaded_at | TEXT | no | datetime('now', 'localtime') |  |
+| deleted | INTEGER | no | 0 |  |
+| deleted_at | TEXT | yes |  |  |
+| deleted_by | INTEGER | yes |  | → users |
+
+Indexes: `(deleted)`; `(patient_id)`.
+
+#### `dental_lab_assignments`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| order_id | INTEGER | no |  | → dental_lab_orders |
+| technician_id | INTEGER | no |  | → users |
+| task | TEXT | no |  |  |
+| note | TEXT | yes |  |  |
+| status | TEXT | no | 'Assigned' |  |
+| assigned_at | TEXT | no | datetime('now', 'localtime') |  |
+| assigned_by | INTEGER | yes |  | → users |
+| done_at | TEXT | yes |  |  |
+| done_note | TEXT | yes |  |  |
+
+Indexes: `(technician_id, status)`; `(order_id)`.
+
+#### `dental_lab_events`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| order_id | INTEGER | no |  | → dental_lab_orders |
+| event | TEXT | no |  |  |
+| note | TEXT | yes |  |  |
+| at | TEXT | no | datetime('now', 'localtime') |  |
+| by_user | INTEGER | yes |  | → users |
+
+Indexes: `(order_id)`.
+
+#### `dental_lab_orders`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| order_no | TEXT | no |  | unique |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| doctor_id | INTEGER | no |  | → doctors |
+| entry_id | INTEGER | yes |  | → dental_entries |
+| work_type | TEXT | no |  |  |
+| teeth | TEXT | yes |  |  |
+| material | TEXT | yes |  |  |
+| shade | TEXT | yes |  |  |
+| impression | TEXT | no |  |  |
+| items_sent | TEXT | no |  |  |
+| instructions | TEXT | yes |  |  |
+| priority | TEXT | no | 'Routine' |  |
+| due_date | TEXT | yes |  |  |
+| status | TEXT | no | 'Ordered' |  |
+| received_at | TEXT | yes |  |  |
+| received_by | INTEGER | yes |  | → users |
+| items_received | TEXT | yes |  |  |
+| receipt_note | TEXT | yes |  |  |
+| acknowledged_at | TEXT | yes |  |  |
+| acknowledged_by | INTEGER | yes |  | → users |
+| promised_date | TEXT | yes |  |  |
+| returned_reason | TEXT | yes |  |  |
+| remakes | INTEGER | no | 0 |  |
+| dispatched_at | TEXT | yes |  |  |
+| dispatched_by | INTEGER | yes |  | → users |
+| dispatch_note | TEXT | yes |  |  |
+| fitted_at | TEXT | yes |  |  |
+| fitted_by | INTEGER | yes |  | → users |
+| fit_note | TEXT | yes |  |  |
+| cancel_reason | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| lab_type | TEXT | no | 'In-house' |  |
+| vendor_id | INTEGER | yes |  | → vendors |
+| units | INTEGER | yes |  |  |
+| expected_cost | REAL | yes |  |  |
+| actual_cost | REAL | yes |  |  |
+| cost_note | TEXT | yes |  |  |
+| sent_out_at | TEXT | yes |  |  |
+| sent_out_by | INTEGER | yes |  | → users |
+| sent_out_note | TEXT | yes |  |  |
+| received_back_at | TEXT | yes |  |  |
+| received_back_by | INTEGER | yes |  | → users |
+
+Indexes: `(status)`; `(patient_id)`.
+
+#### `dental_lab_rates`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| vendor_id | INTEGER | yes |  | → vendors |
+| work_type | TEXT | no |  |  |
+| material | TEXT | yes |  |  |
+| rate | REAL | no |  |  |
+| per_unit | INTEGER | no | 1 |  |
+| active | INTEGER | no | 1 |  |
+
+Indexes: `UNIQUE (<expr>, work_type, <expr>)`.
+
+#### `dental_lab_tryins`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| order_id | INTEGER | no |  | → dental_lab_orders |
+| round | INTEGER | no |  |  |
+| stage | TEXT | no |  |  |
+| note | TEXT | yes |  |  |
+| sent_at | TEXT | no | datetime('now', 'localtime') |  |
+| sent_by | INTEGER | yes |  | → users |
+| result | TEXT | yes |  |  |
+| doctor_note | TEXT | yes |  |  |
+| result_at | TEXT | yes |  |  |
+| result_by | INTEGER | yes |  | → users |
+
+#### `dental_treatments`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| service_id | INTEGER | yes |  | → services |
+| per_tooth | INTEGER | no | 1 |  |
+| lab_work | INTEGER | no | 0 |  |
+| marks_missing | INTEGER | no | 0 |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+#### `perio_exams`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| notes | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Indexes: `(patient_id)`.
+
+#### `perio_teeth`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| exam_id | INTEGER | no |  | → perio_exams |
+| tooth | INTEGER | no |  |  |
+| pd1 | INTEGER | yes |  |  |
+| pd2 | INTEGER | yes |  |  |
+| pd3 | INTEGER | yes |  |  |
+| pd4 | INTEGER | yes |  |  |
+| pd5 | INTEGER | yes |  |  |
+| pd6 | INTEGER | yes |  |  |
+| gm1 | INTEGER | yes |  |  |
+| gm2 | INTEGER | yes |  |  |
+| gm3 | INTEGER | yes |  |  |
+| gm4 | INTEGER | yes |  |  |
+| gm5 | INTEGER | yes |  |  |
+| gm6 | INTEGER | yes |  |  |
+| bop | TEXT | yes |  |  |
+| plaque | TEXT | yes |  |  |
+| mobility | INTEGER | yes |  |  |
+| furcation | INTEGER | yes |  |  |
+
+Indexes: `(exam_id)`.
+
+### Emergency
+
+#### `er_code_blue`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| encounter_id | INTEGER | no |  | → encounters |
+| location | TEXT | yes |  |  |
+| called_at | TEXT | no | datetime('now', 'localtime') |  |
+| ended_at | TEXT | yes |  |  |
+| outcome | TEXT | yes |  |  |
+| team_leader | TEXT | yes |  |  |
+| team | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| created_by | INTEGER | yes |  | → users |
+| ended_by | INTEGER | yes |  | → users |
+
+Indexes: `(encounter_id)`.
+
+### E-Invoicing (ZATCA)
+
+#### `einvoice_settings`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| enabled | INTEGER | no | 0 |  |
+| seller_name | TEXT | yes |  |  |
+| seller_name_ar | TEXT | yes |  |  |
+| vat_number | TEXT | yes |  |  |
+| cr_number | TEXT | yes |  |  |
+| building_no | TEXT | yes |  |  |
+| street | TEXT | yes |  |  |
+| district | TEXT | yes |  |  |
+| city | TEXT | yes |  |  |
+| postal_code | TEXT | yes |  |  |
+| additional_no | TEXT | yes |  |  |
+| vat_rate | REAL | no | 15 |  |
+
+#### `einvoices`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| bill_id | INTEGER | no |  | → bills |
+| doc_type | TEXT | no |  |  |
+| kind | TEXT | no |  |  |
+| number | TEXT | no |  | unique |
+| uuid | TEXT | no |  | unique |
+| icv | INTEGER | no |  | unique |
+| pih | TEXT | no |  |  |
+| hash | TEXT | no |  |  |
+| xml | TEXT | no |  |  |
+| qr | TEXT | no |  |  |
+| totals | TEXT | no |  |  |
+| buyer | TEXT | no |  |  |
+| reason | TEXT | yes |  |  |
+| ref_einvoice_id | INTEGER | yes |  | → einvoices |
+| issued_at | TEXT | no |  |  |
+| issued_by | INTEGER | yes |  | → users |
+
+Indexes: `(bill_id)`.
+
+### IVF management
+
+#### `ivf_charges`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| cycle_id | INTEGER | no |  | → ivf_cycles |
+| package_item_id | INTEGER | no |  | → ivf_package_items |
+| embryo_id | INTEGER | yes |  | → ivf_embryos |
+| bill_id | INTEGER | no |  | → bills |
+| bill_item_id | INTEGER | no |  | → bill_items |
+| stage | TEXT | no |  |  |
+| amount | REAL | no |  |  |
+| posted_at | TEXT | no | datetime('now', 'localtime') |  |
+| posted_by | INTEGER | yes |  | → users |
+
+Indexes: `(bill_id)`; `UNIQUE (cycle_id, package_item_id, <expr>)`.
+
+#### `ivf_consent_templates`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| kind | TEXT | no |  | unique |
+| title | TEXT | no |  |  |
+| body | TEXT | no |  |  |
+| version | INTEGER | no | 1 |  |
+| required | INTEGER | no | 1 |  |
+| active | INTEGER | no | 1 |  |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+| valid_days | INTEGER | yes |  |  |
+| body_ar | TEXT | yes |  |  |
+
+#### `ivf_consents`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| kind | TEXT | no |  |  |
+| cycle_id | INTEGER | yes |  | → ivf_cycles |
+| couple_id | INTEGER | yes |  | → ivf_couples |
+| donor_id | INTEGER | yes |  | → ivf_donors |
+| title | TEXT | no |  |  |
+| version | INTEGER | no |  |  |
+| body | TEXT | no |  |  |
+| embryos_max | INTEGER | yes |  |  |
+| storage_years | INTEGER | yes |  |  |
+| status | TEXT | no | 'Pending' |  |
+| signed_on | TEXT | yes |  |  |
+| signed_female | INTEGER | no | 0 |  |
+| signed_male | INTEGER | no | 0 |  |
+| signed_donor | INTEGER | no | 0 |  |
+| witness | TEXT | yes |  |  |
+| doctor_id | INTEGER | yes |  | → doctors |
+| file | TEXT | yes |  |  |
+| original_name | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | yes |  |  |
+| withdrawn_at | TEXT | yes |  |  |
+| withdrawn_by | INTEGER | yes |  | → users |
+| withdraw_reason | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| valid_until | TEXT | yes |  |  |
+| body_ar | TEXT | yes |  |  |
+
+Indexes: `(donor_id)`; `(cycle_id)`.
+
+#### `ivf_donor_samples`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donor_id | INTEGER | no |  | → ivf_donors |
+| label | TEXT | no |  | unique |
+| collected_on | TEXT | no |  |  |
+| tank | TEXT | yes |  |  |
+| canister | TEXT | yes |  |  |
+| position | TEXT | yes |  |  |
+| count_m | REAL | yes |  |  |
+| motility | REAL | yes |  |  |
+| status | TEXT | no | 'Frozen' |  |
+| used_cycle_id | INTEGER | yes |  | → ivf_cycles |
+| used_at | TEXT | yes |  |  |
+| discard_reason | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| updated_by | INTEGER | yes |  | → users |
+| quarantine_until | TEXT | yes |  |  |
+| released_at | TEXT | yes |  |  |
+| released_by | INTEGER | yes |  | → users |
+| release_note | TEXT | yes |  |  |
+
+Indexes: `(donor_id)`.
+
+#### `ivf_donor_tests`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donor_id | INTEGER | no |  | → ivf_donors |
+| test | TEXT | no |  |  |
+| tested_on | TEXT | no |  |  |
+| abnormal | INTEGER | no | 0 |  |
+| result | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+
+Indexes: `(donor_id)`.
+
+#### `ivf_donors`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donor_code | TEXT | no |  | unique |
+| donor_type | TEXT | no |  |  |
+| full_name | TEXT | no |  |  |
+| phone | TEXT | yes |  |  |
+| id_number | TEXT | yes |  |  |
+| date_of_birth | TEXT | no |  |  |
+| blood_group | TEXT | yes |  |  |
+| height_cm | REAL | yes |  |  |
+| weight_kg | REAL | yes |  |  |
+| complexion | TEXT | yes |  |  |
+| eye_colour | TEXT | yes |  |  |
+| hair_colour | TEXT | yes |  |  |
+| ethnicity | TEXT | yes |  |  |
+| education | TEXT | yes |  |  |
+| occupation | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| use_limit | INTEGER | no | 1 |  |
+| status | TEXT | no | 'Screening' |  |
+| status_reason | TEXT | yes |  |  |
+| screening_valid_until | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+
+#### `ivf_inseminations`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| cycle_id | INTEGER | no |  | → ivf_cycles |
+| inseminated_at | TEXT | no |  |  |
+| ivf_count | INTEGER | no | 0 |  |
+| icsi_count | INTEGER | no | 0 |  |
+| sperm_sample_id | INTEGER | yes |  | → ivf_sperm_samples |
+| embryologist_id | INTEGER | yes |  | → users |
+| witness_id | INTEGER | yes |  | → users |
+| notes | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+Indexes: `(cycle_id)`.
+
+#### `ivf_package_items`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| package_id | INTEGER | no |  | → ivf_packages |
+| stage | TEXT | no |  |  |
+| description | TEXT | no |  |  |
+| amount | REAL | no | 0 |  |
+| per_embryo | INTEGER | no | 0 |  |
+
+Indexes: `(package_id)`.
+
+#### `ivf_packages`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| cycle_type | TEXT | no |  |  |
+| notes | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+#### `ivf_room_bookings`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| cycle_id | INTEGER | no |  | → ivf_cycles |
+| room | TEXT | no |  |  |
+| kind | TEXT | no |  |  |
+| start_at | TEXT | no |  |  |
+| end_at | TEXT | no |  |  |
+| status | TEXT | no | 'Booked' |  |
+| notes | TEXT | yes |  |  |
+| cancel_reason | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Indexes: `(room, start_at)`; `(cycle_id)`.
+
+#### `ivf_sperm_samples`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| cycle_id | INTEGER | no |  | → ivf_cycles |
+| sample_no | TEXT | no |  | unique |
+| source | TEXT | no |  |  |
+| donor_sample_id | INTEGER | yes |  | → ivf_donor_samples |
+| collected_at | TEXT | no |  |  |
+| abstinence_days | INTEGER | yes |  |  |
+| volume_ml | REAL | yes |  |  |
+| conc_m | REAL | yes |  |  |
+| motility_pre | REAL | yes |  |  |
+| morphology_pct | REAL | yes |  |  |
+| prep_method | TEXT | yes |  |  |
+| conc_post | REAL | yes |  |  |
+| motility_post | REAL | yes |  |  |
+| notes | TEXT | yes |  |  |
+| status | TEXT | no | 'Prepared' |  |
+| embryologist_id | INTEGER | yes |  | → users |
+| witness_id | INTEGER | yes |  | → users |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+Indexes: `(cycle_id)`.
+
+### Operation theatre (OT)
+
+#### `ot_anaesthesia_types`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  |  |
+| basis | TEXT | no |  |  |
+| value | REAL | no | 0 |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| consent_needed | INTEGER | no | 1 |  |
+
+#### `ot_case_procedures`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| case_id | INTEGER | no |  | → ot_cases |
+| service_id | INTEGER | no |  | → services |
+| code | TEXT | no |  |  |
+| name | TEXT | no |  |  |
+| side | TEXT | no | 'N/A' |  |
+
+Indexes: `(case_id)`.
+
+#### `ot_case_vitals`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| case_id | INTEGER | no |  | → ot_cases |
+| phase | TEXT | no |  |  |
+| at | TEXT | no |  |  |
+| bp | TEXT | yes |  |  |
+| pulse | INTEGER | yes |  |  |
+| spo2 | INTEGER | yes |  |  |
+| etco2 | INTEGER | yes |  |  |
+| pain | INTEGER | yes |  |  |
+| aldrete | INTEGER | yes |  |  |
+| note | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+
+Indexes: `(case_id)`.
+
+#### `ot_cases`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests, unique |
+| sign_in | TEXT | yes |  |  |
+| sign_in_by | INTEGER | yes |  | → users |
+| in_room_at | TEXT | yes |  |  |
+| time_out | TEXT | yes |  |  |
+| time_out_by | INTEGER | yes |  | → users |
+| incision_at | TEXT | yes |  |  |
+| anaesthesia_type_id | INTEGER | yes |  | → ot_anaesthesia_types |
+| airway | TEXT | yes |  |  |
+| airway_detail | TEXT | yes |  |  |
+| agents | TEXT | yes |  |  |
+| anaesthesia_start | TEXT | yes |  |  |
+| anaesthesia_end | TEXT | yes |  |  |
+| crystalloid_ml | INTEGER | yes |  |  |
+| colloid_ml | INTEGER | yes |  |  |
+| blood_units_given | INTEGER | yes |  |  |
+| blood_loss_ml | INTEGER | yes |  |  |
+| urine_ml | INTEGER | yes |  |  |
+| anaesthesia_note | TEXT | yes |  |  |
+| anaesthesia_by | INTEGER | yes |  | → users |
+| findings | TEXT | yes |  |  |
+| details | TEXT | yes |  |  |
+| complications | TEXT | yes |  |  |
+| implants | TEXT | yes |  |  |
+| specimens | TEXT | yes |  |  |
+| drains | TEXT | yes |  |  |
+| surgery_end_at | TEXT | yes |  |  |
+| op_note_by | INTEGER | yes |  | → users |
+| op_note_at | TEXT | yes |  |  |
+| sign_out | TEXT | yes |  |  |
+| sign_out_by | INTEGER | yes |  | → users |
+| out_of_room_at | TEXT | yes |  |  |
+| recovery_in_at | TEXT | yes |  |  |
+| recovery_out_at | TEXT | yes |  |  |
+| destination | TEXT | yes |  |  |
+| recovery_note | TEXT | yes |  |  |
+| recovery_by | INTEGER | yes |  | → users |
+
+#### `ot_charge_items`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests |
+| bill_item_id | INTEGER | no |  | → bill_items |
+| item_id | INTEGER | no |  | → drug_items |
+| store_id | INTEGER | no |  | → inv_stores |
+| qty | INTEGER | no |  |  |
+| note | TEXT | yes |  |  |
+| issued_at | TEXT | no | datetime('now', 'localtime') |  |
+| issued_by | INTEGER | yes |  | → users |
+
+Indexes: `(request_id)`.
+
+#### `ot_charges`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests, unique |
+| bill_id | INTEGER | no |  | → bills |
+| total | REAL | no |  |  |
+| computed_total | REAL | no |  |  |
+| lines | TEXT | no |  |  |
+| snapshot | TEXT | no |  |  |
+| adjust_reason | TEXT | yes |  |  |
+| posted_at | TEXT | no | datetime('now', 'localtime') |  |
+| posted_by | INTEGER | yes |  | → users |
+
+#### `ot_consent_templates`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| kind | TEXT | no |  | unique |
+| title | TEXT | no |  |  |
+| body | TEXT | no |  |  |
+| version | INTEGER | no | 1 |  |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+| body_ar | TEXT | yes |  |  |
+
+#### `ot_consents`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests |
+| kind | TEXT | no |  |  |
+| title | TEXT | no |  |  |
+| version | INTEGER | no | 1 |  |
+| body | TEXT | no |  |  |
+| status | TEXT | no | 'Pending' |  |
+| signer_name | TEXT | yes |  |  |
+| signer_relation | TEXT | yes |  |  |
+| witness | TEXT | yes |  |  |
+| doctor_id | INTEGER | yes |  | → doctors |
+| signed_on | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | yes |  |  |
+| withdraw_reason | TEXT | yes |  |  |
+| withdrawn_by | INTEGER | yes |  | → users |
+| withdrawn_at | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| body_ar | TEXT | yes |  |  |
+
+Indexes: `(request_id)`.
+
+#### `ot_pac`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests |
+| anaesthetist_id | INTEGER | no |  | → doctors |
+| decision | TEXT | no |  |  |
+| decision_reason | TEXT | yes |  |  |
+| asa | INTEGER | no |  |  |
+| asa_emergency | INTEGER | no | 0 |  |
+| comorbidities | TEXT | yes |  |  |
+| history | TEXT | yes |  |  |
+| current_meds | TEXT | yes |  |  |
+| mallampati | TEXT | yes |  |  |
+| mouth_opening | TEXT | yes |  |  |
+| neck_movement | TEXT | yes |  |  |
+| dentition | TEXT | yes |  |  |
+| vitals | TEXT | yes |  |  |
+| investigations | TEXT | yes |  |  |
+| anaesthesia_type_id | INTEGER | yes |  | → ot_anaesthesia_types |
+| npo | TEXT | yes |  |  |
+| premedication | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Indexes: `(request_id)`.
+
+#### `ot_preop`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests, unique |
+| id_band | INTEGER | no | 0 |  |
+| site_marked | INTEGER | no | 0 |  |
+| npo | INTEGER | no | 0 |  |
+| jewellery | INTEGER | no | 0 |  |
+| investigations | INTEGER | no | 0 |  |
+| premedication | INTEGER | no | 0 |  |
+| bladder | INTEGER | no | 0 |  |
+| gown | INTEGER | no | 0 |  |
+| vitals | TEXT | yes |  |  |
+| note | TEXT | yes |  |  |
+| checked_by | INTEGER | yes |  | → users |
+| checked_at | TEXT | yes |  |  |
+| sent_at | TEXT | yes |  |  |
+| sent_by | INTEGER | yes |  | → users |
+
+#### `ot_request_procedures`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests |
+| service_id | INTEGER | no |  | → services |
+| code | TEXT | no |  |  |
+| name | TEXT | no |  |  |
+| side | TEXT | no | 'N/A' |  |
+| is_primary | INTEGER | no | 0 |  |
+
+Indexes: `(request_id)`.
+
+#### `ot_requests`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_no | TEXT | no |  | unique |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| surgeon_id | INTEGER | no |  | → doctors |
+| assistant_id | INTEGER | yes |  | → doctors |
+| urgency | TEXT | no | 'Elective' |  |
+| planned_date | TEXT | no |  |  |
+| planned_minutes | INTEGER | no |  |  |
+| diagnosis | TEXT | no |  |  |
+| anaesthesia_type_id | INTEGER | yes |  | → ot_anaesthesia_types |
+| theatre_id | INTEGER | yes |  | → ot_theatres |
+| room_category_id | INTEGER | yes |  | → ip_bed_categories |
+| blood_units | INTEGER | yes |  |  |
+| implants_note | TEXT | yes |  |  |
+| equipment_note | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| status | TEXT | no | 'Requested' |  |
+| cancel_reason | TEXT | yes |  |  |
+| estimate_total | REAL | yes |  |  |
+| estimate_json | TEXT | yes |  |  |
+| estimated_at | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| asa | INTEGER | yes |  |  |
+| scheduled_start | TEXT | yes |  |  |
+| scheduled_end | TEXT | yes |  |  |
+| anaesthetist_id | INTEGER | yes |  | → doctors |
+| scrub_nurse | TEXT | yes |  |  |
+| team_note | TEXT | yes |  |  |
+| schedule_override | TEXT | yes |  |  |
+| scheduled_by | INTEGER | yes |  | → users |
+| scheduled_at | TEXT | yes |  |  |
+| postpone_reason | TEXT | yes |  |  |
+
+Indexes: `(status, planned_date)`; `(patient_id)`.
+
+#### `ot_tariff`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| assistant_pct | REAL | no | 20 |  |
+| multi_second_pct | REAL | no | 50 |  |
+| multi_other_pct | REAL | no | 25 |  |
+| bilateral_pct | REAL | no | 150 |  |
+| emergency_pct | REAL | no | 25 |  |
+| asa_high_pct | REAL | no | 20 |  |
+| recovery_rate | REAL | no | 0 |  |
+| room_applies | TEXT | yes |  |  |
+| emergency_applies | TEXT | yes |  |  |
+| updated_at | TEXT | yes |  |  |
+
+#### `ot_theatres`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| theatre_type | TEXT | no | 'Major' |  |
+| first_hour_rate | REAL | no | 0 |  |
+| extra_30_rate | REAL | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+
+### Blood bank
+
+#### `bb_bag_types`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| name | TEXT | no |  | unique |
+| bag_system | TEXT | no |  |  |
+| item_id | INTEGER | no |  | → drug_items |
+| isbt_product_id | INTEGER | no |  | → bb_isbt_products |
+| volume_ml | INTEGER | no | 450 |  |
+| anticoagulant | TEXT | yes |  |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+#### `bb_donations`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donation_no | TEXT | no |  | unique |
+| donor_id | INTEGER | no |  | → bb_donors |
+| isbt_product_id | INTEGER | no |  | → bb_isbt_products |
+| bag_type_id | INTEGER | yes |  | → bb_bag_types |
+| status | TEXT | no | 'Registered' |  |
+| deferral_type | TEXT | yes |  |  |
+| deferral_until | TEXT | yes |  |  |
+| deferral_reason | TEXT | yes |  |  |
+| cancel_reason | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Indexes: `(donor_id, status)`.
+
+#### `bb_donor_blocks`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donor_id | INTEGER | no |  | → bb_donors |
+| donation_id | INTEGER | yes |  | → bb_donations |
+| block_type | TEXT | no |  |  |
+| reason | TEXT | no |  |  |
+| blocked_until | TEXT | yes |  |  |
+| source | TEXT | no | 'Manual' |  |
+| active | INTEGER | no | 1 |  |
+| blocked_at | TEXT | no | datetime('now', 'localtime') |  |
+| blocked_by | INTEGER | yes |  | → users |
+| unblocked_at | TEXT | yes |  |  |
+| unblocked_by | INTEGER | yes |  | → users |
+| unblock_reason | TEXT | yes |  |  |
+
+Indexes: `(donor_id, active)`.
+
+#### `bb_donors`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donor_no | TEXT | no |  | unique |
+| patient_id | INTEGER | yes |  | → patients |
+| id_type | TEXT | no |  |  |
+| id_number | TEXT | no |  |  |
+| full_name | TEXT | no |  |  |
+| full_name_ar | TEXT | yes |  |  |
+| gender | TEXT | no |  |  |
+| date_of_birth | TEXT | no |  |  |
+| phone | TEXT | no |  |  |
+| email | TEXT | yes |  |  |
+| nationality | TEXT | yes |  |  |
+| blood_group | TEXT | yes |  |  |
+| donor_type | TEXT | no | 'Voluntary' |  |
+| address | TEXT | yes |  |  |
+| notes | TEXT | yes |  |  |
+| status | TEXT | no | 'Eligible' |  |
+| block_reason | TEXT | yes |  |  |
+| blocked_until | TEXT | yes |  |  |
+| blocked_at | TEXT | yes |  |  |
+| blocked_by | INTEGER | yes |  | → users |
+| last_donation_at | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+
+Indexes: `(patient_id)`; `UNIQUE (id_type, id_number)`.
+
+#### `bb_isbt_products`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| product_code | TEXT | no |  | unique |
+| name | TEXT | no |  |  |
+| name_ar | TEXT | yes |  |  |
+| category | TEXT | no |  |  |
+| is_whole_blood | INTEGER | no | 0 |  |
+| shelf_life_days | INTEGER | no | 35 |  |
+| shelf_life_hours | INTEGER | no | 0 |  |
+| temp_min | REAL | yes |  |  |
+| temp_max | REAL | yes |  |  |
+| default_volume_ml | INTEGER | yes |  |  |
+| service_id | INTEGER | yes |  | → services |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+#### `bb_physical_exams`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donation_id | INTEGER | no |  | → bb_donations, unique |
+| donor_id | INTEGER | no |  | → bb_donors |
+| bp_systolic | INTEGER | no |  |  |
+| bp_diastolic | INTEGER | no |  |  |
+| pulse | INTEGER | no |  |  |
+| temperature | REAL | no |  |  |
+| weight_kg | REAL | no |  |  |
+| hemoglobin | REAL | no |  |  |
+| hematocrit | REAL | yes |  |  |
+| arm_inspection | TEXT | no | 'Clear' |  |
+| notes | TEXT | yes |  |  |
+| result | TEXT | no |  |  |
+| deferral_type | TEXT | yes |  |  |
+| deferral_days | INTEGER | yes |  |  |
+| deferral_reason | TEXT | yes |  |  |
+| examined_at | TEXT | no | datetime('now', 'localtime') |  |
+| examined_by | INTEGER | yes |  | → users |
+
+#### `bb_questionnaire_answers`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| questionnaire_id | INTEGER | no |  | → bb_questionnaires |
+| question_id | INTEGER | no |  | → bb_questions |
+| question_text | TEXT | no |  |  |
+| answer | TEXT | yes |  |  |
+| triggered_deferral | TEXT | no | 'None' |  |
+| deferral_days | INTEGER | yes |  |  |
+| deferral_reason | TEXT | yes |  |  |
+
+Indexes: `(questionnaire_id)`.
+
+#### `bb_questionnaire_links`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donation_id | INTEGER | no |  | → bb_donations |
+| token | TEXT | no |  | unique |
+| expires_at | TEXT | no |  |  |
+| used_at | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Indexes: `(donation_id)`.
+
+#### `bb_questionnaires`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| donation_id | INTEGER | no |  | → bb_donations, unique |
+| donor_id | INTEGER | no |  | → bb_donors |
+| isbt_product_id | INTEGER | no |  | → bb_isbt_products |
+| mode | TEXT | no |  |  |
+| pdpl_consent | INTEGER | no | 0 |  |
+| flagged_block_type | TEXT | no | 'None' |  |
+| flagged_days | INTEGER | yes |  |  |
+| flagged_reasons | TEXT | yes |  |  |
+| submitted_at | TEXT | no | datetime('now', 'localtime') |  |
+| submitted_by | INTEGER | yes |  | → users |
+| status | TEXT | no | 'Pending verification' |  |
+| verified_at | TEXT | yes |  |  |
+| verified_by | INTEGER | yes |  | → users |
+| verification_note | TEXT | yes |  |  |
+
+#### `bb_questions`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| isbt_product_id | INTEGER | no |  | → bb_isbt_products |
+| parent_question_id | INTEGER | yes |  | → bb_questions |
+| trigger_answer | TEXT | yes |  |  |
+| question_text | TEXT | no |  |  |
+| question_text_ar | TEXT | yes |  |  |
+| answer_type | TEXT | no | 'Yes/No' |  |
+| choices | TEXT | yes |  |  |
+| deferral_answer | TEXT | yes |  |  |
+| deferral_type | TEXT | no | 'None' |  |
+| deferral_days | INTEGER | yes |  |  |
+| deferral_reason | TEXT | yes |  |  |
+| required | INTEGER | no | 1 |  |
+| sort_order | INTEGER | no | 0 |  |
+| active | INTEGER | no | 1 |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+
+Indexes: `(isbt_product_id, sort_order)`.

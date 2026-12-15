@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Bank Setup · ISBT Products") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Bank Setup · ISBT Products") }}</h1>
+    <p class="muted">{{ tr("ISBT 128 blood products, storage temperatures, shelf life and optional billing services.") }}</p></div>
+  <div class="actions">
+    <a class="btn small ghost" href="{{ url_for('bbmaster.questions') }}">{{ tr("Donor Questionnaire") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.bags') }}">{{ tr("Blood Bags") }}</a>
+  </div>
+</div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("ISBT Code") }}</th><th>{{ tr("Product") }}</th><th>{{ tr("Category") }}</th><th>{{ tr("Shelf life") }}</th><th>{{ tr("Storage °C") }}</th><th class="right">{{ tr("Questions") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == pid }}">
+          <td class="mono"><strong>{{ r.product_code }}</strong></td>
+          <td><strong>{{ r.name_ar if lang() == 'ar' and r.name_ar else r.name }}</strong>
+            {% if r.is_whole_blood %}<span class="badge appt">{{ tr("Whole blood") }}</span>{% endif %}
+            {% if r.service_name %}<div class="muted small">{{ r.service_code }} · {{ r.service_name }}</div>{% endif %}</td>
+          <td>{{ tr(r.category) }}</td>
+          <td class="nowrap">{{ r.shelf_life_days }} {{ tr("d") }}{% if r.shelf_life_hours %} {{ r.shelf_life_hours }} {{ tr("h") }}{% endif %}</td>
+          <td class="mono nowrap">{% if r.temp_min is not none and r.temp_max is not none %}{{ r.temp_min }} .. {{ r.temp_max }}{% else %}—{% endif %}</td>
+          <td class="right"><a href="{{ url_for('bbmaster.questions', product_id=r.id) }}">{{ r.q_count }}</a></td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('bb_master', 'edit') %}<a class="btn small ghost" href="{{ url_for('bbmaster.products', pid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="8" class="muted">{{ tr("No ISBT products configured.") }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('bb_master', 'edit' if pid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('bbmaster.products', pid=pid) if pid else url_for('bbmaster.products') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit ISBT product') if pid else tr('Add ISBT product') }}</h2>
+    <label><span>{{ tr("ISBT Code") }}<b class="star">*</b></span><input name="product_code" value="{{ current.product_code or '' }}" required maxlength="20" class="mono" placeholder="E0154"></label>
+    <label><span>{{ tr("Product name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="100"></label>
+    <label>{{ tr("Product name (Arabic)") }} <input name="name_ar" value="{{ current.name_ar or '' }}" maxlength="100"></label>
+    <label><span>{{ tr("Category") }}<b class="star">*</b></span><select name="category">{% for c in categories %}<option value="{{ c }}" {{ 'selected' if current.category == c }}>{{ tr(c) }}</option>{% endfor %}</select></label>
+    <div class="grid">
+      <label><span>{{ tr("Shelf life (days)") }}<b class="star">*</b></span><input name="shelf_life_days" type="number" min="0" value="{{ current.shelf_life_days if current.shelf_life_days is not none else 35 }}" required></label>
+      <label>{{ tr("Extra hours") }} <input name="shelf_life_hours" type="number" min="0" value="{{ current.shelf_life_hours or 0 }}"></label>
+      <label>{{ tr("Min temp (°C)") }} <input name="temp_min" type="number" step="0.1" value="{{ current.temp_min if current.temp_min is not none else '' }}"></label>
+      <label>{{ tr("Max temp (°C)") }} <input name="temp_max" type="number" step="0.1" value="{{ current.temp_max if current.temp_max is not none else '' }}"></label>
+      <label>{{ tr("Default volume (mL)") }} <input name="default_volume_ml" type="number" min="1" max="2000" value="{{ current.default_volume_ml or '' }}"></label>
+      <label>{{ tr("Sort order") }} <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    </div>
+    <label>{{ tr("Billing service (processing / issue)") }} <select name="service_id"><option value="">{{ tr("None") }}</option>
+      {% for s in services %}<option value="{{ s.id }}" {{ 'selected' if current.service_id == s.id }}>{{ s.code }} · {{ s.name }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="is_whole_blood" value="1" {{ 'checked' if current.is_whole_blood }}> {{ tr("Collected as whole blood (awaiting separation)") }}</label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if pid %}<a class="btn ghost" href="{{ url_for('bbmaster.products') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if pid else tr('Add product') }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

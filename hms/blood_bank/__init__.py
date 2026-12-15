@@ -1,0 +1,238 @@
+"""Blood Bank (phase 58a): ISBT products, conditional questionnaires, blood bags, donors, blocking and physical exams.
+
+Shared helpers, eligibility thresholds, deferral / block management and starter seed data for the
+`hms/blood_bank/` package. Collection, component processing, TTI/ABO release, external stock and EMR
+transfusion requests follow in phases 58b and 58c.
+"""
+from datetime import date, datetime, timedelta
+
+from ..diagnostics import next_no
+
+PRODUCT_CATEGORIES = ["Whole Blood", "Red Cells", "Plasma", "Platelets", "Cryoprecipitate", "Other"]
+BAG_SYSTEMS = ["Single", "Double", "Triple", "Quadruple", "Apheresis"]
+ANSWER_TYPES = ["Yes/No", "Text", "Choice"]
+DEFERRAL_TYPES = ["None", "Temporary", "Permanent"]
+DONOR_TYPES = ["Voluntary", "Replacement", "Directed", "Autologous"]
+DONOR_STATUSES = ["Eligible", "Temporary block", "Permanent block"]
+DONATION_STATUSES = [
+    "Registered", "Questionnaire sent", "Questionnaire filled",
+    "Questionnaire verified", "Exam passed", "Deferred", "Collected", "Cancelled",
+]
+ARM_INSPECTIONS = ["Clear", "Lesions", "Scars"]
+
+MIN_DONATION_INTERVAL_DAYS = 56
+MIN_AGE = 18
+MAX_AGE = 65
+MIN_WEIGHT_KG = 50.0
+MIN_HB_FEMALE = 12.5
+MIN_HB_MALE = 13.0
+BP_SYS_MIN, BP_SYS_MAX = 90, 180
+BP_DIA_MIN, BP_DIA_MAX = 50, 100
+PULSE_MIN, PULSE_MAX = 50, 100
+TEMP_MAX_C = 37.5
+
+SEED_PRODUCTS = [
+    ("E0312", "Whole Blood", "دم كامل", "Whole Blood", 1, 35, 0, 2.0, 6.0, 450, 10),
+    ("E0154", "Packed Red Blood Cells (PRBC)", "خلايا دم حمراء مكدسة", "Red Cells", 0, 42, 0, 2.0, 6.0, 280, 20),
+    ("E0664", "Fresh Frozen Plasma (FFP)", "بلازما طازجة مجمدة", "Plasma", 0, 365, 0, -30.0, -18.0, 220, 30),
+    ("E0758", "Platelet Concentrate", "صفائح دموية مركزة", "Platelets", 0, 5, 0, 20.0, 24.0, 60, 40),
+    ("E0956", "Cryoprecipitate", "الراسب القري", "Cryoprecipitate", 0, 365, 0, -30.0, -18.0, 20, 50),
+]
+
+
+def doc_no(db, table, col, prefix):
+    return next_no(db, table, col, prefix)
+
+
+def blood_bank_stores(db):
+    return db.execute("""SELECT s.*, (SELECT COALESCE(SUM(b.qty), 0) FROM stock_batches b WHERE b.store_id = s.id AND b.qty > 0) AS total_qty
+                         FROM inv_stores s WHERE s.is_blood_bank = 1 AND s.active = 1 ORDER BY s.name""").fetchall()
+
+
+def bag_stock(db, item_id):
+    """Total usable quantity of an empty blood bag item across active Blood Bank sub-stores."""
+    return db.execute("""SELECT COALESCE(SUM(b.qty), 0) FROM stock_batches b
+                         JOIN inv_stores s ON s.id = b.store_id
+                         WHERE b.item_id = ? AND s.is_blood_bank = 1 AND s.active = 1 AND b.qty > 0
+                           AND (b.expiry_date IS NULL OR b.expiry_date >= date('now', 'localtime'))""",
+                      (item_id,)).fetchone()[0]
+
+
+def refresh_donor_block(db, donor_id, today_str=None):
+    """Sync `bb_donors.status` with active `bb_donor_blocks`; auto-close expired temporary blocks."""
+    today_s = today_str or date.today().isoformat()
+    db.execute("""UPDATE bb_donor_blocks
+                  SET active = 0,
+                      unblocked_at = COALESCE(unblocked_at, datetime('now', 'localtime')),
+                      unblock_reason = COALESCE(unblock_reason, 'Temporary deferral period ended')
+                  WHERE donor_id = ? AND active = 1 AND block_type = 'Temporary'
+                    AND blocked_until IS NOT NULL AND blocked_until < ?""", (donor_id, today_s))
+    perm = db.execute("""SELECT * FROM bb_donor_blocks WHERE donor_id = ? AND active = 1 AND block_type = 'Permanent'
+                         ORDER BY id DESC LIMIT 1""", (donor_id,)).fetchone()
+    if perm:
+        db.execute("""UPDATE bb_donors SET status = 'Permanent block', block_reason = ?, blocked_until = NULL,
+                      blocked_at = ?, blocked_by = ? WHERE id = ?""",
+                   (perm["reason"], perm["blocked_at"], perm["blocked_by"], donor_id))
+        return "Permanent block"
+    temp = db.execute("""SELECT * FROM bb_donor_blocks WHERE donor_id = ? AND active = 1 AND block_type = 'Temporary'
+                         ORDER BY COALESCE(blocked_until, '9999-12-31') DESC, id DESC LIMIT 1""",
+                      (donor_id,)).fetchone()
+    if temp:
+        db.execute("""UPDATE bb_donors SET status = 'Temporary block', block_reason = ?, blocked_until = ?,
+                      blocked_at = ?, blocked_by = ? WHERE id = ?""",
+                   (temp["reason"], temp["blocked_until"], temp["blocked_at"], temp["blocked_by"], donor_id))
+        return "Temporary block"
+    db.execute("""UPDATE bb_donors SET status = 'Eligible', block_reason = NULL, blocked_until = NULL,
+                  blocked_at = NULL, blocked_by = NULL WHERE id = ?""", (donor_id,))
+    return "Eligible"
+
+
+def apply_block(db, donor_id, block_type, reason, days=None, source="Manual", donation_id=None, user_id=None):
+    """Apply a permanent or temporary deferral/block onto the donor and refresh donor status."""
+    until = None
+    if block_type == "Temporary":
+        d = max(1, int(days or 1))
+        until = (date.today() + timedelta(days=d)).isoformat()
+    bid = db.execute("""INSERT INTO bb_donor_blocks (donor_id, donation_id, block_type, reason, blocked_until,
+                                                     source, active, blocked_by)
+                        VALUES (?, ?, ?, ?, ?, ?, 1, ?)""",
+                     (donor_id, donation_id, block_type, reason, until, source, user_id)).lastrowid
+    refresh_donor_block(db, donor_id)
+    return bid, until
+
+
+def unblock_donor(db, donor_id, reason, user_id=None):
+    """Clear active blocks on a donor with an audited reason."""
+    db.execute("""UPDATE bb_donor_blocks
+                  SET active = 0, unblocked_at = datetime('now', 'localtime'), unblocked_by = ?, unblock_reason = ?
+                  WHERE donor_id = ? AND active = 1""", (user_id, reason, donor_id))
+    return refresh_donor_block(db, donor_id)
+
+
+def eligibility_problems(db, donor, today_str=None):
+    """Reasons this donor cannot start a new donation today (empty list when eligible)."""
+    today_s = today_str or date.today().isoformat()
+    status = refresh_donor_block(db, donor["id"], today_s)
+    d = db.execute("SELECT * FROM bb_donors WHERE id = ?", (donor["id"],)).fetchone()
+    out = []
+    if status == "Permanent block":
+        out.append(f"Donor is permanently blocked: {d['block_reason'] or 'see block history'}.")
+    elif status == "Temporary block":
+        until = f" until {d['blocked_until']}" if d["blocked_until"] else ""
+        out.append(f"Donor is temporarily blocked{until}: {d['block_reason'] or 'see block history'}.")
+    if d["date_of_birth"]:
+        try:
+            dob = date.fromisoformat(d["date_of_birth"][:10])
+            t = date.fromisoformat(today_s)
+            age_yrs = t.year - dob.year - ((t.month, t.day) < (dob.month, dob.day))
+            if age_yrs < MIN_AGE or age_yrs > MAX_AGE:
+                out.append(f"Donor age ({age_yrs}) must be between {MIN_AGE} and {MAX_AGE} years.")
+        except ValueError:
+            pass
+    if d["last_donation_at"]:
+        try:
+            last_d = date.fromisoformat(d["last_donation_at"][:10])
+            days_since = (date.fromisoformat(today_s) - last_d).days
+            if days_since < MIN_DONATION_INTERVAL_DAYS:
+                wait_until = (last_d + timedelta(days=MIN_DONATION_INTERVAL_DAYS)).isoformat()
+                out.append(f"Minimum {MIN_DONATION_INTERVAL_DAYS}-day interval not met (last donation {d['last_donation_at'][:10]}; eligible on {wait_until}).")
+        except ValueError:
+            pass
+    return out
+
+
+def evaluate_exam(gender, bp_sys, bp_dia, pulse, temp, weight, hb, arm):
+    """MOH/CBAHI physical exam rules: returns (fit, reasons, suggested_deferral_days)."""
+    reasons = []
+    days = []
+    if weight < MIN_WEIGHT_KG:
+        reasons.append(f"Weight {weight:g} kg is below minimum {MIN_WEIGHT_KG:g} kg.")
+        days.append(30)
+    min_hb = MIN_HB_FEMALE if gender == "Female" else MIN_HB_MALE
+    if hb < min_hb:
+        reasons.append(f"Haemoglobin {hb:g} g/dL is below minimum {min_hb:g} g/dL for {gender.lower()} donors.")
+        days.append(28)
+    if not (BP_SYS_MIN <= bp_sys <= BP_SYS_MAX) or not (BP_DIA_MIN <= bp_dia <= BP_DIA_MAX) or bp_sys <= bp_dia:
+        reasons.append(f"Blood pressure {bp_sys}/{bp_dia} mmHg is outside acceptable donor range ({BP_SYS_MIN}-{BP_SYS_MAX}/{BP_DIA_MIN}-{BP_DIA_MAX}).")
+        days.append(7)
+    if not (PULSE_MIN <= pulse <= PULSE_MAX):
+        reasons.append(f"Pulse {pulse} bpm is outside {PULSE_MIN}-{PULSE_MAX} bpm.")
+        days.append(7)
+    if temp > TEMP_MAX_C:
+        reasons.append(f"Temperature {temp:g} °C exceeds {TEMP_MAX_C:g} °C.")
+        days.append(14)
+    if arm != "Clear":
+        reasons.append(f"Venipuncture site inspection is {arm}.")
+        days.append(14)
+    return (not reasons), reasons, (max(days) if days else None)
+
+
+def seed(db):
+    """Seed starter ISBT products, conditional questionnaire + sub-questions and empty blood bag when empty."""
+    if db.execute("SELECT 1 FROM bb_isbt_products LIMIT 1").fetchone() is not None:
+        return
+    pids = {}
+    for code, name, name_ar, cat, whole, days, hours, tmin, tmax, vol, order in SEED_PRODUCTS:
+        pids[code] = db.execute("""INSERT INTO bb_isbt_products
+                                     (product_code, name, name_ar, category, is_whole_blood, shelf_life_days,
+                                      shelf_life_hours, temp_min, temp_max, default_volume_ml, sort_order)
+                                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                  (code, name, name_ar, cat, whole, days, hours, tmin, tmax, vol, order)).lastrowid
+    wb_id = pids["E0312"]
+    # Starter questionnaire for Whole Blood (including permanent and temporary block rules + sub-questions)
+    q1 = db.execute("""INSERT INTO bb_questions
+                       (isbt_product_id, question_text, question_text_ar, answer_type, deferral_answer,
+                        deferral_type, deferral_days, deferral_reason, sort_order)
+                       VALUES (?, ?, ?, 'Yes/No', 'No', 'Temporary', 14, ?, 10)""",
+                    (wb_id, "Are you feeling well and healthy today?", "هل تشعر بصحة جيدة اليوم؟",
+                     "Unwell on day of donation")).lastrowid
+    q2 = db.execute("""INSERT INTO bb_questions
+                       (isbt_product_id, question_text, question_text_ar, answer_type, deferral_answer,
+                        deferral_type, deferral_reason, sort_order)
+                       VALUES (?, ?, ?, 'Yes/No', 'Yes', 'Permanent', ?, 20)""",
+                    (wb_id, "Have you ever tested positive for HIV, Hepatitis B, or Hepatitis C?",
+                     "هل سبق أن كانت نتيجة فحصك إيجابية لفيروس نقص المناعة (HIV) أو التهاب الكبد B أو C؟",
+                     "Reactive TTI history (HIV / HBV / HCV)")).lastrowid
+    db.execute("""INSERT INTO bb_questions
+                  (isbt_product_id, parent_question_id, trigger_answer, question_text, question_text_ar,
+                   answer_type, required, sort_order)
+                  VALUES (?, ?, 'Yes', ?, ?, 'Text', 0, 21)""",
+               (wb_id, q2, "Specify test or diagnosis details", "حدد تفاصيل الفحص أو التشخيص"))
+    q3 = db.execute("""INSERT INTO bb_questions
+                       (isbt_product_id, question_text, question_text_ar, answer_type, sort_order)
+                       VALUES (?, ?, ?, 'Yes/No', 30)""",
+                    (wb_id, "Have you been diagnosed with or exposed to Yellow Fever or Malaria recently?",
+                     "هل شُخصت أو تعرضت مؤخرًا للحمى الصفراء أو الملاريا؟")).lastrowid
+    db.execute("""INSERT INTO bb_questions
+                  (isbt_product_id, parent_question_id, trigger_answer, question_text, question_text_ar,
+                   answer_type, deferral_answer, deferral_type, deferral_days, deferral_reason, sort_order)
+                  VALUES (?, ?, 'Yes', ?, ?, 'Yes/No', 'Yes', 'Temporary', 90, ?, 31)""",
+               (wb_id, q3, "Diagnosed with Yellow Fever in the last 3 months?",
+                "هل تم تشخيصك بالحمى الصفراء خلال الأشهر الثلاثة الماضية؟",
+                "Yellow fever diagnosis (3-month temporary deferral)"))
+    db.execute("""INSERT INTO bb_questions
+                  (isbt_product_id, parent_question_id, trigger_answer, question_text, question_text_ar,
+                   answer_type, deferral_answer, deferral_type, deferral_days, deferral_reason, sort_order)
+                  VALUES (?, ?, 'Yes', ?, ?, 'Yes/No', 'Yes', 'Temporary', 365, ?, 32)""",
+               (wb_id, q3, "Travel to a malaria-endemic area or malaria treatment in the last 12 months?",
+                "هل سافرت إلى منطقة موبوءة بالملاريا أو تلقيت علاجًا للملاريا خلال 12 شهرًا؟",
+                "Malaria exposure or treatment (12-month temporary deferral)"))
+    q4 = db.execute("""INSERT INTO bb_questions
+                       (isbt_product_id, question_text, question_text_ar, answer_type, sort_order)
+                       VALUES (?, ?, ?, 'Yes/No', 40)""",
+                    (wb_id, "Are you currently taking any medications or antibiotics?",
+                     "هل تتناول حاليًا أي أدوية أو مضادات حيوية؟")).lastrowid
+    db.execute("""INSERT INTO bb_questions
+                  (isbt_product_id, parent_question_id, trigger_answer, question_text, question_text_ar,
+                   answer_type, required, sort_order)
+                  VALUES (?, ?, 'Yes', ?, ?, 'Text', 0, 41)""",
+               (wb_id, q4, "Medication name and last dose date", "اسم الدواء وتاريخ آخر جرعة"))
+    # Starter empty blood bag item and bag definition
+    bag_item = db.execute("SELECT id FROM drug_items WHERE code = 'BB-BAG-TRIPLE'").fetchone()
+    if bag_item is None:
+        bag_item_id = db.execute("""INSERT INTO drug_items (code, brand_name, item_type, uom, pack, price, track_expiry, active)
+                                    VALUES ('BB-BAG-TRIPLE', 'Triple Blood Bag 450 mL (CPDA-1/SAGM)', 'Blood bag', 'Piece', 'Each', 0, 1, 1)""").lastrowid
+    else:
+        bag_item_id = bag_item["id"]
+    db.execute("""INSERT OR IGNORE INTO bb_bag_types (name, bag_system, item_id, isbt_product_id, volume_ml, anticoagulant)
+                  VALUES ('Triple Bag 450 mL', 'Triple', ?, ?, 450, 'CPDA-1 / SAGM')""", (bag_item_id, wb_id))

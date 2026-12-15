@@ -1,0 +1,42 @@
+{% for q in tree %}
+  <div class="card bb-q-card">
+    <div><strong>{{ loop.index }}. {{ q.question_text_ar if lang() == 'ar' and q.question_text_ar else q.question_text }}</strong>{% if q.required %}<b class="star">*</b>{% endif %}</div>
+    {% if q.answer_type == 'Yes/No' %}
+      <div class="bb-q-radios">
+        <label class="check"><input type="radio" name="q_{{ q.id }}" value="Yes" {{ 'checked' if posted.get('q_' ~ q.id) == 'Yes' }} {{ 'required' if q.required }}> {{ tr("Yes") }}</label>
+        <label class="check"><input type="radio" name="q_{{ q.id }}" value="No" {{ 'checked' if posted.get('q_' ~ q.id) == 'No' }}> {{ tr("No") }}</label>
+      </div>
+    {% elif q.answer_type == 'Choice' %}
+      <select name="q_{{ q.id }}" {{ 'required' if q.required }}>
+        <option value=""></option>
+        {% for c in (q.choices or '').split('|') if c %}
+          <option value="{{ c }}" {{ 'selected' if posted.get('q_' ~ q.id) == c }}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    {% else %}
+      <input name="q_{{ q.id }}" value="{{ posted.get('q_' ~ q.id, '') }}" maxlength="300" {{ 'required' if q.required }}>
+    {% endif %}
+
+    {% for sub in q.sub_questions %}
+      <div class="bb-subq" data-parent-id="{{ q.id }}" data-trigger="{{ sub.trigger_answer or '' }}" hidden>
+        <div><strong>{{ sub.question_text_ar if lang() == 'ar' and sub.question_text_ar else sub.question_text }}</strong>{% if sub.required %}<b class="star">*</b>{% endif %}</div>
+        {% if sub.answer_type == 'Yes/No' %}
+          <div class="bb-q-radios">
+            <label class="check"><input type="radio" name="q_{{ sub.id }}" value="Yes" {{ 'checked' if posted.get('q_' ~ sub.id) == 'Yes' }}> {{ tr("Yes") }}</label>
+            <label class="check"><input type="radio" name="q_{{ sub.id }}" value="No" {{ 'checked' if posted.get('q_' ~ sub.id) == 'No' }}> {{ tr("No") }}</label>
+          </div>
+        {% elif sub.answer_type == 'Choice' %}
+          <select name="q_{{ sub.id }}">
+            <option value=""></option>
+            {% for c in (sub.choices or '').split('|') if c %}
+              <option value="{{ c }}" {{ 'selected' if posted.get('q_' ~ sub.id) == c }}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <input name="q_{{ sub.id }}" value="{{ posted.get('q_' ~ sub.id, '') }}" maxlength="300">
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% endfor %}
+<label class="check"><input type="checkbox" name="pdpl_consent" value="1" {{ 'checked' if posted.get('pdpl_consent') }} required> {{ tr("I consent to donate blood, to confidential testing for transfusion-transmitted infections, and to PDPL health data processing.") }}<b class="star">*</b></label>

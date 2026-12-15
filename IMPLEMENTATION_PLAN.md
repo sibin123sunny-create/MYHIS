@@ -85,6 +85,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints; 55b: messages, scripts and every module's pages (IT pages stay English) | 11 |
 | 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
 | 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
+| 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
 
 ---
 
@@ -1445,6 +1446,24 @@ the data the system already holds.
 - **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
   page gives the quality team its accreditation evidence for any period.
 
+## Phase 58a — Blood Bank: masters, donor registration, e-questionnaire, blocking & physical exam — done
+
+**Goal:** build the donor-screening foundation of the Blood Bank module (`hms/blood_bank/`), linking empty blood bags to a Blood Bank sub-store, supporting ISBT 128 products and conditional sub-questionnaires (both shareable e-Questionnaire links and manual staff entry), enforcing permanent/temporary deferrals, and running MOH/CBAHI physical-exam eligibility checks.
+
+- **Masters (`hms/blood_bank/masters.py`, blueprint `bbmaster` `/master/blood-bank`, menu `bb_master` view / create / edit, granted on upgrade to `services` / `diag_setup` holders):**
+  - *ISBT Product Master* (`bb_isbt_products`): `product_code` (e.g. `E0312` Whole Blood, `E0154` PRBC, `E0664` FFP, `E0758` Platelets, `E0956` Cryoprecipitate), EN/AR name, category, `is_whole_blood`, shelf life (days/hours), storage temp range, default volume, optional linked `service_id`, active flag.
+  - *Donor Questionnaire & Sub-Questions* (`bb_questions`): per ISBT product, main questions and conditional sub-questions (`parent_question_id`, `trigger_answer`), EN/AR wording, answer type (`Yes/No`, `Text`, `Choice`), and automatic deferral rules (`None`, `Temporary` with days, `Permanent`) with reason.
+  - *Blood Bag Master* (`bb_bag_types`): bag system (`Single`, `Double`, `Triple`, `Quadruple`, `Apheresis`), linked empty bag `drug_items` row (`item_type = 'Blood bag'` from a `is_blood_bank = 1` sub-store in Master → Stores & Taxes), whole-blood ISBT product, default volume, anticoagulant.
+- **Donor registration, screening & blocking (`hms/blood_bank/donors.py`, blueprint `bbdonor` `/blood-bank/donors`, menu `bb_donors` view / create / edit / verify, granted by hand):**
+  - *Donor Registration* (`bb_donors`, `BBD<year><seq>`): National ID / Iqama validation (`identity`), optional `patient_id` (`merge.MOVE` updated), demographics, blood group, donor type, 56-day inter-donation interval check, permanent/temporary deferral status, and manual block/unblock (`bb_donor_blocks`).
+  - *e-Questionnaire & Manual Filling* (`bb_questionnaire_links`, `bb_questionnaires`, `bb_questionnaire_answers`, public blueprint `bbeq` `/blood-bank/eq/<token>`): expiring single-use public token URL (EN/AR toggle + PDPL consent + dynamic sub-questions via `static/bb_questionnaire.js`, no donor PII exposed; invalid/expired/used tokens return 404) or staff-assisted manual entry.
+  - *Questionnaire Verification & Physical Exam* (`bb_physical_exams`): staff verification evaluates flagged deferral triggers (applying Temporary days or Permanent block onto `bb_donors` and `bb_donor_blocks`); physical exam enforces weight ≥ 50 kg, Hb ≥ 12.5 g/dL (Female) / ≥ 13.0 g/dL (Male), BP, pulse, temperature ≤ 37.5 °C, and clear arm inspection, auto-deferring on failure.
+- **DB:** `inv_stores.is_blood_bank`; `bb_isbt_products`, `bb_questions`, `bb_bag_types`, `bb_donors`, `bb_donor_blocks`, `bb_donations`, `bb_questionnaire_links`, `bb_questionnaires`, `bb_questionnaire_answers`, `bb_physical_exams`.
+- **Tests:** ISBT product / questionnaire / bag masters, store item type + Blood Bank sub-store flag, donor registration & Saudi ID validation, e-Questionnaire public token security (404 on bad/used/expired token, no PII) & conditional sub-questions, strict Yes/No & Choice answer validation (main + sub-questions on public & manual forms), permanent & temporary deferral blocking (HIV permanent, Yellow Fever 90 days) with refusal of permanent-to-temporary downgrade on verification, physical exam Hb/vital thresholds, Arabic rendering, and old-DB migration.
+- **Done when:** masters configure products/questions/bags, donors register and complete e-Questionnaires or manual screening, verification applies permanent/temporary blocks, and physical exams gate donation eligibility.
+
+---
+
 ## Phase 57d — PostgreSQL option — deferred (inventory only)
 
 **Deferred (15 Dec 2026, agreed with the user):** 57a–57c meet the backup and recovery need (standby restore, hourly
@@ -1802,8 +1821,7 @@ reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnos
 
 ### Track C — roadmap modules (`CLAUDE.md` target roadmap)
 
-Blood bank (donors, collection, components, cross-match, issue, transfusion monitoring – links to OT blood requests and
-ER) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
+Blood bank (58a donor screening built; 58b–58c collection, component separation, TTI/ABO release, cross-match, issue and transfusion monitoring – links to OT blood requests and ER) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
 partograph, delivery, birth registration, APGAR, growth charts) · ICU (scores, ventilator charting, device data) ·
 Mortuary · Oncology (regimens, cycles, toxicity, tumour board) · Rehabilitation · Dietary · Home care · Patient portal
 and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets).
@@ -1812,10 +1830,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** a Track C module the user chooses (recommended: blood bank, then CSSD), since phase 49
-   waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the
-   hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting
-   policy calls for it.
+2. **Next development:** continue Blood Bank (58b collection, component processing, TTI/ABO release; 58c cross-match, issue, transfusion monitoring) or another Track C module (CSSD), since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

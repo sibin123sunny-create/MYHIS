@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}{{ e.donation_no }} · {{ e.donor_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ e.donor_name }} <span class="mono muted">{{ e.donation_no }}</span>
+      <span class="badge {{ STATUS_CLASS.get(e.status, '') }}">{{ tr(e.status) }}</span>
+    </h1>
+    <p class="muted">{{ tr("Donor:") }} <a href="{{ url_for('bbdonor.view', did=e.donor_id) }}">{{ e.donor_no }}</a> · {{ tr("ISBT Product:") }} <span class="mono">{{ e.product_code }}</span> {{ e.product_name }} · {{ tr(e.gender) }} · {{ e.blood_group or tr('Blood group unknown') }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('bbdonor.view', did=e.donor_id) }}">{{ tr("Donor profile") }}</a>
+  </div>
+</div>
+
+{% if e.status == 'Deferred' %}
+<div class="flash error"><strong>{{ tr("Deferred") }}</strong> ({{ tr(e.deferral_type or 'Temporary') }}{% if e.deferral_until %} · {{ tr("Until") }} {{ e.deferral_until|nice_date }}{% endif %}): {{ e.deferral_reason }}</div>
+{% elif e.status == 'Exam passed' %}
+<div class="flash success">{{ tr("Physical examination passed. Donor is ready for blood collection (phase 58b).") }}</div>
+{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("1. Donor Questionnaire") }}</h2>
+    {% if e.status in ('Registered', 'Questionnaire sent', 'Questionnaire filled') and can('bb_donors', 'edit') %}
+      <div class="actions bb-actions-row">
+        <form method="post" action="{{ url_for('bbdonor.send_eq_link', eid=e.id) }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn">{{ tr("Generate e-Questionnaire link") }}</button>
+        </form>
+        <a class="btn primary" href="{{ url_for('bbdonor.fill_questionnaire', eid=e.id) }}">{{ tr("Fill manually") }}</a>
+      </div>
+    {% endif %}
+
+    {% if link %}
+      <div class="alert">
+        <div><strong>{{ tr("e-Questionnaire link") }}</strong>
+          {% if link.used_at %}· <span class="badge ok">{{ tr("Submitted") }}</span>
+          {% elif link.expires_at < now_str %}· <span class="badge danger">{{ tr("Expired") }}</span>
+          {% else %}· <span class="badge">{{ tr("Active until") }} {{ link.expires_at }}</span>{% endif %}
+        </div>
+        {% if not link.used_at and link.expires_at >= now_str %}
+          <div class="mono small bb-eq-url"><a href="{{ eq_url }}" target="_blank">{{ eq_url }}</a></div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if q %}
+      <p class="muted small">{{ tr("Mode:") }} {{ tr(q.mode) }} · {{ tr("Submitted:") }} {{ q.submitted_at|nice_date }} {{ q.submitted_at[11:16]|time12 }} · {{ tr("Status:") }} <strong>{{ tr(q.status) }}</strong></p>
+      {% if q.flagged_block_type != 'None' %}
+        <div class="flash error"><strong>{{ tr("Deferral rule triggered:") }} {{ tr(q.flagged_block_type) }}</strong>{% if q.flagged_days %} ({{ q.flagged_days }} {{ tr("days") }}){% endif %} — {{ q.flagged_reasons }}</div>
+      {% endif %}
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>{{ tr("Question") }}</th><th>{{ tr("Answer") }}</th><th>{{ tr("Flag") }}</th></tr></thead>
+        <tbody>
+        {% for a in answers %}
+          <tr>
+            <td>{{ a.question_text }}</td>
+            <td><strong>{{ a.answer or '—' }}</strong></td>
+            <td>{% if a.triggered_deferral != 'None' %}<span class="badge {{ 'danger' if a.triggered_deferral == 'Permanent' else 'warn' }}">{{ tr(a.triggered_deferral) }}</span> {{ a.deferral_reason }}{% else %}—{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+
+      {% if e.status == 'Questionnaire filled' and can('bb_donors', 'verify') %}
+        <hr>
+        <h3>{{ tr("Questionnaire verification") }}</h3>
+        <form method="post" action="{{ url_for('bbdonor.verify_questionnaire', eid=e.id) }}" class="form">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <label>{{ tr("Verification note (required if overriding a temporary flag)") }} <input name="note" maxlength="200"></label>
+          <div class="grid">
+            <label>{{ tr("If deferring — block type") }}
+              <select name="deferral_type">
+                {% if q.flagged_block_type != 'Permanent' %}
+                  <option value="Temporary" selected>{{ tr("Temporary") }}</option>
+                {% endif %}
+                <option value="Permanent" {{ 'selected' if q.flagged_block_type == 'Permanent' }}>{{ tr("Permanent") }}</option>
+              </select>
+            </label>
+            <label>{{ tr("Days (temporary)") }} <input name="deferral_days" type="number" min="1" max="3650" value="{{ q.flagged_days or '' }}"></label>
+          </div>
+          <label>{{ tr("Deferral reason") }} <input name="deferral_reason" maxlength="200" value="{{ q.flagged_reasons or '' }}"></label>
+          <div class="form-actions">
+            <button class="btn danger" name="decision" value="defer">{{ tr("Defer donor") }}</button>
+            {% if q.flagged_block_type != 'Permanent' %}
+              <button class="btn primary" name="decision" value="pass">{{ tr("Verify & pass") }}</button>
+            {% endif %}
+          </div>
+        </form>
+      {% elif q.verified_at %}
+        <p class="muted small">{{ tr("Verified by") }} {{ q.verified_name or '—' }} · {{ q.verified_at|nice_date }}{% if q.verification_note %} — {{ q.verification_note }}{% endif %}</p>
+      {% endif %}
+    {% else %}
+      <p class="muted">{{ tr("Questionnaire has not been submitted yet.") }}</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{{ tr("2. Physical Examination") }}</h2>
+    {% if exam %}
+      <dl class="kv">
+        <dt>{{ tr("Blood pressure") }}</dt><dd class="mono">{{ exam.bp_systolic }}/{{ exam.bp_diastolic }} mmHg</dd>
+        <dt>{{ tr("Pulse") }}</dt><dd class="mono">{{ exam.pulse }} bpm</dd>
+        <dt>{{ tr("Temperature") }}</dt><dd class="mono">{{ exam.temperature }} °C</dd>
+        <dt>{{ tr("Weight") }}</dt><dd class="mono">{{ exam.weight_kg }} kg</dd>
+        <dt>{{ tr("Haemoglobin") }}</dt><dd class="mono">{{ exam.hemoglobin }} g/dL</dd>
+        {% if exam.hematocrit %}<dt>{{ tr("Haematocrit") }}</dt><dd class="mono">{{ exam.hematocrit }} %</dd>{% endif %}
+        <dt>{{ tr("Arm inspection") }}</dt><dd>{{ tr(exam.arm_inspection) }}</dd>
+        <dt>{{ tr("Result") }}</dt><dd><span class="badge {{ 'ok' if exam.result == 'Fit' else 'danger' }}">{{ tr(exam.result) }}</span>{% if exam.deferral_reason %} — {{ exam.deferral_reason }}{% endif %}</dd>
+        <dt>{{ tr("Examined by") }}</dt><dd>{{ exam.examiner_name or '—' }} · {{ exam.examined_at|nice_date }}</dd>
+      </dl>
+    {% endif %}
+
+    {% if e.status in ('Questionnaire verified', 'Exam passed') and can('bb_donors', 'edit') %}
+      <p><a class="btn {{ 'primary' if e.status == 'Questionnaire verified' else '' }}" href="{{ url_for('bbdonor.physical_exam', eid=e.id) }}">{{ tr('Record physical exam') if not exam else tr('Update physical exam') }}</a></p>
+    {% elif not exam %}
+      <p class="muted">{{ tr("Verify the questionnaire first to unlock physical examination.") }}</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

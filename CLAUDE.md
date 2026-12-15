@@ -60,7 +60,7 @@ The module list further down is the full target roadmap; this section records wh
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
   `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 273 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 277 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -468,6 +468,19 @@ The module list further down is the full target roadmap; this section records wh
   texts the code passes to `inv/` templates; `tr()` without values also matches pattern entries); IT pages stay
   English. Appointment / visit slips, the admission slip and the IP bill and the token screen are patient prints. Test helper
   `arabic_pages_keep_english_values(app, client, blueprints, minimum)` for each slice. Don't name a template variable `tr`, `bi`, `ar` or `L`.
+- **Blood Bank** (phase 58a; package `hms/blood_bank/`: `__init__.py`, `masters.py`, `donors.py`; blueprints
+  `bbmaster` `/master/blood-bank` menu `bb_master`, granted on upgrade to `services` / `diag_setup` holders; `bbdonor`
+  `/blood-bank/donors` menu `bb_donors`, granted by hand; public `bbeq` `/blood-bank/eq/<token>`): Master → *Blood Bank
+  Setup* configures ISBT 128 products (`bb_isbt_products`), conditional main/sub-question donor questionnaires
+  (`bb_questions`, `Yes/No`, `Text`, `Choice`, auto-deferral `None` / `Temporary` / `Permanent`), and empty blood bags
+  (`bb_bag_types`, `item_type = 'Blood bag'` stocked in `inv_stores.is_blood_bank = 1` sub-stores). *Donors & Screening*
+  registers donors (`bb_donors`, `BBD…`, Saudi ID/Iqama check, optional `patient_id` via `merge.MOVE`), enforces 56-day
+  inter-donation interval and permanent/temporary deferrals (`bb_donor_blocks`), issues single-use 24h public
+  e-Questionnaire links (`bb_questionnaire_links`, no donor PII, `static/bb_questionnaire.js`, 404 on invalid/used/expired
+  tokens) plus manual entry (`_valid_answer` enforces `Yes/No` and configured `Choice` values), verifies questionnaires
+  (refusing `pass` or `Temporary` downgrade on `Permanent` flags), and records MOH/CBAHI physical exams (`bb_physical_exams`,
+  auto-deferring out-of-range weight/Hb/BP/pulse/temp/arm findings). Collection, component separation, TTI/ABO release and
+  transfusion follow in 58b–58c.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -530,12 +543,13 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: a Track C module chosen by the user (blood bank recommended, then CSSD); phase 49 once ZATCA
-  onboarding completes; 55b follow-ups after the hospital's Arabic review.
+  Recommended next: Blood Bank phases 58b–58c (collection, component processing, TTI/ABO release, cross-match,
+  issue and transfusion), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
-Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+- **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
+Menus granted by hand (only admin has them on upgrade): `bb_donors`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`).

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="{{ lang() }}" dir="{{ text_dir() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ tr("Blood Donor e-Questionnaire") }} · Ḥayāh</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png', v=2) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+</head>
+<body>
+<main class="content bb-eq-main">
+  <div class="head">
+    <div>
+      <h1>{{ tr("Blood Donor e-Questionnaire") }}</h1>
+      <p class="muted"><span class="mono">{{ e.donation_no }}</span> · {{ e.product_name_ar if lang() == 'ar' and e.product_name_ar else e.product_name }}</p>
+    </div>
+    <form method="post" action="{{ url_for('i18n.set_language') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      {% for code, name in LANGUAGES.items() if code != lang() %}<button class="btn small ghost" name="language" value="{{ code }}" lang="{{ code }}">{{ name }}</button>{% endfor %}
+    </form>
+  </div>
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ msg(m) }}</div>{% endfor %}
+  {% endwith %}
+  <form class="card form" method="post" data-bb-q-form>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% include "blood_bank/_q_fields.html" %}
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("Submit e-Questionnaire") }}</button>
+    </div>
+  </form>
+</main>
+<script src="{{ url_for('static', filename='bb_questionnaire.js') }}"></script>
+</body>
+</html>

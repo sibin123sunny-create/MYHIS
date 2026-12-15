@@ -275,6 +275,7 @@ EXTRA_COLUMNS = [
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
     ("inv_stores", "main_store_id", "INTEGER REFERENCES inv_stores(id)"),
     ("inv_stores", "pharmacy_panel", "TEXT"),          # OP | IP: the panel dispenses from this store
+    ("inv_stores", "is_blood_bank", "INTEGER NOT NULL DEFAULT 0"),  # Blood bank sub-store for empty bags (phase 58a)
     ("stock_batches", "sale_price", "REAL"),          # selling price per unit of this batch
     ("stock_batches", "tax_group_id", "INTEGER REFERENCES tax_groups(id)"),
     ("stock_transfers", "request_id", "INTEGER REFERENCES store_requests(id)"),
@@ -473,6 +474,7 @@ def migrate():
     had_order_sets = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'order_sets'").fetchone() is not None
     had_privacy = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'privacy_notices'").fetchone() is not None
     had_retention = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'retention_rules'").fetchone() is not None
+    had_blood_bank = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bb_isbt_products'").fetchone() is not None
     had_ews = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ews_alerts'").fetchone() is not None
     had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
     had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
@@ -909,6 +911,13 @@ def migrate():
     db.commit()
     from .jobs import seed as seed_jobs
     seed_jobs(db)  # scheduled jobs (recovery bundle + off-site copies, downtime sheet) for `flask worker`
+    from .blood_bank import seed as seed_blood_bank
+    seed_blood_bank(db)  # Blood Bank ISBT products, sample questionnaire, empty bag link (when empty)
+    if had_users and not had_blood_bank:
+        # whoever maintains Service Master or Diagnostics Setup maintains Blood Bank Setup; donor/screening is granted by hand
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'bb_master', action FROM user_privileges
+                      WHERE menu IN ('services', 'diag_setup') AND action IN ('view', 'create', 'edit')""")
     db.commit()
     from .dr import log_restore
     log_restore(db)  # first start after a disaster-recovery restore: audit row dr_restore

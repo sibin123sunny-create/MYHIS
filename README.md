@@ -23,8 +23,9 @@ and the side menu shows that module's pages.
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
+| **Blood Bank** | Donors & Screening |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
+| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Blood Bank Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
 | **Quality & Safety** | Incidents, Infection Control, Quality KPIs |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
@@ -97,6 +98,13 @@ A doctor-linked login sees only their own appointments.
   Text is saved as typed in either language; Arabic digits (٠١٢…) are saved as 0-9 so numbers and codes search alike. The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
   both languages with the patient's Arabic name; consent forms take an Arabic text. The Arabic wording is a draft
   for the hospital to review (`flask --app hms i18n-missing` lists untranslated texts).
+- **Blood Bank (Donor Screening)** – Master → *Blood Bank Setup* configures ISBT 128 products, conditional
+  questionnaires (main + sub-questions with automatic temporary or permanent deferral rules) and empty blood bag types
+  linked to Blood Bank sub-stores. *Blood Bank → Donors & Screening* registers donors (Saudi ID / Iqama validation,
+  optional patient MRN link, 56-day interval and permanent/temporary deferral checks), generates expiring single-use
+  public e-Questionnaire links (bilingual EN/AR with PDPL consent and no donor PII) or supports staff manual entry,
+  verifies deferral flags (permanent flags cannot be passed or downgraded), and records physical examinations against
+  MOH/CBAHI thresholds.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -695,6 +703,8 @@ hms/
   insurance.py     pre-authorisation, claims, remittance reconciliation and payer ageing
   nphies.py, nphies_fhir.py  NPHIES setup, payer mapping, FHIR R4 bundle builders, validator and message log
   reports.py       Reports & BI (executive summary, occupancy, ER wait times, revenue, IVF outcomes)
+  blood_bank/      Blood Bank: __init__ (thresholds, blocks, seed), masters (ISBT products, questionnaires, bags),
+                   donors (registration, public/manual e-questionnaire, verification, blocking, physical exam)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```
@@ -708,5 +718,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** blood bank (collection, components, cross-match, transfusion in 58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

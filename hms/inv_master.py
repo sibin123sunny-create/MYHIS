@@ -28,8 +28,8 @@ def stores(sid=None):
         f = request.form
         d = {"name": " ".join(f.get("name", "").split())[:60], "code": f.get("code", "").strip().upper()[:10] or None,
              "store_type": f.get("store_type", "Sub"), "main_store_id": f.get("main_store_id", type=int),
-             "pharmacy_panel": f.get("pharmacy_panel") or None, "department_id": f.get("department_id", type=int),
-             "active": 1 if f.get("active") else 0}
+             "pharmacy_panel": f.get("pharmacy_panel") or None, "is_blood_bank": 1 if f.get("is_blood_bank") else 0,
+             "department_id": f.get("department_id", type=int), "active": 1 if f.get("active") else 0}
         errors = []
         if not d["name"]:
             errors.append("Enter the store name.")
@@ -39,6 +39,7 @@ def stores(sid=None):
             errors.append("Choose Main or Sub store.")
         if d["store_type"] == "Main":
             d["main_store_id"] = None
+            d["is_blood_bank"] = 0
         else:
             if not d["main_store_id"] or not db.execute(
                     "SELECT 1 FROM inv_stores WHERE id = ? AND store_type = 'Main' AND active = 1 AND id != ?",

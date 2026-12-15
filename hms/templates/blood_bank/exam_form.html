@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Physical Examination") }} · {{ e.donation_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Physical Examination") }} <span class="mono muted">{{ e.donation_no }}</span></h1>
+    <p class="muted">{{ e.donor_name }} ({{ tr(e.gender) }}) · {{ tr("Minimum Hb:") }} {{ '12.5' if e.gender == 'Female' else '13.0' }} g/dL · {{ tr("Minimum weight: 50 kg") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ tr("Back") }}</a></div>
+</div>
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="grid three">
+    <label><span>{{ tr("Systolic BP (mmHg)") }}<b class="star">*</b></span><input type="number" name="bp_systolic" min="40" max="300" value="{{ current.bp_systolic or '' }}" required></label>
+    <label><span>{{ tr("Diastolic BP (mmHg)") }}<b class="star">*</b></span><input type="number" name="bp_diastolic" min="20" max="200" value="{{ current.bp_diastolic or '' }}" required></label>
+    <label><span>{{ tr("Pulse (bpm)") }}<b class="star">*</b></span><input type="number" name="pulse" min="20" max="250" value="{{ current.pulse or '' }}" required></label>
+    <label><span>{{ tr("Temperature (°C)") }}<b class="star">*</b></span><input type="number" step="0.1" name="temperature" min="30" max="45" value="{{ current.temperature or '' }}" required></label>
+    <label><span>{{ tr("Weight (kg)") }}<b class="star">*</b></span><input type="number" step="0.1" name="weight_kg" min="10" max="300" value="{{ current.weight_kg or '' }}" required></label>
+    <label><span>{{ tr("Haemoglobin (g/dL)") }}<b class="star">*</b></span><input type="number" step="0.1" name="hemoglobin" min="2" max="25" value="{{ current.hemoglobin or '' }}" required></label>
+    <label>{{ tr("Haematocrit (%)") }} <input type="number" step="0.1" name="hematocrit" min="5" max="80" value="{{ current.hematocrit or '' }}"></label>
+    <label>{{ tr("Arm inspection") }} <select name="arm_inspection">{% for a in arms %}<option value="{{ a }}" {{ 'selected' if current.arm_inspection == a }}>{{ tr(a) }}</option>{% endfor %}</select></label>
+  </div>
+  <label>{{ tr("Examination notes") }} <textarea name="notes" rows="2" maxlength="300">{{ current.notes or '' }}</textarea></label>
+  <hr>
+  <label class="check"><input type="checkbox" name="force_defer" value="1"> {{ tr("Defer donor manually even if vitals pass") }}</label>
+  <div class="grid">
+    <label>{{ tr("Deferral type (when deferred)") }} <select name="deferral_type">
+      <option value="Temporary">{{ tr("Temporary") }}</option>
+      <option value="Permanent">{{ tr("Permanent") }}</option>
+    </select></label>
+    <label>{{ tr("Deferral days (optional override)") }} <input type="number" name="deferral_days" min="1" max="3650"></label>
+  </div>
+  <label>{{ tr("Deferral reason (optional override)") }} <input name="deferral_reason" maxlength="200"></label>
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr("Save physical exam") }}</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Bank Setup · Blood Bags") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Bank Setup · Blood Bags") }}</h1>
+    <p class="muted">{{ tr("Link empty blood bag items in Item Master to ISBT collection products. Collection issues bags from the Blood Bank sub-store.") }}</p></div>
+  <div class="actions">
+    <a class="btn small ghost" href="{{ url_for('bbmaster.products') }}">{{ tr("ISBT Products") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.questions') }}">{{ tr("Donor Questionnaire") }}</a>
+  </div>
+</div>
+{% if bb_stores %}
+<div class="flash info">{{ tr("Blood Bank sub-store(s):") }} {% for s in bb_stores %}<strong>{{ s.name }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+{% else %}
+<div class="flash error">{{ tr("No Blood Bank sub-store is marked yet. Set one in Master → Stores & Taxes.") }}</div>
+{% endif %}
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Bag name") }}</th><th>{{ tr("System") }}</th><th>{{ tr("Linked store item") }}</th><th>{{ tr("ISBT Product") }}</th><th class="right">{{ tr("BB stock") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == bid }}">
+          <td><strong>{{ r.name }}</strong><div class="muted small">{{ r.volume_ml }} mL{% if r.anticoagulant %} · {{ r.anticoagulant }}{% endif %}</div></td>
+          <td>{{ tr(r.bag_system) }}</td>
+          <td>{{ r.item_name }}{% if r.item_code %} <span class="mono muted small">[{{ r.item_code }}]</span>{% endif %}</td>
+          <td class="mono">{{ r.product_code }} · {{ r.product_name }}</td>
+          <td class="right">{{ '%g'|format(r.stock) }}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('bb_master', 'edit') %}<a class="btn small ghost" href="{{ url_for('bbmaster.bags', bid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="7" class="muted">{{ tr("No blood bags linked yet.") }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('bb_master', 'edit' if bid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('bbmaster.bags', bid=bid) if bid else url_for('bbmaster.bags') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit blood bag') if bid else tr('Add blood bag') }}</h2>
+    <label><span>{{ tr("Bag name") }}<b class="star">*</b></span><input name="name" value="{{ current.name or '' }}" required maxlength="80" placeholder="{{ tr('e.g. Triple Bag 450 mL') }}"></label>
+    <label><span>{{ tr("Bag system") }}<b class="star">*</b></span><select name="bag_system">{% for s in bag_systems %}<option value="{{ s }}" {{ 'selected' if current.bag_system == s }}>{{ tr(s) }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("Store item (Item Master)") }}<b class="star">*</b></span><select name="item_id" required><option value=""></option>
+      {% for i in bag_items %}<option value="{{ i.id }}" {{ 'selected' if current.item_id == i.id }}>{{ i.brand_name }}{% if i.code %} [{{ i.code }}]{% endif %} ({{ tr(i.item_type) }})</option>{% endfor %}
+    </select></label>
+    <label><span>{{ tr("ISBT collection product") }}<b class="star">*</b></span><select name="isbt_product_id" required><option value=""></option>
+      {% for p in products %}<option value="{{ p.id }}" {{ 'selected' if current.isbt_product_id == p.id }}>{{ p.product_code }} · {{ p.name }}</option>{% endfor %}
+    </select></label>
+    <div class="grid">
+      <label><span>{{ tr("Volume (mL)") }}<b class="star">*</b></span><input name="volume_ml" type="number" min="50" max="1000" value="{{ current.volume_ml or 450 }}" required></label>
+      <label>{{ tr("Anticoagulant") }} <input name="anticoagulant" value="{{ current.anticoagulant or '' }}" maxlength="40" placeholder="CPDA-1 / SAGM"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if bid %}<a class="btn ghost" href="{{ url_for('bbmaster.bags') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if bid else tr('Add blood bag') }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

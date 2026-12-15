@@ -2926,3 +2926,187 @@ CREATE TABLE IF NOT EXISTS job_worker (
     last_seen TEXT    NOT NULL,
     worker    TEXT
 );
+
+-- Blood Bank (phase 58a): ISBT 128 products, conditional questionnaires, blood bag store links,
+-- donors, permanent / temporary blocks, donation screening episodes and physical examination.
+CREATE TABLE IF NOT EXISTS bb_isbt_products (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_code      TEXT    NOT NULL UNIQUE COLLATE NOCASE,  -- ISBT 128 code (E0312, E0154, …)
+    name              TEXT    NOT NULL,
+    name_ar           TEXT,
+    category          TEXT    NOT NULL CHECK (category IN ('Whole Blood', 'Red Cells', 'Plasma', 'Platelets', 'Cryoprecipitate', 'Other')),
+    is_whole_blood    INTEGER NOT NULL DEFAULT 0,
+    shelf_life_days   INTEGER NOT NULL DEFAULT 35,
+    shelf_life_hours  INTEGER NOT NULL DEFAULT 0,
+    temp_min          REAL,
+    temp_max          REAL,
+    default_volume_ml INTEGER,
+    service_id        INTEGER REFERENCES services(id),
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    active            INTEGER NOT NULL DEFAULT 1,
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by        INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS bb_questions (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    isbt_product_id    INTEGER NOT NULL REFERENCES bb_isbt_products(id),
+    parent_question_id INTEGER REFERENCES bb_questions(id),  -- NULL = main question; else sub-question
+    trigger_answer     TEXT,                                  -- parent answer showing this sub-question
+    question_text      TEXT    NOT NULL,
+    question_text_ar   TEXT,
+    answer_type        TEXT    NOT NULL DEFAULT 'Yes/No' CHECK (answer_type IN ('Yes/No', 'Text', 'Choice')),
+    choices            TEXT,                                  -- Choice options separated by |
+    deferral_answer    TEXT,                                  -- answer that triggers deferral
+    deferral_type      TEXT    NOT NULL DEFAULT 'None' CHECK (deferral_type IN ('None', 'Temporary', 'Permanent')),
+    deferral_days      INTEGER,                               -- required when deferral_type = 'Temporary'
+    deferral_reason    TEXT,
+    required           INTEGER NOT NULL DEFAULT 1,
+    sort_order         INTEGER NOT NULL DEFAULT 0,
+    active             INTEGER NOT NULL DEFAULT 1,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by         INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_questions_product ON bb_questions(isbt_product_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS bb_bag_types (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    bag_system      TEXT    NOT NULL CHECK (bag_system IN ('Single', 'Double', 'Triple', 'Quadruple', 'Apheresis')),
+    item_id         INTEGER NOT NULL REFERENCES drug_items(id),
+    isbt_product_id INTEGER NOT NULL REFERENCES bb_isbt_products(id),
+    volume_ml       INTEGER NOT NULL DEFAULT 450,
+    anticoagulant   TEXT,
+    active          INTEGER NOT NULL DEFAULT 1,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS bb_donors (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    donor_no         TEXT    NOT NULL UNIQUE,                 -- BBD2026000001
+    patient_id       INTEGER REFERENCES patients(id),
+    id_type          TEXT    NOT NULL,
+    id_number        TEXT    NOT NULL,
+    full_name        TEXT    NOT NULL,
+    full_name_ar     TEXT,
+    gender           TEXT    NOT NULL CHECK (gender IN ('Male', 'Female')),
+    date_of_birth    TEXT    NOT NULL,
+    phone            TEXT    NOT NULL,
+    email            TEXT,
+    nationality      TEXT,
+    blood_group      TEXT,
+    donor_type       TEXT    NOT NULL DEFAULT 'Voluntary' CHECK (donor_type IN ('Voluntary', 'Replacement', 'Directed', 'Autologous')),
+    address          TEXT,
+    notes            TEXT,
+    status           TEXT    NOT NULL DEFAULT 'Eligible' CHECK (status IN ('Eligible', 'Temporary block', 'Permanent block')),
+    block_reason     TEXT,
+    blocked_until    TEXT,
+    blocked_at       TEXT,
+    blocked_by       INTEGER REFERENCES users(id),
+    last_donation_at TEXT,
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by       INTEGER REFERENCES users(id),
+    updated_at       TEXT,
+    updated_by       INTEGER REFERENCES users(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_bb_donors_id ON bb_donors(id_type, id_number);
+CREATE INDEX IF NOT EXISTS ix_bb_donors_patient_id ON bb_donors(patient_id);
+
+CREATE TABLE IF NOT EXISTS bb_donations (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    donation_no     TEXT    NOT NULL UNIQUE,                  -- DON2026000001
+    donor_id        INTEGER NOT NULL REFERENCES bb_donors(id),
+    isbt_product_id INTEGER NOT NULL REFERENCES bb_isbt_products(id),
+    bag_type_id     INTEGER REFERENCES bb_bag_types(id),
+    status          TEXT    NOT NULL DEFAULT 'Registered'
+                    CHECK (status IN ('Registered', 'Questionnaire sent', 'Questionnaire filled',
+                                      'Questionnaire verified', 'Exam passed', 'Deferred', 'Collected', 'Cancelled')),
+    deferral_type   TEXT    CHECK (deferral_type IN ('Temporary', 'Permanent')),
+    deferral_until  TEXT,
+    deferral_reason TEXT,
+    cancel_reason   TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_donations_donor ON bb_donations(donor_id, status);
+
+CREATE TABLE IF NOT EXISTS bb_donor_blocks (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    donor_id       INTEGER NOT NULL REFERENCES bb_donors(id),
+    donation_id    INTEGER REFERENCES bb_donations(id),
+    block_type     TEXT    NOT NULL CHECK (block_type IN ('Temporary', 'Permanent')),
+    reason         TEXT    NOT NULL,
+    blocked_until  TEXT,
+    source         TEXT    NOT NULL DEFAULT 'Manual' CHECK (source IN ('Questionnaire', 'Physical exam', 'TTI reactive', 'Manual')),
+    active         INTEGER NOT NULL DEFAULT 1,
+    blocked_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    blocked_by     INTEGER REFERENCES users(id),
+    unblocked_at   TEXT,
+    unblocked_by   INTEGER REFERENCES users(id),
+    unblock_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bb_donor_blocks_donor ON bb_donor_blocks(donor_id, active);
+
+CREATE TABLE IF NOT EXISTS bb_questionnaire_links (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    donation_id INTEGER NOT NULL REFERENCES bb_donations(id),
+    token       TEXT    NOT NULL UNIQUE,
+    expires_at  TEXT    NOT NULL,
+    used_at     TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_eq_links_donation ON bb_questionnaire_links(donation_id);
+
+CREATE TABLE IF NOT EXISTS bb_questionnaires (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    donation_id        INTEGER NOT NULL UNIQUE REFERENCES bb_donations(id),
+    donor_id           INTEGER NOT NULL REFERENCES bb_donors(id),
+    isbt_product_id    INTEGER NOT NULL REFERENCES bb_isbt_products(id),
+    mode               TEXT    NOT NULL CHECK (mode IN ('e-Questionnaire', 'Manual')),
+    pdpl_consent       INTEGER NOT NULL DEFAULT 0,
+    flagged_block_type TEXT    NOT NULL DEFAULT 'None' CHECK (flagged_block_type IN ('None', 'Temporary', 'Permanent')),
+    flagged_days       INTEGER,
+    flagged_reasons    TEXT,
+    submitted_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    submitted_by       INTEGER REFERENCES users(id),
+    status             TEXT    NOT NULL DEFAULT 'Pending verification'
+                       CHECK (status IN ('Pending verification', 'Verified', 'Deferred')),
+    verified_at        TEXT,
+    verified_by        INTEGER REFERENCES users(id),
+    verification_note  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS bb_questionnaire_answers (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    questionnaire_id   INTEGER NOT NULL REFERENCES bb_questionnaires(id),
+    question_id        INTEGER NOT NULL REFERENCES bb_questions(id),
+    question_text      TEXT    NOT NULL,
+    answer             TEXT,
+    triggered_deferral TEXT    NOT NULL DEFAULT 'None' CHECK (triggered_deferral IN ('None', 'Temporary', 'Permanent')),
+    deferral_days      INTEGER,
+    deferral_reason    TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bb_q_answers_qid ON bb_questionnaire_answers(questionnaire_id);
+
+CREATE TABLE IF NOT EXISTS bb_physical_exams (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    donation_id     INTEGER NOT NULL UNIQUE REFERENCES bb_donations(id),
+    donor_id        INTEGER NOT NULL REFERENCES bb_donors(id),
+    bp_systolic     INTEGER NOT NULL,
+    bp_diastolic    INTEGER NOT NULL,
+    pulse           INTEGER NOT NULL,
+    temperature     REAL    NOT NULL,
+    weight_kg       REAL    NOT NULL,
+    hemoglobin      REAL    NOT NULL,
+    hematocrit      REAL,
+    arm_inspection  TEXT    NOT NULL DEFAULT 'Clear' CHECK (arm_inspection IN ('Clear', 'Lesions', 'Scars')),
+    notes           TEXT,
+    result          TEXT    NOT NULL CHECK (result IN ('Fit', 'Deferred')),
+    deferral_type   TEXT    CHECK (deferral_type IN ('Temporary', 'Permanent')),
+    deferral_days   INTEGER,
+    deferral_reason TEXT,
+    examined_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    examined_by     INTEGER REFERENCES users(id)
+);

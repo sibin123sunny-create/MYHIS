@@ -1186,3 +1186,12 @@ tr.inc-sentinel td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .dr-target { overflow-wrap: anywhere; min-width: 10rem; }
 .hl7-msg { font-family: var(--mono, monospace); font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--bg); padding: .8rem; border-radius: 8px; margin: 0; }
+
+/* Blood Bank (phase 58a) */
+.bb-eq-main { max-width: 720px; margin: 1.5rem auto; }
+.bb-eq-done { max-width: 600px; margin: 2.5rem auto; }
+.bb-eq-url { word-break: break-all; margin-top: .3rem; }
+.bb-q-card { margin-bottom: .7rem; padding: .8rem; }
+.bb-q-radios { display: flex; gap: 1rem; margin-top: .4rem; }
+.bb-subq { margin-top: .6rem; padding-inline-start: 1rem; border-inline-start: 3px solid var(--brand); }
+.bb-actions-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }

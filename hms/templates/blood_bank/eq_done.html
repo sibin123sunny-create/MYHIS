@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="{{ lang() }}" dir="{{ text_dir() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ tr("Thank you") }} · Ḥayāh</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png', v=2) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main class="content bb-eq-done">
+  <section class="card">
+    <h1>{{ tr("Thank you") }}</h1>
+    <p>{{ tr("Your donor health e-Questionnaire has been submitted for verification.") }}</p>
+    <p class="mono muted">{{ e.donation_no }}</p>
+  </section>
+</main>
+</body>
+</html>

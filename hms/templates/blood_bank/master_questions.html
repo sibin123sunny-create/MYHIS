@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Bank Setup · Donor Questionnaire") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Bank Setup · Donor Questionnaire") }}</h1>
+    <p class="muted">{{ tr("Questions and conditional sub-questions per ISBT product, with automatic temporary or permanent deferral rules.") }}</p></div>
+  <div class="actions">
+    <a class="btn small ghost" href="{{ url_for('bbmaster.products') }}">{{ tr("ISBT Products") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.bags') }}">{{ tr("Blood Bags") }}</a>
+  </div>
+</div>
+<form class="card toolbar" method="get" action="{{ url_for('bbmaster.questions') }}">
+  <label>{{ tr("ISBT Product") }}
+    <select name="product_id" data-autosubmit>
+      {% for p in products %}<option value="{{ p.id }}" {{ 'selected' if p.id == prod_id }}>{{ p.product_code }} · {{ p.name }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Question") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Deferral rule") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == qid }}">
+          <td>{% if r.parent_question_id %}<span class="muted">↳ {{ tr("If %(ans)s:", ans=r.trigger_answer) }} </span>{% endif %}<strong>{{ r.question_text }}</strong>
+            {% if r.question_text_ar %}<div class="muted small">{{ r.question_text_ar }}</div>{% endif %}</td>
+          <td>{{ tr(r.answer_type) }}{% if r.choices %}<div class="muted small">{{ r.choices }}</div>{% endif %}</td>
+          <td>{% if r.deferral_type == 'Permanent' %}<span class="badge danger">{{ tr("Permanent") }}</span> {{ r.deferral_answer }}: {{ r.deferral_reason }}
+              {% elif r.deferral_type == 'Temporary' %}<span class="badge warn">{{ tr("Temporary") }} ({{ r.deferral_days }} {{ tr("d") }})</span> {{ r.deferral_answer }}: {{ r.deferral_reason }}
+              {% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('bb_master', 'edit') %}<a class="btn small ghost" href="{{ url_for('bbmaster.questions', qid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="5" class="muted">{{ tr("No questions configured for this ISBT product.") }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('bb_master', 'edit' if qid else 'create') and prod_id %}
+  <form class="card form" method="post" action="{{ url_for('bbmaster.questions', qid=qid) if qid else url_for('bbmaster.questions') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit question') if qid else tr('Add question') }}</h2>
+    <label><span>{{ tr("ISBT Product") }}<b class="star">*</b></span><select name="isbt_product_id">
+      {% for p in products %}<option value="{{ p.id }}" {{ 'selected' if p.id == (current.isbt_product_id or prod_id) }}>{{ p.product_code }} · {{ p.name }}</option>{% endfor %}
+    </select></label>
+    <label>{{ tr("Parent question (leave empty for main question)") }}
+      <select name="parent_question_id"><option value="">{{ tr("Main question") }}</option>
+        {% for p in parents %}<option value="{{ p.id }}" {{ 'selected' if current.parent_question_id == p.id }}>{{ p.question_text }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>{{ tr("Show sub-question when parent answer is") }} <input name="trigger_answer" value="{{ current.trigger_answer or '' }}" maxlength="60" placeholder="Yes"></label>
+    <label><span>{{ tr("Question (English)") }}<b class="star">*</b></span><textarea name="question_text" rows="2" required maxlength="300">{{ current.question_text or '' }}</textarea></label>
+    <label>{{ tr("Question (Arabic)") }} <textarea name="question_text_ar" rows="2" maxlength="300">{{ current.question_text_ar or '' }}</textarea></label>
+    <div class="grid">
+      <label>{{ tr("Answer type") }} <select name="answer_type">{% for t in answer_types %}<option value="{{ t }}" {{ 'selected' if current.answer_type == t }}>{{ tr(t) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Sort order") }} <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
+    </div>
+    <label>{{ tr("Choices (separated by |)") }} <input name="choices" value="{{ current.choices or '' }}" maxlength="200"></label>
+    <hr>
+    <h3>{{ tr("Automatic deferral rule") }}</h3>
+    <div class="grid">
+      <label>{{ tr("Deferral type") }} <select name="deferral_type">{% for t in deferral_types %}<option value="{{ t }}" {{ 'selected' if current.deferral_type == t }}>{{ tr(t) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Triggering answer") }} <input name="deferral_answer" value="{{ current.deferral_answer or '' }}" maxlength="60" placeholder="Yes"></label>
+      <label>{{ tr("Temporary days") }} <input name="deferral_days" type="number" min="1" max="3650" value="{{ current.deferral_days or '' }}" placeholder="90"></label>
+    </div>
+    <label>{{ tr("Deferral reason") }} <input name="deferral_reason" value="{{ current.deferral_reason or '' }}" maxlength="200"></label>
+    <label class="check"><input type="checkbox" name="required" value="1" {{ 'checked' if current.required }}> {{ tr("Required") }}</label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if qid %}<a class="btn ghost" href="{{ url_for('bbmaster.questions', product_id=prod_id) }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr('Save') if qid else tr('Add question') }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

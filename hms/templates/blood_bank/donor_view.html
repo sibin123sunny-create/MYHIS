@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}{{ d.donor_no }} · {{ d.full_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ d.full_name }} <span class="mono muted">{{ d.donor_no }}</span>
+      <span class="badge {{ 'danger' if d.status == 'Permanent block' else 'warn' if d.status == 'Temporary block' else 'ok' }}">{{ tr(d.status) }}</span>
+    </h1>
+    <p class="muted">{{ tr(d.id_type) }} <span class="mono">{{ d.id_number }}</span> · {{ tr(d.gender) }} · {{ age(d.date_of_birth) }} {{ tr("yrs") }} · {{ d.blood_group or tr('Blood group unknown') }} · {{ d.phone }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('bbdonor.index') }}">{{ tr("Back") }}</a>
+    {% if can('bb_donors', 'edit') and not edit %}<a class="btn" href="{{ url_for('bbdonor.view', did=d.id, edit=1) }}">{{ tr("Edit") }}</a>{% endif %}
+  </div>
+</div>
+
+{% if d.status != 'Eligible' %}
+<div class="flash error"><strong>{{ tr(d.status) }}</strong>{% if d.blocked_until %} ({{ tr("Until") }} {{ d.blocked_until|nice_date }}){% endif %}: {{ d.block_reason or '—' }}</div>
+{% endif %}
+
+{% if edit %}
+<form class="card form" method="post" action="{{ url_for('bbdonor.view', did=d.id) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Edit donor") }}</h2>
+  <div class="grid">
+    <label><span>{{ tr("ID type") }}<b class="star">*</b></span><select name="id_type" required>{% for t in id_types %}<option value="{{ t }}" {{ 'selected' if d.id_type == t }}>{{ tr(t) }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("ID number") }}<b class="star">*</b></span><input name="id_number" value="{{ d.id_number }}" required maxlength="40" class="mono"></label>
+    <label><span>{{ tr("Full name") }}<b class="star">*</b></span><input name="full_name" value="{{ d.full_name }}" required maxlength="120"></label>
+    <label>{{ tr("Full name (Arabic)") }} <input name="full_name_ar" value="{{ d.full_name_ar or '' }}" maxlength="120"></label>
+    <label><span>{{ tr("Gender") }}<b class="star">*</b></span><select name="gender" required>
+      <option value="Male" {{ 'selected' if d.gender == 'Male' }}>{{ tr("Male") }}</option>
+      <option value="Female" {{ 'selected' if d.gender == 'Female' }}>{{ tr("Female") }}</option>
+    </select></label>
+    <label><span>{{ tr("Date of birth") }}<b class="star">*</b></span><input type="date" name="date_of_birth" value="{{ d.date_of_birth }}" required></label>
+    <label><span>{{ tr("Phone") }}<b class="star">*</b></span><input name="phone" value="{{ d.phone }}" required maxlength="30"></label>
+    <label>{{ tr("Email") }} <input type="email" name="email" value="{{ d.email or '' }}" maxlength="100"></label>
+    <label>{{ tr("Nationality") }} <input name="nationality" value="{{ d.nationality or '' }}" maxlength="60"></label>
+    <label>{{ tr("Blood group") }} <select name="blood_group"><option value="">{{ tr("Unknown") }}</option>
+      {% for bg in blood_groups %}<option value="{{ bg }}" {{ 'selected' if d.blood_group == bg }}>{{ bg }}</option>{% endfor %}
+    </select></label>
+    <label>{{ tr("Donor type") }} <select name="donor_type">{% for dt in donor_types %}<option value="{{ dt }}" {{ 'selected' if d.donor_type == dt }}>{{ tr(dt) }}</option>{% endfor %}</select></label>
+  </div>
+  <label>{{ tr("Address") }} <input name="address" value="{{ d.address or '' }}" maxlength="200"></label>
+  <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="300">{{ d.notes or '' }}</textarea></label>
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('bbdonor.view', did=d.id) }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr("Save") }}</button>
+  </div>
+</form>
+{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("Start donation screening") }}</h2>
+    {% if problems %}
+      <div class="alert">{% for pr in problems %}<div>{{ pr }}</div>{% endfor %}</div>
+    {% elif can('bb_donors', 'create') %}
+      <form method="post" action="{{ url_for('bbdonor.start_screening', did=d.id) }}" class="form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label><span>{{ tr("ISBT Product") }}<b class="star">*</b></span>
+          <select name="isbt_product_id" required>
+            {% for p in products %}<option value="{{ p.id }}">{{ p.product_code }} · {{ p.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <div class="form-actions"><button class="btn primary">{{ tr("Start screening") }}</button></div>
+      </form>
+    {% endif %}
+
+    <hr>
+    <h3>{{ tr("Screening & donation history") }}</h3>
+    {% if donations %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Donation") }}</th><th>{{ tr("Product") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for e in donations %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ e.donation_no }}</a>
+            <div class="muted small">{{ e.created_at|nice_date }}</div></td>
+          <td class="mono">{{ e.product_code }} · {{ e.product_name }}</td>
+          <td><span class="badge {{ STATUS_CLASS.get(e.status, '') }}">{{ tr(e.status) }}</span>
+            {% if e.deferral_reason %}<div class="muted small">{{ e.deferral_reason }}</div>{% endif %}</td>
+          <td class="right"><a class="btn small ghost" href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ tr("Open") }}</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted">{{ tr("No donation episodes yet.") }}</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{{ tr("Donor blocking / deferral") }}</h2>
+    {% if can('bb_donors', 'edit') %}
+      {% if d.status != 'Eligible' %}
+      <form method="post" action="{{ url_for('bbdonor.unblock', did=d.id) }}" class="form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label><span>{{ tr("Reason to clear block") }}<b class="star">*</b></span><input name="reason" required maxlength="200"></label>
+        <div class="form-actions"><button class="btn">{{ tr("Unblock donor") }}</button></div>
+      </form>
+      <hr>
+      {% endif %}
+      <form method="post" action="{{ url_for('bbdonor.block', did=d.id) }}" class="form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="grid">
+          <label><span>{{ tr("Block type") }}<b class="star">*</b></span>
+            <select name="block_type">
+              <option value="Temporary">{{ tr("Temporary") }}</option>
+              <option value="Permanent">{{ tr("Permanent") }}</option>
+            </select>
+          </label>
+          <label>{{ tr("Duration (days, temporary)") }} <input name="days" type="number" min="1" max="3650" placeholder="90"></label>
+        </div>
+        <label><span>{{ tr("Reason") }}<b class="star">*</b></span><input name="reason" required maxlength="200" placeholder="{{ tr('e.g. Yellow fever (3 months) or HIV positive') }}"></label>
+        <div class="form-actions"><button class="btn danger">{{ tr("Block donor") }}</button></div>
+      </form>
+    {% endif %}
+
+    <hr>
+    <h3>{{ tr("Block history") }}</h3>
+    {% if blocks %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Type") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Source") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+      <tbody>
+      {% for b in blocks %}
+        <tr class="{{ 'inactive' if not b.active }}">
+          <td><span class="badge {{ 'danger' if b.block_type == 'Permanent' else 'warn' }}">{{ tr(b.block_type) }}</span>
+            {% if b.blocked_until %}<div class="muted small">{{ tr("Until") }} {{ b.blocked_until|nice_date }}</div>{% endif %}</td>
+          <td>{{ b.reason }}{% if b.unblock_reason %}<div class="muted small">{{ tr("Cleared:") }} {{ b.unblock_reason }}</div>{% endif %}</td>
+          <td>{{ tr(b.source) }}<div class="muted small">{{ b.blocked_at|nice_date }}</div></td>
+          <td>{{ tr('Active') if b.active else tr('Cleared') }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted">{{ tr("No deferral or block history.") }}</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

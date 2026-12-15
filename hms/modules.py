@@ -266,6 +266,15 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
         ],
     },
+    "blood_bank": {
+        "title": "Blood Bank",
+        "desc": "Donors, screening, collection, processing, stock, cross-matching and blood issue",
+        "icon": "🩸",
+        "menu": [
+            {"key": "bb_donors", "label": "Donors & Screening", "endpoint": "bbdonor.index",
+             "blueprints": ["bbdonor"], "actions": ["view", "create", "edit", "verify"]},
+        ],
+    },
     "service_mgmt": {
         "title": "Service Management",
         "desc": "Laboratory, Radiology, Cardiology, Dental Lab and IVF Lab worklists",
@@ -422,6 +431,11 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
             {"key": "ot_tariff", "label": "OT Tariff", "endpoint": "ottariff.index", "blueprints": ["ottariff"],
              "actions": ["view", "edit"]},
+            {"key": "bb_master", "label": "Blood Bank Setup", "endpoint": "bbmaster.products", "blueprints": ["bbmaster"],
+             "actions": ["view", "create", "edit"],
+             "children": [{"label": "ISBT Products", "endpoint": "bbmaster.products"},
+                          {"label": "Donor Questionnaire", "endpoint": "bbmaster.questions"},
+                          {"label": "Blood Bags", "endpoint": "bbmaster.bags"}]},
             {"key": "diag_setup", "label": "Diagnostics Setup", "endpoint": "diagmaster.lab_tests",
              "blueprints": ["diagmaster"], "actions": ["view", "create", "edit"],
              "children": [{"label": "Lab tests", "endpoint": "diagmaster.lab_tests"},
@@ -554,7 +568,7 @@ def menu_item_active(item):
     return current_menu() == item["key"]
 
 
-PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa", "i18n.set_language"}  # auth.mfa checks the pending sign-in itself
+PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa", "i18n.set_language", "bbeq.fill"}  # auth.mfa checks pending sign-in; bbeq.fill checks token
 
 
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself

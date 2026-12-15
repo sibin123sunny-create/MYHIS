@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Donor Questionnaire") }} · {{ e.donation_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Donor Questionnaire") }} <span class="mono muted">{{ e.donation_no }}</span></h1>
+    <p class="muted">{{ e.donor_name }} · {{ tr("ISBT Product:") }} <span class="mono">{{ e.product_code }}</span> {{ e.product_name }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ tr("Back") }}</a></div>
+</div>
+<form class="card form" method="post" data-bb-q-form>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% include "blood_bank/_q_fields.html" %}
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr("Submit questionnaire") }}</button>
+  </div>
+</form>
+<script src="{{ url_for('static', filename='bb_questionnaire.js') }}"></script>
+{% endblock %}

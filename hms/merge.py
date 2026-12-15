@@ -49,6 +49,7 @@ MOVE = [
     ("patient_isolations", "patient_id", "isolation precautions"),
     ("hai_cases", "patient_id", "hospital-acquired infections"),
     ("patient_privacy_consents", "patient_id", "privacy consents"),
+    ("bb_donors", "patient_id", "blood bank donors"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}

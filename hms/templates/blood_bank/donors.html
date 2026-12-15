@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Bank · Donors & Screening") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Donors & Screening") }}</h1>
+    <p class="muted">{{ tr("Donor registration, screening questionnaires, permanent / temporary deferrals and physical examinations.") }}</p></div>
+  <div class="actions">
+    {% if can('bb_donors', 'create') %}<a class="btn primary" href="{{ url_for('bbdonor.create') }}">{{ tr("Register donor") }}</a>{% endif %}
+  </div>
+</div>
+
+{% if queue %}
+<section class="card">
+  <h2>{{ tr("Active screening queue") }}</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Donation") }}</th><th>{{ tr("Donor") }}</th><th>{{ tr("Product") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for e in queue %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ e.donation_no }}</a></td>
+        <td><strong>{{ e.donor_name }}</strong> <span class="mono muted small">{{ e.donor_no }}</span>{% if e.blood_group %} · <span class="badge">{{ e.blood_group }}</span>{% endif %}</td>
+        <td class="mono">{{ e.product_code }} · {{ e.product_name }}</td>
+        <td><span class="badge {{ STATUS_CLASS.get(e.status, '') }}">{{ tr(e.status) }}</span></td>
+        <td class="right"><a class="btn small ghost" href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+<form class="card toolbar" method="get">
+  <input type="search" name="q" value="{{ f.q }}" class="grow" placeholder="{{ tr('Donor no., name, ID number, phone…') }}">
+  <select name="status"><option value="">{{ tr("All statuses") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ tr(s) }}</option>{% endfor %}
+  </select>
+  <select name="blood_group"><option value="">{{ tr("All blood groups") }}</option>
+    {% for bg in blood_groups %}<option value="{{ bg }}" {{ 'selected' if f.blood_group == bg }}>{{ bg }}</option>{% endfor %}
+  </select>
+  <button class="btn">{{ tr("Filter") }}</button>
+</form>
+
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Donor no.") }}</th><th>{{ tr("Name") }}</th><th>{{ tr("ID document") }}</th><th>{{ tr("Blood group") }}</th><th>{{ tr("Last donation") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for d in donors %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('bbdonor.view', did=d.id) }}">{{ d.donor_no }}</a></td>
+        <td><strong>{{ d.full_name }}</strong>{% if d.patient_mrn %} <span class="mono muted small">({{ d.patient_mrn }})</span>{% endif %}
+          <div class="muted small">{{ tr(d.gender) }} · {{ d.phone }}</div></td>
+        <td>{{ tr(d.id_type) }} <span class="mono">{{ d.id_number }}</span></td>
+        <td>{{ d.blood_group or '—' }}</td>
+        <td class="nowrap">{{ d.last_donation_at|nice_date if d.last_donation_at else '—' }}</td>
+        <td><span class="badge {{ 'danger' if d.status == 'Permanent block' else 'warn' if d.status == 'Temporary block' else 'ok' }}">{{ tr(d.status) }}</span>
+          {% if d.blocked_until %}<div class="muted small">{{ tr("Until") }} {{ d.blocked_until|nice_date }}</div>{% endif %}</td>
+        <td class="right"><a class="btn small ghost" href="{{ url_for('bbdonor.view', did=d.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No donors registered yet.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}
