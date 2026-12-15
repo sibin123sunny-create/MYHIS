@@ -1,6 +1,6 @@
 # handoff.md — Session handoff
 
-*Ḥayāh. Covers the whole project, 03 → 14 Dec 2026: plan phases 0–54, rebranded to Ḥayāh.*
+*Ḥayāh. Covers the whole project, 03 → 15 Dec 2026: plan phases 0–58a, rebranded to Ḥayāh.*
 *Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
 `DATABASE.md`, the git history.*
 
@@ -47,8 +47,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` has **Phase 58a** (Blood Bank donor-screening foundation, plus donor-safety validation & permanent-deferral
-  lock fixes) committed locally (ahead of `origin/main` until pushed).
+- `main` is clean and pushed (last feature commit `b7d1d2f`: Phase 58a Blood Bank donor-screening foundation plus
+  donor-safety validation & permanent-deferral lock fixes, followed by the 12-document sync).
 - **277 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
@@ -83,8 +83,7 @@ User Management. The full menu list is in the `README.md` modules table.
 - **The full plan** is in `IMPLEMENTATION_PLAN.md` → *Future development plan*: pending decisions, planned phases
   49–57, national platforms, follow-ups (Track B), roadmap modules (Track C), recommended order.
 - **Saudi readiness still open:** ZATCA stamp and Fatoora connection (49), live CHI sandbox tests for NPHIES (51),
-  Arabic for the remaining page bodies and their messages (55b-3 onwards), the hospital's real retention periods (56b rules are off),
-  platform / integration engine (57); Yaqeen, SCFHS, Wasfaty, SeHE,
+  the hospital's real retention periods (56b rules are off); Yaqeen, SCFHS, Wasfaty, SeHE,
   Sehhaty / SEHA, MOH reporting after agreements.
 - **Roadmap gaps:** blood bank (collection, components, TTI/ABO release, cross-match, transfusion in 58b–58c), oncology, maternity / NICU / ICU, mortuary, CSSD, finance / GL, HR / payroll, patient
   portal, telemedicine, SMS / WhatsApp reminders.
@@ -92,9 +91,8 @@ User Management. The full menu list is in the `README.md` modules table.
   consultation fees and bed charges; undoing a merge on screen; OT op-note print, histopathology orders, packages with
   stay days / several procedures / per room; MFA QR and recovery codes; off-site audit hash; LOINC panels, SNOMED CT,
   AR-DRG; a duplicate-patient list; insurer master with VAT numbers; NEWS2 SpO₂ Scale 2, a paediatric score (PEWS),
-  maternity score (MEOWS), re-scoring when a diagnosis is added later; Arabic for the other modules' page bodies and messages
-  (55b-3 onwards), dropdown-list values, other prints (lab report, admission slip, estimates), Hijri dates and Arabic
-  plural forms; order sets with
+  maternity score (MEOWS), re-scoring when a diagnosis is added later; Arabic follow-ups (dropdown-list values, other
+  prints such as lab / imaging reports and estimates, Hijri dates, Arabic plural forms); order sets with
   per-line choices (e.g. one of two antibiotics), nursing orders and specialty folders; device-days and device-associated
   infection rates (CLABSI per 1000 line-days), alert organisms from lab results, KPI targets and trends.
 - **Access:** these menus are granted by hand; only admin has them today:
@@ -235,7 +233,8 @@ instance/             dev database, uploads, logs (never committed)
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam) finished and hardened (Yes/No & Choice answer validation,
-   permanent-deferral downgrade prevention) with all 277 tests passing; committed locally (push when requested).
+   permanent-deferral downgrade prevention) with all 277 tests passing; all 12 project docs audited and synced;
+   committed and pushed to `origin/main`.
    Next: Blood Bank phases 58b–58c (collection, component processing, TTI/ABO release, cross-match, issue, transfusion),
    then CSSD.
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
@@ -256,21 +255,13 @@ instance/             dev database, uploads, logs (never committed)
    - **57d PostgreSQL** is deferred (the DR setup is enough for now): taken up when scale, automatic switch-over or
      hosting policy needs it; it needs `psycopg`, a PostgreSQL test server and the hosting decision; inventory in
      `IMPLEMENTATION_PLAN.md`.
-   - **55b next slices** (55b-1 messages / scripts, 55b-2 front office, 55b-3 ward and front line, 55b-4 clinical
-     modules (EMR, diagnostics, dental, OT, IVF), 55b-5a inpatients, 55b-5b insurance / reports / quality / privacy, 55b-5c setup screens are built: 55b is
-     done). Follow-ups: dropdown-list values, Hijri dates, Arabic plurals, bilingual lab / imaging report prints;
-     IT pages stay English. Per slice: wrap the module's templates (scratch scripts wrap literal texts; sentences with
-     values by hand as `tr("… %(x)s", x=…)`), add the module to `i18n.MESSAGE_MODULES`, show statuses with
-     `tr(x.status)` and list the values in `i18n.variable_texts()`, then add Arabic until `i18n-missing` is empty.
-     An `<option>` whose text is wrapped needs `value="English"` (the test checks the front-office forms). The
-     catalogue is keyed by the English text, so a word with two meanings ("Open" status / button, "Order" noun / verb)
-     shares one Arabic entry: reword the English where they clash. **For the hospital to decide:** the Arabic labels of
-     the name parts follow the four-part Saudi name (Middle name = اسم الأب, Last name = اسم الجد); if clerks use
-     "Last name" as the family name, change the labels, since it affects what is typed and the duplicate check.
-     Scratch tools used for the slices (scratchpad, not committed): a wrapper for literal texts and attributes, one for
-     literals inside `{{ … }}` results, and a list of leftover text glued to values; check `jinja_env.parse` after
-     wrapping, and grep `{{[^}]*{{ tr(` for a wrapped `>` inside an expression, `(==|!=) \(?x or tr\(` for a
-     translated comparison value, and `value="{{[^}]*tr(` for a translated posted value.
+   - **55b is built** (messages / scripts, front office, ward and front line, EMR / diagnostics, dental / OT, IVF,
+     inpatients, insurance / reports / quality / privacy, setup screens, plus Blood Bank 58a; IT pages stay English).
+     Remaining follow-ups: dropdown-list values, Hijri dates, Arabic plurals, bilingual lab / imaging report prints.
+     Rules for new Arabic work: wrap literals in `tr()` / `hmsT()`, give translated `<option>` tags `value="English"`,
+     add new modules to `i18n.MESSAGE_MODULES` and statuses to `i18n.variable_texts()`, run `flask --app hms i18n-missing`
+     (must be empty). **For the hospital to decide:** confirm the four-part Saudi name labels (Middle name = اسم الأب,
+     Last name = اسم الجد) and review the draft Arabic catalogue.
    - **49** (ZATCA stamp & Fatoora) and live CHI sandbox runs for **51** once ZATCA / CHI onboarding completes.
 4. **Starting a phase:**
    1. Read `CLAUDE.md` and the closest existing feature; check the plan entry and write the phase up in full in

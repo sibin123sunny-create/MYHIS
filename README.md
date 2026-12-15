@@ -1,7 +1,8 @@
 # Ḥayāh — Hospital Management Information System
 
-A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), EMR, laboratory /
-radiology / cardiology, pharmacy, purchase & inventory, and IVF management.
+A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
+EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening), purchase & inventory, IVF
+management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
 ## Modules
@@ -93,7 +94,7 @@ A doctor-linked login sees only their own appointments.
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account, print headers, messages and the front office
   (patients, appointments, encounters, billing), nursing, MAR, intake / output, ER, pharmacy, the EMR,
-  laboratory / radiology, dental, the operation theatre, IVF, the inpatient side, insurance, reports, quality, privacy and the setup screens are in
+  laboratory / radiology, dental, the operation theatre, IVF, blood bank (including the public e-Questionnaire), the inpatient side, insurance, reports, quality, privacy and the setup screens are in
   Arabic; only the IT pages (backup, jobs, interfaces, audit trail) stay English. Appointment and visit slips print in both languages.
   Text is saved as typed in either language; Arabic digits (٠١٢…) are saved as 0-9 so numbers and codes search alike. The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
   both languages with the patient's Arabic name; consent forms take an Arabic text. The Arabic wording is a draft
@@ -703,6 +704,19 @@ hms/
   insurance.py     pre-authorisation, claims, remittance reconciliation and payer ageing
   nphies.py, nphies_fhir.py  NPHIES setup, payer mapping, FHIR R4 bundle builders, validator and message log
   reports.py       Reports & BI (executive summary, occupancy, ER wait times, revenue, IVF outcomes)
+  identity.py      Saudi ID / Iqama validation, practitioner licences
+  security.py      HMAC-chained audit trail, record-view logging, idle timeout, TOTP MFA
+  codesets.py      SBS / SFDA / LOINC code catalogues
+  einvoice.py      ZATCA e-invoice XML, hash chain, QR TLV and credit notes
+  ews.py           NEWS2 early warning scores, sepsis screen and escalation alerts
+  order_sets.py    Master → Order Sets and EMR apply workflow
+  incidents.py     incident reporting, RCA and corrective/preventive actions
+  infection.py     isolation precautions, terminal clean and HAI log
+  kpis.py          accreditation quality KPIs
+  i18n.py          EN/AR translation layer, RTL helpers, Western digit normalisation
+  privacy.py       PDPL privacy notice, patient consents and data export
+  retention.py     PDPL data retention rules, dry-run and anonymisation
+  downtime.py      Downtime View and standalone HTML snapshot export
   blood_bank/      Blood Bank: __init__ (thresholds, blocks, seed), masters (ISBT products, questionnaires, bags),
                    donors (registration, public/manual e-questionnaire, verification, blocking, physical exam)
   templates/, static/style.css, static/logo.png, static/logo-mark.png

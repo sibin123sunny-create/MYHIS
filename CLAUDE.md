@@ -18,7 +18,7 @@ The module list further down is the full target roadmap; this section records wh
 - One blueprint per area; menus and privileges live in `hms/modules.py` (`MODULES`: menu key, actions,
   blueprints/endpoints). Check actions with `@requires(menu, action)`, `require()` or `can()` in templates.
   Fail closed (`enforce_menu_access`): every endpoint needs a signed-in user except `modules.PUBLIC_ENDPOINTS` (login,
-  static); then it must be in `SHARED_ENDPOINTS` (lookups of several menus), `SIGNED_IN_ENDPOINTS` (account, logout,
+  static, pending MFA step, language switch, and token-gated public donor e-questionnaire); then it must be in `SHARED_ENDPOINTS` (lookups of several menus), `SIGNED_IN_ENDPOINTS` (account, logout,
   dashboard), `SELF_CHECKED_ENDPOINTS` (no menu, checks the record itself – the dict value says how) or belong to a
   menu whose view privilege the user has; anything else is 403. A new endpoint goes in a menu's blueprints /
   endpoints or is classified (test `test_every_route_is_classified_for_access`). API reference: `API.md`.

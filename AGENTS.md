@@ -52,8 +52,8 @@ change. When the code and a document disagree, say so to the user; don't silentl
 ## 3. Project and folder structure
 
 - Application code lives in `hms/`; one module per area, shared rules in engine modules (`inventory.py`,
-  `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `allergies.py`, `interactions.py`, `critical.py`,
-  `recycle.py`). Don't create new top-level folders or new layers.
+  `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `blood_bank/__init__.py`, `allergies.py`,
+  `interactions.py`, `critical.py`, `ews.py`, `order_sets.py`, `ot_tariff.py`, `recycle.py`). Don't create new top-level folders or new layers.
 - Templates in `hms/templates/<area>/`; partials start with `_`; prints extend `print_base.html`; pages extend
   `base.html`.
 - Static files: one stylesheet `hms/static/style.css`; one JavaScript file per interactive feature in
@@ -138,7 +138,8 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   apply only to temporary databases.
 - Don't read, print or copy `instance/secret_key`, `.env` or real patient data. Use a throwaway database
   (`init_db` + `seed_demo`) for any experiment; never point experiments at `instance/hms.sqlite`.
-- Default deny: every endpoint needs a signed-in user (`modules.PUBLIC_ENDPOINTS` = login and static only) and
+- Default deny: every endpoint needs a signed-in user (`modules.PUBLIC_ENDPOINTS` covers login, static, pending MFA
+  step, language switch, and the token-gated public donor e-questionnaire) and
   the menu's view privilege, unless `modules.py` classifies it (`SHARED_ENDPOINTS`, `SIGNED_IN_ENDPOINTS`,
   `SELF_CHECKED_ENDPOINTS` with its own check); an unclassified endpoint outside every menu is refused with 403.
   Every write route checks its action privilege on the server. Hiding a button is
@@ -203,7 +204,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 
 - All tests are in `tests/test_app.py` (pytest + Flask test client, temporary database per test). Run with
   `.venv/Scripts/python -m pytest -q`; the suite must pass before a change is reported done or committed.
-  The user wants the **full** suite (273 tests, about 14–17 minutes) before every push, not a `-k` subset; a re-run
+  The user wants the **full** suite (277 tests, about 14–17 minutes) before every push, not a `-k` subset; a re-run
   may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.
@@ -239,7 +240,8 @@ Keep documents factual: describe what the code does; mark planned items as futur
 - Stage files explicitly (never `git add -A` blindly); never commit `instance/`, `.env`, `.venv`, `.claude/`,
   databases, uploads, logs or scratch files.
 - Commit messages: imperative subject (≤ 72 characters) saying what changed; a body saying why when it isn't
-  obvious; end with the `Co-Authored-By` line required by `CLAUDE.md`.
+  obvious; end with the `Co-Authored-By` line required by `CLAUDE.md` when committing with Claude Code (see `GEMINI.md`
+  for Google Antigravity / Gemini agents).
 - Never rewrite published history (`push --force`, `reset --hard` on pushed commits), skip hooks or disable
   signing.
 - Before committing: tests pass, documents updated, `git status` shows only intended files.

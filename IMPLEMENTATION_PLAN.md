@@ -2,9 +2,10 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest. Phases 0–51 are written up below as built; **what comes next is in
-[Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phases
-49 and 52–57, plus live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order).
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–58a are written up below as built (12–13 wait for a confirmed LIS / PACS
+vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); **what comes next is in
+[Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phase
+49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order).
 
 Every task below is meant to be one change: implemented, tested, documented and (on request) committed on its
 own. Each phase lists its prerequisites; phases without a dependency between them may be swapped.
@@ -1766,7 +1767,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–55 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification). The plan below continues from the Saudi
+Phases 0–58a are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.

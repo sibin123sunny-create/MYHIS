@@ -68,7 +68,7 @@ Browser ──HTTP(S)──▶ Reverse proxy (TLS) ──▶ Flask app (one proc
 | Layer | Lives in | Responsibility | Must not |
 |---|---|---|---|
 | **Route (view)** | Blueprint functions in each module | Parse the request, check privileges, call an engine, choose template / redirect, flash | Hold business rules that another module also needs |
-| **Engine** | Plain functions in engine modules: `inventory.py`, `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `allergies.py`, `interactions.py`, `critical.py`, `recycle.py` | Domain rules and state transitions (post stock, place orders, authorise result, charge beds, check allergies) | Read `request` or render templates; commit on behalf of the caller unless documented |
+| **Engine** | Plain functions in engine modules: `inventory.py`, `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `blood_bank/__init__.py`, `allergies.py`, `interactions.py`, `critical.py`, `ews.py`, `order_sets.py`, `ot_tariff.py`, `recycle.py` | Domain rules and state transitions (post stock, place orders, authorise result, charge beds, check allergies, screen blood donors) | Read `request` or render templates; commit on behalf of the caller unless documented |
 | **Data access** | SQL in engines and views via `get_db()` | Parameterised SQL, joins, aggregates | Build SQL from user input by string formatting |
 | **Templates** | `hms/templates/<area>/` | Display only; macros in `_macros.html`, partials prefixed `_` | Run queries or decide permissions beyond `can()` |
 | **Static JS** | `hms/static/<feature>.js` | Progressive enhancement: search-as-you-type, inline checks, line editors | Be the only place a rule is enforced |
@@ -153,9 +153,9 @@ PR ─▶ approval ─▶ RFQ ─▶ PO ─▶ approval ─▶ GRN ─▶ approv
 
 Rules:
 - A module file over ~1,500 lines is split into a package keeping the same blueprint names, so URLs and
-  privileges don't change. Example: `hms/ipd/` – shared helpers and the blueprints in `__init__.py`, one page module
-  per blueprint (`setup.py`, `emr.py`, `adt_views.py`, `billing.py`; not `adt.py`, which would shadow the `adt`
-  blueprint), each under ~600 lines. `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
+  privileges don't change. Examples: `hms/ipd/` (shared helpers and blueprints in `__init__.py`, page modules `setup.py`,
+  `emr.py`, `adt_views.py`, `billing.py`, `housekeeping.py`, `transfers.py`, `summary.py`) and `hms/blood_bank/`
+  (`__init__.py`, `masters.py`, `donors.py`). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
 - Everything that varies per installation lives in `instance/` or environment variables, never in the package.
 
 ---
@@ -232,7 +232,8 @@ user's privilege on the owning record, never as public static files.
 - **Per menu, per action** privileges (view, create, edit, delete, print, plus area-specific actions such as
   approve, authorise level 1–3, discharge, supervise) stored per user, declared in `MODULES`.
 - Default deny: a global check requires a signed-in user for every endpoint except
-  `modules.PUBLIC_ENDPOINTS` (login, static files), and a menu's view privilege for its pages.
+  `modules.PUBLIC_ENDPOINTS` (login, static files, pending MFA step, language switch, and the token-gated public donor
+  e-questionnaire), and a menu's view privilege for its pages.
 - Every route is protected with `@requires(menu, action)` or `require()`; templates use `can()` only to hide
   buttons — hiding is never the protection.
 - **Record-level rules** sit in engines: a doctor login sees only their own appointments; a closed visit is
@@ -242,7 +243,7 @@ user's privilege on the owning record, never as public static files.
 
 ### 7.3 Future
 
-- Multi-factor authentication (TOTP) for administrators and remote access.
+- QR enrolment and recovery codes for TOTP two-step sign-in (TOTP verification itself is built in phase 46).
 - Single sign-on (LDAP / Active Directory) where the hospital has it, mapped to the same privilege model.
 - Role templates (copy-from already exists) as named roles to simplify large user bases.
 
@@ -278,8 +279,8 @@ Needed only when other systems connect (LIS analysers, PACS, insurance, national
 |---|---|---|
 | Printers (A4, wristband, labels) | MVP | Browser printing of print templates; physical sizes set in CSS; no print server |
 | Email / SMS / WhatsApp reminders | Future | One `notify` module with a provider adapter; outgoing messages queued in a table and sent by a background job, so a provider outage never blocks a user action |
-| PACS / DICOM viewer | Future | Store study links / accession numbers; open the vendor's viewer |
-| LIS analysers | Future | HL7 v2 over MLLP via a small interface listener writing to the same result tables |
+| PACS / DICOM viewer | Built (link) / Future (DICOM) | Store accession numbers and open the vendor's viewer URL (`diag_settings`); full DICOM integration is future |
+| LIS analysers (inbound ORU) | Future | HL7 v2 over MLLP via a small interface listener writing to the same result tables (outbound `ORM^O01` built in 57c) |
 | Integration engine (e.g. Mirth) – outbound HL7 v2 | Built (phase 57c) | `hl7.py`: ADT A28 / A31 / A04 / A01 / A02 / A03 / A11 and ORM^O01 queued in `hl7_messages` at the event (never raises), sent by the job worker over MLLP with ACKs, in order per channel, backoff; channels from `HMS_HL7_CHANNELS` |
 | Off-site backup storage (NAS / SAN folder, S3-compatible cloud) | Built (phase 57b) | `offsite.py`: verified folder copies and S3 PUT with stdlib SigV4; uncopied bundles are never pruned; targets only from the environment, never a web page |
 | Payment gateway | Future | Hosted payment page; only gateway reference ids stored, never card data |
@@ -314,7 +315,7 @@ notes):
 |---|---|---|
 | `HMS_SECRET_KEY` | Environment | Generated once into `instance/secret_key` |
 | Database path | App config / environment | `instance/hms.sqlite` |
-| Upload folder and size limits | App config | `instance/uploads/`, 5 MB (32 MB for ICD-10 import) |
+| Upload folder and size limits | App config | `instance/uploads/`, 5 MB (32 MB for ICD-10 import, 64 MB for code-set imports) |
 | Session lifetime | App config | 8 hours |
 | Hospital name, address, logo, timezone, MRN format | Database (Settings) | Set in Master → Settings |
 | Feature switches (e.g. authorisation levels per section) | Database settings tables | Per module defaults |
@@ -325,7 +326,7 @@ notes):
 
 Environments:
 - **Development:** `flask --app hms run --debug`, local `instance/`.
-- **Test:** pytest creates a temporary database per test, `init_db` + seed data, CSRF disabled in tests only.
+- **Test:** pytest creates a temporary database per test, `init_db` + seed data, CSRF enabled (tokens submitted by tests; disabled only in the anonymous-access sweep test).
 - **Training / staging:** a copy of the application with its own `instance/` and demo data; never shares a
   database with production.
 - **Production:** debug off, HTTPS, Waitress / Gunicorn, secret key from the environment.
@@ -378,7 +379,7 @@ Secrets never go in git, logs, chat or the database dump shared for support.
 | Requests | CSRF token on every POST (form field `_csrf` or `X-CSRF-Token` header); POST for every change; open-redirect check on `next` |
 | Authorisation | Server-side `requires` / `require` on every route and JSON endpoint; record-level rules in engines |
 | Input | Parameterised SQL; Jinja auto-escaping (no `|safe` on user content); upload type and size checks; generated file names |
-| Output | Security headers on every response: `Content-Security-Policy` (everything from this server only; scripts and styles still allow `'unsafe-inline'` until inline `<script>` blocks and `on*` handlers move to static files), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cache-Control: no-store` on HTML pages, HSTS when `HMS_HTTPS=1` |
+| Output | Security headers on every response: `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` with all JavaScript in `static/*.js` and no inline scripts or `on*` handlers; `style-src` still allows `'unsafe-inline'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cache-Control: no-store` on HTML pages, HSTS when `HMS_HTTPS=1` |
 | Data at rest | Server disk encryption (BitLocker / LUKS); encrypted, access-controlled backups |
 | Accountability | Audit log of writes, logins and prints; soft delete with who / when; snapshots of clinical and financial values |
 | Privacy | Minimum necessary data per screen and per endpoint; no patient data in URLs beyond ids; no personal data in logs |
@@ -433,6 +434,6 @@ Not on the path: microservices, Kubernetes, event buses. Each would cost more in
 | Database | SQLite WAL, one file | PostgreSQL |
 | Auth | Password + session, per-menu / action privileges, lockout, optional / required TOTP two-step sign-in, idle timeout, hash-chained audit trail | QR enrolment and recovery codes, LDAP / SSO, named roles |
 | API | Internal JSON for page features | Versioned `/api/v1/`, HL7 v2, FHIR, API keys |
-| Integrations | Browser printing; ZATCA invoice XML / QR data generated (no Fatoora call yet); NPHIES FHIR R4 client built (`MockTransport` active, CHI HTTP ready) | ZATCA stamp + Fatoora, live CHI NPHIES onboarding, SMS / email, PACS, LIS, payment gateway, national platforms (plan phases 49, 53–57) |
+| Integrations | Browser printing; ZATCA invoice XML / QR data generated (no Fatoora call yet); NPHIES FHIR R4 client built (`MockTransport` active, CHI HTTP ready); outbound HL7 v2 MLLP built | ZATCA stamp + Fatoora, live CHI NPHIES onboarding, SMS / email, PACS DICOM, inbound LIS ORU, payment gateway, national platforms (plan phase 49) |
 | AI | None (rule-based decision support) | Optional draft-only assistants with audit |
-| Ops | One server, nightly backups, manual release | Multiple processes, reporting copy, job worker |
+| Ops | Single server with recovery bundles, standby pull/verify/restore, and `flask worker` off-site NAS/SAN/S3 backups | Multiple processes, reporting copy |

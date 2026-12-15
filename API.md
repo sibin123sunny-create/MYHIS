@@ -5,7 +5,7 @@ How Ḥayāh talks to browsers and to other systems. Source of truth: `CLAUDE.md
 catalogue in §15 is generated from the application's URL map, so it lists every endpoint that exists today.
 
 **Principle:** the product is a server-rendered web application. Its "API" today is HTML pages and form
-posts, plus eight small JSON endpoints that make pages interactive. A machine-facing API for external systems
+posts, plus eleven small JSON endpoints that make pages interactive. A machine-facing API for external systems
 is defined here (§8) but is built only when the first integration needs it.
 
 ---
@@ -15,7 +15,7 @@ is defined here (§8) but is built only when the first integration needs it.
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
 | Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (639 routes, §15) |
-| Page-helper JSON | The application's own JavaScript | JSON over GET | Built (11 `@json_endpoint` helpers, §5) |
+| Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
 | Integration API `/api/v1/` | LIS, PACS, portal / mobile | JSON, HL7 v2, FHIR R4 | Future (§8) |
@@ -46,7 +46,7 @@ is defined here (§8) but is built only when the first integration needs it.
 |---|---|
 | Method | Username + password on `/login`; a signed, HTTP-only, SameSite=Lax session cookie identifies the user afterwards (`Secure` and HSTS with `HMS_HTTPS=1`) |
 | Session | 8 hours; ends on `/logout` (POST), on deactivation of the user or of `can_login`, or on expiry |
-| Default deny | Every endpoint except `/login` and `/static/…` requires a signed-in user (`modules.PUBLIC_ENDPOINTS`); anonymous requests are redirected to `/login?next=<path>` (only local paths are honoured for `next`) |
+| Default deny | Every endpoint outside `modules.PUBLIC_ENDPOINTS` (`/login`, `/login/verify`, `/language`, `/blood-bank/eq/<token>`, and `/static/…`) requires a signed-in user; anonymous requests are redirected to `/login?next=<path>` (only local paths are honoured for `next`, while invalid `/blood-bank/eq/<token>` tokens return 404) |
 | Fail closed | A signed-in request is allowed only for a shared lookup (`SHARED_ENDPOINTS`), a signed-in page (`SIGNED_IN_ENDPOINTS`: account, logout, dashboard), a view that checks the record itself (`SELF_CHECKED_ENDPOINTS`), or a menu's endpoint when the user has that menu's view privilege; any other endpoint → 403, also for admin |
 | CSRF | Every POST carries the session's token: form field `_csrf`, or header `X-CSRF-Token` for script calls. Missing / wrong token → 400 |
 | Lockout | 5 failed sign-ins per username (since its last success) or 20 per address within 15 minutes lock sign-in for 15 minutes after the last failure; the message is the same for unknown usernames |
@@ -93,7 +93,7 @@ Read-only, called by the application's own scripts, same session and privileges 
 | `GET /emr/icd10` | Diagnosis picker | `emr_patients:view` | `q` (empty = user's most used) | `{frequent: bool, results: [{id, code, description}]}` |
 | `GET /emr/orders/services` | Order picker | `emr_patients:view` | `q`, `category_id` | `{results: [{id, code, name, category, subcategory, department, price, instructions}]}` |
 | `GET /inventory/api/items` | Purchase / stock / pharmacy / patient indent line editors | Any inventory menu, a pharmacy panel or Patient Indent | `q`, `store_id`, `vendor_id` | `{results: [{id, code, name, …, stock, rate, discount_pct, sale}]}` |
-| `GET /nursing/mar/<aid>/scan-check` | Barcode MAR scanner (`mar_scan.js`) | `mar_mar:view` + admission access | `patient`, `item` (MRN/wristband or drug/batch barcode) | `{ok, patient_ok, item_ok, …}` five-rights match details |
+| `POST /nursing/mar/<aid>/scan-check` | Barcode MAR scanner (`mar_scan.js`) | `nursing_mar:create` + admission access (`X-CSRF-Token`) | `patient`, `item` (JSON body: MRN/wristband or drug/batch barcode) | `{ok, patient_ok, item_ok, …}` five-rights match details |
 
 Also HTML fragments for in-page loading: `GET /emr/encounter/<eid>/note-form` (a template's form, inline in
 the consultation step).
@@ -119,8 +119,12 @@ Rules for these endpoints:
 | `GET /patients/<pid>/photo`, `GET /emr/patient/<pid>/photo` | Patient photo | Patient / chart view privilege |
 | `GET /emr/report/<rid>/file` | Uploaded clinical report | `emr_patients:view` |
 | `GET /diagnostics/file/<fid>` | Result image / report file | Section staff, or the doctor once the result is authorised |
+| `GET /dental/image/<iid>` | Dental image / X-ray | `emr_patients:view` |
+| `GET /ivf/consents/<xid>/file` | Signed IVF consent scan | `ivf_cycles:view` or `ivf_donors:view` (by owner) |
 | `GET /vendors/contract-file/<cid>` | Vendor contract | Vendors menu |
 | `GET /master/deleted/photo/<row_id>` | Removed patient photo (restore preview) | Deleted Records menu |
+
+Also downloadable generated documents: ZATCA invoice XML (`GET /billing/einvoice/<eid>.xml`), NPHIES FHIR JSON (`GET /insurance/nphies/<mid>/json`), PDPL patient export JSON (`GET /privacy/patient/<pid>/export`), Downtime HTML snapshot (`GET /downtime/snapshot`), and CSV exports (`lab.rejections`, `reports/*`).
 
 - Files are stored under `instance/uploads/` with generated names and served only through these views (never
   as static files), with `nosniff`. Uploads accept only listed types (JPG, PNG, WebP, PDF) and sizes (5 MB;
@@ -198,8 +202,8 @@ Built only when a real integration starts; until then no machine endpoints exist
 | SMS / WhatsApp / email | Appointment reminders, results-ready notices | Future | `notify` module with one adapter per provider; messages written to an outbox table and sent by a worker; status Pending → Sent / Failed with retries |
 | Payment gateway | Online / card payments | Future | Hosted payment page or terminal; Ḥayāh stores only the gateway's reference and amount — never card data |
 | PACS viewer | Open images for an accession | Built (link) | `diag_settings` holds the viewer URL pattern; the browser opens it; no server-to-server call |
-| LIS / ADT / RIS interfaces | Orders out, results & ADT feeds | Built (`hl7_outbox`) | HL7 v2 MLLP outbox (`ADT^A01/A02/A03`, `ORM^O01`) with TCP sender (`HMS_HL7_CHANNELS`) |
-| Insurance / NPHIES | Eligibility, pre-authorisation, claims | Built (`nphies_messages`) | FHIR R4 `Bundle` builder + transport adapter (`Simulated` sandbox / HTTPS endpoint) |
+| LIS / ADT / RIS interfaces | Orders out, results & ADT feeds | Built (`hl7_messages`) | Outbound HL7 v2 MLLP outbox (`ADT^A28/A31/A04/A01/A02/A03/A11`, `ORM^O01`) with TCP sender (`HMS_HL7_CHANNELS`); inbound ORU future |
+| Insurance / NPHIES | Eligibility, pre-authorisation, claims | Built (`nphies_messages`) | FHIR R4 `Bundle` builder + transport adapter (`MockTransport` / `HttpTransport`) |
 
 Fault tolerance for every outbound call:
 - Never inside the user's request when it can wait: write to the outbox in the same transaction, send from the

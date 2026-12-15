@@ -122,7 +122,7 @@ except table headers, which are uppercase captions. Never use text below 0.75rem
 - Buttons say what happens: **Save**, **Save & next**, **Mark arrived in bed**, **Authorise**, not "Submit" or "OK".
 - Use the hospital's terms consistently: Encounter / Visit, MRN, Admission, Nursing station, Bed, Order, Result,
   Invoice. The same object has the same name in every module.
-- Dates: `09 Dec 2026`; date-time: `09 Dec 2026 14:05` (24-hour). Relative times ("12 min ago") only next to the
+- Dates: `09 Dec 2026`; date-time: `09 Dec 2026 14:05` (24-hour, or 12-hour `02:05 PM` / `02:05 م` via `time12` in charts/views). Relative times ("12 min ago") only next to the
   absolute time, never instead of it.
 - Money: currency code once in the column header or total, two decimals, thousand separators.
 

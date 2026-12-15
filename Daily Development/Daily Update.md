@@ -4867,8 +4867,8 @@ No development commits on 12 and 13 Dec.
 - **Daily log:** found deleted from disk; the user chose to keep it and update it together with the other documents.
 - **Docs check** (user asked to check and update every project document): stale lines fixed in `CLAUDE.md`
   (recommended next), `IMPLEMENTATION_PLAN.md` (phase 55 / 57 rows, recommended order) and `handoff.md` (current state).
-- **Phase 58a (Blood Bank foundation):** built `hms/blood_bank/` (`masters.py`, `donors.py`, `bb_questionnaire.js`,
-  11 `bb_*` tables, `inv_stores.is_blood_bank` sub-store link): Master → *Blood Bank Setup* (ISBT 128 products,
+- **Phase 58a (Blood Bank foundation, `b7d1d2f`):** built `hms/blood_bank/` (`masters.py`, `donors.py`, `bb_questionnaire.js`,
+  10 `bb_*` tables, `inv_stores.is_blood_bank` sub-store link): Master → *Blood Bank Setup* (ISBT 128 products,
   conditional questionnaires + sub-questions with auto-deferral rules, empty blood bags linked to Blood Bank sub-stores);
   *Blood Bank → Donors & Screening* (donor registration with Saudi ID/Iqama check, 56-day interval & permanent/temporary
   blocks, expiring single-use public e-Questionnaire token without PII, manual questionnaire entry, verification, and
@@ -4876,6 +4876,9 @@ No development commits on 12 and 13 Dec.
   and `Choice` answers against configured options on both public and manual forms (main + sub-questions), and blocked
   downgrading a `Permanent` questionnaire deferral flag to `Temporary` during verification (also hiding `Temporary` in
   `donation.html`). Added workflow tests and Arabic translations; `i18n-missing` = 0 and all 277 tests pass.
+- **Documentation audit (all 12 project docs):** verified every table/column count (`203` tables, `21` domains in `DATABASE.md`),
+  route/JSON/download references (`API.md`), CSP/env/engine/test descriptions (`ARCHITECTURE.md`, `AGENTS.md`, `TESTING.md`),
+  and phase status (`CLAUDE.md`, `GEMINI.md`, `handoff.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `DESIGN.md`, `Daily Update.md`).
 
 **Next:** continue Blood Bank (58b–58c: collection, component separation, TTI/ABO release, cross-match, issue, transfusion), then CSSD.
 

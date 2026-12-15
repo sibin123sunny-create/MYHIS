@@ -1,14 +1,14 @@
 # Ḥayāh – test strategy
 
 How the system is tested, what each layer protects, and what to add with each feature.
-Run everything with `.venv/Scripts/python -m pytest -q` (273 tests, about 14–17 minutes; keep it passing). The full
+Run everything with `.venv/Scripts/python -m pytest -q` (277 tests, about 14–17 minutes; keep it passing). The full
 suite runs before every push (a module `-k` subset once missed a failure in another module's test).
 
 ## 1. Layers
 
 | Layer | Where | What it proves |
 |---|---|---|
-| Unit | small functions in `tests/test_app.py` (`safe_path`, `finite_float`, `password_problem`, `ipd.census`) | rules with many edge cases, without HTTP |
+| Unit | small functions in `tests/test_app.py` (`safe_path`, `finite_float`, `password_problem`, `ipd.census`, `ews`, `ot_tariff`, `einvoice`, `blood_bank.evaluate_exam` / `_valid_answer`) | rules with many edge cases, without HTTP |
 | Route / integration | Flask test client against a temporary SQLite file (`app` / `client` fixtures) | a page or action end to end: privileges, CSRF, validation, database effect, audit |
 | Workflow | one test walks a whole process (purchase PR → payment, lab sample → authorised result, admission → discharge) | steps hand over correctly and status rules hold |
 | Invariants | helpers such as `assert_bill_invariants(app)` called after a workflow | money and stock always add up, whatever path got there |
@@ -35,6 +35,7 @@ suite runs before every push (a module `-k` subset once missed a failure in anot
 8. **Data safety** – backup integrity, migrations on an old database, recovery bundles (tampering, stale or suspect
    bundles refused), off-site copies with retry.
 9. **Language** – data stays English whatever the user's language; Arabic catalogue complete.
+10. **Blood bank donor safety** – public e-Questionnaire token isolation (404 on invalid/used/expired tokens, no donor PII exposed), strict `Yes/No` and `Choice` validation on main and sub-questions (both public and manual forms), refusal to pass or downgrade a `Permanent` deferral flag to `Temporary`, and physical-exam auto-deferral thresholds.
 
 ## 3. Rules for new tests
 

@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 203 tables, 22 domains |
+| Size today | 203 tables, 21 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -357,7 +357,7 @@ that changes the schema.
 
 | Seed | When | Content |
 |---|---|---|
-| Reference data | Fresh install, only into empty tables | Departments, lookups, vital parameters / categories, Morse Fall Scale, form templates (incl. Daily Round Note), chief complaints, ICD-10 subset, service catalogue and lab parameters, diagnostic rooms / settings, generics / doses / items, stores, tax groups, drug interactions, bed categories and a sample bed hierarchy |
+| Reference data | Fresh install, only into empty tables | Departments, lookups, vital parameters / categories, Morse Fall Scale, form templates (incl. Daily Round Note), chief complaints, ICD-10 subset, service catalogue and lab parameters, diagnostic rooms / settings, generics / doses / items, stores (incl. Blood Bank Sub-Store), tax groups, drug interactions, bed categories and sample bed hierarchy, starter ISBT products, donor questionnaire and blood bag type |
 | Administrator | `flask --app hms init-db` | One `admin` login; the password is entered by the installer or taken from `HMS_ADMIN_PASSWORD`, never stored in files |
 | Demo data | `flask --app hms seed-demo`, development / training only | Doctors, patients, appointments |
 | Tests | Each test | Fresh temporary database with `init_db` + `seed_demo` |
