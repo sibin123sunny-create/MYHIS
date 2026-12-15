@@ -4890,6 +4890,15 @@ No development commits on 12 and 13 Dec.
   updated stale counts/retention/bridge summaries in `API.md`, `CLAUDE.md`, `README.md`, `IMPLEMENTATION_PLAN.md`, `handoff.md`,
   and `Daily Update.md`, and re-verified `test_route_catalogue_in_api_md_matches_the_app`.
 
-**Next:** continue Blood Bank (58b–58c: collection, component separation, TTI/ABO release, cross-match, issue, transfusion), then CSSD.
+- **Phase 58b-1 – blood collection (Claude Code):** the user read all docs and asked for the next step; chose 58b.
+  Plan entry *Phase 58b* written (two parts). Built `hms/blood_bank/collection.py` (`/blood-bank/collection`, menu
+  `bb_collection`, granted by hand): ISBT 128 donation identification number (facility number setting, placeholder
+  `W0000`, check character per ISO 7064 Mod 37-2 – tested against the published example G123498654321 → H), one bag
+  taken from the Blood Bank store first expiry first, times / volume / outcome / donor reaction, donor's 56-day
+  interval started, whole-blood unit in quarantine, 100 × 50 mm bag labels. New tables `bb_settings`, `bb_collections`,
+  `bb_units`. Arabic added (also the blood bank validation messages that 58a left in English). Found: about 410
+  validation messages app-wide (`errors.append`) have no Arabic and aren't covered by the coverage test – follow-up.
+
+**Next:** Blood Bank 58b-2 (component separation, TTI / ABO testing, two-person release, blood stock), then 58c, then CSSD.
 
 ---

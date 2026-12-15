@@ -2,7 +2,7 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest. Phases 0–58a are written up below as built (12–13 wait for a confirmed LIS / PACS
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–58a and 58b-1 are written up below as built (12–13 wait for a confirmed LIS / PACS
 vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phase
 49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order).
@@ -87,6 +87,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
 | 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
 | 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
+| 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation, TTI / ABO testing, two-person release, blood stock, expiry and discard (58b-1 collection, 58b-2 processing and stock) | 58a |
 
 ---
 
@@ -1465,6 +1466,56 @@ the data the system already holds.
 
 ---
 
+## Phase 58b — Blood Bank: collection, component processing, testing, release and stock — 58b-1 done, 58b-2 next
+
+**Goal:** a donor who passed screening (58a) gives blood; the donation is numbered with an ISBT 128 Donation
+Identification Number (DIN), separated into components, tested (ABO / Rh and transfusion-transmitted infections),
+released by a second person and held as blood stock until 58c issues it. Built in two parts, each pushed after a full
+test run.
+
+- **No change to `bb_donations` statuses** (its CHECK list ends at `Collected`): everything after screening lives in
+  new tables, so existing databases need no table rebuild.
+- **58b-1 – collection (built)** (`hms/blood_bank/collection.py`, blueprint `bbcollect` `/blood-bank/collection`, menu
+  `bb_collection` view / create / print, granted by hand; test
+  `test_blood_bank_58b_collection_din_bag_use_labels_and_interval`, helper `bb58_passed_donation`):
+  - `bb_settings` (one row): the facility identification number (FIN). Seeded with the placeholder `W0000`, shown
+    with a warning until the hospital enters the number ICCBBA assigns. Edited on Master → Blood Bank Setup.
+  - DIN = FIN (5) + year (2) + sequence (6), allocated at collection (not at screening, so deferrals use no numbers);
+    eye-readable `W0000 26 000 001` style with the ISO/IEC 7064 Mod 37-2 check character boxed; Code 128 barcode of
+    `=` + DIN + `00` flags (`barcode.code128_svg`). Test: the published example `G123498654321` → check `H`.
+  - Gate: donation `Exam passed` with today's Fit exam, `eligibility_problems()` re-run, one empty bag of the bag
+    type's item taken first expiry first from a chosen Blood Bank sub-store (`inventory.issue_fefo`, kind
+    `Blood collection`, ref = DIN); no bag in stock → refused.
+  - `bb_collections` (one per donation): DIN, bag type, store, bag batch, start / end time, volume, outcome
+    (Complete / Incomplete / Failed), donor reaction (None / Mild / Moderate / Severe + note), phlebotomist.
+    Sets the donation `Collected` and `bb_donors.last_donation_at` (the 56-day rule), also for incomplete
+    collections. A Complete or Incomplete collection creates the first unit (`bb_units`, the bag type's whole-blood
+    product) in **Quarantine**; a Failed one creates none.
+  - Bag / sample labels (privilege `bb_collection:print`, each print audited), one per page, LTR.
+- **58b-2 – processing and stock** (`hms/blood_bank/processing.py`, blueprints `bbproc` `/blood-bank/processing`
+  menu `bb_processing` view / edit / release, and `bbstock` `/blood-bank/stock` menu `bb_stock` view / discard /
+  print, granted by hand):
+  - `bb_units`: DIN + product code, parent unit, volume, ABO / Rh, expiry (collection time + the product's shelf life
+    in days and hours – platelets count from collection, not separation), status Quarantine / Available / Processed /
+    Discarded (58c adds reservation and issue).
+  - Separation: whole blood → components (count ≤ the bag system's bags, no whole-blood product among them, not from
+    an Incomplete collection); the parent unit becomes Processed; components start in Quarantine.
+  - `bb_tti_tests` master (seeded: HIV Ag/Ab, HBsAg, anti-HBc, anti-HCV, syphilis, HTLV-I/II, NAT HIV/HBV/HCV;
+    editable list on Blood Bank Setup) and `bb_donation_tests` (one current result per donation and test:
+    Non-reactive / Reactive / Indeterminate, who entered it). ABO / Rh confirmation on `bb_collections`.
+  - Reactive: confirmed by a tick, discards every unit of the donation (and any separated later), blocks the donor
+    (`TTI reactive`). **Decision for the hospital:** whether one initially reactive screen blocks permanently or only
+    after a repeat / confirmatory test; built as a permanent block that can be lifted with a reason.
+  - Release: every active test Non-reactive and ABO / Rh confirmed, by a user who entered none of the results; a group
+    that differs from the donor's recorded group holds the release; the units' group comes only from the confirmed
+    test. Expired units can't be released.
+  - Blood stock: Available units by product and group, quarantine, expiring soon, expired (shown as expired when
+    read, no background job), discard with reason; unit label print.
+- **Done when:** a passed donor is collected with a valid DIN and label, the bag leaves the store, components are
+  separated, tested, released by a second person and listed as stock; reactive and expired units can't be released.
+
+---
+
 ## Phase 57d — PostgreSQL option — deferred (inventory only)
 
 **Deferred (15 Dec 2026, agreed with the user):** 57a–57c meet the backup and recovery need (standby restore, hourly
@@ -1767,7 +1818,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58a are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58a and 58b-1 are built (phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -1822,7 +1873,7 @@ reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnos
 
 ### Track C — roadmap modules (`CLAUDE.md` target roadmap)
 
-Blood bank (58a donor screening built; 58b–58c collection, component separation, TTI/ABO release, cross-match, issue and transfusion monitoring – links to OT blood requests and ER) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
+Blood bank (58a donor screening and 58b-1 collection built; 58b-2 component separation, TTI/ABO release, cross-match, issue and transfusion monitoring – links to OT blood requests and ER) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
 partograph, delivery, birth registration, APGAR, growth charts) · ICU (scores, ventilator charting, device data) ·
 Mortuary · Oncology (regimens, cycles, toxicity, tumour board) · Rehabilitation · Dietary · Home care · Patient portal
 and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets).
@@ -1831,7 +1882,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** continue Blood Bank (58b collection, component processing, TTI/ABO release; 58c cross-match, issue, transfusion monitoring) or another Track C module (CSSD), since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** continue Blood Bank (58b-2 component processing, TTI/ABO release, stock; 58c cross-match, issue, transfusion monitoring) or another Track C module (CSSD), since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built; 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

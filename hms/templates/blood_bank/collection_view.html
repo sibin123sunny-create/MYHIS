@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ din_text }} · {{ c.donor_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono" dir="ltr">{{ din_text }} <span class="bb-check">{{ check }}</span></span>
+      <span class="badge {{ 'ok' if c.outcome == 'Complete' else ('warn' if c.outcome == 'Incomplete' else 'danger') }}">{{ tr(c.outcome) }}</span></h1>
+    <p class="muted">{{ tr("Donor:") }} {{ c.donor_name }} <span class="mono">{{ c.donor_no }}</span> · {{ tr("Donation") }} <a class="mono" href="{{ url_for('bbdonor.donation_view', eid=c.donation_id) }}">{{ c.donation_no }}</a></p>
+  </div>
+  <div class="actions">
+    {% if can('bb_collection', 'print') and units %}
+    <a class="btn" href="{{ url_for('bbcollect.labels', cid=c.id) }}" target="_blank">{{ tr("Print labels") }}</a>
+    {% endif %}
+    <a class="btn ghost" href="{{ url_for('bbcollect.index') }}">{{ tr("Blood Collection") }}</a>
+  </div>
+</div>
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("Collection") }}</h2>
+    <dl class="kv">
+      <dt>{{ tr("Blood bag") }}</dt><dd>{{ c.bag_name }} · {{ tr(c.bag_system) }}{% if c.bag_batch_no %} · {{ tr("Batch") }} <span class="mono">{{ c.bag_batch_no }}</span>{% endif %}</dd>
+      <dt>{{ tr("Store") }}</dt><dd>{{ c.store_name }}</dd>
+      <dt>{{ tr("Time") }}</dt><dd>{{ c.started_at|nice_date }} {{ c.started_at[11:16]|time12 }} – {{ c.ended_at[11:16]|time12 }}</dd>
+      <dt>{{ tr("Volume") }}</dt><dd>{{ c.volume_ml }} mL</dd>
+      <dt>{{ tr("Donor reaction") }}</dt><dd>{{ tr(c.reaction) }}{% if c.reaction_note %} — {{ c.reaction_note }}{% endif %}</dd>
+      {% if c.note %}<dt>{{ tr("Note") }}</dt><dd>{{ c.note }}</dd>{% endif %}
+      <dt>{{ tr("Collected by") }}</dt><dd>{{ c.collector_name or '—' }}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <h2>{{ tr("Blood units") }}</h2>
+    {% if units %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Unit") }}</th><th>{{ tr("Product") }}</th><th class="right">{{ tr("Volume") }}</th><th>{{ tr("Expires") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+      <tbody>
+      {% for u in units %}
+        <tr>
+          <td class="mono" dir="ltr">{{ u.product_code }}</td>
+          <td>{{ u.product_name }}</td>
+          <td class="right">{{ u.volume_ml or '—' }}{% if u.volume_ml %} mL{% endif %}</td>
+          <td>{{ u.expires_at|nice_date }} {{ u.expires_at[11:16]|time12 }}</td>
+          <td><span class="badge {{ STATUS_CLASS.get(u.status, '') }}">{{ tr(u.status) }}</span>{% if u.discard_reason %} <span class="muted small">{{ u.discard_reason }}</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">{{ tr("No blood unit: the collection failed.") }}</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

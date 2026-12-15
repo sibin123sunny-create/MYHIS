@@ -2,8 +2,10 @@
 
 Shared helpers, eligibility thresholds, deferral / block management and starter seed data for the
 `hms/blood_bank/` package. Collection, component processing, TTI/ABO release, external stock and EMR
-transfusion requests follow in phases 58b and 58c.
+transfusion requests follow in phase 58c. Phase 58b adds the ISBT 128 donation identification number (DIN),
+collection outcomes and blood units (`bb_units`) below.
 """
+import re
 from datetime import date, datetime, timedelta
 
 from ..diagnostics import next_no
@@ -19,6 +21,14 @@ DONATION_STATUSES = [
     "Questionnaire verified", "Exam passed", "Deferred", "Collected", "Cancelled",
 ]
 ARM_INSPECTIONS = ["Clear", "Lesions", "Scars"]
+
+# Phase 58b: collection and units
+COLLECTION_OUTCOMES = ["Complete", "Incomplete", "Failed"]
+DONOR_REACTIONS = ["None", "Mild", "Moderate", "Severe"]
+UNIT_STATUSES = ["Quarantine", "Available", "Processed", "Discarded", "Reserved", "Issued", "Transfused", "Returned"]
+PLACEHOLDER_FIN = "W0000"
+FIN_RE = re.compile(r"[A-Z][0-9]{4}")
+ISO7064_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ*"
 
 MIN_DONATION_INTERVAL_DAYS = 56
 MIN_AGE = 18
@@ -236,3 +246,58 @@ def seed(db):
         bag_item_id = bag_item["id"]
     db.execute("""INSERT OR IGNORE INTO bb_bag_types (name, bag_system, item_id, isbt_product_id, volume_ml, anticoagulant)
                   VALUES ('Triple Bag 450 mL', 'Triple', ?, ?, 450, 'CPDA-1 / SAGM')""", (bag_item_id, wb_id))
+
+
+# ---------------- ISBT 128 (phase 58b) ----------------
+
+def iso7064_check(text):
+    """ISO/IEC 7064 Mod 37-2 check character of an ISBT 128 string (the DIN without '=' and flags).
+    Published example: G123498654321 -> 'H'."""
+    total = 0
+    for ch in text.upper():
+        total = ((total + ISO7064_CHARS.index(ch)) * 2) % 37
+    return ISO7064_CHARS[(38 - total) % 37]
+
+
+def facility_code(db):
+    r = db.execute("SELECT facility_code FROM bb_settings WHERE id = 1").fetchone()
+    return (r["facility_code"] if r else None) or PLACEHOLDER_FIN
+
+
+def next_din(db, today=None):
+    """Next donation identification number: FIN (5) + 2-digit year + 6-digit sequence (per FIN and year)."""
+    fin = facility_code(db)
+    prefix = fin + (today or date.today()).strftime("%y")
+    last = db.execute("SELECT MAX(din) FROM bb_collections WHERE din LIKE ? AND length(din) = 13",
+                      (prefix + "%",)).fetchone()[0]
+    seq = int(last[7:]) + 1 if last else 1
+    if seq > 999999:
+        raise ValueError("ISBT 128 donation numbers for this year are used up.")
+    return f"{prefix}{seq:06d}"
+
+
+def din_display(din):
+    """Eye-readable DIN in the 4-3-3-3 grouping (the check character is shown boxed beside it)."""
+    return f"{din[:4]} {din[4:7]} {din[7:10]} {din[10:]}" if din and len(din) == 13 else (din or "")
+
+
+def unit_expiry(collected_at, product):
+    """Expiry of a unit: collection time + the product's shelf life (days and hours), 'YYYY-MM-DD HH:MM:SS'."""
+    start = datetime.strptime(collected_at[:19], "%Y-%m-%d %H:%M:%S")
+    end = start + timedelta(days=product["shelf_life_days"] or 0, hours=product["shelf_life_hours"] or 0)
+    return end.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def create_unit(db, collection, product, volume, parent_id=None, status="Quarantine", user_id=None,
+                discard_reason=None):
+    """Insert a blood unit (whole blood at collection, or a component at separation)."""
+    unit_no = collection["din"] + product["product_code"]
+    return db.execute("""INSERT INTO bb_units (unit_no, din, collection_id, donation_id, parent_unit_id, isbt_product_id,
+                                              product_code, product_name, volume_ml, collected_at, expires_at, status,
+                                              discarded_at, discarded_by, discard_reason, created_by)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                      (unit_no, collection["din"], collection["id"], collection["donation_id"], parent_id, product["id"],
+                       product["product_code"], product["name"], volume, collection["started_at"],
+                       unit_expiry(collection["started_at"], product), status,
+                       datetime.now().strftime("%Y-%m-%d %H:%M:%S") if status == "Discarded" else None,
+                       user_id if status == "Discarded" else None, discard_reason, user_id)).lastrowid

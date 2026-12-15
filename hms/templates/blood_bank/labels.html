@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <title>{{ tr("Blood bag labels · Ḥayāh") }}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  <style>
+    /* one label per page: {{ w }} x {{ h }} mm */
+    @page { size: {{ w }}mm {{ h }}mm; margin: 0; }
+    body { background: #fff; color: #000; margin: 0; }
+    .noprint { margin: 12px; display: flex; gap: 8px; align-items: center; }
+    .bb-label { box-sizing: border-box; width: {{ w }}mm; height: {{ h }}mm; padding: 2mm 3mm; overflow: hidden;
+                font-family: Arial, Helvetica, sans-serif; line-height: 1.15; font-size: 8pt; border: 1px dashed #999;
+                margin: 0 12px 12px; page-break-after: always; break-after: page; display: flex; flex-direction: column; }
+    .bb-label .code { text-align: center; }
+    .bb-label .code svg { max-width: 100%; height: auto; }
+    .bb-label .din { font-family: "Courier New", monospace; font-weight: 700; font-size: 13pt; text-align: center; }
+    .bb-label .din .check { border: 1.5px solid #000; padding: 0 3px; margin-inline-start: 4px; }
+    .bb-label .row { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
+    .bb-label .product { font-weight: 700; font-size: 9pt; }
+    .bb-label .quarantine { font-weight: 700; border: 1.5px solid #000; padding: 0 4px; }
+    .bb-label .group { font-weight: 700; font-size: 14pt; }
+    .bb-label .fin-warn { font-weight: 700; }
+    @media print { .noprint { display: none; } .bb-label { border: 0; margin: 0; } }
+  </style>
+</head>
+<body{% if autoprint %} data-autoprint{% endif %}>
+  <div class="noprint"><button class="btn primary" type="button" data-print>{{ tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ tr("Close") }}</button>
+    <span class="muted small">{{ w }} × {{ h }} mm · {{ tr('1 copy each') if copies == 1 else tr('%(n)s copies each', n=copies) }}</span></div>
+  {% for u in units %}{% for n in range(copies) %}
+  <div class="bb-label">
+    <div class="code">{{ bar }}</div>
+    <div class="din">{{ din_text }}<span class="check">{{ check }}</span></div>
+    <div class="row"><span class="product">{{ u.product_code }} · {{ u.product_name }}</span><span>{{ u.volume_ml or '' }}{% if u.volume_ml %} mL{% endif %}</span></div>
+    <div class="row"><span>Collected {{ u.collected_at[:16] }}</span><span>Expires {{ u.expires_at[:16] }}</span></div>
+    <div class="row">
+      {% if u.abo_group and u.status != 'Quarantine' %}<span class="group">{{ u.abo_group }} {{ 'Rh D Pos' if u.rh_d == 'Positive' else 'Rh D Neg' }}</span>
+      {% else %}<span class="quarantine">QUARANTINE · NOT FOR TRANSFUSION</span>{% endif %}
+      {% if c.din[:5] == placeholder %}<span class="fin-warn">TEST FACILITY NUMBER</span>{% endif %}
+    </div>
+  </div>
+  {% endfor %}{% endfor %}
+</body>
+</html>

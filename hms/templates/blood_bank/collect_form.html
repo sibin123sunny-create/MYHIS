@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Collect blood") }} · {{ e.donor_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Collect blood") }} · {{ e.donor_name }} <span class="mono muted">{{ e.donation_no }}</span></h1>
+    <p class="muted">{{ tr("Donor:") }} <span class="mono">{{ e.donor_no }}</span> · {{ tr(e.gender) }} · {{ e.blood_group or tr('Blood group unknown') }} · {{ tr("ISBT Product:") }} <span class="mono">{{ e.product_code }}</span> {{ e.product_name }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ tr("Donation") }}</a></div>
+</div>
+{% if fin == placeholder %}
+<div class="flash error">{{ tr("The facility number is still the placeholder W0000. Enter the number ICCBBA assigned to the hospital before labelling real blood.") }}</div>
+{% endif %}
+{% if exam %}
+<p class="muted small">{{ tr("Physical exam:") }} {{ exam.bp_systolic }}/{{ exam.bp_diastolic }} mmHg · {{ exam.pulse }} bpm · Hb {{ exam.hemoglobin }} g/dL · {{ exam.weight_kg }} kg · {{ exam.examined_at[11:16]|time12 }}</p>
+{% endif %}
+{% if not bags %}
+<div class="flash error">{{ tr("No active blood bag type. Set one up in Master → Blood Bank Setup → Blood Bags.") }}</div>
+{% endif %}
+{% if not stores %}
+<div class="flash error">{{ tr("No Blood Bank sub-store is marked yet. Set one in Master → Stores & Taxes.") }}</div>
+{% endif %}
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="grid">
+    <label>{{ tr("Blood bag") }}
+      <select name="bag_type_id" required>
+        <option value="">{{ tr("Choose…") }}</option>
+        {% for b in bags %}<option value="{{ b.id }}" {{ 'selected' if b.id == current.bag_type_id }}>{{ b.name }} · {{ tr(b.bag_system) }} · {{ b.volume_ml }} mL</option>{% endfor %}
+      </select>
+    </label>
+    <label>{{ tr("Take the bag from") }}
+      <select name="store_id" required>
+        <option value="">{{ tr("Choose…") }}</option>
+        {% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == current.store_id }}>{{ s.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>{{ tr("Started") }} <input type="time" name="started" value="{{ current.started }}" required></label>
+    <label>{{ tr("Ended") }} <input type="time" name="ended" value="{{ current.ended }}" required></label>
+    <label>{{ tr("Volume (mL)") }} <input type="number" name="volume_ml" min="0" max="600" value="{{ current.volume_ml }}"></label>
+    <label>{{ tr("Outcome") }}
+      <select name="outcome" required>
+        {% for o in outcomes %}<option value="{{ o }}" {{ 'selected' if o == current.outcome }}>{{ tr(o) }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>{{ tr("Donor reaction") }}
+      <select name="reaction">
+        {% for r in reactions %}<option value="{{ r }}" {{ 'selected' if r == current.reaction }}>{{ tr(r) }}</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+  <label>{{ tr("Reaction details (required when there was a reaction)") }} <input name="reaction_note" maxlength="300" value="{{ current.reaction_note or '' }}"></label>
+  <label>{{ tr("Note (required when the collection failed)") }} <input name="note" maxlength="300" value="{{ current.note or '' }}"></label>
+  <p class="muted small">{{ tr("Saving takes one bag out of the chosen store, gives the donation its ISBT 128 number and puts the blood in quarantine until it is tested and released.") }}</p>
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ back }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr("Save collection") }}</button>
+  </div>
+</form>
+{% endblock %}

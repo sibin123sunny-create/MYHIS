@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (640 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (645 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -348,6 +348,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/blood-bank/donors/donation/<int:eid>/verify` | `bbdonor.verify_questionnaire` | bb_donors | Verify donor questionnaire: `pass` or `defer` with permanent/temporary block creation (permanent flags cannot be passed or downgraded to temporary) (`verify`). |
 | POST | `/blood-bank/donors/donation/<int:eid>/cancel` | `bbdonor.cancel_donation` | bb_donors | Cancel an open screening episode before collection or deferral with `cancel_reason` (`edit`). |
 | GET,POST | `/blood-bank/donors/donation/<int:eid>/exam` | `bbdonor.physical_exam` | bb_donors | Physical examination (weight, Hb, BP, pulse, temperature, arm check); auto-passes or auto-defers (`edit`). |
+| GET | `/blood-bank/collection/` | `bbcollect.index` | bb_collection | Donations whose exam passed (Collect today) and the collections of a day (`day`). |
+| GET,POST | `/blood-bank/collection/donation/<int:eid>` | `bbcollect.collect` | bb_collection | Collect blood (`create`): today's Fit exam and eligibility re-checked, ISBT 128 DIN allocated, one bag issued first expiry first from a Blood Bank store, times / volume / outcome / reaction; donation Collected, donor's last donation set, whole-blood unit in Quarantine. |
+| GET | `/blood-bank/collection/<int:cid>` | `bbcollect.view` | bb_collection | Collection record: DIN with check character, bag batch, reaction, blood units. |
+| GET | `/blood-bank/collection/<int:cid>/labels` | `bbcollect.labels` | bb_collection | Bag labels 100 × 50 mm (`print`, audited): Code 128 of `=DIN00`, eye-readable DIN with boxed ISO 7064 check character, product, expiry, quarantine (`copies` 1–6, `preview`). |
 
 #### EMR
 
@@ -709,6 +713,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/blood-bank/questions/<int:qid>` | `bbmaster.questions` | bb_master | Edit an existing questionnaire question or sub-question. |
 | GET,POST | `/master/blood-bank/bags` | `bbmaster.bags` | bb_master | Blood Bag Master linking bag types to ISBT products and empty blood bag store items (`Blood bag`). |
 | GET,POST | `/master/blood-bank/bags/<int:bid>` | `bbmaster.bags` | bb_master | Edit a Blood Bag Master definition. |
+| GET,POST | `/master/blood-bank/settings` | `bbmaster.settings` | bb_master | ISBT 128 facility identification number (FIN, one letter + four digits; placeholder `W0000` until ICCBBA assigns one) (`edit`). |
 | GET,POST | `/master/clinics` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/clinics/<int:cid>` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/complaints` | `clinicalmaster.complaints` | chief_complaints | Complaints |

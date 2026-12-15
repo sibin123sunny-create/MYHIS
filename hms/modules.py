@@ -273,6 +273,8 @@ MODULES = {
         "menu": [
             {"key": "bb_donors", "label": "Donors & Screening", "endpoint": "bbdonor.index",
              "blueprints": ["bbdonor"], "actions": ["view", "create", "edit", "verify"]},
+            {"key": "bb_collection", "label": "Blood Collection", "endpoint": "bbcollect.index",
+             "blueprints": ["bbcollect"], "actions": ["view", "create", "print"]},
         ],
     },
     "service_mgmt": {
@@ -435,7 +437,8 @@ MODULES = {
              "actions": ["view", "create", "edit"],
              "children": [{"label": "ISBT Products", "endpoint": "bbmaster.products"},
                           {"label": "Donor Questionnaire", "endpoint": "bbmaster.questions"},
-                          {"label": "Blood Bags", "endpoint": "bbmaster.bags"}]},
+                          {"label": "Blood Bags", "endpoint": "bbmaster.bags"},
+                          {"label": "Settings", "endpoint": "bbmaster.settings"}]},
             {"key": "diag_setup", "label": "Diagnostics Setup", "endpoint": "diagmaster.lab_tests",
              "blueprints": ["diagmaster"], "actions": ["view", "create", "edit"],
              "children": [{"label": "Lab tests", "endpoint": "diagmaster.lab_tests"},

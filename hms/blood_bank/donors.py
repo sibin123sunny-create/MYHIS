@@ -18,7 +18,7 @@ from ..identity import RULES as ID_RULES, format_problem, normalise as norm_id
 from ..inventory import num
 from ..modules import require, requires
 from . import (
-    ARM_INSPECTIONS, DONOR_STATUSES, DONOR_TYPES, apply_block, doc_no,
+    ARM_INSPECTIONS, DONOR_STATUSES, DONOR_TYPES, apply_block, din_display, doc_no,
     eligibility_problems, evaluate_exam, refresh_donor_block, unblock_donor,
 )
 
@@ -399,8 +399,10 @@ def donation_view(eid):
     exam = db.execute("""SELECT x.*, u.full_name AS examiner_name FROM bb_physical_exams x
                          LEFT JOIN users u ON u.id = x.examined_by WHERE x.donation_id = ?""", (eid,)).fetchone()
     eq_url = url_for("bbeq.fill", token=link["token"], _external=True) if link else None
+    collection = db.execute("SELECT id, din, outcome FROM bb_collections WHERE donation_id = ?", (eid,)).fetchone()
     return render_template("blood_bank/donation.html", e=e, q=q, answers=answers, link=link, eq_url=eq_url, exam=exam,
-                           now_str=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+                           now_str=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), collection=collection,
+                           din_display=din_display)
 
 
 @bp.route("/donation/<int:eid>/eq-link", methods=("POST",))

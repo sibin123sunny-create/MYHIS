@@ -12344,3 +12344,166 @@ def test_blood_bank_bridges_status_cancel_patient_shortcut_and_retention(client,
                        data={"_csrf": t, "cancel_reason": "No edit priv"}).status_code == 403
 
 
+
+
+def test_blood_bank_58b_collection_din_bag_use_labels_and_interval(client, app):
+    """58b-1: collection gives an ISBT 128 DIN, takes a bag from the Blood Bank store, quarantines the unit,
+    sets the donor's last donation (56-day rule) and prints labels."""
+    from hms.blood_bank import din_display, iso7064_check, next_din
+    from hms.inventory import stock_in
+    assert iso7064_check("G123498654321") == "H"  # published ISBT 128 example (JPAC Red Book annex 2)
+    assert din_display("G123498654321") == "G123 498 654 321"
+    login(client)
+    yy = date.today().strftime("%y")
+
+    # facility number: placeholder warning, invalid refused, valid saved
+    assert "placeholder W0000" in client.get("/blood-bank/collection/").get_data(as_text=True)
+    t = token(client, "/master/blood-bank/settings")
+    r = client.post("/master/blood-bank/settings", data={"_csrf": t, "facility_code": "12345"}, follow_redirects=True)
+    assert "one letter and four digits" in r.get_data(as_text=True)
+    with app.app_context():
+        assert next_din(get_db()) == f"W0000{yy}000001"
+
+    did, eid = bb58_passed_donation(client, app, "P580001", "Khalid Al-Otaibi")
+    page = client.get(f"/blood-bank/donors/donation/{eid}").get_data(as_text=True)
+    assert f"/blood-bank/collection/donation/{eid}" in page
+    with app.app_context():
+        db = get_db()
+        bag = db.execute("SELECT * FROM bb_bag_types WHERE active = 1 ORDER BY id LIMIT 1").fetchone()
+        store = db.execute("SELECT id FROM inv_stores WHERE is_blood_bank = 1").fetchone()["id"]
+    form = {"bag_type_id": str(bag["id"]), "store_id": str(store), "started": "00:00", "ended": "00:00",
+            "volume_ml": "450", "outcome": "Complete", "reaction": "None"}
+
+    # no bag in the Blood Bank store: refused, nothing written
+    t = token(client, f"/blood-bank/collection/donation/{eid}")
+    r = client.post(f"/blood-bank/collection/donation/{eid}", data={"_csrf": t, **form}, follow_redirects=True)
+    assert "No usable" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM bb_collections").fetchone()[0] == 0
+        stock_in(db, store, bag["item_id"], 3, "GRN", "TEST", None, "BAGLOT1", (date.today() + timedelta(days=300)).isoformat(), 12)
+        db.commit()
+
+    # a reaction needs a description
+    r = client.post(f"/blood-bank/collection/donation/{eid}", data={"_csrf": t, **form, "reaction": "Mild"},
+                    follow_redirects=True)
+    assert "Describe the donor reaction." in r.get_data(as_text=True)
+
+    r = client.post(f"/blood-bank/collection/donation/{eid}", data={"_csrf": t, **form}, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    din1 = f"W0000{yy}000001"
+    assert "Blood collected" in body and din_display(din1) in body
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM bb_collections WHERE donation_id = ?", (eid,)).fetchone()
+        assert c["din"] == din1 and c["bag_batch_no"] == "BAGLOT1" and c["volume_ml"] == 450
+        assert db.execute("SELECT status FROM bb_donations WHERE id = ?", (eid,)).fetchone()["status"] == "Collected"
+        assert db.execute("SELECT last_donation_at FROM bb_donors WHERE id = ?", (did,)).fetchone()[0][:10] == date.today().isoformat()
+        assert db.execute("SELECT SUM(qty) FROM stock_batches WHERE store_id = ? AND item_id = ?",
+                          (store, bag["item_id"])).fetchone()[0] == 2
+        mv = db.execute("SELECT * FROM stock_moves WHERE kind = 'Blood collection'").fetchone()
+        assert mv["qty"] == -1 and mv["ref_no"] == din1
+        u = db.execute("SELECT * FROM bb_units WHERE collection_id = ?", (c["id"],)).fetchall()
+        assert len(u) == 1 and u[0]["status"] == "Quarantine" and u[0]["unit_no"] == din1 + "E0312"
+        assert u[0]["expires_at"][:10] == (date.today() + timedelta(days=35)).isoformat()
+        cid = c["id"]
+
+    # the donation can't be collected twice; the donor can't start a new screening (56 days)
+    assert "Only a donation whose physical exam passed" in client.get(
+        f"/blood-bank/collection/donation/{eid}", follow_redirects=True).get_data(as_text=True)
+    t = token(client, f"/blood-bank/donors/{did}")
+    with app.app_context():
+        wb = get_db().execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0312'").fetchone()["id"]
+    r = client.post(f"/blood-bank/donors/{did}/screen", data={"_csrf": t, "isbt_product_id": str(wb)}, follow_redirects=True)
+    assert "56-day interval not met" in r.get_data(as_text=True)
+
+    # labels: DIN, boxed check character, quarantine; printing is audited
+    lab = client.get(f"/blood-bank/collection/{cid}/labels?preview=1").get_data(as_text=True)
+    assert din_display(din1) in lab and iso7064_check(din1) in lab and "QUARANTINE" in lab and "TEST FACILITY NUMBER" in lab
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_label' AND entity = 'bb_collection'"
+                                ).fetchone()[0] == 1
+
+    # an exam from another day must be repeated; a failed collection makes no unit but still counts as a donation
+    t = token(client, "/master/blood-bank/settings")
+    client.post("/master/blood-bank/settings", data={"_csrf": t, "facility_code": "W1234"})
+    did2, eid2 = bb58_passed_donation(client, app, "P580002", "Majed Al-Shehri")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_physical_exams SET examined_at = datetime('now', 'localtime', '-1 day') WHERE donation_id = ?", (eid2,))
+        db.commit()
+    assert "not recorded today" in client.get(f"/blood-bank/collection/donation/{eid2}",
+                                              follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_physical_exams SET examined_at = datetime('now', 'localtime') WHERE donation_id = ?", (eid2,))
+        db.commit()
+    t = token(client, f"/blood-bank/collection/donation/{eid2}")
+    r = client.post(f"/blood-bank/collection/donation/{eid2}", data={"_csrf": t, **form, "outcome": "Failed", "volume_ml": "40"},
+                    follow_redirects=True)
+    assert "Note why the collection failed." in r.get_data(as_text=True)
+    r = client.post(f"/blood-bank/collection/donation/{eid2}", data={"_csrf": t, **form, "outcome": "Failed", "volume_ml": "40",
+                                                                    "reaction": "Moderate", "reaction_note": "Fainted",
+                                                                    "note": "Vein collapsed"}, follow_redirects=True)
+    assert "Collection failed" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        c2 = db.execute("SELECT * FROM bb_collections WHERE donation_id = ?", (eid2,)).fetchone()
+        assert c2["din"] == f"W1234{yy}000001" and c2["reaction"] == "Moderate"
+        assert db.execute("SELECT COUNT(*) FROM bb_units WHERE collection_id = ?", (c2["id"],)).fetchone()[0] == 0
+        assert db.execute("SELECT last_donation_at FROM bb_donors WHERE id = ?", (did2,)).fetchone()[0] is not None
+
+    # privileges: a donor nurse without bb_collection can't collect; Arabic pages post English values
+    make_user(client, app, "bbscreen", ["bb_donors:view"])
+    relogin(client, "bbscreen")
+    assert client.get("/blood-bank/collection/").status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    arabic_pages_keep_english_values(app, client, {"bbcollect", "bbmaster"}, 2)
+    did3, eid3 = bb58_passed_donation(client, app, "P580003", "Faisal Al-Dosari")
+    for url in (f"/blood-bank/collection/donation/{eid3}", f"/blood-bank/collection/{cid}"):
+        html = client.get(url).get_data(as_text=True)
+        assert 'dir="rtl"' in html
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[؀-ۿ]", val.group(1) if val else text), (url, attrs, text)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
+def bb58_passed_donation(client, app, id_number, name, gender="Male", hb="14.5"):
+    """Blood Bank test helper: register a donor and take one donation through questionnaire and a Fit exam.
+    Returns (donor_id, donation_id)."""
+    t = token(client, "/blood-bank/donors/new")
+    client.post("/blood-bank/donors/new", data={
+        "_csrf": t, "id_type": "Passport", "id_number": id_number, "full_name": name, "gender": gender,
+        "date_of_birth": "1990-04-02", "phone": "0550000" + id_number[-3:], "blood_group": "O+"})
+    with app.app_context():
+        db = get_db()
+        did = db.execute("SELECT id FROM bb_donors WHERE id_number = ?", (id_number,)).fetchone()["id"]
+        wb = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0312'").fetchone()["id"]
+        qs = db.execute("""SELECT id, answer_type, deferral_answer FROM bb_questions
+                           WHERE isbt_product_id = ? AND active = 1 AND parent_question_id IS NULL""", (wb,)).fetchall()
+    t = token(client, f"/blood-bank/donors/{did}")
+    client.post(f"/blood-bank/donors/{did}/screen", data={"_csrf": t, "isbt_product_id": str(wb)})
+    with app.app_context():
+        eid = get_db().execute("SELECT id FROM bb_donations WHERE donor_id = ? ORDER BY id DESC LIMIT 1",
+                               (did,)).fetchone()["id"]
+    answers = {}
+    for q in qs:
+        if q["answer_type"] == "Yes/No":
+            answers[f"q_{q['id']}"] = "Yes" if q["deferral_answer"] == "No" else "No"
+        else:
+            answers[f"q_{q['id']}"] = "n/a"
+    t = token(client, f"/blood-bank/donors/donation/{eid}/questionnaire")
+    client.post(f"/blood-bank/donors/donation/{eid}/questionnaire", data={"_csrf": t, "pdpl_consent": "1", **answers})
+    t = token(client, f"/blood-bank/donors/donation/{eid}")
+    client.post(f"/blood-bank/donors/donation/{eid}/verify", data={"_csrf": t, "decision": "pass"})
+    t = token(client, f"/blood-bank/donors/donation/{eid}/exam")
+    client.post(f"/blood-bank/donors/donation/{eid}/exam", data={
+        "_csrf": t, "bp_systolic": "122", "bp_diastolic": "80", "pulse": "72", "temperature": "36.6",
+        "weight_kg": "75", "hemoglobin": hb, "hematocrit": "43", "arm_inspection": "Clear"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_donations WHERE id = ?", (eid,)).fetchone()["status"] == "Exam passed"
+    return did, eid

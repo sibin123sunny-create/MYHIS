@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Collection") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Collection") }}</h1>
+    <p class="muted">{{ tr("Donors whose physical exam passed, and the collections of the day.") }}</p></div>
+</div>
+{% if fin == placeholder %}
+<div class="flash error">{{ tr("The facility number is still the placeholder W0000. Enter the number ICCBBA assigned to the hospital before labelling real blood.") }}</div>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Ready for collection") }}</h2>
+  {% if waiting %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Donation") }}</th><th>{{ tr("Donor") }}</th><th>{{ tr("Blood group") }}</th><th>{{ tr("ISBT Product") }}</th><th>{{ tr("Exam") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for e in waiting %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('bbdonor.donation_view', eid=e.id) }}">{{ e.donation_no }}</a></td>
+        <td>{{ e.donor_name }} <span class="mono muted small">{{ e.donor_no }}</span></td>
+        <td>{{ e.blood_group or '—' }}</td>
+        <td class="mono">{{ e.product_code }}</td>
+        <td>{% if e.examined_at %}{{ e.examined_at|nice_date }} {{ e.examined_at[11:16]|time12 }}
+            {% if e.examined_at[:10] != today %}<span class="badge warn">{{ tr("Not today") }}</span>{% endif %}{% else %}—{% endif %}</td>
+        <td class="right">{% if can('bb_collection', 'create') and e.examined_at and e.examined_at[:10] == today %}
+          <a class="btn small primary" href="{{ url_for('bbcollect.collect', eid=e.id) }}">{{ tr("Collect") }}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ tr("No donor is waiting for collection.") }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="head">
+    <h2>{{ tr("Collections") }}</h2>
+    <form method="get" class="inline">
+      <input type="date" name="day" value="{{ day }}" aria-label="{{ tr('Day') }}" data-autosubmit>
+    </form>
+  </div>
+  {% if done %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Donation number") }}</th><th>{{ tr("Donor") }}</th><th>{{ tr("Bag") }}</th><th>{{ tr("Time") }}</th><th class="right">{{ tr("Volume") }}</th><th>{{ tr("Outcome") }}</th><th>{{ tr("Reaction") }}</th></tr></thead>
+    <tbody>
+    {% for c in done %}
+      <tr>
+        <td class="mono nowrap" dir="ltr"><a href="{{ url_for('bbcollect.view', cid=c.id) }}">{{ din_display(c.din) }}</a></td>
+        <td>{{ c.donor_name }} <span class="mono muted small">{{ c.donor_no }}</span></td>
+        <td>{{ c.bag_name }}</td>
+        <td>{{ c.started_at[11:16]|time12 }} – {{ c.ended_at[11:16]|time12 }}</td>
+        <td class="right">{{ c.volume_ml }} mL</td>
+        <td><span class="badge {{ 'ok' if c.outcome == 'Complete' else ('warn' if c.outcome == 'Incomplete' else 'danger') }}">{{ tr(c.outcome) }}</span></td>
+        <td>{{ tr(c.reaction) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ tr("No collection on this day.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

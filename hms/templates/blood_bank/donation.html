@@ -18,7 +18,10 @@
 {% elif e.status == 'Cancelled' %}
 <div class="flash error">{{ tr("Cancelled:") }}{% if e.cancel_reason %} {{ e.cancel_reason }}{% endif %}</div>
 {% elif e.status == 'Exam passed' %}
-<div class="flash success">{{ tr("Physical examination passed. Donor is ready for blood collection (phase 58b).") }}</div>
+<div class="flash success">{{ tr("Physical examination passed. Donor is ready for blood collection.") }}
+  {% if can('bb_collection', 'create') %}<a class="btn small primary" href="{{ url_for('bbcollect.collect', eid=e.id) }}">{{ tr("Collect blood") }}</a>{% endif %}</div>
+{% elif e.status == 'Collected' and collection %}
+<div class="flash success">{{ tr("Blood collected:") }} {% if can('bb_collection', 'view') %}<a class="mono" dir="ltr" href="{{ url_for('bbcollect.view', cid=collection.id) }}">{{ din_display(collection.din) }}</a>{% else %}<span class="mono" dir="ltr">{{ din_display(collection.din) }}</span>{% endif %} · {{ tr(collection.outcome) }}</div>
 {% endif %}
 
 <div class="two-col">

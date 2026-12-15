@@ -9,7 +9,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from ..db import audit, get_db
 from ..inventory import num
 from ..modules import require, requires
-from . import ANSWER_TYPES, BAG_SYSTEMS, DEFERRAL_TYPES, PRODUCT_CATEGORIES, bag_stock
+from . import ANSWER_TYPES, BAG_SYSTEMS, DEFERRAL_TYPES, FIN_RE, PLACEHOLDER_FIN, PRODUCT_CATEGORIES, bag_stock
 
 bp = Blueprint("bbmaster", __name__, url_prefix="/master/blood-bank")
 CODE_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{1,19}")
@@ -265,3 +265,26 @@ def bags(bid=None):
         current = {"active": 1, "bag_system": "Triple", "volume_ml": 450}
     return render_template("blood_bank/master_bags.html", rows=rows, current=current, bid=bid,
                            bag_systems=BAG_SYSTEMS, bag_items=bag_items, products=products_list, bb_stores=bb_stores)
+
+
+@bp.route("/settings", methods=("GET", "POST"))
+@requires("bb_master", "view")
+def settings():
+    """ISBT 128 facility identification number (FIN) used in new donation numbers (phase 58b)."""
+    db = get_db()
+    row = db.execute("SELECT s.*, u.full_name AS updated_name FROM bb_settings s LEFT JOIN users u ON u.id = s.updated_by "
+                     "WHERE s.id = 1").fetchone()
+    if request.method == "POST":
+        require("bb_master", "edit")
+        fin = (request.form.get("facility_code") or "").strip().upper()
+        if not FIN_RE.fullmatch(fin):
+            flash("Enter the facility number as one letter and four digits (e.g. W1234).", "error")
+        else:
+            db.execute("""UPDATE bb_settings SET facility_code = ?, updated_at = datetime('now', 'localtime'), updated_by = ?
+                          WHERE id = 1""", (fin, g.user["id"]))
+            audit("update", "bb_settings", 1, fin)
+            db.commit()
+            flash("Blood Bank settings saved.", "success")
+            return redirect(url_for("bbmaster.settings"))
+    used = db.execute("SELECT COUNT(*) FROM bb_collections").fetchone()[0]
+    return render_template("blood_bank/master_settings.html", s=row, placeholder=PLACEHOLDER_FIN, used=used)

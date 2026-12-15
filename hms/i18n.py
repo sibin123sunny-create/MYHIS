@@ -269,6 +269,7 @@ def variable_texts():
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
+                | set(blood_bank.COLLECTION_OUTCOMES) | set(blood_bank.DONOR_REACTIONS) | set(blood_bank.UNIT_STATUSES)
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
@@ -299,7 +300,9 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "recycle", "inventory", "inv_master", "purchase", "receiving", "payables", "stock", "vendors",
                    "consignment", "diag_master", "interactions",
                    # 58a: Blood Bank
-                   "blood_bank", "blood_bank.masters", "blood_bank.donors")
+                   "blood_bank", "blood_bank.masters", "blood_bank.donors",
+                   # 58b: Blood Bank collection, processing and stock
+                   "blood_bank.collection")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

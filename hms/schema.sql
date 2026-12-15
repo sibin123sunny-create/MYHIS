@@ -3110,3 +3110,68 @@ CREATE TABLE IF NOT EXISTS bb_physical_exams (
     examined_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     examined_by     INTEGER REFERENCES users(id)
 );
+
+-- Blood Bank (phase 58b): settings (ISBT 128 facility number), collection with the donation identification number (DIN),
+-- and blood units / components (quarantine → release → stock; 58c reserves, issues and transfuses them).
+CREATE TABLE IF NOT EXISTS bb_settings (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    facility_code TEXT    NOT NULL DEFAULT 'W0000',   -- ISBT 128 FIN assigned by ICCBBA (placeholder until entered)
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS bb_collections (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    donation_id    INTEGER NOT NULL UNIQUE REFERENCES bb_donations(id),
+    donor_id       INTEGER NOT NULL REFERENCES bb_donors(id),
+    din            TEXT    NOT NULL UNIQUE,                  -- FIN (5) + year (2) + sequence (6)
+    bag_type_id    INTEGER NOT NULL REFERENCES bb_bag_types(id),
+    store_id       INTEGER NOT NULL REFERENCES inv_stores(id),
+    bag_batch_id   INTEGER REFERENCES stock_batches(id),
+    bag_batch_no   TEXT,
+    started_at     TEXT    NOT NULL,
+    ended_at       TEXT    NOT NULL,
+    volume_ml      INTEGER NOT NULL,
+    outcome        TEXT    NOT NULL CHECK (outcome IN ('Complete', 'Incomplete', 'Failed')),
+    reaction       TEXT    NOT NULL DEFAULT 'None' CHECK (reaction IN ('None', 'Mild', 'Moderate', 'Severe')),
+    reaction_note  TEXT,
+    note           TEXT,
+    collected_by   INTEGER REFERENCES users(id),
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    abo_group      TEXT    CHECK (abo_group IN ('A', 'B', 'AB', 'O')),   -- confirmed grouping (58b-2)
+    rh_d           TEXT    CHECK (rh_d IN ('Positive', 'Negative')),
+    grouping_note  TEXT,
+    grouped_at     TEXT,
+    grouped_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_collections_donor ON bb_collections(donor_id);
+
+CREATE TABLE IF NOT EXISTS bb_units (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    unit_no         TEXT    NOT NULL UNIQUE,                 -- DIN + ISBT product code
+    din             TEXT    NOT NULL,
+    collection_id   INTEGER NOT NULL REFERENCES bb_collections(id),
+    donation_id     INTEGER NOT NULL REFERENCES bb_donations(id),
+    parent_unit_id  INTEGER REFERENCES bb_units(id),
+    isbt_product_id INTEGER NOT NULL REFERENCES bb_isbt_products(id),
+    product_code    TEXT    NOT NULL,
+    product_name    TEXT    NOT NULL,
+    volume_ml       INTEGER,
+    abo_group       TEXT,
+    rh_d            TEXT,
+    collected_at    TEXT    NOT NULL,
+    expires_at      TEXT    NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'Quarantine'
+                    CHECK (status IN ('Quarantine', 'Available', 'Processed', 'Discarded',
+                                      'Reserved', 'Issued', 'Transfused', 'Returned')),
+    released_at     TEXT,
+    released_by     INTEGER REFERENCES users(id),
+    discarded_at    TEXT,
+    discarded_by    INTEGER REFERENCES users(id),
+    discard_reason  TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_units_collection_id ON bb_units(collection_id);
+CREATE INDEX IF NOT EXISTS ix_bb_units_status ON bb_units(status, isbt_product_id);
+

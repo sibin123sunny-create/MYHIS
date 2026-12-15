@@ -60,7 +60,7 @@ The module list further down is the full target roadmap; this section records wh
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
   `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 278 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 279 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -482,8 +482,16 @@ The module list further down is the full target roadmap; this section records wh
   (refusing `pass` or `Temporary` downgrade on `Permanent` flags), supports cancelling open screening episodes (`cancel_donation`),
   and records MOH/CBAHI physical exams (`bb_physical_exams`, auto-deferring out-of-range weight/Hb/BP/pulse/temp/arm
   findings). Patient profiles link to `bbdonor.create` / `bbdonor.view`, and `retention` anonymises linked `bb_donors` PII
-  while blocking anonymisation during open donation screening. Collection, component separation, TTI/ABO release and
-  transfusion follow in 58b–58c.
+  while blocking anonymisation during open donation screening. Collection (58b-1, `collection.py`, blueprint
+  `bbcollect` `/blood-bank/collection`, menu `bb_collection` view / create / print, granted by hand): `collection_problem`
+  (status Exam passed, today's Fit exam, `eligibility_problems`) → `next_din` (ISBT 128 DIN = `bb_settings.facility_code`
+  (placeholder `W0000`, Master → Blood Bank Setup → Settings) + yy + 6-digit sequence, allocated at collection),
+  `inventory.issue_fefo` one bag (kind `Blood collection`, ref = DIN), `bb_collections` (one per donation; outcome
+  Complete / Incomplete / Failed, reaction + note; grouping columns for 58b-2), donation `Collected`, donor
+  `last_donation_at`, `create_unit` → `bb_units` (unit_no = DIN + product code, expiry = collection + product shelf life)
+  in Quarantine (none when Failed); labels 100 × 50 mm (`=DIN00` Code 128, `iso7064_check` boxed; audited). `bb_donations`
+  statuses are not extended (CHECK list): later states live in `bb_units`. Component separation, TTI/ABO release and
+  stock follow in 58b-2; cross-match, issue and transfusion in 58c.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -546,13 +554,13 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: Blood Bank phases 58b–58c (collection, component processing, TTI/ABO release, cross-match,
-  issue and transfusion), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Recommended next: Blood Bank 58b-2 (component separation, TTI/ABO testing, two-person release, stock; 58b-1
+  collection is built), then 58c (cross-match, issue, transfusion), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
-Menus granted by hand (only admin has them on upgrade): `bb_donors`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`).

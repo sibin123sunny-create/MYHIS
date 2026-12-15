@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Bank Setup · Settings") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Bank Setup · Settings") }}</h1>
+    <p class="muted">{{ tr("The facility identification number starts every ISBT 128 donation number printed on blood bags.") }}</p></div>
+  <div class="actions">
+    <a class="btn small ghost" href="{{ url_for('bbmaster.products') }}">{{ tr("ISBT Products") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.questions') }}">{{ tr("Donor Questionnaire") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.bags') }}">{{ tr("Blood Bags") }}</a>
+  </div>
+</div>
+{% if s.facility_code == placeholder %}
+<div class="flash error">{{ tr("The facility number is still the placeholder W0000. Enter the number ICCBBA assigned to the hospital before labelling real blood.") }}</div>
+{% endif %}
+<form class="card form narrow" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <label>{{ tr("ISBT 128 facility identification number (FIN)") }}
+    <input name="facility_code" value="{{ s.facility_code }}" required maxlength="5" pattern="[A-Za-z][0-9]{4}" class="mono"
+           {% if not can('bb_master', 'edit') %}disabled{% endif %}>
+  </label>
+  <p class="muted small">{{ tr("One letter and four digits, e.g. W1234. Donation numbers already given keep their old facility number.") }}
+    {% if used %}{{ tr("%(n)s collections numbered so far.", n=used) }}{% endif %}</p>
+  {% if s.updated_at %}<p class="muted small">{{ tr("Last changed") }} {{ s.updated_at|nice_date }} · {{ s.updated_name or '—' }}</p>{% endif %}
+  {% if can('bb_master', 'edit') %}
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+  {% endif %}
+</form>
+{% endblock %}

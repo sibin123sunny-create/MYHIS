@@ -47,9 +47,10 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` is clean and pushed (Phase 58a Blood Bank donor screening, safety fixes (`b7d1d2f`), and 58b bridges (`04f724c`):
-  status badges, screening cancellation, patient → donor shortcut, and PDPL retention for linked donors).
-- **278 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- `main` is clean and pushed: Phase 58a Blood Bank donor screening (`b7d1d2f`, bridges `04f724c`) and **58b-1 blood
+  collection** (Claude Code, 15 Dec: ISBT 128 DIN with check character, bag taken from the Blood Bank store, unit in
+  quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one).
+- **279 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -236,8 +237,14 @@ instance/             dev database, uploads, logs (never committed)
    its 58b bridges (`04f724c`: `STATUS_CLASS` pill mapping, screening cancel route, patient → donor shortcut, and PDPL
    retention anonymisation/blocking for `bb_donors`) with all 278 tests passing; all 12 project docs synced and
    pushed to `origin/main`.
-   Next: Blood Bank phases 58b–58c (collection, component processing, TTI/ABO release, cross-match, issue, transfusion),
-   then CSSD.
+   **Then (15 Dec, Claude Code):** 58b-1 blood collection built (`hms/blood_bank/collection.py`, menu `bb_collection`
+   granted by hand, tables `bb_settings`, `bb_collections`, `bb_units`; plan entry *Phase 58b* in
+   `IMPLEMENTATION_PLAN.md`). `bb_donations` statuses stay as they are (CHECK list); later states live in `bb_units`.
+   Next: **58b-2** (component separation, TTI / ABO testing, two-person release, blood stock, expiry and discard –
+   design written in the plan; open hospital decision: does one initially reactive screen block the donor
+   permanently?), then 58c (cross-match, issue, transfusion), then CSSD. Follow-up found: validation messages collected
+   in `errors` lists (`errors.append("…")`) are not covered by the Arabic coverage test – about 410 app-wide lack Arabic
+   (blood bank ones translated in 58b-1).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
 2. **Open decisions (asked on 14 Dec, not yet answered):** are prices VAT-inclusive (phase 48's assumption)? May we add
    `segno` (QR image) and later `cryptography` (ZATCA signing)? The tax adviser should confirm the zero-rating rules;

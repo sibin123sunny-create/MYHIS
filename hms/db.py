@@ -906,6 +906,7 @@ def migrate():
     from .einvoice import TRIGGERS as EINVOICE_TRIGGERS
     db.execute("INSERT OR IGNORE INTO einvoice_settings (id) VALUES (1)")
     db.execute("INSERT OR IGNORE INTO nphies_settings (id) VALUES (1)")
+    db.execute("INSERT OR IGNORE INTO bb_settings (id) VALUES (1)")  # Blood Bank ISBT 128 facility number (58b)
     for t in EINVOICE_TRIGGERS:
         db.execute(t)
     db.commit()

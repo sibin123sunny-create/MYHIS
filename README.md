@@ -1,7 +1,7 @@
 # Ḥayāh — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
-EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening), purchase & inventory, IVF
+EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening and collection), purchase & inventory, IVF
 management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
@@ -24,7 +24,7 @@ and the side menu shows that module's pages.
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
-| **Blood Bank** | Donors & Screening |
+| **Blood Bank** | Donors & Screening, Blood Collection |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Blood Bank Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
@@ -106,7 +106,12 @@ A doctor-linked login sees only their own appointments.
   permanent/temporary deferral checks), generates expiring single-use public e-Questionnaire links (bilingual EN/AR
   with PDPL consent and no donor PII) or supports staff manual entry, verifies deferral flags (permanent flags cannot
   be passed or downgraded), supports cancelling open screening episodes with reason, and records physical examinations
-  against MOH/CBAHI thresholds.
+  against MOH/CBAHI thresholds. *Blood Bank → Blood Collection* (58b-1) collects a donor whose exam passed today:
+  the donation gets an ISBT 128 donation identification number (facility number from *Blood Bank Setup → Settings*,
+  placeholder `W0000` until ICCBBA assigns one; ISO 7064 Mod 37-2 check character), one empty bag is taken from the
+  Blood Bank sub-store first expiry first, start / end time, volume, outcome and donor reaction are recorded, the
+  donor's 56-day interval starts, and the whole-blood unit waits in quarantine; bag labels show the DIN as a Code 128
+  barcode. Component separation, testing, release and blood stock follow in 58b-2.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -719,7 +724,8 @@ hms/
   retention.py     PDPL data retention rules, dry-run and anonymisation
   downtime.py      Downtime View and standalone HTML snapshot export
   blood_bank/      Blood Bank: __init__ (thresholds, blocks, seed), masters (ISBT products, questionnaires, bags),
-                   donors (registration, public/manual e-questionnaire, verification, blocking, physical exam)
+                   donors (registration, public/manual e-questionnaire, verification, blocking, physical exam),
+                   collection (ISBT 128 DIN, bag use, units in quarantine, bag labels)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```
@@ -733,5 +739,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** blood bank (collection, components, cross-match, transfusion in 58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** blood bank (components, testing, release, stock in 58b-2; cross-match, issue, transfusion in 58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.
