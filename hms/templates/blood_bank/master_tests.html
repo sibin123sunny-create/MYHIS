@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Bank Setup · Infection Tests") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Bank Setup · Infection Tests") }}</h1>
+    <p class="muted">{{ tr("Every active test needs a non-reactive result before a donation is released.") }}</p></div>
+  <div class="actions">
+    <a class="btn small ghost" href="{{ url_for('bbmaster.products') }}">{{ tr("ISBT Products") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.questions') }}">{{ tr("Donor Questionnaire") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.bags') }}">{{ tr("Blood Bags") }}</a>
+    <a class="btn small ghost" href="{{ url_for('bbmaster.settings') }}">{{ tr("Settings") }}</a>
+  </div>
+</div>
+<div class="list-form">
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Method") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == tid }}">
+          <td class="mono">{{ r.code }}</td>
+          <td><strong>{{ r.name }}</strong>{% if r.name_ar %}<div class="muted small" dir="rtl">{{ r.name_ar }}</div>{% endif %}</td>
+          <td>{{ r.method or '—' }}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('bb_master', 'edit') %}<a class="btn small ghost" href="{{ url_for('bbmaster.tests', tid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% if can('bb_master', 'edit' if tid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('bbmaster.tests', tid=tid) if tid else url_for('bbmaster.tests') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit test') if tid else tr('Add test') }}</h2>
+    <label>{{ tr("Code") }} <input name="code" value="{{ current.code or '' }}" required maxlength="20" class="mono"></label>
+    <label>{{ tr("Test name") }} <input name="name" value="{{ current.name or '' }}" required maxlength="100"></label>
+    <label>{{ tr("Arabic name") }} <input name="name_ar" value="{{ current.name_ar or '' }}" maxlength="100" dir="rtl"></label>
+    <label>{{ tr("Method") }} <input name="method" value="{{ current.method or '' }}" maxlength="60" placeholder="{{ tr('e.g. CMIA, NAT') }}"></label>
+    <label>{{ tr("Order") }} <input type="number" name="sort_order" value="{{ current.sort_order or 0 }}" min="0" max="999"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if tid %}<a class="btn ghost" href="{{ url_for('bbmaster.tests') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr("Save") }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

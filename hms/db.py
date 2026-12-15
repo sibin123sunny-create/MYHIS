@@ -280,6 +280,9 @@ EXTRA_COLUMNS = [
     ("stock_batches", "tax_group_id", "INTEGER REFERENCES tax_groups(id)"),
     ("stock_transfers", "request_id", "INTEGER REFERENCES store_requests(id)"),
     ("bills", "store_id", "INTEGER REFERENCES inv_stores(id)"),   # pharmacy invoices: the store issued from
+    # Blood Bank 58b-2: units released manually (two people) before the infection tests are complete
+    ("bb_units", "untested", "INTEGER NOT NULL DEFAULT 0"),
+    ("bb_units", "manual_release_id", "INTEGER REFERENCES bb_manual_releases(id)"),
 ]
 
 
@@ -914,6 +917,8 @@ def migrate():
     seed_jobs(db)  # scheduled jobs (recovery bundle + off-site copies, downtime sheet) for `flask worker`
     from .blood_bank import seed as seed_blood_bank
     seed_blood_bank(db)  # Blood Bank ISBT products, sample questionnaire, empty bag link (when empty)
+    from .blood_bank import seed_tti
+    seed_tti(db)  # Blood Bank infection (TTI) screening tests (58b-2, when empty)
     if had_users and not had_blood_bank:
         # whoever maintains Service Master or Diagnostics Setup maintains Blood Bank Setup; donor/screening is granted by hand
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

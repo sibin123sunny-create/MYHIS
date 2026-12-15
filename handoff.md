@@ -49,8 +49,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 - `main` is clean and pushed: Phase 58a Blood Bank donor screening (`b7d1d2f`, bridges `04f724c`) and **58b-1 blood
   collection** (Claude Code, 15 Dec: ISBT 128 DIN with check character, bag taken from the Blood Bank store, unit in
-  quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one).
-- **279 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+  quarantine, donor's 56-day interval started, bag labels; facility number placeholder `W0000` until ICCBBA assigns one)
+  and **58b-2** processing, testing (reactive → block donor / repeat test), two-person release, manual release, stock.
+- **281 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -240,9 +241,12 @@ instance/             dev database, uploads, logs (never committed)
    **Then (15 Dec, Claude Code):** 58b-1 blood collection built (`hms/blood_bank/collection.py`, menu `bb_collection`
    granted by hand, tables `bb_settings`, `bb_collections`, `bb_units`; plan entry *Phase 58b* in
    `IMPLEMENTATION_PLAN.md`). `bb_donations` statuses stay as they are (CHECK list); later states live in `bb_units`.
-   Next: **58b-2** (component separation, TTI / ABO testing, two-person release, blood stock, expiry and discard –
-   design written in the plan; open hospital decision: does one initially reactive screen block the donor
-   permanently?), then 58c (cross-match, issue, transfusion), then CSSD. Follow-up found: validation messages collected
+   **58b-2 built the same day** (`processing.py`, `units.py`; menus `bb_processing` view / edit / release /
+   override and `bb_stock`, granted by hand; tables `bb_tti_tests`, `bb_donation_tests`, `bb_manual_releases`,
+   `bb_units.untested`): user rules – a reactive result offers *Block the donor* or *Repeat the test*; quarantine ends
+   only when every test is non-reactive or by a two-person manual release (never with a reactive result). Also fixed:
+   11 menu actions missing from `modules.ACTIONS` (couldn't be granted in User Management).
+   Next: 58c (blood requests from EMR / OT, cross-match, issue, transfusion), then CSSD. Follow-up found: validation messages collected
    in `errors` lists (`errors.append("…")`) are not covered by the Arabic coverage test – about 410 app-wide lack Arabic
    (blood bank ones translated in 58b-1).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.

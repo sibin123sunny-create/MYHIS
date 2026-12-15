@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Blood Stock") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Blood Stock") }}</h1>
+    <p class="muted">{{ tr("Released units by product and blood group. Expired units can only be discarded.") }}</p></div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Available units") }}</h2>
+  {% if grid %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Product") }}</th>{% for g in groups %}<th class="right" dir="ltr">{{ g }}</th>{% endfor %}<th class="right">{{ tr("Total") }}</th></tr></thead>
+    <tbody>
+    {% for (pid, code, name), cells in grid.items() %}
+      <tr>
+        <td><span class="mono" dir="ltr">{{ code }}</span> {{ name }}</td>
+        {% for g in groups %}<td class="right">{% if cells.get(g) %}<a href="{{ url_for('bbstock.index', product=pid, group=g) }}">{{ cells[g] }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>{% endfor %}
+        <td class="right"><strong>{{ cells.values()|sum }}</strong></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ tr("No released blood in stock.") }}</p>
+  {% endif %}
+</section>
+
+<div class="tabs">
+  {% for k, label in tabs.items() %}
+  <a class="tab{{ ' on' if tab == k }}" href="{{ url_for('bbstock.index', tab=k) }}">{{ tr(label) }}{% if counts.get(k) %} <span class="badge recollect">{{ counts[k] }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+<form class="toolbar" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <select name="product" aria-label="{{ tr('Product') }}" data-autosubmit>
+    <option value="">{{ tr("All products") }}</option>
+    {% for p in products %}<option value="{{ p.id }}" {{ 'selected' if p.id == product }}>{{ p.product_code }} · {{ p.name }}</option>{% endfor %}
+  </select>
+  <select name="group" aria-label="{{ tr('Blood group') }}" data-autosubmit>
+    <option value="">{{ tr("All groups") }}</option>
+    {% for g in groups %}<option value="{{ g }}" {{ 'selected' if g == group }}>{{ g }}</option>{% endfor %}
+  </select>
+</form>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Unit") }}</th><th>{{ tr("Product") }}</th><th>{{ tr("Blood group") }}</th><th class="right">{{ tr("Volume") }}</th><th>{{ tr("Expires") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for u in rows %}
+      <tr>
+        <td class="mono nowrap" dir="ltr"><a href="{{ url_for('bbstock.unit', uid=u.id) }}">{{ din_display(u.din) }}</a></td>
+        <td><span class="mono" dir="ltr">{{ u.product_code }}</span> {{ u.product_name }}</td>
+        <td dir="ltr">{% if u.abo_group %}{{ u.abo_group }}{{ '+' if u.rh_d == 'Positive' else '-' }}{% else %}—{% endif %}</td>
+        <td class="right">{{ u.volume_ml or '—' }}{% if u.volume_ml %} mL{% endif %}</td>
+        <td>{{ u.expires_at|nice_date }} {{ u.expires_at[11:16]|time12 }}
+          {% if u.status in ('Available', 'Quarantine') and u.expires_at < now %}<span class="badge danger">{{ tr("Expired") }}</span>
+          {% elif u.status == 'Available' and u.expires_at < soon %}<span class="badge warn">{{ tr("Expiring soon") }}</span>{% endif %}</td>
+        <td><span class="badge {{ STATUS_CLASS.get(u.status, '') }}">{{ tr(u.status) }}</span>{% if u.untested and u.status == 'Available' %} <span class="badge danger">{{ tr("Untested") }}</span>{% endif %}{% if u.discard_reason %} <span class="muted small">{{ u.discard_reason }}</span>{% endif %}</td>
+        <td class="right">
+          {% if tab == 'expired' and can('bb_stock', 'discard') %}
+          <form method="post" action="{{ url_for('bbstock.discard', uid=u.id) }}" class="inline">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="reason" value="Expired"><input type="hidden" name="back" value="list">
+            <button class="btn small danger">{{ tr("Discard") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ tr("Nothing here.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

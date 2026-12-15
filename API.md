@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (645 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (660 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -352,6 +352,19 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/blood-bank/collection/donation/<int:eid>` | `bbcollect.collect` | bb_collection | Collect blood (`create`): today's Fit exam and eligibility re-checked, ISBT 128 DIN allocated, one bag issued first expiry first from a Blood Bank store, times / volume / outcome / reaction; donation Collected, donor's last donation set, whole-blood unit in Quarantine. |
 | GET | `/blood-bank/collection/<int:cid>` | `bbcollect.view` | bb_collection | Collection record: DIN with check character, bag batch, reaction, blood units. |
 | GET | `/blood-bank/collection/<int:cid>/labels` | `bbcollect.labels` | bb_collection | Bag labels 100 × 50 mm (`print`, audited): Code 128 of `=DIN00`, eye-readable DIN with boxed ISO 7064 check character, product, expiry, quarantine (`copies` 1–6, `preview`). |
+| GET | `/blood-bank/processing/` | `bbproc.index` | bb_processing | Collections to process: tabs Waiting / Reactive – decision needed / Released / Blocked (`tab`). |
+| GET | `/blood-bank/processing/<int:cid>` | `bbproc.view` | bb_processing | Units, separation, ABO / Rh, infection test results with history and the reactive decision, release and manual release. |
+| POST | `/blood-bank/processing/<int:cid>/separate` | `bbproc.separate` | bb_processing | Separate a quarantined whole-blood unit into 2 … bag-count components within the collected volume (`edit`); parent Processed. |
+| POST | `/blood-bank/processing/<int:cid>/grouping` | `bbproc.grouping` | bb_processing | Record or correct ABO / Rh before release (`edit`). |
+| POST | `/blood-bank/processing/<int:cid>/results` | `bbproc.results` | bb_processing | Enter TTI results for tests without one or marked for repeat (`edit`); Reactive / Indeterminate need `confirm_<test>`; results are never edited (attempts). |
+| POST | `/blood-bank/processing/<int:cid>/decision/<int:rid>` | `bbproc.decision` | bb_processing | Reactive / indeterminate result (`edit`): `choice=block` (Permanent, or Temporary with `block_days`; every unit of the donation discarded, donor blocked, source TTI reactive) or `choice=repeat` (new attempt allowed). |
+| POST | `/blood-bank/processing/<int:cid>/release` | `bbproc.release` | bb_processing | Release quarantined units to stock (`release`): every test's latest result Non-reactive, group recorded and matching the donor, by someone who entered no result or the grouping; also confirms units released untested. |
+| POST | `/blood-bank/processing/<int:cid>/manual` | `bbproc.manual_request` | bb_processing | Ask for a manual release before testing is complete, with a reason (`override`); refused with a reactive / indeterminate result, a blocked donor or no group. |
+| POST | `/blood-bank/processing/<int:cid>/manual/<int:mid>` | `bbproc.manual_verify` | bb_processing | Second person (`override`, not the requester): `choice=approve` (units Available, marked untested) or `reject` (note); the requester may `withdraw`. |
+| GET | `/blood-bank/stock/` | `bbstock.index` | bb_stock | Available units by product × group, tabs Available / Expiring soon (72 h) / Quarantine / Expired / Discarded, filters `product`, `group`. |
+| GET | `/blood-bank/stock/unit/<int:uid>` | `bbstock.unit` | bb_stock | Unit record: group, volume, expiry, storage range, release / discard, other units of the donation. |
+| POST | `/blood-bank/stock/unit/<int:uid>/discard` | `bbstock.discard` | bb_stock | Discard an Available or quarantined unit with a reason (`discard`; Other needs a note). |
+| GET | `/blood-bank/stock/unit/<int:uid>/label` | `bbstock.label` | bb_stock | One unit's label with its group after release, UNTESTED flag when released manually (`print`, audited). |
 
 #### EMR
 
@@ -714,6 +727,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/blood-bank/bags` | `bbmaster.bags` | bb_master | Blood Bag Master linking bag types to ISBT products and empty blood bag store items (`Blood bag`). |
 | GET,POST | `/master/blood-bank/bags/<int:bid>` | `bbmaster.bags` | bb_master | Edit a Blood Bag Master definition. |
 | GET,POST | `/master/blood-bank/settings` | `bbmaster.settings` | bb_master | ISBT 128 facility identification number (FIN, one letter + four digits; placeholder `W0000` until ICCBBA assigns one) (`edit`). |
+| GET,POST | `/master/blood-bank/tests` | `bbmaster.tests` | bb_master | Infection (TTI) screening tests that must be non-reactive before release (seeded HIV, HBsAg, anti-HBc, anti-HCV, syphilis, HTLV, NAT). |
+| GET,POST | `/master/blood-bank/tests/<int:tid>` | `bbmaster.tests` | bb_master | Edit a test (code, name, Arabic name, method, order, active). |
 | GET,POST | `/master/clinics` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/clinics/<int:cid>` | `master.clinics` | clinics | Clinics |
 | GET,POST | `/master/complaints` | `clinicalmaster.complaints` | chief_complaints | Complaints |

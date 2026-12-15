@@ -1196,3 +1196,5 @@ tr.inc-sentinel td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .bb-subq { margin-top: .6rem; padding-inline-start: 1rem; border-inline-start: 3px solid var(--brand); }
 .bb-actions-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
 .bb-check { border: 1.5px solid currentColor; padding: 0 .25rem; margin-inline-start: .3rem; border-radius: 2px; }
+.bb-decision-row td { background: var(--danger-soft); border-inline-start: 3px solid var(--danger); }
+.bb-decision { max-width: 640px; margin-top: .4rem; }

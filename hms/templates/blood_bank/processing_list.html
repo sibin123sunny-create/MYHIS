@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Processing & Testing") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Processing & Testing") }}</h1>
+    <p class="muted">{{ tr("Separate components, record the blood group and infection tests, and release the blood to stock.") }}</p></div>
+</div>
+<div class="tabs">
+  {% for k, label in tabs.items() %}
+  <a class="tab{{ ' on' if tab == k }}" href="{{ url_for('bbproc.index', tab=k) }}">{{ tr(label) }}{% if k == 'decision' and counts.decision %} <span class="badge recollect">{{ counts.decision }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Donation number") }}</th><th>{{ tr("Donor") }}</th><th>{{ tr("Collected") }}</th><th>{{ tr("Blood group") }}</th><th>{{ tr("Tests") }}</th><th>{{ tr("Components") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="mono nowrap" dir="ltr"><a href="{{ url_for('bbproc.view', cid=r.id) }}">{{ din_display(r.din) }}</a></td>
+        <td>{{ r.donor_name }} <span class="mono muted small">{{ r.donor_no }}</span></td>
+        <td>{{ r.started_at|nice_date }} {{ r.started_at[11:16]|time12 }}</td>
+        <td>{% if r.abo_group %}{{ r.abo_group }}{{ '+' if r.rh_d == 'Positive' else '-' }}{% else %}<span class="muted">{{ tr("Not grouped") }}</span>{% endif %}</td>
+        <td>{{ r.done }}/{{ r.total }}{% if r.awaiting %} <span class="badge danger">{{ tr("Reactive") }}</span>{% endif %}</td>
+        <td>{{ r.components or '—' }}</td>
+        <td>{% if r.blocked %}<span class="badge danger">{{ tr("Blocked") }}</span>
+            {% elif r.quarantined %}<span class="badge {{ STATUS_CLASS.get('Quarantine') }}">{{ tr("Quarantine") }}</span>
+            {% elif r.available %}<span class="badge {{ STATUS_CLASS.get('Available') }}">{{ tr("Available") }}</span>
+            {% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ tr("Nothing here.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

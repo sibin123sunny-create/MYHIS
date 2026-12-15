@@ -4899,6 +4899,16 @@ No development commits on 12 and 13 Dec.
   `bb_units`. Arabic added (also the blood bank validation messages that 58a left in English). Found: about 410
   validation messages app-wide (`errors.append`) have no Arabic and aren't covered by the coverage test – follow-up.
 
-**Next:** Blood Bank 58b-2 (component separation, TTI / ABO testing, two-person release, blood stock), then 58c, then CSSD.
+- **58b-1 pushed** (`3a8b5c5`) after the full suite (the one failure came from 58b-2 templates written during the run;
+  they were set aside, the failing test re-run, then 58b-1 committed alone).
+- **Phase 58b-2 – processing, testing, release, stock:** user: "if a result is positive user should have option to
+  choose 'block the donor' or 'repeat the test' from blood bank module", and "quarantine will end only if all the tests
+  are normal or privileged user choose to move the blood from quarantine manually (dual verification required without
+  test result)". Built `processing.py` (separation, ABO / Rh, TTI results per attempt, reactive decision, release by a
+  second person, two-person manual release marked untested) and `units.py` (blood stock grid, expiring / expired,
+  discard, unit label); Infection Tests master (seeded MOH panel). Fixed in passing: 11 menu actions (incidents,
+  infection control, privacy, retention, recovery, jobs, HL7) had no column in User Management.
+
+**Next:** Blood Bank 58c (blood requests, cross-match, issue, transfusion), then CSSD.
 
 ---

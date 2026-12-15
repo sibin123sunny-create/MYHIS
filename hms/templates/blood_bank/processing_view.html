@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}{{ din_text }} · {{ tr("Processing & Testing") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono" dir="ltr">{{ din_text }} <span class="bb-check">{{ check }}</span></span>
+      {% if state.blocked %}<span class="badge danger">{{ tr("Blocked") }}</span>{% endif %}</h1>
+    <p class="muted">{{ tr("Donor:") }} {{ c.donor_name }} <span class="mono">{{ c.donor_no }}</span> · {{ tr("Recorded group:") }} {{ c.blood_group or '—' }}
+      · {{ tr("Collected") }} {{ c.started_at|nice_date }} {{ c.started_at[11:16]|time12 }} · {{ c.bag_name }} ({{ tr(c.bag_system) }}) · {{ tr(c.outcome) }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('bbcollect.view', cid=c.id) }}">{{ tr("Collection") }}</a>
+    <a class="btn ghost" href="{{ url_for('bbproc.index') }}">{{ tr("Processing & Testing") }}</a>
+  </div>
+</div>
+
+{% if state.awaiting and not state.blocked %}
+<div class="flash error">{{ tr("A test is reactive or indeterminate. The blood stays in quarantine until you block the donor or repeat the test.") }}</div>
+{% endif %}
+
+<section class="card">
+    <h2>{{ tr("Blood units") }}</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Product") }}</th><th class="right">{{ tr("Volume") }}</th><th>{{ tr("Expires") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+      <tbody>
+      {% for u in units %}
+        <tr>
+          <td>{% if u.parent_unit_id %}↳ {% endif %}<span class="mono" dir="ltr">{{ u.product_code }}</span> {{ u.product_name }}</td>
+          <td class="right">{{ u.volume_ml or '—' }}{% if u.volume_ml %} mL{% endif %}</td>
+          <td>{{ u.expires_at|nice_date }} {{ u.expires_at[11:16]|time12 }}{% if u.status in ('Quarantine', 'Available') and u.expires_at < now %} <span class="badge danger">{{ tr("Expired") }}</span>{% endif %}</td>
+          <td>{% if can('bb_stock', 'view') %}<a href="{{ url_for('bbstock.unit', uid=u.id) }}">{% endif %}<span class="badge {{ STATUS_CLASS.get(u.status, '') }}">{{ tr(u.status) }}</span>{% if can('bb_stock', 'view') %}</a>{% endif %}{% if u.untested and u.status == 'Available' %} <span class="badge danger">{{ tr("Untested") }}</span>{% endif %}
+            {% if u.discard_reason %}<div class="muted small">{{ u.discard_reason }}</div>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+
+    {% if can_separate and can('bb_processing', 'edit') %}
+    <details class="cancel-box">
+      <summary>{{ tr("Separate into components") }}</summary>
+      <form method="post" action="{{ url_for('bbproc.separate', cid=c.id) }}" class="form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <p class="muted small">{{ tr("Tick up to %(n)s components and enter each volume.", n=max_parts) }} {{ tr("Platelets and other components expire counting from the collection time.") }}</p>
+        {% for p in components %}
+        <div class="grid">
+          <label class="check"><input type="checkbox" name="product_id" value="{{ p.id }}"> <span class="mono" dir="ltr">{{ p.product_code }}</span> {{ p.name }}</label>
+          <label>{{ tr("Volume (mL)") }} <input type="number" name="volume_{{ p.id }}" min="1" max="1000" value="{{ p.default_volume_ml or '' }}"></label>
+        </div>
+        {% endfor %}
+        <div class="form-actions"><button class="btn primary">{{ tr("Separate") }}</button></div>
+      </form>
+    </details>
+    {% endif %}
+</section>
+
+<section class="card">
+    <h2>{{ tr("Blood group") }}</h2>
+    {% if c.abo_group %}
+      <p><strong class="bb-group">{{ donor_group_text(c.abo_group, c.rh_d) }}</strong>
+        <span class="muted small">{{ tr("by") }} {{ c.grouped_name or '—' }} · {{ c.grouped_at|nice_date }} {{ c.grouped_at[11:16]|time12 }}</span></p>
+      {% if c.grouping_note %}<p class="muted small">{{ c.grouping_note }}</p>{% endif %}
+      {% if c.blood_group and donor_group_text(c.abo_group, c.rh_d) != c.blood_group %}
+      <div class="flash error">{{ tr("The tested group differs from the donor's recorded group.") }}</div>
+      {% endif %}
+    {% endif %}
+    {% if not state.blocked and not units|selectattr('status', 'equalto', 'Available')|list and can('bb_processing', 'edit') %}
+    <form method="post" action="{{ url_for('bbproc.grouping', cid=c.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="grid">
+        <label>{{ tr("ABO group") }}
+          <select name="abo_group" required>
+            <option value="">{{ tr("Choose…") }}</option>
+            {% for a in abo_groups %}<option value="{{ a }}" {{ 'selected' if a == c.abo_group }}>{{ a }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>{{ tr("Rh D") }}
+          <select name="rh_d" required>
+            <option value="">{{ tr("Choose…") }}</option>
+            {% for r in rh_types %}<option value="{{ r }}" {{ 'selected' if r == c.rh_d }}>{{ tr(r) }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <label>{{ tr("Note") }} <input name="grouping_note" maxlength="200" value="{{ c.grouping_note or '' }}"></label>
+      <div class="form-actions"><button class="btn">{{ tr('Record group') if not c.abo_group else tr('Correct group') }}</button></div>
+    </form>
+    {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Infection tests") }}</h2>
+  <form method="post" action="{{ url_for('bbproc.results', cid=c.id) }}" id="ttiForm">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  </form>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Test") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("History") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for i in state.rows %}
+      {% set l = i.latest %}
+      <tr>
+        <td><strong>{{ i.test.name }}</strong> <span class="mono muted small">{{ i.test.code }}</span>{% if i.test.method %}<div class="muted small">{{ i.test.method }}</div>{% endif %}</td>
+        <td>
+          {% if l %}<span class="badge {{ 'ok' if l.result == 'Non-reactive' else 'danger' }}">{{ tr(l.result) }}</span>
+            {% if l.attempt > 1 %}<span class="muted small">{{ tr("attempt %(n)s", n=l.attempt) }}</span>{% endif %}
+            <div class="muted small">{{ l.entered_name or '—' }} · {{ l.entered_at|nice_date }} {{ l.entered_at[11:16]|time12 }}</div>
+            {% if l.decision %}<div class="small"><strong>{{ tr('Donor blocked') if l.decision == 'Block' else tr('Repeat requested') }}</strong> · {{ l.decided_name or '—' }}{% if l.decision_note %} — {{ l.decision_note }}{% endif %}</div>{% endif %}
+          {% else %}<span class="muted">{{ tr("No result") }}</span>{% endif %}
+        </td>
+        <td class="small">{% for h in i.history[:-1] %}<div>{{ tr(h.result) }} · {{ h.entered_at|nice_date }}{% if h.decision %} · {{ tr('Donor blocked') if h.decision == 'Block' else tr('Repeat requested') }}{% endif %}</div>{% else %}—{% endfor %}</td>
+        <td>
+          {% if not state.blocked and can('bb_processing', 'edit') %}
+            {% if i in state.missing %}
+              <select name="result_{{ i.test.id }}" form="ttiForm" aria-label="{{ i.test.name }}">
+                <option value="">{{ tr("Choose…") }}</option>
+                {% for r in results %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}
+              </select>
+              <label class="check small"><input type="checkbox" name="confirm_{{ i.test.id }}" value="1" form="ttiForm"> {{ tr("Confirm if reactive / indeterminate") }}</label>
+            {% endif %}
+          {% endif %}
+        </td>
+      </tr>
+      {% if i in state.awaiting and not state.blocked and can('bb_processing', 'edit') %}
+      <tr class="bb-decision-row"><td colspan="4">
+        <strong>{{ tr("Decision for %(test)s:", test=i.test.name) }}</strong>
+              <form method="post" action="{{ url_for('bbproc.decision', cid=c.id, rid=l.id) }}" class="form bb-decision">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <label>{{ tr("Note") }} <input name="note" maxlength="200" placeholder="{{ tr('Reason or lab note') }}"></label>
+                <div class="grid">
+                  <label>{{ tr("Block") }}
+                    <select name="block_type">
+                      <option value="Permanent">{{ tr("Permanent") }}</option>
+                      <option value="Temporary">{{ tr("Temporary") }}</option>
+                    </select>
+                  </label>
+                  <label>{{ tr("Days (temporary)") }} <input type="number" name="block_days" min="1" max="3650"></label>
+                </div>
+                <div class="form-actions">
+                  <button class="btn" name="choice" value="repeat">{{ tr("Repeat the test") }}</button>
+                  <button class="btn danger" name="choice" value="block" data-confirm="{{ tr('Block the donor and discard every unit of this donation?') }}">{{ tr("Block the donor") }}</button>
+                </div>
+              </form>
+      </td></tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if not state.blocked and state.missing and can('bb_processing', 'edit') %}
+  <div class="form-actions"><button class="btn primary" form="ttiForm">{{ tr("Save results") }}</button></div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Release") }}</h2>
+  {% if problems %}
+    <ul class="muted">{% for p in problems %}<li>{{ msg(p) }}</li>{% endfor %}</ul>
+  {% elif can('bb_processing', 'release') %}
+    <form method="post" action="{{ url_for('bbproc.release', cid=c.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <p class="muted small">{{ tr("Releasing gives the units the tested group and moves them from quarantine to blood stock.") }}</p>
+      <button class="btn primary">{{ tr("Release to stock") }}</button>
+    </form>
+  {% endif %}
+
+  {% if can('bb_processing', 'override') or manual %}
+  <h3>{{ tr("Manual release before testing is complete") }}</h3>
+  <p class="muted small">{{ tr("Only when results are still missing: one authorised person asks with a reason, a second authorised person verifies. The units are marked untested.") }}</p>
+  {% if pending %}
+    <div class="flash info">{{ tr("Requested by") }} <strong>{{ pending.requested_name or '—' }}</strong> · {{ pending.requested_at|nice_date }} {{ pending.requested_at[11:16]|time12 }} — {{ pending.reason }}</div>
+    {% if can('bb_processing', 'override') %}
+    <form method="post" action="{{ url_for('bbproc.manual_verify', cid=c.id, mid=pending.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>{{ tr("Note (required to reject)") }} <input name="note" maxlength="300"></label>
+      <div class="form-actions">
+        {% if pending.requested_by == g.user.id %}
+          <button class="btn" name="choice" value="withdraw">{{ tr("Withdraw request") }}</button>
+        {% else %}
+          <button class="btn" name="choice" value="reject">{{ tr("Reject") }}</button>
+          {% if not manual_problems %}
+          <button class="btn danger" name="choice" value="approve" data-confirm="{{ tr('Release these units before the tests are complete?') }}">{{ tr("Verify manual release") }}</button>
+          {% endif %}
+        {% endif %}
+      </div>
+    </form>
+    {% endif %}
+  {% elif can('bb_processing', 'override') and not state.all_clear %}
+    {% if manual_problems %}
+      <ul class="muted small">{% for p in manual_problems %}<li>{{ msg(p) }}</li>{% endfor %}</ul>
+    {% else %}
+    <form method="post" action="{{ url_for('bbproc.manual_request', cid=c.id) }}" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>{{ tr("Reason") }} <input name="reason" required minlength="5" maxlength="300" placeholder="{{ tr('e.g. massive haemorrhage, no tested unit of this group') }}"></label>
+      <div class="form-actions"><button class="btn danger">{{ tr("Ask for manual release") }}</button></div>
+    </form>
+    {% endif %}
+  {% endif %}
+  {% for m in manual if m.status != 'Pending' %}
+    <p class="small muted">{{ tr(m.status) }} · {{ tr("asked by") }} {{ m.requested_name or '—' }}{% if m.verified_name %} · {{ tr("decided by") }} {{ m.verified_name }}{% endif %} · {{ (m.verified_at or m.requested_at)|nice_date }} — {{ m.reason }}{% if m.verify_note %} ({{ m.verify_note }}){% endif %}</p>
+  {% endfor %}
+  {% endif %}
+</section>
+{% endblock %}

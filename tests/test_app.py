@@ -12507,3 +12507,232 @@ def bb58_passed_donation(client, app, id_number, name, gender="Male", hb="14.5")
     with app.app_context():
         assert get_db().execute("SELECT status FROM bb_donations WHERE id = ?", (eid,)).fetchone()["status"] == "Exam passed"
     return did, eid
+
+
+def test_blood_bank_58b_processing_reactive_decision_release_manual_and_stock(client, app):
+    """58b-2: separation, grouping, TTI results; a reactive result is held until staff block the donor or repeat the
+    test; release by a second person; manual release (two people) only while results are missing; blood stock."""
+    login(client)
+    make_user(client, app, "bbtech", ["bb_processing:view", "bb_processing:edit", "bb_stock:view"])
+    make_user(client, app, "bbsup", ["bb_processing:view", "bb_processing:release", "bb_processing:override",
+                                     "bb_stock:view", "bb_stock:discard", "bb_stock:print"])
+    make_user(client, app, "bbsup2", ["bb_processing:view", "bb_processing:override"])
+    relogin(client, "admin", "admin-pass-123")
+    cid = bb58_collected(client, app, "P581001", "Saad Al-Qahtani")
+    with app.app_context():
+        db = get_db()
+        tests = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM bb_tti_tests WHERE active = 1")}
+        prbc = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0154'").fetchone()["id"]
+        ffp = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0664'").fetchone()["id"]
+        plt = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0758'").fetchone()["id"]
+        cryo = db.execute("SELECT id FROM bb_isbt_products WHERE product_code = 'E0956'").fetchone()["id"]
+        started = db.execute("SELECT started_at FROM bb_collections WHERE id = ?", (cid,)).fetchone()[0]
+    assert {"HIV", "HBSAG", "HBC", "HCV", "SYPH", "HTLV", "NAT"} <= set(tests)
+    url = f"/blood-bank/processing/{cid}"
+
+    # separation: at most three components from a triple bag, within the collected volume
+    t = token(client, url)
+    four = {"_csrf": t, "product_id": [str(prbc), str(ffp), str(plt), str(cryo)],
+            f"volume_{prbc}": "250", f"volume_{ffp}": "150", f"volume_{plt}": "30", f"volume_{cryo}": "10"}
+    assert "at most 3 components" in client.post(f"{url}/separate", data=four, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"{url}/separate", data={"_csrf": t, "product_id": [str(prbc), str(ffp)], f"volume_{prbc}": "300",
+                                             f"volume_{ffp}": "200"}, follow_redirects=True)
+    assert "more than the collected volume" in r.get_data(as_text=True)
+    r = client.post(f"{url}/separate", data={"_csrf": t, "product_id": [str(prbc), str(ffp)], f"volume_{prbc}": "260",
+                                             f"volume_{ffp}": "180"}, follow_redirects=True)
+    assert "Separated into 2 components." in r.get_data(as_text=True)
+    with app.app_context():
+        units = {u["product_code"]: u for u in get_db().execute("SELECT * FROM bb_units WHERE collection_id = ?", (cid,))}
+    assert units["E0312"]["status"] == "Processed" and units["E0154"]["status"] == units["E0664"]["status"] == "Quarantine"
+    t0 = datetime.strptime(started, "%Y-%m-%d %H:%M:%S")
+    assert units["E0154"]["expires_at"] == (t0 + timedelta(days=42)).strftime("%Y-%m-%d %H:%M:%S")
+
+    # release needs the group and every result
+    page = client.get(url).get_data(as_text=True)
+    assert "Record the ABO / Rh group first." in page and "Enter every infection test result first." in page
+    client.post(f"{url}/grouping", data={"_csrf": t, "abo_group": "O", "rh_d": "Positive"})
+    res = {"_csrf": t, **{f"result_{tid}": "Non-reactive" for tid in tests.values()}}
+    res[f"result_{tests['HIV']}"] = "Reactive"
+    r = client.post(f"{url}/results", data=res, follow_redirects=True)
+    assert "Tick the confirmation" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM bb_donation_tests WHERE collection_id = ?", (cid,)).fetchone()[0] == 0
+    r = client.post(f"{url}/results", data={**res, f"confirm_{tests['HIV']}": "1"}, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert "Block the donor or Repeat the test" in body and "A reactive or indeterminate result is the latest" in body
+    assert "Reactive – decision needed" in client.get("/blood-bank/processing/?tab=decision").get_data(as_text=True)
+
+    # a reactive result can't be released manually either
+    relogin(client, "bbsup")
+    t = token(client, url)
+    r = client.post(f"{url}/manual", data={"_csrf": t, "reason": "Massive haemorrhage"}, follow_redirects=True)
+    assert "be released manually" in r.get_data(as_text=True)
+    assert client.post(f"{url}/release", data={"_csrf": t}, follow_redirects=True).status_code == 200
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM bb_units WHERE collection_id = ? AND status = 'Available'", (cid,)).fetchone()[0] == 0
+        hiv = db.execute("SELECT id FROM bb_donation_tests WHERE collection_id = ? AND test_code = 'HIV'", (cid,)).fetchone()["id"]
+
+    # decision: repeat the test (the reactive result stays on record), the repeat is non-reactive
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    r = client.post(f"{url}/decision/{hiv}", data={"_csrf": t, "choice": "repeat", "note": "Repeat in duplicate"},
+                    follow_redirects=True)
+    assert "repeat the test" in r.get_data(as_text=True)
+    client.post(f"{url}/results", data={"_csrf": t, f"result_{tests['HIV']}": "Non-reactive"})
+    with app.app_context():
+        rows = get_db().execute("SELECT result, attempt, decision FROM bb_donation_tests WHERE collection_id = ? AND test_code = 'HIV' "
+                                "ORDER BY attempt", (cid,)).fetchall()
+    assert [(r["result"], r["attempt"], r["decision"]) for r in rows] == [("Reactive", 1, "Repeat"), ("Non-reactive", 2, None)]
+
+    # the person who entered results can't release; a second person can
+    r = client.post(f"{url}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "someone who entered none of this donation" in r.get_data(as_text=True)
+    relogin(client, "bbtech")
+    t = token(client, url)
+    assert client.post(f"{url}/release", data={"_csrf": t}).status_code == 403
+    assert client.post(f"{url}/manual", data={"_csrf": t, "reason": "Trauma"}).status_code == 403
+    relogin(client, "bbsup")
+    t = token(client, url)
+    r = client.post(f"{url}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "2 units released to blood stock." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        rel = db.execute("SELECT * FROM bb_units WHERE collection_id = ? AND status = 'Available'", (cid,)).fetchall()
+        assert len(rel) == 2 and all(u["abo_group"] == "O" and u["rh_d"] == "Positive" and not u["untested"] for u in rel)
+        ffp_uid = next(u["id"] for u in rel if u["product_code"] == "E0664")
+        prbc_uid = next(u["id"] for u in rel if u["product_code"] == "E0154")
+
+    # blood stock: grid, unit label with the group, discard with a reason, expired units
+    stock = client.get("/blood-bank/stock/").get_data(as_text=True)
+    assert "E0154" in stock and "E0664" in stock
+    lab = client.get(f"/blood-bank/stock/unit/{prbc_uid}/label?preview=1").get_data(as_text=True)
+    assert "O Rh D Pos" in lab and "QUARANTINE" not in lab
+    t = token(client, f"/blood-bank/stock/unit/{ffp_uid}")
+    r = client.post(f"/blood-bank/stock/unit/{ffp_uid}/discard", data={"_csrf": t, "reason": "Other"}, follow_redirects=True)
+    assert "Describe the reason for discarding." in r.get_data(as_text=True)
+    r = client.post(f"/blood-bank/stock/unit/{ffp_uid}/discard", data={"_csrf": t, "reason": "Damaged bag", "note": "Leak at port"},
+                    follow_redirects=True)
+    assert "discarded" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT discard_reason FROM bb_units WHERE id = ?", (ffp_uid,)).fetchone()[0] == "Damaged bag: Leak at port"
+        db.execute("UPDATE bb_units SET expires_at = datetime('now', 'localtime', '-1 hour') WHERE id = ?", (prbc_uid,))
+        db.commit()
+    exp = client.get("/blood-bank/stock/?tab=expired").get_data(as_text=True)
+    assert f"/blood-bank/stock/unit/{prbc_uid}/discard" in exp
+    assert f"/blood-bank/stock/unit/{prbc_uid}\"" not in client.get("/blood-bank/stock/").get_data(as_text=True)
+    client.post(f"/blood-bank/stock/unit/{prbc_uid}/discard", data={"_csrf": t, "reason": "Expired", "back": "list"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM bb_units WHERE id = ?", (prbc_uid,)).fetchone()[0] == "Discarded"
+
+    # block path: a confirmed reactive HCV -> block the donor (temporary needs days), every unit discarded
+    relogin(client, "admin", "admin-pass-123")
+    cid2 = bb58_collected(client, app, "P581002", "Yousef Al-Harthi")
+    url2 = f"/blood-bank/processing/{cid2}"
+    t = token(client, url2)
+    client.post(f"{url2}/results", data={"_csrf": t, f"result_{tests['HCV']}": "Reactive", f"confirm_{tests['HCV']}": "1"})
+    with app.app_context():
+        db = get_db()
+        hcv = db.execute("SELECT id FROM bb_donation_tests WHERE collection_id = ?", (cid2,)).fetchone()["id"]
+        did2 = db.execute("SELECT donor_id FROM bb_collections WHERE id = ?", (cid2,)).fetchone()[0]
+    r = client.post(f"{url2}/decision/{hcv}", data={"_csrf": t, "choice": "block", "block_type": "Temporary"},
+                    follow_redirects=True)
+    assert "number of days" in r.get_data(as_text=True)
+    r = client.post(f"{url2}/decision/{hcv}", data={"_csrf": t, "choice": "block", "block_type": "Permanent"},
+                    follow_redirects=True)
+    assert "Donor blocked (permanent) and 1 units discarded." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM bb_donors WHERE id = ?", (did2,)).fetchone()[0] == "Permanent block"
+        blk = db.execute("SELECT * FROM bb_donor_blocks WHERE donor_id = ? AND active = 1", (did2,)).fetchone()
+        assert blk["source"] == "TTI reactive" and "Anti-HCV" in blk["reason"]
+        assert db.execute("SELECT status FROM bb_units WHERE collection_id = ?", (cid2,)).fetchone()[0] == "Discarded"
+    r = client.post(f"{url2}/separate", data={"_csrf": t, "product_id": [str(prbc), str(ffp)], f"volume_{prbc}": "200",
+                                              f"volume_{ffp}": "150"}, follow_redirects=True)
+    assert "donor was blocked" in r.get_data(as_text=True)
+    assert "Blocked" in client.get("/blood-bank/processing/?tab=blocked").get_data(as_text=True)
+
+    # manual release before testing: two different authorised people; later results confirm the units
+    cid3 = bb58_collected(client, app, "P581003", "Bandar Al-Anazi")
+    url3 = f"/blood-bank/processing/{cid3}"
+    relogin(client, "bbsup")
+    t = token(client, url3)
+    r = client.post(f"{url3}/manual", data={"_csrf": t, "reason": "Massive haemorrhage in theatre"}, follow_redirects=True)
+    assert "Record the ABO / Rh group first." in r.get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url3)
+    client.post(f"{url3}/grouping", data={"_csrf": t, "abo_group": "O", "rh_d": "Positive"})
+    relogin(client, "bbsup")
+    t = token(client, url3)
+    r = client.post(f"{url3}/manual", data={"_csrf": t, "reason": "Massive haemorrhage in theatre"}, follow_redirects=True)
+    assert "A second authorised person must verify it." in r.get_data(as_text=True)
+    with app.app_context():
+        mid = get_db().execute("SELECT id FROM bb_manual_releases WHERE collection_id = ?", (cid3,)).fetchone()["id"]
+    r = client.post(f"{url3}/manual/{mid}", data={"_csrf": t, "choice": "approve"}, follow_redirects=True)
+    assert "A second person must verify" in r.get_data(as_text=True)
+    relogin(client, "bbsup2")
+    t = token(client, url3)
+    r = client.post(f"{url3}/manual/{mid}", data={"_csrf": t, "choice": "approve"}, follow_redirects=True)
+    assert "released before the tests are complete" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        u3 = db.execute("SELECT * FROM bb_units WHERE collection_id = ?", (cid3,)).fetchone()
+        assert u3["status"] == "Available" and u3["untested"] == 1 and u3["manual_release_id"] == mid
+        m = db.execute("SELECT * FROM bb_manual_releases WHERE id = ?", (mid,)).fetchone()
+        assert m["status"] == "Verified" and m["verified_by"] != m["requested_by"]
+    relogin(client, "bbsup")
+    assert "UNTESTED" in client.get(f"/blood-bank/stock/unit/{u3['id']}/label?preview=1").get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url3)
+    client.post(f"{url3}/results", data={"_csrf": t, **{f"result_{tid}": "Non-reactive" for tid in tests.values()}})
+    relogin(client, "bbsup")
+    t = token(client, url3)
+    client.post(f"{url3}/release", data={"_csrf": t})
+    with app.app_context():
+        assert get_db().execute("SELECT untested FROM bb_units WHERE id = ?", (u3["id"],)).fetchone()[0] == 0
+
+    # Infection Tests master, Arabic pages post English values
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/master/blood-bank/tests")
+    r = client.post("/master/blood-bank/tests", data={"_csrf": t, "code": "MAL", "name": "Malaria antigen", "method": "RDT",
+                                                     "sort_order": "80", "active": "1"}, follow_redirects=True)
+    assert "Malaria antigen" in r.get_data(as_text=True)
+    arabic_pages_keep_english_values(app, client, {"bbproc", "bbstock", "bbmaster"}, 3)
+    for page_url in (url, url2, url3, f"/blood-bank/stock/unit/{u3['id']}"):
+        html = client.get(page_url).get_data(as_text=True)
+        assert 'dir="rtl"' in html
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            assert not re.search("[؀-ۿ]", val.group(1) if val else text), (page_url, attrs, text)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+
+
+def bb58_collected(client, app, id_number, name):
+    """Blood Bank test helper: a donor through screening and a Complete collection on a triple bag (bags stocked).
+    Returns the collection id."""
+    from hms.inventory import stock_in
+    _did, eid = bb58_passed_donation(client, app, id_number, name)
+    with app.app_context():
+        db = get_db()
+        bag = db.execute("SELECT * FROM bb_bag_types WHERE active = 1 ORDER BY id LIMIT 1").fetchone()
+        store = db.execute("SELECT id FROM inv_stores WHERE is_blood_bank = 1").fetchone()["id"]
+        stock_in(db, store, bag["item_id"], 1, "GRN", "TEST", None, "BAGLOT9", (date.today() + timedelta(days=300)).isoformat(), 12)
+        db.commit()
+    t = token(client, f"/blood-bank/collection/donation/{eid}")
+    client.post(f"/blood-bank/collection/donation/{eid}", data={
+        "_csrf": t, "bag_type_id": str(bag["id"]), "store_id": str(store), "started": "00:00", "ended": "00:00",
+        "volume_ml": "450", "outcome": "Complete", "reaction": "None"})
+    with app.app_context():
+        return get_db().execute("SELECT id FROM bb_collections WHERE donation_id = ?", (eid,)).fetchone()["id"]
+
+
+def test_every_menu_action_has_a_privilege_column():
+    """User Management shows one column per ACTIONS entry: an action missing there can't be granted."""
+    from hms.modules import ACTIONS, MODULES
+    missing = {(item["key"], a) for m in MODULES.values() for item in m["menu"] for a in item.get("actions", [])
+               if a not in ACTIONS}
+    assert not missing, missing

@@ -288,3 +288,51 @@ def settings():
             return redirect(url_for("bbmaster.settings"))
     used = db.execute("SELECT COUNT(*) FROM bb_collections").fetchone()[0]
     return render_template("blood_bank/master_settings.html", s=row, placeholder=PLACEHOLDER_FIN, used=used)
+
+
+@bp.route("/tests", methods=("GET", "POST"))
+@bp.route("/tests/<int:tid>", methods=("GET", "POST"))
+@requires("bb_master", "view")
+def tests(tid=None):
+    """Infection (TTI) screening tests every donation must clear before release (phase 58b-2)."""
+    db = get_db()
+    current = None
+    if tid:
+        current = db.execute("SELECT * FROM bb_tti_tests WHERE id = ?", (tid,)).fetchone()
+        if current is None:
+            abort(404)
+    if request.method == "POST":
+        require("bb_master", "edit" if tid else "create")
+        f = request.form
+        d = {"code": (f.get("code") or "").strip().upper()[:20],
+             "name": " ".join((f.get("name") or "").split())[:100],
+             "name_ar": " ".join((f.get("name_ar") or "").split())[:100] or None,
+             "method": " ".join((f.get("method") or "").split())[:60] or None,
+             "sort_order": f.get("sort_order", type=int) or 0,
+             "active": 1 if f.get("active") else 0}
+        errors = []
+        if not CODE_RE.fullmatch(d["code"]):
+            errors.append("Enter a short test code (letters and digits).")
+        elif db.execute("SELECT 1 FROM bb_tti_tests WHERE code = ? AND id != ?", (d["code"], tid or -1)).fetchone():
+            errors.append(f"Test code {d['code']} already exists.")
+        if not d["name"]:
+            errors.append("Enter the test name.")
+        if errors:
+            for m in errors:
+                flash(m, "error")
+            current = {**(dict(current) if current else {}), **d, "id": tid}
+        else:
+            if tid:
+                db.execute(f"UPDATE bb_tti_tests SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), tid])
+                audit("update", "bb_tti_test", tid)
+            else:
+                d["created_by"] = g.user["id"]
+                tid = db.execute(f"INSERT INTO bb_tti_tests ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
+                                 list(d.values())).lastrowid
+                audit("create", "bb_tti_test", tid)
+            db.commit()
+            flash(f"Test {d['name']} saved.", "success")
+            return redirect(url_for("bbmaster.tests"))
+    rows = db.execute("SELECT * FROM bb_tti_tests ORDER BY active DESC, sort_order, code").fetchall()
+    return render_template("blood_bank/master_tests.html", rows=rows, tid=tid,
+                           current=current or {"active": 1, "sort_order": (len(rows) + 1) * 10})

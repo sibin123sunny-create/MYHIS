@@ -27,6 +27,21 @@ COLLECTION_OUTCOMES = ["Complete", "Incomplete", "Failed"]
 DONOR_REACTIONS = ["None", "Mild", "Moderate", "Severe"]
 UNIT_STATUSES = ["Quarantine", "Available", "Processed", "Discarded", "Reserved", "Issued", "Transfused", "Returned"]
 PLACEHOLDER_FIN = "W0000"
+# Phase 58b-2: processing, testing, release and stock
+ABO_GROUPS = ["A", "B", "AB", "O"]
+RH_TYPES = ["Positive", "Negative"]
+TTI_RESULTS = ["Non-reactive", "Reactive", "Indeterminate"]
+BAG_COUNTS = {"Single": 1, "Double": 2, "Triple": 3, "Quadruple": 4, "Apheresis": 1}
+DISCARD_REASONS = ["Expired", "Damaged bag", "Leakage", "Haemolysed", "Lipaemic", "Clots", "Temperature excursion",
+                   "Low volume", "Other"]
+MANUAL_STATUSES = ["Pending", "Verified", "Rejected", "Withdrawn"]
+SEED_TTI = [("HIV", "HIV-1/2 Ag/Ab", "فيروس نقص المناعة 1/2 (مستضد/أجسام مضادة)", "CMIA", 10),
+            ("HBSAG", "HBsAg", "المستضد السطحي لالتهاب الكبد B", "CMIA", 20),
+            ("HBC", "Anti-HBc", "الأجسام المضادة للبّ التهاب الكبد B", "CMIA", 30),
+            ("HCV", "Anti-HCV", "الأجسام المضادة لالتهاب الكبد C", "CMIA", 40),
+            ("SYPH", "Syphilis (T. pallidum antibodies)", "الزهري (أجسام مضادة للّولبية الشاحبة)", "CMIA", 50),
+            ("HTLV", "HTLV-I/II antibodies", "الأجسام المضادة لفيروس HTLV-I/II", "CMIA", 60),
+            ("NAT", "NAT HIV / HBV / HCV", "اختبار الحمض النووي HIV / HBV / HCV", "NAT", 70)]
 FIN_RE = re.compile(r"[A-Z][0-9]{4}")
 ISO7064_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ*"
 
@@ -301,3 +316,22 @@ def create_unit(db, collection, product, volume, parent_id=None, status="Quarant
                        unit_expiry(collection["started_at"], product), status,
                        datetime.now().strftime("%Y-%m-%d %H:%M:%S") if status == "Discarded" else None,
                        user_id if status == "Discarded" else None, discard_reason, user_id)).lastrowid
+
+
+def now_str():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def donor_group_text(abo, rh):
+    """'O' + 'Positive' -> 'O+' (the donor record's blood group format)."""
+    return f"{abo}{'+' if rh == 'Positive' else '-'}" if abo and rh else ""
+
+
+def seed_tti(db):
+    """Starter infection screening tests (Saudi MOH donor panel) when the list is empty."""
+    if db.execute("SELECT 1 FROM bb_tti_tests LIMIT 1").fetchone() is not None:
+        return
+    for code, name, name_ar, method, order in SEED_TTI:
+        db.execute("INSERT INTO bb_tti_tests (code, name, name_ar, method, sort_order) VALUES (?, ?, ?, ?, ?)",
+                   (code, name, name_ar, method, order))
+    db.commit()

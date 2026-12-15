@@ -21,6 +21,9 @@ ACTIONS = {
     "confidential": "Confidential", "level1": "Auth L1", "level2": "Auth L2", "level3": "Auth L3",
     "approve": "Approve", "acknowledge": "Acknowledge", "supervise": "Supervise", "discharge": "Discharge",
     "register": "Register", "merge": "Merge",
+    "investigate": "Investigate", "close": "Close", "isolate": "Isolate", "hai": "HAI", "record": "Record",
+    "export": "Export", "run": "Run", "resend": "Resend", "release": "Release", "override": "Override",
+    "discard": "Discard",
 }
 ACTION_HELP = {
     "cancel": "cancel appointments, encounters or bills",
@@ -38,6 +41,17 @@ ACTION_HELP = {
     "level1": "authorise results at level 1 (the levels are set in Master → Diagnostics Setup)",
     "level2": "authorise results at level 2",
     "level3": "authorise results at level 3 (final)",
+    "investigate": "investigate incidents (root cause, actions)",
+    "close": "close or reject incidents",
+    "isolate": "start and end isolation precautions",
+    "hai": "record and confirm hospital-acquired infections",
+    "record": "record privacy notices given and consents",
+    "export": "export a patient's personal data (PDPL)",
+    "run": "run retention, recovery bundles or scheduled jobs by hand",
+    "resend": "resend or skip interface (HL7) messages",
+    "release": "release tested blood from quarantine to stock (not the person who entered the results)",
+    "override": "ask for or verify (second person) a manual release of blood before testing is complete",
+    "discard": "discard blood units with a reason",
     "approve": "approve or reject purchase requests, purchase orders, goods receipts, purchase returns and supplier invoices; "
                "issue store requests from the main store",
 }
@@ -275,6 +289,10 @@ MODULES = {
              "blueprints": ["bbdonor"], "actions": ["view", "create", "edit", "verify"]},
             {"key": "bb_collection", "label": "Blood Collection", "endpoint": "bbcollect.index",
              "blueprints": ["bbcollect"], "actions": ["view", "create", "print"]},
+            {"key": "bb_processing", "label": "Processing & Testing", "endpoint": "bbproc.index",
+             "blueprints": ["bbproc"], "actions": ["view", "edit", "release", "override"]},
+            {"key": "bb_stock", "label": "Blood Stock", "endpoint": "bbstock.index",
+             "blueprints": ["bbstock"], "actions": ["view", "discard", "print"]},
         ],
     },
     "service_mgmt": {
@@ -438,6 +456,7 @@ MODULES = {
              "children": [{"label": "ISBT Products", "endpoint": "bbmaster.products"},
                           {"label": "Donor Questionnaire", "endpoint": "bbmaster.questions"},
                           {"label": "Blood Bags", "endpoint": "bbmaster.bags"},
+                          {"label": "Infection Tests", "endpoint": "bbmaster.tests"},
                           {"label": "Settings", "endpoint": "bbmaster.settings"}]},
             {"key": "diag_setup", "label": "Diagnostics Setup", "endpoint": "diagmaster.lab_tests",
              "blueprints": ["diagmaster"], "actions": ["view", "create", "edit"],

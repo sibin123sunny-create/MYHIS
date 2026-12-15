@@ -3175,3 +3175,49 @@ CREATE TABLE IF NOT EXISTS bb_units (
 CREATE INDEX IF NOT EXISTS ix_bb_units_collection_id ON bb_units(collection_id);
 CREATE INDEX IF NOT EXISTS ix_bb_units_status ON bb_units(status, isbt_product_id);
 
+-- Blood Bank (phase 58b-2): infection (TTI) screening tests, results per attempt with the reactive decision
+-- (block the donor / repeat the test), and two-person manual release from quarantine before testing is complete.
+CREATE TABLE IF NOT EXISTS bb_tti_tests (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    code       TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    name       TEXT    NOT NULL,
+    name_ar    TEXT,
+    method     TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS bb_donation_tests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    donation_id   INTEGER NOT NULL REFERENCES bb_donations(id),
+    collection_id INTEGER NOT NULL REFERENCES bb_collections(id),
+    test_id       INTEGER NOT NULL REFERENCES bb_tti_tests(id),
+    test_code     TEXT    NOT NULL,
+    test_name     TEXT    NOT NULL,
+    result        TEXT    NOT NULL CHECK (result IN ('Non-reactive', 'Reactive', 'Indeterminate')),
+    attempt       INTEGER NOT NULL DEFAULT 1,
+    entered_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    entered_by    INTEGER REFERENCES users(id),
+    decision      TEXT    CHECK (decision IN ('Block', 'Repeat')),
+    decision_note TEXT,
+    decided_at    TEXT,
+    decided_by    INTEGER REFERENCES users(id),
+    UNIQUE (collection_id, test_id, attempt)
+);
+CREATE INDEX IF NOT EXISTS ix_bb_donation_tests_donation_id ON bb_donation_tests(donation_id);
+
+CREATE TABLE IF NOT EXISTS bb_manual_releases (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    collection_id INTEGER NOT NULL REFERENCES bb_collections(id),
+    reason        TEXT    NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Verified', 'Rejected', 'Withdrawn')),
+    requested_by  INTEGER NOT NULL REFERENCES users(id),
+    requested_at  TEXT    NOT NULL,
+    verified_by   INTEGER REFERENCES users(id),
+    verified_at   TEXT,
+    verify_note   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bb_manual_releases_collection_id ON bb_manual_releases(collection_id);
+

@@ -14,7 +14,7 @@ Read these in order at the start of every conversation:
 2. `AGENTS.md`: the rules for coding agents in this repository.
 3. `CLAUDE.md`: what exists, conventions, run / test commands. Despite its name, it is the project guide for
    every agent.
-4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–58a, 58b-1), how a new phase is written up, and at the end the
+4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–58b), how a new phase is written up, and at the end the
    **Future development plan** (decisions the hospital owns, planned phases 49–57, national platforms, follow-ups,
    roadmap modules, recommended order). The next step is in `handoff.md` → 06.
 
@@ -38,7 +38,7 @@ Look things up in these as needed:
      (sections 02 and 06).
   5. Run the full suite.
   6. Commit and push.
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 279; they take about 14–17 minutes, and all must pass. The user
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 281; they take about 14–17 minutes, and all must pass. The user
   wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
   since the last passing run.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

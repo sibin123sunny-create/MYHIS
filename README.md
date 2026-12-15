@@ -1,7 +1,7 @@
 # Ḥayāh — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
-EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening and collection), purchase & inventory, IVF
+EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing and stock), purchase & inventory, IVF
 management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
@@ -24,7 +24,7 @@ and the side menu shows that module's pages.
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
-| **Blood Bank** | Donors & Screening, Blood Collection |
+| **Blood Bank** | Donors & Screening, Blood Collection, Processing & Testing, Blood Stock |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
 | **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Blood Bank Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
@@ -111,7 +111,13 @@ A doctor-linked login sees only their own appointments.
   placeholder `W0000` until ICCBBA assigns one; ISO 7064 Mod 37-2 check character), one empty bag is taken from the
   Blood Bank sub-store first expiry first, start / end time, volume, outcome and donor reaction are recorded, the
   donor's 56-day interval starts, and the whole-blood unit waits in quarantine; bag labels show the DIN as a Code 128
-  barcode. Component separation, testing, release and blood stock follow in 58b-2.
+  barcode. *Processing & Testing* (58b-2) separates whole blood into components, records the ABO / Rh group and the
+  infection tests (list on *Blood Bank Setup → Infection Tests*). A reactive or indeterminate result keeps the blood
+  in quarantine until staff choose **Block the donor** (all units of the donation discarded, donor blocked permanently
+  or for a number of days) or **Repeat the test** (the result stays on record, a new result is entered). Blood is
+  released by someone who entered none of its results; while results are missing, two different authorised people
+  can release it manually (marked *untested*). *Blood Stock* shows units by product and group, expiring and expired
+  units, discards with a reason, and unit labels.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -725,7 +731,8 @@ hms/
   downtime.py      Downtime View and standalone HTML snapshot export
   blood_bank/      Blood Bank: __init__ (thresholds, blocks, seed), masters (ISBT products, questionnaires, bags),
                    donors (registration, public/manual e-questionnaire, verification, blocking, physical exam),
-                   collection (ISBT 128 DIN, bag use, units in quarantine, bag labels)
+                   collection (ISBT 128 DIN, bag use, units in quarantine, bag labels), processing (separation,
+                   grouping, TTI results, reactive decision, release, manual release), units (blood stock)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```
@@ -739,5 +746,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** blood bank (components, testing, release, stock in 58b-2; cross-match, issue, transfusion in 58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** blood bank (cross-match, issue, transfusion in 58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

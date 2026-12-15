@@ -11,6 +11,7 @@
     {% if can('bb_collection', 'print') and units %}
     <a class="btn" href="{{ url_for('bbcollect.labels', cid=c.id) }}" target="_blank">{{ tr("Print labels") }}</a>
     {% endif %}
+    {% if c.outcome != 'Failed' and can('bb_processing', 'view') %}<a class="btn" href="{{ url_for('bbproc.view', cid=c.id) }}">{{ tr("Processing & Testing") }}</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('bbcollect.index') }}">{{ tr("Blood Collection") }}</a>
   </div>
 </div>

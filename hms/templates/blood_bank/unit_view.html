@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ din_text }} {{ u.product_code }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1><span class="mono" dir="ltr">{{ din_text }} <span class="bb-check">{{ check }}</span> {{ u.product_code }}</span>
+      <span class="badge {{ STATUS_CLASS.get(u.status, '') }}">{{ tr(u.status) }}</span>{% if u.untested and u.status == 'Available' %} <span class="badge danger">{{ tr("Untested") }}</span>{% endif %}
+      {% if u.status in ('Available', 'Quarantine') and u.expires_at < now %}<span class="badge danger">{{ tr("Expired") }}</span>{% endif %}</h1>
+    <p class="muted">{{ u.product_name }} · {{ tr("Donor:") }} {{ u.donor_name }} <span class="mono">{{ u.donor_no }}</span></p>
+  </div>
+  <div class="actions">
+    {% if can('bb_stock', 'print') and u.status not in ('Discarded', 'Processed') %}
+    <a class="btn" href="{{ url_for('bbstock.label', uid=u.id) }}" target="_blank">{{ tr("Print label") }}</a>
+    {% endif %}
+    {% if can('bb_processing', 'view') %}<a class="btn ghost" href="{{ url_for('bbproc.view', cid=u.cid) }}">{{ tr("Processing & Testing") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('bbstock.index') }}">{{ tr("Blood Stock") }}</a>
+  </div>
+</div>
+<div class="two-col">
+  <section class="card">
+    <h2>{{ tr("Unit") }}</h2>
+    <dl class="kv">
+      <dt>{{ tr("Blood group") }}</dt><dd dir="ltr">{% if u.abo_group %}{{ u.abo_group }}{{ '+' if u.rh_d == 'Positive' else '-' }}{% else %}—{% endif %}</dd>
+      <dt>{{ tr("Volume") }}</dt><dd>{{ u.volume_ml or '—' }}{% if u.volume_ml %} mL{% endif %}</dd>
+      <dt>{{ tr("Collected") }}</dt><dd>{{ u.collected_at|nice_date }} {{ u.collected_at[11:16]|time12 }}</dd>
+      <dt>{{ tr("Expires") }}</dt><dd>{{ u.expires_at|nice_date }} {{ u.expires_at[11:16]|time12 }}</dd>
+      {% if u.temp_min is not none %}<dt>{{ tr("Storage") }}</dt><dd dir="ltr">{{ '%g'|format(u.temp_min) }} – {{ '%g'|format(u.temp_max) }} °C</dd>{% endif %}
+      {% if u.released_at %}<dt>{{ tr("Released") }}</dt><dd>{{ u.released_name or '—' }} · {{ u.released_at|nice_date }} {{ u.released_at[11:16]|time12 }}</dd>{% endif %}
+      {% if u.discarded_at %}<dt>{{ tr("Discarded") }}</dt><dd>{{ u.discarded_name or '—' }} · {{ u.discarded_at|nice_date }} — {{ u.discard_reason }}</dd>{% endif %}
+    </dl>
+    {% if u.status in ('Available', 'Quarantine') and can('bb_stock', 'discard') %}
+    <details class="cancel-box">
+      <summary class="small">{{ tr("Discard unit") }}</summary>
+      <form method="post" action="{{ url_for('bbstock.discard', uid=u.id) }}" class="form" data-confirm="{{ tr('Discard this unit? It cannot be undone.') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label>{{ tr("Reason") }}
+          <select name="reason" required>
+            <option value="">{{ tr("Choose…") }}</option>
+            {% for r in reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>{{ tr("Note (required for Other)") }} <input name="note" maxlength="200"></label>
+        <button class="btn danger small">{{ tr("Discard") }}</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>{{ tr("Same donation") }}</h2>
+    {% if family %}
+    <ul>{% for f in family %}<li><a class="mono" dir="ltr" href="{{ url_for('bbstock.unit', uid=f.id) }}">{{ f.product_code }}</a> {{ f.product_name }} · <span class="badge {{ STATUS_CLASS.get(f.status, '') }}">{{ tr(f.status) }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">—</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

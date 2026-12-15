@@ -60,7 +60,7 @@ The module list further down is the full target roadmap; this section records wh
   `i18n.MESSAGE_MODULES` and its status / type lists to a `*_texts()` set, then add Arabic until
   `flask --app hms i18n-missing` prints nothing. Messages stay English in code (translated when shown). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 279 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 281 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -490,8 +490,23 @@ The module list further down is the full target roadmap; this section records wh
   Complete / Incomplete / Failed, reaction + note; grouping columns for 58b-2), donation `Collected`, donor
   `last_donation_at`, `create_unit` → `bb_units` (unit_no = DIN + product code, expiry = collection + product shelf life)
   in Quarantine (none when Failed); labels 100 × 50 mm (`=DIN00` Code 128, `iso7064_check` boxed; audited). `bb_donations`
-  statuses are not extended (CHECK list): later states live in `bb_units`. Component separation, TTI/ABO release and
-  stock follow in 58b-2; cross-match, issue and transfusion in 58c.
+  statuses are not extended (CHECK list): later states live in `bb_units`. Processing (58b-2, `processing.py`, blueprint
+  `bbproc` `/blood-bank/processing`, menu `bb_processing` view / edit / release / override): separation (≤
+  `BAG_COUNTS[bag_system]` components, Complete collections only, parent Processed), ABO / Rh on `bb_collections`
+  (`grouped_by`), TTI results `bb_donation_tests` per attempt (never edited; master `bb_tti_tests`, Master → Blood Bank
+  Setup → Infection Tests, seeded by `seed_tti`); `tti_state` = latest attempt per test. Reactive / Indeterminate (tick
+  to confirm) holds the donation until the user's **decision** (`bbproc.decision`): *Block the donor* (`apply_block`
+  Permanent / Temporary + days, source `TTI reactive`, every Quarantine / Available unit of the donation Discarded) or
+  *Repeat the test* (new attempt). `release_problems`: all latest results Non-reactive, group recorded and equal to the
+  donor's `blood_group` (set at release when empty), releaser entered none of the results / grouping. **Manual
+  release** (user, 15 Dec): only while results are missing (never with a reactive / indeterminate latest result, a
+  blocked donor or no group): one `override` holder asks with a reason, a different `override` holder verifies
+  (`bb_manual_releases` Pending → Verified / Rejected / Withdrawn) → units Available with `bb_units.untested = 1`
+  (`manual_release_id`); later complete results + normal release clear `untested`; a later block discards them.
+  Blood Stock (`units.py`, blueprint `bbstock` `/blood-bank/stock`, menu `bb_stock` view / discard / print): product ×
+  group grid, tabs Available / Expiring soon (72 h) / Quarantine / Expired (read from `expires_at`, no job) /
+  Discarded, discard with `DISCARD_REASONS`, unit label (group after release, UNTESTED flag). Cross-match, issue and
+  transfusion follow in 58c (unit statuses Reserved / Issued / Transfused / Returned already allowed).
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -554,13 +569,13 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Recommended next: Blood Bank 58b-2 (component separation, TTI/ABO testing, two-person release, stock; 58b-1
-  collection is built), then 58c (cross-match, issue, transfusion), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  Recommended next: Blood Bank 58c (blood requests from EMR / OT, cross-match, issue, transfusion monitoring and
+  reactions; 58a–58b are built), then CSSD; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
-Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`).

@@ -38,6 +38,7 @@
     <div class="row">
       {% if u.abo_group and u.status != 'Quarantine' %}<span class="group">{{ u.abo_group }} {{ 'Rh D Pos' if u.rh_d == 'Positive' else 'Rh D Neg' }}</span>
       {% else %}<span class="quarantine">QUARANTINE · NOT FOR TRANSFUSION</span>{% endif %}
+      {% if u.untested and u.status == 'Available' %}<span class="fin-warn">UNTESTED · RELEASED BEFORE TESTING COMPLETE</span>{% endif %}
       {% if c.din[:5] == placeholder %}<span class="fin-warn">TEST FACILITY NUMBER</span>{% endif %}
     </div>
   </div>
