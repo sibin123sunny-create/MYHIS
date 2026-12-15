@@ -1,54 +1,54 @@
 {% extends "base.html" %}
-{% block title %}Billing{% endblock %}
+{% block title %}{{ tr("Billing") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Bills</h1>
-    <p class="muted">A consultation bill is generated with each encounter; services the doctor orders are billed with <strong>New invoice</strong>. Open a bill to collect payment or print it.</p>
+    <h1>{{ tr("Bills") }}</h1>
+    <p class="muted">{{ tr("A consultation bill is generated with each encounter; services the doctor orders are billed with") }} <strong>{{ tr("New invoice") }}</strong>{{ tr(". Open a bill to collect payment or print it.") }}</p>
   </div>
-  {% if can('billing', 'create') %}<div class="actions"><a class="btn primary" href="{{ url_for('billing.new') }}">+ New invoice{% if unbilled %} <span class="badge">{{ unbilled }} patient{{ 's' if unbilled != 1 }} to bill</span>{% endif %}</a></div>{% endif %}
+  {% if can('billing', 'create') %}<div class="actions"><a class="btn primary" href="{{ url_for('billing.new') }}">{{ tr("+ New invoice") }}{% if unbilled %} <span class="badge">{{ tr("1 patient to bill") if unbilled == 1 else tr("%(n)s patients to bill", n=unbilled) }}</span>{% endif %}</a></div>{% endif %}
 </div>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Bill no., MRN, name or encounter no.">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Bill no., MRN, name or encounter no.') }}">
   <input type="date" name="date" value="{{ day }}" {{ 'disabled' if q }} data-autosubmit>
   <select name="status" data-autosubmit>
-    <option value="">Any status</option>
-    {% for s in statuses %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
+    <option value="">{{ tr("Any status") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ tr(s) }}</option>{% endfor %}
   </select>
   <select name="type" data-autosubmit>
-    <option value="">All types</option>
+    <option value="">{{ tr("All types") }}</option>
     {% for t in bill_types %}<option {{ 'selected' if btype == t }}>{{ t }}</option>{% endfor %}
   </select>
-  <button class="btn">Search</button>
-  {% if q %}<a class="btn ghost" href="{{ url_for('billing.index') }}">Clear</a>{% endif %}
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('billing.index') }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 <div class="stats">
-  <div class="stat"><div class="n">{{ '%.2f'|format(totals.net) }}</div><div class="l">Billed{{ '' if q else ' on ' ~ (day|nice_date) }}</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(totals.paid) }}</div><div class="l">Collected</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(totals.due) }}</div><div class="l">Outstanding</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.net) }}</div><div class="l">{{ tr("Billed") if q else tr("Billed on %(date)s", date=day|nice_date) }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.paid) }}</div><div class="l">{{ tr("Collected") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.due) }}</div><div class="l">{{ tr("Outstanding") }}</div></div>
 </div>
 <div class="card">
 {% if rows %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Bill</th><th>Type</th><th>Time</th><th>Patient</th><th>Encounter</th><th>Payer</th><th class="right">Net</th><th class="right">Paid</th><th>Status</th></tr></thead>
+  <thead><tr><th>{{ tr("Bill") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Encounter") }}</th><th>{{ tr("Payer") }}</th><th class="right">{{ tr("Net") }}</th><th class="right">{{ tr("Paid") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>
   {% for b in rows %}
     <tr class="{{ 'inactive' if b.status == 'Cancelled' }}">
       <td class="nowrap"><a class="mono" href="{{ url_for('billing.view', bid=b.id) }}">{{ b.bill_no }}</a></td>
-      <td>{{ b.bill_type }}</td>
+      <td>{{ tr(b.bill_type) }}</td>
       <td class="nowrap">{{ b.bill_at|nice_date if q }} {{ b.bill_at[11:16]|time12 }}</td>
       <td>{{ b.patient_name }}<div class="muted small">{{ b.mrn }}</div></td>
-      <td class="nowrap"><span class="mono">{{ b.encounter_no or '—' }}</span>{% if b.token_no %}<div class="muted small">Token {{ b.token_no }}</div>{% endif %}</td>
-      <td>{{ b.payer_type or '—' }}</td>
+      <td class="nowrap"><span class="mono">{{ b.encounter_no or '—' }}</span>{% if b.token_no %}<div class="muted small">{{ tr("Token %(no)s", no=b.token_no) }}</div>{% endif %}</td>
+      <td>{{ tr(b.payer_type) if b.payer_type else '—' }}</td>
       <td class="right">{{ '%.2f'|format(b.net) }}</td>
       <td class="right">{{ '%.2f'|format(b.paid) }}</td>
-      <td><span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ b.status }}</span></td>
+      <td><span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ tr(b.status) }}</span></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">No bills found.</p>{% endif %}
+{% else %}<p class="muted">{{ tr("No bills found.") }}</p>{% endif %}
 </div>
 {% endblock %}

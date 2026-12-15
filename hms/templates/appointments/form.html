@@ -1,90 +1,90 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Reschedule' if editing else 'Book appointment' }}{% endblock %}
+{% block title %}{{ tr('Reschedule') if editing else tr('Book appointment') }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ 'Reschedule appointment' if editing else 'Book appointment' }}</h1></div>
+<div class="head"><h1>{{ tr('Reschedule appointment') if editing else tr('Book appointment') }}</h1></div>
 <form class="card form narrow" method="post" id="bookForm" data-slots-url="{{ url_for('appointments.slots') }}" data-search-url="{{ url_for('appointments.patient_search') }}"{% if editing %} data-keep-time="{{ form.appt_time }}" data-keep-doctor="{{ form.doctor_id }}" data-keep-date="{{ form.appt_date }}"{% endif %}>
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="patient_id" id="patient_id" value="{{ form.patient_id or '' }}">
 
   {% if editing %}
-  <label>Patient
+  <label>{{ tr("Patient") }}
     <div class="picked"><span>{% if patient %}{{ patient.full_name }} · {{ patient.mrn }}{% if patient.phone %} · {{ patient.phone }}{% endif %}
-      {% else %}{{ a.guest_name }} · {{ a.guest_phone }} <span class="badge unreg">Unregistered</span>{% endif %}</span></div>
+      {% else %}{{ a.guest_name }} · {{ a.guest_phone }} <span class="badge unreg">{{ tr("Unregistered") }}</span>{% endif %}</span></div>
   </label>
   {% else %}
   {% set mode = form.patient_mode or 'registered' %}
   <div class="seg" role="radiogroup">
-    <label class="check"><input type="radio" name="patient_mode" value="registered" {{ 'checked' if mode != 'new' }}> Registered patient</label>
-    <label class="check"><input type="radio" name="patient_mode" value="new" {{ 'checked' if mode == 'new' }}> Not registered yet</label>
+    <label class="check"><input type="radio" name="patient_mode" value="registered" {{ 'checked' if mode != 'new' }}> {{ tr("Registered patient") }}</label>
+    <label class="check"><input type="radio" name="patient_mode" value="new" {{ 'checked' if mode == 'new' }}> {{ tr("Not registered yet") }}</label>
   </div>
 
   <div id="registeredBox">
   {# a div, not a label: a click in the results would also "click" the Change button and clear the patient #}
-  <div class="label">Patient *
+  <div class="label">{{ tr("Patient *") }}
     <div id="patientPicked" class="picked" {% if not patient %}hidden{% endif %}>
       <span id="patientLabel">{% if patient %}{{ patient.full_name }} · {{ patient.mrn }}{% if patient.phone %} · {{ patient.phone }}{% endif %}{% endif %}</span>
-      <button type="button" class="link" id="changePatient">Change</button>
+      <button type="button" class="link" id="changePatient">{{ tr("Change") }}</button>
     </div>
     <div id="patientSearchBox" {% if patient %}hidden{% endif %}>
-      <input id="patientSearch" placeholder="Type name, phone or MRN…" autocomplete="off" aria-label="Search patient">
+      <input id="patientSearch" placeholder="{{ tr('Type name, phone or MRN…') }}" autocomplete="off" aria-label="{{ tr('Search patient') }}">
       <ul id="patientResults" class="results"></ul>
-      <p class="small muted">Not found? Choose <em>Not registered yet</em> above to book with name and mobile only,
-        {% if can('patients', 'create') %}or <a href="{{ url_for('patients.create') }}">register the patient now</a>{% endif %}.</p>
+      <p class="small muted">{{ tr("Not found? Choose") }} <em>{{ tr("Not registered yet") }}</em> {{ tr("above to book with name and mobile only,") }}
+        {% if can('patients', 'create') %}{{ tr("or") }} <a href="{{ url_for('patients.create') }}">{{ tr("register the patient now") }}</a>{% endif %}.</p>
     </div>
   </div>
   </div>
 
   <div id="guestBox" class="emp-card">
-    <p class="small muted">Book with minimal details. No MRN is issued now; the patient is registered when they arrive (at check-in).</p>
+    <p class="small muted">{{ tr("Book with minimal details. No MRN is issued now; the patient is registered when they arrive (at check-in).") }}</p>
     <div class="grid">
-      <label><span>Name<b class="star">*</b></span><input name="guest_name" value="{{ form.guest_name or '' }}" maxlength="100" placeholder="Full name"></label>
-      <label><span>Mobile<b class="star">*</b></span><input name="guest_phone" id="guestPhone" type="tel" value="{{ form.guest_phone or '' }}" maxlength="20"></label>
-      <label>Gender
+      <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="guest_name" value="{{ form.guest_name or '' }}" maxlength="100" placeholder="{{ tr('Full name') }}"></label>
+      <label><span>{{ tr("Mobile") }}<b class="star">*</b></span><input name="guest_phone" id="guestPhone" type="tel" value="{{ form.guest_phone or '' }}" maxlength="20"></label>
+      <label>{{ tr("Gender") }}
         <select name="guest_gender"><option value=""></option>
           {% for gname in genders %}<option {{ 'selected' if form.guest_gender == gname }}>{{ gname }}</option>{% endfor %}
         </select>
       </label>
-      <label>Age (years) <input name="guest_age" type="number" min="0" max="130" value="{{ form.guest_age or '' }}"></label>
+      <label>{{ tr("Age (years)") }} <input name="guest_age" type="number" min="0" max="130" value="{{ form.guest_age or '' }}"></label>
     </div>
     <div id="phoneMatches" class="matches" {% if not matches %}hidden{% endif %}>
-      <p class="small"><strong>Already registered?</strong> Patients with this mobile number:</p>
+      <p class="small"><strong>{{ tr("Already registered?") }}</strong> {{ tr("Patients with this mobile number:") }}</p>
       <ul class="results static" id="phoneMatchList">
-        {% for m in matches %}<li data-id="{{ m.id }}" data-label="{{ m.full_name }} · {{ m.mrn }}{{ ' · ' ~ m.phone if m.phone }}">{{ m.full_name }} · {{ m.mrn }}{% if m.phone %} · {{ m.phone }}{% endif %} — <a href="#" class="use-match">Use this patient</a></li>{% endfor %}
+        {% for m in matches %}<li data-id="{{ m.id }}" data-label="{{ m.full_name }} · {{ m.mrn }}{{ ' · ' ~ m.phone if m.phone }}">{{ m.full_name }} · {{ m.mrn }}{% if m.phone %} · {{ m.phone }}{% endif %} — <a href="#" class="use-match">{{ tr("Use this patient") }}</a></li>{% endfor %}
       </ul>
-      <label class="check"><input type="checkbox" name="confirm_new" value="1" {{ 'checked' if form.confirm_new }}> Book as a new patient (someone else using this mobile)</label>
+      <label class="check"><input type="checkbox" name="confirm_new" value="1" {{ 'checked' if form.confirm_new }}> {{ tr("Book as a new patient (someone else using this mobile)") }}</label>
     </div>
   </div>
   {% endif %}
 
-  <label>Clinic (Specialty)
+  <label>{{ tr("Clinic (Specialty)") }}
     <select id="clinic_filter">
-      <option value="">All clinics</option>
+      <option value="">{{ tr("All clinics") }}</option>
       {% for grp in doctors|selectattr('clinic_id')|groupby('clinic') %}
         <option value="{{ grp.list[0].clinic_id }}">{{ grp.grouper }}</option>
       {% endfor %}
     </select>
   </label>
-  <label>Doctor *
+  <label>{{ tr("Doctor *") }}
     <select name="doctor_id" id="doctor_id" required>
-      <option value="">Select doctor…</option>
+      <option value="">{{ tr("Select doctor…") }}</option>
       {% set ns = namespace(dep=None) %}
       {% for d in doctors %}
-        {% if d.department != ns.dep %}{% if ns.dep is not none %}</optgroup>{% endif %}<optgroup label="{{ d.department or 'Other' }}">{% set ns.dep = d.department %}{% endif %}
+        {% if d.department != ns.dep %}{% if ns.dep is not none %}</optgroup>{% endif %}<optgroup label="{{ d.department or tr('Other') }}">{% set ns.dep = d.department %}{% endif %}
         <option value="{{ d.id }}" data-clinic="{{ d.clinic_id or '' }}" {{ 'selected' if form.doctor_id|string == d.id|string }}>{{ d.full_name }}{% if d.clinic %} — {{ d.clinic }}{% elif d.specialization %} — {{ d.specialization }}{% endif %}</option>
       {% endfor %}
       {% if ns.dep is not none %}</optgroup>{% endif %}
     </select>
   </label>
-  <label>Date * <input type="date" name="appt_date" id="appt_date" value="{{ form.appt_date or '' }}" min="{{ today() }}" required></label>
+  <label>{{ tr("Date *") }} <input type="date" name="appt_date" id="appt_date" value="{{ form.appt_date or '' }}" min="{{ today() }}" required></label>
   <div>
-    <span class="label">Time slot *</span>
+    <span class="label">{{ tr("Time slot *") }}</span>
     <input type="hidden" name="appt_time" id="appt_time" value="{{ form.appt_time or '' }}">
-    <div id="slots" class="slots"><span class="muted small">Choose a doctor and date to see free slots.</span></div>
+    <div id="slots" class="slots"><span class="muted small">{{ tr("Choose a doctor and date to see free slots.") }}</span></div>
   </div>
-  <label>Reason for visit <input name="reason" value="{{ form.reason or '' }}" maxlength="200" placeholder="e.g. Fever, follow-up"></label>
+  <label>{{ tr("Reason for visit") }} <input name="reason" value="{{ form.reason or '' }}" maxlength="200" placeholder="{{ tr('e.g. Fever, follow-up') }}"></label>
   <div class="form-actions">
-    <a class="btn ghost" href="{{ url_for('appointments.view', aid=aid) if editing else url_for('appointments.index') }}">Cancel</a>
-    <button class="btn primary">{{ 'Save new time' if editing else 'Book appointment' }}</button>
+    <a class="btn ghost" href="{{ url_for('appointments.view', aid=aid) if editing else url_for('appointments.index') }}">{{ tr("Cancel") }}</a>
+    <button class="btn primary">{{ tr('Save new time') if editing else tr('Book appointment') }}</button>
   </div>
 </form>
 {% endblock %}

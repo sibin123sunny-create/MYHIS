@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge with context %}
-{% block title %}Appointment{% endblock %}
+{% block title %}{{ tr("Appointment") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>{{ a.patient_name }} {{ status_badge(a.status) }}{% if not a.patient_id %} <span class="badge unreg">Unregistered</span>{% endif %}</h1>
+    <h1>{{ a.patient_name }} {{ status_badge(a.status) }}{% if not a.patient_id %} <span class="badge unreg">{{ tr("Unregistered") }}</span>{% endif %}</h1>
     <p class="muted">{{ a.appt_date|nice_date }} · {{ a.appt_time|time12 }} · {{ a.doctor_name }}</p>
   </div>
   <div class="actions">
-    {% if can('appointments', 'print') %}<a class="btn" href="{{ url_for('appointments.print_slip', aid=a.id) }}" target="_blank">Print slip</a>{% endif %}
+    {% if can('appointments', 'print') %}<a class="btn" href="{{ url_for('appointments.print_slip', aid=a.id) }}" target="_blank">{{ tr("Print slip") }}</a>{% endif %}
     {% if can('appointments', 'edit') and a.status in ('Scheduled', 'Cancelled', 'No-show') %}
-      <a class="btn" href="{{ url_for('appointments.reschedule', aid=a.id) }}">Reschedule</a>
+      <a class="btn" href="{{ url_for('appointments.reschedule', aid=a.id) }}">{{ tr("Reschedule") }}</a>
     {% endif %}
     {% for s in next_statuses %}
       {% if can_set_status(s) %}
@@ -27,35 +27,35 @@
   </div>
 </div>
 
-{% if a.allergies %}<div class="alert">⚠ Allergies: {{ a.allergies }}</div>{% endif %}
+{% if a.allergies %}<div class="alert">{{ tr("⚠ Allergies:") }} {{ a.allergies }}</div>{% endif %}
 
 <div class="two-col">
   <section class="card">
-    <h2>Patient</h2>
+    <h2>{{ tr("Patient") }}</h2>
     <dl class="kv">
       {% if not a.patient_id %}
-      <dt>MRN</dt><dd>Not registered yet{% if can('patients', 'create') and a.status in ('Scheduled', 'Checked-in') %} · <a href="{{ url_for('patients.create', appt_id=a.id) }}">Register now</a>{% endif %}</dd>
-      <dt>Age / Sex</dt><dd>{{ a.guest_age if a.guest_age is not none else '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
+      <dt>{{ tr("MRN") }}</dt><dd>{{ tr("Not registered yet") }}{% if can('patients', 'create') and a.status in ('Scheduled', 'Checked-in') %} · <a href="{{ url_for('patients.create', appt_id=a.id) }}">{{ tr("Register now") }}</a>{% endif %}</dd>
+      <dt>{{ tr("Age / Sex") }}</dt><dd>{{ a.guest_age if a.guest_age is not none else '—' }}{% if a.gender %} / {{ tr(a.gender) }}{% endif %}</dd>
       {% else %}
-      <dt>MRN</dt><dd class="mono">{% if can('patients') %}<a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.mrn }}</a>{% else %}{{ a.mrn }}{% endif %}</dd>
-      <dt>Age / Sex</dt><dd>{{ age(a.date_of_birth) or '—' }}{% if a.gender %} / {{ a.gender }}{% endif %}</dd>
-      <dt>Blood group</dt><dd>{{ a.blood_group or '—' }}</dd>
+      <dt>{{ tr("MRN") }}</dt><dd class="mono">{% if can('patients') %}<a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.mrn }}</a>{% else %}{{ a.mrn }}{% endif %}</dd>
+      <dt>{{ tr("Age / Sex") }}</dt><dd>{{ age(a.date_of_birth) or '—' }}{% if a.gender %} / {{ tr(a.gender) }}{% endif %}</dd>
+      <dt>{{ tr("Blood group") }}</dt><dd>{{ a.blood_group or '—' }}</dd>
       {% endif %}
-      <dt>Phone</dt><dd>{{ a.phone or '—' }}</dd>
-      <dt>Reason</dt><dd>{{ a.reason or '—' }}</dd>
-      <dt>Consultation fee</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
-      <dt>Booked</dt><dd>{{ a.created_at|nice_date }}</dd>
+      <dt>{{ tr("Phone") }}</dt><dd>{{ a.phone or '—' }}</dd>
+      <dt>{{ tr("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
+      <dt>{{ tr("Consultation fee") }}</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
+      <dt>{{ tr("Booked") }}</dt><dd>{{ a.created_at|nice_date }}</dd>
     </dl>
   </section>
   <section class="card">
-    <h2>Encounter</h2>
+    <h2>{{ tr("Encounter") }}</h2>
     {% if enc %}
       <p><a class="mono" href="{{ url_for('encounters.view', eid=enc.id) if can('encounters') else '#' }}">{{ enc.encounter_no }}</a>
-        <span class="badge enc-{{ enc.status|lower }}">{{ enc.status }}</span></p>
-      <p class="muted small">Consultation notes are written on the encounter.</p>
+        <span class="badge enc-{{ enc.status|lower }}">{{ tr(enc.status) }}</span></p>
+      <p class="muted small">{{ tr("Consultation notes are written on the encounter.") }}</p>
     {% elif a.status == 'Scheduled' %}
-      <p class="muted">No encounter yet. <strong>{{ 'Check in' if a.patient_id else 'Register & check in' }}</strong> creates it when the patient arrives.</p>
-    {% else %}<p class="muted">No encounter.</p>{% endif %}
+      <p class="muted">{{ tr("No encounter yet.") }} <strong>{{ tr('Check in') if a.patient_id else tr('Register & check in') }}</strong> {{ tr("creates it when the patient arrives.") }}</p>
+    {% else %}<p class="muted">{{ tr("No encounter.") }}</p>{% endif %}
   </section>
 </div>
 {% endblock %}

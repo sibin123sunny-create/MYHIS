@@ -3,59 +3,59 @@
 {% block content %}
 <div class="head">
   <div>
-    <h1>{% if e.token_no %}<span class="token">{{ e.token_no }}</span> {% endif %}<span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span>
-      {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">Emergency</span>{% endif %}</h1>
+    <h1>{% if e.token_no %}<span class="token">{{ e.token_no }}</span> {% endif %}<span class="mono">{{ e.encounter_no }}</span> <span class="badge enc-{{ e.status|lower }}">{{ tr(e.status) }}</span>
+      {% if e.encounter_type == 'ER' %}<span class="badge s-cancelled">{{ tr("Emergency") }}</span>{% endif %}</h1>
     <p class="muted">{{ e.patient_name }} · {{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }} · {{ e.doctor_name }}</p>
   </div>
   <div class="actions">
-    {% if can('emr_patients') and e.status != 'Cancelled' %}<a class="btn" href="{{ url_for('emr.chart', pid=e.patient_id, eid=e.id) }}">Open in EMR</a>{% endif %}
-    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">Print slip</a>{% endif %}
-    {% if e.status == 'Open' and can('encounters', 'edit') %}<a class="btn" href="{{ url_for('encounters.edit', eid=e.id) }}">Edit</a>{% endif %}
+    {% if can('emr_patients') and e.status != 'Cancelled' %}<a class="btn" href="{{ url_for('emr.chart', pid=e.patient_id, eid=e.id) }}">{{ tr("Open in EMR") }}</a>{% endif %}
+    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">{{ tr("Print slip") }}</a>{% endif %}
+    {% if e.status == 'Open' and can('encounters', 'edit') %}<a class="btn" href="{{ url_for('encounters.edit', eid=e.id) }}">{{ tr("Edit") }}</a>{% endif %}
     {% if e.status == 'Open' and can('encounters', 'consult') %}
-    <form method="post" action="{{ url_for('encounters.close_view', eid=e.id) }}" class="inline" data-confirm="Close this encounter (visit completed)?">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">Close visit</button>
+    <form method="post" action="{{ url_for('encounters.close_view', eid=e.id) }}" class="inline" data-confirm="{{ tr('Close this encounter (visit completed)?') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Close visit") }}</button>
     </form>
     {% endif %}
   </div>
 </div>
-{% if e.allergies %}<div class="alert">⚠ Allergies: {{ e.allergies }}</div>{% endif %}
-{% if e.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ e.cancel_reason }}</div>{% endif %}
+{% if e.allergies %}<div class="alert">{{ tr("⚠ Allergies:") }} {{ e.allergies }}</div>{% endif %}
+{% if e.status == 'Cancelled' %}<div class="flash error">{{ tr("Cancelled:") }} {{ e.cancel_reason }}</div>{% endif %}
 {% set cp = couple_partner(e) %}
-{% if cp %}<div class="couple-box">👫 <strong>Couple visit</strong>{% if cp.couple_no %} · couple {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=cp.couple_id) }}">{{ cp.couple_no }}</a>{% else %}<span class="mono">{{ cp.couple_no }}</span>{% endif %}{% endif %}
-  {% if cp.enc %} · partner: {{ cp.enc.full_name }} <span class="mono muted small">{{ cp.enc.mrn }}</span> –
-    <a class="mono" href="{{ url_for('encounters.view', eid=cp.enc.id) }}">{{ cp.enc.encounter_no }}</a> <span class="badge enc-{{ cp.enc.status|lower }}">{{ cp.enc.status }}</span>{% endif %}
-  {% if not bill %}<span class="muted small"> · the consultation is billed on the female partner's encounter</span>{% endif %}
+{% if cp %}<div class="couple-box">👫 <strong>{{ tr("Couple visit") }}</strong>{% if cp.couple_no %} {{ tr("· couple") }} {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=cp.couple_id) }}">{{ cp.couple_no }}</a>{% else %}<span class="mono">{{ cp.couple_no }}</span>{% endif %}{% endif %}
+  {% if cp.enc %} · {{ tr("partner:") }} {{ cp.enc.full_name }} <span class="mono muted small">{{ cp.enc.mrn }}</span> –
+    <a class="mono" href="{{ url_for('encounters.view', eid=cp.enc.id) }}">{{ cp.enc.encounter_no }}</a> <span class="badge enc-{{ cp.enc.status|lower }}">{{ tr(cp.enc.status) }}</span>{% endif %}
+  {% if not bill %}<span class="muted small"> {{ tr("· the consultation is billed on the female partner's encounter") }}</span>{% endif %}
 </div>{% endif %}
 {% if request.args.created and bill %}
 <div class="created-box">
-  <div><div class="muted small">Token</div><div class="token big">{{ e.token_no }}</div></div>
-  <div><div class="muted small">Bill</div><strong class="mono">{{ bill.bill_no }}</strong> · {{ '%.2f'|format(bill.net) }}
-    <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ bill.status }}</span></div>
+  <div><div class="muted small">{{ tr("Token") }}</div><div class="token big">{{ e.token_no }}</div></div>
+  <div><div class="muted small">{{ tr("Bill") }}</div><strong class="mono">{{ bill.bill_no }}</strong> · {{ '%.2f'|format(bill.net) }}
+    <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ tr(bill.status) }}</span></div>
   <div class="actions">
-    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">Print token slip</a>{% endif %}
-    {% if can('billing') %}<a class="btn primary" href="{{ url_for('billing.view', bid=bill.id) }}">{{ 'Collect payment' if can('billing', 'edit') and bill.status in ('Unpaid', 'Partly paid') else 'Open bill' }}</a>{% endif %}
+    {% if can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_slip', eid=e.id) }}" target="_blank">{{ tr("Print token slip") }}</a>{% endif %}
+    {% if can('billing') %}<a class="btn primary" href="{{ url_for('billing.view', bid=bill.id) }}">{{ tr('Collect payment') if can('billing', 'edit') and bill.status in ('Unpaid', 'Partly paid') else tr('Open bill') }}</a>{% endif %}
   </div>
 </div>
 {% endif %}
 
 <div class="two-col">
   <section class="card">
-    <h2>Visit</h2>
+    <h2>{{ tr("Visit") }}</h2>
     <dl class="kv">
-      <dt>Patient</dt><dd>{% if can('patients') %}<a href="{{ url_for('patients.view', pid=e.patient_id) }}">{{ e.patient_name }}</a>{% else %}{{ e.patient_name }}{% endif %}
+      <dt>{{ tr("Patient") }}</dt><dd>{% if can('patients') %}<a href="{{ url_for('patients.view', pid=e.patient_id) }}">{{ e.patient_name }}</a>{% else %}{{ e.patient_name }}{% endif %}
         <span class="mono muted">{{ e.mrn }}</span></dd>
-      <dt>Age / Sex</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
-      <dt>Type</dt><dd>{% if e.encounter_type_name %}<strong>{{ e.encounter_type_name }}</strong> · {% endif %}{{ types.get(e.encounter_type, e.encounter_type) }} · {{ e.visit_type }} visit</dd>
-      <dt>Doctor</dt><dd>{{ e.doctor_name }}</dd>
-      <dt>Clinic / Department</dt><dd>{{ e.clinic or '—' }}{% if e.department %} · {{ e.department }}{% endif %}</dd>
-      <dt>Source</dt><dd>{% if e.appointment_id %}{% if can('appointments') %}<a href="{{ url_for('appointments.view', aid=e.appointment_id) }}">Appointment</a>{% else %}Appointment{% endif %} {{ e.appt_date|nice_date }} {{ e.appt_time|time12 }}{% else %}Walk-in{% endif %}</dd>
-      <dt>Payer</dt><dd>{{ e.payer_type or '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
-      <dt>Referral</dt><dd>{{ e.referral_source or '—' }}{% if e.referred_by %} · {{ e.referred_by }}{% endif %}</dd>
-      <dt>Chief complaint</dt><dd class="pre">{{ e.chief_complaint or '—' }}</dd>
-      <dt>Token</dt><dd>{{ e.token_no or '—' }}{% if e.called_at %} <span class="muted small">· called {{ e.called_at[11:16]|time12 }}{% if e.call_count > 1 %} ({{ e.call_count }}×){% endif %}</span>{% endif %}</dd>
-      <dt>Bill</dt><dd>{% if bill %}{% if can('billing') %}<a class="mono" href="{{ url_for('billing.view', bid=bill.id) }}">{{ bill.bill_no }}</a>{% else %}<span class="mono">{{ bill.bill_no }}</span>{% endif %}
-        · {{ '%.2f'|format(bill.net) }} <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ bill.status }}</span>{% else %}—{% endif %}</dd>
-      <dt>Created</dt><dd>{{ e.created_by_name or '—' }}{% if e.closed_at %} · closed {{ e.closed_at|nice_date }} {{ e.closed_at[11:16]|time12 }}{% endif %}</dd>
+      <dt>{{ tr("Age / Sex") }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}</dd>
+      <dt>{{ tr("Type") }}</dt><dd>{% if e.encounter_type_name %}<strong>{{ e.encounter_type_name }}</strong> · {% endif %}{{ tr(types.get(e.encounter_type, e.encounter_type)) }} · {{ tr(e.visit_type ~ " visit") }}</dd>
+      <dt>{{ tr("Doctor") }}</dt><dd>{{ e.doctor_name }}</dd>
+      <dt>{{ tr("Clinic / Department") }}</dt><dd>{{ e.clinic or '—' }}{% if e.department %} · {{ e.department }}{% endif %}</dd>
+      <dt>{{ tr("Source") }}</dt><dd>{% if e.appointment_id %}{% if can('appointments') %}<a href="{{ url_for('appointments.view', aid=e.appointment_id) }}">{{ tr("Appointment") }}</a>{% else %}{{ tr("Appointment") }}{% endif %} {{ e.appt_date|nice_date }} {{ e.appt_time|time12 }}{% else %}{{ tr("Walk-in") }}{% endif %}</dd>
+      <dt>{{ tr("Payer") }}</dt><dd>{{ tr(e.payer_type) if e.payer_type else '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
+      <dt>{{ tr("Referral") }}</dt><dd>{{ e.referral_source or '—' }}{% if e.referred_by %} · {{ e.referred_by }}{% endif %}</dd>
+      <dt>{{ tr("Chief complaint") }}</dt><dd class="pre">{{ e.chief_complaint or '—' }}</dd>
+      <dt>{{ tr("Token") }}</dt><dd>{{ e.token_no or '—' }}{% if e.called_at %} <span class="muted small">· {{ tr("called %(time)s", time=e.called_at[11:16]|time12) }}{% if e.call_count > 1 %} ({{ e.call_count }}×){% endif %}</span>{% endif %}</dd>
+      <dt>{{ tr("Bill") }}</dt><dd>{% if bill %}{% if can('billing') %}<a class="mono" href="{{ url_for('billing.view', bid=bill.id) }}">{{ bill.bill_no }}</a>{% else %}<span class="mono">{{ bill.bill_no }}</span>{% endif %}
+        · {{ '%.2f'|format(bill.net) }} <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ tr(bill.status) }}</span>{% else %}—{% endif %}</dd>
+      <dt>{{ tr("Created") }}</dt><dd>{{ e.created_by_name or '—' }}{% if e.closed_at %} · {{ tr("closed %(when)s", when=(e.closed_at|nice_date) ~ ' ' ~ (e.closed_at[11:16]|time12)) }}{% endif %}</dd>
     </dl>
     {% if e.payer_type == 'Insurance' and e.insurance_id %}
     <div class="toolbar">
@@ -66,42 +66,42 @@
         <input type="hidden" name="insurance_id" value="{{ e.insurance_id }}">
         <input type="hidden" name="encounter_id" value="{{ e.id }}">
         <input type="hidden" name="next" value="{{ url_for('encounters.view', eid=e.id) }}">
-        <button class="btn small">Check NPHIES eligibility</button>
+        <button class="btn small">{{ tr("Check NPHIES eligibility") }}</button>
       </form>
       {% endif %}
-      {% if eligibilities %}{% set last_el = eligibilities[0] %}<span class="badge {{ STATUS_CLASS.get(last_el.status, '') }}">{{ last_el.status }}</span> <span class="small muted">{{ last_el.eligibility_no }} · {{ last_el.checked_at|nice_date }}</span>{% endif %}
+      {% if eligibilities %}{% set last_el = eligibilities[0] %}<span class="badge {{ STATUS_CLASS.get(last_el.status, '') }}">{{ tr(last_el.status) }}</span> <span class="small muted">{{ last_el.eligibility_no }} · {{ last_el.checked_at|nice_date }}</span>{% endif %}
     </div>
     {% endif %}
     {% if e.status == 'Open' and can('encounters', 'cancel') %}
     <details class="cancel-box">
-      <summary class="small">Cancel encounter (created in error)</summary>
+      <summary class="small">{{ tr("Cancel encounter (created in error)") }}</summary>
       <form method="post" action="{{ url_for('encounters.cancel_view', eid=e.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input name="reason" required maxlength="200" placeholder="Reason">
-        <button class="btn danger small">Cancel encounter</button>
-        {% if e.appointment_id %}<p class="small muted">The appointment goes back to Scheduled.</p>{% endif %}
+        <input name="reason" required maxlength="200" placeholder="{{ tr('Reason') }}">
+        <button class="btn danger small">{{ tr("Cancel encounter") }}</button>
+        {% if e.appointment_id %}<p class="small muted">{{ tr("The appointment goes back to Scheduled.") }}</p>{% endif %}
       </form>
     </details>
     {% endif %}
   </section>
   <section class="card">
-    <h2>Note to doctor <span class="muted small">(optional)</span></h2>
-    <p class="muted small">Anything the doctor should know before seeing the patient. It shows on the doctor's EMR patient list.</p>
+    <h2>{{ tr("Note to doctor") }} <span class="muted small">{{ tr("(optional)") }}</span></h2>
+    <p class="muted small">{{ tr("Anything the doctor should know before seeing the patient. It shows on the doctor's EMR patient list.") }}</p>
     {% if can('encounters', 'edit') and e.status == 'Open' %}
     <form method="post" action="{{ url_for('encounters.save_doctor_note', eid=e.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <textarea name="doctor_note" rows="5" maxlength="500" placeholder="e.g. Patient is violent · Needs a Hindi translator · Came in a wheelchair · Hard of hearing">{{ e.doctor_note or '' }}</textarea>
+      <textarea name="doctor_note" rows="5" maxlength="500" placeholder="{{ tr('e.g. Patient is violent · Needs a Hindi translator · Came in a wheelchair · Hard of hearing') }}">{{ e.doctor_note or '' }}</textarea>
       <div class="note-chips">
         {% for chip in ['Patient is violent', 'Needs a language translator', 'Wheelchair', 'Hard of hearing', 'Accompanied by police', 'VIP'] %}
         <button type="button" class="pill" data-add-note>{{ chip }}</button>
         {% endfor %}
       </div>
-      <div class="form-actions"><button class="btn primary">Save note</button></div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save note") }}</button></div>
     </form>
     {% elif e.doctor_note %}<div class="doctor-note">{{ e.doctor_note }}</div>
-    {% else %}<p class="muted">No note.</p>{% endif %}
-    {% if e.doctor_note and e.doctor_note_by_name %}<p class="muted small">By {{ e.doctor_note_by_name }} · {{ e.doctor_note_at|nice_date }} {{ e.doctor_note_at[11:16]|time12 }}</p>{% endif %}
-    <p class="small muted">Consultation: {{ 'notes written by the doctor' if e.notes else 'not written yet' }}{% if e.status == 'Closed' %} · visit closed{% endif %}.</p>
+    {% else %}<p class="muted">{{ tr("No note.") }}</p>{% endif %}
+    {% if e.doctor_note and e.doctor_note_by_name %}<p class="muted small">{{ tr("By %(name)s", name=e.doctor_note_by_name) }} · {{ e.doctor_note_at|nice_date }} {{ e.doctor_note_at[11:16]|time12 }}</p>{% endif %}
+    <p class="small muted">{{ tr("Consultation:") }} {{ tr('notes written by the doctor') if e.notes else tr('not written yet') }}{% if e.status == 'Closed' %} {{ tr("· visit closed") }}{% endif %}.</p>
   </section>
 </div>
 {% endblock %}

@@ -9,6 +9,7 @@
   <script src="{{ url_for('static', filename='api.js') }}"></script>
   <script src="{{ url_for('static', filename='common.js') }}"></script>
   <meta name="csrf-token" content="{{ csrf_token() }}">
+  <script type="application/json" id="hmsI18n">{{ js_catalogue()|tojson }}</script>
 </head>
 <body{% if g.user %} data-idle="{{ security_settings().idle_minutes }}" data-keepalive="{{ url_for('auth.keepalive') }}"{% endif %}>
 {% if g.user %}
@@ -68,7 +69,7 @@
     {% set drb = dr_banner() %}
     {% if drb %}<div class="dr-banner" role="alert">⚠ {{ tr("This system is running from the backup of %(at)s. Anything recorded after that time is missing: re-enter it from paper and downtime records.", at=drb.backup_time) }}</div>{% endif %}
     {% with msgs = get_flashed_messages(with_categories=true) %}
-      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ msg(m) }}</div>{% endfor %}
     {% endwith %}
     {% block content %}{% endblock %}
   </main>

@@ -59,9 +59,9 @@
     form.addEventListener('submit', function (e) {
       if ($('guestBox') && modeNew()) {
         var n = doc.querySelector('[name=guest_name]'), ph = $('guestPhone');
-        if (!n.value.trim() || !ph.value.trim()) { e.preventDefault(); alert('Enter the patient\'s name and mobile number.'); return; }
-      } else if ($('guestBox') && !$('patient_id').value) { e.preventDefault(); alert('Select a patient.'); return; }
-      if (!time.value) { e.preventDefault(); alert('Pick a time slot.'); }
+        if (!n.value.trim() || !ph.value.trim()) { e.preventDefault(); alert(hmsT('Enter the patient\'s name and mobile number.')); return; }
+      } else if ($('guestBox') && !$('patient_id').value) { e.preventDefault(); alert(hmsT('Select a patient.')); return; }
+      if (!time.value) { e.preventDefault(); alert(hmsT('Pick a time slot.')); }
     });
 
     // Choosing a registered patient found by mobile number switches back to "Registered patient".
@@ -89,7 +89,7 @@
             var li = doc.createElement('li'), label = p.name + ' · ' + p.mrn + (p.phone ? ' · ' + p.phone : '');
             li.dataset.id = p.id; li.dataset.label = label;
             li.append(label + ' — ');
-            var a = doc.createElement('a'); a.href = '#'; a.className = 'use-match'; a.textContent = 'Use this patient';
+            var a = doc.createElement('a'); a.href = '#'; a.className = 'use-match'; a.textContent = hmsT('Use this patient');
             li.append(a); matchList.append(li);
           });
           $('phoneMatches').hidden = !list.length;
@@ -133,7 +133,7 @@
       et.innerHTML = '';
       if (!list.length) {
         var none = document.createElement('option');
-        none.value = ''; none.textContent = d.value ? 'No encounter types set for this doctor' : 'Choose the doctor first';
+        none.value = ''; none.textContent = d.value ? hmsT('No encounter types set for this doctor') : hmsT('Choose the doctor first');
         et.appendChild(none);
       }
       list.forEach(function (t) {
@@ -152,7 +152,7 @@
     var boxes = function () { return box.querySelectorAll('input[name=tooth]'); }, out = $('toothCount');
     var count = function () {
       var n = 0; boxes().forEach(function (c) { if (c.checked) n++; });
-      if (out) out.textContent = n ? n + ' tooth/teeth selected' : 'Select teeth on the chart';
+      if (out) out.textContent = n ? n + hmsT(' tooth/teeth selected') : hmsT('Select teeth on the chart');
     };
     box.querySelectorAll('[data-teeth]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -234,7 +234,7 @@
     all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); total(); });
     boxes.forEach(function (b) { b.addEventListener('change', total); });
     form.addEventListener('submit', function (ev) {
-      if (![].some.call(boxes, function (b) { return b.checked; })) { ev.preventDefault(); alert('Tick the services to bill.'); }
+      if (![].some.call(boxes, function (b) { return b.checked; })) { ev.preventDefault(); alert(hmsT('Tick the services to bill.')); }
     });
     total();
   });
@@ -358,9 +358,9 @@
   /* EMR chart → allergies: allergen suggestions per type, reaction rows */
   page('#allergy-form', function (f) {
     var lists = json('allergy-lists', {});
-    var hints = {'Drug': 'Choose the generic from the Generic Master: prescribing and dispensing are checked against it (and its combinations).',
-                 'Drug class': 'Every generic whose class (Generic Master) contains this text is checked, e.g. Penicillin.',
-                 'Food': 'Shown on the banner; not checked against medicines.', 'Other': 'Shown on the banner; not checked against medicines.'};
+    var hints = {'Drug': hmsT('Choose the generic from the Generic Master: prescribing and dispensing are checked against it (and its combinations).'),
+                 'Drug class': hmsT('Every generic whose class (Generic Master) contains this text is checked, e.g. Penicillin.'),
+                 'Food': hmsT('Shown on the banner; not checked against medicines.'), 'Other': hmsT('Shown on the banner; not checked against medicines.')};
     var type = f.querySelector('[name=allergen_type]'), dl = $('allergen-list'), hint = f.querySelector('.allergen-hint');
     function upd() {
       dl.innerHTML = '';
@@ -387,7 +387,7 @@
         else {
           li.className = 'sev-' + it.severity.toLowerCase();
           var b = doc.createElement('strong'); b.textContent = it.text; li.appendChild(b);
-          if (it.advice) { var a = doc.createElement('div'); a.className = 'small'; a.textContent = 'Advice: ' + it.advice; li.appendChild(a); }
+          if (it.advice) { var a = doc.createElement('div'); a.className = 'small'; a.textContent = hmsT('Advice: ') + it.advice; li.appendChild(a); }
         }
         ul.appendChild(li);
       });
@@ -478,7 +478,7 @@
   /* Bed Master → bed category: hourly charging; room occupancy */
   page('.ip-basis', function (s) {
     var m = doc.querySelector('.ip-minh'), u = doc.querySelector('.ip-rate-unit');
-    function upd() { var h = s.value === 'Per hour'; m.hidden = !h; u.textContent = h ? 'per hour' : 'per day'; }
+    function upd() { var h = s.value === 'Per hour'; m.hidden = !h; u.textContent = h ? hmsT('per hour') : hmsT('per day'); }
     s.addEventListener('change', upd); upd();
   });
   page('.bm-occ', function (s) {
@@ -503,8 +503,8 @@
         var v = parseFloat(i.value), lo = parseFloat(i.dataset.low), hi = parseFloat(i.dataset.high), t = '', c = false;
         var clo = parseFloat(i.dataset.clow), chi = parseFloat(i.dataset.chigh);
         if (!isNaN(v)) {
-          if (!isNaN(clo) && v < clo) { t = 'Critical low'; c = true; }
-          else if (!isNaN(chi) && v > chi) { t = 'Critical high'; c = true; }
+          if (!isNaN(clo) && v < clo) { t = hmsT('Critical low'); c = true; }
+          else if (!isNaN(chi) && v > chi) { t = hmsT('Critical high'); c = true; }
           else if (!isNaN(lo) && v < lo) t = 'Low'; else if (!isNaN(hi) && v > hi) t = 'High';
         }
         f.textContent = c ? '‼ ' + t : t; f.className = 'flag live-flag' + (c ? ' flag-crit' : t ? ' flag-' + t[0].toLowerCase() : '');
@@ -555,7 +555,7 @@
     form.addEventListener('input', total);
     form.addEventListener('change', total);
     form.addEventListener('submit', function (ev) {
-      if (!rows.some(function (r) { return box(r) && box(r).checked; })) { ev.preventDefault(); alert('Tick the medicines to bill.'); }
+      if (!rows.some(function (r) { return box(r) && box(r).checked; })) { ev.preventDefault(); alert(hmsT('Tick the medicines to bill.')); }
     });
     total();
   });

@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}New encounter{% endblock %}
+{% block title %}{{ tr("New encounter") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>New encounter (walk-in)</h1></div>
+<div class="head"><h1>{{ tr("New encounter (walk-in)") }}</h1></div>
 <div class="card form narrow">
-  <p class="muted">For a patient with an appointment, use <strong>Check in</strong> on the appointment instead.</p>
-  <div class="label">Patient *
-    <input id="patientSearch" data-search-url="{{ url_for('encounters.patient_search') }}" data-create-url="{{ url_for('encounters.create') }}" placeholder="Type name, phone or MRN…" autocomplete="off" autofocus aria-label="Search patient">
+  <p class="muted">{{ tr("For a patient with an appointment, use") }} <strong>{{ tr("Check in") }}</strong> {{ tr("on the appointment instead.") }}</p>
+  <div class="label">{{ tr("Patient *") }}
+    <input id="patientSearch" data-search-url="{{ url_for('encounters.patient_search') }}" data-create-url="{{ url_for('encounters.create') }}" placeholder="{{ tr('Type name, phone or MRN…') }}" autocomplete="off" autofocus aria-label="{{ tr('Search patient') }}">
     <ul id="patientResults" class="results"></ul>
   </div>
   {% if can('patients', 'create') %}
-  <p class="small muted">Not registered? <a href="{{ url_for('patients.create') }}">Register the patient</a> and use <em>Save &amp; create encounter</em>.</p>
+  <p class="small muted">{{ tr("Not registered?") }} <a href="{{ url_for('patients.create') }}">{{ tr("Register the patient") }}</a> {{ tr("and use") }} <em>{{ tr("Save & create encounter") }}</em>.</p>
   {% endif %}
 </div>
 {% endblock %}

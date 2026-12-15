@@ -5,7 +5,7 @@
   <form class="card login" method="post" autocomplete="off">
     <div class="brand big"><img class="logo-hero" src="{{ url_for('static', filename='logo.png', v=2) }}" alt="Ḥayāh Hospital Information System"></div>
     {% with msgs = get_flashed_messages(with_categories=true) %}
-      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ msg(m) }}</div>{% endfor %}
     {% endwith %}
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     {% if enrolling %}

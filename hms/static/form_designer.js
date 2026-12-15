@@ -148,10 +148,10 @@ function loadImage(file, x) {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
       x.image = c.toDataURL('image/jpeg', 0.85);
-      if (x.image.length > 1400000) { alert('The image is too large; use a smaller picture.'); x.image = ''; }
+      if (x.image.length > 1400000) { alert(hmsT('The image is too large; use a smaller picture.')); x.image = ''; }
       render();
     };
-    img.onerror = () => alert('This file could not be read as an image.');
+    img.onerror = () => alert(hmsT('This file could not be read as an image.'));
     img.src = r.result;
   };
   r.readAsDataURL(file);
@@ -169,7 +169,7 @@ canvas.addEventListener('click', ev => {
       if (a === 'del') { cols.splice(ci, 1); sel = {b: bi, c: null}; }
       else { const j = a === 'left' ? ci - 1 : ci + 1; if (j >= 0 && j < cols.length) { [cols[ci], cols[j]] = [cols[j], cols[ci]]; sel = {b: bi, c: j}; } }
     } else {
-      if (a === 'del') { if (layout[bi].t === 'row' && layout[bi].cols.length && !confirm('Remove this row and its elements?')) return; layout.splice(bi, 1); sel = null; }
+      if (a === 'del') { if (layout[bi].t === 'row' && layout[bi].cols.length && !confirm(hmsT('Remove this row and its elements?'))) return; layout.splice(bi, 1); sel = null; }
       else { const j = a === 'up' ? bi - 1 : bi + 1; if (j >= 0 && j < layout.length) { [layout[bi], layout[j]] = [layout[j], layout[bi]]; sel = {b: j, c: null}; } }
     }
   } else {

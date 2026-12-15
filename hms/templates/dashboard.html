@@ -1,74 +1,74 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge, status_buttons with context %}
-{% block title %}Front Office Dashboard{% endblock %}
+{% block title %}{{ tr("Front Office Dashboard") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>{{ 'My queue today' if g.user.role == 'doctor' else 'Front office today' }}</h1>
+    <h1>{{ tr('My queue today') if g.user.role == 'doctor' else tr('Front office today') }}</h1>
     <p class="muted">{{ today()|nice_date }}</p>
   </div>
   <div class="actions">
-    {% if can('patients', 'create') %}<a class="btn" href="{{ url_for('patients.create') }}">Register patient</a>{% endif %}
-    {% if can('encounters', 'create') %}<a class="btn" href="{{ url_for('encounters.create') }}">Walk-in encounter</a>{% endif %}
-    {% if can('appointments', 'create') %}<a class="btn primary" href="{{ url_for('appointments.create') }}">Book appointment</a>{% endif %}
+    {% if can('patients', 'create') %}<a class="btn" href="{{ url_for('patients.create') }}">{{ tr("Register patient") }}</a>{% endif %}
+    {% if can('encounters', 'create') %}<a class="btn" href="{{ url_for('encounters.create') }}">{{ tr("Walk-in encounter") }}</a>{% endif %}
+    {% if can('appointments', 'create') %}<a class="btn primary" href="{{ url_for('appointments.create') }}">{{ tr("Book appointment") }}</a>{% endif %}
   </div>
 </div>
 
 <div class="stats">
-  <div class="stat"><div class="n">{{ stats.today_total }}</div><div class="l">Appointments today</div></div>
-  <div class="stat"><div class="n">{{ stats.open_encounters }}</div><div class="l">In clinic (open encounters)</div></div>
-  <div class="stat"><div class="n">{{ counts['Completed'] }}</div><div class="l">Seen today</div></div>
-  <div class="stat"><div class="n">{{ stats.upcoming }}</div><div class="l">Upcoming (future days)</div></div>
+  <div class="stat"><div class="n">{{ stats.today_total }}</div><div class="l">{{ tr("Appointments today") }}</div></div>
+  <div class="stat"><div class="n">{{ stats.open_encounters }}</div><div class="l">{{ tr("In clinic (open encounters)") }}</div></div>
+  <div class="stat"><div class="n">{{ counts['Completed'] }}</div><div class="l">{{ tr("Seen today") }}</div></div>
+  <div class="stat"><div class="n">{{ stats.upcoming }}</div><div class="l">{{ tr("Upcoming (future days)") }}</div></div>
   {% if g.user.role != 'doctor' %}
-  <div class="stat"><div class="n">{{ stats.patients }}</div><div class="l">Registered patients <span class="muted">(+{{ stats.new_patients_today }} today)</span></div></div>
+  <div class="stat"><div class="n">{{ stats.patients }}</div><div class="l">{{ tr("Registered patients") }} <span class="muted">({{ tr("+%(n)s today", n=stats.new_patients_today) }})</span></div></div>
   {% endif %}
 </div>
 
 {% if can('encounters') %}
 <section class="card">
   <div class="card-head">
-    <h2>{{ 'My patients in clinic' if g.user.role == 'doctor' else 'Encounters' }}</h2>
-    <a href="{{ url_for('encounters.index') }}">All encounters →</a>
+    <h2>{{ tr('My patients in clinic') if g.user.role == 'doctor' else tr('Encounters') }}</h2>
+    <a href="{{ url_for('encounters.index') }}">{{ tr("All encounters →") }}</a>
   </div>
   {% if encounters %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Token</th><th>Encounter</th><th>Arrived</th><th>Patient</th>{% if g.user.role != 'doctor' %}<th>Doctor</th>{% endif %}<th>Visit</th><th>Status</th></tr></thead>
+    <thead><tr><th>{{ tr("Token") }}</th><th>{{ tr("Encounter") }}</th><th>{{ tr("Arrived") }}</th><th>{{ tr("Patient") }}</th>{% if g.user.role != 'doctor' %}<th>{{ tr("Doctor") }}</th>{% endif %}<th>{{ tr("Visit") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>
     {% for e in encounters %}
       <tr>
         <td><span class="token sm">{{ e.token_no or '' }}</span></td>
-      <td class="nowrap"><a class="mono" href="{{ url_for('encounters.view', eid=e.id) }}">{{ e.encounter_no }}</a>{% if e.encounter_type == 'ER' %} <span class="badge s-cancelled">ER</span>{% endif %}</td>
+      <td class="nowrap"><a class="mono" href="{{ url_for('encounters.view', eid=e.id) }}">{{ e.encounter_no }}</a>{% if e.encounter_type == 'ER' %} <span class="badge s-cancelled">{{ tr("ER") }}</span>{% endif %}</td>
         <td class="nowrap">{{ e.encounter_at[11:16]|time12 }}{% if e.encounter_at[:10] != today() %}<div class="muted small">{{ e.encounter_at|nice_date }}</div>{% endif %}</td>
         <td>{{ e.patient_name }}<div class="muted small">{{ e.mrn }}{{ ' · walk-in' if not e.appointment_id }}</div></td>
         {% if g.user.role != 'doctor' %}<td>{{ e.doctor_name }}</td>{% endif %}
         <td>{{ e.encounter_type_name or e.visit_type }}</td>
-        <td><span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></td>
+        <td><span class="badge enc-{{ e.status|lower }}">{{ tr(e.status) }}</span></td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% else %}<p class="muted">No patients in clinic.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("No patients in clinic.") }}</p>{% endif %}
 </section>
 {% endif %}
 
 <section class="card">
   <div class="card-head">
-    <h2>{{ 'My queue' if g.user.role == 'doctor' else "Today's appointments" }}</h2>
-    <a href="{{ url_for('appointments.index') }}">Open schedule →</a>
+    <h2>{{ tr('My queue') if g.user.role == 'doctor' else tr("Today's appointments") }}</h2>
+    <a href="{{ url_for('appointments.index') }}">{{ tr("Open schedule →") }}</a>
   </div>
   {% if g.user.role == 'doctor' and not g.user.doctor_id %}
-    <p class="muted">Your login isn't linked to a doctor profile yet. Ask an admin to link it under Users.</p>
+    <p class="muted">{{ tr("Your login isn't linked to a doctor profile yet. Ask an admin to link it under Users.") }}</p>
   {% elif todays %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Time</th><th>Patient</th>{% if g.user.role != 'doctor' %}<th>Doctor</th>{% endif %}<th>Reason</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th>{% if g.user.role != 'doctor' %}<th>{{ tr("Doctor") }}</th>{% endif %}<th>{{ tr("Reason") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>
     {% for a in todays %}
       <tr>
         <td class="nowrap">{{ a.appt_time|time12 }}</td>
-        <td><a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.patient_name }}</a>{% if a.patient_id %}<div class="muted small">{{ a.mrn }}</div>{% else %} <span class="badge unreg">Unregistered</span>{% endif %}</td>
+        <td><a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.patient_name }}</a>{% if a.patient_id %}<div class="muted small">{{ a.mrn }}</div>{% else %} <span class="badge unreg">{{ tr("Unregistered") }}</span>{% endif %}</td>
         {% if g.user.role != 'doctor' %}<td>{{ a.doctor_name }}</td>{% endif %}
         <td>{{ a.reason or '' }}</td>
         <td>{{ status_badge(a.status) }}</td>
@@ -79,7 +79,7 @@
   </table>
   </div>
   {% else %}
-    <p class="muted">No appointments today.</p>
+    <p class="muted">{{ tr("No appointments today.") }}</p>
   {% endif %}
 </section>
 {% endblock %}

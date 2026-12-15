@@ -1,22 +1,22 @@
 {% extends "print_base.html" %}
 {% block title %}{{ e.encounter_no }}{% endblock %}
-{% block subtitle %}{{ types[e.encounter_type] }} visit slip{% endblock %}
+{% block subtitle %}{{ tr("%(type)s visit slip", type=tr(types[e.encounter_type])) }}{% endblock %}
 {% block sheet %}
-{% if e.token_no %}<div class="token-slip"><span>Token</span><strong>{{ e.token_no }}</strong><span>{{ e.doctor_name }}</span></div>{% endif %}
+{% if e.token_no %}<div class="token-slip"><span>{{ tr("Token") }}</span><strong>{{ e.token_no }}</strong><span>{{ e.doctor_name }}</span></div>{% endif %}
 <h1>{{ e.patient_name }}</h1>
 <dl class="kv">
-  <dt>Encounter no.</dt><dd class="mono"><strong>{{ e.encounter_no }}</strong></dd>
-  <dt>MRN</dt><dd class="mono">{{ e.mrn }}</dd>
-  <dt>Age / Sex</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
-  <dt>Date &amp; time</dt><dd>{{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</dd>
-  <dt>Doctor</dt><dd>{{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}</dd>
-  <dt>Visit</dt><dd>{% if e.encounter_type_name %}{{ e.encounter_type_name }} · {% endif %}{{ e.visit_type }}</dd>
-  {% set cp = couple_partner(e) %}{% if cp and cp.enc %}<dt>Couple visit</dt><dd>{{ cp.couple_no }} · partner {{ cp.enc.full_name }} ({{ cp.enc.encounter_no }})</dd>{% endif %}
-  <dt>Payer</dt><dd>{{ e.payer_type or '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
-  {% if bill %}<dt>Bill</dt><dd class="mono">{{ bill.bill_no }} · {{ '%.2f'|format(bill.net) }} ({{ bill.status }})</dd>{% endif %}
-  {% if e.allergies %}<dt>Allergies</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
-  <dt>Chief complaint</dt><dd>{{ e.chief_complaint or '' }}</dd>
+  <dt>{{ tr("Encounter no.") }}</dt><dd class="mono"><strong>{{ e.encounter_no }}</strong></dd>
+  <dt>{{ tr("MRN") }}</dt><dd class="mono">{{ e.mrn }}</dd>
+  <dt>{{ tr("Age / Sex") }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}</dd>
+  <dt>{{ tr("Date & time") }}</dt><dd>{{ e.encounter_at|nice_date }} {{ e.encounter_at[11:16]|time12 }}</dd>
+  <dt>{{ tr("Doctor") }}</dt><dd>{{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}</dd>
+  <dt>{{ tr("Visit") }}</dt><dd>{% if e.encounter_type_name %}{{ e.encounter_type_name }} · {% endif %}{{ e.visit_type }}</dd>
+  {% set cp = couple_partner(e) %}{% if cp and cp.enc %}<dt>{{ tr("Couple visit") }}</dt><dd>{{ cp.couple_no }} · {{ tr("partner") }} {{ cp.enc.full_name }} ({{ cp.enc.encounter_no }})</dd>{% endif %}
+  <dt>{{ tr("Payer") }}</dt><dd>{{ tr(e.payer_type) if e.payer_type else '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
+  {% if bill %}<dt>{{ tr("Bill") }}</dt><dd class="mono">{{ bill.bill_no }} · {{ '%.2f'|format(bill.net) }} ({{ tr(bill.status) }})</dd>{% endif %}
+  {% if e.allergies %}<dt>{{ tr("Allergies") }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
+  <dt>{{ tr("Chief complaint") }}</dt><dd>{{ e.chief_complaint or '' }}</dd>
 </dl>
-<section><h2>Doctor's notes</h2><div style="min-height: 260px">{{ e.notes or '' }}</div></section>
-<div class="foot">Signature: ______________________</div>
+<section><h2>{{ tr("Doctor's notes") }}</h2><div style="min-height: 260px">{{ e.notes or '' }}</div></section>
+<div class="foot">{{ tr("Signature: ______________________") }}</div>
 {% endblock %}

@@ -13,79 +13,79 @@
     {% endif %}
     <div>
       <h1>{% if p.title %}<span class="muted">{{ p.title }}</span> {% endif %}{{ p.full_name }}
-        {% if p.vip %}<span class="badge s-checkedin">VIP</span>{% endif %}
-        {% if p.unidentified %}<span class="badge s-cancelled">Unidentified</span>{% if can('er_board', 'register') %} <a class="btn small" href="{{ url_for('er.identify', pid=p.id) }}">Identify</a>{% endif %}{% endif %}
-        {% if p.priority %}<span class="badge s-cancelled">Priority</span>{% endif %}
-        {% if p.patient_status and p.patient_status != 'Valid' %}<span class="badge">{{ p.patient_status }}</span>{% endif %}
+        {% if p.vip %}<span class="badge s-checkedin">{{ tr("VIP") }}</span>{% endif %}
+        {% if p.unidentified %}<span class="badge s-cancelled">{{ tr("Unidentified") }}</span>{% if can('er_board', 'register') %} <a class="btn small" href="{{ url_for('er.identify', pid=p.id) }}">{{ tr("Identify") }}</a>{% endif %}{% endif %}
+        {% if p.priority %}<span class="badge s-cancelled">{{ tr("Priority") }}</span>{% endif %}
+        {% if p.patient_status and p.patient_status != 'Valid' %}<span class="badge">{{ tr(p.patient_status) }}</span>{% endif %}
       </h1>
       {% if p.full_name_ar and cfg.first_name_ar.visible %}<div dir="rtl" class="muted">{{ p.full_name_ar }}</div>{% endif %}
       <p class="muted"><span class="mono">{{ p.mrn }}</span>
-        {% if p.date_of_birth %} · {{ age(p.date_of_birth) }} yrs{% endif %}
-        {% if p.gender %} · {{ p.gender }}{% endif %}
+        {% if p.date_of_birth %} · {{ age(p.date_of_birth) }} {{ tr("yrs") }}{% endif %}
+        {% if p.gender %} · {{ tr(p.gender) }}{% endif %}
         {% if p.blood_group %} · {{ p.blood_group }}{% endif %}
         {% if p.phone %} · {{ p.phone }}{% endif %}</p>
     </div>
   </div>
   <div class="actions">
-    {% if can('patients', 'print') %}<a class="btn" href="{{ url_for('patients.print_card', pid=p.id) }}" target="_blank">Print</a>{% endif %}
-    {% if can('patients', 'edit') %}<a class="btn" href="{{ url_for('patients.edit', pid=p.id) }}">Edit</a>{% endif %}
-    {% if can('patient_merge', 'merge') %}<a class="btn ghost" href="{{ url_for('merge.page', dup=p.id) if p.unidentified else url_for('merge.page', keep=p.id) }}">Merge duplicate…</a>{% endif %}
-    {% if can('encounters', 'create') %}<a class="btn" href="{{ url_for('encounters.create', patient_id=p.id) }}">New encounter</a>{% endif %}
-    {% if can('appointments', 'create') %}<a class="btn primary" href="{{ url_for('appointments.create', patient_id=p.id) }}">Book appointment</a>{% endif %}
+    {% if can('patients', 'print') %}<a class="btn" href="{{ url_for('patients.print_card', pid=p.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
+    {% if can('patients', 'edit') %}<a class="btn" href="{{ url_for('patients.edit', pid=p.id) }}">{{ tr("Edit") }}</a>{% endif %}
+    {% if can('patient_merge', 'merge') %}<a class="btn ghost" href="{{ url_for('merge.page', dup=p.id) if p.unidentified else url_for('merge.page', keep=p.id) }}">{{ tr("Merge duplicate…") }}</a>{% endif %}
+    {% if can('encounters', 'create') %}<a class="btn" href="{{ url_for('encounters.create', patient_id=p.id) }}">{{ tr("New encounter") }}</a>{% endif %}
+    {% if can('appointments', 'create') %}<a class="btn primary" href="{{ url_for('appointments.create', patient_id=p.id) }}">{{ tr("Book appointment") }}</a>{% endif %}
   </div>
 </div>
 
 {% if can('privacy_consents') %}{% include "privacy/_banner.html" %}{% endif %}
-{% if p.allergies %}<div class="alert">⚠ Allergies: {{ p.allergies }}</div>{% endif %}
+{% if p.allergies %}<div class="alert">{{ tr("⚠ Allergies:") }} {{ p.allergies }}</div>{% endif %}
 {% set cpl = couple_for_patient(p.id) %}
-{% if cpl %}<div class="couple-box">👫 IVF couple {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=cpl.id) }}">{{ cpl.couple_no }}</a>{% else %}<span class="mono">{{ cpl.couple_no }}</span>{% endif %}
-  with {% set other = cpl.male_id if cpl.female_id == p.id else cpl.female_id %}<a href="{{ url_for('patients.view', pid=other) }}">{{ cpl.male_name if cpl.female_id == p.id else cpl.female_name }}</a>
+{% if cpl %}<div class="couple-box">{{ tr("👫 IVF couple") }} {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=cpl.id) }}">{{ cpl.couple_no }}</a>{% else %}<span class="mono">{{ cpl.couple_no }}</span>{% endif %}
+  {{ tr("with") }} {% set other = cpl.male_id if cpl.female_id == p.id else cpl.female_id %}<a href="{{ url_for('patients.view', pid=other) }}">{{ cpl.male_name if cpl.female_id == p.id else cpl.female_name }}</a>
   <span class="mono muted small">{{ cpl.male_mrn if cpl.female_id == p.id else cpl.female_mrn }}</span></div>
-{% elif p.gender in ('Female', 'Male') and can('ivf_couples', 'create') %}<p class="small"><a href="{{ url_for('ivf.create', patient_id=p.id) }}">👫 Link partner (IVF couple)</a></p>{% endif %}
+{% elif p.gender in ('Female', 'Male') and can('ivf_couples', 'create') %}<p class="small"><a href="{{ url_for('ivf.create', patient_id=p.id) }}">{{ tr("👫 Link partner (IVF couple)") }}</a></p>{% endif %}
 
 <div class="two-col">
   <div>
-    <section class="card"><h2>Personal details</h2>{{ kv_section('personal') }}</section>
-    {% if F.section_visible('contact_home', cfg) %}<section class="card"><h2>Contact – Home</h2>{{ kv_section('contact_home') }}</section>{% endif %}
-    {% if F.section_visible('contact_business', cfg) %}<section class="card"><h2>Contact – Business</h2>{{ kv_section('contact_business') }}</section>{% endif %}
+    <section class="card"><h2>{{ tr("Personal details") }}</h2>{{ kv_section('personal') }}</section>
+    {% if F.section_visible('contact_home', cfg) %}<section class="card"><h2>{{ tr("Contact – Home") }}</h2>{{ kv_section('contact_home') }}</section>{% endif %}
+    {% if F.section_visible('contact_business', cfg) %}<section class="card"><h2>{{ tr("Contact – Business") }}</h2>{{ kv_section('contact_business') }}</section>{% endif %}
     {% if F.section_visible('kin', cfg) %}
-    <section class="card"><h2>Next of kin</h2>{{ kv_section('kin') }}
-      {% if F.section_visible('kin_home', cfg) %}<h3>Home address</h3>{{ kv_section('kin_home') }}{% endif %}
-      {% if F.section_visible('kin_business', cfg) %}<h3>Business address</h3>{{ kv_section('kin_business') }}{% endif %}
+    <section class="card"><h2>{{ tr("Next of kin") }}</h2>{{ kv_section('kin') }}
+      {% if F.section_visible('kin_home', cfg) %}<h3>{{ tr("Home address") }}</h3>{{ kv_section('kin_home') }}{% endif %}
+      {% if F.section_visible('kin_business', cfg) %}<h3>{{ tr("Business address") }}</h3>{{ kv_section('kin_business') }}{% endif %}
     </section>
     {% endif %}
-    {% if F.section_visible('medical', cfg) %}<section class="card"><h2>Medical &amp; notes</h2>{{ kv_section('medical') }}</section>{% endif %}
-    <p class="muted small">Registered {{ p.created_at|nice_date }}{% if p.updated_at %} · updated {{ p.updated_at|nice_date }}{% endif %}</p>
+    {% if F.section_visible('medical', cfg) %}<section class="card"><h2>{{ tr("Medical & notes") }}</h2>{{ kv_section('medical') }}</section>{% endif %}
+    <p class="muted small">{{ tr("Registered %(date)s", date=p.created_at|nice_date) }}{% if p.updated_at %} · {{ tr("updated %(date)s", date=p.updated_at|nice_date) }}{% endif %}</p>
     {% if can('patients', 'delete') %}
     <form method="post" action="{{ url_for('patients.delete', pid=p.id) }}"
-          data-confirm="Delete this patient? The record is hidden but kept in the database, and can be restored from Master → Deleted Records.">
+          data-confirm="{{ tr('Delete this patient? The record is hidden but kept in the database, and can be restored from Master → Deleted Records.') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <button class="btn danger small">Delete patient</button>
+      <button class="btn danger small">{{ tr("Delete patient") }}</button>
     </form>
     {% endif %}
   </div>
   <div>
     {% if can('encounters') %}
     <section class="card">
-      <h2>Encounters</h2>
+      <h2>{{ tr("Encounters") }}</h2>
       {% if encounters %}
       <div class="table-wrap"><table>
-        <thead><tr><th>Encounter</th><th>Date</th><th>Doctor</th><th>Visit</th><th>Status</th></tr></thead>
+        <thead><tr><th>{{ tr("Encounter") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Status") }}</th></tr></thead>
         <tbody>{% for e in encounters %}
           <tr><td><a class="mono" href="{{ url_for('encounters.view', eid=e.id) }}">{{ e.encounter_no }}</a></td>
               <td class="nowrap">{{ e.encounter_at|nice_date }}</td><td>{{ e.doctor_name }}</td><td>{{ e.encounter_type_name or e.visit_type }}</td>
-              <td><span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></td></tr>
+              <td><span class="badge enc-{{ e.status|lower }}">{{ tr(e.status) }}</span></td></tr>
         {% endfor %}</tbody>
       </table></div>
-      {% else %}<p class="muted">No encounters yet.</p>{% endif %}
+      {% else %}<p class="muted">{{ tr("No encounters yet.") }}</p>{% endif %}
     </section>
     {% endif %}
     <section class="card">
-      <h2>Appointments</h2>
+      <h2>{{ tr("Appointments") }}</h2>
       {% if appts %}
       <div class="table-wrap">
       <table>
-        <thead><tr><th>Date</th><th>Doctor</th><th>Reason</th><th>Status</th></tr></thead>
+        <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Status") }}</th></tr></thead>
         <tbody>
         {% for a in appts %}
           <tr>
@@ -98,12 +98,12 @@
         </tbody>
       </table>
       </div>
-      {% else %}<p class="muted">No appointments yet.</p>{% endif %}
+      {% else %}<p class="muted">{{ tr("No appointments yet.") }}</p>{% endif %}
     </section>
-    {% if cfg.documents.visible %}<section class="card"><h2>Identification</h2>{{ rows_table('documents') }}</section>{% endif %}
+    {% if cfg.documents.visible %}<section class="card"><h2>{{ tr("Identification") }}</h2>{{ rows_table('documents') }}</section>{% endif %}
     {% if cfg.insurance.visible %}
     <section class="card">
-      <h2>Insurance</h2>
+      <h2>{{ tr("Insurance") }}</h2>
       {{ rows_table('insurance') }}
       {% if lists.insurance and can('ins_eligibility', 'create') %}
       <form class="toolbar" method="post" action="{{ url_for('elig.check') }}">
@@ -113,12 +113,12 @@
         <select name="insurance_id">
           {% for pol in lists.insurance %}<option value="{{ pol.id }}">{{ pol.ins_company }} · {{ pol.ins_policy_number }}</option>{% endfor %}
         </select>
-        <button class="btn small">Check NPHIES eligibility</button>
+        <button class="btn small">{{ tr("Check NPHIES eligibility") }}</button>
       </form>
       {% endif %}
       {% if eligibilities %}
       <ul class="small">{% for el in eligibilities %}
-        <li><span class="mono">{{ el.eligibility_no }}</span> · <span class="badge {{ STATUS_CLASS.get(el.status, '') }}">{{ el.status }}</span> · {{ el.ins_company }} ({{ el.checked_at|nice_date }}){% if el.benefit_summary %} · {{ el.benefit_summary }}{% endif %}</li>
+        <li><span class="mono">{{ el.eligibility_no }}</span> · <span class="badge {{ STATUS_CLASS.get(el.status, '') }}">{{ tr(el.status) }}</span> · {{ el.ins_company }} ({{ el.checked_at|nice_date }}){% if el.benefit_summary %} · {{ el.benefit_summary }}{% endif %}</li>
       {% endfor %}</ul>
       {% endif %}
     </section>

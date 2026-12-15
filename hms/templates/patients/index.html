@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Patients{% endblock %}
+{% block title %}{{ tr("Patients") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Patients <span class="muted count">{{ total }}</span></h1>
+  <h1>{{ tr("Patients") }} <span class="muted count">{{ total }}</span></h1>
   {% if can('patients', 'create') %}
-  <a class="btn primary" href="{{ url_for('patients.create') }}">Register patient</a>
+  <a class="btn primary" href="{{ url_for('patients.create') }}">{{ tr("Register patient") }}</a>
   {% endif %}
 </div>
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search by name, phone or MRN" autofocus>
-  <button class="btn">Search</button>
-  {% if q %}<a href="{{ url_for('patients.index') }}">Clear</a>{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Search by name, phone or MRN') }}" autofocus>
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a href="{{ url_for('patients.index') }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 <div class="card">
 {% if patients %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>MRN</th><th>Name</th><th>Age / Sex</th><th>Phone</th><th>Blood</th><th>Registered</th></tr></thead>
+  <thead><tr><th>{{ tr("MRN") }}</th><th>{{ tr("Name") }}</th><th>{{ tr("Age / Sex") }}</th><th>{{ tr("Phone") }}</th><th>{{ tr("Blood") }}</th><th>{{ tr("Registered") }}</th></tr></thead>
   <tbody>
   {% for p in patients %}
     <tr>
@@ -33,13 +33,13 @@
 </div>
 {% if pages > 1 %}
 <div class="pager">
-  {% if page > 1 %}<a href="{{ url_for('patients.index', q=q, page=page-1) }}">← Prev</a>{% endif %}
-  <span class="muted">Page {{ page }} of {{ pages }}</span>
-  {% if page < pages %}<a href="{{ url_for('patients.index', q=q, page=page+1) }}">Next →</a>{% endif %}
+  {% if page > 1 %}<a href="{{ url_for('patients.index', q=q, page=page-1) }}">{{ tr("← Prev") }}</a>{% endif %}
+  <span class="muted">{{ tr("Page %(page)s of %(pages)s", page=page, pages=pages) }}</span>
+  {% if page < pages %}<a href="{{ url_for('patients.index', q=q, page=page+1) }}">{{ tr("Next →") }}</a>{% endif %}
 </div>
 {% endif %}
 {% else %}
-  <p class="muted">{{ 'No patients match "' ~ q ~ '".' if q else 'No patients registered yet.' }}</p>
+  <p class="muted">{{ tr('No patients match "%(q)s".', q=q) if q else tr('No patients registered yet.') }}</p>
 {% endif %}
 </div>
 {% endblock %}

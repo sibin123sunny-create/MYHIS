@@ -10772,6 +10772,64 @@ def test_every_page_renders_in_arabic(app, client):
     assert checked > 50
 
 
+def test_messages_and_script_texts_follow_the_users_language(app, client):
+    """55b: flash / RuleError / JSON error texts and script texts are translated when shown; English outside requests."""
+    from hms import i18n
+    from hms.errors import json_error
+    with app.app_context():
+        # pattern keys come from the code: f-strings give {0}, {1} …; placeholders survive translation
+        keys = i18n.python_messages()
+        assert "Encounter {0} closed." in keys and "Patient registered." in keys and "Invoice{0} {1} created for {2} service{3}." in keys
+        cat = i18n.catalogue("ar")
+        for k, v in cat.items():
+            if i18n.PLACEHOLDER.search(k):
+                assert set(i18n.PLACEHOLDER.findall(v)) <= set(i18n.PLACEHOLDER.findall(k)), k
+        assert "Saving…" in i18n.js_texts() and "Enter the patient's name and mobile number." in i18n.js_texts()
+        # no request (CLI, worker): English, never an error
+        assert i18n.lang() == "en" and i18n.tr("Home") == "Home" and i18n.message("Patient registered.") == "Patient registered."
+    with app.test_request_context():
+        from flask import g
+        g.lang = "ar"
+        assert i18n.message("Patient registered.") == "تم تسجيل المريض."
+        assert i18n.message("Encounter E-77 closed.") == "تم إغلاق الزيارة E-77."
+        assert i18n.message("Marked as Cancelled.") == "تم التعيين كـ ملغى."  # a value that is a catalogue text too
+        assert i18n.message("Something nobody translated.") == "Something nobody translated."
+        # a value may be empty (the singular of "service{3}")
+        assert i18n.message("Invoice INV9 created for 1 service.") == "تم إنشاء الفاتورة/الفواتير INV9 لعدد 1 خدمة."
+        assert json_error("That page or record doesn't exist.", 404)[0].get_json()["error"] == "هذه الصفحة أو السجل غير موجود."
+        g.lang = "en"
+        assert i18n.message("Encounter E-77 closed.") == "Encounter E-77 closed." and i18n.js_catalogue() == {}
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        no = db.execute("SELECT encounter_no FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        db.commit()
+    page = client.post(f"/encounters/{eid}/close", data={"_csrf": token(client, f"/encounters/{eid}")},
+                       follow_redirects=True).get_data(as_text=True)
+    assert f"تم إغلاق الزيارة {no}." in page and "الزيارات" in page
+    # the page bodies of the front office and the script dictionary
+    assert "تسجيل مريض" in client.get("/patients/").get_data(as_text=True)
+    bills = client.get("/billing/").get_data(as_text=True)
+    js = _json.loads(re.search(r'id="hmsI18n">(.*?)</script>', bills).group(1))
+    assert "+ فاتورة جديدة" in bills and js["Saving…"] == "جارٍ الحفظ…" and "Home" not in js  # only the scripts' texts
+    # forms in Arabic still submit the English values: an option shows tr(text) only with value="English"
+    bid = bill_of(app, eid)["id"]
+    for path in ("/patients/new", "/appointments/new", "/encounters/new?patient_id=1", f"/billing/{bid}", "/billing/",
+                 "/encounters/", "/appointments/"):
+        html = client.get(path).get_data(as_text=True)
+        for attrs, text in re.findall(r"<option([^>]*)>([^<]*)</option>", html):
+            val = re.search(r'value="([^"]*)"', attrs)
+            submitted = val.group(1) if val else text
+            assert not re.search("[\u0600-\u06FF]", submitted), (path, attrs, text)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+    assert '<script type="application/json" id="hmsI18n">{}</script>' in client.get("/billing/").get_data(as_text=True)
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

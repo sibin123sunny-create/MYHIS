@@ -1,53 +1,53 @@
 {% extends "base.html" %}
-{% block title %}Encounters{% endblock %}
+{% block title %}{{ tr("Encounters") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Encounters</h1>
+  <h1>{{ tr("Encounters") }}</h1>
   <div class="actions">
-    <a class="btn" href="{{ url_for('encounters.token_display') }}" target="_blank">Token display screen</a>
-    {% if can('encounters', 'create') %}<a class="btn primary" href="{{ url_for('encounters.create') }}">New encounter (walk-in)</a>{% endif %}
+    <a class="btn" href="{{ url_for('encounters.token_display') }}" target="_blank">{{ tr("Token display screen") }}</a>
+    {% if can('encounters', 'create') %}<a class="btn primary" href="{{ url_for('encounters.create') }}">{{ tr("New encounter (walk-in)") }}</a>{% endif %}
   </div>
 </div>
 <form class="toolbar" method="get">
   <input type="date" name="date" value="{{ day }}" data-autosubmit>
   {% if g.user.role != 'doctor' %}
   <select name="doctor_id" data-autosubmit>
-    <option value="">All doctors</option>
+    <option value="">{{ tr("All doctors") }}</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
   </select>
   {% endif %}
   <select name="type" data-autosubmit>
-    <option value="">OP and ER</option>
+    <option value="">{{ tr("OP and ER") }}</option>
     {% for k, label in types.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ label }}</option>{% endfor %}
   </select>
   <select name="status" data-autosubmit>
-    <option value="">Any status</option>
-    {% for s in statuses %}<option {{ 'selected' if f.status == s }}>{{ s }}</option>{% endfor %}
+    <option value="">{{ tr("Any status") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ tr(s) }}</option>{% endfor %}
   </select>
-  <noscript><button class="btn">Filter</button></noscript>
+  <noscript><button class="btn">{{ tr("Filter") }}</button></noscript>
 </form>
 <div class="card">
 {% if rows %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Token</th><th>Encounter</th><th>Time</th><th>Patient</th>{% if g.user.role != 'doctor' %}<th>Doctor</th>{% endif %}<th>Visit</th><th>Payer</th><th>Status</th></tr></thead>
+  <thead><tr><th>{{ tr("Token") }}</th><th>{{ tr("Encounter") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th>{% if g.user.role != 'doctor' %}<th>{{ tr("Doctor") }}</th>{% endif %}<th>{{ tr("Visit") }}</th><th>{{ tr("Payer") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>
   {% for e in rows %}
     <tr class="{{ 'inactive' if e.status == 'Cancelled' }}">
       <td><span class="token sm">{{ e.token_no or '' }}</span></td>
-      <td class="nowrap"><a class="mono" href="{{ url_for('encounters.view', eid=e.id) }}">{{ e.encounter_no }}</a>{% if e.encounter_type == 'ER' %} <span class="badge s-cancelled">ER</span>{% endif %}
-        <div class="muted small">{{ 'Appointment' if e.appointment_id else 'Walk-in' }}</div></td>
+      <td class="nowrap"><a class="mono" href="{{ url_for('encounters.view', eid=e.id) }}">{{ e.encounter_no }}</a>{% if e.encounter_type == 'ER' %} <span class="badge s-cancelled">{{ tr("ER") }}</span>{% endif %}
+        <div class="muted small">{{ tr('Appointment') if e.appointment_id else tr('Walk-in') }}</div></td>
       <td class="nowrap">{{ e.encounter_at[11:16]|time12 }}</td>
       <td>{{ e.patient_name }}<div class="muted small">{{ e.mrn }}</div></td>
       {% if g.user.role != 'doctor' %}<td>{{ e.doctor_name }}<div class="muted small">{{ e.clinic or '' }}</div></td>{% endif %}
-      <td>{{ e.encounter_type_name or e.visit_type }}{% if e.couple_id %} <span title="Couple visit: one encounter per partner">👫</span>{% endif %}</td>
-      <td>{{ e.payer_type or '—' }}</td>
-      <td><span class="badge enc-{{ e.status|lower }}">{{ e.status }}</span></td>
+      <td>{{ e.encounter_type_name or e.visit_type }}{% if e.couple_id %} <span title="{{ tr('Couple visit: one encounter per partner') }}">👫</span>{% endif %}</td>
+      <td>{{ tr(e.payer_type) if e.payer_type else '—' }}</td>
+      <td><span class="badge enc-{{ e.status|lower }}">{{ tr(e.status) }}</span></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">No encounters on this day.</p>{% endif %}
+{% else %}<p class="muted">{{ tr("No encounters on this day.") }}</p>{% endif %}
 </div>
 {% endblock %}

@@ -17,7 +17,20 @@
    data-nodirty               on a form: never ask "Leave without saving?".
 
    Also: POST submit buttons are disabled while the request runs (DESIGN.md 7.1), leaving a changed POST form
-   asks first (9), "/" focuses the page's search box (8) and success flashes fade after 6 seconds (7.11). */
+   asks first (9), "/" focuses the page's search box (8) and success flashes fade after 6 seconds (7.11).
+
+   hmsT('English text') gives the text in the user's language from the dictionary base.html embeds
+   (<script type="application/json" id="hmsI18n">, phase 55b); a text not in it stays English. */
+window.hmsT = (function () {
+  var dict = null;
+  return function (text) {
+    if (dict === null) {
+      var el = document.getElementById('hmsI18n');
+      try { dict = el ? JSON.parse(el.textContent) : {}; } catch (e) { dict = {}; }
+    }
+    return Object.prototype.hasOwnProperty.call(dict, text) ? dict[text] : text;
+  };
+})();
 (function () {
   'use strict';
   var doc = document;
@@ -91,10 +104,11 @@
     setTimeout(function () { release(form); }, 8000);
   }
   function progressive(label) {
-    var t = label.trim(), m = /^(Save|Saving)\b/i.test(t) ? 'Saving' : null;
-    if (m) return 'Saving…';
-    if (/^(Delete|Remove)\b/i.test(t)) return 'Removing…';
-    if (/^Sign in\b/i.test(t)) return 'Signing in…';
+    var t = label.trim();
+    function starts(words) { return words.some(function (w) { return w && t.indexOf(w) === 0; }); }
+    if (/^(Save|Saving)\b/i.test(t) || starts([hmsT('Save')])) return hmsT('Saving…');
+    if (/^(Delete|Remove)\b/i.test(t) || starts([hmsT('Delete'), hmsT('Remove')])) return hmsT('Removing…');
+    if (/^Sign in\b/i.test(t) || starts([hmsT('Sign in')])) return hmsT('Signing in…');
     return t + '…';
   }
   function release(form) {
@@ -122,7 +136,7 @@
       var sending = f.hmsSubmitted || (f.hmsLastSubmit && !f.hmsLastSubmit.defaultPrevented);
       return f.hmsDirty && !sending;
     });
-    if (dirty) { ev.preventDefault(); ev.returnValue = 'Leave without saving?'; return ev.returnValue; }
+    if (dirty) { ev.preventDefault(); ev.returnValue = hmsT('Leave without saving?'); return ev.returnValue; }
   });
   // pages that submit from script call form.submit(), which fires no submit event
   var nativeSubmit = HTMLFormElement.prototype.submit;

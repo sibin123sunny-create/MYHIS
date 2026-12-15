@@ -4,11 +4,11 @@
 (function () {
   function hmsJSON(url) {
     return fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
-      .catch(function () { throw new Error('Could not reach the server. Check the connection and try again.'); })
+      .catch(function () { throw new Error(hmsT('Could not reach the server. Check the connection and try again.')); })
       .then(function (r) {
         return r.json().catch(function () { return null; }).then(function (data) {
           if (r.ok && data !== null) return data;
-          var msg = data && data.error ? data.error : 'Something went wrong (' + r.status + '). Reload the page and try again.';
+          var msg = data && data.error ? data.error : hmsT('Something went wrong. Reload the page and try again.') + ' (' + r.status + ')';
           var err = new Error(msg); err.status = r.status; throw err;
         });
       });

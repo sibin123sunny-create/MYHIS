@@ -36,7 +36,7 @@
     }).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (data) {
         if (!r.ok || (data && data.ok === false)) {
-          throw new Error((data && data.error) || 'Barcode check failed.');
+          throw new Error((data && data.error) || hmsT('Barcode check failed.'));
         }
         return data;
       });
@@ -67,7 +67,7 @@
   function renderRights(rights) {
     if (!rights) return;
     var labels = {
-      patient: '1. Patient',
+      patient: hmsT('1. Patient'),
       drug: '2. Drug',
       dose: '3. Dose',
       route: '4. Route',
@@ -130,9 +130,9 @@
     postJSON({ stage: 'Wristband', wristband_code: code }).then(function (data) {
       if (data.right_patient) {
         verifiedWb = code.toUpperCase();
-        wbBadge.textContent = '✓ Right Patient · ' + data.mrn;
+        wbBadge.textContent = hmsT('✓ Right Patient · ') + data.mrn;
         wbBadge.className = 'badge mar-given';
-        setRightPill('patient', '1. Patient', true, 'Verified');
+        setRightPill('patient', hmsT('1. Patient'), true, 'Verified');
         syncFormsWristband(verifiedWb);
         showAlert('ok', data.message);
         if (lastMed && medIn) {
@@ -142,9 +142,9 @@
         }
       } else {
         verifiedWb = '';
-        wbBadge.textContent = '⚠ Wrong patient wristband';
+        wbBadge.textContent = hmsT('⚠ Wrong patient wristband');
         wbBadge.className = 'badge mar-overdue';
-        setRightPill('patient', '1. Patient', false, 'Wrong patient');
+        setRightPill('patient', hmsT('1. Patient'), false, hmsT('Wrong patient'));
         syncFormsWristband('');
         showAlert('bad', '⚠ ' + data.message);
         if (wbIn) wbIn.select();
@@ -184,11 +184,11 @@
         medBadge.className = 'badge mar-given';
         showAlert('ok', '✓ ' + data.message);
       } else if (data.outcome === 'Blocked') {
-        medBadge.textContent = '⚠ Blocked';
+        medBadge.textContent = hmsT('⚠ Blocked');
         medBadge.className = 'badge mar-overdue';
         showAlert('bad', '⚠ ' + data.message);
       } else {
-        medBadge.textContent = '⚠ Check warnings';
+        medBadge.textContent = hmsT('⚠ Check warnings');
         medBadge.className = 'badge mar-due';
         showAlert('warn', '⚠ ' + (data.warnings || [data.message]).join(' '));
       }

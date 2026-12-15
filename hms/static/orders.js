@@ -90,7 +90,7 @@
   window.addEventListener('beforeunload', function (ev) {
     if (placing || !body.querySelector('tr')) return;
     ev.preventDefault();
-    ev.returnValue = 'The services in "To be ordered" are not ordered yet.';
+    ev.returnValue = hmsT('The services in "To be ordered" are not ordered yet.');
     return ev.returnValue;
   });
   search();

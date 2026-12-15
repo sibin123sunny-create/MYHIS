@@ -1,32 +1,32 @@
 {% extends "base.html" %}
 {% from "patients/_fields.html" import field, list_editor with context %}
-{% block title %}{{ 'Edit patient' if editing else 'Patient registration' }}{% endblock %}
+{% block title %}{{ tr('Edit patient') if editing else tr('Patient registration') }}{% endblock %}
 {% block content %}
 {% set vis = F.section_visible %}
 <div class="head">
-  <h1>{{ 'Edit ' ~ p.full_name if editing else 'Patient registration' }}</h1>
+  <h1>{{ tr("Edit %(name)s", name=p.full_name) if editing else tr('Patient registration') }}</h1>
   <div class="actions">
     {% if editing %}<span class="mono muted">{{ p.mrn }}</span>{% endif %}
-    {% if can('settings', 'edit') %}<a class="btn small ghost" href="{{ url_for('settings.fields') }}">⚙ Customize fields</a>{% endif %}
+    {% if can('settings', 'edit') %}<a class="btn small ghost" href="{{ url_for('settings.fields') }}">{{ tr("⚙ Customize fields") }}</a>{% endif %}
   </div>
 </div>
 
 {% if appt %}
 <div class="card notice">
-  <strong>Registering {{ appt.guest_name }}</strong> – booked without registration for {{ appt.doctor_name }},
-  {{ appt.appt_date|nice_date }} {{ appt.appt_time|time12 }}{% if appt.guest_age is not none %} · age given: {{ appt.guest_age }} yrs{% endif %}.
+  <strong>{{ tr("Registering %(name)s", name=appt.guest_name) }}</strong> – {{ tr("booked without registration for %(doctor)s", doctor=appt.doctor_name) }},
+  {{ appt.appt_date|nice_date }} {{ appt.appt_time|time12 }}{% if appt.guest_age is not none %} · {{ tr("age given: %(age)s yrs", age=appt.guest_age) }}{% endif %}.
   Saving issues the MRN and links the appointment to the patient{{ ', then you create the encounter (check-in)' if checkin }}.
-  {% if not checkin %}<a class="small" href="{{ url_for('patients.create') }}">Not this booking</a>{% endif %}
+  {% if not checkin %}<a class="small" href="{{ url_for('patients.create') }}">{{ tr("Not this booking") }}</a>{% endif %}
   {% if matches %}
   <div class="matches">
-    <p class="small"><strong>Already registered?</strong> These patients have the same mobile number:</p>
+    <p class="small"><strong>{{ tr("Already registered?") }}</strong> {{ tr("These patients have the same mobile number:") }}</p>
     {% for m in matches %}
     <form method="post" action="{{ url_for('appointments.link_existing', aid=appt.id) }}" class="match">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="patient_id" value="{{ m.id }}">
       {% if checkin %}<input type="hidden" name="checkin" value="1">{% endif %}
-      <span><span class="mono">{{ m.mrn }}</span> {{ m.full_name }}{% if m.gender %} · {{ m.gender }}{% endif %}{% if m.date_of_birth %} · {{ age(m.date_of_birth) }} yrs{% endif %}</span>
-      <button class="btn small">Use this patient</button>
+      <span><span class="mono">{{ m.mrn }}</span> {{ m.full_name }}{% if m.gender %} · {{ tr(m.gender) }}{% endif %}{% if m.date_of_birth %} · {{ age(m.date_of_birth) }} {{ tr("yrs") }}{% endif %}</span>
+      <button class="btn small">{{ tr("Use this patient") }}</button>
     </form>
     {% endfor %}
   </div>
@@ -35,25 +35,25 @@
 {% endif %}
 {% if not editing and not appt and bookings %}
 <details class="card bookings-pick" {{ 'open' if bookings[0].appt_date == today() }}>
-  <summary><strong>Booked without registration?</strong>
-    <span class="muted small">{{ bookings|length }} appointment{{ 's' if bookings|length != 1 }} for patients not registered yet
-    ({{ bookings|selectattr('appt_date', 'equalto', today())|list|length }} today). Pick one to register them from the booking.</span></summary>
-  <input type="search" id="bookingSearch" placeholder="Filter by name, mobile or doctor…" aria-label="Filter appointments">
+  <summary><strong>{{ tr("Booked without registration?") }}</strong>
+    <span class="muted small">{{ tr("%(n)s appointment(s) for patients not registered yet", n=bookings|length) }}
+    ({{ tr("%(n)s today", n=bookings|selectattr('appt_date', 'equalto', today())|list|length) }}). {{ tr("Pick one to register them from the booking.") }}</span></summary>
+  <input type="search" id="bookingSearch" placeholder="{{ tr('Filter by name, mobile or doctor…') }}" aria-label="{{ tr('Filter appointments') }}">
   <div class="table-wrap">
   <table id="bookingList">
-    <thead><tr><th>Name</th><th>Mobile</th><th>Gender / age</th><th>Appointment</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Name") }}</th><th>{{ tr("Mobile") }}</th><th>{{ tr("Gender / age") }}</th><th>{{ tr("Appointment") }}</th><th></th></tr></thead>
     <tbody>
     {% for b in bookings %}
       <tr data-text="{{ (b.guest_name ~ ' ' ~ b.guest_phone ~ ' ' ~ b.doctor_name)|lower }}">
-        <td><strong>{{ b.guest_name }}</strong> <span class="badge unreg">Unregistered</span></td>
+        <td><strong>{{ b.guest_name }}</strong> <span class="badge unreg">{{ tr("Unregistered") }}</span></td>
         <td class="mono">{{ b.guest_phone }}</td>
-        <td>{{ b.guest_gender or '—' }}{% if b.guest_age is not none %} / {{ b.guest_age }} yrs{% endif %}</td>
-        <td class="nowrap">{{ 'Today' if b.appt_date == today() else b.appt_date|nice_date }} {{ b.appt_time|time12 }}
+        <td>{{ tr(b.guest_gender) if b.guest_gender else '—' }}{% if b.guest_age is not none %} / {{ b.guest_age }} {{ tr("yrs") }}{% endif %}</td>
+        <td class="nowrap">{{ tr('Today') if b.appt_date == today() else b.appt_date|nice_date }} {{ b.appt_time|time12 }}
           <div class="muted small">{{ b.doctor_name }}</div></td>
-        <td class="right"><a class="btn small primary" href="{{ url_for('patients.create', appt_id=b.id) }}">Register</a></td>
+        <td class="right"><a class="btn small primary" href="{{ url_for('patients.create', appt_id=b.id) }}">{{ tr("Register") }}</a></td>
       </tr>
     {% endfor %}
-    <tr class="no-match" hidden><td colspan="5" class="muted">No appointment matches.</td></tr>
+    <tr class="no-match" hidden><td colspan="5" class="muted">{{ tr("No appointment matches.") }}</td></tr>
     </tbody>
   </table>
   </div>
@@ -66,7 +66,7 @@
   {# ---------------- Personal details ---------------- #}
   {% if vis('personal', cfg) %}
   <section class="card">
-    <h2 class="card-title">Personal details</h2>
+    <h2 class="card-title">{{ tr("Personal details") }}</h2>
     <div class="personal">
       {% if cfg.photo.visible %}
       <div class="photo-box{{ ' has-err' if errors.photo }}">
@@ -75,11 +75,11 @@
           <svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path d="M3.5 21c.8-4.3 4.2-7 8.5-7s7.7 2.7 8.5 7" fill="currentColor"/></svg>
         </div>
         <div class="photo-actions">
-          <label class="btn small">Upload<input type="file" name="photo" accept="image/png,image/jpeg,image/webp" hidden id="photoInput"></label>
-          <label class="btn small">Camera<input type="file" accept="image/*" capture="user" hidden id="cameraInput"></label>
+          <label class="btn small">{{ tr("Upload") }}<input type="file" name="photo" accept="image/png,image/jpeg,image/webp" hidden id="photoInput"></label>
+          <label class="btn small">{{ tr("Camera") }}<input type="file" accept="image/*" capture="user" hidden id="cameraInput"></label>
         </div>
-        {% if editing and p.photo %}<label class="check small"><input type="checkbox" name="remove_photo" value="1"> Remove photo</label>{% endif %}
-        {% if cfg.photo.mandatory %}<span class="small muted">Photo required<b class="star">*</b></span>{% endif %}
+        {% if editing and p.photo %}<label class="check small"><input type="checkbox" name="remove_photo" value="1"> {{ tr("Remove photo") }}</label>{% endif %}
+        {% if cfg.photo.mandatory %}<span class="small muted">{{ tr("Photo required") }}<b class="star">*</b></span>{% endif %}
         {% if errors.photo %}<span class="err">{{ errors.photo }}</span>{% endif %}
       </div>
       {% endif %}
@@ -94,18 +94,18 @@
     {# ---------------- Identification ---------------- #}
     {% if cfg.documents.visible %}
     <section class="card">
-      <h2 class="card-title">Identification{% if cfg.documents.mandatory %}<b class="star">*</b>{% endif %}</h2>
-      {{ list_editor('documents', 'Add document') }}
+      <h2 class="card-title">{{ tr("Identification") }}{% if cfg.documents.mandatory %}<b class="star">*</b>{% endif %}</h2>
+      {{ list_editor('documents', tr('Add document')) }}
     </section>
     {% endif %}
 
     {# ---------------- Contact ---------------- #}
     {% if vis('contact_home', cfg) or vis('contact_business', cfg) %}
     <section class="card tabs-card">
-      <h2 class="card-title">Contact details</h2>
+      <h2 class="card-title">{{ tr("Contact details") }}</h2>
       <div class="tabs" role="tablist">
-        {% if vis('contact_home', cfg) %}<button type="button" class="tab" data-tab="c-home">Home</button>{% endif %}
-        {% if vis('contact_business', cfg) %}<button type="button" class="tab" data-tab="c-business">Business</button>{% endif %}
+        {% if vis('contact_home', cfg) %}<button type="button" class="tab" data-tab="c-home">{{ tr("Home") }}</button>{% endif %}
+        {% if vis('contact_business', cfg) %}<button type="button" class="tab" data-tab="c-business">{{ tr("Business") }}</button>{% endif %}
       </div>
       <div class="tab-panel fgrid" id="c-home">{% for f in F.section_fields('contact_home') %}{{ field(f) }}{% endfor %}</div>
       <div class="tab-panel fgrid" id="c-business">{% for f in F.section_fields('contact_business') %}{{ field(f) }}{% endfor %}</div>
@@ -118,36 +118,36 @@
   {% if show_kin or cfg.insurance.visible or vis('medical', cfg) %}
   <section class="card tabs-card">
     <div class="tabs" role="tablist">
-      {% if show_kin %}<button type="button" class="tab" data-tab="t-kin">Next of kin</button>{% endif %}
-      {% if cfg.insurance.visible %}<button type="button" class="tab" data-tab="t-ins">Insurance{% if cfg.insurance.mandatory %}<b class="star">*</b>{% endif %}</button>{% endif %}
-      {% if vis('medical', cfg) %}<button type="button" class="tab" data-tab="t-med">Medical &amp; notes</button>{% endif %}
+      {% if show_kin %}<button type="button" class="tab" data-tab="t-kin">{{ tr("Next of kin") }}</button>{% endif %}
+      {% if cfg.insurance.visible %}<button type="button" class="tab" data-tab="t-ins">{{ tr("Insurance") }}{% if cfg.insurance.mandatory %}<b class="star">*</b>{% endif %}</button>{% endif %}
+      {% if vis('medical', cfg) %}<button type="button" class="tab" data-tab="t-med">{{ tr("Medical & notes") }}</button>{% endif %}
     </div>
     <div class="tab-panel" id="t-kin">
       <div class="fgrid">{% for f in F.section_fields('kin') %}{{ field(f) }}{% endfor %}</div>
       {% if vis('kin_home', cfg) or vis('kin_business', cfg) %}
       <div class="tabs sub" role="tablist">
-        {% if vis('kin_home', cfg) %}<button type="button" class="tab" data-tab="k-home">Home address</button>{% endif %}
-        {% if vis('kin_business', cfg) %}<button type="button" class="tab" data-tab="k-business">Business address</button>{% endif %}
-        <label class="check same"><input type="checkbox" id="sameAsPatient"> Same as patient</label>
+        {% if vis('kin_home', cfg) %}<button type="button" class="tab" data-tab="k-home">{{ tr("Home address") }}</button>{% endif %}
+        {% if vis('kin_business', cfg) %}<button type="button" class="tab" data-tab="k-business">{{ tr("Business address") }}</button>{% endif %}
+        <label class="check same"><input type="checkbox" id="sameAsPatient"> {{ tr("Same as patient") }}</label>
       </div>
       <div class="tab-panel fgrid" id="k-home">{% for f in F.section_fields('kin_home') %}{{ field(f) }}{% endfor %}</div>
       <div class="tab-panel fgrid" id="k-business">{% for f in F.section_fields('kin_business') %}{{ field(f) }}{% endfor %}</div>
       {% endif %}
     </div>
-    <div class="tab-panel" id="t-ins">{% if cfg.insurance.visible %}{{ list_editor('insurance', 'Add policy') }}{% endif %}</div>
+    <div class="tab-panel" id="t-ins">{% if cfg.insurance.visible %}{{ list_editor('insurance', tr('Add policy')) }}{% endif %}</div>
     <div class="tab-panel fgrid" id="t-med">{% for f in F.section_fields('medical') %}{{ field(f) }}{% endfor %}</div>
   </section>
   {% endif %}
 
   <div class="savebar">
     {% if errors.get('_dup') %}
-      <label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> Register anyway (different person)</label>
-    {% else %}<span class="muted small"><b class="star">*</b> mandatory</span>{% endif %}
+      <label class="check"><input type="checkbox" name="confirm_duplicate" value="1"> {{ tr("Register anyway (different person)") }}</label>
+    {% else %}<span class="muted small"><b class="star">*</b> {{ tr("mandatory") }}</span>{% endif %}
     <div class="actions">
-      <a class="btn ghost" href="{{ url_for('patients.view', pid=p.id) if editing else (url_for('appointments.view', aid=appt.id) if appt else url_for('patients.index')) }}">Cancel</a>
-      {% if not editing and not appt %}<button class="btn" name="then" value="book">Save &amp; book appointment</button>
-      {% if can('encounters', 'create') %}<button class="btn" name="then" value="encounter">Save &amp; create encounter</button>{% endif %}{% endif %}
-      <button class="btn primary">{{ 'Save changes' if editing else ('Register & continue to check-in' if checkin else 'Save') }}</button>
+      <a class="btn ghost" href="{{ url_for('patients.view', pid=p.id) if editing else (url_for('appointments.view', aid=appt.id) if appt else url_for('patients.index')) }}">{{ tr("Cancel") }}</a>
+      {% if not editing and not appt %}<button class="btn" name="then" value="book">{{ tr("Save & book appointment") }}</button>
+      {% if can('encounters', 'create') %}<button class="btn" name="then" value="encounter">{{ tr("Save & create encounter") }}</button>{% endif %}{% endif %}
+      <button class="btn primary">{{ tr('Save changes') if editing else (tr('Register & continue to check-in') if checkin else tr('Save')) }}</button>
     </div>
   </div>
 </form>

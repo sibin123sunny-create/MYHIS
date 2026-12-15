@@ -14,14 +14,22 @@ The language is the user's (`users.language`, set on My account); before sign-in
 sign-in page (`session["lang"]`), and that choice is kept as the user's language when they sign in.
 The Arabic catalogue is a draft: the hospital reviews it (`flask --app hms i18n-missing` lists English texts used
 in templates that still have no Arabic).
+
+Messages (phase 55b): flash messages, RuleError texts and JSON errors stay English in the code and are translated
+when shown (`message()`, Jinja `msg()`): an exact catalogue entry, else a *pattern* entry whose `{0}`, `{1}` … stand
+for the values of an f-string (`f"Bill {no} cancelled."` → key "Bill {0} cancelled."); the Arabic puts them where
+Arabic needs them. `python_messages()` reads those keys from the code (ast), and the coverage test requires Arabic
+for the modules in `MESSAGE_MODULES`. Script texts: `hmsT('…')` in static/*.js reads the dictionary base.html embeds
+(`js_catalogue()`, only the texts the scripts use).
 """
+import ast
 import json
 import os
 import re
 from datetime import date
 
 import click
-from flask import Blueprint, flash, g, redirect, request, session, url_for
+from flask import Blueprint, flash, g, has_request_context, redirect, request, session, url_for
 
 LANGUAGES = {"en": "English", "ar": "العربية"}
 RTL = {"ar"}
@@ -49,7 +57,9 @@ def catalogue(code):
 
 
 def lang():
-    """The current request's language code."""
+    """The current request's language code (English outside a request: CLI, worker)."""
+    if not has_request_context():
+        return DEFAULT
     if "lang" not in g:
         code = None
         user = g.get("user")
@@ -87,6 +97,47 @@ def tr(text, **kw):
 
 def ar(text, **kw):
     return translate(text, "ar", **kw)
+
+
+_patterns = {}
+
+
+def _pattern_list(code):
+    """[(compiled regex, translation)] for the catalogue's pattern keys ({0}, {1} … placeholders)."""
+    if code not in _patterns:
+        out = []
+        for key, value in catalogue(code).items():
+            if not PLACEHOLDER.search(key):
+                continue
+            parts = PLACEHOLDER.split(key)
+            rx = "".join(re.escape(p) if i % 2 == 0 else f"(?P<v{p}>.*?)" for i, p in enumerate(parts))
+            try:
+                out.append((re.compile("^" + rx + "$", re.S), value))
+            except re.error:  # the same placeholder twice: not a usable pattern
+                continue
+        out.sort(key=lambda x: -len(x[0].pattern))  # the most specific (longest) pattern first
+        _patterns[code] = out
+    return _patterns[code]
+
+
+PLACEHOLDER = re.compile(r"\{(\d+)\}")
+
+
+def message(text, code=None):
+    """A message from the code (flash, RuleError, JSON error) in the user's language: exact entry, else the first
+    pattern entry that matches, its values put back (a value that is itself a catalogue text is translated too)."""
+    code = code or lang()
+    if code == "en" or not isinstance(text, str) or not text:
+        return text
+    cat = catalogue(code)
+    if text in cat:
+        return cat[text]
+    for rx, value in _pattern_list(code):
+        m = rx.match(text)
+        if m:
+            vals = {k[1:]: cat.get(v, v) for k, v in m.groupdict().items()}
+            return PLACEHOLDER.sub(lambda p: vals.get(p.group(1), p.group(0)), value)
+    return text
 
 
 def bi(text, **kw):
@@ -196,12 +247,117 @@ def variable_texts():
     """Texts passed to tr() / bi() through a variable (not seen by template_texts)."""
     from .ipd.summary import SECTIONS
     from .privacy import LEGAL_BASES
-    return {label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES)
+    from . import appointments, billing, encounters, insurance
+    from .fields import FIELDS
+    from .einvoice import KINDS
+    statuses = (set(appointments.STATUSES) | set(encounters.STATUSES) | set(billing.STATUSES)
+                | set(insurance.CLAIM_STATUSES) | {"Eligible", "Ineligible", "Error", "Pending"}
+                | set(billing.BILL_TYPES) | {"Self pay", "Insurance", "Corporate"} | set(encounters.TYPES.values())
+                | {"Male", "Female", "Other", "Inactive", "Deceased"} | {f.label for f in FIELDS})
+    return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
+            | {f"{k} tax invoice" for k in KINDS} | statuses)
+
+
+# Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
+MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "appointments", "encounters", "billing",
+                   "fields")
+MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
+
+
+def _flat(node):
+    """The parts of a message expression: str literals, and None for each value (f-string field, variable, call)."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.JoinedStr):
+        out = []
+        for part in node.values:
+            out.extend([str(part.value)] if isinstance(part, ast.Constant) else [None])
+        return out
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _flat(node.left), _flat(node.right)
+        if left is not None and right is not None and any(isinstance(x, str) for x in left + right):
+            return left + right
+    return None
+
+
+def _message_keys(node):
+    """Catalogue keys of a message argument: a literal, an f-string or a concatenation ({0}, {1} … for its values);
+    each side of `a or b` and of `a if c else b`."""
+    if isinstance(node, ast.BoolOp):
+        return [k for v in node.values for k in _message_keys(v)]
+    if isinstance(node, ast.IfExp):
+        return _message_keys(node.body) + _message_keys(node.orelse)
+    parts = _flat(node)
+    if not parts or not any(isinstance(x, str) for x in parts):
+        return []
+    out, n = [], 0
+    for x in parts:
+        if x is None:
+            out.append("{%d}" % n)
+            n += 1
+        else:
+            out.append(x)
+    return ["".join(out)]
+
+
+def python_messages(modules=None):
+    """{message key: [module]} of flash("…"), RuleError("…"), abort(code, "…") and json_error("…") calls."""
+    names = modules if modules is not None else MESSAGE_MODULES
+    found = {}
+    for name in names:
+        path = os.path.join(_HERE, *name.split(".")) + ".py"
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
+            if fn not in MESSAGE_CALLS or not node.args:
+                continue
+            arg = node.args[1] if fn == "abort" and len(node.args) > 1 else node.args[0]
+            for key in _message_keys(arg):
+                if re.search("[A-Za-z]{2}", key) and key.strip() != "{0}":
+                    found.setdefault(key, []).append(name)
+    from .errors import MESSAGES
+    for text in MESSAGES.values():
+        found.setdefault(text, []).append("errors")
+    return found
+
+
+JS_CALL = re.compile(r"""\bhmsT\(\s*(?P<q>["'])(?P<text>(?:\\.|(?!(?P=q)).)+)(?P=q)\s*\)""")
+
+
+def js_texts():
+    """English texts the scripts look up with hmsT('…')."""
+    folder = os.path.join(_HERE, "static")
+    out = set()
+    for name in os.listdir(folder):
+        if name.endswith(".js"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                for m in JS_CALL.finditer(f.read()):
+                    out.add(m.group("text").replace("\\'", "'").replace('\\"', '"'))
+    return out
+
+
+_js = {}
+
+
+def js_catalogue(code=None):
+    """{English: translation} of the script texts for base.html (empty in English)."""
+    code = code or lang()
+    if code == "en":
+        return {}
+    if code not in _js:
+        cat = catalogue(code)
+        _js[code] = {t: cat[t] for t in sorted(js_texts()) if t in cat}
+    return _js[code]
 
 
 def missing(code="ar"):
     cat = catalogue(code)
-    texts = set(template_texts()) | module_texts() | variable_texts()
+    texts = set(template_texts()) | module_texts() | variable_texts() | set(python_messages()) | js_texts()
     return sorted(t for t in texts if t not in cat)
 
 
@@ -224,7 +380,7 @@ def name_ar(mrn):
 def register(app):
     app.register_blueprint(bp)
     app.jinja_env.globals.update(tr=tr, ar=ar, bi=bi, lang=lang, text_dir=text_dir, LANGUAGES=LANGUAGES,
-                                 name_ar=name_ar, pin_lang=pin_lang)
+                                 name_ar=name_ar, pin_lang=pin_lang, msg=message, js_catalogue=js_catalogue)
     app.jinja_env.filters["nice_date"] = nice_date
     app.jinja_env.filters["time12"] = time12
 

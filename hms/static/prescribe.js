@@ -112,7 +112,7 @@
     if (!free.hidden) return;
     if (!did.value) {
       ev.preventDefault();
-      alert(gid.value ? 'Choose the recommended dose.' : 'Search and choose the generic (or type the medicine).');
+      alert(gid.value ? hmsT('Choose the recommended dose.') : hmsT('Search and choose the generic (or type the medicine).'));
     }
   });
 })();

@@ -35,7 +35,8 @@ def is_json_request():
 
 
 def json_error(message, status, **extra):
-    return jsonify({"ok": False, "error": message, **extra}), status
+    from .i18n import message as translated  # the user's language (phase 55b)
+    return jsonify({"ok": False, "error": translated(message), **extra}), status
 
 
 MESSAGES = {

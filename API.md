@@ -103,7 +103,8 @@ Rules for these endpoints:
   `{"ok": false, "error": "<message for the user>"}` with the status (401 signed out, 403, 404, 409, 500), never
   an HTML page or a sign-in redirect. Scripts call them through `hmsJSON(url)` (`static/api.js`), which rejects
   with that message, and show it in the picker with `hmsShowError(el, err)`. The note-form fragment
-  (`emr.note_form`) follows the same rule.
+  (`emr.note_form`) follows the same rule. The `error` text is in the user's language (phase 55b: `json_error`
+  passes it through `i18n.message`); flash messages are translated the same way when the page shows them.
 - The server repeats every check on save (allergy, interaction, stock, price); the JSON answer only warns early.
 
 ---

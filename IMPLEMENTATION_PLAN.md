@@ -82,9 +82,9 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 53b | Order sets for CPOE (named bundles of services + medicines, applied from the EMR with the usual checks) | 15, 53a |
 | 54a | Incident reporting (any staff, anonymous option, investigation, RCA for sentinel events, actions, closure) | 46 |
 | 54b | Infection control (isolation precautions, HAI log) and quality KPIs for accreditation | 1, 43, 53a, 54a |
-| 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints (55b: page bodies) | 11 |
+| 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints; 55b-1 messages and scripts, 55b-2 front office (later slices: other modules' page bodies) | 11 |
 | 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
-| 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; *planned:* 57d PostgreSQL option (decisions needed) | — |
+| 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
 
 ---
 
@@ -1445,7 +1445,12 @@ the data the system already holds.
 - **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
   page gives the quality team its accreditation evidence for any period.
 
-## Phase 57d — PostgreSQL option — planned (inventory only; needs decisions)
+## Phase 57d — PostgreSQL option — deferred (inventory only)
+
+**Deferred (15 Dec 2026, agreed with the user):** 57a–57c meet the backup and recovery need (standby restore, hourly
+verified off-site copies; data loss up to one bundle interval, switch-over by a person in about 15–30 minutes).
+PostgreSQL is taken up only when scale (many concurrent writers or several application servers), zero-downtime
+automatic switch-over, or the hosting provider / IT policy requires it.
 
 **Goal:** PostgreSQL as an alternative database, with streaming replication to a standby (data loss measured in
 seconds instead of the bundle interval) and room for more concurrent users.
@@ -1632,6 +1637,32 @@ and can be withdrawn, and a patient's own data can be handed over on request.
   records naming staff) – as a JSON download; audited `privacy_export`. Hand it over only after checking identity.
 - **Merge:** `patient_privacy_consents` is in `merge.MOVE`.
 
+## Phase 55b — Arabic for messages, scripts and page bodies — in slices (55b-1, 55b-2 done)
+
+**Goal:** an Arabic user works in Arabic beyond the shell: messages, script texts and module pages, a slice of
+modules at a time (2,900 page texts and ~1,150 messages in all; IT pages such as Backup & Recovery, Scheduled Jobs and
+Interfaces stay English).
+
+- **55b-1 Messages and scripts (done).** Messages stay English in the code and are translated when shown
+  (`i18n.message`, Jinja `msg()`): flash messages (base.html), the error page, JSON errors (`errors.json_error`, so
+  `hmsJSON()` callers get Arabic). An exact catalogue entry, else a *pattern* entry: `f"Encounter {no} closed."` is the
+  key "Encounter {0} closed."; the Arabic places `{0}`, `{1}` … where Arabic needs them, and a value that is itself a
+  catalogue text (a status) is translated too. `i18n.python_messages()` reads the keys from the code with `ast`
+  (flash / RuleError / abort / json_error; literals, f-strings, `+`, `or`, `if … else`) for the modules in
+  `MESSAGE_MODULES`; the coverage test requires them. Script texts: `hmsT('…')` (common.js) reads the dictionary that
+  base.html embeds (`<script type="application/json" id="hmsI18n">`, only the texts the scripts use, empty in English).
+  `lang()` is English outside a request (CLI, worker), so engine code never fails there.
+- **55b-2 Front office (done).** Page bodies of patients (registration form, record, merge, print), appointments,
+  encounters (incl. token screen and slips), billing (list, bill, new invoice) and the dashboard; registration field
+  labels, statuses, payer / bill / encounter types, gender shown through `tr()` with their values in
+  `i18n.variable_texts()`; the messages of auth, users, patients, appointments, encounters, billing, fields.
+- **Next slices:** 55b-3 ward and front line (nursing, MAR, I/O, ER, pharmacy); 55b-4 clinical (EMR, IVF, OT,
+  dental, diagnostics); 55b-5 setup screens (master, inventory). Dropdown-list values (hospital data), Arabic plural
+  forms and Hijri dates (needs an Umm al-Qura table) are left for later.
+- **The Arabic is a draft** for the hospital to review, like the phase 55 catalogue.
+- **Tests:** `test_messages_and_script_texts_follow_the_users_language`; the catalogue test covers messages and script
+  texts.
+
 ## Phase 55 — Arabic / right-to-left interface — done
 
 **Goal:** a user can work in Arabic with the layout mirrored, and the documents handed to patients print in both
@@ -1734,7 +1765,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** 57d PostgreSQL option once `psycopg`, a test server and hosting are decided (57a–57c are built); 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
+2. **Next development:** 55b-3 onwards (Arabic for the remaining module pages; 55b-1 messages / scripts and 55b-2 front office are built); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

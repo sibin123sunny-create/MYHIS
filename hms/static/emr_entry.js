@@ -94,7 +94,7 @@
       .then(function (r) {
         if (r.ok) return r.text();
         return r.json().catch(function () { return {}; }).then(function (d) {
-          throw new Error(d.error || 'Could not load the template.');
+          throw new Error(d.error || hmsT('Could not load the template.'));
         });
       })
       .then(function (html) {
@@ -140,7 +140,7 @@
     list.innerHTML = '';
     active = -1;
     if (data.frequent && data.results.length) {
-      var h = document.createElement('div'); h.className = 'icd-head'; h.textContent = 'Your frequent diagnoses';
+      var h = document.createElement('div'); h.className = 'icd-head'; h.textContent = hmsT('Your frequent diagnoses');
       list.appendChild(h);
     }
     data.results.forEach(function (r) {
@@ -155,7 +155,7 @@
     });
     if (!data.results.length) {
       var m = document.createElement('div'); m.className = 'icd-head';
-      m.textContent = q.value.trim() ? 'No matching code.' : 'Type a code or words to search.';
+      m.textContent = q.value.trim() ? hmsT('No matching code.') : hmsT('Type a code or words to search.');
       list.appendChild(m);
     }
     list.hidden = false;

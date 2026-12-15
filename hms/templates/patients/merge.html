@@ -1,24 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Merge patient records{% endblock %}
+{% block title %}{{ tr("Merge patient records") }}{% endblock %}
 {% macro card(p, title, cnts) %}
 <section class="card"><h2>{{ title }}</h2>
   {% if p %}
-  <p><strong>{{ p.full_name }}</strong>{% if p.unidentified %} <span class="badge s-cancelled">Unidentified</span>{% endif %}{% if p.deleted %} <span class="badge">{{ 'Merged' if p.merged_into_id else 'Deleted' }}</span>{% endif %}</p>
-  <dl class="kv"><dt>MRN</dt><dd class="mono">{{ p.mrn }}</dd><dt>Gender / age</dt><dd>{{ p.gender or '—' }}{% if p.date_of_birth %} · {{ '~' if p.estimated_age }}{{ age(p.date_of_birth) }} y ({{ p.date_of_birth|nice_date }}){% endif %}</dd>
-    <dt>Mobile</dt><dd>{{ p.phone or '—' }}</dd><dt>Registered</dt><dd>{{ p.created_at|nice_date }}</dd></dl>
-  <table class="compact"><tbody>{% for label, n in cnts if n %}<tr><td>{{ label }}</td><td class="right">{{ n }}</td></tr>{% else %}<tr><td class="muted">No records yet.</td></tr>{% endfor %}</tbody></table>
-  {% else %}<p class="muted">Not chosen.</p>{% endif %}
+  <p><strong>{{ p.full_name }}</strong>{% if p.unidentified %} <span class="badge s-cancelled">{{ tr("Unidentified") }}</span>{% endif %}{% if p.deleted %} <span class="badge">{{ tr('Merged') if p.merged_into_id else tr('Deleted') }}</span>{% endif %}</p>
+  <dl class="kv"><dt>{{ tr("MRN") }}</dt><dd class="mono">{{ p.mrn }}</dd><dt>{{ tr("Gender / age") }}</dt><dd>{{ tr(p.gender) if p.gender else '—' }}{% if p.date_of_birth %} · {{ '~' if p.estimated_age }}{{ age(p.date_of_birth) }} y ({{ p.date_of_birth|nice_date }}){% endif %}</dd>
+    <dt>{{ tr("Mobile") }}</dt><dd>{{ p.phone or '—' }}</dd><dt>{{ tr("Registered") }}</dt><dd>{{ p.created_at|nice_date }}</dd></dl>
+  <table class="compact"><tbody>{% for label, n in cnts if n %}<tr><td>{{ label }}</td><td class="right">{{ n }}</td></tr>{% else %}<tr><td class="muted">{{ tr("No records yet.") }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">{{ tr("Not chosen.") }}</p>{% endif %}
 </section>
 {% endmacro %}
 {% block content %}
-<div class="head"><h1>Merge patient records</h1></div>
-<p class="muted">The duplicate's visits, orders, bills, results, allergies, documents and IVF links move to the record kept; empty
-  fields of the kept record are filled from the duplicate. The duplicate is closed: its MRN still finds the kept record.
-  A merge can't be undone here (the moved rows are logged).</p>
+<div class="head"><h1>{{ tr("Merge patient records") }}</h1></div>
+<p class="muted">{{ tr("The duplicate's visits, orders, bills, results, allergies, documents and IVF links move to the record kept; empty fields of the kept record are filled from the duplicate. The duplicate is closed: its MRN still finds the kept record. A merge can't be undone here (the moved rows are logged).") }}</p>
 <form class="toolbar" method="get">
-  <label>Keep (MRN) <input name="keep_mrn" value="{{ keep.mrn if keep else keep_mrn }}" required></label>
-  <label>Duplicate to merge into it (MRN) <input name="dup_mrn" value="{{ dup.mrn if dup else dup_mrn }}" required></label>
-  <button class="btn">Compare</button>
+  <label>{{ tr("Keep (MRN)") }} <input name="keep_mrn" value="{{ keep.mrn if keep else keep_mrn }}" required></label>
+  <label>{{ tr("Duplicate to merge into it (MRN)") }} <input name="dup_mrn" value="{{ dup.mrn if dup else dup_mrn }}" required></label>
+  <button class="btn">{{ tr("Compare") }}</button>
 </form>
 <div class="two-col">{{ card(keep, 'Record kept', keep_counts) }}{{ card(dup, 'Duplicate (closed after the merge)', dup_counts) }}</div>
 {% if keep and dup %}
@@ -26,14 +24,14 @@
   {% elif can('patient_merge', 'merge') %}
   <form class="card form" method="post">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="keep" value="{{ keep.id }}"><input type="hidden" name="dup" value="{{ dup.id }}">
-    <label><span>Why are they the same patient?<b class="star">*</b></span><input name="reason" maxlength="300" required placeholder="e.g. Identified by wife with Aadhaar card; registered 2025"></label>
-    <label class="check"><input type="checkbox" name="confirm" value="1" required> I checked both records are the same person</label>
-    <div class="form-actions"><button class="btn primary" data-confirm="Merge {{ dup.mrn }} into {{ keep.mrn }}? This can't be undone here.">Merge {{ dup.mrn }} into {{ keep.mrn }}</button></div>
+    <label><span>{{ tr("Why are they the same patient?") }}<b class="star">*</b></span><input name="reason" maxlength="300" required placeholder="{{ tr('e.g. Identified by wife with Aadhaar card; registered 2025') }}"></label>
+    <label class="check"><input type="checkbox" name="confirm" value="1" required> {{ tr("I checked both records are the same person") }}</label>
+    <div class="form-actions"><button class="btn primary" data-confirm="{{ tr("Merge %(a)s into %(b)s? This can't be undone here.", a=dup.mrn, b=keep.mrn) }}">{{ tr("Merge %(a)s into %(b)s", a=dup.mrn, b=keep.mrn) }}</button></div>
   </form>
   {% endif %}
 {% endif %}
-{% if history %}<section class="card"><h2>Recent merges</h2>
-  <div class="table-wrap"><table><thead><tr><th>When</th><th>Kept</th><th>Merged</th><th>Reason</th><th>By</th></tr></thead>
+{% if history %}<section class="card"><h2>{{ tr("Recent merges") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Kept") }}</th><th>{{ tr("Merged") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("By") }}</th></tr></thead>
     <tbody>{% for m in history %}<tr><td class="nowrap">{{ m.merged_at|nice_date }} {{ m.merged_at[11:16] }}</td><td><a class="mono" href="{{ url_for('patients.view', pid=m.keep_id) }}">{{ m.keep_mrn }}</a></td>
       <td class="mono">{{ m.dup_mrn }}</td><td class="small">{{ m.reason }}</td><td class="small">{{ m.by_name or '' }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
 {% endblock %}

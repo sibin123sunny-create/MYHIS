@@ -7,21 +7,21 @@
   {% if items %}
   <dl class="kv">
     {% for f in items %}
-      <dt>{{ cfg[f.key].label }}</dt>
+      <dt>{{ tr(cfg[f.key].label) }}</dt>
       <dd {% if f.rtl %}dir="rtl"{% endif %} class="{{ 'pre' if f.type == 'textarea' }}">
-        {%- if f.type == 'date' %}{{ p[f.key]|nice_date }}{% elif f.type == 'checkbox' %}Yes{% else %}{{ p[f.key] }}{% endif -%}
+        {%- if f.type == 'date' %}{{ p[f.key]|nice_date }}{% elif f.type == 'checkbox' %}{{ tr("Yes") }}{% else %}{{ p[f.key] }}{% endif -%}
       </dd>
     {% endfor %}
   </dl>
-  {% else %}<p class="muted small">Nothing recorded.</p>{% endif %}
+  {% else %}<p class="muted small">{{ tr("Nothing recorded.") }}</p>{% endif %}
 {%- endmacro %}
 
 {% macro rows_table(list_key) -%}
   {% set cols = F.visible_list_fields(list_key, cfg) %}
   {% if lists[list_key] %}
   <div class="table-wrap"><table>
-    <thead><tr>{% for c in cols %}<th>{{ cfg[c.key].label }}</th>{% endfor %}</tr></thead>
+    <thead><tr>{% for c in cols %}<th>{{ tr(cfg[c.key].label) }}</th>{% endfor %}</tr></thead>
     <tbody>{% for r in lists[list_key] %}<tr>{% for c in cols %}<td>{{ (r[c.key]|nice_date if c.type == 'date' else r[c.key]) or '' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="muted small">None recorded.</p>{% endif %}
+  {% else %}<p class="muted small">{{ tr("None recorded.") }}</p>{% endif %}
 {%- endmacro %}

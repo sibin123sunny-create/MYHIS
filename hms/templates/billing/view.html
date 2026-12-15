@@ -4,51 +4,51 @@
 {% set ep = ep or 'billing' %}{% set menu = menu or 'billing' %}
 <div class="head">
   <div>
-    <h1><span class="mono">{{ b.bill_no }}</span> <span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ b.status }}</span> <span class="badge">{{ b.bill_type }}</span></h1>
+    <h1><span class="mono">{{ b.bill_no }}</span> <span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ tr(b.status) }}</span> <span class="badge">{{ b.bill_type }}</span></h1>
     <p class="muted">{{ b.patient_name }} · {{ b.mrn }} · {{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</p>
   </div>
   <div class="actions">
-    {% if b.encounter_id and can('encounters') %}<a class="btn" href="{{ url_for('encounters.view', eid=b.encounter_id) }}">Encounter {{ b.encounter_no }}</a>{% endif %}
-    {% if can(menu, 'print') %}<a class="btn primary" href="{{ url_for(ep ~ '.print_bill', bid=b.id) }}" target="_blank">Print bill</a>{% endif %}
+    {% if b.encounter_id and can('encounters') %}<a class="btn" href="{{ url_for('encounters.view', eid=b.encounter_id) }}">{{ tr("Encounter %(no)s", no=b.encounter_no) }}</a>{% endif %}
+    {% if can(menu, 'print') %}<a class="btn primary" href="{{ url_for(ep ~ '.print_bill', bid=b.id) }}" target="_blank">{{ tr("Print bill") }}</a>{% endif %}
   </div>
 </div>
-{% if b.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ b.cancel_reason }}</div>{% endif %}
+{% if b.status == 'Cancelled' %}<div class="flash error">{{ tr("Cancelled:") }} {{ b.cancel_reason }}</div>{% endif %}
 
 <div class="two-col">
   <section class="card">
-    <h2>Bill</h2>
+    <h2>{{ tr("Bill") }}</h2>
     <dl class="kv">
-      <dt>Patient</dt><dd>{{ b.patient_name }} <span class="mono muted">{{ b.mrn }}</span></dd>
-      <dt>Doctor</dt><dd>{{ b.doctor_name or '—' }}{% if b.token_no %} · token {{ b.token_no }}{% endif %}</dd>
-      <dt>Payer</dt><dd>{{ b.payer_type or '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
-  <dt>Price list</dt><dd>{{ b.price_list or 'Standard prices' }}</dd>
-      <dt>Created by</dt><dd>{{ b.created_by_name or '—' }}</dd>
+      <dt>{{ tr("Patient") }}</dt><dd>{{ b.patient_name }} <span class="mono muted">{{ b.mrn }}</span></dd>
+      <dt>{{ tr("Doctor") }}</dt><dd>{{ b.doctor_name or '—' }}{% if b.token_no %} · {{ tr("token %(no)s", no=b.token_no) }}{% endif %}</dd>
+      <dt>{{ tr("Payer") }}</dt><dd>{{ tr(b.payer_type) if b.payer_type else '—' }}{% if b.ins_company %} · {{ b.ins_company }}{% if b.ins_policy_number %} ({{ b.ins_policy_number }}){% endif %}{% endif %}</dd>
+  <dt>{{ tr("Price list") }}</dt><dd>{{ b.price_list or tr('Standard prices') }}</dd>
+      <dt>{{ tr("Created by") }}</dt><dd>{{ b.created_by_name or '—' }}</dd>
       {% set bill_claims = claims_for_bill(b.id) %}
       {% if bill_claims %}
-      <dt>Insurance claims</dt><dd>{% for cl in bill_claims %}{% if can('ins_claims') %}<a class="mono" href="{{ url_for('claims.view', cid=cl.id) }}">{{ cl.claim_no }}</a>{% else %}<span class="mono">{{ cl.claim_no }}</span>{% endif %} <span class="badge {{ STATUS_CLASS.get(cl.status, '') }}">{{ cl.status }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</dd>
+      <dt>{{ tr("Insurance claims") }}</dt><dd>{% for cl in bill_claims %}{% if can('ins_claims') %}<a class="mono" href="{{ url_for('claims.view', cid=cl.id) }}">{{ cl.claim_no }}</a>{% else %}<span class="mono">{{ cl.claim_no }}</span>{% endif %} <span class="badge {{ STATUS_CLASS.get(cl.status, '') }}">{{ tr(cl.status) }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</dd>
       {% endif %}
     </dl>
     {% if b.payer_type == 'Insurance' and b.status != 'Cancelled' and balance > 0.005 and can('ins_claims', 'create') and not bill_claims %}
-      <p><a class="btn small" href="{{ url_for('claims.new', pid=b.patient_id, bill_id=b.id) }}">Create insurance claim</a></p>
+      <p><a class="btn small" href="{{ url_for('claims.new', pid=b.patient_id, bill_id=b.id) }}">{{ tr("Create insurance claim") }}</a></p>
     {% endif %}
     {% include "billing/_lines.html" %}
     {% if b.status != 'Cancelled' and can(menu, 'edit') and not b.paid %}
     <details class="cancel-box">
-      <summary class="small">Discount</summary>
+      <summary class="small">{{ tr("Discount") }}</summary>
       <form method="post" action="{{ url_for(ep ~ '.discount', bid=b.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="number" name="discount" step="0.01" min="0" max="{{ b.gross }}" value="{{ b.discount }}">
-        <button class="btn small">Apply discount</button>
+        <button class="btn small">{{ tr("Apply discount") }}</button>
       </form>
     </details>
     {% endif %}
   </section>
 
   <section class="card">
-    <h2>Payments</h2>
+    <h2>{{ tr("Payments") }}</h2>
     {% if pays %}
     <table>
-      <thead><tr><th>When</th><th>Mode</th><th>Reference</th><th class="right">Amount</th></tr></thead>
+      <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Mode") }}</th><th>{{ tr("Reference") }}</th><th class="right">{{ tr("Amount") }}</th></tr></thead>
       <tbody>
       {% for p in pays %}
         <tr><td class="nowrap">{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }}<div class="muted small">{{ p.received_by_name or '' }}</div></td>
@@ -57,31 +57,31 @@
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="muted">No payments yet.</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No payments yet.") }}</p>{% endif %}
 
     {% if b.status in ('Unpaid', 'Partly paid') and can(menu, 'edit') %}
     <form class="pay-form" method="post" action="{{ url_for(ep ~ '.pay', bid=b.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <h3>Collect payment</h3>
+      <h3>{{ tr("Collect payment") }}</h3>
       <div class="fgrid">
-        <div class="fld"><label>Amount</label><input type="number" name="amount" step="0.01" min="0.01" max="{{ balance }}" value="{{ '%.2f'|format(balance) }}" required></div>
-        <div class="fld"><label>Mode</label><select name="mode" required>{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select></div>
-        <div class="fld"><label>Reference</label><input name="reference" maxlength="100" placeholder="Card / UPI ref."></div>
+        <div class="fld"><label>{{ tr("Amount") }}</label><input type="number" name="amount" step="0.01" min="0.01" max="{{ balance }}" value="{{ '%.2f'|format(balance) }}" required></div>
+        <div class="fld"><label>{{ tr("Mode") }}</label><select name="mode" required>{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>{{ tr("Reference") }}</label><input name="reference" maxlength="100" placeholder="{{ tr('Card / UPI ref.') }}"></div>
       </div>
-      <div class="form-actions"><button class="btn primary">Record payment</button></div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Record payment") }}</button></div>
     </form>
     {% endif %}
 
     {% if b.status != 'Cancelled' and can(menu, 'cancel') %}
     <details class="cancel-box">
-      <summary class="small">Cancel bill</summary>
+      <summary class="small">{{ tr("Cancel bill") }}</summary>
       <form method="post" action="{{ url_for(ep ~ '.cancel_view', bid=b.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input name="reason" required maxlength="200" placeholder="Reason">
+        <input name="reason" required maxlength="200" placeholder="{{ tr('Reason') }}">
         {% if b.paid > 0 %}
-        <select name="refund_mode" required><option value="">Refund {{ '%.2f'|format(b.paid) }} by…</option>{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select>
+        <select name="refund_mode" required><option value="">{{ tr("Refund %(amount)s by…", amount='%.2f'|format(b.paid)) }}</option>{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select>
         {% endif %}
-        <button class="btn danger small">Cancel bill</button>
+        <button class="btn danger small">{{ tr("Cancel bill") }}</button>
       </form>
     </details>
     {% endif %}
@@ -90,21 +90,21 @@
 {% set ei = einvoices_for(b.id) %}
 {% if ei.settings.enabled or ei.rows %}
 <section class="card" id="einvoice">
-  <h2>Tax invoice (ZATCA)</h2>
+  <h2>{{ tr("Tax invoice (ZATCA)") }}</h2>
   {% for r, t, buyer in ei.rows %}
-  <p>{{ 'Credit note' if r.doc_type == '381' else (r.kind ~ ' tax invoice') }} <span class="mono">{{ r.number }}</span> · {{ r.issued_at|nice_date }} {{ r.issued_at[11:16] }}
-    · counter {{ r.icv }} · VAT {{ '%.2f'|format(t.vat) }} of {{ '%.2f'|format(t.payable) }}{% if r.reason %} · {{ r.reason }}{% endif %}
-    · <a href="{{ url_for('billing.einvoice_xml', eid=r.id) }}">XML</a></p>
+  <p>{{ tr('Credit note') if r.doc_type == '381' else tr(r.kind ~ ' tax invoice') }} <span class="mono">{{ r.number }}</span> · {{ r.issued_at|nice_date }} {{ r.issued_at[11:16] }}
+    · {{ tr("counter %(n)s", n=r.icv) }} · {{ tr("VAT %(vat)s of %(total)s", vat='%.2f'|format(t.vat), total='%.2f'|format(t.payable)) }}{% if r.reason %} · {{ r.reason }}{% endif %}
+    · <a href="{{ url_for('billing.einvoice_xml', eid=r.id) }}">{{ tr("XML") }}</a></p>
   {% endfor %}
-  {% if ei.live %}<p class="small muted">The bill's amounts are fixed by the invoice; payments can still be recorded. Cancelling the bill issues a credit note.</p>
+  {% if ei.live %}<p class="small muted">{{ tr("The bill's amounts are fixed by the invoice; payments can still be recorded. Cancelling the bill issues a credit note.") }}</p>
   {% elif ei.settings.enabled and b.status != 'Cancelled' and can('billing', 'edit') %}
     {% if ei.problem %}<p class="small muted">{{ ei.problem }}</p>{% else %}
     <form class="form" method="post" action="{{ url_for('billing.einvoice_issue', bid=b.id) }}" data-confirm="Issue the tax invoice? The bill's amounts can't change afterwards."><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <label>Invoice <select name="kind">
-        <option value="Simplified">Simplified (to the patient)</option><option value="Standard">Standard (to a company / insurer with a VAT number)</option></select></label>
-      <div class="row2"><label>Buyer name (standard) <input name="buyer_name" maxlength="120"></label><label>Buyer VAT number <input name="buyer_vat" maxlength="15" class="mono"></label></div>
-      <label>Buyer address <input name="buyer_address" maxlength="200"></label>
-      <div class="form-actions"><button class="btn primary">Issue tax invoice</button></div>
+      <label>{{ tr("Invoice") }} <select name="kind">
+        <option value="Simplified">{{ tr("Simplified (to the patient)") }}</option><option value="Standard">{{ tr("Standard (to a company / insurer with a VAT number)") }}</option></select></label>
+      <div class="row2"><label>{{ tr("Buyer name (standard)") }} <input name="buyer_name" maxlength="120"></label><label>{{ tr("Buyer VAT number") }} <input name="buyer_vat" maxlength="15" class="mono"></label></div>
+      <label>{{ tr("Buyer address") }} <input name="buyer_address" maxlength="200"></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("Issue tax invoice") }}</button></div>
     </form>{% endif %}
   {% endif %}
 </section>

@@ -1,63 +1,63 @@
 {% extends "base.html" %}
-{% block title %}New invoice{% endblock %}
+{% block title %}{{ tr("New invoice") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>New invoice</h1>
-    <p class="muted">Bill the services doctors ordered in the EMR (laboratory, radiology, procedures, …). Tick the services the patient pays for now; the rest stay to be billed.</p>
+    <h1>{{ tr("New invoice") }}</h1>
+    <p class="muted">{{ tr("Bill the services doctors ordered in the EMR (laboratory, radiology, procedures, …). Tick the services the patient pays for now; the rest stay to be billed.") }}</p>
   </div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('billing.index') }}">← Bills</a></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('billing.index') }}">{{ tr("← Bills") }}</a></div>
 </div>
 
 {% if not patient %}
 <form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="MRN, name or phone" autofocus>
-  <button class="btn">Search</button>
-  {% if q %}<a class="btn ghost" href="{{ url_for('billing.new') }}">Clear</a>{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('MRN, name or phone') }}" autofocus>
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('billing.new') }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 <section class="card">
-  <h2>{{ 'Matching patients with services to bill' if q else 'Patients with services to bill' }}</h2>
+  <h2>{{ tr('Matching patients with services to bill') if q else tr('Patients with services to bill') }}</h2>
   {% if patients %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Patient</th><th>MRN</th><th>Phone</th><th class="right">Services</th><th class="right">Amount</th><th>Last ordered</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("MRN") }}</th><th>{{ tr("Phone") }}</th><th class="right">{{ tr("Services") }}</th><th class="right">{{ tr("Amount") }}</th><th>{{ tr("Last ordered") }}</th><th></th></tr></thead>
     <tbody>
     {% for r in patients %}
       <tr>
-        <td><strong>{{ r.full_name }}</strong><div class="muted small">{{ age(r.date_of_birth) or '—' }} yrs{% if r.gender %} / {{ r.gender }}{% endif %}</div></td>
+        <td><strong>{{ r.full_name }}</strong><div class="muted small">{{ age(r.date_of_birth) or '—' }} {{ tr("yrs") }}{% if r.gender %} / {{ tr(r.gender) }}{% endif %}</div></td>
         <td class="mono">{{ r.mrn }}</td>
         <td>{{ r.phone or '' }}</td>
         <td class="right">{{ r.n }}</td>
         <td class="right nowrap">{{ '%.2f'|format(r.total) }}</td>
         <td class="nowrap">{{ r.last_at|nice_date }} {{ r.last_at[11:16]|time12 }}</td>
-        <td class="right"><a class="btn small primary" href="{{ url_for('billing.new', pid=r.id) }}">Bill services</a></td>
+        <td class="right"><a class="btn small primary" href="{{ url_for('billing.new', pid=r.id) }}">{{ tr("Bill services") }}</a></td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% else %}<p class="muted">{{ 'No patient with services to bill matches.' if q else 'Nothing to bill: no unbilled services.' }}</p>{% endif %}
+  {% else %}<p class="muted">{{ tr('No patient with services to bill matches.') if q else tr('Nothing to bill: no unbilled services.') }}</p>{% endif %}
 </section>
 
 {% else %}
 <div class="pt-banner slim-banner">
   <div class="pt-banner-main">
     <h2 style="margin:0">{{ patient.full_name }}</h2>
-    <div class="muted"><span class="mono">{{ patient.mrn }}</span> · {{ age(patient.date_of_birth) or '—' }} yrs{% if patient.gender %} / {{ patient.gender }}{% endif %}{% if patient.phone %} · {{ patient.phone }}{% endif %}</div>
+    <div class="muted"><span class="mono">{{ patient.mrn }}</span> · {{ age(patient.date_of_birth) or '—' }} {{ tr("yrs") }}{% if patient.gender %} / {{ tr(patient.gender) }}{% endif %}{% if patient.phone %} · {{ patient.phone }}{% endif %}</div>
   </div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('billing.new') }}">Change patient</a></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('billing.new') }}">{{ tr("Change patient") }}</a></div>
 </div>
 <form method="post" class="card invoice-pick" action="{{ url_for('billing.new', pid=patient.id) }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="pid" value="{{ patient.id }}">
-  <h2>Ordered services to bill</h2>
+  <h2>{{ tr("Ordered services to bill") }}</h2>
   {% if orders %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th><input type="checkbox" class="pick-all" checked aria-label="Select all"></th><th>Order</th><th>Service</th><th>Department</th><th>Ordered by</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>
+    <thead><tr><th><input type="checkbox" class="pick-all" checked aria-label="{{ tr('Select all') }}"></th><th>{{ tr("Order") }}</th><th>{{ tr("Service") }}</th><th>{{ tr("Department") }}</th><th>{{ tr("Ordered by") }}</th><th class="right">{{ tr("Qty") }}</th><th class="right">{{ tr("Rate") }}</th><th class="right">{{ tr("Amount") }}</th></tr></thead>
     {% for enc, items in orders|groupby('encounter_no') %}
     <tbody>
-      <tr class="group-row"><td colspan="8"><strong class="mono">{{ enc }}</strong> <span class="muted small">{{ items[0].encounter_at|nice_date }} · {{ items[0].doctor_name }} · {{ items[0].payer_type or 'Self pay' }}{% if items[0].enc_status != 'Open' %} · {{ items[0].enc_status }}{% endif %}</span></td></tr>
+      <tr class="group-row"><td colspan="8"><strong class="mono">{{ enc }}</strong> <span class="muted small">{{ items[0].encounter_at|nice_date }} · {{ items[0].doctor_name }} · {{ items[0].payer_type or tr('Self pay') }}{% if items[0].enc_status != 'Open' %} · {{ items[0].enc_status }}{% endif %}</span></td></tr>
       {% for o in items %}
       <tr>
         <td><input type="checkbox" name="order_id" value="{{ o.id }}" data-amount="{{ o.amount }}" checked aria-label="Bill {{ o.service_name }}"></td>
@@ -73,12 +73,12 @@
       {% endfor %}
     </tbody>
     {% endfor %}
-    <tfoot><tr class="strong"><td colspan="7" class="right">Total of ticked services</td><td class="right pick-total">0.00</td></tr></tfoot>
+    <tfoot><tr class="strong"><td colspan="7" class="right">{{ tr("Total of ticked services") }}</td><td class="right pick-total">0.00</td></tr></tfoot>
   </table>
   </div>
-  <p class="muted small">One invoice is made per encounter, with that encounter's payer.</p>
-  <div class="form-actions"><button class="btn primary">Save &amp; generate invoice</button></div>
-  {% else %}<p class="muted">This patient has no services to bill.</p>{% endif %}
+  <p class="muted small">{{ tr("One invoice is made per encounter, with that encounter's payer.") }}</p>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save & generate invoice") }}</button></div>
+  {% else %}<p class="muted">{{ tr("This patient has no services to bill.") }}</p>{% endif %}
 </form>
 {% endif %}
 {% endblock %}

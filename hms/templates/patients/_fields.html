@@ -5,9 +5,9 @@
 {% set v = p.get(f.key) %}{% set v = '' if v is none else v %}
 <div class="fld span{{ f.span }}{{ ' has-err' if errors.get(f.key) }}">
   {% if f.type == 'checkbox' %}
-    <label class="check"><input type="checkbox" name="{{ f.key }}" value="1" {{ 'checked' if v }}> {{ c.label }}</label>
+    <label class="check"><input type="checkbox" name="{{ f.key }}" value="1" {{ 'checked' if v }}> {{ tr(c.label) }}</label>
   {% else %}
-    <label for="{{ prefix_id ~ f.key }}">{{ c.label }}{% if c.mandatory %}<b class="star">*</b>{% endif %}</label>
+    <label for="{{ prefix_id ~ f.key }}">{{ tr(c.label) }}{% if c.mandatory %}<b class="star">*</b>{% endif %}</label>
     {% if f.type == 'select' %}
       {% set opts = lookups[f.lookup] %}
       <select id="{{ prefix_id ~ f.key }}" name="{{ f.key }}" {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}">
@@ -28,7 +28,7 @@
   {% endif %}
 </div>
 {% if f.key == 'date_of_birth' %}
-<div class="fld"><label for="ageBox">Age</label><input id="ageBox" readonly tabindex="-1" placeholder="—"></div>
+<div class="fld"><label for="ageBox">{{ tr("Age") }}</label><input id="ageBox" readonly tabindex="-1" placeholder="—"></div>
 {% endif %}
 {% endif %}
 {%- endmacro %}
@@ -38,7 +38,7 @@
 {% set c = cfg[f.key] %}
 {% if c.visible %}
 <div class="fld span{{ f.span }}">
-  <label>{{ c.label }}{% if c.mandatory %}<b class="star">*</b>{% endif %}</label>
+  <label>{{ tr(c.label) }}{% if c.mandatory %}<b class="star">*</b>{% endif %}</label>
   {% if f.type == 'select' %}
     <select data-sub="{{ f.key }}" data-default="{{ c.default or '' }}" {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}">
       <option value=""></option>

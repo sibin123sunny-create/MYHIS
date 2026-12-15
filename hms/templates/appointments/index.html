@@ -1,43 +1,43 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge, status_buttons with context %}
-{% block title %}Appointments{% endblock %}
+{% block title %}{{ tr("Appointments") }}{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Appointments</h1>
+  <h1>{{ tr("Appointments") }}</h1>
   {% if can('appointments', 'create') %}
-  <a class="btn primary" href="{{ url_for('appointments.create') }}">Book appointment</a>
+  <a class="btn primary" href="{{ url_for('appointments.create') }}">{{ tr("Book appointment") }}</a>
   {% endif %}
 </div>
 <form class="toolbar" method="get">
   <select name="range" data-autosubmit>
-    <option value="day" {{ 'selected' if not upcoming }}>Single day</option>
-    <option value="upcoming" {{ 'selected' if upcoming }}>All upcoming</option>
+    <option value="day" {{ 'selected' if not upcoming }}>{{ tr("Single day") }}</option>
+    <option value="upcoming" {{ 'selected' if upcoming }}>{{ tr("All upcoming") }}</option>
   </select>
   {% if not upcoming %}<input type="date" name="date" value="{{ day }}" data-autosubmit>{% endif %}
   {% if g.user.role != 'doctor' %}
   <select name="doctor_id" data-autosubmit>
-    <option value="">All doctors</option>
+    <option value="">{{ tr("All doctors") }}</option>
     {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == doctor_id }}>{{ d.full_name }}</option>{% endfor %}
   </select>
   {% endif %}
   <select name="status" data-autosubmit>
-    <option value="">Any status</option>
-    {% for s in statuses %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
+    <option value="">{{ tr("Any status") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ tr(s) }}</option>{% endfor %}
   </select>
-  <noscript><button class="btn">Filter</button></noscript>
+  <noscript><button class="btn">{{ tr("Filter") }}</button></noscript>
 </form>
 <div class="card">
 {% if appts %}
 <div class="table-wrap">
 <table>
-  <thead><tr>{% if upcoming %}<th>Date</th>{% endif %}<th>Time</th><th>Patient</th><th>Phone</th>{% if g.user.role != 'doctor' %}<th>Doctor</th>{% endif %}<th>Reason</th><th>Status</th><th></th></tr></thead>
+  <thead><tr>{% if upcoming %}<th>{{ tr("Date") }}</th>{% endif %}<th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Phone") }}</th>{% if g.user.role != 'doctor' %}<th>{{ tr("Doctor") }}</th>{% endif %}<th>{{ tr("Reason") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
   <tbody>
   {% for a in appts %}
     <tr>
       {% if upcoming %}<td class="nowrap">{{ a.appt_date|nice_date }}</td>{% endif %}
       <td class="nowrap"><a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.appt_time|time12 }}</a></td>
       <td>{% if a.patient_id %}<a href="{{ url_for('patients.view', pid=a.patient_id) }}">{{ a.patient_name }}</a><div class="muted small">{{ a.mrn }}</div>
-          {% else %}<a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.patient_name }}</a> <span class="badge unreg">Unregistered</span>{% endif %}</td>
+          {% else %}<a href="{{ url_for('appointments.view', aid=a.id) }}">{{ a.patient_name }}</a> <span class="badge unreg">{{ tr("Unregistered") }}</span>{% endif %}</td>
       <td>{{ a.phone or '' }}</td>
       {% if g.user.role != 'doctor' %}<td>{{ a.doctor_name }}</td>{% endif %}
       <td>{{ a.reason or '' }}</td>
@@ -49,7 +49,7 @@
 </table>
 </div>
 {% else %}
-  <p class="muted">No appointments for this selection.</p>
+  <p class="muted">{{ tr("No appointments for this selection.") }}</p>
 {% endif %}
 </div>
 {% endblock %}

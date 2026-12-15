@@ -1,5 +1,5 @@
 {% macro status_badge(s) -%}
-<span class="badge s-{{ s|lower|replace('-', '') }}">{{ s }}</span>
+<span class="badge s-{{ s|lower|replace('-', '') }}">{{ tr(s) }}</span>
 {%- endmacro %}
 
 {% macro status_buttons(a, back) -%}
@@ -10,7 +10,7 @@
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="status" value="{{ nxt }}">
       <input type="hidden" name="back" value="{{ back }}">
-      <button class="btn small">{{ ('Register & check in' if not a.patient_id else 'Check in') if nxt == 'Checked-in' else 'Complete' }}</button>
+      <button class="btn small">{{ (tr('Register & check in') if not a.patient_id else tr('Check in')) if nxt == 'Checked-in' else tr('Complete') }}</button>
     </form>
     {% endif %}
   {% endfor %}

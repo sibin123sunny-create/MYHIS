@@ -89,7 +89,7 @@
       });
       const val = k => (inputs.find(i => i.dataset.sub === k) || {}).value;
       const from = val('doc_valid_from') || val('ins_valid_from'), to = val('doc_valid_to') || val('ins_valid_to');
-      if (from && to && to < from) { alert("'Valid to' is before 'Valid from'."); ok = false; }
+      if (from && to && to < from) { alert(hmsT("'Valid to' is before 'Valid from'.")); ok = false; }
       if (!ok) { reveal(root); return false; }
       const row = { ...(editing || {}) };
       inputs.forEach(i => row[i.dataset.sub] = i.value.trim());
