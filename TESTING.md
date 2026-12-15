@@ -1,7 +1,8 @@
 # Ḥayāh – test strategy
 
 How the system is tested, what each layer protects, and what to add with each feature.
-Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep it passing).
+Run everything with `.venv/Scripts/python -m pytest -q` (273 tests, about 14–17 minutes; keep it passing). The full
+suite runs before every push (a module `-k` subset once missed a failure in another module's test).
 
 ## 1. Layers
 
@@ -13,7 +14,9 @@ Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep i
 | Invariants | helpers such as `assert_bill_invariants(app)` called after a workflow | money and stock always add up, whatever path got there |
 | Concurrency | threads with separate test clients on the same database file | POST requests take the write lock (`BEGIN IMMEDIATE`) so read-then-write steps can't interleave |
 | Upgrade | build an old-shape database, call `migrate()` | existing installations upgrade without data loss (`had_<table>` grants, `EXTRA_COLUMNS`) |
-| Operations | CLI runner (`init-db`, `backup-db`) | backup is complete and restorable; no secrets written to disk |
+| Operations | CLI runner (`init-db`, `backup-db`, `dr-*`, `worker --once`) | backup is complete and restorable; recovery bundles are verified (hashes, audit chain, pinned key) and tampering is refused; jobs run once with a lease; no secrets written to disk |
+| Language | `test_i18n_catalogue_covers_templates_menus_and_helpers`, `test_every_page_renders_in_arabic`, per-slice `…_pages_in_arabic` tests, `test_setup_screens_in_arabic_and_no_page_submits_arabic_values` | every shown text has Arabic; every page renders right-to-left; no dropdown submits an Arabic value; patient prints stay bilingual; Arabic digits are saved as 0-9 |
+| External stubs | `S3Stub` (checks SigV4, MD5, SHA-256), `MLLPStub` (HL7 ACK / NAK) | off-site uploads and HL7 sending without network access |
 | Manual UI | throwaway instance (`init_db` + `seed_demo` on a temporary database) in the browser | layout, scripts, print pages; never the dev database |
 
 ## 2. Critical paths (must always have a test)
@@ -29,7 +32,9 @@ Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep i
 5. **Medication safety** – allergy and interaction checks on prescribing and dispensing, override reasons kept.
 6. **Stock** – first-expiry-first issue, no negative stock, cancelled invoice returns stock, GRN approval posts once.
 7. **Results** – lab / imaging results reach the chart only after authorisation; critical values raise alerts.
-8. **Data safety** – backup integrity, migrations on an old database.
+8. **Data safety** – backup integrity, migrations on an old database, recovery bundles (tampering, stale or suspect
+   bundles refused), off-site copies with retry.
+9. **Language** – data stays English whatever the user's language; Arabic catalogue complete.
 
 ## 3. Rules for new tests
 
@@ -38,6 +43,10 @@ Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep i
 - A security fix comes with a test that fails without it (try the attack, expect refusal).
 - A concurrency test must fail without the fix at least sometimes; run it a few times with the fix removed.
 - Test passwords: at least 10 characters and not containing the username.
+- Tests compare English text: when wrapping a template in `tr()`, keep the English output identical. A new page
+  module gets an Arabic check with `arabic_pages_keep_english_values(app, client, blueprints, minimum)`.
+- Tests that set a user's language to `ar` set it back to `en` at the end (other assertions in the same test expect
+  English).
 
 ## 4. Known gaps
 
@@ -46,3 +55,6 @@ Run everything with `.venv/Scripts/python -m pytest -q` (about 3 minutes; keep i
   CSP would block it) and that every page without URL parameters renders.
 - No load test; SQLite with one writer is expected to serve a single hospital site.
 - Print layouts (wristband, admission slip, prescriptions) are checked for content, not appearance.
+- The Arabic wording is checked for presence, not quality: it is a draft for the hospital to review (report pages use
+  fragment translations around figures).
+- Live endpoints (S3 provider, Mirth, CHI) are not exercised; the stubs stand in for them.

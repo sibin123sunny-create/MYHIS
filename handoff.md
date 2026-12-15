@@ -410,7 +410,9 @@ Completed the Saudi readiness NPHIES track (Phases 50–51, `MockTransport` simu
   helper `arabic_pages_keep_english_values(app, client, blueprints, minimum)`; helpers `S3Stub`, `MLLPStub`.
 - **Docs:** `API.md`, `DATABASE.md`, `CLAUDE.md`, `README.md` (DR runbook), `IMPLEMENTATION_PLAN.md` (57a–d, 55b
   sections), `GEMINI.md` (test count, Arabic and testing rules), `ARCHITECTURE.md` (section 9 external services,
-  section 11 settings, new section 11a language / recovery / jobs), this file.
+  section 11 settings, new section 11a language / recovery / jobs), `AGENTS.md` (Arabic UI rule, full-suite rule),
+  `TESTING.md` (run time, language / operations / stub layers, rules, gaps), `DESIGN.md` (language and direction,
+  bilingual patient prints), this file.
 
 ### Errors Encountered & Root Cause Analysis
 1. **Error:** `assert '1 patient to bill' in …` (`test_emr_service_orders_billed_at_front_office`, `tests/test_app.py`

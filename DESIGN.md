@@ -126,6 +126,17 @@ except table headers, which are uppercase captions. Never use text below 0.75rem
   absolute time, never instead of it.
 - Money: currency code once in the column header or total, two decimals, thousand separators.
 
+### Language and direction (phase 55)
+
+- Each user works in English or Arabic (My account, user menu, sign-in page); in Arabic every page is right-to-left.
+  Use logical CSS properties only (`margin-inline-start`, `inset-inline-end`, `text-align: start` …), never left /
+  right, so the layout mirrors by itself.
+- Codes, numbers and dates stay readable in RTL: `.mono` and `<bdi>` isolate them; digits are Western (0-9) in both
+  languages, and Arabic digits typed by a user are stored as 0-9.
+- Write every new label in `tr()`; avoid sentence fragments glued to values – pass the value in
+  (`tr("Token %(no)s", no=…)`) so Arabic can place it. Singular and plural are separate texts.
+- Odontogram, perio chart, wristband and sample labels stay left-to-right in both languages.
+
 ---
 
 ## 5. Spacing, shape and elevation
@@ -430,6 +441,11 @@ Printed outputs extend `print_base.html` and follow these rules:
 - A4 portrait with 12–15mm margins for slips, reports, invoices and requisitions. Fixed physical sizes for
   labels: wristband adult 254×25mm, infant 152×19mm; MRN as a Code 128 barcode with the readable number under it.
 - Each print is an audited action and needs the `print` privilege.
+- Documents handed to the patient are bilingual and fixed, whoever prints them (`{% set patient_print = true %}`:
+  English layout and dates, labels as "Arabic · English" via `bi()`, the patient's Arabic name where registered):
+  invoice, discharge summary, prescription, consents, wristband, appointment slip, visit / token slip, token screen,
+  admission slip, IP bill. Internal prints (worklists, census, lab reports for now) follow the printing user's
+  language.
 
 ---
 

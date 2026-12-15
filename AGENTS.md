@@ -190,6 +190,12 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 - Check light and dark mode, 860 px width, keyboard use and print preview for anything printable.
 - Verify on a throwaway instance (temporary database, `init_db` + `seed_demo`), never the dev database; stop
   any server you started and reset the viewport afterwards.
+- **Arabic (phase 55 / 55b):** every UI text goes through `tr()` (scripts: `hmsT('…')`) and gets an Arabic entry in
+  `hms/translations/ar.json`; `flask --app hms i18n-missing` must print nothing. Keep the English output identical
+  (singular / plural as two keys, not "patient(s)"). A translated `<option>` needs `value="English"`; never compare
+  against or post a `tr()` value. Messages (flash, `RuleError`, JSON errors) stay English in code; add a new module to
+  `i18n.MESSAGE_MODULES` and its status / type lists to the matching `*_texts()` set. Patient handouts use
+  `{% set patient_print = true %}` + `bi()`. Layout uses logical CSS properties only (RTL). IT pages stay English.
 
 ---
 
@@ -197,6 +203,8 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 
 - All tests are in `tests/test_app.py` (pytest + Flask test client, temporary database per test). Run with
   `.venv/Scripts/python -m pytest -q`; the suite must pass before a change is reported done or committed.
+  The user wants the **full** suite (273 tests, about 14–17 minutes) before every push, not a `-k` subset; a re-run
+  may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.
 - Every new route must keep the two access tests green: anonymous → redirect to login; user without privileges
