@@ -3366,5 +3366,21 @@ Each run of the retention job (phase 56b).
 | source | TEXT | no | 'Screen' | Screen / CLI |
 | results | TEXT | yes |  | JSON {rule: {due, kept}} |
 
+#### `dr_bundles`
+
+Each recovery bundle made on this (main) server (phase 57a, `dr.py`); the bundles themselves are folders.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| name | TEXT | yes |  | hms-dr-YYYYMMDD-HHMMSS (NULL when it failed) |
+| ok | INTEGER | no | 1 |  |
+| error | TEXT | yes |  | why it failed |
+| size_bytes | INTEGER | yes |  |  |
+| code_commit | TEXT | yes |  | git commit of the code in the bundle |
+| source | TEXT | no | 'Screen' | Screen / CLI |
+| created_by | INTEGER | yes |  | → users (NULL from the CLI) |
+
 `patients` (phase 56b): `anonymised_at`, `anonymised_by` (→ users) – set by the retention job; `retention_hold` (why
 the record must be kept), `retention_hold_by` (→ users), `retention_hold_at`.

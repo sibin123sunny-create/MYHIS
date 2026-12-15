@@ -2851,3 +2851,16 @@ CREATE TABLE IF NOT EXISTS retention_runs (
     source  TEXT    NOT NULL DEFAULT 'Screen',             -- Screen, CLI
     results TEXT                                           -- JSON {rule: {due, kept}}
 );
+
+-- Disaster recovery (phase 57a, hms/dr.py): every recovery bundle made on this (main) server
+CREATE TABLE IF NOT EXISTS dr_bundles (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    name        TEXT,                                      -- hms-dr-YYYYMMDD-HHMMSS (NULL when it failed)
+    ok          INTEGER NOT NULL DEFAULT 1,
+    error       TEXT,
+    size_bytes  INTEGER,
+    code_commit TEXT,
+    source      TEXT    NOT NULL DEFAULT 'Screen',         -- Screen, CLI
+    created_by  INTEGER REFERENCES users(id)
+);

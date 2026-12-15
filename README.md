@@ -80,6 +80,9 @@ A doctor-linked login sees only their own appointments.
 - **Downtime View** – for every inpatient and ER patient: location, allergies, isolation, active medicines,
   diagnoses, last vitals and results of the last 72 hours, to print or download as one file that opens without the
   system; `flask --app hms downtime-export` writes it on a schedule.
+- **Backup & Recovery** – recovery bundles (code, database, files, key) that a standby server pulls and verifies
+  every hour, keeping several generations, so the HIS can run there from the last good backup if the main server
+  fails or is hit by ransomware; a notice on every page after a restore (runbook under *Going to production*).
 - **Arabic / right-to-left** – each user picks English or العربية (My account, the user menu, or the sign-in page);
   in Arabic the layout mirrors and the menus, sign-in, account and print headers are in Arabic (other page text
   stays English for now). The invoice, discharge summary, prescription, OT and IVF consents and wristband print in
@@ -521,6 +524,65 @@ Tests: `.venv\Scripts\python -m pytest -q`
   **Restore:** stop the service; move `instance\hms.sqlite` (and any `hms.sqlite-wal` / `hms.sqlite-shm`
   next to it) and `instance\uploads\` aside; copy the backup's `hms.sqlite` and `uploads\` into `instance\`;
   start the service and open a patient chart to check. Users sign in again if the secret key changed.
+- **Disaster recovery (standby server).** A second server can take over with the last good backup if the main
+  server fails or is hit by ransomware. Each *recovery bundle* holds the code (back end and front end, `hms\`), the
+  database, uploaded files and the secret key, with a SHA-256 manifest. The data-loss window is the bundle interval
+  (SQLite has no live replication).
+
+  1. **Main server, every hour** (Task Scheduler):
+
+     ```powershell
+     .venv\Scripts\flask --app hms dr-bundle --to D:\HMS-DR
+     ```
+
+     Share `D:\HMS-DR` **read-only** with the standby's account. Give the main server no access to the standby.
+     The folder keeps the newest 12 bundles (`--keep`); the standby holds the older generations. Each bundle is a
+     full copy of the database and uploaded files: size the disk for 12 of them (a full disk stops the HIS too).
+     User Management → *Backup & Recovery* shows the newest bundle and warns when it is older than twice
+     `HMS_DR_INTERVAL_HOURS` (default 1).
+  2. **Standby server, once, while the network is up:** install Python, copy the code (`git clone` or a bundle's
+     `app\` folder) to e.g. `D:\HMS-Standby-App`, create `.venv` there and install everything the takeover needs:
+     `pip install -r requirements.txt waitress`. During an incident there may be no internet, so nothing is
+     downloaded at takeover. When a pull prints *requirements.txt changed*, update this environment the same way.
+     If the main server uses `HMS_SECRET_KEY`, set the same value here.
+  3. **Standby server, every hour** (Task Scheduler, a few minutes after the bundle):
+
+     ```powershell
+     .venv\Scripts\flask --app hms dr-pull --from \\HIS-MAIN\HMS-DR --store E:\HMS-Standby
+     ```
+
+     It copies only new bundles and never deletes anything at the source. Each bundle is verified before it is
+     accepted: file hashes, no extra files, database integrity and rows, the audit trail with the bundled key, the
+     key trusted on the first pull, and that the audit trail continues the previous bundle. A failed bundle goes to
+     `rejected\` and the command exits with an error (alert on it). A sharp fall in patients / encounters / bills /
+     admissions marks it *suspect*, and so does code that changed without a new git commit (malware editing the
+     code on the main server would otherwise be bundled with valid hashes). When the newest good bundle is older
+     than twice the interval, the pull reports *STALE* and fails: the main server stopped making bundles (crashed,
+     disk full, encrypted). Alert on every failure (Task Scheduler's last result). The store keeps the newest 48
+     good bundles plus one a day for 30 days (`--keep`, `--days`): size its disk for about 80 bundles.
+     `flask --app hms dr-status --store E:\HMS-Standby` shows what is there.
+  4. **Taking over:** disconnect the main server from the network first. Then on the standby:
+
+     ```powershell
+     .venv\Scripts\flask --app hms dr-restore --store E:\HMS-Standby --into D:\HMS-Live
+     cd D:\HMS-Live
+     D:\HMS-Standby-App\.venv\Scripts\waitress-serve --call hms:create_app
+     ```
+
+     It restores the newest good bundle; pass `--bundle hms-dr-…` for an older one, e.g. from before an infection.
+     `D:\HMS-Live` holds the bundle's own code and an `instance\` folder; started from that folder, the prepared
+     environment runs that code (no download). Point users (DNS name or address) at the standby.
+     - Every page shows the time of the backup until an administrator dismisses the notice on *Backup &
+       Recovery*. Re-enter what was recorded after that time from paper and the downtime sheets.
+     - The restored server is now the main server. **Never start the old main server on its old database again:**
+       rebuild it from a bundle of the new one. Run `dr-pull` with `--repin` once when the standby starts trusting
+       a rebuilt main server.
+     - Turn off the standby's scheduled `dr-pull` from the old main server, and schedule `dr-bundle` on the new
+       live server (into a folder a new standby pulls from), so it is protected too.
+     - Rehearse this on a spare machine at least twice a year; the drill is the only proof it works.
+
+  Bundles are not encrypted (no encryption library yet). Keep both folders on encrypted volumes (BitLocker); they
+  hold patient data and the secret key.
 - Patient data is sensitive health information: follow your local rules
   (e.g. India DPDP Act / ABDM, HIPAA, GDPR) for access, retention and hosting.
 
@@ -564,6 +626,7 @@ hms/
   critical.py      critical lab result alerts, acknowledgement, escalation
   lab_rejections.py Laboratory → Rejection Statistics
   barcode.py       Code 128 barcodes (SVG) for labels and wristbands
+  dr.py            disaster recovery: recovery bundles, standby pull / verify / restore, Backup & Recovery page
   nursing_shift.py Nursing: patient assignment, my patients, shift notes, handover
   mar.py           Nursing → Medication Chart (MAR), Master → Dose Times
   intake_output.py Nursing → Intake / Output

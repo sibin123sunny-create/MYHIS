@@ -83,8 +83,8 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 54a | Incident reporting (any staff, anonymous option, investigation, RCA for sentinel events, actions, closure) | 46 |
 | 54b | Infection control (isolation precautions, HAI log) and quality KPIs for accreditation | 1, 43, 53a, 54a |
 | 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints (55b: page bodies) | 11 |
-| 56 | *Planned:* PDPL consent / retention, downtime view | 46 |
-| 57 | *Planned:* platform (PostgreSQL option, DR, job worker, integration engine) | — |
+| 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
+| 57 | Platform: 57a disaster recovery (standby server) built; *planned:* PostgreSQL option, job worker, integration engine | — |
 
 ---
 
@@ -1445,6 +1445,48 @@ the data the system already holds.
 - **Done when:** isolation is visible everywhere the patient is cared for, HAIs are logged with rates, and the KPI
   page gives the quality team its accreditation evidence for any period.
 
+## Phase 57a — Disaster recovery: standby server from verified recovery bundles — done
+
+**Goal:** if the main server crashes or is hit by malware / ransomware, a separate standby server can run the HIS
+(code, database, files) from the last good backup, and the standby's copies can't be destroyed from the main server.
+
+- **Recovery bundle** (`dr.py`, `flask --app hms dr-bundle [--to] [--keep 12]`, or *Create bundle now* on User
+  Management → *Backup & Recovery*, blueprint `dr` /admin/recovery, menu `dr_backup` view / run / edit, granted by
+  hand): `hms-dr-YYYYMMDD-HHMMSS/` with `app/` (the `hms` package: back end, templates, static files =
+  front end; `requirements.txt`), `data/hms.sqlite` (online copy, integrity-checked, `db.copy_database`),
+  `data/uploads/`, `data/secret_key` (left out when the key comes from `HMS_SECRET_KEY`) and `manifest.json`
+  (SHA-256 and size of every file, rows per table, git commit, key fingerprint, audit-chain length and last hash).
+  Written in a `.partial` folder and renamed at the end. Every run is a `dr_bundles` row (audited `dr_bundle` /
+  `dr_bundle_failed`); the page warns when the newest bundle is older than twice `HMS_DR_INTERVAL_HOURS` (1).
+- **Pull, never push** (`flask --app hms dr-pull --from <folder> [--store] [--keep 48] [--days 30] [--repin]` on the
+  standby): the main server shares its bundle folder read-only and holds no credentials for the standby; the pull
+  never deletes at the source. `verify_bundle` accepts a bundle only if every file's hash matches, there is no file
+  outside the manifest (nothing added or changed after the bundle was written), the database passes `PRAGMA integrity_check` with the manifest's rows,
+  the audit chain verifies with the bundled key (`security.verify(db, key)`), the key matches the one pinned on the
+  first good pull, and the audit chain continues the previous accepted bundle (never shorter, contains its last
+  hash). Failures go to `rejected/` and the command exits 1; a fall of more than 20 % in patients / encounters /
+  bills / admissions (from ≥ 50 rows), or code that changed without a new git commit (malware editing `hms/` would be
+  bundled with valid hashes), marks a bundle *suspect* (kept, never the default restore). The pull also fails as
+  *STALE* when the newest good bundle is older than `--max-age` (default 2 × the interval): the main server stopped
+  making bundles. A changed `requirements.txt` is reported (update the standby's environment). Restore checks the
+  pinned key too. Store ledger
+  `index.json`; generations: the newest `keep` good bundles plus the newest of each of the last `days` days, never
+  fewer than `keep`. `flask --app hms dr-status [--store]`.
+- **Restore** (`flask --app hms dr-restore --into <folder> [--bundle] [--store] [--force]`): verifies again (default
+  the newest good bundle), moves a non-empty target aside (`--force`), lays out `hms/`, `requirements.txt`,
+  `instance/` (database, uploads, key) and `instance/dr_restored.json`. The first start writes the `dr_restore` audit
+  row (`dr.log_restore` in `db.migrate`); every page shows "running from the backup of …" (`dr_banner()`, base
+  template) until an administrator dismisses it on the page (edit, audited).
+- **Runbook** in `README.md` (*Going to production → Disaster recovery*): hourly bundle and pull in Task Scheduler,
+  standby set up once with everything installed (requirements + waitress; no download at takeover), taking over
+  (old main server off the network first, never restarted on its old database; `--repin` once for a rebuilt main
+  server; schedule bundles on the new live server), disk sizing (12 bundles on the main server, ~80 on the standby).
+  Rehearsed: a restored folder imports its own `hms`, starts, signs in, shows the banner, one `dr_restore` row,
+  `verify-audit` intact.
+- **Limits:** with SQLite the data-loss window is the bundle interval (live replication comes with the PostgreSQL
+  option); bundles are not encrypted (no encryption library yet) – both folders on encrypted volumes.
+- **DB:** `dr_bundles`. Config `DR_DIR`, `DR_STORE`, `DR_MARKER`, `DR_INTERVAL_HOURS` (tests set the paths to tmp).
+
 ## Phase 56b — Data retention and the downtime view — done
 
 **Goal:** personal data is not kept longer than the hospital's schedule says, and the wards can keep working from a
@@ -1609,7 +1651,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** phase 57 (platform); 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
+2. **Next development:** the rest of phase 57 (PostgreSQL option with live replication, job worker, integration engine; 57a disaster recovery is built); 55b (Arabic for page bodies) alongside, as the hospital reviews the catalogue.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

@@ -451,6 +451,8 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
             {"key": "audit_trail", "label": "Audit Trail", "endpoint": "audittrail.index", "blueprints": ["audittrail"],
              "actions": ["view", "edit"]},
+            {"key": "dr_backup", "label": "Backup & Recovery", "endpoint": "dr.index", "blueprints": ["dr"],
+             "actions": ["view", "run", "edit"]},
         ],
     },
 }

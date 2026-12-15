@@ -15,7 +15,9 @@ BASIC = {"first_name": "Test", "last_name": "Person", "date_of_birth": "1990-05-
 @pytest.fixture
 def app(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.sqlite"), "SECRET_KEY": "test",
-                      "UPLOAD_DIR": str(tmp_path / "up"), "DOWNTIME_DIR": str(tmp_path / "downtime")})
+                      "UPLOAD_DIR": str(tmp_path / "up"), "DOWNTIME_DIR": str(tmp_path / "downtime"),
+                      "DR_DIR": str(tmp_path / "dr"), "DR_STORE": str(tmp_path / "drs"),
+                      "DR_MARKER": str(tmp_path / "dr_restored.json")})
     with app.app_context():
         init_db(admin_password="admin-pass-123")
         seed_demo()
@@ -11105,3 +11107,175 @@ def test_retention_dry_run_holds_and_anonymise(client, app):
     make_user(client, app, "rtclerk", ["patients:view", "patients:create"])
     relogin(client, "rtclerk")
     assert client.get("/privacy/retention/").status_code == 403
+
+
+def dr_bundle(app, dest):
+    """A recovery bundle written into `dest` (phase 57a); returns its folder."""
+    from hms import dr
+    with app.app_context():
+        folder, _m = dr.make_bundle(str(dest), keep=0)
+    return folder
+
+
+def dr_rehash(folder, rel):
+    """Rewrite the manifest entry of one file after a test changed it (a consistent forgery)."""
+    import json
+    import os
+    from hms import dr
+    mpath = os.path.join(folder, "manifest.json")
+    m = json.load(open(mpath, encoding="utf-8"))
+    p = os.path.join(folder, *rel.split("/"))
+    m["files"][rel] = {"sha256": dr.sha256(p), "size": os.path.getsize(p)}
+    json.dump(m, open(mpath, "w", encoding="utf-8"))
+
+
+def test_dr_bundle_pull_rejects_tampering_and_keeps_generations(client, app, tmp_path):
+    import json
+    import os
+    import sqlite3
+    import shutil
+    from datetime import datetime
+    from hms import dr
+    login(client)
+    main, store = tmp_path / "main", tmp_path / "standby"
+    run = app.test_cli_runner()
+    out = run.invoke(args=["dr-bundle", "--to", str(main)])
+    assert out.exit_code == 0 and "Recovery bundle written" in out.output
+    first = sorted(os.listdir(main))[0]
+    m = json.load(open(main / first / "manifest.json", encoding="utf-8"))
+    assert {"app/hms/__init__.py", "app/hms/dr.py", "app/requirements.txt", "data/hms.sqlite", "data/secret_key"} <= set(m["files"])
+    assert not any("__pycache__" in f or f.endswith(".pyc") for f in m["files"])
+    assert m["secret_key"] == "included" and m["database"]["tables"]["patients"] >= 1 and m["audit"]["rows"] >= 1
+    with app.app_context():
+        assert tuple(get_db().execute("SELECT ok, source FROM dr_bundles WHERE name = ?", (first,)).fetchone()) == (1, "CLI")
+    out = run.invoke(args=["dr-pull", "--from", str(main), "--store", str(store)])
+    assert out.exit_code == 0 and f"accepted  {first}" in out.output
+    assert "No new bundles" in run.invoke(args=["dr-pull", "--from", str(main), "--store", str(store)]).output
+    idx = json.load(open(store / "index.json", encoding="utf-8"))
+    assert idx["bundles"][first]["result"] == "ok" and idx["pin"]["key_fp"] == m["key_fp"]
+    # changed code, a planted file, a forged key: rejected, the pull fails, the good bundle stays
+    bad1 = dr_bundle(app, main)
+    with open(os.path.join(bad1, "app", "hms", "dr.py"), "a", encoding="utf-8") as f:
+        f.write("\n# planted\n")
+    bad2 = dr_bundle(app, main)
+    open(os.path.join(bad2, "app", "hms", "evil.py"), "w").write("import os")
+    bad3 = dr_bundle(app, main)
+    open(os.path.join(bad3, "data", "secret_key"), "w").write("another-key")
+    dr_rehash(bad3, "data/secret_key")
+    out = run.invoke(args=["dr-pull", "--from", str(main), "--store", str(store)])
+    assert out.exit_code == 1
+    assert "file changed or damaged: app/hms/dr.py" in out.output
+    assert "file not in the manifest: app/hms/evil.py" in out.output
+    assert "does not match the manifest's key fingerprint" in out.output
+    assert sorted(os.listdir(store / "rejected")) == sorted(os.path.basename(b) for b in (bad1, bad2, bad3))
+    assert dr.latest_good(str(store)) == first
+    status = run.invoke(args=["dr-status", "--store", str(store)]).output
+    assert f"Newest good bundle: {first}" in status and "rejected" in status
+    # checks against the previous bundle and the pinned key
+    good = str(store / "bundles" / first)
+    assert dr.verify_bundle(good)["ok"]
+    res = dr.verify_bundle(good, previous={"audit": {"rows": 1, "last_hash": "not-in-this-chain"}})
+    assert not res["ok"] and "does not continue the previous backup" in res["errors"][0]
+    res = dr.verify_bundle(good, previous={"audit": {"rows": 10 ** 6, "last_hash": ""}})
+    assert "shorter than in the previous backup" in res["errors"][0]
+    res = dr.verify_bundle(good, previous={"audit": {"rows": 0, "last_hash": ""}, "database": {"tables": {"patients": 1000}}})
+    assert res["ok"] and res["suspect"] and res["suspect"][0].startswith("patients:")
+    assert "different secret key" in dr.verify_bundle(good, pin="0" * 16)["errors"][0]
+    res = dr.verify_bundle(good, previous={"audit": {"rows": 0, "last_hash": ""},
+                                           "code": {"hash": "older-code", "commit": m["code"]["commit"]}})
+    assert res["ok"] and "code changed without a new version" in res["suspect"][0]
+    # the main server stopped making bundles: the pull fails as STALE
+    out = run.invoke(args=["dr-pull", "--from", str(main), "--store", str(store), "--max-age", "0.0001"])
+    assert out.exit_code == 1 and "STALE" in out.output
+    # restore checks the key the standby trusts, also for a bundle named by path
+    idx = json.load(open(store / "index.json", encoding="utf-8"))
+    pin = idx["pin"]["key_fp"]
+    idx["pin"]["key_fp"] = "0" * 16
+    json.dump(idx, open(store / "index.json", "w", encoding="utf-8"))
+    out = run.invoke(args=["dr-restore", "--into", str(tmp_path / "x"), "--store", str(store), "--bundle", str(main / first)])
+    assert out.exit_code != 0 and "different secret key" in out.output and not (tmp_path / "x").exists()
+    idx["pin"]["key_fp"] = pin
+    json.dump(idx, open(store / "index.json", "w", encoding="utf-8"))
+    # a damaged database: integrity / row counts
+    broken = tmp_path / "broken"
+    shutil.copytree(good, broken)
+    con = sqlite3.connect(broken / "data" / "hms.sqlite")
+    con.execute("DELETE FROM appointments")
+    con.commit()
+    con.close()
+    dr_rehash(str(broken), "data/hms.sqlite")
+    assert any(e.startswith("table appointments has 0 rows") for e in dr.verify_bundle(str(broken))["errors"])
+    # a valid later bundle is accepted after the rejected ones; the source is never touched
+    later = dr_bundle(app, main)
+    out = run.invoke(args=["dr-pull", "--from", str(main), "--store", str(store)])
+    assert f"accepted  {os.path.basename(later)}" in out.output and len(os.listdir(main)) == 5
+    # generations: newest `keep` good ones plus one per day; never fewer than `keep`
+    gen = tmp_path / "gen"
+    names = ["hms-dr-20261201-090000", "hms-dr-20261201-100000", "hms-dr-20261210-090000",
+             "hms-dr-20261214-080000", "hms-dr-20261214-090000", "hms-dr-20261215-090000"]
+    idx = {"bundles": {n: {"result": "ok"} for n in names}}
+    idx["bundles"]["hms-dr-20261101-090000"] = {"result": "rejected"}
+    for n in idx["bundles"]:
+        os.makedirs(gen / ("rejected" if n.endswith("1101-090000") else "bundles") / n)
+    removed = dr.prune(str(gen), idx, keep=2, days=10, now=datetime(2026, 12, 15, 12))
+    assert sorted(removed) == ["hms-dr-20261101-090000", "hms-dr-20261201-090000", "hms-dr-20261201-100000",
+                               "hms-dr-20261214-080000"]
+    assert sorted(os.listdir(gen / "bundles")) == ["hms-dr-20261210-090000", "hms-dr-20261214-090000", "hms-dr-20261215-090000"]
+    assert dr.prune(str(gen), idx, keep=5, days=0) == []  # fewer than keep: nothing goes
+
+
+def test_dr_restore_runs_with_banner_and_recovery_page(client, app, tmp_path):
+    import os
+    from hms import dr, security
+    login(client)
+    page = client.get("/admin/recovery/").get_data(as_text=True)
+    assert "No bundles yet" in page and "None yet" in page
+    t = token(client, "/admin/recovery/")
+    r = client.post("/admin/recovery/run", data={"_csrf": t}, follow_redirects=True)
+    assert "Recovery bundle hms-dr-" in r.get_data(as_text=True)
+    with app.app_context():
+        row = get_db().execute("SELECT * FROM dr_bundles ORDER BY id DESC").fetchone()
+        assert row["ok"] == 1 and row["source"] == "Screen" and row["created_by"] == 1
+        assert get_db().execute("SELECT 1 FROM audit_log WHERE action = 'dr_bundle'").fetchone()
+    page = client.get("/admin/recovery/").get_data(as_text=True)
+    assert row["name"] in page and "h old" in page
+    run = app.test_cli_runner()
+    store, live = tmp_path / "drs", tmp_path / "live"
+    assert run.invoke(args=["dr-pull", "--from", str(tmp_path / "dr")]).exit_code == 0  # default store DR_STORE
+    out = run.invoke(args=["dr-restore", "--into", str(live)])
+    assert out.exit_code == 0 and f"Restored {row['name']}" in out.output
+    for rel in ("hms/__init__.py", "hms/templates/base.html", "requirements.txt", "instance/hms.sqlite",
+                "instance/secret_key", "instance/dr_restored.json"):
+        assert (live / rel).exists(), rel
+    again = run.invoke(args=["dr-restore", "--into", str(live)])
+    assert again.exit_code != 0 and "is not empty" in again.output
+    out = run.invoke(args=["dr-restore", "--into", str(live), "--bundle", str(store / "bundles" / row["name"]), "--force"])
+    assert out.exit_code == 0 and "What was there before is in" in out.output
+    assert [d for d in os.listdir(tmp_path) if d.startswith("live.replaced-")]
+    # the restored copy runs: audit row, chain intact, banner on every page until dismissed
+    inst = live / "instance"
+    restored = create_app({"TESTING": True, "DATABASE": str(inst / "hms.sqlite"), "UPLOAD_DIR": str(inst / "uploads"),
+                           "SECRET_KEY": (inst / "secret_key").read_text().strip(), "DR_MARKER": str(inst / "dr_restored.json"),
+                           "DR_DIR": str(tmp_path / "dr2")})
+    with restored.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'dr_restore'").fetchone()[0] == 1
+        assert security.verify(db)["ok"]
+    create_app({"TESTING": True, "DATABASE": str(inst / "hms.sqlite"), "SECRET_KEY": "test",
+                "DR_MARKER": str(inst / "dr_restored.json"), "UPLOAD_DIR": str(inst / "uploads")})
+    with restored.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'dr_restore'").fetchone()[0] == 1  # once
+    c = restored.test_client()
+    login(c)
+    p = c.get("/patients/1").get_data(as_text=True)
+    assert "running from the backup of" in p and "dr-banner" in p
+    rp = c.get("/admin/recovery/").get_data(as_text=True)
+    assert "This server was restored from a backup" in rp
+    c.post("/admin/recovery/dismiss", data={"_csrf": token(c, "/admin/recovery/")})
+    assert "dr-banner" not in c.get("/patients/1").get_data(as_text=True)
+    assert dr._read_json(str(inst / "dr_restored.json"))["dismissed_by"]
+    # the original server shows no banner; the menu is granted by hand
+    assert "dr-banner" not in client.get("/patients/1").get_data(as_text=True)
+    make_user(client, app, "drclerk", ["patients:view"])
+    relogin(client, "drclerk")
+    assert client.get("/admin/recovery/").status_code == 403

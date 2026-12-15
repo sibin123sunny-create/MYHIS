@@ -47,10 +47,13 @@ POLICIES = ["Off", "Administrators", "Everyone"]
 
 # ---------------------------------------------------------------- audit chain
 
-def chain_key():
-    secret = current_app.config["SECRET_KEY"]
+def chain_key_for(secret):
     secret = secret.encode() if isinstance(secret, str) else secret
     return hmac.new(secret, b"hayah-audit-chain", hashlib.sha256).digest()
+
+
+def chain_key():
+    return chain_key_for(current_app.config["SECRET_KEY"])
 
 
 def key_fingerprint(key=None):
@@ -106,9 +109,10 @@ def ensure_chain(db):
     db.commit()
 
 
-def verify(db):
-    """{ok, rows, broken_id, reason, key_changed, last_hash}: walks the whole chain in id order."""
-    key = chain_key()
+def verify(db, key=None):
+    """{ok, rows, broken_id, reason, key_changed, last_hash}: walks the whole chain in id order. `key`: the chain
+    key of another copy (disaster-recovery bundles, `dr.verify_bundle`); default this app's."""
+    key = key or chain_key()
     fp = db.execute("SELECT audit_key_fp FROM compliance_settings WHERE id = 1").fetchone()
     key_changed = bool(fp and fp[0] and fp[0] != key_fingerprint(key))
     prev, n = "", 0

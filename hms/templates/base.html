@@ -65,6 +65,8 @@
   </aside>
   {% endif %}
   <main class="content">
+    {% set drb = dr_banner() %}
+    {% if drb %}<div class="dr-banner" role="alert">⚠ {{ tr("This system is running from the backup of %(at)s. Anything recorded after that time is missing: re-enter it from paper and downtime records.", at=drb.backup_time) }}</div>{% endif %}
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
     {% endwith %}

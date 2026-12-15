@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Backup & Recovery{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Backup &amp; Recovery</h1>
+  <p class="muted">Recovery bundles let a standby server take over if this server fails or is hit by ransomware. Each bundle
+    holds the code (back end and front end), the database, uploaded files and the secret key. The standby
+    <strong>pulls</strong> them from this server and verifies each one; this server can't reach or delete the standby's copies.</p></div></div>
+
+{% if restored %}
+<section class="card dr-restored">
+  <h2>This server was restored from a backup</h2>
+  <p>Bundle <span class="mono">{{ restored.bundle }}</span>, backup of <strong>{{ restored.backup_time }}</strong>
+    (from {{ restored.backup_host or 'the main server' }}), restored on {{ restored.restored_on }} at {{ restored.restored_at }}.
+    Anything recorded on the old server after the backup time is missing.</p>
+  {% if restored.dismissed_at %}
+    <p class="muted small">Notice dismissed by {{ restored.dismissed_by }} at {{ restored.dismissed_at }}.</p>
+  {% elif can('dr_backup', 'edit') %}
+    <form method="post" action="{{ url_for('dr.dismiss') }}" class="toolbar"
+          data-confirm="Stop showing the restore notice to users? Do this once missing records have been re-entered.">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <span class="grow small">Every user sees the notice until it is dismissed here.</span>
+      <button class="btn">Dismiss the notice</button>
+    </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Status</h2>
+  <dl class="kv">
+    <dt>Newest bundle</dt>
+    <dd>{% if age is none %}<span class="badge danger">None yet</span>
+        {% elif age > interval * 2 %}<span class="badge danger">{{ '%.1f'|format(age) }} h old</span> – older than twice the interval
+        {% else %}<span class="badge ok">{{ '%.1f'|format(age) }} h old</span>{% endif %}</dd>
+    <dt>Target interval</dt><dd>every {{ interval|round(1) }} h <span class="muted small">(HMS_DR_INTERVAL_HOURS) – the most data a failover can lose</span></dd>
+    <dt>Bundle folder</dt><dd class="mono small">{{ folder }}</dd>
+    <dt>Secret key</dt>
+    <dd>{% if key_env %}<span class="badge warn">From HMS_SECRET_KEY</span> – not in the bundles: set the same value on the standby
+        {% else %}In each bundle (keep bundles on encrypted volumes){% endif %}</dd>
+  </dl>
+  {% if can('dr_backup', 'run') %}
+  <form method="post" action="{{ url_for('dr.run_now') }}" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <span class="grow small">Schedule it every hour: <span class="mono">flask --app hms dr-bundle</span></span>
+    <button class="btn primary">Create bundle now</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card"><h2>Bundles in the folder ({{ total }})</h2>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Bundle</th><th>Made</th><th>Size</th><th>Patients</th><th>Audit entries</th><th>Code</th><th>Key</th></tr></thead>
+  <tbody>{% for name, m in items %}
+  <tr><td class="mono small">{{ name }}</td>
+    {% if m %}
+    <td class="nowrap small">{{ m.created_at }}</td>
+    <td class="nowrap">{{ (size(m) / 1048576)|round(1) }} MB</td>
+    <td>{{ m.database.tables.patients }}</td>
+    <td>{{ m.audit.rows }}</td>
+    <td class="mono small">{{ (m.code.commit or '—')[:10] }}</td>
+    <td class="small">{{ m.secret_key }}</td>
+    {% else %}<td colspan="6"><span class="badge danger">Manifest missing or unreadable</span></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">No bundles yet.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="card"><h2>Recent runs</h2>
+  <div class="table-wrap"><table>
+  <thead><tr><th>When</th><th>Result</th><th>Bundle</th><th>From</th><th>By</th></tr></thead>
+  <tbody>{% for r in runs %}
+  <tr><td class="nowrap small">{{ r.created_at }}</td>
+    <td>{% if r.ok %}<span class="badge ok">OK</span>{% else %}<span class="badge danger">Failed</span> <span class="small">{{ r.error }}</span>{% endif %}</td>
+    <td class="mono small">{{ r.name or '—' }}</td><td>{{ r.source }}</td><td>{{ r.by_name or '—' }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No runs yet.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="card"><h2>On the standby server</h2>
+  <ol class="small">
+    <li>Share this bundle folder <strong>read-only</strong> with the standby; give this server no access to the standby.</li>
+    <li>Every hour on the standby: <span class="mono">flask --app hms dr-pull --from \\main\hms-dr</span> – copies new bundles,
+      verifies each (hashes, database, audit trail, key) and keeps 48 recent plus one a day for 30 days.</li>
+    <li>Check it with <span class="mono">flask --app hms dr-status</span>. A rejected or suspect bundle, or no new bundle for twice the
+      interval (STALE), makes the pull fail: look at the main server.</li>
+    <li>Prepare the standby's environment in advance (requirements and waitress), so nothing is downloaded during an incident.</li>
+    <li>To take over: switch the main server off the network, then <span class="mono">flask --app hms dr-restore --into D:\HMS-Live</span>
+      and start the service from that folder. Never bring the old main server back on its old database.</li>
+  </ol>
+</section>
+{% endblock %}

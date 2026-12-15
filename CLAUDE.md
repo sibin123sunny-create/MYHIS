@@ -2,7 +2,7 @@
 
 > **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code.
 
-## Current state (updated 14 Dec 2026)
+## Current state (updated 15 Dec 2026)
 
 Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
 The module list further down is the full target roadmap; this section records what exists.
@@ -411,6 +411,17 @@ The module list further down is the full target roadmap; this section records wh
   IVF, isolation). `downtime.py` (blueprint `downtime` /downtime, menu `downtime` view / print in Nursing, granted on
   upgrade to `nursing_triage` / `emr_patients` view holders): `snapshot()` per inpatient / open ER visit; self-contained
   `downtime/sheet.html`; `flask --app hms downtime-export [--to]` (config `DOWNTIME_DIR`, tests set it to tmp).
+- **Disaster recovery** (phase 57a, `dr.py`, blueprint `dr` /admin/recovery, menu `dr_backup` view / run / edit in
+  User Management, granted by hand): `make_bundle` / `flask --app hms dr-bundle` writes `hms-dr-<stamp>/` (`app/` =
+  `hms` package + requirements, `data/` = `db.copy_database` copy, uploads, secret key unless `HMS_SECRET_KEY`,
+  `manifest.json` with SHA-256 per file, rows, key fingerprint, audit last hash; `dr_bundles` row). The standby
+  **pulls** (`dr-pull --from <share>`, never deletes the source): `verify_bundle` (hashes, no extra files, integrity,
+  rows, `security.verify(db, key)`, pinned key, audit chain continues the previous bundle; suspect on a > 20 % fall
+  or code changed without a new commit; STALE exit 1 past `--max-age`)
+  → `bundles/` or `rejected/`, `index.json`, generations (`prune`: keep + one per day); `dr-status`; `dr-restore
+  --into` lays out `hms/` + `instance/` and `dr_restored.json` → `dr_restore` audit row at first start
+  (`log_restore` in `migrate`) and the page banner `dr_banner()` until dismissed. Config `DR_DIR`, `DR_STORE`,
+  `DR_MARKER` (tests: tmp), `HMS_DR_INTERVAL_HOURS`. Runbook in README.
 - **Arabic / RTL** (phase 55, `i18n.py`, no library): catalogue `hms/translations/ar.json` keyed by the English text
   (a draft for the hospital to review); Jinja `tr("…", name=…)` (user's language, `%(name)s`), `bi("…")` (Arabic ·
   English, patient prints), `ar()`, `lang()`, `text_dir()`, `name_ar(mrn)`; `nice_date` / `time12` localised. Wrap new
@@ -484,15 +495,15 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b Arabic for page bodies, messages and JS
-  strings · 57 platform (PostgreSQL option, DR, job worker, integration engine).
-  Recommended next: **57**.
+  strings · 57 platform (57a disaster recovery built; PostgreSQL option with live replication, job worker, integration engine).
+  Recommended next: the rest of **57**.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below: blood bank, CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention` (and `privacy_consents:export`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup` (and `privacy_consents:export`).
 
 ---
 

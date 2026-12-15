@@ -330,5 +330,7 @@
  "Consent": "موافقة",
  "Data Retention": "الاحتفاظ بالبيانات",
  "Downtime View": "عرض فترة التوقف",
- "Patient privacy notice and consents, data access requests, data retention": "إشعار خصوصية المريض والموافقات وطلبات الاطلاع على البيانات والاحتفاظ بالبيانات"
+ "Patient privacy notice and consents, data access requests, data retention": "إشعار خصوصية المريض والموافقات وطلبات الاطلاع على البيانات والاحتفاظ بالبيانات",
+ "Backup & Recovery": "النسخ الاحتياطي والاستعادة",
+ "This system is running from the backup of %(at)s. Anything recorded after that time is missing: re-enter it from paper and downtime records.": "يعمل هذا النظام من النسخة الاحتياطية بتاريخ %(at)s. كل ما سُجّل بعد ذلك الوقت غير موجود: أعد إدخاله من السجلات الورقية وسجلات فترة التوقف."
 }

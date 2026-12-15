@@ -907,6 +907,8 @@ def migrate():
     for t in EINVOICE_TRIGGERS:
         db.execute(t)
     db.commit()
+    from .dr import log_restore
+    log_restore(db)  # first start after a disaster-recovery restore: audit row dr_restore
 
 
 def admin_exists(db):
@@ -1017,6 +1019,26 @@ def next_mrn(db):
 BACKUP_PREFIX = "hms-"
 
 
+def copy_database(target):
+    """Online copy of the live database to `target` (SQLite backup API: consistent while the app runs, WAL
+    included), made one self-contained file and checked with PRAGMA integrity_check. Returns {table: rows};
+    raises RuntimeError if the copy is damaged."""
+    src = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
+    dst = sqlite3.connect(target)
+    try:
+        src.backup(dst)
+        dst.execute("PRAGMA journal_mode = DELETE")  # the copy is one self-contained file
+        check = dst.execute("PRAGMA integrity_check").fetchone()[0]
+        if check != "ok":
+            raise RuntimeError(f"Backup copy failed the integrity check: {check}")
+        tables = [r[0] for r in dst.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        return {t: dst.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables}
+    finally:
+        dst.close()
+        src.close()
+
+
 def backup(dest_dir, keep=14):
     """Copy the live database (SQLite online backup: consistent while the app runs, WAL included) and the
     uploads folder into <dest_dir>/hms-YYYYMMDD-HHMMSS/, check the copy with PRAGMA integrity_check and keep
@@ -1036,21 +1058,7 @@ def backup(dest_dir, keep=14):
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     try:
-        target = os.path.join(work, "hms.sqlite")
-        src = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
-        dst = sqlite3.connect(target)
-        try:
-            src.backup(dst)
-            dst.execute("PRAGMA journal_mode = DELETE")  # the copy is one self-contained file
-            check = dst.execute("PRAGMA integrity_check").fetchone()[0]
-            if check != "ok":
-                raise RuntimeError(f"Backup copy failed the integrity check: {check}")
-            tables = [r[0] for r in dst.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-            counts = {t: dst.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables}
-        finally:
-            dst.close()
-            src.close()
+        counts = copy_database(os.path.join(work, "hms.sqlite"))
         uploads = current_app.config.get("UPLOAD_DIR")
         if uploads and os.path.isdir(uploads):
             shutil.copytree(uploads, os.path.join(work, "uploads"))

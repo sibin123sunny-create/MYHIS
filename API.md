@@ -246,6 +246,7 @@ Secrets are set on the server only: never in git, templates, JavaScript, URLs or
 | `HMS_SECRET_KEY` | Production | Signs session cookies and CSRF tokens. If unset, a random key is created once in `instance/secret_key` |
 | `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, a random one is printed and also written to a note file in `instance/`: change it after the first sign-in and delete that file |
 | `HMS_HTTPS` | Production behind HTTPS | `1` makes cookies Secure and adds HSTS |
+| `HMS_DR_INTERVAL_HOURS` | Optional | Target interval of recovery bundles (default 1): the Backup & Recovery page warns when the newest is older than twice this |
 | *Future:* `HMS_SMS_PROVIDER`, `HMS_SMS_API_KEY`, `HMS_SMS_SENDER` | SMS / WhatsApp reminders | Provider choice and credentials |
 | *Future:* `HMS_SMTP_HOST`, `HMS_SMTP_USER`, `HMS_SMTP_PASSWORD`, `HMS_MAIL_FROM` | Email | Outbound mail |
 | *Future:* `HMS_PAYMENT_API_KEY`, `HMS_PAYMENT_WEBHOOK_SECRET` | Payment gateway | Server-side key and webhook signature secret |
@@ -891,6 +892,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/downtime/` | `downtime.index` | downtime | Downtime View: inpatients (by `station`) and open ER visits (`station=ER`) with location, allergies, isolation, active medicines, diagnoses, last vitals, results of 72 h. |
 | GET | `/downtime/print` | `downtime.print_view` | downtime | The same sheet to print (print; audited). |
 | GET | `/downtime/snapshot` | `downtime.download` | downtime | The sheet as one self-contained HTML download (print; audited `downtime_snapshot`). |
+| GET | `/admin/recovery/` | `dr.index` | dr_backup | Backup & Recovery: newest bundle age against `HMS_DR_INTERVAL_HOURS`, bundle folder, key source, bundles (size, patients, audit entries, code commit), recent runs, restore notice when this server was restored. |
+| POST | `/admin/recovery/run` | `dr.run_now` | dr_backup | Write a recovery bundle now (run; `dr_bundles` row, audited `dr_bundle`). |
+| POST | `/admin/recovery/dismiss` | `dr.dismiss` | dr_backup | Stop showing the restore notice to users (edit; audited `dr_banner_dismissed`). |
 | GET | `/quality/kpis/print` | `kpis.print_view` | quality_kpis | Print of the KPIs (print; audited). |
 
 #### Reports & BI
