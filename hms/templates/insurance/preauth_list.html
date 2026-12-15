@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Pre-authorisation{% endblock %}
+{% block title %}{{ tr("Pre-authorisation") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Pre-authorisation</h1>
-    <p class="muted">Prior insurer approval for OT surgery requests, IVF cycles, admissions and planned procedures.</p>
+    <h1>{{ tr("Pre-authorisation") }}</h1>
+    <p class="muted">{{ tr("Prior insurer approval for OT surgery requests, IVF cycles, admissions and planned procedures.") }}</p>
   </div>
   <div class="actions">
-    {% if can('ins_preauth', 'create') %}<a class="btn primary" href="{{ url_for('preauth.new') }}">+ New pre-authorisation</a>{% endif %}
+    {% if can('ins_preauth', 'create') %}<a class="btn primary" href="{{ url_for('preauth.new') }}">{{ tr("+ New pre-authorisation") }}</a>{% endif %}
   </div>
 </div>
 
@@ -23,27 +23,27 @@
 
 <form class="toolbar" method="get">
   <input type="hidden" name="status" value="{{ status }}">
-  <input type="search" name="q" value="{{ q }}" placeholder="PA no., MRN, name, policy or approval no.">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('PA no., MRN, name, policy or approval no.') }}">
   <select name="company" data-autosubmit>
-    <option value="">All insurers</option>
+    <option value="">{{ tr("All insurers") }}</option>
     {% for co in companies %}<option {{ 'selected' if company == co }}>{{ co }}</option>{% endfor %}
   </select>
-  <button class="btn">Filter</button>
-  {% if q or company %}<a class="btn ghost" href="{{ url_for('preauth.index', status=status) }}">Clear</a>{% endif %}
+  <button class="btn">{{ tr("Filter") }}</button>
+  {% if q or company %}<a class="btn ghost" href="{{ url_for('preauth.index', status=status) }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 
 <div class="stats">
-  <div class="stat"><div class="n">{{ counts.get('Draft', 0) }}</div><div class="l">Draft</div></div>
-  <div class="stat"><div class="n">{{ counts.get('Submitted', 0) + counts.get('Info requested', 0) }}</div><div class="l">Awaiting decision</div></div>
-  <div class="stat"><div class="n">{{ counts.get('Approved', 0) + counts.get('Partly approved', 0) }}</div><div class="l">Approved</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(approved_total) }}</div><div class="l">Approved value</div></div>
+  <div class="stat"><div class="n">{{ counts.get('Draft', 0) }}</div><div class="l">{{ tr("Draft") }}</div></div>
+  <div class="stat"><div class="n">{{ counts.get('Submitted', 0) + counts.get('Info requested', 0) }}</div><div class="l">{{ tr("Awaiting decision") }}</div></div>
+  <div class="stat"><div class="n">{{ counts.get('Approved', 0) + counts.get('Partly approved', 0) }}</div><div class="l">{{ tr("Approved") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(approved_total) }}</div><div class="l">{{ tr("Approved value") }}</div></div>
 </div>
 
 <section class="card">
 {% if rows %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Pre-auth</th><th>Patient</th><th>Insurer &amp; policy</th><th>Source</th><th>Diagnosis</th><th class="right">Requested</th><th class="right">Approved</th><th>Status</th></tr></thead>
+  <thead><tr><th>{{ tr("Pre-auth") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Insurer & policy") }}</th><th>{{ tr("Source") }}</th><th>{{ tr("Diagnosis") }}</th><th class="right">{{ tr("Requested") }}</th><th class="right">{{ tr("Approved") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="{{ 'inactive' if r.status in ('Cancelled', 'Rejected') }}">
@@ -54,12 +54,12 @@
       <td class="small">{{ r.diagnosis }}</td>
       <td class="right nowrap">{{ '%.2f'|format(r.requested_amount) }}</td>
       <td class="right nowrap">{% if r.approved_amount is not none %}{{ '%.2f'|format(r.approved_amount) }}{% if r.approval_no %}<div class="muted small mono">{{ r.approval_no }}</div>{% endif %}{% else %}—{% endif %}</td>
-      <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ r.status }}</span></td>
+      <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ tr(r.status) }}</span></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">No pre-authorisations match.</p>{% endif %}
+{% else %}<p class="muted">{{ tr("No pre-authorisations match.") }}</p>{% endif %}
 </section>
 {% endblock %}

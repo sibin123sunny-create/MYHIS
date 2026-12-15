@@ -1,108 +1,108 @@
 {% extends "base.html" %}
-{% block title %}{{ i.incident_no }} · Incidents{% endblock %}
+{% block title %}{{ i.incident_no }} {{ tr("· Incidents") }}{% endblock %}
 {% block content %}
 {% set open = i.status in ('Reported', 'Under investigation') %}
 <div class="head">
-  <div><h1>{{ i.incident_no }} <span class="badge inc-{{ i.status|lower|replace(' ', '-') }}">{{ i.status }}</span>{% if i.sentinel %} <span class="badge inc-sentinel-b">Sentinel event</span>{% endif %}</h1>
-    <p class="muted">{{ i.kind }} · {{ i.category }} · harm <strong>{{ i.harm }}</strong> · reported {{ i.reported_at|nice_date }} {{ i.reported_at[11:16] }}
+  <div><h1>{{ i.incident_no }} <span class="badge inc-{{ i.status|lower|replace(' ', '-') }}">{{ tr(i.status) }}</span>{% if i.sentinel %} <span class="badge inc-sentinel-b">{{ tr("Sentinel event") }}</span>{% endif %}</h1>
+    <p class="muted">{{ i.kind }} · {{ i.category }} {{ tr("· harm") }} <strong>{{ tr(i.harm) }}</strong> {{ tr("· reported") }} {{ i.reported_at|nice_date }} {{ i.reported_at[11:16] }}
       {{ 'anonymously' if i.anonymous else 'by ' ~ (i.reporter_name or '') }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('incidents.index') }}">All incidents</a>
-    {% if can('incidents', 'print') %}<a class="btn" href="{{ url_for('incidents.print_view', iid=i.id) }}" target="_blank" rel="noopener">Print</a>{% endif %}</div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('incidents.index') }}">{{ tr("All incidents") }}</a>
+    {% if can('incidents', 'print') %}<a class="btn" href="{{ url_for('incidents.print_view', iid=i.id) }}" target="_blank" rel="noopener">{{ tr("Print") }}</a>{% endif %}</div>
 </div>
-{% if incident_rca_overdue(i) %}<div class="flash error">The root cause analysis was due {{ i.rca_due|nice_date }}.</div>{% endif %}
+{% if incident_rca_overdue(i) %}<div class="flash error">{{ tr("The root cause analysis was due") }} {{ i.rca_due|nice_date }}.</div>{% endif %}
 <div class="two-col">
 <section class="card">
-  <h2>Report</h2>
+  <h2>{{ tr("Report") }}</h2>
   <dl class="kv">
-    <dt>Occurred</dt><dd>{{ i.occurred_at|nice_date }} {{ i.occurred_at[11:16] }}</dd>
-    <dt>Where</dt><dd>{{ [i.department, i.location]|select|join(' · ') or '—' }}</dd>
-    <dt>Patient</dt><dd>{% if i.mrn %}{{ i.patient_name }} <span class="mono">{{ i.mrn }}</span>{% if i.encounter_no %} · visit <span class="mono">{{ i.encounter_no }}</span>{% endif %}{% else %}—{% endif %}</dd>
-    <dt>People involved</dt><dd>{{ i.people_involved or '—' }}</dd>
+    <dt>{{ tr("Occurred") }}</dt><dd>{{ i.occurred_at|nice_date }} {{ i.occurred_at[11:16] }}</dd>
+    <dt>{{ tr("Where") }}</dt><dd>{{ [i.department, i.location]|select|join(' · ') or '—' }}</dd>
+    <dt>{{ tr("Patient") }}</dt><dd>{% if i.mrn %}{{ i.patient_name }} <span class="mono">{{ i.mrn }}</span>{% if i.encounter_no %} {{ tr("· visit") }} <span class="mono">{{ i.encounter_no }}</span>{% endif %}{% else %}—{% endif %}</dd>
+    <dt>{{ tr("People involved") }}</dt><dd>{{ i.people_involved or '—' }}</dd>
   </dl>
-  <h3>What happened</h3><p class="pre">{{ i.description }}</p>
-  {% if i.immediate_action %}<h3>Immediate action</h3><p class="pre">{{ i.immediate_action }}</p>{% endif %}
+  <h3>{{ tr("What happened") }}</h3><p class="pre">{{ i.description }}</p>
+  {% if i.immediate_action %}<h3>{{ tr("Immediate action") }}</h3><p class="pre">{{ i.immediate_action }}</p>{% endif %}
 </section>
 <section class="card">
-  <h2>Investigation</h2>
-  {% if i.investigator_name %}<p>Investigator: <strong>{{ i.investigator_name }}</strong> since {{ i.investigation_at|nice_date }}{% if i.rca_due %} · RCA due {{ i.rca_due|nice_date }}{% endif %}</p>{% endif %}
+  <h2>{{ tr("Investigation") }}</h2>
+  {% if i.investigator_name %}<p>{{ tr("Investigator:") }} <strong>{{ i.investigator_name }}</strong> {{ tr("since") }} {{ i.investigation_at|nice_date }}{% if i.rca_due %} {{ tr("· RCA due") }} {{ i.rca_due|nice_date }}{% endif %}</p>{% endif %}
   {% if open and can('incidents', 'investigate') %}
   <form method="post" action="{{ url_for('incidents.investigate', iid=i.id) }}" class="form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <div class="fgrid">
-      <div class="fld"><label for="in-inv">Investigator</label><select id="in-inv" name="investigator_id" required><option value="">Choose…</option>
+      <div class="fld"><label for="in-inv">{{ tr("Investigator") }}</label><select id="in-inv" name="investigator_id" required><option value="">{{ tr("Choose…") }}</option>
         {% for u in investigators %}<option value="{{ u.id }}" {{ 'selected' if u.id == i.investigator_id }}>{{ u.full_name }}</option>{% endfor %}</select></div>
-      <div class="fld"><label for="in-kind">Kind</label><select id="in-kind" name="kind">{% for k in kinds %}<option {{ 'selected' if k == i.kind }}>{{ k }}</option>{% endfor %}</select></div>
-      <div class="fld"><label for="in-cat">Category</label><select id="in-cat" name="category">{% for c in cats %}<option {{ 'selected' if c == i.category }}>{{ c }}</option>{% endfor %}</select></div>
-      <div class="fld"><label for="in-harm">Harm (confirmed)</label><select id="in-harm" name="harm">{% for h in harms %}<option {{ 'selected' if h == i.harm }}>{{ h }}</option>{% endfor %}</select></div>
-      <div class="fld span2"><label class="check"><input type="checkbox" name="sentinel" value="1" {{ 'checked' if i.sentinel }}> Sentinel event (always for severe harm or death)</label></div>
+      <div class="fld"><label for="in-kind">{{ tr("Kind") }}</label><select id="in-kind" name="kind">{% for k in kinds %}<option value="{{ k }}" {{ 'selected' if k == i.kind }}>{{ tr(k) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label for="in-cat">{{ tr("Category") }}</label><select id="in-cat" name="category">{% for c in cats %}<option {{ 'selected' if c == i.category }}>{{ c }}</option>{% endfor %}</select></div>
+      <div class="fld"><label for="in-harm">{{ tr("Harm (confirmed)") }}</label><select id="in-harm" name="harm">{% for h in harms %}<option value="{{ h }}" {{ 'selected' if h == i.harm }}>{{ tr(h) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label class="check"><input type="checkbox" name="sentinel" value="1" {{ 'checked' if i.sentinel }}> {{ tr("Sentinel event (always for severe harm or death)") }}</label></div>
     </div>
-    <div class="form-actions"><button class="btn">{{ 'Update investigation' if i.status == 'Under investigation' else 'Start investigation' }}</button></div>
+    <div class="form-actions"><button class="btn">{{ tr('Update investigation') if i.status == 'Under investigation' else tr('Start investigation') }}</button></div>
   </form>
   {% endif %}
   {% if i.status != 'Reported' %}
-  <h3>Analysis</h3>
+  <h3>{{ tr("Analysis") }}</h3>
   {% if open and can('incidents', 'investigate') %}
   <form method="post" action="{{ url_for('incidents.analysis', iid=i.id) }}" class="form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <div class="fld"><label for="in-cf">Contributing factors</label><textarea id="in-cf" name="contributing_factors" rows="3" maxlength="4000" placeholder="Patient, task, individual, team, environment, organisation">{{ i.contributing_factors or '' }}</textarea></div>
-    <div class="fld"><label for="in-rc">Root cause</label><textarea id="in-rc" name="root_cause" rows="3" maxlength="4000">{{ i.root_cause or '' }}</textarea></div>
-    <div class="form-actions"><button class="btn">Save analysis</button></div>
+    <div class="fld"><label for="in-cf">{{ tr("Contributing factors") }}</label><textarea id="in-cf" name="contributing_factors" rows="3" maxlength="4000" placeholder="{{ tr('Patient, task, individual, team, environment, organisation') }}">{{ i.contributing_factors or '' }}</textarea></div>
+    <div class="fld"><label for="in-rc">{{ tr("Root cause") }}</label><textarea id="in-rc" name="root_cause" rows="3" maxlength="4000">{{ i.root_cause or '' }}</textarea></div>
+    <div class="form-actions"><button class="btn">{{ tr("Save analysis") }}</button></div>
   </form>
   {% else %}
-  <p><strong>Contributing factors:</strong> {{ i.contributing_factors or '—' }}</p>
-  <p><strong>Root cause:</strong> {{ i.root_cause or '—' }}</p>
+  <p><strong>{{ tr("Contributing factors:") }}</strong> {{ i.contributing_factors or '—' }}</p>
+  <p><strong>{{ tr("Root cause:") }}</strong> {{ i.root_cause or '—' }}</p>
   {% endif %}
   {% endif %}
 </section>
 </div>
 {% if i.status != 'Reported' %}
 <section class="card">
-  <h2>Actions</h2>
+  <h2>{{ tr("Actions") }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Type</th><th>Action</th><th>Owner</th><th>Due</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Type") }}</th><th>{{ tr("Action") }}</th><th>{{ tr("Owner") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
     <tbody>{% for a in actions %}
-    <tr><td class="small">{{ a.kind }}</td><td>{{ a.action }}</td><td class="small">{{ a.owner }}</td>
+    <tr><td class="small">{{ tr(a.kind) }}</td><td>{{ a.action }}</td><td class="small">{{ a.owner }}</td>
       <td class="nowrap small {{ 'warn-text' if a.status == 'Open' and a.due_date < today }}">{{ a.due_date|nice_date }}</td>
       <td class="small">{{ a.status }}{% if a.note %}<div class="muted">{{ a.note }}{% if a.done_by_name %} – {{ a.done_by_name }}{% endif %}</div>{% endif %}</td>
       <td>{% if open and a.status == 'Open' and can('incidents', 'investigate') %}
         <form method="post" action="{{ url_for('incidents.action_status', aid=a.id) }}" class="inline toolbar">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <input name="note" maxlength="500" required placeholder="What was done / why cancelled" aria-label="Note">
-          <button class="btn small" name="status" value="Done">Done</button>
-          <button class="btn small ghost" name="status" value="Cancelled">Cancel</button></form>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="6" class="muted">No actions yet.</td></tr>{% endfor %}</tbody>
+          <input name="note" maxlength="500" required placeholder="{{ tr('What was done / why cancelled') }}" aria-label="{{ tr('Note') }}">
+          <button class="btn small" name="status" value="Done">{{ tr("Done") }}</button>
+          <button class="btn small ghost" name="status" value="Cancelled">{{ tr("Cancel") }}</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No actions yet.") }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% if open and can('incidents', 'investigate') %}
   <form method="post" action="{{ url_for('incidents.add_action', iid=i.id) }}" class="toolbar">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <select name="kind" aria-label="Action type">{% for k in action_kinds %}<option>{{ k }}</option>{% endfor %}</select>
-    <input name="action" maxlength="500" required placeholder="Action, e.g. Retrain ward staff on high-alert medicines" aria-label="Action" class="grow">
-    <input name="owner" maxlength="120" required placeholder="Owner" aria-label="Owner">
-    <input type="date" name="due_date" required aria-label="Due date">
-    <button class="btn small">Add action</button>
+    <select name="kind" aria-label="{{ tr('Action type') }}">{% for k in action_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select>
+    <input name="action" maxlength="500" required placeholder="{{ tr('Action, e.g. Retrain ward staff on high-alert medicines') }}" aria-label="{{ tr('Action') }}" class="grow">
+    <input name="owner" maxlength="120" required placeholder="{{ tr('Owner') }}" aria-label="{{ tr('Owner') }}">
+    <input type="date" name="due_date" required aria-label="{{ tr('Due date') }}">
+    <button class="btn small">{{ tr("Add action") }}</button>
   </form>
   {% endif %}
 </section>
 {% endif %}
 <section class="card">
-  <h2>Closure</h2>
+  <h2>{{ tr("Closure") }}</h2>
   {% if i.status == 'Closed' %}
-  <p><strong>Summary:</strong> {{ i.closure_summary }}</p><p><strong>Lessons learned:</strong> {{ i.lessons }}</p>
-  <p class="small muted">Closed by {{ i.closed_by_name }} {{ i.closed_at|nice_date }}</p>
+  <p><strong>{{ tr("Summary:") }}</strong> {{ i.closure_summary }}</p><p><strong>{{ tr("Lessons learned:") }}</strong> {{ i.lessons }}</p>
+  <p class="small muted">{{ tr("Closed by") }} {{ i.closed_by_name }} {{ i.closed_at|nice_date }}</p>
   {% elif i.status == 'Rejected' %}
-  <p><strong>Rejected:</strong> {{ i.reject_reason }}</p><p class="small muted">By {{ i.closed_by_name }} {{ i.closed_at|nice_date }}</p>
+  <p><strong>{{ tr("Rejected:") }}</strong> {{ i.reject_reason }}</p><p class="small muted">{{ tr("By") }} {{ i.closed_by_name }} {{ i.closed_at|nice_date }}</p>
   {% elif can('incidents', 'close') %}
   <form method="post" action="{{ url_for('incidents.close', iid=i.id) }}" class="form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <div class="fld"><label for="cl-sum">Closure summary</label><textarea id="cl-sum" name="closure_summary" rows="2" maxlength="4000"></textarea></div>
-    <div class="fld"><label for="cl-les">Lessons learned</label><textarea id="cl-les" name="lessons" rows="2" maxlength="4000"></textarea></div>
-    <div class="form-actions"><button class="btn primary">Close report</button></div>
+    <div class="fld"><label for="cl-sum">{{ tr("Closure summary") }}</label><textarea id="cl-sum" name="closure_summary" rows="2" maxlength="4000"></textarea></div>
+    <div class="fld"><label for="cl-les">{{ tr("Lessons learned") }}</label><textarea id="cl-les" name="lessons" rows="2" maxlength="4000"></textarea></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Close report") }}</button></div>
   </form>
-  <form method="post" action="{{ url_for('incidents.reject', iid=i.id) }}" class="toolbar" data-confirm="Reject this report?">
+  <form method="post" action="{{ url_for('incidents.reject', iid=i.id) }}" class="toolbar" data-confirm="{{ tr('Reject this report?') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <input name="reason" maxlength="500" required placeholder="Reason, e.g. duplicate of INC…" aria-label="Reason to reject" class="grow">
-    <button class="btn small ghost">Reject report</button>
+    <input name="reason" maxlength="500" required placeholder="{{ tr('Reason, e.g. duplicate of INC…') }}" aria-label="{{ tr('Reason to reject') }}" class="grow">
+    <button class="btn small ghost">{{ tr("Reject report") }}</button>
   </form>
-  {% else %}<p class="muted">Open.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("Open.") }}</p>{% endif %}
 </section>
 {% endblock %}

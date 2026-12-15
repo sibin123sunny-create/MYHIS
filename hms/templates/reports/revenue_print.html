@@ -1,19 +1,19 @@
 {% extends "print_base.html" %}
-{% block title %}Revenue &amp; Collections{% endblock %}
-{% block subtitle %}{{ frm|nice_date }} to {{ to|nice_date }}{% endblock %}
+{% block title %}{{ tr("Revenue & Collections") }}{% endblock %}
+{% block subtitle %}{{ frm|nice_date }} {{ tr("to") }} {{ to|nice_date }}{% endblock %}
 {% block sheet %}
-<h1>Revenue &amp; Collections</h1>
+<h1>{{ tr("Revenue & Collections") }}</h1>
 <dl class="kv">
-  <dt>Billed</dt><dd>Gross {{ '%.2f'|format(totals.gross) }} · Discount {{ '%.2f'|format(totals.discount) }} · Net {{ '%.2f'|format(totals.net) }} ({{ totals.count }} bills)</dd>
-  <dt>Settled / Due</dt><dd>Paid on bills {{ '%.2f'|format(totals.paid) }} ({{ '%.1f'|format(collection_pct) }}%) · Outstanding {{ '%.2f'|format(totals.due) }}</dd>
-  <dt>Cash flow in period</dt><dd>Receipts {{ '%.2f'|format(cash_receipts) }} − Refunds {{ '%.2f'|format(cash_refunds) }} = Net {{ '%.2f'|format(cash_collected) }}</dd>
+  <dt>{{ tr("Billed") }}</dt><dd>{{ tr("Gross") }} {{ '%.2f'|format(totals.gross) }} {{ tr("· Discount") }} {{ '%.2f'|format(totals.discount) }} {{ tr("· Net") }} {{ '%.2f'|format(totals.net) }} ({{ totals.count }} {{ tr("bills)") }}</dd>
+  <dt>{{ tr("Settled / Due") }}</dt><dd>{{ tr("Paid on bills") }} {{ '%.2f'|format(totals.paid) }} ({{ '%.1f'|format(collection_pct) }}%) · Outstanding {{ '%.2f'|format(totals.due) }}</dd>
+  <dt>{{ tr("Cash flow in period") }}</dt><dd>{{ tr("Receipts") }} {{ '%.2f'|format(cash_receipts) }} {{ tr("− Refunds") }} {{ '%.2f'|format(cash_refunds) }} {{ tr("= Net") }} {{ '%.2f'|format(cash_collected) }}</dd>
 </dl>
-<section><h2>By bill type</h2>
-  <table><thead><tr><th>Type</th><th class="right">Bills</th><th class="right">Net</th><th class="right">Paid</th><th class="right">Outstanding</th></tr></thead>
+<section><h2>{{ tr("By bill type") }}</h2>
+  <table><thead><tr><th>{{ tr("Type") }}</th><th class="right">{{ tr("Bills") }}</th><th class="right">{{ tr("Net") }}</th><th class="right">{{ tr("Paid") }}</th><th class="right">{{ tr("Outstanding") }}</th></tr></thead>
   <tbody>{% for r in by_type %}<tr><td>{{ r.name }}</td><td class="right">{{ r.count }}</td><td class="right">{{ '%.2f'|format(r.net) }}</td><td class="right">{{ '%.2f'|format(r.paid) }}</td><td class="right">{{ '%.2f'|format(r.due) }}</td></tr>{% endfor %}</tbody></table>
 </section>
-<section><h2>By payment mode</h2>
-  <table><thead><tr><th>Mode</th><th class="right">Txns</th><th class="right">Receipts</th><th class="right">Refunds</th><th class="right">Net</th></tr></thead>
+<section><h2>{{ tr("By payment mode") }}</h2>
+  <table><thead><tr><th>{{ tr("Mode") }}</th><th class="right">{{ tr("Txns") }}</th><th class="right">{{ tr("Receipts") }}</th><th class="right">{{ tr("Refunds") }}</th><th class="right">{{ tr("Net") }}</th></tr></thead>
   <tbody>{% for p in payments %}<tr><td>{{ p.mode }}</td><td class="right">{{ p.txns }}</td><td class="right">{{ '%.2f'|format(p.receipts) }}</td><td class="right">{{ '%.2f'|format(p.refunds) }}</td><td class="right">{{ '%.2f'|format(p.net_cash) }}</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endblock %}

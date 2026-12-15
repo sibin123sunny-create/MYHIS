@@ -1,14 +1,14 @@
 {% extends "print_base.html" %}
-{% block title %}Executive Summary{% endblock %}
-{% block subtitle %}Hospital KPI brief · {{ frm|nice_date }} to {{ to|nice_date }}{% endblock %}
+{% block title %}{{ tr("Executive Summary") }}{% endblock %}
+{% block subtitle %}{{ tr("Hospital KPI brief ·") }} {{ frm|nice_date }} {{ tr("to") }} {{ to|nice_date }}{% endblock %}
 {% block sheet %}
-<h1>Executive Summary</h1>
+<h1>{{ tr("Executive Summary") }}</h1>
 <dl class="kv">
-  <dt>OP / ER / Admissions</dt><dd>{{ visits.get('OP', 0) }} OP · {{ visits.get('ER', 0) }} ER · {{ occ.admitted }} Admissions · {{ ot_done }} OT cases</dd>
-  <dt>Bed occupancy &amp; ALOS</dt><dd>{{ '%.1f'|format(occ.occupancy) }}% ({{ '%.2f'|format(occ.patient_days) }} / {{ occ.avail_days }} bed-days) · ALOS {{ '%.2f'|format(occ.alos) }} d · Readmissions {{ occ.readmissions }} ({{ '%.1f'|format(occ.readmission_rate) }}%) · Mortality {{ occ.deaths }} ({{ '%.1f'|format(occ.mortality_rate) }}%)</dd>
-  <dt>ER waiting times</dt><dd>Avg triage {{ '%.1f'|format(er.avg_triage_wait) }} min · Avg doctor {{ '%.1f'|format(er.avg_doc_wait) }} min · Median {{ '%.1f'|format(er.median_doc_wait) }} min · Within target {{ '%.1f'|format(er.within_target_pct) }}%</dd>
-  <dt>Revenue &amp; cash</dt><dd>Billed net {{ '%.2f'|format(rev.totals.net) }} · Collected on bills {{ '%.2f'|format(rev.totals.paid) }} ({{ '%.1f'|format(rev.collection_pct) }}%) · Net cash {{ '%.2f'|format(rev.cash_collected) }}</dd>
-  <dt>Insurance claims</dt><dd>{{ rev.claims.cnt }} claims · Claimed {{ '%.2f'|format(rev.claims.claimed) }} · Settled {{ '%.2f'|format(rev.claims.paid) }} · Disallowed {{ '%.2f'|format(rev.claims.disallowed) }}</dd>
-  <dt>IVF outcomes</dt><dd>{{ ivf.totals.cycles }} cycles · {{ ivf.totals.transferred }} transfers · hCG+ {{ ivf.totals.beta_pos }} ({{ '%.1f'|format(ivf.totals.beta_pct) }}%) · Clinical pregnancy {{ ivf.totals.clinical_preg }} ({{ '%.1f'|format(ivf.totals.preg_pct) }}%)</dd>
+  <dt>{{ tr("OP / ER / Admissions") }}</dt><dd>{{ visits.get('OP', 0) }} {{ tr("OP ·") }} {{ visits.get('ER', 0) }} {{ tr("ER ·") }} {{ occ.admitted }} {{ tr("Admissions ·") }} {{ ot_done }} {{ tr("OT cases") }}</dd>
+  <dt>{{ tr("Bed occupancy & ALOS") }}</dt><dd>{{ '%.1f'|format(occ.occupancy) }}% ({{ '%.2f'|format(occ.patient_days) }} / {{ occ.avail_days }} {{ tr("bed-days) · ALOS") }} {{ '%.2f'|format(occ.alos) }} {{ tr("d · Readmissions") }} {{ occ.readmissions }} ({{ '%.1f'|format(occ.readmission_rate) }}%) · Mortality {{ occ.deaths }} ({{ '%.1f'|format(occ.mortality_rate) }}%)</dd>
+  <dt>{{ tr("ER waiting times") }}</dt><dd>{{ tr("Avg triage") }} {{ '%.1f'|format(er.avg_triage_wait) }} {{ tr("min · Avg doctor") }} {{ '%.1f'|format(er.avg_doc_wait) }} {{ tr("min · Median") }} {{ '%.1f'|format(er.median_doc_wait) }} {{ tr("min · Within target") }} {{ '%.1f'|format(er.within_target_pct) }}%</dd>
+  <dt>{{ tr("Revenue & cash") }}</dt><dd>{{ tr("Billed net") }} {{ '%.2f'|format(rev.totals.net) }} {{ tr("· Collected on bills") }} {{ '%.2f'|format(rev.totals.paid) }} ({{ '%.1f'|format(rev.collection_pct) }}%) · Net cash {{ '%.2f'|format(rev.cash_collected) }}</dd>
+  <dt>{{ tr("Insurance claims") }}</dt><dd>{{ rev.claims.cnt }} {{ tr("claims · Claimed") }} {{ '%.2f'|format(rev.claims.claimed) }} {{ tr("· Settled") }} {{ '%.2f'|format(rev.claims.paid) }} {{ tr("· Disallowed") }} {{ '%.2f'|format(rev.claims.disallowed) }}</dd>
+  <dt>{{ tr("IVF outcomes") }}</dt><dd>{{ ivf.totals.cycles }} {{ tr("cycles ·") }} {{ ivf.totals.transferred }} {{ tr("transfers · hCG+") }} {{ ivf.totals.beta_pos }} ({{ '%.1f'|format(ivf.totals.beta_pct) }}%) · Clinical pregnancy {{ ivf.totals.clinical_preg }} ({{ '%.1f'|format(ivf.totals.preg_pct) }}%)</dd>
 </dl>
 {% endblock %}

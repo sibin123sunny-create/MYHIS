@@ -1,45 +1,44 @@
 {% extends "base.html" %}
-{% block title %}HAI log · Infection Control{% endblock %}
+{% block title %}{{ tr("HAI log · Infection Control") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Infection Control</h1>
-  <p class="muted">Hospital-acquired infections by onset date. Onset on hospital day {{ poa_days }} or earlier (admission day = day 1)
-    usually means the infection was present on admission. Rates per 1000 patient-days are on the Quality KPIs page.</p></div></div>
+<div class="head"><div><h1>{{ tr("Infection Control") }}</h1>
+  <p class="muted">{{ tr("Hospital-acquired infections by onset date. Onset on hospital day") }} {{ poa_days }} {{ tr("or earlier (admission day = day 1) usually means the infection was present on admission. Rates per 1000 patient-days are on the Quality KPIs page.") }}</p></div></div>
 {% include "infection/_tabs.html" %}
 <form class="toolbar" method="get">
-  <label class="small">From <input type="date" name="from" value="{{ dfrom }}"></label>
-  <label class="small">To <input type="date" name="to" value="{{ dto }}"></label>
-  <select name="status" aria-label="Status"><option value="">Any status</option>{% for s in statuses %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}</select>
-  <button class="btn">Show</button>
+  <label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ dfrom }}"></label>
+  <label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ dto }}"></label>
+  <select name="status" aria-label="{{ tr('Status') }}"><option value="">{{ tr("Any status") }}</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ tr(s) }}</option>{% endfor %}</select>
+  <button class="btn">{{ tr("Show") }}</button>
 </form>
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Onset</th><th>Patient</th><th>Infection</th><th>Ward at onset</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Onset") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Infection") }}</th><th>{{ tr("Ward at onset") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
   <tbody>{% for h in rows %}{% set day = hospital_day(h.admitted_at, h.onset_date) %}
-  <tr><td class="nowrap">{{ h.onset_date|nice_date }}<div class="small {{ 'warn-text' if day <= poa_days else 'muted' }}">Hospital day {{ day }}{{ ' – present on admission?' if day <= poa_days }}</div></td>
+  <tr><td class="nowrap">{{ h.onset_date|nice_date }}<div class="small {{ 'warn-text' if day <= poa_days else 'muted' }}">{{ tr("Hospital day") }} {{ day }}{{ ' – present on admission?' if day <= poa_days }}</div></td>
     <td><strong>{{ h.patient_name }}</strong><div class="muted small"><span class="mono">{{ h.mrn }}</span> · <span class="mono">{{ h.encounter_no }}</span></div></td>
-    <td><strong>{{ h.kind }}</strong>{% if h.organism %}<div class="small">{{ h.organism }}</div>{% endif %}{% if h.device %}<div class="muted small">Device: {{ h.device }}</div>{% endif %}{% if h.notes %}<div class="muted small">{{ h.notes }}</div>{% endif %}</td>
+    <td><strong>{{ tr(h.kind) }}</strong>{% if h.organism %}<div class="small">{{ h.organism }}</div>{% endif %}{% if h.device %}<div class="muted small">{{ tr("Device:") }} {{ h.device }}</div>{% endif %}{% if h.notes %}<div class="muted small">{{ h.notes }}</div>{% endif %}</td>
     <td class="small">{{ h.ward or '—' }}</td>
-    <td class="small"><span class="badge hai-{{ h.status|lower|replace(' ', '-') }}">{{ h.status }}</span>{% if h.status_note %}<div class="muted">{{ h.status_note }}{% if h.confirmed_by_name %} · {{ h.confirmed_by_name }}{% endif %}</div>{% endif %}</td>
+    <td class="small"><span class="badge hai-{{ h.status|lower|replace(' ', '-') }}">{{ tr(h.status) }}</span>{% if h.status_note %}<div class="muted">{{ h.status_note }}{% if h.confirmed_by_name %} · {{ h.confirmed_by_name }}{% endif %}</div>{% endif %}</td>
     <td>{% if h.status == 'Suspected' and can('infection_control', 'hai') %}
       <form method="post" action="{{ url_for('infection.hai_status', hid=h.id) }}" class="inline toolbar">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input name="note" maxlength="500" required placeholder="Basis / reason" aria-label="Basis or reason">
-        <button class="btn small" name="status" value="Confirmed">Confirm</button>
-        <button class="btn small ghost" name="status" value="Ruled out">Rule out</button></form>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="6" class="muted">No HAI in this period.</td></tr>{% endfor %}</tbody>
+        <input name="note" maxlength="500" required placeholder="{{ tr('Basis / reason') }}" aria-label="{{ tr('Basis or reason') }}">
+        <button class="btn small" name="status" value="Confirmed">{{ tr("Confirm") }}</button>
+        <button class="btn small ghost" name="status" value="Ruled out">{{ tr("Rule out") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No HAI in this period.") }}</td></tr>{% endfor %}</tbody>
 </table></div></section>
 {% if can('infection_control', 'hai') %}
 <form class="card form" method="post" action="{{ url_for('infection.hai_new') }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>Log a suspected HAI</h2>
+  <h2>{{ tr("Log a suspected HAI") }}</h2>
   <div class="fgrid">
-    <div class="fld"><label for="hai-mrn">Patient MRN<span class="star">*</span></label><input id="hai-mrn" name="mrn" required maxlength="30"></div>
-    <div class="fld"><label for="hai-kind">Type<span class="star">*</span></label><select id="hai-kind" name="kind" required><option value="">Choose…</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></div>
-    <div class="fld"><label for="hai-onset">Onset date<span class="star">*</span></label><input id="hai-onset" type="date" name="onset_date" required max="{{ today() }}"></div>
-    <div class="fld"><label for="hai-org">Organism</label><input id="hai-org" name="organism" maxlength="150" placeholder="e.g. Klebsiella pneumoniae (ESBL)"></div>
-    <div class="fld"><label for="hai-dev">Device</label><input id="hai-dev" name="device" maxlength="150" placeholder="e.g. Central line inserted 2 Dec"></div>
-    <div class="fld span2"><label for="hai-notes">Notes</label><input id="hai-notes" name="notes" maxlength="1000"></div>
+    <div class="fld"><label for="hai-mrn">{{ tr("Patient MRN") }}<span class="star">*</span></label><input id="hai-mrn" name="mrn" required maxlength="30"></div>
+    <div class="fld"><label for="hai-kind">{{ tr("Type") }}<span class="star">*</span></label><select id="hai-kind" name="kind" required><option value="">{{ tr("Choose…") }}</option>{% for t in types %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label for="hai-onset">{{ tr("Onset date") }}<span class="star">*</span></label><input id="hai-onset" type="date" name="onset_date" required max="{{ today() }}"></div>
+    <div class="fld"><label for="hai-org">{{ tr("Organism") }}</label><input id="hai-org" name="organism" maxlength="150" placeholder="{{ tr('e.g. Klebsiella pneumoniae (ESBL)') }}"></div>
+    <div class="fld"><label for="hai-dev">{{ tr("Device") }}</label><input id="hai-dev" name="device" maxlength="150" placeholder="{{ tr('e.g. Central line inserted 2 Dec') }}"></div>
+    <div class="fld span2"><label for="hai-notes">{{ tr("Notes") }}</label><input id="hai-notes" name="notes" maxlength="1000"></div>
   </div>
-  <div class="form-actions"><button class="btn primary">Log HAI</button></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Log HAI") }}</button></div>
 </form>
 {% endif %}
 {% endblock %}

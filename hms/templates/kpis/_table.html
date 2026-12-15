@@ -1,6 +1,6 @@
 {% for group, rows in groups %}
 <section class="card"><h2>{{ group }}</h2><div class="table-wrap"><table class="kpi-table">
-  <thead><tr><th>Indicator</th><th class="right">Value</th><th class="right">Numerator</th><th class="right">Denominator</th><th>How it is calculated</th></tr></thead>
+  <thead><tr><th>{{ tr("Indicator") }}</th><th class="right">{{ tr("Value") }}</th><th class="right">{{ tr("Numerator") }}</th><th class="right">{{ tr("Denominator") }}</th><th>{{ tr("How it is calculated") }}</th></tr></thead>
   <tbody>{% for k in rows %}
   <tr><td>{{ k.name }}</td>
     <td class="right nowrap"><strong>{{ '—' if k.value is none else k.value }}</strong>{% if k.value is not none and k.unit %} {{ k.unit }}{% endif %}</td>

@@ -1,43 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Infection Control{% endblock %}
+{% block title %}{{ tr("Infection Control") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Infection Control</h1>
-  <p class="muted">Patients under isolation precautions now. Isolation is started and ended from the patient's chart by doctors,
-    nurses or the infection control team; a bed left by an isolated patient gets a terminal clean.</p></div></div>
+<div class="head"><div><h1>{{ tr("Infection Control") }}</h1>
+  <p class="muted">{{ tr("Patients under isolation precautions now. Isolation is started and ended from the patient's chart by doctors, nurses or the infection control team; a bed left by an isolated patient gets a terminal clean.") }}</p></div></div>
 {% include "infection/_tabs.html" %}
 <div class="stats">
-  <div class="stat"><div class="n">{{ active|length }}</div><div class="l">In isolation</div></div>
+  <div class="stat"><div class="n">{{ active|length }}</div><div class="l">{{ tr("In isolation") }}</div></div>
   {% for t, n in counts.items() if n %}<div class="stat"><div class="n">{{ n }}</div><div class="l">{{ ISO_ICON[t] }} {{ t }}</div></div>{% endfor %}
 </div>
-<section class="card"><h2>Active isolations</h2><div class="table-wrap"><table>
-  <thead><tr><th>Patient</th><th>Precautions</th><th>Reason / organism</th><th>Where now</th><th>Since</th><th></th></tr></thead>
+<section class="card"><h2>{{ tr("Active isolations") }}</h2><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Precautions") }}</th><th>{{ tr("Reason / organism") }}</th><th>{{ tr("Where now") }}</th><th>{{ tr("Since") }}</th><th></th></tr></thead>
   <tbody>{% for i in active %}
   <tr><td><strong>{{ i.patient_name }}</strong><div class="muted small mono">{{ i.mrn }}</div></td>
     <td><span class="badge iso">{{ ISO_ICON[i.kind] }} {{ i.kind }}</span></td><td>{{ i.reason }}</td>
     <td class="small">{{ where.get(i.patient_id, 'Not in a bed / ER') }}</td>
     <td class="small nowrap">{{ i.started_at|nice_date }}<div class="muted">{{ i.started_by_name or '' }}</div></td>
-    <td class="nowrap">{% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=i.patient_id) }}">Chart</a>{% endif %}
+    <td class="nowrap">{% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=i.patient_id) }}">{{ tr("Chart") }}</a>{% endif %}
       {% if may_isolate() %}<form method="post" action="{{ url_for('infection.end_isolation', iid=i.id) }}" class="inline toolbar">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('infection.index') }}">
-        <input name="end_reason" maxlength="200" required placeholder="Why it ends" aria-label="Why isolation ends">
-        <button class="btn small">End</button></form>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="6" class="muted">No patient is in isolation.</td></tr>{% endfor %}</tbody>
+        <input name="end_reason" maxlength="200" required placeholder="{{ tr('Why it ends') }}" aria-label="{{ tr('Why isolation ends') }}">
+        <button class="btn small">{{ tr("End") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No patient is in isolation.") }}</td></tr>{% endfor %}</tbody>
 </table></div></section>
 {% if can('infection_control', 'isolate') %}
 <form class="card toolbar" method="post" action="{{ url_for('infection.isolate_mrn') }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('infection.index') }}">
-  <strong>Start isolation</strong>
-  <input name="mrn" maxlength="30" required placeholder="Patient MRN" aria-label="Patient MRN">
-  <select name="kind" required aria-label="Isolation type"><option value="">Type…</option>{% for t in ISO_TYPES %}<option>{{ t }}</option>{% endfor %}</select>
-  <input name="reason" maxlength="150" required placeholder="Organism or reason" aria-label="Reason or organism" class="grow">
-  <button class="btn small">Start</button>
+  <strong>{{ tr("Start isolation") }}</strong>
+  <input name="mrn" maxlength="30" required placeholder="{{ tr('Patient MRN') }}" aria-label="{{ tr('Patient MRN') }}">
+  <select name="kind" required aria-label="{{ tr('Isolation type') }}"><option value="">{{ tr("Type…") }}</option>{% for t in ISO_TYPES %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select>
+  <input name="reason" maxlength="150" required placeholder="{{ tr('Organism or reason') }}" aria-label="{{ tr('Reason or organism') }}" class="grow">
+  <button class="btn small">{{ tr("Start") }}</button>
 </form>
 {% endif %}
-<section class="card"><h2>Ended in the last 30 days</h2><div class="table-wrap"><table>
-  <thead><tr><th>Patient</th><th>Precautions</th><th>Reason</th><th>From – to</th><th>Why ended</th></tr></thead>
+<section class="card"><h2>{{ tr("Ended in the last 30 days") }}</h2><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Precautions") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("From – to") }}</th><th>{{ tr("Why ended") }}</th></tr></thead>
   <tbody>{% for i in ended %}
-  <tr><td>{{ i.patient_name }} <span class="muted small mono">{{ i.mrn }}</span></td><td>{{ i.kind }}</td><td>{{ i.reason }}</td>
+  <tr><td>{{ i.patient_name }} <span class="muted small mono">{{ i.mrn }}</span></td><td>{{ tr(i.kind) }}</td><td>{{ i.reason }}</td>
     <td class="small nowrap">{{ i.started_at|nice_date }} – {{ i.ended_at|nice_date }}</td><td class="small">{{ i.end_reason }}{% if i.ended_by_name %} · {{ i.ended_by_name }}{% endif %}</td></tr>
-  {% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody>
 </table></div></section>
 {% endblock %}

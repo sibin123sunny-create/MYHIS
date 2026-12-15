@@ -1,9 +1,9 @@
 {% set pst = privacy_status(p.id) %}
-{% if pst.state == 'none' %}<div class="alert">🔒 Privacy notice not recorded for this patient.
-  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">Record it</a>{% endif %}</div>
-{% elif pst.state == 'old' %}<div class="alert">🔒 Privacy notice needs updating: recorded under version {{ pst.version }}, the notice in use is version {{ pst.notice_version }} (or a purpose was added).
-  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">Update</a>{% endif %}</div>
-{% elif pst.declined %}<p class="small muted">🔒 Privacy notice v{{ pst.version }} recorded. Declined or withdrawn: {{ pst.declined|join(', ') }}.
-  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">Details</a>{% endif %}</p>
-{% else %}<p class="small muted">🔒 Privacy notice v{{ pst.version }} recorded.
-  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">Details</a>{% endif %}</p>{% endif %}
+{% if pst.state == 'none' %}<div class="alert">{{ tr("🔒 Privacy notice not recorded for this patient.") }}
+  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">{{ tr("Record it") }}</a>{% endif %}</div>
+{% elif pst.state == 'old' %}<div class="alert">{{ tr("🔒 Privacy notice needs updating: recorded under version") }} {{ pst.version }}, {{ tr("the notice in use is version %(v)s", v=pst.notice_version) }} {{ tr("(or a purpose was added).") }}
+  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">{{ tr("Update") }}</a>{% endif %}</div>
+{% elif pst.declined %}<p class="small muted">🔒 {{ tr("Privacy notice v%(v)s recorded. Declined or withdrawn:", v=pst.version) }} {{ pst.declined|join(', ') }}.
+  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">{{ tr("Details") }}</a>{% endif %}</p>
+{% else %}<p class="small muted">🔒 {{ tr("Privacy notice v%(v)s recorded.", v=pst.version) }}
+  {% if request.endpoint != 'privacy.patient' and can('privacy_consents') %}<a href="{{ url_for('privacy.patient', pid=p.id) }}">{{ tr("Details") }}</a>{% endif %}</p>{% endif %}

@@ -1,57 +1,57 @@
 {% extends "base.html" %}
-{% block title %}IVF Outcomes{% endblock %}
+{% block title %}{{ tr("IVF Outcomes") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>IVF Outcomes</h1>
-    <p class="muted">Cycle volumes, transfers, positive beta hCG and clinical pregnancy rates by cycle type and age band ({{ frm|nice_date }} – {{ to|nice_date }}).</p>
+    <h1>{{ tr("IVF Outcomes") }}</h1>
+    <p class="muted">{{ tr("Cycle volumes, transfers, positive beta hCG and clinical pregnancy rates by cycle type and age band (") }}{{ frm|nice_date }} – {{ to|nice_date }}).</p>
   </div>
   <div class="actions">
-    <a class="btn" href="{{ url_for('reports.ivf', format='csv', **{'from': frm, 'to': to}) }}">Export CSV</a>
-    {% if can('bi_ivf', 'print') %}<a class="btn" href="{{ url_for('reports.ivf_print', **{'from': frm, 'to': to}) }}" target="_blank">Print</a>{% endif %}
+    <a class="btn" href="{{ url_for('reports.ivf', format='csv', **{'from': frm, 'to': to}) }}">{{ tr("Export CSV") }}</a>
+    {% if can('bi_ivf', 'print') %}<a class="btn" href="{{ url_for('reports.ivf_print', **{'from': frm, 'to': to}) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
   </div>
 </div>
 {% include "reports/_period.html" %}
 
 <div class="stats">
-  <div class="stat"><div class="n">{{ totals.cycles }}</div><div class="l">Cycles ({{ totals.completed }} completed)</div></div>
-  <div class="stat"><div class="n">{{ totals.transferred }}</div><div class="l">Transfers / IUI ({{ totals.freeze_all }} closed without transfer)</div></div>
-  <div class="stat"><div class="n">{{ totals.beta_pos }} ({{ '%.1f'|format(totals.beta_pct) }}%)</div><div class="l">Positive beta hCG / transfer</div></div>
-  <div class="stat"><div class="n">{{ totals.clinical_preg }} ({{ '%.1f'|format(totals.preg_pct) }}%)</div><div class="l">Clinical pregnancy / transfer</div></div>
-  <div class="stat"><div class="n">{{ '%.1f'|format(totals.avg_oocytes) }}</div><div class="l">Avg oocytes retrieved</div></div>
-  <div class="stat"><div class="n">{{ embryos.frozen }} / {{ embryos.total }}</div><div class="l">Embryos frozen / total ({{ embryos.transferred }} transferred)</div></div>
+  <div class="stat"><div class="n">{{ totals.cycles }}</div><div class="l">{{ tr("Cycles (") }}{{ totals.completed }} {{ tr("completed)") }}</div></div>
+  <div class="stat"><div class="n">{{ totals.transferred }}</div><div class="l">{{ tr("Transfers / IUI (") }}{{ totals.freeze_all }} {{ tr("closed without transfer)") }}</div></div>
+  <div class="stat"><div class="n">{{ totals.beta_pos }} ({{ '%.1f'|format(totals.beta_pct) }}%)</div><div class="l">{{ tr("Positive beta hCG / transfer") }}</div></div>
+  <div class="stat"><div class="n">{{ totals.clinical_preg }} ({{ '%.1f'|format(totals.preg_pct) }}%)</div><div class="l">{{ tr("Clinical pregnancy / transfer") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(totals.avg_oocytes) }}</div><div class="l">{{ tr("Avg oocytes retrieved") }}</div></div>
+  <div class="stat"><div class="n">{{ embryos.frozen }} / {{ embryos.total }}</div><div class="l">{{ tr("Embryos frozen / total (") }}{{ embryos.transferred }} {{ tr("transferred)") }}</div></div>
 </div>
 
 <div class="two-col">
   <section class="card">
-    <h2>By cycle type</h2>
+    <h2>{{ tr("By cycle type") }}</h2>
     {% if by_type %}
     <div class="table-wrap"><table>
-      <thead><tr><th>Type</th><th class="right">Cycles</th><th class="right">Transfers</th><th class="right">hCG+</th><th class="right">Clinical preg.</th><th class="right">Preg. rate</th></tr></thead>
+      <thead><tr><th>{{ tr("Type") }}</th><th class="right">{{ tr("Cycles") }}</th><th class="right">{{ tr("Transfers") }}</th><th class="right">{{ tr("hCG+") }}</th><th class="right">{{ tr("Clinical preg.") }}</th><th class="right">{{ tr("Preg. rate") }}</th></tr></thead>
       <tbody>{% for r in by_type %}<tr><td>{{ r.name }}</td><td class="right">{{ r.cycles }}</td><td class="right">{{ r.transferred }}</td><td class="right">{{ r.beta_pos }} ({{ '%.1f'|format(r.beta_pct) }}%)</td><td class="right">{{ r.clinical_preg }}</td><td class="right"><strong>{{ '%.1f'|format(r.preg_pct) }}%</strong></td></tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">No IVF cycles in this period.</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No IVF cycles in this period.") }}</p>{% endif %}
   </section>
 
   <section class="card">
-    <h2>By female age group</h2>
+    <h2>{{ tr("By female age group") }}</h2>
     {% if by_age %}
     <div class="table-wrap"><table>
-      <thead><tr><th>Age</th><th class="right">Cycles</th><th class="right">Transfers</th><th class="right">hCG+</th><th class="right">Clinical preg.</th><th class="right">Preg. rate</th></tr></thead>
+      <thead><tr><th>{{ tr("Age") }}</th><th class="right">{{ tr("Cycles") }}</th><th class="right">{{ tr("Transfers") }}</th><th class="right">{{ tr("hCG+") }}</th><th class="right">{{ tr("Clinical preg.") }}</th><th class="right">{{ tr("Preg. rate") }}</th></tr></thead>
       <tbody>{% for r in by_age %}<tr><td>{{ r.name }}</td><td class="right">{{ r.cycles }}</td><td class="right">{{ r.transferred }}</td><td class="right">{{ r.beta_pos }} ({{ '%.1f'|format(r.beta_pct) }}%)</td><td class="right">{{ r.clinical_preg }}</td><td class="right"><strong>{{ '%.1f'|format(r.preg_pct) }}%</strong></td></tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">No IVF cycles in this period.</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No IVF cycles in this period.") }}</p>{% endif %}
   </section>
 </div>
 
 <section class="card">
-  <h2>Embryo disposition summary</h2>
+  <h2>{{ tr("Embryo disposition summary") }}</h2>
   <dl class="kv">
-    <dt>Total embryos created</dt><dd>{{ embryos.total }}</dd>
-    <dt>Transferred</dt><dd>{{ embryos.transferred }}</dd>
-    <dt>Frozen</dt><dd>{{ embryos.frozen }}</dd>
-    <dt>Arrested / Discarded</dt><dd>{{ embryos.arrested }} arrested · {{ embryos.discarded }} discarded</dd>
-    <dt>Donor gamete cycles</dt><dd>{{ totals.donor }}</dd>
+    <dt>{{ tr("Total embryos created") }}</dt><dd>{{ embryos.total }}</dd>
+    <dt>{{ tr("Transferred") }}</dt><dd>{{ embryos.transferred }}</dd>
+    <dt>{{ tr("Frozen") }}</dt><dd>{{ embryos.frozen }}</dd>
+    <dt>{{ tr("Arrested / Discarded") }}</dt><dd>{{ embryos.arrested }} {{ tr("arrested ·") }} {{ embryos.discarded }} {{ tr("discarded") }}</dd>
+    <dt>{{ tr("Donor gamete cycles") }}</dt><dd>{{ totals.donor }}</dd>
   </dl>
 </section>
 {% endblock %}

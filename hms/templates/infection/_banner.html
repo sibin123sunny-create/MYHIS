@@ -4,17 +4,17 @@
 {% set isos = isolations_of(iso_pid) %}
 {% if isos %}
 <div class="critical-banner iso-banner" role="alert">
-  <div class="cb-title">☣ Isolation precautions</div>
+  <div class="cb-title">{{ tr("☣ Isolation precautions") }}</div>
   {% for i in isos %}
   <div class="cb-item">
     <div><strong>{{ ISO_ICON[i.kind] }} {{ i.kind }}</strong> – {{ i.reason }}
-      <div class="small">Since {{ i.started_at|nice_date }} {{ i.started_at[11:16]|time12 }}{% if i.started_by_name %} · {{ i.started_by_name }}{% endif %}</div></div>
+      <div class="small">{{ tr("Since") }} {{ i.started_at|nice_date }} {{ i.started_at[11:16]|time12 }}{% if i.started_by_name %} · {{ i.started_by_name }}{% endif %}</div></div>
     {% if may_isolate() %}
     <form method="post" action="{{ url_for('infection.end_isolation', iid=i.id) }}" class="cb-ack">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ request.full_path }}">
-      <input name="end_reason" maxlength="200" required placeholder="Why it ends (e.g. 3 negative screens)" aria-label="Why isolation ends">
-      <button class="btn small">End isolation</button>
+      <input name="end_reason" maxlength="200" required placeholder="{{ tr('Why it ends (e.g. 3 negative screens)') }}" aria-label="{{ tr('Why isolation ends') }}">
+      <button class="btn small">{{ tr("End isolation") }}</button>
     </form>
     {% endif %}
   </div>
@@ -23,13 +23,13 @@
 {% endif %}
 {% if may_isolate() %}
 <details class="iso-start">
-  <summary class="link small">☣ Start isolation precautions</summary>
+  <summary class="link small">{{ tr("☣ Start isolation precautions") }}</summary>
   <form method="post" action="{{ url_for('infection.isolate', pid=iso_pid) }}" class="toolbar">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.full_path }}">
-    <select name="kind" required aria-label="Isolation type"><option value="">Type…</option>{% for t in ISO_TYPES %}<option>{{ t }}</option>{% endfor %}</select>
-    <input name="reason" maxlength="150" required placeholder="Organism or reason, e.g. MRSA, suspected TB" aria-label="Reason or organism" class="grow">
-    <button class="btn small">Start isolation</button>
+    <select name="kind" required aria-label="{{ tr('Isolation type') }}"><option value="">{{ tr("Type…") }}</option>{% for t in ISO_TYPES %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select>
+    <input name="reason" maxlength="150" required placeholder="{{ tr('Organism or reason, e.g. MRSA, suspected TB') }}" aria-label="{{ tr('Reason or organism') }}" class="grow">
+    <button class="btn small">{{ tr("Start isolation") }}</button>
   </form>
 </details>
 {% endif %}

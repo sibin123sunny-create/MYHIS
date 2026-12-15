@@ -1,42 +1,42 @@
 {% extends "base.html" %}
-{% block title %}NPHIES Eligibility{% endblock %}
+{% block title %}{{ tr("NPHIES Eligibility") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Insurance Eligibility (NPHIES)</h1>
-    <p class="muted small">Mode: <strong>{{ st.mode or 'Mock' }}</strong>{% if not st.enabled %} · <span class="warn-text">Dispatch switched off</span>{% endif %} · Verify active patient policy coverage via FHIR CoverageEligibilityRequest.</p>
+    <h1>{{ tr("Insurance Eligibility (NPHIES)") }}</h1>
+    <p class="muted small">{{ tr("Mode:") }} <strong>{{ st.mode or tr('Mock') }}</strong>{% if not st.enabled %} · <span class="warn-text">{{ tr("Dispatch switched off") }}</span>{% endif %} {{ tr("· Verify active patient policy coverage via FHIR CoverageEligibilityRequest.") }}</p>
   </div>
-  {% if can('nphies_messages') %}<div class="actions"><a class="btn ghost" href="{{ url_for('nphies_msg.index') }}">NPHIES Messages →</a></div>{% endif %}
+  {% if can('nphies_messages') %}<div class="actions"><a class="btn ghost" href="{{ url_for('nphies_msg.index') }}">{{ tr("NPHIES Messages →") }}</a></div>{% endif %}
 </div>
 
 <div class="list-form">
   <div>
     <form method="get" class="toolbar">
       <select name="status" data-autosubmit>
-        <option value="">All outcomes</option>
+        <option value="">{{ tr("All outcomes") }}</option>
         {% for s in ('Eligible', 'Ineligible', 'Error', 'Pending') %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
       </select>
-      <input name="q" value="{{ q }}" placeholder="ELG #, MRN, patient, policy #">
-      <button class="btn">Filter</button>
+      <input name="q" value="{{ q }}" placeholder="{{ tr('ELG #, MRN, patient, policy #') }}">
+      <button class="btn">{{ tr("Filter") }}</button>
     </form>
 
     <section class="card">
       <div class="table-wrap">
       <table>
-        <thead><tr><th>Check #</th><th>Patient</th><th>Insurer &amp; Policy</th><th>Status</th><th>Benefit summary</th><th>Checked</th><th></th></tr></thead>
+        <thead><tr><th>{{ tr("Check #") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Insurer & Policy") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Benefit summary") }}</th><th>{{ tr("Checked") }}</th><th></th></tr></thead>
         <tbody>
         {% for r in rows %}
           <tr>
             <td class="mono nowrap">{{ r.eligibility_no }}</td>
             <td>{% if can('patients') %}<a href="{{ url_for('patients.view', pid=r.patient_id) }}">{{ r.patient_name }}</a>{% else %}{{ r.patient_name }}{% endif %}<div class="mono muted small">{{ r.mrn }}</div></td>
             <td class="small">{{ r.ins_company }}<div class="mono muted">{{ r.ins_policy_number }}</div>{% if r.encounter_no %}<div class="muted">{{ r.encounter_no }}</div>{% endif %}</td>
-            <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ r.status }}</span></td>
+            <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ tr(r.status) }}</span></td>
             <td class="small">{{ r.benefit_summary or '—' }}</td>
             <td class="nowrap small">{{ r.checked_at|nice_date }} {{ r.checked_at[11:16]|time12 }}<div class="muted">{{ r.checked_by_name or '' }}</div></td>
-            <td class="right">{% if r.message_id and can('nphies_messages') %}<a class="btn small ghost" href="{{ url_for('nphies_msg.view', mid=r.message_id) }}">FHIR</a>{% endif %}</td>
+            <td class="right">{% if r.message_id and can('nphies_messages') %}<a class="btn small ghost" href="{{ url_for('nphies_msg.view', mid=r.message_id) }}">{{ tr("FHIR") }}</a>{% endif %}</td>
           </tr>
         {% else %}
-          <tr><td colspan="7" class="muted">No eligibility checks yet.</td></tr>
+          <tr><td colspan="7" class="muted">{{ tr("No eligibility checks yet.") }}</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -47,22 +47,22 @@
   {% if can('ins_eligibility', 'create') %}
   <form class="card form" method="post" action="{{ url_for('elig.check') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <h2>Check eligibility</h2>
-    <label><span>Patient &amp; Policy<b class="star">*</b></span>
+    <h2>{{ tr("Check eligibility") }}</h2>
+    <label><span>{{ tr("Patient & Policy") }}<b class="star">*</b></span>
       <select name="insurance_id" required>
-        <option value="">Choose…</option>
+        <option value="">{{ tr("Choose…") }}</option>
         {% for p in insured_patients %}
           <option value="{{ p.insurance_id }}" {{ 'selected' if pid and pid == p.id }}>{{ p.full_name }} ({{ p.mrn }}) · {{ p.ins_company }} {{ p.ins_policy_number }}</option>
         {% endfor %}
       </select>
     </label>
-    <label>Purpose
+    <label>{{ tr("Purpose") }}
       <select name="purpose">
         {% for prp in purposes %}<option value="{{ prp }}">{{ prp|title }}</option>{% endfor %}
       </select>
     </label>
-    <div class="form-actions"><button class="btn primary" {{ 'disabled' if not insured_patients }}>Check NPHIES eligibility</button></div>
-    {% if not insured_patients %}<p class="small muted">Add an insurance policy on a patient record first.</p>{% endif %}
+    <div class="form-actions"><button class="btn primary" {{ 'disabled' if not insured_patients }}>{{ tr("Check NPHIES eligibility") }}</button></div>
+    {% if not insured_patients %}<p class="small muted">{{ tr("Add an insurance policy on a patient record first.") }}</p>{% endif %}
   </form>
   {% endif %}
 </div>

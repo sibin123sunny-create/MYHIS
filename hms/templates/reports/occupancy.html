@@ -1,51 +1,51 @@
 {% extends "base.html" %}
-{% block title %}Bed Occupancy &amp; ALOS{% endblock %}
+{% block title %}{{ tr("Bed Occupancy & ALOS") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Bed Occupancy &amp; ALOS</h1>
-    <p class="muted">Bed utilisation, average length of stay, 30-day readmissions and mortality ({{ frm|nice_date }} – {{ to|nice_date }}).</p>
+    <h1>{{ tr("Bed Occupancy & ALOS") }}</h1>
+    <p class="muted">{{ tr("Bed utilisation, average length of stay, 30-day readmissions and mortality (") }}{{ frm|nice_date }} – {{ to|nice_date }}).</p>
   </div>
   <div class="actions">
-    <a class="btn" href="{{ url_for('reports.occupancy', format='csv', **{'from': frm, 'to': to}) }}">Export CSV</a>
-    {% if can('bi_occupancy', 'print') %}<a class="btn" href="{{ url_for('reports.occupancy_print', **{'from': frm, 'to': to}) }}" target="_blank">Print</a>{% endif %}
+    <a class="btn" href="{{ url_for('reports.occupancy', format='csv', **{'from': frm, 'to': to}) }}">{{ tr("Export CSV") }}</a>
+    {% if can('bi_occupancy', 'print') %}<a class="btn" href="{{ url_for('reports.occupancy_print', **{'from': frm, 'to': to}) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
   </div>
 </div>
 {% include "reports/_period.html" %}
 
 <div class="stats">
-  <div class="stat"><div class="n">{{ '%.1f'|format(occupancy) }}%</div><div class="l">Occupancy ({{ '%.1f'|format(patient_days) }} / {{ avail_days }} bed-days)</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(alos) }} d</div><div class="l">ALOS ({{ discharged }} discharges)</div></div>
-  <div class="stat"><div class="n">{{ admitted }}</div><div class="l">Admissions</div></div>
-  <div class="stat"><div class="n">{{ readmissions }} ({{ '%.1f'|format(readmission_rate) }}%)</div><div class="l">30-day readmissions</div></div>
-  <div class="stat"><div class="n">{{ deaths }} ({{ '%.1f'|format(mortality_rate) }}%)</div><div class="l">In-hospital deaths</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(occupancy) }}%</div><div class="l">{{ tr("Occupancy (") }}{{ '%.1f'|format(patient_days) }} / {{ avail_days }} {{ tr("bed-days)") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(alos) }} d</div><div class="l">{{ tr("ALOS (") }}{{ discharged }} {{ tr("discharges)") }}</div></div>
+  <div class="stat"><div class="n">{{ admitted }}</div><div class="l">{{ tr("Admissions") }}</div></div>
+  <div class="stat"><div class="n">{{ readmissions }} ({{ '%.1f'|format(readmission_rate) }}%)</div><div class="l">{{ tr("30-day readmissions") }}</div></div>
+  <div class="stat"><div class="n">{{ deaths }} ({{ '%.1f'|format(mortality_rate) }}%)</div><div class="l">{{ tr("In-hospital deaths") }}</div></div>
 </div>
 
 <div class="two-col">
   <section class="card">
-    <h2>By nursing station</h2>
+    <h2>{{ tr("By nursing station") }}</h2>
     {% if stations %}
     <div class="table-wrap"><table>
-      <thead><tr><th>Station</th><th class="right">Beds</th><th class="right">Avail days</th><th class="right">Patient-days</th><th class="right">Occupancy</th></tr></thead>
+      <thead><tr><th>{{ tr("Station") }}</th><th class="right">{{ tr("Beds") }}</th><th class="right">{{ tr("Avail days") }}</th><th class="right">{{ tr("Patient-days") }}</th><th class="right">{{ tr("Occupancy") }}</th></tr></thead>
       <tbody>{% for s in stations %}<tr><td>{{ s.name }}</td><td class="right">{{ s.beds }}</td><td class="right">{{ s.avail_days }}</td><td class="right">{{ '%.2f'|format(s.patient_days) }}</td><td class="right"><strong>{{ '%.1f'|format(s.occupancy) }}%</strong></td></tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">No active beds configured.</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No active beds configured.") }}</p>{% endif %}
   </section>
   <section class="card">
-    <h2>By bed category</h2>
+    <h2>{{ tr("By bed category") }}</h2>
     {% if categories %}
     <div class="table-wrap"><table>
-      <thead><tr><th>Category</th><th class="right">Beds</th><th class="right">Avail days</th><th class="right">Patient-days</th><th class="right">Occupancy</th></tr></thead>
+      <thead><tr><th>{{ tr("Category") }}</th><th class="right">{{ tr("Beds") }}</th><th class="right">{{ tr("Avail days") }}</th><th class="right">{{ tr("Patient-days") }}</th><th class="right">{{ tr("Occupancy") }}</th></tr></thead>
       <tbody>{% for c in categories %}<tr><td>{{ c.name }}</td><td class="right">{{ c.beds }}</td><td class="right">{{ c.avail_days }}</td><td class="right">{{ '%.2f'|format(c.patient_days) }}</td><td class="right"><strong>{{ '%.1f'|format(c.occupancy) }}%</strong></td></tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">No categories.</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No categories.") }}</p>{% endif %}
   </section>
 </div>
 
 <section class="card">
-  <h2>{{ 'Daily' if days <= 62 else 'Monthly' }} occupancy trend</h2>
+  <h2>{{ tr('Daily') if days <= 62 else tr('Monthly') }} {{ tr("occupancy trend") }}</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th>Period</th><th class="right">Occupied patient-days</th><th class="right">Occupancy %</th></tr></thead>
+    <thead><tr><th>{{ tr("Period") }}</th><th class="right">{{ tr("Occupied patient-days") }}</th><th class="right">{{ tr("Occupancy %") }}</th></tr></thead>
     <tbody>{% for t in trend %}<tr><td class="nowrap">{{ t.label|nice_date if t.label|length == 10 else t.label }}</td><td class="right">{{ '%.2f'|format(t.patient_days) }}</td><td class="right">{{ '%.1f'|format(t.occupancy) }}%</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>

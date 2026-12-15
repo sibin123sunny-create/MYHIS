@@ -264,7 +264,7 @@ def variable_texts():
             | set(ADMISSION_PRIORITIES) | set(ORDER_PRIORITIES) | {"Stopped", "Active", "Verified", "Cancelled",
                                                                    "Discharge advised", "Discharged"})
     return ({label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
-            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts())
+            | {f"{k} tax invoice" for k in KINDS} | statuses | ward | clinical_texts() | surgical_texts() | ivf_texts() | inpatient_texts() | management_texts())
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
@@ -282,7 +282,9 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "ivf", "ivf_cycles", "ivf_lab", "ivf_billing", "ivf_donors", "ivf_consents",
                    # 55b-5a: inpatients
                    "ipd", "ipd.setup", "ipd.emr", "ipd.adt_views", "ipd.billing", "ipd.transfers",
-                   "ipd.housekeeping", "ipd.summary")
+                   "ipd.housekeeping", "ipd.summary",
+                   # 55b-5b: insurance, reports, quality, privacy
+                   "insurance", "nphies", "reports", "incidents", "infection", "kpis", "privacy", "retention")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 
@@ -424,6 +426,17 @@ def inpatient_texts():
             | set(ipd.DISCHARGE_TYPES) | set(ipd.CURRENT) | set(ipd.OCCUPANCY) | set(ipd.BED_STATES) | set(ipd.GENDERS)
             | {"Discharged", "Cancelled", "Pending", "In progress", "Done", "Rejected", "Completed", "Draft",
                "Verified", "Requested", "Acknowledged", "Admitted"})
+
+
+def management_texts():
+    """Values of insurance, quality and privacy shown through tr() (55b-5b)."""
+    from . import incidents, infection, insurance, nphies, privacy
+    return (set(insurance.PREAUTH_STATUSES) | set(insurance.PREAUTH_SOURCES) | set(insurance.CLAIM_STATUSES)
+            | set(nphies.MSG_TYPES) | set(nphies.MSG_STATUSES) | set(incidents.KINDS) | set(incidents.HARMS)
+            | set(incidents.STATUSES) | set(incidents.ACTION_KINDS) | set(infection.TYPES) | set(infection.HAI_TYPES)
+            | set(infection.HAI_STATUSES) | set(privacy.METHODS) | set(privacy.GIVEN_BY)
+            | {"Informed", "Given", "Declined", "Withdrawn", "Open", "Done", "Ended", "Active", "Eligible",
+               "Ineligible", "Error", "Pending"})
 
 
 def missing(code="ar"):

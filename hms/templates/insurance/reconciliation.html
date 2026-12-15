@@ -1,35 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Payer reconciliation &amp; ageing{% endblock %}
+{% block title %}{{ tr("Payer reconciliation & ageing") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Payer reconciliation &amp; ageing</h1>
-    <p class="muted">Claims submitted by insurance company, settlements received, disallowances and ageing of pending receivables.</p>
+    <h1>{{ tr("Payer reconciliation & ageing") }}</h1>
+    <p class="muted">{{ tr("Claims submitted by insurance company, settlements received, disallowances and ageing of pending receivables.") }}</p>
   </div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('claims.index') }}">← Claims</a></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('claims.index') }}">{{ tr("← Claims") }}</a></div>
 </div>
 
 <form class="toolbar" method="get">
   <select name="company" data-autosubmit>
-    <option value="">All insurers</option>
+    <option value="">{{ tr("All insurers") }}</option>
     {% for co in companies %}<option {{ 'selected' if company == co }}>{{ co }}</option>{% endfor %}
   </select>
-  {% if company %}<a class="btn ghost" href="{{ url_for('claims.reconciliation') }}">Clear</a>{% endif %}
+  {% if company %}<a class="btn ghost" href="{{ url_for('claims.reconciliation') }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 
 <div class="stats">
-  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['0-30']) }}</div><div class="l">0–30 days</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['31-60']) }}</div><div class="l">31–60 days</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['61-90']) }}</div><div class="l">61–90 days</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['90+']) }}</div><div class="l">90+ days</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['0-30']) }}</div><div class="l">{{ tr("0–30 days") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['31-60']) }}</div><div class="l">{{ tr("31–60 days") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['61-90']) }}</div><div class="l">{{ tr("61–90 days") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(ageing['90+']) }}</div><div class="l">{{ tr("90+ days") }}</div></div>
 </div>
 
 <section class="card">
-  <h2>By insurance company</h2>
+  <h2>{{ tr("By insurance company") }}</h2>
   {% if summary %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Insurer</th><th class="right">Claims</th><th class="right">Open</th><th class="right">Settled</th><th class="right">Denied</th><th class="right">Claimed</th><th class="right">Paid</th><th class="right">Disallowed</th><th class="right">Outstanding</th></tr></thead>
+    <thead><tr><th>{{ tr("Insurer") }}</th><th class="right">{{ tr("Claims") }}</th><th class="right">{{ tr("Open") }}</th><th class="right">{{ tr("Settled") }}</th><th class="right">{{ tr("Denied") }}</th><th class="right">{{ tr("Claimed") }}</th><th class="right">{{ tr("Paid") }}</th><th class="right">{{ tr("Disallowed") }}</th><th class="right">{{ tr("Outstanding") }}</th></tr></thead>
     <tbody>
     {% for s in summary %}
       <tr>
@@ -47,15 +47,15 @@
     </tbody>
   </table>
   </div>
-  {% else %}<p class="muted">No claims recorded yet.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("No claims recorded yet.") }}</p>{% endif %}
 </section>
 
 <section class="card">
-  <h2>Claims awaiting reconciliation</h2>
+  <h2>{{ tr("Claims awaiting reconciliation") }}</h2>
   {% if open_claims %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Claim</th><th>Patient</th><th>Insurer</th><th>Submitted</th><th class="right">Age (days)</th><th class="right">Claimed</th><th class="right">Paid</th><th class="right">Pending</th><th>Status</th></tr></thead>
+    <thead><tr><th>{{ tr("Claim") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Insurer") }}</th><th>{{ tr("Submitted") }}</th><th class="right">{{ tr("Age (days)") }}</th><th class="right">{{ tr("Claimed") }}</th><th class="right">{{ tr("Paid") }}</th><th class="right">{{ tr("Pending") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>
     {% for c in open_claims %}
       <tr>
@@ -67,12 +67,12 @@
         <td class="right nowrap">{{ '%.2f'|format(c.total_claimed) }}</td>
         <td class="right nowrap">{{ '%.2f'|format(c.total_paid) }}</td>
         <td class="right nowrap"><strong>{{ '%.2f'|format(c.outstanding) }}</strong></td>
-        <td><span class="badge {{ STATUS_CLASS.get(c.status, '') }}">{{ c.status }}</span></td>
+        <td><span class="badge {{ STATUS_CLASS.get(c.status, '') }}">{{ tr(c.status) }}</span></td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% else %}<p class="muted">No open submitted claims awaiting settlement.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("No open submitted claims awaiting settlement.") }}</p>{% endif %}
 </section>
 {% endblock %}

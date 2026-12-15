@@ -1,15 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Quality KPIs{% endblock %}
+{% block title %}{{ tr("Quality KPIs") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Quality KPIs</h1>
-  <p class="muted">Accreditation indicators for the period, computed from the records ({{ pdays }} patient-days). "—" means there was
-    nothing to measure.</p></div>
-  <div class="actions">{% if can('quality_kpis', 'print') %}<a class="btn" href="{{ url_for('kpis.print_view', **{'from': dfrom, 'to': dto}) }}" target="_blank" rel="noopener">Print</a>{% endif %}</div>
+<div class="head"><div><h1>{{ tr("Quality KPIs") }}</h1>
+  <p class="muted">{{ tr("Accreditation indicators for the period, computed from the records (") }}{{ pdays }} {{ tr('patient-days). "—" means there was nothing to measure.') }}</p></div>
+  <div class="actions">{% if can('quality_kpis', 'print') %}<a class="btn" href="{{ url_for('kpis.print_view', **{'from': dfrom, 'to': dto}) }}" target="_blank" rel="noopener">{{ tr("Print") }}</a>{% endif %}</div>
 </div>
 <form class="toolbar" method="get">
-  <label class="small">From <input type="date" name="from" value="{{ dfrom }}"></label>
-  <label class="small">To <input type="date" name="to" value="{{ dto }}"></label>
-  <button class="btn">Show</button>
+  <label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ dfrom }}"></label>
+  <label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ dto }}"></label>
+  <button class="btn">{{ tr("Show") }}</button>
 </form>
 {% include "kpis/_table.html" %}
 {% endblock %}

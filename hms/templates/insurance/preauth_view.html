@@ -3,46 +3,46 @@
 {% block content %}
 <div class="head">
   <div>
-    <h1><span class="mono">{{ r.preauth_no }}</span> <span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ r.status }}</span></h1>
-    <p class="muted">{{ r.patient_name }} · <span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ r.gender }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %} · {{ r.source_type }}</p>
+    <h1><span class="mono">{{ r.preauth_no }}</span> <span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ tr(r.status) }}</span></h1>
+    <p class="muted">{{ r.patient_name }} · <span class="mono">{{ r.mrn }}</span>{% if r.gender %} · {{ tr(r.gender) }}{% endif %}{% if r.date_of_birth %} · {{ age(r.date_of_birth) }} y{% endif %} · {{ r.source_type }}</p>
   </div>
   <div class="actions">
-    {% if r.ot_request_id and (can('emr_patients') or can('ot_requests')) %}<a class="btn ghost" href="{{ url_for('otdoc.view', rid=r.ot_request_id) }}">Surgery {{ r.ot_request_no }}</a>{% endif %}
-    {% if r.ivf_cycle_id and can('ivf_cycles') %}<a class="btn ghost" href="{{ url_for('ivfcycle.view', cid=r.ivf_cycle_id) }}">Cycle {{ r.ivf_cycle_no }}</a>{% endif %}
-    {% if r.admission_id and can('ip_billing') %}<a class="btn ghost" href="{{ url_for('ipbilling.account', aid=r.admission_id) }}">IP account</a>{% endif %}
-    {% if r.status in ('Draft', 'Info requested') and can('ins_preauth', 'edit') %}<a class="btn" href="{{ url_for('preauth.edit', paid=r.id) }}">Edit</a>{% endif %}
-    {% if usable and can('ins_claims', 'create') %}<a class="btn primary" href="{{ url_for('claims.new', pid=r.patient_id, preauth_id=r.id) }}">Create claim</a>{% endif %}
-    <a class="btn ghost" href="{{ url_for('preauth.index') }}">← Pre-authorisations</a>
+    {% if r.ot_request_id and (can('emr_patients') or can('ot_requests')) %}<a class="btn ghost" href="{{ url_for('otdoc.view', rid=r.ot_request_id) }}">{{ tr("Surgery") }} {{ r.ot_request_no }}</a>{% endif %}
+    {% if r.ivf_cycle_id and can('ivf_cycles') %}<a class="btn ghost" href="{{ url_for('ivfcycle.view', cid=r.ivf_cycle_id) }}">{{ tr("Cycle") }} {{ r.ivf_cycle_no }}</a>{% endif %}
+    {% if r.admission_id and can('ip_billing') %}<a class="btn ghost" href="{{ url_for('ipbilling.account', aid=r.admission_id) }}">{{ tr("IP account") }}</a>{% endif %}
+    {% if r.status in ('Draft', 'Info requested') and can('ins_preauth', 'edit') %}<a class="btn" href="{{ url_for('preauth.edit', paid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}
+    {% if usable and can('ins_claims', 'create') %}<a class="btn primary" href="{{ url_for('claims.new', pid=r.patient_id, preauth_id=r.id) }}">{{ tr("Create claim") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('preauth.index') }}">{{ tr("← Pre-authorisations") }}</a>
   </div>
 </div>
 
-{% if r.status == 'Cancelled' %}<div class="flash error">Cancelled: {{ r.cancel_reason }}</div>{% endif %}
-{% if r.status == 'Rejected' %}<div class="flash error">Rejected by insurer: {{ r.decision_note }}</div>{% endif %}
-{% if r.status == 'Info requested' %}<div class="flash warning">Insurer requested information: {{ r.decision_note }}</div>{% endif %}
+{% if r.status == 'Cancelled' %}<div class="flash error">{{ tr("Cancelled:") }} {{ r.cancel_reason }}</div>{% endif %}
+{% if r.status == 'Rejected' %}<div class="flash error">{{ tr("Rejected by insurer:") }} {{ r.decision_note }}</div>{% endif %}
+{% if r.status == 'Info requested' %}<div class="flash warning">{{ tr("Insurer requested information:") }} {{ r.decision_note }}</div>{% endif %}
 
 <div class="two-col">
   <section class="card">
-    <h2>Pre-authorisation</h2>
+    <h2>{{ tr("Pre-authorisation") }}</h2>
     <dl class="kv">
-      <dt>Insurer</dt><dd>{{ r.ins_company }}</dd>
-      <dt>Policy</dt><dd class="mono">{{ r.ins_policy_number }}{% if r.ins_plan %} · {{ r.ins_plan }}{% endif %}</dd>
-      {% if r.ins_membership_no %}<dt>Member no.</dt><dd class="mono">{{ r.ins_membership_no }}</dd>{% endif %}
-      <dt>Diagnosis</dt><dd>{{ r.diagnosis }}</dd>
-      {% if r.clinical_summary %}<dt>Summary</dt><dd>{{ r.clinical_summary }}</dd>{% endif %}
-      <dt>Requested</dt><dd><strong>{{ '%.2f'|format(r.requested_amount) }}</strong></dd>
-      {% if r.submitted_at %}<dt>Submitted</dt><dd>{{ r.submitted_at|nice_date }} {{ r.submitted_at[11:16]|time12 }}{% if r.submitted_by_name %} · {{ r.submitted_by_name }}{% endif %}{% if r.payer_ref %} · ref <span class="mono">{{ r.payer_ref }}</span>{% endif %}</dd>{% endif %}
-      {% if r.decision_at %}<dt>Decision</dt><dd><strong>{{ r.status }}</strong> · {{ r.decision_at|nice_date }}{% if r.decision_by_name %} · {{ r.decision_by_name }}{% endif %}</dd>{% endif %}
-      {% if r.approval_no %}<dt>Approval no.</dt><dd class="mono"><strong>{{ r.approval_no }}</strong></dd>{% endif %}
-      {% if r.approved_amount is not none %}<dt>Approved amount</dt><dd><strong>{{ '%.2f'|format(r.approved_amount) }}</strong></dd>{% endif %}
-      {% if r.valid_from or r.valid_to %}<dt>Validity</dt><dd>{{ r.valid_from|nice_date if r.valid_from else '—' }} → {{ r.valid_to|nice_date if r.valid_to else '—' }}</dd>{% endif %}
-      {% if r.decision_note %}<dt>Insurer note</dt><dd>{{ r.decision_note }}</dd>{% endif %}
+      <dt>{{ tr("Insurer") }}</dt><dd>{{ r.ins_company }}</dd>
+      <dt>{{ tr("Policy") }}</dt><dd class="mono">{{ r.ins_policy_number }}{% if r.ins_plan %} · {{ r.ins_plan }}{% endif %}</dd>
+      {% if r.ins_membership_no %}<dt>{{ tr("Member no.") }}</dt><dd class="mono">{{ r.ins_membership_no }}</dd>{% endif %}
+      <dt>{{ tr("Diagnosis") }}</dt><dd>{{ r.diagnosis }}</dd>
+      {% if r.clinical_summary %}<dt>{{ tr("Summary") }}</dt><dd>{{ r.clinical_summary }}</dd>{% endif %}
+      <dt>{{ tr("Requested") }}</dt><dd><strong>{{ '%.2f'|format(r.requested_amount) }}</strong></dd>
+      {% if r.submitted_at %}<dt>{{ tr("Submitted") }}</dt><dd>{{ r.submitted_at|nice_date }} {{ r.submitted_at[11:16]|time12 }}{% if r.submitted_by_name %} · {{ r.submitted_by_name }}{% endif %}{% if r.payer_ref %} {{ tr("· ref") }} <span class="mono">{{ r.payer_ref }}</span>{% endif %}</dd>{% endif %}
+      {% if r.decision_at %}<dt>{{ tr("Decision") }}</dt><dd><strong>{{ tr(r.status) }}</strong> · {{ r.decision_at|nice_date }}{% if r.decision_by_name %} · {{ r.decision_by_name }}{% endif %}</dd>{% endif %}
+      {% if r.approval_no %}<dt>{{ tr("Approval no.") }}</dt><dd class="mono"><strong>{{ r.approval_no }}</strong></dd>{% endif %}
+      {% if r.approved_amount is not none %}<dt>{{ tr("Approved amount") }}</dt><dd><strong>{{ '%.2f'|format(r.approved_amount) }}</strong></dd>{% endif %}
+      {% if r.valid_from or r.valid_to %}<dt>{{ tr("Validity") }}</dt><dd>{{ r.valid_from|nice_date if r.valid_from else '—' }} → {{ r.valid_to|nice_date if r.valid_to else '—' }}</dd>{% endif %}
+      {% if r.decision_note %}<dt>{{ tr("Insurer note") }}</dt><dd>{{ r.decision_note }}</dd>{% endif %}
     </dl>
 
     {% if items %}
-    <h3>Estimated breakdown</h3>
+    <h3>{{ tr("Estimated breakdown") }}</h3>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Item / stage</th><th class="right">Amount</th></tr></thead>
+      <thead><tr><th>{{ tr("Item / stage") }}</th><th class="right">{{ tr("Amount") }}</th></tr></thead>
       <tbody>
       {% for it in items %}
         <tr><td>{{ it.description }}</td><td class="right nowrap">{{ '%.2f'|format(it.amount) }}</td></tr>
@@ -55,43 +55,43 @@
     {% if r.status in ('Draft', 'Info requested') and r.source_type in ('OT', 'IVF') and can('ins_preauth', 'edit') %}
     <form class="inline" method="post" action="{{ url_for('preauth.refresh_estimate', paid=r.id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <button class="btn small">Refresh from {{ r.source_type }} estimate</button>
+      <button class="btn small">{{ tr("Refresh from") }} {{ r.source_type }} {{ tr("estimate") }}</button>
     </form>
     {% endif %}
 
     {% if linked_claims %}
-    <h3>Claims using this pre-authorisation</h3>
+    <h3>{{ tr("Claims using this pre-authorisation") }}</h3>
     <ul class="small">{% for cl in linked_claims %}
-      <li><a class="mono" href="{{ url_for('claims.view', cid=cl.id) }}">{{ cl.claim_no }}</a> · <span class="badge {{ STATUS_CLASS.get(cl.status, '') }}">{{ cl.status }}</span> · claimed {{ '%.2f'|format(cl.total_claimed) }} · paid {{ '%.2f'|format(cl.total_paid) }}</li>
+      <li><a class="mono" href="{{ url_for('claims.view', cid=cl.id) }}">{{ cl.claim_no }}</a> · <span class="badge {{ STATUS_CLASS.get(cl.status, '') }}">{{ tr(cl.status) }}</span> {{ tr("· claimed") }} {{ '%.2f'|format(cl.total_claimed) }} {{ tr("· paid") }} {{ '%.2f'|format(cl.total_paid) }}</li>
     {% endfor %}</ul>
     {% endif %}
 
     {% if can('nphies_messages') %}
-    <h3>NPHIES FHIR</h3>
+    <h3>{{ tr("NPHIES FHIR") }}</h3>
     <div class="actions">
       {% if can('nphies_messages', 'create') %}
       <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_build', paid=r.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button class="btn small">Build &amp; validate bundle</button>
+        <button class="btn small">{{ tr("Build & validate bundle") }}</button>
       </form>
       {% endif %}
       {% if r.status in ('Draft', 'Info requested') and can('ins_preauth', 'edit') and can('nphies_messages', 'create') %}
       <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_send', paid=r.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button class="btn small primary">Send via NPHIES</button>
+        <button class="btn small primary">{{ tr("Send via NPHIES") }}</button>
       </form>
       {% endif %}
       {% if r.status in ('Submitted', 'Info requested') and can('ins_preauth', 'edit') and can('nphies_messages', 'edit') %}
       <form class="inline" method="post" action="{{ url_for('nphies_msg.preauth_poll', paid=r.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button class="btn small">Poll NPHIES response</button>
+        <button class="btn small">{{ tr("Poll NPHIES response") }}</button>
       </form>
       {% endif %}
     </div>
-    {% if r.nphies_status %}<p class="small muted">NPHIES status: <strong>{{ r.nphies_status }}</strong></p>{% endif %}
+    {% if r.nphies_status %}<p class="small muted">{{ tr("NPHIES status:") }} <strong>{{ r.nphies_status }}</strong></p>{% endif %}
     {% if nphies_msgs %}
     <ul class="small">{% for nm in nphies_msgs %}
-      <li><a class="mono" href="{{ url_for('nphies_msg.view', mid=nm.id) }}">{{ nm.message_no }}</a> · <span class="badge {{ STATUS_CLASS.get(nm.status, '') }}">{{ nm.status }}</span>{% if nm.outcome_text %} · {{ nm.outcome_text }}{% endif %}</li>
+      <li><a class="mono" href="{{ url_for('nphies_msg.view', mid=nm.id) }}">{{ nm.message_no }}</a> · <span class="badge {{ STATUS_CLASS.get(nm.status, '') }}">{{ tr(nm.status) }}</span>{% if nm.outcome_text %} · {{ nm.outcome_text }}{% endif %}</li>
     {% endfor %}</ul>
     {% endif %}
     {% endif %}
@@ -100,49 +100,49 @@
   <div>
     {% if r.status in ('Draft', 'Info requested') and can('ins_preauth', 'edit') %}
     <section class="card">
-      <h2>Submit to insurer</h2>
+      <h2>{{ tr("Submit to insurer") }}</h2>
       <form class="form" method="post" action="{{ url_for('preauth.submit', paid=r.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <div class="fld"><label>Insurer / portal reference</label><input name="payer_ref" value="{{ r.payer_ref or '' }}" maxlength="80"></div>
-        <div class="form-actions"><button class="btn primary">Submit pre-authorisation</button></div>
+        <div class="fld"><label>{{ tr("Insurer / portal reference") }}</label><input name="payer_ref" value="{{ r.payer_ref or '' }}" maxlength="80"></div>
+        <div class="form-actions"><button class="btn primary">{{ tr("Submit pre-authorisation") }}</button></div>
       </form>
     </section>
     {% endif %}
 
     {% if r.status in ('Submitted', 'Info requested') and can('ins_preauth', 'edit') and can('nphies_messages', 'create') %}
     <section class="card">
-      <h2>Send NPHIES follow-up (Communication)</h2>
+      <h2>{{ tr("Send NPHIES follow-up (Communication)") }}</h2>
       <form class="form" method="post" action="{{ url_for('nphies_msg.preauth_communicate', paid=r.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <div class="fld"><label>Clinical response / explanation <span class="star">*</span></label><textarea name="message_text" rows="2" maxlength="1000" required placeholder="Clinical justification or reply to insurer query"></textarea></div>
-        <label class="check"><input type="checkbox" name="attach_notes" value="1" checked> Attach encounter clinical notes</label>
-        <label class="check"><input type="checkbox" name="attach_results" value="1" checked> Attach authorised lab / imaging results</label>
-        <div class="form-actions"><button class="btn">Send Communication</button></div>
+        <div class="fld"><label>{{ tr("Clinical response / explanation") }} <span class="star">*</span></label><textarea name="message_text" rows="2" maxlength="1000" required placeholder="{{ tr('Clinical justification or reply to insurer query') }}"></textarea></div>
+        <label class="check"><input type="checkbox" name="attach_notes" value="1" checked> {{ tr("Attach encounter clinical notes") }}</label>
+        <label class="check"><input type="checkbox" name="attach_results" value="1" checked> {{ tr("Attach authorised lab / imaging results") }}</label>
+        <div class="form-actions"><button class="btn">{{ tr("Send Communication") }}</button></div>
       </form>
     </section>
     {% endif %}
 
     {% if r.status == 'Submitted' and can('ins_preauth', 'approve') %}
     <section class="card">
-      <h2>Record insurer decision</h2>
+      <h2>{{ tr("Record insurer decision") }}</h2>
       <form class="form" method="post" action="{{ url_for('preauth.decide', paid=r.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <div class="fgrid">
-          <div class="fld span2"><label>Decision <span class="star">*</span></label>
+          <div class="fld span2"><label>{{ tr("Decision") }} <span class="star">*</span></label>
             <select name="decision" required>
-              <option value="Approved">Approved (full)</option>
-              <option value="Partly approved">Partly approved</option>
-              <option value="Info requested">Info requested</option>
-              <option value="Rejected">Rejected</option>
+              <option value="Approved">{{ tr("Approved (full)") }}</option>
+              <option value="Partly approved">{{ tr("Partly approved") }}</option>
+              <option value="Info requested">{{ tr("Info requested") }}</option>
+              <option value="Rejected">{{ tr("Rejected") }}</option>
             </select>
           </div>
-          <div class="fld"><label>Approval number</label><input name="approval_no" maxlength="80" placeholder="Required if approved"></div>
-          <div class="fld"><label>Approved amount</label><input type="number" name="approved_amount" step="0.01" min="0" max="{{ r.requested_amount }}" value="{{ '%.2f'|format(r.requested_amount) }}"></div>
-          <div class="fld"><label>Valid from</label><input type="date" name="valid_from" value="{{ today() }}"></div>
-          <div class="fld"><label>Valid to</label><input type="date" name="valid_to"></div>
-          <div class="fld span2"><label>Note / reason (required for partial, query or rejection)</label><textarea name="decision_note" rows="2" maxlength="400"></textarea></div>
+          <div class="fld"><label>{{ tr("Approval number") }}</label><input name="approval_no" maxlength="80" placeholder="{{ tr('Required if approved') }}"></div>
+          <div class="fld"><label>{{ tr("Approved amount") }}</label><input type="number" name="approved_amount" step="0.01" min="0" max="{{ r.requested_amount }}" value="{{ '%.2f'|format(r.requested_amount) }}"></div>
+          <div class="fld"><label>{{ tr("Valid from") }}</label><input type="date" name="valid_from" value="{{ today() }}"></div>
+          <div class="fld"><label>{{ tr("Valid to") }}</label><input type="date" name="valid_to"></div>
+          <div class="fld span2"><label>{{ tr("Note / reason (required for partial, query or rejection)") }}</label><textarea name="decision_note" rows="2" maxlength="400"></textarea></div>
         </div>
-        <div class="form-actions"><button class="btn primary">Save decision</button></div>
+        <div class="form-actions"><button class="btn primary">{{ tr("Save decision") }}</button></div>
       </form>
     </section>
     {% endif %}
@@ -150,11 +150,11 @@
     {% if r.status != 'Cancelled' and can('ins_preauth', 'cancel') %}
     <section class="card">
       <details class="cancel-box">
-        <summary class="small">Cancel pre-authorisation</summary>
+        <summary class="small">{{ tr("Cancel pre-authorisation") }}</summary>
         <form method="post" action="{{ url_for('preauth.cancel', paid=r.id) }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <input name="reason" required maxlength="200" placeholder="Reason">
-          <button class="btn danger small">Cancel pre-authorisation</button>
+          <input name="reason" required maxlength="200" placeholder="{{ tr('Reason') }}">
+          <button class="btn danger small">{{ tr("Cancel pre-authorisation") }}</button>
         </form>
       </details>
     </section>

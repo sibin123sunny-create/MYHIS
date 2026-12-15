@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Insurance Claims{% endblock %}
+{% block title %}{{ tr("Insurance Claims") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>Insurance Claims</h1>
-    <p class="muted">Submit insurance bills to payers and reconcile remittances back into hospital bill balances.</p>
+    <h1>{{ tr("Insurance Claims") }}</h1>
+    <p class="muted">{{ tr("Submit insurance bills to payers and reconcile remittances back into hospital bill balances.") }}</p>
   </div>
   <div class="actions">
-    <a class="btn" href="{{ url_for('claims.reconciliation') }}">Payer reconciliation &amp; ageing</a>
-    {% if can('ins_claims', 'create') %}<a class="btn primary" href="{{ url_for('claims.new') }}">+ New claim</a>{% endif %}
+    <a class="btn" href="{{ url_for('claims.reconciliation') }}">{{ tr("Payer reconciliation & ageing") }}</a>
+    {% if can('ins_claims', 'create') %}<a class="btn primary" href="{{ url_for('claims.new') }}">{{ tr("+ New claim") }}</a>{% endif %}
   </div>
 </div>
 
@@ -23,29 +23,29 @@
 
 <form class="toolbar" method="get">
   <input type="hidden" name="status" value="{{ status }}">
-  <input type="search" name="q" value="{{ q }}" placeholder="Claim no., MRN, name, policy or submission ref.">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Claim no., MRN, name, policy or submission ref.') }}">
   <select name="company" data-autosubmit>
-    <option value="">All insurers</option>
+    <option value="">{{ tr("All insurers") }}</option>
     {% for co in companies %}<option {{ 'selected' if company == co }}>{{ co }}</option>{% endfor %}
   </select>
-  <input type="date" name="from" value="{{ frm }}" aria-label="From date">
-  <input type="date" name="to" value="{{ to }}" aria-label="To date">
-  <button class="btn">Filter</button>
-  {% if q or company or frm or to %}<a class="btn ghost" href="{{ url_for('claims.index', status=status) }}">Clear</a>{% endif %}
+  <input type="date" name="from" value="{{ frm }}" aria-label="{{ tr('From date') }}">
+  <input type="date" name="to" value="{{ to }}" aria-label="{{ tr('To date') }}">
+  <button class="btn">{{ tr("Filter") }}</button>
+  {% if q or company or frm or to %}<a class="btn ghost" href="{{ url_for('claims.index', status=status) }}">{{ tr("Clear") }}</a>{% endif %}
 </form>
 
 <div class="stats">
-  <div class="stat"><div class="n">{{ '%.2f'|format(totals.claimed) }}</div><div class="l">Claimed</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(totals.paid) }}</div><div class="l">Settled / Paid</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(totals.disallowed) }}</div><div class="l">Disallowed</div></div>
-  <div class="stat"><div class="n">{{ '%.2f'|format(totals.outstanding) }}</div><div class="l">Outstanding</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.claimed) }}</div><div class="l">{{ tr("Claimed") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.paid) }}</div><div class="l">{{ tr("Settled / Paid") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.disallowed) }}</div><div class="l">{{ tr("Disallowed") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.2f'|format(totals.outstanding) }}</div><div class="l">{{ tr("Outstanding") }}</div></div>
 </div>
 
 <section class="card">
 {% if rows %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Claim</th><th>Patient</th><th>Insurer &amp; policy</th><th>Pre-auth</th><th class="right">Claimed</th><th class="right">Paid</th><th class="right">Disallowed</th><th>Status</th></tr></thead>
+  <thead><tr><th>{{ tr("Claim") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Insurer & policy") }}</th><th>{{ tr("Pre-auth") }}</th><th class="right">{{ tr("Claimed") }}</th><th class="right">{{ tr("Paid") }}</th><th class="right">{{ tr("Disallowed") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="{{ 'inactive' if r.status in ('Cancelled', 'Denied') }}">
@@ -56,12 +56,12 @@
       <td class="right nowrap">{{ '%.2f'|format(r.total_claimed) }}</td>
       <td class="right nowrap">{{ '%.2f'|format(r.total_paid) }}</td>
       <td class="right nowrap">{{ '%.2f'|format(r.total_disallowed) }}</td>
-      <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ r.status }}</span></td>
+      <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ tr(r.status) }}</span></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">No claims found.</p>{% endif %}
+{% else %}<p class="muted">{{ tr("No claims found.") }}</p>{% endif %}
 </section>
 {% endblock %}

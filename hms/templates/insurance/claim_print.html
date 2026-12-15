@@ -1,24 +1,24 @@
 {% extends "print_base.html" %}
 {% block title %}{{ c.claim_no }}{% endblock %}
-{% block subtitle %}Insurance claim statement{% endblock %}
+{% block subtitle %}{{ tr("Insurance claim statement") }}{% endblock %}
 {% block sheet %}
 <h1>{{ c.patient_name }}</h1>
 <dl class="kv">
-  <dt>Claim no.</dt><dd class="mono"><strong>{{ c.claim_no }}</strong> ({{ c.status }})</dd>
-  <dt>MRN</dt><dd class="mono">{{ c.mrn }}</dd>
-  <dt>Insurer</dt><dd>{{ c.ins_company }}</dd>
-  <dt>Policy</dt><dd class="mono">{{ c.ins_policy_number }}{% if c.ins_plan %} · {{ c.ins_plan }}{% endif %}</dd>
-  {% if c.ins_membership_no %}<dt>Member no.</dt><dd class="mono">{{ c.ins_membership_no }}</dd>{% endif %}
-  {% if c.preauth_no %}<dt>Pre-authorisation</dt><dd class="mono">{{ c.preauth_no }}</dd>{% endif %}
-  {% if c.approval_no %}<dt>Approval no.</dt><dd class="mono">{{ c.approval_no }}</dd>{% endif %}
-  {% if c.diagnosis_codes %}<dt>Diagnoses</dt><dd>{{ c.diagnosis_codes }}</dd>{% endif %}
-  {% if c.submitted_on %}<dt>Submitted</dt><dd>{{ c.submitted_on|nice_date }}{% if c.submission_ref %} · ref {{ c.submission_ref }}{% endif %}</dd>{% endif %}
+  <dt>{{ tr("Claim no.") }}</dt><dd class="mono"><strong>{{ c.claim_no }}</strong> ({{ c.status }})</dd>
+  <dt>{{ tr("MRN") }}</dt><dd class="mono">{{ c.mrn }}</dd>
+  <dt>{{ tr("Insurer") }}</dt><dd>{{ c.ins_company }}</dd>
+  <dt>{{ tr("Policy") }}</dt><dd class="mono">{{ c.ins_policy_number }}{% if c.ins_plan %} · {{ c.ins_plan }}{% endif %}</dd>
+  {% if c.ins_membership_no %}<dt>{{ tr("Member no.") }}</dt><dd class="mono">{{ c.ins_membership_no }}</dd>{% endif %}
+  {% if c.preauth_no %}<dt>{{ tr("Pre-authorisation") }}</dt><dd class="mono">{{ c.preauth_no }}</dd>{% endif %}
+  {% if c.approval_no %}<dt>{{ tr("Approval no.") }}</dt><dd class="mono">{{ c.approval_no }}</dd>{% endif %}
+  {% if c.diagnosis_codes %}<dt>{{ tr("Diagnoses") }}</dt><dd>{{ c.diagnosis_codes }}</dd>{% endif %}
+  {% if c.submitted_on %}<dt>{{ tr("Submitted") }}</dt><dd>{{ c.submitted_on|nice_date }}{% if c.submission_ref %} {{ tr("· ref") }} {{ c.submission_ref }}{% endif %}</dd>{% endif %}
 </dl>
 
 <section>
-  <h2>Claimed bills</h2>
+  <h2>{{ tr("Claimed bills") }}</h2>
   <table>
-    <thead><tr><th>Bill</th><th>Type</th><th class="right">Bill Net</th><th class="right">Patient Paid</th><th class="right">Claimed</th><th class="right">Paid</th><th class="right">Disallowed</th></tr></thead>
+    <thead><tr><th>{{ tr("Bill") }}</th><th>{{ tr("Type") }}</th><th class="right">{{ tr("Bill Net") }}</th><th class="right">{{ tr("Patient Paid") }}</th><th class="right">{{ tr("Claimed") }}</th><th class="right">{{ tr("Paid") }}</th><th class="right">{{ tr("Disallowed") }}</th></tr></thead>
     <tbody>
     {% for cb in cbills %}
       <tr>
@@ -33,18 +33,18 @@
     {% endfor %}
     </tbody>
     <tfoot>
-      <tr><th colspan="4">Totals</th><th class="right">{{ '%.2f'|format(c.total_claimed) }}</th><th class="right">{{ '%.2f'|format(c.total_paid) }}</th><th class="right">{{ '%.2f'|format(c.total_disallowed) }}</th></tr>
+      <tr><th colspan="4">{{ tr("Totals") }}</th><th class="right">{{ '%.2f'|format(c.total_claimed) }}</th><th class="right">{{ '%.2f'|format(c.total_paid) }}</th><th class="right">{{ '%.2f'|format(c.total_disallowed) }}</th></tr>
     </tfoot>
   </table>
 </section>
 
 {% if rems %}
 <section>
-  <h2>Remittances</h2>
+  <h2>{{ tr("Remittances") }}</h2>
   {% for r in rems %}
-    <div class="small">{{ r.received_on|nice_date }} · {{ r.remittance_no }} ({{ r.mode }}) · Paid {{ '%.2f'|format(r.total_paid) }}{% if r.total_disallowed > 0 %} · Disallowed {{ '%.2f'|format(r.total_disallowed) }}{% endif %}</div>
+    <div class="small">{{ r.received_on|nice_date }} · {{ r.remittance_no }} ({{ r.mode }}) · Paid {{ '%.2f'|format(r.total_paid) }}{% if r.total_disallowed > 0 %} {{ tr("· Disallowed") }} {{ '%.2f'|format(r.total_disallowed) }}{% endif %}</div>
   {% endfor %}
 </section>
 {% endif %}
-<div class="foot">Status: {{ c.status }}. This is a computer-generated insurance claim statement.</div>
+<div class="foot">{{ tr("Status:") }} {{ tr(c.status) }}. {{ tr("This is a computer-generated insurance claim statement.") }}</div>
 {% endblock %}

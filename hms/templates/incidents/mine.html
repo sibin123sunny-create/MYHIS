@@ -1,18 +1,18 @@
 {% extends "base.html" %}
-{% block title %}My incident reports{% endblock %}
+{% block title %}{{ tr("My incident reports") }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>My incident reports</h1>
-  <p class="muted">Reports you made under your name (anonymous ones are not listed) and what became of them.</p></div>
-  <div class="actions"><a class="btn primary" href="{{ url_for('incidents.report') }}">Report an incident</a></div>
+<div class="head"><div><h1>{{ tr("My incident reports") }}</h1>
+  <p class="muted">{{ tr("Reports you made under your name (anonymous ones are not listed) and what became of them.") }}</p></div>
+  <div class="actions"><a class="btn primary" href="{{ url_for('incidents.report') }}">{{ tr("Report an incident") }}</a></div>
 </div>
 <section class="card"><div class="table-wrap"><table>
-  <thead><tr><th>Number</th><th>Reported</th><th>What</th><th>Status</th><th>Outcome</th></tr></thead>
+  <thead><tr><th>{{ tr("Number") }}</th><th>{{ tr("Reported") }}</th><th>{{ tr("What") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Outcome") }}</th></tr></thead>
   <tbody>{% for i in rows %}
   <tr><td class="mono">{{ i.incident_no }}</td>
     <td class="nowrap">{{ i.reported_at|nice_date }}</td>
     <td>{{ i.kind }} · {{ i.category }}<div class="muted small">{{ i.description[:120] }}{{ '…' if i.description|length > 120 }}</div></td>
-    <td><span class="badge inc-{{ i.status|lower|replace(' ', '-') }}">{{ i.status }}</span></td>
+    <td><span class="badge inc-{{ i.status|lower|replace(' ', '-') }}">{{ tr(i.status) }}</span></td>
     <td class="small">{{ i.closure_summary or i.reject_reason or '' }}</td></tr>
-  {% else %}<tr><td colspan="5" class="muted">You have not reported any incidents under your name.</td></tr>{% endfor %}</tbody>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("You have not reported any incidents under your name.") }}</td></tr>{% endfor %}</tbody>
 </table></div></section>
 {% endblock %}

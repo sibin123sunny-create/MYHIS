@@ -10989,6 +10989,21 @@ def test_inpatient_pages_in_arabic_and_bilingual_admission_prints(app, client):
         db.commit()
 
 
+def test_insurance_reports_quality_privacy_pages_in_arabic(app, client):
+    """55b-5b: pre-authorisation, claims, eligibility, NPHIES messages, Reports & BI, incidents, infection control,
+    quality KPIs, privacy and retention in Arabic; dropdowns still submit English values."""
+    login(client)
+    arabic_pages_keep_english_values(app, client, {"preauth", "claims", "nphies_msg", "elig", "reports", "incidents",
+                                                   "infection", "kpis", "privacy", "retention"}, 10)
+    page = client.get("/quality/incidents/report").get_data(as_text=True)
+    assert 'dir="rtl"' in page and "ما الذي تبلّغ عنه؟" in page
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()
+    assert "What are you reporting?" in client.get("/quality/incidents/report").get_data(as_text=True)
+
+
 def test_bilingual_patient_prints_and_arabic_consent_text(client, app):
     login(client)
     with app.app_context():

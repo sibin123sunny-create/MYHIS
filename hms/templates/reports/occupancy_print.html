@@ -1,15 +1,15 @@
 {% extends "print_base.html" %}
-{% block title %}Bed Occupancy &amp; ALOS{% endblock %}
-{% block subtitle %}{{ frm|nice_date }} to {{ to|nice_date }}{% endblock %}
+{% block title %}{{ tr("Bed Occupancy & ALOS") }}{% endblock %}
+{% block subtitle %}{{ frm|nice_date }} {{ tr("to") }} {{ to|nice_date }}{% endblock %}
 {% block sheet %}
-<h1>Bed Occupancy &amp; ALOS</h1>
+<h1>{{ tr("Bed Occupancy & ALOS") }}</h1>
 <dl class="kv">
-  <dt>Occupancy</dt><dd>{{ '%.1f'|format(occupancy) }}% ({{ '%.2f'|format(patient_days) }} / {{ avail_days }} bed-days across {{ beds }} beds)</dd>
-  <dt>Admissions / Discharges</dt><dd>{{ admitted }} admitted · {{ discharged }} discharged · ALOS {{ '%.2f'|format(alos) }} days</dd>
-  <dt>Readmissions / Mortality</dt><dd>{{ readmissions }} 30-day readmissions ({{ '%.1f'|format(readmission_rate) }}%) · {{ deaths }} deaths ({{ '%.1f'|format(mortality_rate) }}%)</dd>
+  <dt>{{ tr("Occupancy") }}</dt><dd>{{ '%.1f'|format(occupancy) }}% ({{ '%.2f'|format(patient_days) }} / {{ avail_days }} {{ tr("bed-days across") }} {{ beds }} {{ tr("beds)") }}</dd>
+  <dt>{{ tr("Admissions / Discharges") }}</dt><dd>{{ admitted }} {{ tr("admitted ·") }} {{ discharged }} {{ tr("discharged · ALOS") }} {{ '%.2f'|format(alos) }} {{ tr("days") }}</dd>
+  <dt>{{ tr("Readmissions / Mortality") }}</dt><dd>{{ readmissions }} {{ tr("30-day readmissions (") }}{{ '%.1f'|format(readmission_rate) }}%) · {{ deaths }} {{ tr("deaths (") }}{{ '%.1f'|format(mortality_rate) }}%)</dd>
 </dl>
-<section><h2>By nursing station</h2>
-  <table><thead><tr><th>Station</th><th class="right">Beds</th><th class="right">Avail days</th><th class="right">Patient-days</th><th class="right">Occupancy</th></tr></thead>
+<section><h2>{{ tr("By nursing station") }}</h2>
+  <table><thead><tr><th>{{ tr("Station") }}</th><th class="right">{{ tr("Beds") }}</th><th class="right">{{ tr("Avail days") }}</th><th class="right">{{ tr("Patient-days") }}</th><th class="right">{{ tr("Occupancy") }}</th></tr></thead>
   <tbody>{% for s in stations %}<tr><td>{{ s.name }}</td><td class="right">{{ s.beds }}</td><td class="right">{{ s.avail_days }}</td><td class="right">{{ '%.2f'|format(s.patient_days) }}</td><td class="right">{{ '%.1f'|format(s.occupancy) }}%</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endblock %}

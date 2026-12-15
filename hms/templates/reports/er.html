@@ -1,49 +1,49 @@
 {% extends "base.html" %}
-{% block title %}ER Waiting Times{% endblock %}
+{% block title %}{{ tr("ER Waiting Times") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>ER Waiting Times</h1>
-    <p class="muted">Time to triage, wait to doctor against triage targets, total ER stay and dispositions ({{ frm|nice_date }} – {{ to|nice_date }}).</p>
+    <h1>{{ tr("ER Waiting Times") }}</h1>
+    <p class="muted">{{ tr("Time to triage, wait to doctor against triage targets, total ER stay and dispositions (") }}{{ frm|nice_date }} – {{ to|nice_date }}).</p>
   </div>
   <div class="actions">
-    <a class="btn" href="{{ url_for('reports.er', format='csv', **{'from': frm, 'to': to}) }}">Export CSV</a>
-    {% if can('bi_er', 'print') %}<a class="btn" href="{{ url_for('reports.er_print', **{'from': frm, 'to': to}) }}" target="_blank">Print</a>{% endif %}
+    <a class="btn" href="{{ url_for('reports.er', format='csv', **{'from': frm, 'to': to}) }}">{{ tr("Export CSV") }}</a>
+    {% if can('bi_er', 'print') %}<a class="btn" href="{{ url_for('reports.er_print', **{'from': frm, 'to': to}) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
   </div>
 </div>
 {% include "reports/_period.html" %}
 
 <div class="stats">
-  <div class="stat"><div class="n">{{ visits }}</div><div class="l">ER visits ({{ triaged }} triaged)</div></div>
-  <div class="stat"><div class="n">{{ '%.1f'|format(avg_triage_wait) }} min</div><div class="l">Avg wait to triage</div></div>
-  <div class="stat"><div class="n">{{ '%.1f'|format(avg_doc_wait) }} min</div><div class="l">Avg wait to doctor (median {{ '%.1f'|format(median_doc_wait) }})</div></div>
-  <div class="stat"><div class="n">{{ '%.1f'|format(within_target_pct) }}%</div><div class="l">Seen within triage target</div></div>
-  <div class="stat"><div class="n">{{ '%.1f'|format(avg_los) }} min</div><div class="l">Avg total ER stay</div></div>
-  <div class="stat"><div class="n">{{ admitted }} ({{ '%.1f'|format(admission_rate) }}%)</div><div class="l">Admitted · {{ trauma }} trauma · {{ mlc }} MLC · {{ code_blues }} Code Blue</div></div>
+  <div class="stat"><div class="n">{{ visits }}</div><div class="l">{{ tr("ER visits (") }}{{ triaged }} {{ tr("triaged)") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(avg_triage_wait) }} {{ tr("min") }}</div><div class="l">{{ tr("Avg wait to triage") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(avg_doc_wait) }} {{ tr("min") }}</div><div class="l">{{ tr("Avg wait to doctor (median") }} {{ '%.1f'|format(median_doc_wait) }})</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(within_target_pct) }}%</div><div class="l">{{ tr("Seen within triage target") }}</div></div>
+  <div class="stat"><div class="n">{{ '%.1f'|format(avg_los) }} {{ tr("min") }}</div><div class="l">{{ tr("Avg total ER stay") }}</div></div>
+  <div class="stat"><div class="n">{{ admitted }} ({{ '%.1f'|format(admission_rate) }}%)</div><div class="l">{{ tr("Admitted ·") }} {{ trauma }} {{ tr("trauma ·") }} {{ mlc }} {{ tr("MLC ·") }} {{ code_blues }} {{ tr("Code Blue") }}</div></div>
 </div>
 
 <div class="two-col">
   <section class="card">
-    <h2>By triage level</h2>
+    <h2>{{ tr("By triage level") }}</h2>
     <div class="table-wrap"><table>
-      <thead><tr><th>Level</th><th class="right">Visits</th><th class="right">Target</th><th class="right">Avg wait</th><th class="right">Median</th><th class="right">Within target</th></tr></thead>
+      <thead><tr><th>{{ tr("Level") }}</th><th class="right">{{ tr("Visits") }}</th><th class="right">{{ tr("Target") }}</th><th class="right">{{ tr("Avg wait") }}</th><th class="right">{{ tr("Median") }}</th><th class="right">{{ tr("Within target") }}</th></tr></thead>
       <tbody>{% for l in levels %}
         <tr><td>{{ l.label }}</td><td class="right">{{ l.visits }}</td>
             <td class="right">{{ (l.target ~ ' min') if l.target is not none else '—' }}</td>
-            <td class="right">{{ '%.1f'|format(l.avg_wait) }} min</td>
-            <td class="right">{{ '%.1f'|format(l.median_wait) }} min</td>
+            <td class="right">{{ '%.1f'|format(l.avg_wait) }} {{ tr("min") }}</td>
+            <td class="right">{{ '%.1f'|format(l.median_wait) }} {{ tr("min") }}</td>
             <td class="right">{{ ('%.1f'|format(l.within_pct) ~ '%') if l.within_pct is not none else '—' }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
   </section>
   <section class="card">
-    <h2>Dispositions</h2>
+    <h2>{{ tr("Dispositions") }}</h2>
     {% if dispositions %}
     <div class="table-wrap"><table>
-      <thead><tr><th>Disposition</th><th class="right">Visits</th><th class="right">Share</th></tr></thead>
+      <thead><tr><th>{{ tr("Disposition") }}</th><th class="right">{{ tr("Visits") }}</th><th class="right">{{ tr("Share") }}</th></tr></thead>
       <tbody>{% for d in dispositions %}<tr><td>{{ d.name }}</td><td class="right">{{ d.count }}</td><td class="right">{{ '%.1f'|format(d.pct) }}%</td></tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<p class="muted">No ER visits in this period.</p>{% endif %}
+    {% else %}<p class="muted">{{ tr("No ER visits in this period.") }}</p>{% endif %}
   </section>
 </div>
 {% endblock %}

@@ -1,24 +1,24 @@
 {% extends "print_base.html" %}
 {% block title %}{{ i.incident_no }}{% endblock %}
-{% block subtitle %}Incident report – confidential, for quality improvement{% endblock %}
+{% block subtitle %}{{ tr("Incident report – confidential, for quality improvement") }}{% endblock %}
 {% block sheet %}
 <h1>{{ i.incident_no }} · {{ i.kind }} · {{ i.category }}</h1>
-<p>Harm: <strong>{{ i.harm }}</strong>{% if i.sentinel %} · <strong>Sentinel event</strong>{% endif %} · Status: {{ i.status }}</p>
-<section><h2>Report</h2>
-  <p>Occurred {{ i.occurred_at|nice_date }} {{ i.occurred_at[11:16] }} · {{ i.department or '' }} {{ i.location or '' }}</p>
-  <p>Reported {{ i.reported_at|nice_date }} {{ 'anonymously' if i.anonymous else 'by ' ~ (i.reporter_name or '') }}{% if i.mrn %} · patient {{ i.patient_name }} ({{ i.mrn }}){% endif %}</p>
+<p>{{ tr("Harm:") }} <strong>{{ tr(i.harm) }}</strong>{% if i.sentinel %} · <strong>{{ tr("Sentinel event") }}</strong>{% endif %} {{ tr("· Status:") }} {{ i.status }}</p>
+<section><h2>{{ tr("Report") }}</h2>
+  <p>{{ tr("Occurred") }} {{ i.occurred_at|nice_date }} {{ i.occurred_at[11:16] }} · {{ i.department or '' }} {{ i.location or '' }}</p>
+  <p>{{ tr("Reported") }} {{ i.reported_at|nice_date }} {{ 'anonymously' if i.anonymous else 'by ' ~ (i.reporter_name or '') }}{% if i.mrn %} {{ tr("· patient") }} {{ i.patient_name }} ({{ i.mrn }}){% endif %}</p>
   <p class="pre">{{ i.description }}</p>
-  {% if i.immediate_action %}<p><strong>Immediate action:</strong> {{ i.immediate_action }}</p>{% endif %}
-  {% if i.people_involved %}<p><strong>People involved:</strong> {{ i.people_involved }}</p>{% endif %}</section>
-<section><h2>Investigation</h2>
-  <p>Investigator: {{ i.investigator_name or '—' }}{% if i.rca_due %} · RCA due {{ i.rca_due|nice_date }}{% endif %}</p>
-  <p><strong>Contributing factors:</strong> {{ i.contributing_factors or '—' }}</p>
-  <p><strong>Root cause:</strong> {{ i.root_cause or '—' }}</p></section>
-<section><h2>Actions</h2>
-  <table><thead><tr><th>Type</th><th>Action</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead>
-  <tbody>{% for a in actions %}<tr><td>{{ a.kind }}</td><td>{{ a.action }}</td><td>{{ a.owner }}</td><td>{{ a.due_date|nice_date }}</td><td>{{ a.status }}{% if a.note %} – {{ a.note }}{% endif %}</td></tr>
-  {% else %}<tr><td colspan="5">None</td></tr>{% endfor %}</tbody></table></section>
-<section><h2>Closure</h2>
-  {% if i.status == 'Closed' %}<p>{{ i.closure_summary }}</p><p><strong>Lessons:</strong> {{ i.lessons }}</p>
-  {% elif i.status == 'Rejected' %}<p>Rejected: {{ i.reject_reason }}</p>{% else %}<p>Open</p>{% endif %}</section>
+  {% if i.immediate_action %}<p><strong>{{ tr("Immediate action:") }}</strong> {{ i.immediate_action }}</p>{% endif %}
+  {% if i.people_involved %}<p><strong>{{ tr("People involved:") }}</strong> {{ i.people_involved }}</p>{% endif %}</section>
+<section><h2>{{ tr("Investigation") }}</h2>
+  <p>{{ tr("Investigator:") }} {{ i.investigator_name or '—' }}{% if i.rca_due %} {{ tr("· RCA due") }} {{ i.rca_due|nice_date }}{% endif %}</p>
+  <p><strong>{{ tr("Contributing factors:") }}</strong> {{ i.contributing_factors or '—' }}</p>
+  <p><strong>{{ tr("Root cause:") }}</strong> {{ i.root_cause or '—' }}</p></section>
+<section><h2>{{ tr("Actions") }}</h2>
+  <table><thead><tr><th>{{ tr("Type") }}</th><th>{{ tr("Action") }}</th><th>{{ tr("Owner") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for a in actions %}<tr><td>{{ tr(a.kind) }}</td><td>{{ a.action }}</td><td>{{ a.owner }}</td><td>{{ a.due_date|nice_date }}</td><td>{{ a.status }}{% if a.note %} – {{ a.note }}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5">{{ tr("None") }}</td></tr>{% endfor %}</tbody></table></section>
+<section><h2>{{ tr("Closure") }}</h2>
+  {% if i.status == 'Closed' %}<p>{{ i.closure_summary }}</p><p><strong>{{ tr("Lessons:") }}</strong> {{ i.lessons }}</p>
+  {% elif i.status == 'Rejected' %}<p>{{ tr("Rejected:") }} {{ i.reject_reason }}</p>{% else %}<p>{{ tr("Open") }}</p>{% endif %}</section>
 {% endblock %}

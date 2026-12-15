@@ -1,72 +1,71 @@
 {% extends "base.html" %}
-{% block title %}Privacy · {{ p.full_name }}{% endblock %}
+{% block title %}{{ tr("Privacy ·") }} {{ p.full_name }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Privacy · {{ p.full_name }}</h1><p class="muted"><span class="mono">{{ p.mrn }}</span>
-    · <a href="{{ url_for('patients.view', pid=p.id) }}">Patient record</a></p></div>
+  <div><h1>{{ tr("Privacy ·") }} {{ p.full_name }}</h1><p class="muted"><span class="mono">{{ p.mrn }}</span>
+    · <a href="{{ url_for('patients.view', pid=p.id) }}">{{ tr("Patient record") }}</a></p></div>
   <div class="actions">
-    {% if can('privacy_consents', 'print') and n %}<a class="btn" href="{{ url_for('privacy.print_form', pid=p.id) }}" target="_blank">Print notice &amp; form</a>{% endif %}
+    {% if can('privacy_consents', 'print') and n %}<a class="btn" href="{{ url_for('privacy.print_form', pid=p.id) }}" target="_blank">{{ tr("Print notice & form") }}</a>{% endif %}
     {% if can('privacy_consents', 'export') %}<a class="btn ghost" href="{{ url_for('privacy.export', pid=p.id) }}"
-       data-confirm="Download a copy of all of this patient's data? Hand it only to the patient (or their legal representative) after checking their identity. The download is recorded in the audit trail.">Export patient's data</a>{% endif %}
+       data-confirm="Download a copy of all of this patient's data? Hand it only to the patient (or their legal representative) after checking their identity. The download is recorded in the audit trail.">{{ tr("Export patient's data") }}</a>{% endif %}
   </div>
 </div>
 {% include "privacy/_banner.html" %}
-<section class="card"><h2>In force</h2>
+<section class="card"><h2>{{ tr("In force") }}</h2>
   {% if rows %}<div class="table-wrap"><table>
-  <thead><tr><th>Purpose</th><th>Decision</th><th>Notice</th><th>How</th><th>Recorded</th><th></th></tr></thead>
+  <thead><tr><th>{{ tr("Purpose") }}</th><th>{{ tr("Decision") }}</th><th>{{ tr("Notice") }}</th><th>{{ tr("How") }}</th><th>{{ tr("Recorded") }}</th><th></th></tr></thead>
   <tbody>{% for r in rows %}
   <tr><td>{{ r.purpose_name }}</td>
-    <td>{% if r.withdrawn_at %}<span class="badge s-cancelled">Withdrawn</span><div class="muted small">{{ r.withdrawn_at|nice_date }} · {{ r.withdraw_reason }}</div>
-        {% elif r.decision == 'Declined' %}<span class="badge s-cancelled">Declined</span>
-        {% elif r.decision == 'Given' %}<span class="badge s-completed">Consent given</span>
-        {% else %}<span class="badge">Informed</span>{% endif %}</td>
+    <td>{% if r.withdrawn_at %}<span class="badge s-cancelled">{{ tr("Withdrawn") }}</span><div class="muted small">{{ r.withdrawn_at|nice_date }} · {{ r.withdraw_reason }}</div>
+        {% elif r.decision == 'Declined' %}<span class="badge s-cancelled">{{ tr("Declined") }}</span>
+        {% elif r.decision == 'Given' %}<span class="badge s-completed">{{ tr("Consent given") }}</span>
+        {% else %}<span class="badge">{{ tr("Informed") }}</span>{% endif %}</td>
     <td>v{{ r.notice_version }}</td>
     <td class="small nowrap">{{ r.method }}<div class="muted">{{ r.given_by }}</div>{% if r.guardian_name %} ({{ r.guardian_name }}){% endif %}</td>
     <td class="small nowrap">{{ r.recorded_at|nice_date }}<div class="muted">{{ r.recorded_by_name or '' }}</div></td>
     <td>{% if r.optional and r.decision == 'Given' and not r.withdrawn_at and can('privacy_consents', 'record') %}
       <form method="post" action="{{ url_for('privacy.withdraw', cid=r.id) }}" class="inline toolbar">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input name="reason" maxlength="200" required placeholder="How the patient asked" aria-label="How the patient asked to withdraw">
-        <button class="btn small">Withdraw</button></form>{% endif %}</td></tr>
+        <input name="reason" maxlength="200" required placeholder="{{ tr('How the patient asked') }}" aria-label="{{ tr('How the patient asked to withdraw') }}">
+        <button class="btn small">{{ tr("Withdraw") }}</button></form>{% endif %}</td></tr>
   {% endfor %}</tbody></table></div>
-  {% else %}<p class="muted">The privacy notice has not been recorded for this patient.</p>{% endif %}
+  {% else %}<p class="muted">{{ tr("The privacy notice has not been recorded for this patient.") }}</p>{% endif %}
 </section>
 {% if can('privacy_consents', 'record') and n %}
 <form class="card" method="post" action="{{ url_for('privacy.record', pid=p.id) }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>Record the privacy notice (version {{ n.version }})</h2>
-  <p class="muted small">Give the patient the notice (print it, or show it on screen), then record their choices for the optional uses.
-    Recording again replaces the choices in force; earlier records are kept below.</p>
-  <details><summary>Read the notice</summary>
+  <h2>{{ tr("Record the privacy notice (version") }} {{ n.version }})</h2>
+  <p class="muted small">{{ tr("Give the patient the notice (print it, or show it on screen), then record their choices for the optional uses. Recording again replaces the choices in force; earlier records are kept below.") }}</p>
+  <details><summary>{{ tr("Read the notice") }}</summary>
     <p class="pre small" dir="ltr" lang="en">{{ n.body }}</p>
     {% if n.body_ar %}<p class="pre small" dir="rtl" lang="ar">{{ n.body_ar }}</p>{% endif %}</details>
   <div class="table-wrap"><table>
-    <thead><tr><th>Purpose</th><th>Legal basis</th><th>Patient's choice</th></tr></thead>
+    <thead><tr><th>{{ tr("Purpose") }}</th><th>{{ tr("Legal basis") }}</th><th>{{ tr("Patient's choice") }}</th></tr></thead>
     <tbody>{% for pu in purposes %}{% set cur = (rows|selectattr('purpose_id', 'equalto', pu.id)|list or [none])[0] %}
     <tr><td>{{ pu.name }}{% if pu.name_ar %}<div class="muted small" dir="rtl">{{ pu.name_ar }}</div>{% endif %}</td>
-      <td class="small">{{ pu.legal_basis }}</td>
+      <td class="small">{{ tr(pu.legal_basis) }}</td>
       <td>{% if pu.optional %}
         {% set was = cur.decision if cur and not cur.withdrawn_at else ('Declined' if cur else '') %}
-        <label class="check"><input type="radio" name="decision_{{ pu.id }}" value="Given" required {{ 'checked' if was == 'Given' }}> Gives consent</label>
-        <label class="check"><input type="radio" name="decision_{{ pu.id }}" value="Declined" {{ 'checked' if was == 'Declined' }}> Declines</label>
-        {% else %}<span class="muted small">Informed (no consent needed)</span>{% endif %}</td></tr>
+        <label class="check"><input type="radio" name="decision_{{ pu.id }}" value="Given" required {{ 'checked' if was == 'Given' }}> {{ tr("Gives consent") }}</label>
+        <label class="check"><input type="radio" name="decision_{{ pu.id }}" value="Declined" {{ 'checked' if was == 'Declined' }}> {{ tr("Declines") }}</label>
+        {% else %}<span class="muted small">{{ tr("Informed (no consent needed)") }}</span>{% endif %}</td></tr>
     {% endfor %}</tbody></table></div>
   <div class="grid">
-    <label>Notice given by
-      <select name="method" required>{% for m in METHODS %}<option>{{ m }}</option>{% endfor %}</select></label>
-    <label>Received by
-      <select name="given_by" id="given_by">{% for x in GIVEN_BY %}<option>{{ x }}</option>{% endfor %}</select></label>
-    <label data-show-for="#given_by" data-show-values="Guardian">Guardian's name<input name="guardian_name" maxlength="120" data-require></label>
+    <label>{{ tr("Notice given by") }}
+      <select name="method" required>{% for m in METHODS %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Received by") }}
+      <select name="given_by" id="given_by">{% for x in GIVEN_BY %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></label>
+    <label data-show-for="#given_by" data-show-values="Guardian">{{ tr("Guardian's name") }}<input name="guardian_name" maxlength="120" data-require></label>
   </div>
-  <label class="check"><input type="checkbox" name="confirm" value="1" required> The patient (or guardian) received the privacy notice</label>
-  <div class="actions"><button class="btn primary">Record</button></div>
+  <label class="check"><input type="checkbox" name="confirm" value="1" required> {{ tr("The patient (or guardian) received the privacy notice") }}</label>
+  <div class="actions"><button class="btn primary">{{ tr("Record") }}</button></div>
 </form>
 {% endif %}
 {% if history %}
-<section class="card"><h2>Earlier records</h2><div class="table-wrap"><table>
-  <thead><tr><th>Purpose</th><th>Decision</th><th>Notice</th><th>Recorded</th><th>Replaced</th></tr></thead>
+<section class="card"><h2>{{ tr("Earlier records") }}</h2><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Purpose") }}</th><th>{{ tr("Decision") }}</th><th>{{ tr("Notice") }}</th><th>{{ tr("Recorded") }}</th><th>{{ tr("Replaced") }}</th></tr></thead>
   <tbody>{% for r in history %}
-  <tr><td>{{ r.purpose_name }}</td><td>{{ r.decision }}{% if r.withdrawn_at %} → withdrawn {{ r.withdrawn_at|nice_date }}{% endif %}</td>
+  <tr><td>{{ r.purpose_name }}</td><td>{{ r.decision }}{% if r.withdrawn_at %} {{ tr("→ withdrawn") }} {{ r.withdrawn_at|nice_date }}{% endif %}</td>
     <td>v{{ r.notice_version }}</td><td class="small nowrap">{{ r.recorded_at|nice_date }} · {{ r.recorded_by_name or '' }}</td>
     <td class="small nowrap">{{ r.superseded_at|nice_date }}</td></tr>
   {% endfor %}</tbody></table></div></section>

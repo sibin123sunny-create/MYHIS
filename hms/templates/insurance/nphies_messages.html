@@ -1,31 +1,31 @@
 {% extends "base.html" %}
-{% block title %}NPHIES Messages{% endblock %}
+{% block title %}{{ tr("NPHIES Messages") }}{% endblock %}
 {% block content %}
 <div class="head">
   <div>
-    <h1>NPHIES Messages</h1>
-    <p class="muted small">Mode: <strong>{{ st.mode or 'Mock' }}</strong>{% if not st.enabled %} · <span class="warn-text">Dispatch switched off</span>{% endif %} · Build and validate FHIR R4 bundles from pre-authorisations and claims.</p>
+    <h1>{{ tr("NPHIES Messages") }}</h1>
+    <p class="muted small">{{ tr("Mode:") }} <strong>{{ st.mode or tr('Mock') }}</strong>{% if not st.enabled %} · <span class="warn-text">{{ tr("Dispatch switched off") }}</span>{% endif %} {{ tr("· Build and validate FHIR R4 bundles from pre-authorisations and claims.") }}</p>
   </div>
-  {% if can('nphies_setup') %}<div class="actions"><a class="btn ghost" href="{{ url_for('nphies.settings_view') }}">Master → NPHIES</a></div>{% endif %}
+  {% if can('nphies_setup') %}<div class="actions"><a class="btn ghost" href="{{ url_for('nphies.settings_view') }}">{{ tr("Master → NPHIES") }}</a></div>{% endif %}
 </div>
 
 <form method="get" class="toolbar">
   <select name="type" data-autosubmit>
-    <option value="">All message types</option>
-    {% for t in types %}<option {{ 'selected' if mtype == t }}>{{ t }}</option>{% endfor %}
+    <option value="">{{ tr("All message types") }}</option>
+    {% for t in types %}<option value="{{ t }}" {{ 'selected' if mtype == t }}>{{ tr(t) }}</option>{% endfor %}
   </select>
   <select name="status" data-autosubmit>
-    <option value="">All statuses</option>
-    {% for s in statuses %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
+    <option value="">{{ tr("All statuses") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ tr(s) }}</option>{% endfor %}
   </select>
-  <input name="q" value="{{ q }}" placeholder="Message #, MRN, patient, payer ID">
-  <button class="btn">Filter</button>
+  <input name="q" value="{{ q }}" placeholder="{{ tr('Message #, MRN, patient, payer ID') }}">
+  <button class="btn">{{ tr("Filter") }}</button>
 </form>
 
 <section class="card">
   <div class="table-wrap">
   <table>
-    <thead><tr><th>Message #</th><th>Type</th><th>Patient</th><th>Linked record</th><th>Payer ID</th><th>Status</th><th>Outcome</th><th>Created</th><th></th></tr></thead>
+    <thead><tr><th>{{ tr("Message #") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Linked record") }}</th><th>{{ tr("Payer ID") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Outcome") }}</th><th>{{ tr("Created") }}</th><th></th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>
@@ -38,13 +38,13 @@
           {% if not r.preauth_id and not r.claim_id %}—{% endif %}
         </td>
         <td class="mono small nowrap">{{ r.payer_id or '—' }}</td>
-        <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ r.status }}</span>{% if r.http_status %} <span class="muted small">HTTP {{ r.http_status }}</span>{% endif %}</td>
+        <td><span class="badge {{ STATUS_CLASS.get(r.status, '') }}">{{ tr(r.status) }}</span>{% if r.http_status %} <span class="muted small">{{ tr("HTTP") }} {{ r.http_status }}</span>{% endif %}</td>
         <td class="small">{{ r.outcome_text or '—' }}</td>
         <td class="nowrap small">{{ r.created_at|nice_date }} {{ r.created_at[11:16]|time12 }}</td>
-        <td class="right"><a class="btn small ghost" href="{{ url_for('nphies_msg.view', mid=r.id) }}">Inspect</a></td>
+        <td class="right"><a class="btn small ghost" href="{{ url_for('nphies_msg.view', mid=r.id) }}">{{ tr("Inspect") }}</a></td>
       </tr>
     {% else %}
-      <tr><td colspan="9" class="muted">No NPHIES messages yet. Open a pre-authorisation or claim and click <em>Build &amp; validate NPHIES bundle</em>.</td></tr>
+      <tr><td colspan="9" class="muted">{{ tr("No NPHIES messages yet. Open a pre-authorisation or claim and click") }} <em>{{ tr("Build & validate NPHIES bundle") }}</em>.</td></tr>
     {% endfor %}
     </tbody>
   </table>

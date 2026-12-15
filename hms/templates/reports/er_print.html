@@ -1,14 +1,14 @@
 {% extends "print_base.html" %}
-{% block title %}ER Waiting Times{% endblock %}
-{% block subtitle %}{{ frm|nice_date }} to {{ to|nice_date }}{% endblock %}
+{% block title %}{{ tr("ER Waiting Times") }}{% endblock %}
+{% block subtitle %}{{ frm|nice_date }} {{ tr("to") }} {{ to|nice_date }}{% endblock %}
 {% block sheet %}
-<h1>ER Waiting Times</h1>
+<h1>{{ tr("ER Waiting Times") }}</h1>
 <dl class="kv">
-  <dt>Visits</dt><dd>{{ visits }} ER visits ({{ triaged }} triaged) · {{ admitted }} admitted ({{ '%.1f'|format(admission_rate) }}%) · Trauma {{ trauma }} · MLC {{ mlc }} · Code Blue {{ code_blues }}</dd>
-  <dt>Waiting times</dt><dd>Avg triage {{ '%.1f'|format(avg_triage_wait) }} min · Avg doctor {{ '%.1f'|format(avg_doc_wait) }} min (median {{ '%.1f'|format(median_doc_wait) }} min) · Within target {{ '%.1f'|format(within_target_pct) }}% · Avg ER stay {{ '%.1f'|format(avg_los) }} min</dd>
+  <dt>{{ tr("Visits") }}</dt><dd>{{ visits }} {{ tr("ER visits (") }}{{ triaged }} {{ tr("triaged) ·") }} {{ admitted }} {{ tr("admitted (") }}{{ '%.1f'|format(admission_rate) }}%) · Trauma {{ trauma }} {{ tr("· MLC") }} {{ mlc }} {{ tr("· Code Blue") }} {{ code_blues }}</dd>
+  <dt>{{ tr("Waiting times") }}</dt><dd>{{ tr("Avg triage") }} {{ '%.1f'|format(avg_triage_wait) }} {{ tr("min · Avg doctor") }} {{ '%.1f'|format(avg_doc_wait) }} {{ tr("min (median") }} {{ '%.1f'|format(median_doc_wait) }} {{ tr("min) · Within target") }} {{ '%.1f'|format(within_target_pct) }}% · Avg ER stay {{ '%.1f'|format(avg_los) }} {{ tr("min") }}</dd>
 </dl>
-<section><h2>By triage level</h2>
-  <table><thead><tr><th>Level</th><th class="right">Visits</th><th class="right">Target</th><th class="right">Avg wait</th><th class="right">Median</th><th class="right">Within target</th></tr></thead>
-  <tbody>{% for l in levels %}<tr><td>{{ l.label }}</td><td class="right">{{ l.visits }}</td><td class="right">{{ (l.target ~ ' min') if l.target is not none else '—' }}</td><td class="right">{{ '%.1f'|format(l.avg_wait) }} min</td><td class="right">{{ '%.1f'|format(l.median_wait) }} min</td><td class="right">{{ ('%.1f'|format(l.within_pct) ~ '%') if l.within_pct is not none else '—' }}</td></tr>{% endfor %}</tbody></table>
+<section><h2>{{ tr("By triage level") }}</h2>
+  <table><thead><tr><th>{{ tr("Level") }}</th><th class="right">{{ tr("Visits") }}</th><th class="right">{{ tr("Target") }}</th><th class="right">{{ tr("Avg wait") }}</th><th class="right">{{ tr("Median") }}</th><th class="right">{{ tr("Within target") }}</th></tr></thead>
+  <tbody>{% for l in levels %}<tr><td>{{ l.label }}</td><td class="right">{{ l.visits }}</td><td class="right">{{ (l.target ~ ' min') if l.target is not none else '—' }}</td><td class="right">{{ '%.1f'|format(l.avg_wait) }} {{ tr("min") }}</td><td class="right">{{ '%.1f'|format(l.median_wait) }} {{ tr("min") }}</td><td class="right">{{ ('%.1f'|format(l.within_pct) ~ '%') if l.within_pct is not none else '—' }}</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endblock %}

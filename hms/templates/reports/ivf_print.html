@@ -1,15 +1,15 @@
 {% extends "print_base.html" %}
-{% block title %}IVF Outcomes{% endblock %}
-{% block subtitle %}{{ frm|nice_date }} to {{ to|nice_date }}{% endblock %}
+{% block title %}{{ tr("IVF Outcomes") }}{% endblock %}
+{% block subtitle %}{{ frm|nice_date }} {{ tr("to") }} {{ to|nice_date }}{% endblock %}
 {% block sheet %}
-<h1>IVF Outcomes</h1>
+<h1>{{ tr("IVF Outcomes") }}</h1>
 <dl class="kv">
-  <dt>Cycles</dt><dd>{{ totals.cycles }} total · {{ totals.completed }} completed · {{ totals.transferred }} transfers · {{ totals.freeze_all }} closed without transfer · {{ totals.donor }} donor cycles</dd>
-  <dt>Outcomes</dt><dd>Positive beta hCG: {{ totals.beta_pos }} ({{ '%.1f'|format(totals.beta_pct) }}%) · Clinical pregnancy: {{ totals.clinical_preg }} ({{ '%.1f'|format(totals.preg_pct) }}%) · Avg oocytes: {{ '%.1f'|format(totals.avg_oocytes) }}</dd>
-  <dt>Embryos</dt><dd>{{ embryos.total }} total · {{ embryos.transferred }} transferred · {{ embryos.frozen }} frozen · {{ embryos.arrested }} arrested · {{ embryos.discarded }} discarded</dd>
+  <dt>{{ tr("Cycles") }}</dt><dd>{{ totals.cycles }} {{ tr("total ·") }} {{ totals.completed }} {{ tr("completed ·") }} {{ totals.transferred }} {{ tr("transfers ·") }} {{ totals.freeze_all }} {{ tr("closed without transfer ·") }} {{ totals.donor }} {{ tr("donor cycles") }}</dd>
+  <dt>{{ tr("Outcomes") }}</dt><dd>{{ tr("Positive beta hCG:") }} {{ totals.beta_pos }} ({{ '%.1f'|format(totals.beta_pct) }}%) · Clinical pregnancy: {{ totals.clinical_preg }} ({{ '%.1f'|format(totals.preg_pct) }}%) · Avg oocytes: {{ '%.1f'|format(totals.avg_oocytes) }}</dd>
+  <dt>{{ tr("Embryos") }}</dt><dd>{{ embryos.total }} {{ tr("total ·") }} {{ embryos.transferred }} {{ tr("transferred ·") }} {{ embryos.frozen }} {{ tr("frozen ·") }} {{ embryos.arrested }} {{ tr("arrested ·") }} {{ embryos.discarded }} {{ tr("discarded") }}</dd>
 </dl>
-<section><h2>By cycle type</h2>
-  <table><thead><tr><th>Type</th><th class="right">Cycles</th><th class="right">Transfers</th><th class="right">hCG+</th><th class="right">Clinical preg.</th><th class="right">Preg. rate</th></tr></thead>
+<section><h2>{{ tr("By cycle type") }}</h2>
+  <table><thead><tr><th>{{ tr("Type") }}</th><th class="right">{{ tr("Cycles") }}</th><th class="right">{{ tr("Transfers") }}</th><th class="right">{{ tr("hCG+") }}</th><th class="right">{{ tr("Clinical preg.") }}</th><th class="right">{{ tr("Preg. rate") }}</th></tr></thead>
   <tbody>{% for r in by_type %}<tr><td>{{ r.name }}</td><td class="right">{{ r.cycles }}</td><td class="right">{{ r.transferred }}</td><td class="right">{{ r.beta_pos }}</td><td class="right">{{ r.clinical_preg }}</td><td class="right">{{ '%.1f'|format(r.preg_pct) }}%</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endblock %}
