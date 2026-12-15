@@ -225,8 +225,8 @@ Update in the same change:
 - `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md` when their subject changes (new component, layer,
   table / column, endpoint, environment variable).
 - `README.md` when installation or operation changes.
-- The daily log `Daily Development/Daily Update.md` when the user asks for it (one heading per day, numbered
-  messages).
+- The daily log `Daily Development/Daily Update.md` together with the other documents at each phase / push (one
+  heading per day; the day's work, commits and decisions).
 
 Keep documents factual: describe what the code does; mark planned items as future.
 

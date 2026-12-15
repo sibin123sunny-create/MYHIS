@@ -25,7 +25,8 @@ Look things up in these as needed:
 - `ARCHITECTURE.md`: structure, security and deployment.
 - `TESTING.md`: test strategy.
 - `README.md`: features for users.
-- `Daily Development/Daily Update.md`: the conversation log. Update it only when the user asks.
+- `Daily Development/Daily Update.md`: the daily log (one heading per day). Keep it and update it together with the
+  other documents at each phase / push (user, 15 Dec): the day's work, commits and decisions.
 
 ## Working rules (short version; the documents above win)
 

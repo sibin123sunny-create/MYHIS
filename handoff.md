@@ -42,7 +42,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   (after each phase)"*.
 - **Other user rules:**
   - Never put the admin password in chat or files.
-  - Update the daily log only when asked.
+  - Update the daily log together with the other documents at each phase / push (user, 15 Dec).
   - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## 02 · Current state
@@ -274,7 +274,7 @@ instance/             dev database, uploads, logs (never committed)
    4. Update `API.md` (a test requires every route), `DATABASE.md`, `CLAUDE.md`, `README.md`, `IMPLEMENTATION_PLAN.md`,
       this file (02, 06) and the test count in `GEMINI.md`.
    5. Run the full suite, then commit and push (the user asked for a push after each phase).
-5. **At the end of the day:** if the user asks, add that day's entries to the daily log, and refresh this file's
+5. **At each phase / push:** add the day's summary to the daily log; at the end of the day refresh this file's
    sections 02 and 06.
 
 ---
@@ -412,7 +412,8 @@ Completed the Saudi readiness NPHIES track (Phases 50–51, `MockTransport` simu
   sections), `GEMINI.md` (test count, Arabic and testing rules), `ARCHITECTURE.md` (section 9 external services,
   section 11 settings, new section 11a language / recovery / jobs), `AGENTS.md` (Arabic UI rule, full-suite rule),
   `TESTING.md` (run time, language / operations / stub layers, rules, gaps), `DESIGN.md` (language and direction,
-  bilingual patient prints), this file.
+  bilingual patient prints), `Daily Development/Daily Update.md` (restored after it was found deleted from disk; summaries
+  for 11–15 Dec added; the user decided to keep it and update it with the other documents), this file.
 
 ### Errors Encountered & Root Cause Analysis
 1. **Error:** `assert '1 patient to bill' in …` (`test_emr_service_orders_billed_at_front_office`, `tests/test_app.py`

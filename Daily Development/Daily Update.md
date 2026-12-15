@@ -4810,3 +4810,62 @@ consents, IVF Lab and follow-ups), dental (chart, Dental Lab, periodontal chart,
 module, the ward gender check, merging patient records and the Operation Theatre module. 202 tests pass.
 
 ---
+
+# Ḥayāh – development summary, 11 Dec 2026
+
+These entries (11–15 Dec) are day summaries written from the commit history and `handoff.md`, not the chat transcript.
+
+- **Access control** (`788e8a7`): every route is closed unless it is public, shared, signed-in only, self-checked or
+  belongs to a menu the user can view (fail closed); invalid operation sides are refused.
+- **Phase 42** (`9f0ec40`): Insurance & Claims – pre-authorisation, claim submission and reconciliation with ageing.
+- **Phase 43** (`2cf27b2`): Reports & BI – bed occupancy and ALOS, ER waiting times, revenue and collections, IVF
+  outcomes.
+- **Rebrand** (`1d64d3c`): CareDesk HMS renamed Ḥayāh, new logo.
+
+No development commits on 12 and 13 Dec.
+
+---
+
+# Ḥayāh – development summary, 14 Dec 2026
+
+- **Phase 44** (`36bcfa6`): surgery packages per payer. Deposit follows the chosen bed (`6d43365`).
+- **Phase 45** (`72d7c68`): Saudi patient identifiers (National ID, Iqama with Luhn check) and practitioner licences.
+- **Phase 46** (`bf94c5c`): NCA ECC – tamper-evident audit trail, record views logged, idle timeout, two-step sign-in.
+- **Phase 47** (`45520d2`): national code sets – SBS, SFDA, LOINC, ICD-10-AM.
+- **Phase 48** (`80b9a72`): ZATCA e-invoices, generation side; future development plan phases 49–57 written.
+- **Phases 50–51** (`24a88d0`, `51e43a0`, by Antigravity): NPHIES foundation and transactions against a mock CHI.
+- **Phase 52** (`1927489`, by Antigravity): closed-loop barcode medication administration (five rights).
+- **Phase 53** (`ffb6940`, `2a5ff73`): NEWS2 early warning with escalation alerts and sepsis screen; order sets.
+- **Phase 54** (`65b6799`, `71bc3b6`, `f39c9b1`): incident reporting with RCA; infection control (isolation, HAI);
+  quality KPIs.
+- **Phase 55** (`931f7a9`, `9fba4de`): Arabic / right-to-left interface, per-user language, bilingual patient prints.
+
+---
+
+# Ḥayāh – development summary, 15 Dec 2026
+
+- **Phase 56** (`54b4aeb`, `386aeef`): PDPL privacy notice, patient consents and data export; data retention and the
+  downtime view.
+- **Phase 57a** (`48b0f07`): disaster recovery – a standby server pulls verified recovery bundles and can run the HIS
+  after a crash or ransomware on the main server.
+- **Phase 57b** (`0b5cc6f`): background job worker; hourly off-site backup copies to NAS / SAN folders and S3 cloud
+  storage.
+- **Phase 57c** (`826f65e`): HL7 v2 messages to an integration engine (Mirth). **57d PostgreSQL deferred**: the user
+  asked whether the current setup is enough – yes for backup and recovery; PostgreSQL only for scale or automatic
+  switch-over.
+- **Phase 55b** – Arabic for every module, in slices, each pushed after a full test run:
+  - `4b5d764` messages, scripts and the front office; `6677a50` Arabic digits typed by users saved as 0-9 (user:
+    "Yes, convert"); `7faa066` ward and front line, bilingual appointment / visit slips and token screen;
+  - `0c3d3f9` EMR and diagnostics; `35195b2` dental and OT; `fc18cb3` IVF; `502eb2d` inpatients, bilingual admission
+    slip and IP bill; `45f60f8` insurance, reports, quality, privacy; `3502b24` setup screens and inventory, with a
+    test that no dropdown on any page submits an Arabic value.
+  - The user confirmed: each user sees one language (their choice); typed text is saved as typed, dropdown values in
+    English. IT pages stay English.
+- **Testing:** the user asked why the full suite runs; decision: **keep the full suite** before every push, and skip a
+  re-run only when the code and tests have not changed since the last passing run. 273 tests pass.
+- **Handover** (`a31e46d`, `a154768`): `handoff.md` section 08 and every project document synced for the next agent.
+- **Daily log:** found deleted from disk; the user chose to keep it and update it together with the other documents.
+
+**Next:** the user chooses the next build (recommended: blood bank, then CSSD).
+
+---

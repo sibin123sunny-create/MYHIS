@@ -40,8 +40,8 @@ The module list further down is the full target roadmap; this section records wh
   `hmsJSON()` / `hmsShowError()` in `static/api.js`.
 - Don't commit `instance/`. Commit and push only when asked; commit messages end with the
   Co-Authored-By line. Never put the admin password in chat or files.
-- Daily chat logs go in `Daily Development/Daily Update.md` (one heading per day, numbered messages; update only
-  when the user asks).
+- Daily log: `Daily Development/Daily Update.md` (one heading per day). Keep it: update it together with the other
+  documents at each phase / push (user, 15 Dec), with a short summary of the day's work and decisions.
 - `handoff.md` is the session handoff (goal, current state, files, rules, what failed and why, next step): refresh
   its sections 02 and 06 at the end of a working day. `GEMINI.md` points other agents (Google Antigravity) to
   `handoff.md`, `AGENTS.md`, this file and `IMPLEMENTATION_PLAN.md`; don't use two agents on this folder at once.
