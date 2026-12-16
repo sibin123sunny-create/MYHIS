@@ -14002,3 +14002,100 @@ def test_cssd_59c1_storage_bins_put_away_and_surgery_reservations(client, app):
                                 (p1, p3)).fetchall()
         assert [tuple(r_) for r_ in rows] == [("Issued", None, None, rid)] * 2
         assert get_db().execute("SELECT bin_id FROM cssd_packs WHERE id = ?", (p2,)).fetchone()[0] == b1
+
+
+def test_cssd_59c2_department_requests_allocation_acknowledgement_and_unused_return(client, app):
+    """59c-2: a ward asks the CSSD for sets; the CSSD approves or rejects (reason), issues free packs first expiry
+    first (a pack reserved for a surgery is skipped, a set not requested refused), the ward acknowledges each pack by
+    scan (request Received when all are), and an unused intact pack goes back to the sterile store."""
+    login(client)
+    make_user(client, app, "wardsets", ["cssd_requests:view", "cssd_requests:create", "cssd_requests:acknowledge"])
+    with app.app_context():
+        db = get_db()
+        lap = db.execute("SELECT id FROM cssd_sets WHERE code = 'LAP-MAJ'").fetchone()[0]
+        minor = db.execute("SELECT id FROM cssd_sets WHERE code = 'MINOR'").fetchone()[0]
+        loc = db.execute("SELECT id FROM cssd_locations WHERE kind = 'Procedure room'").fetchone()[0]
+    p_late = cssd_sterile_pack(app, "MINOR-01", 40)
+    p_soon = cssd_sterile_pack(app, "MINOR-02", 10)
+    p_lap = cssd_sterile_pack(app, "LAP-MAJ-01", 20)
+    p_lap2 = cssd_sterile_pack(app, "LAP-MAJ-02", 5)
+    rid_ot = ot_ready_request(client, app)
+    with app.app_context():   # LAP-MAJ-02 (the soonest to expire) is held for a surgery
+        get_db().execute("UPDATE ot_requests SET status = 'Scheduled', scheduled_start = datetime('now', 'localtime', '+1 day') WHERE id = ?", (rid_ot,))
+        get_db().execute("UPDATE cssd_packs SET reserved_ot_request_id = ? WHERE id = ?", (rid_ot, p_lap2))
+        get_db().commit()
+
+    # the ward raises a request
+    relogin(client, "wardsets")
+    t = token(client, "/cssd/requests/new")
+    r = client.post("/cssd/requests/new", data={"_csrf": t, "location_id": str(loc), "priority": "Urgent",
+                                               "set_id": [""], "qty": [""]}, follow_redirects=True)
+    assert "Add at least one set." in r.get_data(as_text=True)
+    r = client.post("/cssd/requests/new", data={"_csrf": t, "location_id": str(loc), "priority": "Urgent",
+                                               "set_id": [str(minor), str(lap)], "qty": ["1", "1"],
+                                               "note": "Dressing round"}, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert "sent to the CSSD" in body
+    with app.app_context():
+        q = get_db().execute("SELECT * FROM cssd_requests ORDER BY id DESC").fetchone()
+    assert q["status"] == "Requested" and q["request_no"].startswith("CRQ")
+    # a second request is rejected with a reason
+    client.post("/cssd/requests/new", data={"_csrf": t, "location_id": str(loc), "set_id": [str(minor)], "qty": ["5"]})
+    with app.app_context():
+        q2 = get_db().execute("SELECT id FROM cssd_requests ORDER BY id DESC").fetchone()[0]
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/cssd/allocation/")
+    assert q["request_no"] in client.get("/cssd/allocation/").get_data(as_text=True)
+    r = client.post(f"/cssd/allocation/{q2}/decide", data={"_csrf": t, "decision": "Rejected"}, follow_redirects=True)
+    assert "Give the reason for rejecting the request." in r.get_data(as_text=True)
+    client.post(f"/cssd/allocation/{q2}/decide", data={"_csrf": t, "decision": "Rejected", "reason": "Use the minor set stock"})
+    # approve; the allocation proposes the free packs first expiry first, skipping the reserved one
+    client.post(f"/cssd/allocation/{q['id']}/decide", data={"_csrf": t, "decision": "Approved"})
+    page = client.get(f"/cssd/allocation/{q['id']}").get_data(as_text=True)
+    assert 'value="MINOR-02" checked' in page and 'value="LAP-MAJ-01" checked' in page
+    assert "MINOR-01" not in page and "LAP-MAJ-02" not in page
+    r = client.post(f"/cssd/allocation/{q['id']}/issue", data={"_csrf": t, "received_by_name": "Nurse Huda",
+                                                             "copy_code": ["MINOR-02", "MINOR-01"]}, follow_redirects=True)
+    assert "MINOR-01: this set is not requested, or its quantity is already issued." in r.get_data(as_text=True)
+    client.post(f"/cssd/allocation/{q['id']}/issue", data={"_csrf": t, "received_by_name": "Nurse Huda", "copy_code": ["MINOR-02"]})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM cssd_requests WHERE id = ?", (q["id"],)).fetchone()[0] == "Partly issued"
+        k = db.execute("SELECT status, request_id, location_id FROM cssd_packs WHERE id = ?", (p_soon,)).fetchone()
+        assert tuple(k) == ("Issued", q["id"], loc)
+    client.post(f"/cssd/allocation/{q['id']}/issue", data={"_csrf": t, "received_by_name": "Nurse Huda", "codes": "LAP-MAJ-01"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM cssd_requests WHERE id = ?", (q["id"],)).fetchone()[0] == "Issued"
+
+    # the ward acknowledges by scan: once per pack; all acknowledged → Received
+    relogin(client, "wardsets")
+    t = token(client, f"/cssd/requests/{q['id']}")
+    r = client.post("/cssd/requests/acknowledge", data={"_csrf": t, "codes": "MINOR-01"}, follow_redirects=True)
+    assert "MINOR-01 is not an issued pack." in r.get_data(as_text=True)
+    client.post("/cssd/requests/acknowledge", data={"_csrf": t, "codes": "MINOR-02", "back": f"/cssd/requests/{q['id']}"})
+    r = client.post("/cssd/requests/acknowledge", data={"_csrf": t, "codes": "MINOR-02"}, follow_redirects=True)
+    assert "These packs were already acknowledged." in r.get_data(as_text=True)
+    client.post("/cssd/requests/acknowledge", data={"_csrf": t, "pack_code": ["LAP-MAJ-01"]})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM cssd_requests WHERE id = ?", (q["id"],)).fetchone()[0] == "Received"
+        assert db.execute("SELECT COUNT(*) FROM cssd_events WHERE event = 'Received at destination'").fetchone()[0] == 2
+    # only an unissued request can be cancelled
+    r = client.post(f"/cssd/requests/{q['id']}/cancel", data={"_csrf": t}, follow_redirects=True)
+    assert "Only a request with nothing issued yet can be cancelled." in r.get_data(as_text=True)
+
+    # an unused pack comes back: intact → back to the sterile store (keeps its expiry, needs put-away)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/cssd/?tab=issued")
+    r = client.post("/cssd/return-unused", data={"_csrf": t, "codes": "LAP-MAJ-01"}, follow_redirects=True)
+    assert "Confirm the pack is intact" in r.get_data(as_text=True)
+    with app.app_context():
+        exp = get_db().execute("SELECT expires_at FROM cssd_packs WHERE id = ?", (p_lap,)).fetchone()[0]
+    r = client.post("/cssd/return-unused", data={"_csrf": t, "codes": "LAP-MAJ-01", "intact": "1"}, follow_redirects=True)
+    assert "1 unused packs returned to the sterile store." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        k = db.execute("SELECT * FROM cssd_packs WHERE id = ?", (p_lap,)).fetchone()
+        assert (k["status"], k["expires_at"], k["location_id"], k["bin_id"], k["ack_at"]) == ("Sterile", exp, None, None, None)
+        assert db.execute("SELECT status FROM cssd_copies WHERE id = ?", (k["copy_id"],)).fetchone()[0] == "Sterile"
+    assert "LAP-MAJ-01" in client.get("/cssd/?tab=store&unshelved=1").get_data(as_text=True)

@@ -155,7 +155,12 @@ A doctor-linked login sees only their own appointments.
   scanning the bin then the packs (bins in CSSD Setup → Storage bins), moved between bins, and the store lists any
   pack not yet in a bin; *Reservations* hold sterile packs for a scheduled surgery (the sets its procedures need, first
   expiry first and still valid at its start) – they can't be issued for anything else, are preselected when issuing
-  for the case and lapse when the surgery is cancelled, completed or postponed. Grant *Sterile Processing* by hand.
+  for the case and lapse when the surgery is cancelled, completed or postponed. *Set Requests* (59c-2): a ward, clinic,
+  procedure room or theatre asks for sets for its location; the CSSD approves or rejects (with a reason) and issues
+  free packs first expiry first (packs reserved for a surgery are left alone); the destination confirms each pack it
+  receives by scan. An unopened, intact pack that comes back unused returns to the sterile store with its expiry.
+  Grant *Sterile Processing* by hand; *Set Requests* is given on upgrade to users of Patient Indent or the OT pre-op
+  checklist.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -787,5 +792,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** CSSD 59c-2 – 59d (department requests, loaner sets, implant UDI, non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** CSSD 59c-3 – 59d (loaner sets, implant UDI, non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

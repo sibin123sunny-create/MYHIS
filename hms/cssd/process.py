@@ -40,7 +40,7 @@ TABS = {"dirty": "Dirty", "washed": "Washed", "packed": "Packed", "loads": "Load
 COPY_SQL = """SELECT c.*, s.code, s.name AS set_name, s.implant, s.packaging_id, k.pack_no, k.status AS pack_status,
                      k.expires_at, k.load_id, COALESCE(lo.name, d.name) AS issued_to_name, k.issued_at,
                      pt.mrn AS case_mrn, pt.full_name AS case_patient, k.bin_id, b.code AS bin_code,
-                     k.reserved_ot_request_id, rr.request_no AS reserved_no
+                     k.reserved_ot_request_id, rr.request_no AS reserved_no, k.ack_at, k.request_id
               FROM cssd_copies c JOIN cssd_sets s ON s.id = c.set_id LEFT JOIN cssd_packs k ON k.id = c.pack_id
               LEFT JOIN departments d ON d.id = k.issued_to LEFT JOIN cssd_locations lo ON lo.id = k.location_id
               LEFT JOIN patients pt ON pt.id = k.patient_id LEFT JOIN cssd_bins b ON b.id = k.bin_id
@@ -100,6 +100,7 @@ def index():
                            pass_fail=PASS_FAIL, now=now_str(), stores=cssd_stores(db), inspected=inspected,
                            pack_checks=checklist(db, "Packing"), qc_alerts=qc_alerts, open_repairs=open_repairs,
                            unshelved=unshelved, unshelved_only=unshelved_only, bin_filter=bin_filter,
+                           waiting_requests=db.execute("SELECT COUNT(*) FROM cssd_requests WHERE status = 'Requested'").fetchone()[0],
                            bins=db.execute("SELECT * FROM cssd_bins WHERE active = 1 ORDER BY code").fetchall())
 
 
@@ -555,8 +556,17 @@ def issue():
     codes = list(dict.fromkeys(x.upper() for x in _codes(request.form.get("codes")) + request.form.getlist("copy_code") if x))
     if not codes:
         raise RuleError("Scan the packs to issue.", back=back)
-    now, n = now_str(), 0
     case = target["row"] if target else None
+    n = issue_packs(db, codes, loc, who, back, case=case, ot_id=ot_id, order_id=order_id)
+    audit("cssd_issue", "cssd_pack", None, f"{n} packs → {loc['name']}" + (f" ({case['ref']})" if case else ""))
+    db.commit()
+    flash(f"{n} packs issued.", "success")
+    return redirect(url_for("cssd.index", tab="issued"))
+
+
+def issue_packs(db, codes, loc, who, back, case=None, ot_id=None, order_id=None, request_row=None):
+    """Issue sterile packs to a location – for a surgery / procedure case or a department request; returns the count."""
+    now, n = now_str(), 0
     dept = loc["department_id"]
     if dept is None and loc["clinic_id"]:
         dept = db.execute("SELECT department_id FROM clinics WHERE id = ?", (loc["clinic_id"],)).fetchone()[0]
@@ -571,18 +581,18 @@ def issue():
                             "the reservation first.", back=back)
         leave_store(db, c["pack_id"])
         db.execute("""UPDATE cssd_packs SET status = 'Issued', issued_to = ?, location_id = ?, issued_at = ?, issued_by = ?,
-                             received_by_name = ?, ot_request_id = ?, service_order_id = ?, patient_id = ?, encounter_id = ?
+                             received_by_name = ?, ot_request_id = ?, service_order_id = ?, patient_id = ?, encounter_id = ?,
+                             request_id = ?, ack_at = NULL, ack_by = NULL
                       WHERE id = ?""",
                    (dept, loc["id"], now, g.user["id"], who, ot_id if case else None, order_id if case else None,
-                    case["patient_id"] if case else None, case["encounter_id"] if case else None, c["pack_id"]))
+                    case["patient_id"] if case else None, case["encounter_id"] if case else None,
+                    request_row["id"] if request_row else None, c["pack_id"]))
         set_copy(db, c["id"], "Issued")
         log(db, c["id"], "Issued", c["pack_id"], dept,
-            f"{loc['name']} · {who}" + (f" · {case['ref']} · {case['mrn']}" if case else ""), g.user["id"])
+            f"{loc['name']} · {who}" + (f" · {case['ref']} · {case['mrn']}" if case else "")
+            + (f" · {request_row['request_no']}" if request_row else ""), g.user["id"])
         n += 1
-    audit("cssd_issue", "cssd_pack", None, f"{n} packs → {loc['name']}" + (f" ({case['ref']})" if case else ""))
-    db.commit()
-    flash(f"{n} packs issued.", "success")
-    return redirect(url_for("cssd.index", tab="issued"))
+    return n
 
 
 @bp.route("/pack/<int:pid>/use", methods=("POST",))
@@ -789,3 +799,36 @@ def unreserve(rid):
     db.commit()
     flash(f"{len(rows)} reserved packs released.", "success")
     return redirect(url_for("cssd.reservations"))
+
+
+@bp.route("/return-unused", methods=("POST",))
+@requires("cssd_process", "edit")
+def return_unused():
+    """Issued packs that come back unopened: with the seal, indicator and wrapping intact, dry and in date they return
+    to the sterile store (expiry kept, put away again); anything else is received as dirty instead."""
+    db = get_db()
+    back = url_for("cssd.index", tab="issued")
+    codes = list(dict.fromkeys(x.upper() for x in _codes(request.form.get("codes")) if x))
+    if not codes:
+        raise RuleError("Scan the packs that came back unused.", back=back)
+    if not request.form.get("intact"):
+        raise RuleError("Confirm the pack is intact (seal, indicator, wrapping, dry, in date); an opened or damaged pack "
+                        "is received as dirty instead.", back=back)
+    now, n = now_str(), 0
+    for code in codes:
+        c = _copy_by_code(db, code)
+        if c is None or c["status"] != "Issued" or c["pack_status"] != "Issued":
+            raise RuleError(f"{code} is not an issued pack.", back=back)
+        if c["expires_at"] and c["expires_at"] < now:
+            raise RuleError(f"{code} has expired: receive it as dirty for reprocessing.", back=back)
+        db.execute("""UPDATE cssd_packs SET status = 'Sterile', issued_to = NULL, location_id = NULL, issued_at = NULL,
+                             issued_by = NULL, received_by_name = NULL, ot_request_id = NULL, service_order_id = NULL,
+                             patient_id = NULL, encounter_id = NULL, ack_at = NULL, ack_by = NULL, bin_id = NULL
+                      WHERE id = ?""", (c["pack_id"],))
+        set_copy(db, c["id"], "Sterile")
+        log(db, c["id"], "Returned to store", c["pack_id"], note=c["issued_to_name"], user_id=g.user["id"])
+        n += 1
+    audit("cssd_return_unused", "cssd_pack", None, f"{n} packs")
+    db.commit()
+    flash(f"{n} unused packs returned to the sterile store.", "success")
+    return redirect(back)

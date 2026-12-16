@@ -373,7 +373,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "blood_bank.collection", "blood_bank.processing", "blood_bank.units", "blood_bank.lab_tests",
                    "blood_bank.requests", "blood_bank.patient_lab", "blood_bank.issue", "blood_bank.transfusion",
                    # 59: CSSD
-                   "cssd", "cssd.masters", "cssd.process", "cssd.qc")
+                   "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

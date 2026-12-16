@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New set request") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("New set request") }}</h1>
+    <p class="muted">{{ tr("The CSSD approves the request and issues sterile packs to the location.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssdreq.index') }}">{{ tr("Set requests") }}</a></div>
+</div>
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="grid">
+    <label>{{ tr("For location") }} <select name="location_id" required><option value="">{{ tr("Choose…") }}</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if form.get('location_id') == l.id|string }}>{{ l.name }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Priority") }} <select name="priority">{% for p in priorities %}<option value="{{ p }}" {{ 'selected' if form.get('priority') == p }}>{{ tr(p) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Needed by") }} <input type="datetime-local" name="needed_by" value="{{ form.get('needed_by', '') }}"></label>
+  </div>
+  <table>
+    <thead><tr><th>{{ tr("Set") }}</th><th class="right">{{ tr("Qty") }}</th></tr></thead>
+    <tbody>{% for i in range(max_lines) %}
+      <tr><td><select name="set_id" aria-label="{{ tr('Set') }}"><option value="">—</option>{% for s in sets %}<option value="{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></td>
+        <td class="right"><input name="qty" type="number" min="1" max="50" value="{{ '1' if i == 0 else '' }}" aria-label="{{ tr('Qty') }}"></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <label>{{ tr("Note") }} <input name="note" maxlength="300" value="{{ form.get('note', '') }}"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Send request") }}</button></div>
+</form>
+{% endblock %}

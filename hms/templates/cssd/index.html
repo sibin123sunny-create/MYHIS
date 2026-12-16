@@ -4,7 +4,8 @@
 <div class="head">
   <div><h1>{{ tr("Sterile Processing") }}</h1>
     <p class="muted">{{ tr("Instrument sets from dirty return to sterile use, with every sterilization load monitored.") }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.reservations') }}">{{ tr("Reservations") }}</a>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssdalloc.index') }}">{{ tr("Set requests") }}{% if waiting_requests %} <span class="badge recollect">{{ waiting_requests }}</span>{% endif %}</a>
+    <a class="btn ghost" href="{{ url_for('cssd.reservations') }}">{{ tr("Reservations") }}</a>
     <a class="btn ghost" href="{{ url_for('cssdqc.index') }}">{{ tr("Machine QC") }}</a>
     <a class="btn ghost" href="{{ url_for('cssdqc.repairs') }}">{{ tr("Instrument repairs") }}{% if open_repairs %} <span class="badge recollect">{{ open_repairs }}</span>{% endif %}</a></div>
 </div>
@@ -31,6 +32,16 @@
   </div>
   <label>{{ tr("Note (missing or damaged instruments)") }} <input name="note" maxlength="200"></label>
   <div class="form-actions"><button class="btn primary">{{ tr("Receive") }}</button></div>
+</form>
+{% endif %}
+{% if tab == 'issued' and can('cssd_process', 'edit') %}
+<form method="post" action="{{ url_for('cssd.return_unused') }}" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Unused packs back to the store") }}</h2>
+  <p class="muted">{{ tr("Only unopened packs: an opened, wet, damaged or expired pack is received as dirty instead.") }}</p>
+  <label>{{ tr("Scan the packs") }} <textarea name="codes" rows="2" class="mono" dir="ltr" required></textarea></label>
+  <label class="check"><input type="checkbox" name="intact" value="1"> {{ tr("Seal, indicator and wrapping intact, dry and in date") }}</label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Return to the sterile store") }}</button></div>
 </form>
 {% endif %}
 {% if tab == 'store' and can('cssd_process', 'edit') %}
@@ -95,7 +106,7 @@
           {% if tab in ('packed', 'store', 'issued') %}<td class="mono">{{ c.pack_no or '—' }}</td>{% endif %}
           {% if tab in ('store', 'issued') %}<td>{% if c.expires_at %}{{ c.expires_at|nice_date }}{% if c.expires_at < now %} <span class="badge danger">{{ tr("Expired") }}</span>{% endif %}{% else %}—{% endif %}</td>{% endif %}
           {% if tab == 'store' %}<td>{% if c.bin_code %}<span class="mono">{{ c.bin_code }}</span>{% else %}<span class="badge warn">{{ tr("Not in a bin") }}</span>{% endif %}{% if c.reserved_no %}<div class="small"><span class="badge recollect">{{ tr("Reserved") }}</span> <span class="mono">{{ c.reserved_no }}</span></div>{% endif %}</td>{% endif %}
-          {% if tab == 'issued' %}<td>{{ c.issued_to_name or '—' }}{% if c.case_mrn %}<div class="muted small">{{ c.case_patient }} · <span class="mono">{{ c.case_mrn }}</span></div>{% endif %}</td>{% endif %}
+          {% if tab == 'issued' %}<td>{% if c.ack_at %}<span class="badge ok">{{ tr("Received") }}</span> {% endif %}{{ c.issued_to_name or '—' }}{% if c.case_mrn %}<div class="muted small">{{ c.case_patient }} · <span class="mono">{{ c.case_mrn }}</span></div>{% endif %}</td>{% endif %}
           <td class="right">
             {% if tab == 'washed' and can('cssd_process', 'edit') and c.id not in inspected %}
             <a class="btn small" href="{{ url_for('cssd.inspect', cid=c.id) }}">{{ tr("Inspect") }}</a>

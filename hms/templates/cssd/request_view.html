@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ q.request_no }} · {{ tr("Set request") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Set request") }} <span class="mono">{{ q.request_no }}</span> <span class="badge {{ 'ok' if q.status in ('Issued', 'Received') else ('danger' if q.status in ('Rejected', 'Cancelled') else 'warn') }}">{{ tr(q.status) }}</span></h1>
+    <p class="muted">{{ q.location_name }} · {{ tr(q.priority) }}{% if q.needed_by %} · {{ tr("Needed by") }} {{ q.needed_by|nice_date }} {{ q.needed_by[11:16]|time12 }}{% endif %}
+      · {{ tr("Requested by") }} {{ q.requested_name or '—' }}, {{ q.requested_at|nice_date }}</p>
+    {% if q.note %}<p>{{ q.note }}</p>{% endif %}
+    {% if q.reject_reason %}<p class="warn-text">{{ tr("Rejected") }}: {{ q.reject_reason }}</p>{% endif %}</div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('cssdalloc.index' if side == 'cssd' else 'cssdreq.index') }}">{{ tr("Set requests") }}</a>
+    {% if side == 'dept' and q.status in ('Requested', 'Approved') and can('cssd_requests', 'create') %}
+    <form method="post" action="{{ url_for('cssdreq.cancel', rid=q.id) }}" class="inline" data-confirm="{{ tr('Cancel this request?') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost">{{ tr("Cancel request") }}</button></form>
+    {% endif %}
+  </div>
+</div>
+<section class="card">
+  <table>
+    <thead><tr><th>{{ tr("Set") }}</th><th class="right">{{ tr("Requested") }}</th><th class="right">{{ tr("Issued") }}</th></tr></thead>
+    <tbody>{% for n in lines %}<tr><td>{{ n.set_name }} <span class="mono muted small">{{ n.code }}</span></td><td class="right">{{ n.qty }}</td>
+      <td class="right">{% if n.issued_qty >= n.qty %}<span class="badge ok">{{ n.issued_qty }}</span>{% else %}{{ n.issued_qty }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+{% if side == 'cssd' and q.status == 'Requested' and can('cssd_process', 'issue') %}
+<form method="post" action="{{ url_for('cssdalloc.decide', rid=q.id) }}" class="card form narrow">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Decision") }}</h2>
+  <label>{{ tr("Reason (required to reject)") }} <input name="reason" maxlength="300"></label>
+  <div class="form-actions"><button class="btn ghost" name="decision" value="Rejected">{{ tr("Reject") }}</button>
+    <button class="btn primary" name="decision" value="Approved">{{ tr("Approve") }}</button></div>
+</form>
+{% endif %}
+
+{% if alloc and can('cssd_process', 'issue') %}
+<form method="post" action="{{ url_for('cssdalloc.issue', rid=q.id) }}" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Allocate and issue") }}</h2>
+  <p class="muted">{{ tr("Free sterile packs, first expiry first; packs reserved for a surgery are not offered.") }}</p>
+  <table>
+    <thead><tr><th></th><th>{{ tr("Set") }}</th><th>{{ tr("Barcode") }}</th><th>{{ tr("Bin") }}</th><th>{{ tr("Expires") }}</th></tr></thead>
+    <tbody>{% for a in alloc if a.need > 0 %}
+      {% for p in a.packs %}<tr><td><input type="checkbox" name="copy_code" value="{{ p.barcode }}" checked aria-label="{{ p.barcode }}"></td>
+        <td>{{ a.line.set_name }}</td><td class="mono">{{ p.barcode }}</td><td class="mono">{{ p.bin_code or '—' }}</td><td>{{ p.expires_at|nice_date }}</td></tr>{% endfor %}
+      {% if a.packs|length < a.need %}<tr><td></td><td colspan="4"><span class="badge danger">{{ tr("Not enough sterile packs: %(n)s short", n=a.need - a.packs|length) }}</span> {{ a.line.set_name }}</td></tr>{% endif %}
+    {% endfor %}</tbody>
+  </table>
+  <div class="grid">
+    <label>{{ tr("Or scan packs") }} <input name="codes" class="mono" dir="ltr"></label>
+    <label>{{ tr("Collected by") }} <input name="received_by_name" required maxlength="80"></label>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Issue packs") }}</button></div>
+</form>
+{% endif %}
+
+{% if packs %}
+<section class="card">
+  <h2>{{ tr("Packs issued") }}</h2>
+  {% set waiting = packs|selectattr('ack_at', 'none')|selectattr('status', 'equalto', 'Issued')|list %}
+  {% if side == 'dept' and waiting and can('cssd_requests', 'acknowledge') %}<form method="post" action="{{ url_for('cssdreq.acknowledge') }}" id="ackForm"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('cssdreq.view', rid=q.id) }}"></form>{% endif %}
+  <table>
+    <thead><tr><th></th><th>{{ tr("Set") }}</th><th>{{ tr("Barcode") }}</th><th>{{ tr("Issued") }}</th><th>{{ tr("Received") }}</th></tr></thead>
+    <tbody>{% for k in packs %}
+      <tr><td>{% if side == 'dept' and waiting and not k.ack_at and k.status == 'Issued' and can('cssd_requests', 'acknowledge') %}<input type="checkbox" name="pack_code" value="{{ k.barcode }}" form="ackForm" aria-label="{{ k.barcode }}">{% endif %}</td>
+        <td>{{ k.set_name }}</td><td class="mono">{{ k.barcode }}</td>
+        <td>{{ k.issued_at|nice_date }} {{ k.issued_at[11:16]|time12 }}{% if k.received_by_name %}<div class="muted small">{{ k.received_by_name }}</div>{% endif %}</td>
+        <td>{% if k.ack_at %}<span class="badge ok">{{ tr("Received") }}</span> <span class="muted small">{{ k.ack_name }}</span>{% else %}<span class="badge warn">{{ tr("Waiting") }}</span>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% if side == 'dept' and waiting and can('cssd_requests', 'acknowledge') %}
+  <div class="form grid"><label>{{ tr("Or scan packs") }} <input name="codes" form="ackForm" class="mono" dir="ltr"></label></div>
+  <div class="form-actions"><button class="btn primary" form="ackForm">{{ tr("Confirm received") }}</button></div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

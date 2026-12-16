@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 237 tables, 22 domains |
+| Size today | 239 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -68,7 +68,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores (+ is_blood_bank, is_cssd), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
-| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins | `cssd/` | CSSD, Master |
+| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines | `cssd/` | CSSD, Master |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -597,9 +597,12 @@ Indexes: `(machine_id, started_at)`.
 | reserved_ot_request_id | INTEGER | yes |  | → ot_requests |
 | reserved_at | TEXT | yes |  |  |
 | reserved_by | INTEGER | yes |  | → users |
+| request_id | INTEGER | yes |  | → cssd_requests |
+| ack_at | TEXT | yes |  |  |
+| ack_by | INTEGER | yes |  | → users |
 
 Indexes: `(copy_id)`, `(load_id)`, `(patient_id)`, `(status)`, `(ot_request_id)`, `(service_order_id)`, `(bin_id)`,
-`(reserved_ot_request_id)`.
+`(reserved_ot_request_id)`, `(request_id)`.
 
 #### `cssd_qc_tests`
 
@@ -663,6 +666,40 @@ Indexes: `(receipt_id)`, `(copy_id)`.
 | closed_at | TEXT | yes |  |  |
 
 Indexes: `(copy_id)`, `(status)`.
+
+#### `cssd_request_lines`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → cssd_requests |
+| set_id | INTEGER | no |  | → cssd_sets |
+| qty | INTEGER | no | 1 |  |
+| issued_qty | INTEGER | no | 0 |  |
+
+Indexes: `(request_id)`.
+
+#### `cssd_requests`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_no | TEXT | no |  | unique |
+| location_id | INTEGER | no |  | → cssd_locations |
+| department_id | INTEGER | yes |  | → departments |
+| priority | TEXT | no | 'Routine' |  |
+| needed_by | TEXT | yes |  |  |
+| note | TEXT | yes |  |  |
+| status | TEXT | no | 'Requested' |  |
+| requested_at | TEXT | no | datetime('now', 'localtime') |  |
+| requested_by | INTEGER | yes |  | → users |
+| decided_at | TEXT | yes |  |  |
+| decided_by | INTEGER | yes |  | → users |
+| reject_reason | TEXT | yes |  |  |
+| received_at | TEXT | yes |  |  |
+| received_by | INTEGER | yes |  | → users |
+
+Indexes: `(status)`.
 
 #### `cssd_service_sets`
 

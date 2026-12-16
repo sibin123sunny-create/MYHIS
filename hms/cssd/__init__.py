@@ -24,7 +24,7 @@ MAPPED_CATEGORIES = ("Surgery", "OP Procedures", "Dental")   # services a set ca
 # fixed event keys (shown translated; details go in the note)
 EVENTS = ["Added to service", "Received dirty", "Washed", "Wash failed", "Inspected", "Packed", "Loaded", "Load failed",
           "Released sterile", "Early release", "Recalled", "Issued", "Used", "Returned unused", "Expired",
-          "Put away", "Moved", "Reserved", "Reservation released"]
+          "Put away", "Moved", "Reserved", "Reservation released", "Received at destination", "Returned to store"]
 PASS_FAIL = ["Pass", "Fail"]
 
 # (name, shelf life days, item code, items per pack)

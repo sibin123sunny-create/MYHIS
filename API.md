@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (727 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (737 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -328,6 +328,16 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/cssd/reservations` | `cssd.reservations` | cssd_process | Scheduled surgeries with the sets their services need: needed / reserved / free sterile counts; lapsed reservations (surgery cancelled, completed, postponed or > 24 h past) are released on load. |
 | POST | `/cssd/reservations/<int:rid>/reserve` | `cssd.reserve` | cssd_process | Reserve free sterile packs for OT request `rid` (`issue`): first expiry first, valid at the surgery's start; shortfall reported. |
 | POST | `/cssd/reservations/<int:rid>/release` | `cssd.unreserve` | cssd_process | Release every pack reserved for OT request `rid` (`issue`). |
+| POST | `/cssd/return-unused` | `cssd.return_unused` | cssd_process | Unused issued packs back to the sterile store (`edit`): scanned `codes`, `intact` confirmation required (seal, indicator, wrapping, dry, in date); expiry kept, issue / patient / acknowledgement cleared, put away again. |
+| GET | `/cssd/allocation/` | `cssdalloc.index` | cssd_process | Department set requests for the CSSD (`show` open / all), urgent first. |
+| GET | `/cssd/allocation/<int:rid>` | `cssdalloc.view` | cssd_process | A request: lines, decision, allocation of free sterile packs first expiry first (reserved packs skipped), packs issued and acknowledged. |
+| POST | `/cssd/allocation/<int:rid>/decide` | `cssdalloc.decide` | cssd_process | Approve or reject a Requested request (`issue`): `decision` Approved / Rejected, `reason` (required to reject). |
+| POST | `/cssd/allocation/<int:rid>/issue` | `cssdalloc.issue` | cssd_process | Issue packs for an approved request (`issue`): `copy_code[]` / `codes`, `received_by_name`; only requested sets up to their open quantity; status Partly issued / Issued. |
+| GET | `/cssd/requests/` | `cssdreq.index` | cssd_requests | The departments' set requests (`show` open / all, `location_id`). |
+| GET,POST | `/cssd/requests/new` | `cssdreq.new` | cssd_requests | New request (`create`): `location_id`, `priority` Routine / Urgent, `needed_by`, `set_id[]` + `qty[]` (1–50), note → CRQ… |
+| GET | `/cssd/requests/<int:rid>` | `cssdreq.view` | cssd_requests | A request with its lines and the packs issued; acknowledge received packs. |
+| POST | `/cssd/requests/<int:rid>/cancel` | `cssdreq.cancel` | cssd_requests | Cancel a request with nothing issued (`create`). |
+| POST | `/cssd/requests/acknowledge` | `cssdreq.acknowledge` | cssd_requests | Confirm packs received at the destination (`acknowledge`): `pack_code[]` / scanned `codes`, `back`; issued packs only, once each; a request whose packs are all acknowledged becomes Received. |
 | GET,POST | `/cssd/qc/` | `cssdqc.index` | cssd_process | Machine QC: per machine the due tests (Bowie-Dick daily – a steam sterilizer takes no load without today's passed test –, leak / soil / foil / seal weekly) and the log; POST records `machine_id`, `test`, `result` Pass / Fail (note required on failure), `cycle_no`, `lot` (`edit`). |
 | GET,POST | `/cssd/qc/repairs` | `cssdqc.repairs` | cssd_process | Instrument repairs opened by inspection (damaged / missing): `show` open / all; POST `repair_id`, `status` (Sent for repair needs `vendor`, Condemned a note), `note` (`edit`). |
 | GET,POST | `/master/cssd/` | `cssdmaster.sets` | cssd_setup | Instrument sets (code, name, items `qty x name [item code]`, packaging, implant flag, mapped services, copies to add). |

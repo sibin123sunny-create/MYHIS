@@ -155,7 +155,7 @@ Rules:
 - A module file over ~1,500 lines is split into a package keeping the same blueprint names, so URLs and
   privileges don't change. Examples: `hms/ipd/` (shared helpers and blueprints in `__init__.py`, page modules `setup.py`,
   `emr.py`, `adt_views.py`, `billing.py`, `housekeeping.py`, `transfers.py`, `summary.py`) and `hms/blood_bank/`
-  (`__init__.py`, `masters.py`, `donors.py`, `collection.py`, `processing.py`, `units.py`, `lab_tests.py`, `requests.py`, `patient_lab.py`, `issue.py`, `transfusion.py`); `hms/cssd/` (`__init__.py`, `masters.py`, `process.py`, `qc.py`). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
+  (`__init__.py`, `masters.py`, `donors.py`, `collection.py`, `processing.py`, `units.py`, `lab_tests.py`, `requests.py`, `patient_lab.py`, `issue.py`, `transfusion.py`); `hms/cssd/` (`__init__.py`, `masters.py`, `process.py`, `qc.py`, `requests.py`). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
 - Everything that varies per installation lives in `instance/` or environment variables, never in the package.
 
 ---

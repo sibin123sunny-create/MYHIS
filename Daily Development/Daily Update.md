@@ -4968,3 +4968,7 @@ No development commits on 12 and 13 Dec.
   not yet in one; reservations of sterile packs for a scheduled surgery (first expiry first, valid at its start),
   refused for other use, released when the surgery is cancelled / completed / postponed, preselected when issuing.
 - **59c-1 full suite:** 291 passed (18 min); committed and pushed.
+- **59c-2:** department set requests (ward / clinic / theatre asks, CSSD approves or rejects with a reason, issues free
+  packs first expiry first – reserved ones untouched –, the destination confirms each pack by scan), and unused intact
+  packs back to the sterile store. *Set Requests* given on upgrade to Patient Indent and OT pre-op users.
+- **59c-2 full suite:** 292 passed (18 min); committed and pushed.

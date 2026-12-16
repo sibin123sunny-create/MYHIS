@@ -54,7 +54,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   validation messages plus a whole-app Arabic sweep (section 14).
 - **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only ("Start CSSD 59c").**
   After 59c don't start 59d or a new phase until the user asks.
-- **291 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **292 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -1066,3 +1066,60 @@ The user asked about the carried gap "≈ 410 validation messages without Arabic
    issue code, acknowledgement `ack_at` / `ack_by`, return-unused integrity check) – full run, push.
 3. Build **59c-3** (loaner sets with vendor, implant UDI on the OT case via `drugs.parse_barcode`, `merge.MOVE`) – full
    run, push. Then **stop and ask the user** before 59d.
+
+## 16 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59c-2 CSSD department requests
+
+### Session Metadata
+- **Date:** 2026-12-16, about 08:00–09:00 local. **Outgoing agent:** Claude Code. **Branch:** `main`.
+- **Base commit:** `2e71b7f` (59c-1, 291 tests passed). The 59c-2 commit follows this section.
+
+### Session History & Objective
+- Second of the three 59c parts the user resumed ("Start CSSD 59c"): department requests for sets (P6 of the user's
+  CSSD plan), receipt acknowledgement at the destination and the return of unused intact packs.
+
+### What Changed (59c-2)
+- New `hms/cssd/requests.py`: blueprints `cssdreq` (`/cssd/requests`: `index`, `new`, `view`, `cancel`, `acknowledge`)
+  and `cssdalloc` (`/cssd/allocation`: `index`, `view`, `decide`, `issue`); `allocation()`, `refresh_status()`.
+- `hms/schema.sql`: `cssd_requests` (CRQ…, status CHECK Requested / Approved / Partly issued / Issued / Received /
+  Rejected / Cancelled, priority Routine / Urgent), `cssd_request_lines` (qty, issued_qty).
+- `hms/db.py`: `EXTRA_COLUMNS` `cssd_packs.request_id`, `ack_at`, `ack_by`; `EXTRA_INDEXES` `cssd_packs(request_id)`;
+  `had_cssd_requests` → grant `cssd_requests` view / create / acknowledge to users with `nursing_indent` or `ot_preop`
+  view (checked on a throwaway database: a Patient Indent user got all three).
+- `hms/modules.py`: CSSD module menu `cssd_requests` "Set Requests"; `cssdalloc` added to `cssd_process` blueprints.
+- `hms/cssd/process.py`: `issue_packs()` extracted from `issue` (used by `cssd.issue` and `cssdalloc.issue`; sets
+  `request_id`, clears `ack_at`); `COPY_SQL` + `ack_at`, `request_id`; new route `return_unused` (POST
+  `/cssd/return-unused`); index passes `waiting_requests`. `hms/cssd/__init__.py`: events *Received at destination*,
+  *Returned to store*. `hms/__init__.py`: blueprints registered. `hms/i18n.py`: `cssd.requests` in `MESSAGE_MODULES`.
+- Templates: new `cssd/requests.html`, `cssd/request_new.html`, `cssd/request_view.html`; `cssd/index.html` (Set
+  requests button with count, unused-return form on the Issued tab, Received badge).
+- `hms/translations/ar.json` +49; `tests/test_app.py` + `test_cssd_59c2_department_requests_allocation_acknowledgement_and_unused_return`.
+- Docs: `API.md` (+10 routes, 737), `DATABASE.md` (239 tables), `ARCHITECTURE.md`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`,
+  `README.md`, `TESTING.md`, `IMPLEMENTATION_PLAN.md` (59c-2 built), the daily log.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* the throwaway upgrade check failed three times before it ran: `ValueError: A password for the admin account
+  is required (HMS_ADMIN_PASSWORD)`, then `NOT NULL constraint failed: users.role`, then `CHECK constraint failed: role
+  IN ('admin', 'receptionist', 'doctor')`. *Why:* the check script, not the app – `init_db` needs the admin password
+  from the environment and `users.role` is required with three allowed values. *Fix:* the script set
+  `HMS_ADMIN_PASSWORD` for that one process (a throwaway value, not the real one) and inserted the user with role
+  `receptionist`.
+- No test failures: the new test passed on its first run; 72 related tests passed.
+
+### Current System State
+- Working: request → approve / reject → allocate / issue (partial and full) → acknowledge → Received; cancel before
+  issue; unused intact packs back to the store. No new environment variables or dependencies; no servers running.
+- **Full suite: 292 passed (18 min 22 s).** Committed and pushed as 59c-2.
+
+### Key Decisions & Constraints
+- **The destination's receipt is two columns on the pack** (`ack_at`, `ack_by`), not a pack status – CHECK lists
+  can't change on existing databases.
+- **One issue path:** `issue_packs()` is shared by issue-to-location, issue-for-a-case and issue-for-a-request.
+- **Damaged or opened returns are not handled by `return_unused`:** they go through *Receive dirty* as before.
+- **Menu split:** departments get `cssd_requests`; CSSD actions stay on `cssd_process` (`cssdalloc`), so a ward user
+  can't approve or issue.
+
+### Future Plan & Immediate Next Steps
+1. `git log -3 --oneline`: the 59c-2 commit on top of `2e71b7f`.
+2. Build **59c-3** (loaner sets from a vendor through the normal cycle and back; implant GTIN / lot / expiry / serial on
+   the OT case by GS1 scan, `merge.MOVE`) – full run, push.
+3. Then **stop and ask the user** before 59d.

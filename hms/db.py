@@ -311,6 +311,9 @@ EXTRA_COLUMNS = [
     ("cssd_packs", "reserved_ot_request_id", "INTEGER REFERENCES ot_requests(id)"),  # 59c-1: reserved for a surgery
     ("cssd_packs", "reserved_at", "TEXT"),
     ("cssd_packs", "reserved_by", "INTEGER REFERENCES users(id)"),
+    ("cssd_packs", "request_id", "INTEGER REFERENCES cssd_requests(id)"),        # 59c-2: issued for a department request
+    ("cssd_packs", "ack_at", "TEXT"),                                            # 59c-2: received at the destination
+    ("cssd_packs", "ack_by", "INTEGER REFERENCES users(id)"),
 ]
 
 
@@ -335,6 +338,7 @@ EXTRA_INDEXES = [
     ("lab_samples", "collected_at"),
     ("mar_scan_logs", "med_administration_id"),
     ("cssd_packs", "bin_id"), ("cssd_packs", "reserved_ot_request_id"),   # CSSD 59c-1 (columns added later)
+    ("cssd_packs", "request_id"),                                          # CSSD 59c-2
 ]
 
 
@@ -519,6 +523,7 @@ def migrate():
     had_bb_lab = "grouping_status" in {r["name"] for r in db.execute("PRAGMA table_info(bb_collections)")}
     had_bb_issues = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bb_issues'").fetchone() is not None
     had_cssd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cssd_sets'").fetchone() is not None
+    had_cssd_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cssd_requests'").fetchone() is not None
     had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
     had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
     had_nphies = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nphies_settings'").fetchone() is not None
@@ -957,6 +962,11 @@ def migrate():
                       WHERE product_code IN ('E0664', 'E0758') AND separation_hours IS NULL""")
     from .cssd import seed as seed_cssd
     seed_cssd(db)  # CSSD sub-store + items, packaging, machines, starter sets (phase 59a, when empty)
+    if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'acknowledge') a
+                      WHERE p.menu IN ('nursing_indent', 'ot_preop') AND p.action = 'view'""")
     if had_users and not had_cssd:  # whoever maintains Service Master maintains CSSD Setup; processing is granted by hand
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'cssd_setup', action FROM user_privileges

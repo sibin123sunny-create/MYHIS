@@ -3660,6 +3660,37 @@ CREATE TABLE IF NOT EXISTS cssd_bins (
     active     INTEGER NOT NULL DEFAULT 1,
     created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+
+-- CSSD 59c-2: department requests for sets (packs issued for one carry cssd_packs.request_id; ack_at / ack_by when the
+-- destination confirms receipt)
+CREATE TABLE IF NOT EXISTS cssd_requests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_no    TEXT    NOT NULL UNIQUE,              -- CRQ2026000001
+    location_id   INTEGER NOT NULL REFERENCES cssd_locations(id),
+    department_id INTEGER REFERENCES departments(id),
+    priority      TEXT    NOT NULL DEFAULT 'Routine' CHECK (priority IN ('Routine', 'Urgent')),
+    needed_by     TEXT,
+    note          TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Requested'
+                  CHECK (status IN ('Requested', 'Approved', 'Partly issued', 'Issued', 'Received', 'Rejected', 'Cancelled')),
+    requested_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    requested_by  INTEGER REFERENCES users(id),
+    decided_at    TEXT,
+    decided_by    INTEGER REFERENCES users(id),
+    reject_reason TEXT,
+    received_at   TEXT,
+    received_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_requests_status ON cssd_requests(status);
+
+CREATE TABLE IF NOT EXISTS cssd_request_lines (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id INTEGER NOT NULL REFERENCES cssd_requests(id),
+    set_id     INTEGER NOT NULL REFERENCES cssd_sets(id),
+    qty        INTEGER NOT NULL DEFAULT 1,
+    issued_qty INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_request_lines_request_id ON cssd_request_lines(request_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_copy_id ON cssd_repairs(copy_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_status ON cssd_repairs(status);
 

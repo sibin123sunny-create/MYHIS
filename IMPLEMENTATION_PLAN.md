@@ -1658,7 +1658,7 @@ AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biolo
     pack reserved for another case and preselects the case's reserved packs; reservations are released on page load
     when the surgery is Cancelled / Completed / Postponed or its start passed more than 24 h ago, and by expiry, recall
     and receive (events *Reserved*, *Reservation released*).
-  - **59c-2 department requests (P6):** `cssd_requests` (CRQ…) + lines (set, qty, issued qty): a ward / OPD / OT user
+  - **59c-2 department requests (P6) – built:** `cssd_requests` (CRQ…) + lines (set, qty, issued qty): a ward / OPD / OT user
     asks for sets for a location (menu `cssd_requests` view / create / receive, granted on upgrade to `nursing_indent`
     and `ot_preop` holders); CSSD approves or rejects (reason), allocates free packs first expiry first (reserved packs
     skipped) and issues through the same issue code; the destination acknowledges receipt by scan (`cssd_packs.ack_at`

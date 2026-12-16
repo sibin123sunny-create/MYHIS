@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Set requests") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Set requests") }}</h1>
+    <p class="muted">{% if side == 'cssd' %}{{ tr("Requests from the wards, clinics and theatres: approve or reject, then issue sterile packs first expiry first.") }}{% else %}{{ tr("Ask the CSSD for sterile instrument sets for a location, and confirm the packs you receive.") }}{% endif %}</p></div>
+  <div class="actions">
+    {% if side == 'dept' and can('cssd_requests', 'create') %}<a class="btn primary" href="{{ url_for('cssdreq.new') }}">{{ tr("New request") }}</a>{% endif %}
+    {% if side == 'cssd' %}<a class="btn ghost" href="{{ url_for('cssd.index', tab='store') }}">{{ tr("Sterile store") }}</a>{% endif %}
+  </div>
+</div>
+<section class="card">
+  <form method="get" class="inline" data-autosubmit>
+    <label>{{ tr("Show") }} <select name="show"><option value="open" {{ 'selected' if show == 'open' }}>{{ tr("Open") }}</option><option value="all" {{ 'selected' if show == 'all' }}>{{ tr("All") }}</option></select></label>
+    {% if side == 'dept' %}<label>{{ tr("Location") }} <select name="location_id"><option value="">{{ tr("All locations") }}</option>{% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if l.id == location_id }}>{{ l.name }}</option>{% endfor %}</select></label>{% endif %}
+    <noscript><button class="btn small">{{ tr("Show") }}</button></noscript>
+  </form>
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Request") }}</th><th>{{ tr("Location") }}</th><th>{{ tr("Needed by") }}</th><th>{{ tr("Requested by") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>{% for q in rows %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('cssdalloc.view' if side == 'cssd' else 'cssdreq.view', rid=q.id) }}">{{ q.request_no }}</a>{% if q.priority == 'Urgent' %} <span class="badge danger">{{ tr("Urgent") }}</span>{% endif %}</td>
+        <td>{{ q.location_name }}</td>
+        <td>{% if q.needed_by %}{{ q.needed_by|nice_date }} {{ q.needed_by[11:16]|time12 }}{% else %}—{% endif %}</td>
+        <td>{{ q.requested_name or '—' }}<div class="muted small">{{ q.requested_at|nice_date }}</div></td>
+        <td><span class="badge {{ 'ok' if q.status in ('Issued', 'Received') else ('danger' if q.status in ('Rejected', 'Cancelled') else 'warn') }}">{{ tr(q.status) }}</span></td>
+      </tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No requests.") }}</p>{% endif %}
+</section>
+{% endblock %}

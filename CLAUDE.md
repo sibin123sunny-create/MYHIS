@@ -81,7 +81,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 291 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–18 min, 292 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -597,7 +597,16 @@ The module list further down is the full target roadmap; this section records wh
   `issue` refuses a pack reserved for another case and preselects the case's; `cssd.leave_store(db, pack_id)` clears
   bin + reservation whenever a pack leaves the store (issue, receive, expiry, failed / recalled load);
   `release_stale_reservations` (surgery Cancelled / Completed / Postponed or > 24 h past) runs when the store pages
-  load. Test helper `cssd_sterile_pack(app, barcode, days)`.
+  load. Test helper `cssd_sterile_pack(app, barcode, days)`. 59c-2 (`cssd/requests.py`): blueprints `cssdreq`
+  `/cssd/requests` (menu `cssd_requests` view / create / acknowledge, granted on upgrade to `nursing_indent` / `ot_preop`
+  view holders) and `cssdalloc` `/cssd/allocation` (on `cssd_process`; decide / issue need `issue`): `cssd_requests`
+  (CRQ…, Requested → Approved / Rejected (reason) → Partly issued / Issued → Received; Cancelled before issue) +
+  `cssd_request_lines` (`issued_qty` recounted by `refresh_status`); `allocation()` = free packs first expiry first
+  (reserved skipped); issue goes through `process.issue_packs(db, codes, loc, who, back, case, ot_id, order_id,
+  request_row)` (also used by `cssd.issue`; sets `cssd_packs.request_id`, clears `ack_at`); destination receipt
+  `cssdreq.acknowledge` (`cssd_packs.ack_at` / `ack_by`, event *Received at destination*); `cssd.return_unused`
+  puts an intact unused issued pack back in the store (expiry kept, issue / patient fields cleared, event *Returned to
+  store*).
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -660,8 +669,8 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  CSSD 59c resumed by the user (59c-1 storage / reservations built; 59c-2 department requests, 59c-3 loaner sets and
-  implant UDI next); after 59c pause again until the user asks – then 59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  CSSD 59c resumed by the user (59c-1 storage / reservations and 59c-2 department requests built; 59c-3 loaner sets
+  and implant UDI next); after 59c pause again until the user asks – then 59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
