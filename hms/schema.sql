@@ -3716,6 +3716,57 @@ CREATE TABLE IF NOT EXISTS cssd_loaners (
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_loaners_ot_request_id ON cssd_loaners(ot_request_id);
 
+-- CSSD 59d-1: non-conformances (each opens a Quality incident) and load recalls with their notices
+CREATE TABLE IF NOT EXISTS cssd_nonconformances (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    nc_no            TEXT    NOT NULL UNIQUE,           -- NC2026000001
+    kind             TEXT    NOT NULL CHECK (kind IN ('Wet pack', 'Torn or damaged packaging', 'Indicator not changed',
+                                                      'Failed load', 'Positive BI', 'Missing or wrong instrument',
+                                                      'Soiled after cleaning', 'Expired pack issued', 'Other')),
+    description      TEXT    NOT NULL,
+    immediate_action TEXT,
+    load_id          INTEGER REFERENCES cssd_loads(id),
+    pack_id          INTEGER REFERENCES cssd_packs(id),
+    copy_id          INTEGER REFERENCES cssd_copies(id),
+    recall_id        INTEGER,                           -- cssd_recalls(id) when raised by a recall
+    patient_id       INTEGER REFERENCES patients(id),
+    incident_id      INTEGER NOT NULL REFERENCES incidents(id),
+    raised_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    raised_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_nonconformances_incident_id ON cssd_nonconformances(incident_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_nonconformances_patient_id ON cssd_nonconformances(patient_id);
+
+CREATE TABLE IF NOT EXISTS cssd_recalls (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    recall_no      TEXT    NOT NULL UNIQUE,             -- RC2026000001
+    load_id        INTEGER NOT NULL UNIQUE REFERENCES cssd_loads(id),
+    reason         TEXT    NOT NULL,
+    source_load_id INTEGER REFERENCES cssd_loads(id),   -- recalled because of another load's positive BI
+    status         TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Closed')),
+    nc_id          INTEGER REFERENCES cssd_nonconformances(id),
+    opened_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    opened_by      INTEGER REFERENCES users(id),
+    close_note     TEXT,
+    closed_at      TEXT,
+    closed_by      INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS cssd_recall_notices (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    recall_id   INTEGER NOT NULL REFERENCES cssd_recalls(id),
+    pack_id     INTEGER REFERENCES cssd_packs(id),
+    patient_id  INTEGER REFERENCES patients(id),
+    kind        TEXT    NOT NULL CHECK (kind IN ('Treating doctor', 'Infection control')),
+    notify_whom TEXT,
+    notified_to TEXT,
+    note        TEXT,
+    notified_at TEXT,
+    notified_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_recall_notices_recall_id ON cssd_recall_notices(recall_id);
+CREATE INDEX IF NOT EXISTS ix_cssd_recall_notices_patient_id ON cssd_recall_notices(patient_id);
+
 -- Implants placed in a patient (GS1 / UDI from the package), recorded on the OT case (SFDA traceability)
 CREATE TABLE IF NOT EXISTS ot_implant_uses (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,

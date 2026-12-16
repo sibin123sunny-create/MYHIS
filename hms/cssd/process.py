@@ -101,6 +101,7 @@ def index():
                            pack_checks=checklist(db, "Packing"), qc_alerts=qc_alerts, open_repairs=open_repairs,
                            unshelved=unshelved, unshelved_only=unshelved_only, bin_filter=bin_filter,
                            waiting_requests=db.execute("SELECT COUNT(*) FROM cssd_requests WHERE status = 'Requested'").fetchone()[0],
+                           open_recalls=db.execute("SELECT COUNT(*) FROM cssd_recalls WHERE status = 'Open'").fetchone()[0],
                            bins=db.execute("SELECT * FROM cssd_bins WHERE active = 1 ORDER BY code").fetchall())
 
 
@@ -358,7 +359,8 @@ def _load_packs(db, lid):
 def load(lid):
     db = get_db()
     return render_template("cssd/load.html", l=_load(db, lid), packs=_load_packs(db, lid), pass_fail=PASS_FAIL,
-                           bi_results=BI_RESULTS, now=now_str())
+                           bi_results=BI_RESULTS, now=now_str(),
+                           recall=db.execute("SELECT id, recall_no, status FROM cssd_recalls WHERE load_id = ?", (lid,)).fetchone())
 
 
 def _fail_packs(db, lid, status, why, event):
@@ -430,6 +432,10 @@ def release(lid):
         raise RuleError("This implant load waits for a negative biological indicator.", back=back)
     if g.user["id"] in (l["started_by"], l["checked_by"]):
         raise RuleError("The load is released by someone other than the operator who ran or checked it.", back=back)
+    from . import licence_problem
+    problem = licence_problem(db, g.user["id"])
+    if problem:
+        raise RuleError(problem, back=back)
     _release(db, l)
     audit("cssd_release", "cssd_load", lid)
     db.commit()
@@ -450,6 +456,10 @@ def early_release(lid):
         raise RuleError("Give the clinical reason for releasing before the biological indicator result.", back=back)
     if g.user["id"] in (l["started_by"], l["checked_by"]):
         raise RuleError("The load is released by someone other than the operator who ran or checked it.", back=back)
+    from . import licence_problem
+    problem = licence_problem(db, g.user["id"])
+    if problem:
+        raise RuleError(problem, back=back)
     _release(db, l, True, reason)
     audit("cssd_early_release", "cssd_load", lid, reason)
     db.commit()
@@ -472,8 +482,8 @@ def bi(lid):
                (result, now_str(), g.user["id"], lid))
     if result == "Positive":
         if l["status"] == "Released":
-            db.execute("UPDATE cssd_loads SET status = 'Recalled' WHERE id = ?", (lid,))
-            _fail_packs(db, lid, "Recalled", "Positive biological indicator", "Recalled")
+            from .quality import recall_load
+            recall_load(db, l, "Positive biological indicator")
         else:
             db.execute("UPDATE cssd_loads SET status = 'Failed' WHERE id = ?", (lid,))
             _fail_packs(db, lid, "Failed", "Positive biological indicator", "Load failed")

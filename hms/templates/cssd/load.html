@@ -7,7 +7,8 @@
       {% if l.implant %}<span class="badge warn">{{ tr("Implants") }}</span>{% endif %}</h1>
     <p class="muted">{{ l.machine_name }} ({{ tr(l.kind) }}) · {{ tr("cycle") }} {{ l.cycle_no }}{% if l.program %} · {{ l.program }}{% endif %}
       · {{ tr("Started") }} {{ l.started_at|nice_date }} {{ l.started_at[11:16]|time12 }} · {{ l.started_name or '—' }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index', tab='loads') }}">{{ tr("Loads") }}</a></div>
+  <div class="actions">{% if recall %}<a class="btn danger" href="{{ url_for('cssdnc.recall', rid=recall.id) }}">{{ tr("Recall") }} {{ recall.recall_no }} · {{ tr(recall.status) }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('cssd.index', tab='loads') }}">{{ tr("Loads") }}</a></div>
 </div>
 <div class="two-col">
   <section class="card">
@@ -49,6 +50,14 @@
       {% if l.status == 'Running' or l.bi_result == 'Negative' %}
       <form method="post" action="{{ url_for('cssd.release', lid=l.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Release load") }}</button></form>
       {% endif %}
+    {% endif %}
+    {% if l.status == 'Released' and can('cssd_process', 'override') %}
+    <details class="cancel-box"><summary class="small">{{ tr("Recall this load") }}</summary>
+      <form method="post" action="{{ url_for('cssdnc.recall_by_hand', lid=l.id) }}" data-confirm="{{ tr('Recall every pack of this load?') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="reason" required minlength="5" maxlength="300" placeholder="{{ tr('Reason for the recall') }}" aria-label="{{ tr('Reason for the recall') }}">
+        <button class="btn danger small">{{ tr("Recall") }}</button>
+      </form></details>
     {% endif %}
     {% if l.status == 'Quarantine' and l.bi_result == 'Pending' and can('cssd_process', 'override') %}
     <details class="cancel-box"><summary class="small">{{ tr("Early release (emergency)") }}</summary>

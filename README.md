@@ -163,7 +163,12 @@ A doctor-linked login sees only their own appointments.
   before use (implant loads wait for the BI) and back to the vendor only after washing. *Implants* placed are
   scanned on the OT case from the package barcode (GS1 / UDI: product, lot, expiry, serial); the *Implant register*
   finds the patients for a lot or serial (SFDA recall). In Item Master the SFDA field of a device holds its MDNR
-  registration. Grant *Sterile Processing* by hand; *Set Requests* is given on upgrade to users of Patient Indent or the OT pre-op
+  registration. *Non-conformances* (59d-1): a wet pack, unchanged indicator, failed load, missing instrument … is
+  recorded in the CSSD and opens a Quality incident for the investigation and corrective / preventive actions.
+  *Recalls*: a positive biological indicator on a released load opens a recall listing the doctor of every patient
+  whose pack was used and infection control to tell, the packs to get back and the sterilizer's other loads since its
+  last negative indicator; it closes only when all are done. Personnel → Licences can require a valid practising
+  licence for releasing loads and closing recalls. Grant *Sterile Processing* by hand; *Set Requests* is given on upgrade to users of Patient Indent or the OT pre-op
   checklist.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash

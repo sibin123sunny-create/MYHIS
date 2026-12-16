@@ -4976,3 +4976,8 @@ No development commits on 12 and 13 Dec.
   implant register (GS1 / UDI scan on the OT case: product, lot, expiry, serial; search for a recall). Item Master's
   SFDA field holds a device's MDNR registration. **CSSD 59c complete; development pauses again until the user asks.**
 - **59c-3 full suite:** 293 passed (18 min); committed and pushed.
+- **CSSD 59d started (user: "Start CSSD 59d"), 59d-1:** non-conformances (each opens a Quality incident for the
+  CAPA), the recall workflow (notices to each patient's doctor and infection control, packs back, the sterilizer's
+  loads since its last negative BI, closure), and an optional licence requirement for releasing loads and closing
+  recalls.
+- **59d-1 full suite:** 294 passed (20 min); committed and pushed.

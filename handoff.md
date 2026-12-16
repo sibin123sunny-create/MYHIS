@@ -52,9 +52,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   **CSSD 59a–59b** (sets, wash / inspect / pack, sterilization loads with indicators, Bowie-Dick gate, machine QC,
   repairs, sterile store, issue to locations or for a surgery / procedure, recall) and the **Arabic fix** for
   validation messages plus a whole-app Arabic sweep (section 14).
-- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only, now done (59c-1 – 59c-3).**
-  Don't start 59d or a new phase until the user asks.
-- **293 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c (done) and then 59d only
+  ("Start CSSD 59d").** After 59d don't start a new phase until the user asks.
+- **294 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -236,7 +236,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD 59c done (sections 15–17); don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD 59c done (sections 15–17), 59d resumed by the user; after 59d don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -1175,3 +1175,59 @@ The user asked about the carried gap "≈ 410 validation messages without Arabic
 2. **Development is paused (user).** Don't start 59d or any new phase until the user asks; when asked, propose 59d
    (non-conformance / CAPA linked to incidents, recall workflow with notification and closure, CSSD dashboard and MIS,
    par levels per location, staff licence check) and wait.
+
+## 18 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59d-1 CSSD non-conformance, recall, licence
+
+### Session Metadata
+- **Date:** 2026-12-16, about 10:00–11:00 local. **Outgoing agent:** Claude Code. **Branch:** `main`.
+- **Base commit:** `0897798` (59c-3, 293 tests passed). The 59d-1 commit follows this section.
+
+### Session History & Objective
+- The user asked "what is next" and then **"Start CSSD 59d"** – 59d only (two parts: 59d-1 non-conformance / recall,
+  59d-2 dashboard / reports / par levels). The licence check planned for 59d-2 was built in 59d-1 because closing a
+  recall uses it.
+
+### What Changed (59d-1)
+- New `hms/cssd/quality.py`: blueprint `cssdnc` (`/cssd/quality`: `nonconformances` GET / POST, `recalls`, `recall`,
+  `recall_by_hand`, `recall_more`, `notify`, `close`); `raise_nc`, `open_recall`, `recall_load`, `suspect_loads`,
+  `NC_KINDS`, `NOTICE_KINDS`.
+- `hms/schema.sql`: `cssd_nonconformances`, `cssd_recalls` (one per load), `cssd_recall_notices`.
+  `hms/db.py`: `EXTRA_COLUMNS` `compliance_settings.require_cssd_licence`. `hms/fields.py`: incident category
+  *Sterilization / CSSD* (inserted into existing databases by the lookup seed).
+- `hms/cssd/__init__.py`: `licence_problem(db, user_id)`, event *Non-conformance*. `hms/cssd/process.py`: release and
+  early release check the licence; a positive BI on a released load calls `quality.recall_load`; load page gets its
+  recall; index counts open recalls. `hms/identity.py` + `templates/employees/licences.html`: the CSSD licence setting.
+- `hms/merge.py` (both patient columns), `hms/modules.py` (`cssdnc`), `hms/__init__.py`, `hms/i18n.py` (`cssd.quality`
+  module; variable texts now also include the 59c request / priority / loaner statuses and the 59d kinds).
+- Templates: new `cssd/nonconformances.html`, `cssd/recalls.html`, `cssd/recall.html`; `cssd/load.html` (recall link,
+  *Recall this load*), `cssd/index.html` (Non-conformances, Recalls buttons).
+- `hms/translations/ar.json` +70; `tests/test_app.py` helper `cssd_load_row`, test
+  `test_cssd_59d1_nonconformance_incident_and_recall_workflow`.
+- Docs: `API.md` (+7 routes, 749), `DATABASE.md` (244 tables), `ARCHITECTURE.md`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`,
+  `README.md`, `TESTING.md`, `IMPLEMENTATION_PLAN.md`, the daily log.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `SyntaxError: closing parenthesis ')' does not match opening parenthesis '{' on line 342` in `hms/i18n.py`
+  (the app wouldn't start). *Why:* the line adding the 59d texts to `variable_texts()` ended with `{"Open", "Closed"`
+  without the closing brace. *Fix:* added the `}`.
+- *Gap found:* the 59c request statuses, priorities and loaner statuses were shown with `tr()` but not listed in
+  `variable_texts()`, so the coverage check didn't look at them (their Arabic happened to exist). *Fix:* listed them.
+
+### Current System State
+- Working: non-conformance → incident; automatic recall on a positive BI after release, by hand with `override`;
+  notices, packs out, sterilizer loads since the last negative BI, closure rules; licence check (off by default).
+- No new environment variables or dependencies; no servers running.
+- **Full suite: 294 passed (20 min 14 s).** Committed and pushed as 59d-1.
+
+### Key Decisions & Constraints
+- **CAPA is not duplicated:** each CSSD non-conformance opens a Quality incident; actions and closure happen there.
+- **One recall per load** (`UNIQUE load_id`); loads recalled because of another load's BI point to it (`source_load_id`).
+- **Suspect loads are proposed, not recalled automatically** – the supervisor ticks them (avoids silently recalling
+  loads the earlier behaviour left alone).
+- **Licence check is a setting** (default off), like the doctors' licence requirement.
+
+### Future Plan & Immediate Next Steps
+1. `git log -3 --oneline`: the 59d-1 commit on top of `0897798`.
+2. Build **59d-2** (CSSD dashboard, MIS report with CSV / print, par levels per location with shortfall → request) –
+   full run, push.
+3. Then **stop**: development pauses until the user asks.

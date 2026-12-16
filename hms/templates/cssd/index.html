@@ -7,6 +7,8 @@
   <div class="actions"><a class="btn ghost" href="{{ url_for('cssdalloc.index') }}">{{ tr("Set requests") }}{% if waiting_requests %} <span class="badge recollect">{{ waiting_requests }}</span>{% endif %}</a>
     <a class="btn ghost" href="{{ url_for('cssd.reservations') }}">{{ tr("Reservations") }}</a>
     <a class="btn ghost" href="{{ url_for('cssdloan.index') }}">{{ tr("Loaner sets") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssdnc.nonconformances') }}">{{ tr("Non-conformances") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssdnc.recalls') }}">{{ tr("Recalls") }}{% if open_recalls %} <span class="badge danger">{{ open_recalls }}</span>{% endif %}</a>
     <a class="btn ghost" href="{{ url_for('cssdloan.implants') }}">{{ tr("Implant register") }}</a>
     <a class="btn ghost" href="{{ url_for('cssdqc.index') }}">{{ tr("Machine QC") }}</a>
     <a class="btn ghost" href="{{ url_for('cssdqc.repairs') }}">{{ tr("Instrument repairs") }}{% if open_repairs %} <span class="badge recollect">{{ open_repairs }}</span>{% endif %}</a></div>

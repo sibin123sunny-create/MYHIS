@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (742 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (749 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -341,6 +341,13 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/cssd/loaners/` | `cssdloan.index` | cssd_process | Loaner (vendor) sets (`show` open / all); POST receives one (`edit`): `vendor_id`, `name`, `ot_request_id`, `items` (`2 x name` per line), `implant`, `due_back`, `checked_by` (second person), note → LN…, a temporary set + copy that runs the normal cycle. |
 | POST | `/cssd/loaners/<int:lid>/return` | `cssdloan.give_back` | cssd_process | Return a loaner set to the vendor (`edit`): only once washed or later; `count_ok` or `return_note`, `collected_by`; copy Retired, set inactive. |
 | GET | `/cssd/loaners/implants` | `cssdloan.implants` | cssd_process | Implant register: `q` = GS1 / UDI barcode, GTIN, lot, serial or name → the patients who received it (audited view). |
+| GET,POST | `/cssd/quality/nonconformances` | `cssdnc.nonconformances` | cssd_process | Non-conformances (`show` open / all, by the incident's status); POST records one (`edit`): `kind`, `code` (set / pack), `load_no`, `description`, `immediate_action` → NC… plus a Quality incident (category Sterilization / CSSD). |
+| GET | `/cssd/quality/recalls` | `cssdnc.recalls` | cssd_process | Load recalls (`show` open / all) with notices recorded / due. |
+| GET | `/cssd/quality/recalls/<int:rid>` | `cssdnc.recall` | cssd_process | A recall: notices (treating doctor per patient, infection control), packs and where they are, the sterilizer's other loads since its last negative BI. |
+| POST | `/cssd/quality/load/<int:lid>/recall` | `cssdnc.recall_by_hand` | cssd_process | Recall a released load (`override`, `reason`): unused packs recalled, recall + non-conformance opened. |
+| POST | `/cssd/quality/recalls/<int:rid>/more` | `cssdnc.recall_more` | cssd_process | Recall the ticked other loads (`override`, `load_id[]`), each with its own recall pointing to this load. |
+| POST | `/cssd/quality/notice/<int:nid>` | `cssdnc.notify` | cssd_process | Record a recall notice (`edit`): `notified_to`, note. |
+| POST | `/cssd/quality/recalls/<int:rid>/close` | `cssdnc.close` | cssd_process | Close a recall (`override`): every notice recorded, no recalled pack still out, `close_note`; a valid licence when required. |
 | GET,POST | `/cssd/qc/` | `cssdqc.index` | cssd_process | Machine QC: per machine the due tests (Bowie-Dick daily – a steam sterilizer takes no load without today's passed test –, leak / soil / foil / seal weekly) and the log; POST records `machine_id`, `test`, `result` Pass / Fail (note required on failure), `cycle_no`, `lot` (`edit`). |
 | GET,POST | `/cssd/qc/repairs` | `cssdqc.repairs` | cssd_process | Instrument repairs opened by inspection (damaged / missing): `show` open / all; POST `repair_id`, `status` (Sent for repair needs `vendor`, Condemned a note), `note` (`edit`). |
 | GET,POST | `/master/cssd/` | `cssdmaster.sets` | cssd_setup | Instrument sets (code, name, items `qty x name [item code]`, packaging, implant flag, mapped services, copies to add). |

@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 241 tables, 22 domains |
+| Size today | 244 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -58,7 +58,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Operation theatre | ot_tariff (one row: assistant / multiple / bilateral / emergency / ASA III+ %, recovery rate, room_applies, emergency_applies), ot_theatres (theatre_type, first_hour_rate, extra_30_rate), ot_anaesthesia_types (basis Fixed / Percent, value), ot_requests (request_no SRQ…, patient, encounter, surgeon, assistant, urgency, planned date / minutes, diagnosis, planned anaesthesia, theatre, room category, blood / implants / equipment, status Requested → PAC done → Scheduled → In OT → Recovery → Completed / Postponed / Cancelled, estimate_total, estimate_json = lines + tariff values used), ot_request_procedures (service, code / name copied, side, is_primary), ot_requests.asa; ot_pac (pre-anaesthesia check-ups, history kept: anaesthetist, decision Fit / Fit with high risk / Deferred / Unfit + reason, ASA 1–6 + E, comorbidities, history, current medicines, airway (Mallampati, mouth opening, neck, dentition), vitals, investigations, planned anaesthesia, NPO, premedication), ot_consent_templates (kind surgery / anaesthesia / blood, title, body with placeholders, body_ar (Arabic text, same placeholders), version), ot_consents (request, kind, text copied (+ body_ar), status Pending / Signed / Withdrawn, signer + relation, witness, doctor, signed_on, withdraw reason); ot_anaesthesia_types.consent_needed; booking on ot_requests (theatre_id, scheduled_start / end, anaesthetist_id, scrub_nurse, team_note, schedule_override, scheduled_by / at, postpone_reason); ot_preop (one per request: the eight ward checks, vitals, note, checked_by / at, sent_at / by); ot_cases (one per request: sign_in / time_out / sign_out JSON + by, in_room_at, incision_at, surgery_end_at, out_of_room_at, anaesthesia given + airway, agents, start / end, fluids, blood, blood loss, urine; operation note findings, details, complications, implants, specimens, drains; recovery in / out, destination), ot_case_procedures (procedures done: service, code / name, side), ot_case_vitals (phase Intra-op / Recovery, at, BP, pulse, SpO2, EtCO2, pain, Aldrete, note); ot_charges (one per request: bill, total, computed_total, lines JSON with bill_item_id, tariff snapshot, adjust_reason, posted_at / by), ot_charge_items (implants / consumables issued: bill_item_id, item, store, qty, note); ot_implant_uses (59c-3 implant register: request, case, patient, item, description, GTIN, lot, serial, expiry, SFDA MDNR, qty, site, raw UDI, loaner, charge line, removed_at / reason); services.surgery_grade / surgery_minutes, ip_bed_categories.surgery_pct | `ot.py`, `ot_tariff.py` | Operation Theatre, EMR, Master |
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
-| Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days) | `identity.py` | Personnel |
+| Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days, require_cssd_licence – 59d) | `identity.py` | Personnel |
 | Billing | bills, bill_items, payments; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py` | Billing, IP Billing, Pharmacy, Master |
 | Insurance & Claims | insurance_eligibilities, insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines, nphies_settings, nphies_payers, nphies_messages | `insurance.py`, `nphies.py` | Insurance & Claims, Master (NPHIES) |
 | Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
@@ -68,7 +68,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores (+ is_blood_bank, is_cssd), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
-| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines, cssd_loaners | `cssd/` | CSSD, Master |
+| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines, cssd_loaners, cssd_nonconformances, cssd_recalls, cssd_recall_notices | `cssd/` | CSSD, Master |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -572,6 +572,26 @@ Indexes: `(ot_request_id)`.
 | location | TEXT | yes |  |  |
 | active | INTEGER | no | 1 |  |
 
+#### `cssd_nonconformances`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| nc_no | TEXT | no |  | unique |
+| kind | TEXT | no |  |  |
+| description | TEXT | no |  |  |
+| immediate_action | TEXT | yes |  |  |
+| load_id | INTEGER | yes |  | → cssd_loads |
+| pack_id | INTEGER | yes |  | → cssd_packs |
+| copy_id | INTEGER | yes |  | → cssd_copies |
+| recall_id | INTEGER | yes |  |  |
+| patient_id | INTEGER | yes |  | → patients |
+| incident_id | INTEGER | no |  | → incidents |
+| raised_at | TEXT | no | datetime('now', 'localtime') |  |
+| raised_by | INTEGER | yes |  | → users |
+
+Indexes: `(incident_id)`, `(patient_id)`.
+
 #### `cssd_packaging`
 
 | Column | Type | Null | Default | Key |
@@ -645,6 +665,40 @@ Indexes: `(copy_id)`, `(load_id)`, `(patient_id)`, `(status)`, `(ot_request_id)`
 | done_by | INTEGER | yes |  | → users |
 
 Indexes: `(machine_id, test, done_at)`.
+
+#### `cssd_recall_notices`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| recall_id | INTEGER | no |  | → cssd_recalls |
+| pack_id | INTEGER | yes |  | → cssd_packs |
+| patient_id | INTEGER | yes |  | → patients |
+| kind | TEXT | no |  |  |
+| notify_whom | TEXT | yes |  |  |
+| notified_to | TEXT | yes |  |  |
+| note | TEXT | yes |  |  |
+| notified_at | TEXT | yes |  |  |
+| notified_by | INTEGER | yes |  | → users |
+
+Indexes: `(recall_id)`, `(patient_id)`.
+
+#### `cssd_recalls`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| recall_no | TEXT | no |  | unique |
+| load_id | INTEGER | no |  | unique → cssd_loads |
+| reason | TEXT | no |  |  |
+| source_load_id | INTEGER | yes |  | → cssd_loads |
+| status | TEXT | no | 'Open' |  |
+| nc_id | INTEGER | yes |  | → cssd_nonconformances |
+| opened_at | TEXT | no | datetime('now', 'localtime') |  |
+| opened_by | INTEGER | yes |  | → users |
+| close_note | TEXT | yes |  |  |
+| closed_at | TEXT | yes |  |  |
+| closed_by | INTEGER | yes |  | → users |
 
 #### `cssd_receipt_lines`
 
@@ -3979,6 +4033,7 @@ Heartbeat of the background worker (one row, id = 1).
 | idle_minutes | INTEGER | no | 30 |  |
 | mfa_policy | TEXT | no | 'Off' |  |
 | audit_key_fp | TEXT | yes |  |  |
+| require_cssd_licence | INTEGER | no | 0 |  |
 
 #### `patient_merges`
 

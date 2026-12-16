@@ -23,6 +23,7 @@
   <h2>{{ tr("Settings") }}</h2>
   <label class="check"><input type="checkbox" name="require_doctor_licence" value="1" {{ 'checked' if st.require_doctor_licence }}> {{ tr("Licence required for doctors: a doctor without a licence on record can't be booked, see patients or admit") }}</label>
   <p class="small muted">{{ tr("An expired licence always refuses new appointments, visits and admissions for that doctor on that day.") }}</p>
+  <label class="check"><input type="checkbox" name="require_cssd_licence" value="1" {{ 'checked' if st.require_cssd_licence }}> {{ tr("Licence required in the CSSD: releasing a sterilization load and closing a recall need a valid practising licence (SCFHS, medical sterilization)") }}</label>
   <label>{{ tr("Warn about expiring licences (days ahead)") }} <input type="number" name="licence_warn_days" min="7" max="365" value="{{ st.licence_warn_days }}" class="w-sm"></label>
   <div class="form-actions"><button class="btn">{{ tr("Save settings") }}</button></div>
 </form>{% endif %}

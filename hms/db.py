@@ -315,6 +315,7 @@ EXTRA_COLUMNS = [
     ("cssd_packs", "ack_at", "TEXT"),                                            # 59c-2: received at the destination
     ("cssd_packs", "ack_by", "INTEGER REFERENCES users(id)"),
     ("cssd_sets", "vendor_id", "INTEGER REFERENCES vendors(id)"),                 # 59c-3: a vendor's loaner set
+    ("compliance_settings", "require_cssd_licence", "INTEGER NOT NULL DEFAULT 0"),  # 59d: CSSD release needs a licence
 ]
 
 

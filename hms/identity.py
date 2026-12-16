@@ -124,7 +124,7 @@ def check_documents(db, rows, pid=None, today=None):
 
 def settings(db):
     r = db.execute("SELECT * FROM compliance_settings WHERE id = 1").fetchone()
-    return r or {"require_doctor_licence": 0, "licence_warn_days": 60}
+    return r or {"require_doctor_licence": 0, "licence_warn_days": 60, "require_cssd_licence": 0}
 
 
 def current_licence(db, user_id, day=None):
@@ -282,9 +282,12 @@ def save_settings():
     if days is None or not 7 <= days <= 365:
         raise RuleError("Warn about expiring licences 7 to 365 days ahead.", back=url_for("licences.index"))
     req = 1 if f.get("require_doctor_licence") else 0
-    db.execute("""INSERT INTO compliance_settings (id, require_doctor_licence, licence_warn_days) VALUES (1, ?, ?)
+    cssd = 1 if f.get("require_cssd_licence") else 0
+    db.execute("""INSERT INTO compliance_settings (id, require_doctor_licence, licence_warn_days, require_cssd_licence)
+                  VALUES (1, ?, ?, ?)
                   ON CONFLICT(id) DO UPDATE SET require_doctor_licence = excluded.require_doctor_licence,
-                                                licence_warn_days = excluded.licence_warn_days""", (req, days))
+                                                licence_warn_days = excluded.licence_warn_days,
+                                                require_cssd_licence = excluded.require_cssd_licence""", (req, days, cssd))
     audit("licence_settings", "compliance_settings", 1)
     db.commit()
     flash("Licence settings saved." + (" Doctors without a licence on record can no longer be booked or see patients."

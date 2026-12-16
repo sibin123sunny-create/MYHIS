@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD non-conformances") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD non-conformances") }}</h1>
+    <p class="muted">{{ tr("Each non-conformance opens a Quality incident: the investigation, corrective and preventive actions and closure are recorded there.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssdnc.recalls') }}">{{ tr("Recalls") }}</a></div>
+</div>
+<div class="list-form">
+<section class="card">
+  <form method="get" class="inline" data-autosubmit>
+    <label>{{ tr("Show") }} <select name="show"><option value="open" {{ 'selected' if show == 'open' }}>{{ tr("Open") }}</option><option value="all" {{ 'selected' if show == 'all' }}>{{ tr("All") }}</option></select></label>
+    <noscript><button class="btn small">{{ tr("Show") }}</button></noscript>
+  </form>
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Non-conformance") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Load / pack") }}</th><th>{{ tr("Incident") }}</th></tr></thead>
+    <tbody>{% for n in rows %}
+      <tr><td class="mono">{{ n.nc_no }}<div class="muted small">{{ n.raised_at|nice_date }} · {{ n.raised_name or '—' }}</div></td>
+        <td>{{ tr(n.kind) }}<div class="small">{{ n.description }}</div>{% if n.patient_name %}<div class="muted small">{{ n.patient_name }} · <span class="mono">{{ n.mrn }}</span></div>{% endif %}</td>
+        <td class="mono">{{ n.load_no or '' }}{% if n.barcode %} {{ n.barcode }}{% endif %}{% if n.recall_no %}<div class="small">{{ tr("Recall") }} {{ n.recall_no }}</div>{% endif %}</td>
+        <td>{% if can('incidents', 'view') %}<a class="mono" href="{{ url_for('incidents.view', iid=n.incident_id) }}">{{ n.incident_no }}</a>{% else %}<span class="mono">{{ n.incident_no }}</span>{% endif %}
+          <span class="badge {{ 'ok' if n.incident_status == 'Closed' else ('' if n.incident_status == 'Rejected' else 'warn') }}">{{ tr(n.incident_status) }}</span></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No non-conformances.") }}</p>{% endif %}
+</section>
+{% if can('cssd_process', 'edit') %}
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Record a non-conformance") }}</h2>
+  <label>{{ tr("Kind") }} <select name="kind" required><option value="">{{ tr("Choose…") }}</option>{% for k in kinds %}<option value="{{ k }}" {{ 'selected' if form.get('kind') == k }}>{{ tr(k) }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Set or pack barcode") }} <input name="code" class="mono" dir="ltr" maxlength="40" value="{{ form.get('code', '') }}"></label>
+  <label>{{ tr("Load number") }} <input name="load_no" class="mono" dir="ltr" maxlength="20" value="{{ form.get('load_no', '') }}"></label>
+  <label>{{ tr("What was found") }} <textarea name="description" rows="3" required>{{ form.get('description', '') }}</textarea></label>
+  <label>{{ tr("Immediate action") }} <input name="immediate_action" maxlength="1000" value="{{ form.get('immediate_action', '') }}"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Record") }}</button></div>
+</form>
+{% endif %}
+</div>
+{% endblock %}

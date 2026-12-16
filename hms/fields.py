@@ -283,7 +283,7 @@ LOOKUP_CATEGORIES = {
                                                  "Surgery / procedure", "Diagnostic / lab", "Equipment / device",
                                                  "Documentation", "Communication / handover", "Delay in care",
                                                  "Violence / aggression", "Security", "Facility / environment",
-                                                 "Needle-stick / staff injury", "Other"]),
+                                                 "Needle-stick / staff injury", "Sterilization / CSSD", "Other"]),
     "report_type": ("Clinical report type", ["Laboratory", "Radiology", "Cardiology (ECG / Echo)", "Pathology",
                                              "Discharge summary", "Other"]),
 }

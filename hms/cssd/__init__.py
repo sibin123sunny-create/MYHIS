@@ -25,7 +25,7 @@ MAPPED_CATEGORIES = ("Surgery", "OP Procedures", "Dental")   # services a set ca
 EVENTS = ["Added to service", "Received dirty", "Washed", "Wash failed", "Inspected", "Packed", "Loaded", "Load failed",
           "Released sterile", "Early release", "Recalled", "Issued", "Used", "Returned unused", "Expired",
           "Put away", "Moved", "Reserved", "Reservation released", "Received at destination", "Returned to store",
-          "Loaner received", "Loaner returned"]
+          "Loaner received", "Loaner returned", "Non-conformance"]
 PASS_FAIL = ["Pass", "Fail"]
 
 # (name, shelf life days, item code, items per pack)
@@ -79,6 +79,25 @@ def log(db, copy_id, event, pack_id=None, department_id=None, note=None, user_id
     assert event in EVENTS, event
     db.execute("""INSERT INTO cssd_events (copy_id, pack_id, event, department_id, note, by_user)
                   VALUES (?, ?, ?, ?, ?, ?)""", (copy_id, pack_id, event, department_id, note, user_id))
+
+
+def licence_problem(db, user_id, day=None):
+    """Why this user can't release loads or close recalls (59d, CBAHI CSS: licensed sterilization staff), or None.
+    Checked only when Personnel → Licences → *Licence required in the CSSD* is on."""
+    from ..identity import current_licence, settings
+    st = settings(db)
+    if not (st["require_cssd_licence"] if "require_cssd_licence" in st.keys() else 0):
+        return None
+    day = str(day or now_str())[:10]
+    lic = current_licence(db, user_id, day)
+    if lic is None:
+        return ("You have no practising licence recorded: CSSD loads are released and recalls closed by licensed "
+                "sterilization staff (add the licence on your employee record).")
+    if lic["valid_to"] and lic["valid_to"] < day:
+        return f"Your licence ({lic['authority']} {lic['licence_no']}) expired on {lic['valid_to']}: record the renewal first."
+    if lic["valid_from"] and lic["valid_from"] > day:
+        return f"Your licence ({lic['authority']} {lic['licence_no']}) starts on {lic['valid_from']}."
+    return None
 
 
 def leave_store(db, pack_id):

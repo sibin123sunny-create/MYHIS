@@ -67,9 +67,10 @@ The module list further down is the full target roadmap; this section records wh
   a message inside a message is translated too (`message` recurses one level; lower-cased labels use their
   capitalised entry; patterns are tried most fixed text first). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- **Development paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only, now done (59c-1 – 59c-3).** The
-  standing instruction to keep building automatically stays suspended: do **not** start 59d or any new phase until the
-  user says so; when asked what's next, propose 59d (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
+- **Development paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c (done) and then CSSD 59d only (16 Dec:
+  "Start CSSD 59d"; parts 59d-1 non-conformance / recall, 59d-2 dashboard / reports / par levels / licence check).**
+  The standing instruction to keep building automatically stays suspended: after 59d, do **not** start a new phase until
+  the user says so; when asked what's next, propose options from `IMPLEMENTATION_PLAN.md` and wait.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -80,7 +81,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–19 min, 293 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–19 min, 294 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -614,7 +615,16 @@ The module list further down is the full target roadmap; this section records wh
   lot or serial required, expired refused, Item Master matched by GTIN (`sfda_code` copied), linked to an unlinked
   `ot_charge_items` line of the item; removal keeps the row with a reason; `merge.MOVE` has it; search
   `cssdloan.implants` (audited). Item Master: `sfda_code` is checked against the SFDA list only for medicines; devices
-  keep their MDNR registration as typed.
+  keep their MDNR registration as typed. 59d-1 (`cssd/quality.py`, blueprint `cssdnc` `/cssd/quality` on
+  `cssd_process`): `raise_nc()` writes `cssd_nonconformances` (NC…, `NC_KINDS`) and opens a Quality `incidents` row
+  (category *Sterilization / CSSD*, added to the `incident_category` list; patient when a used pack is involved) – the
+  CAPA lives in the incidents module; `recall_load()` (positive BI on a released load in `cssd.bi`, or
+  `recall_by_hand` with `override`) → `_fail_packs` + `open_recall()`: `cssd_recalls` (RC…, one per load,
+  `source_load_id`) + `cssd_recall_notices` (Treating doctor per used pack – surgeon / visit doctor – and Infection
+  control) + a non-conformance; `suspect_loads()` = same sterilizer's released loads since its last negative BI
+  (`recall_more`); `close` needs notices recorded, no recalled pack still Issued, a note and `cssd.licence_problem`
+  (`compliance_settings.require_cssd_licence`, Personnel → Licences settings; also checked on load release / early
+  release). `merge.MOVE` covers both patient columns. Test helper `cssd_load_row`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`

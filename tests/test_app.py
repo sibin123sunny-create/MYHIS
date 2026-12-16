@@ -14204,3 +14204,117 @@ def test_cssd_59c3_loaner_sets_and_implant_register(client, app):
         assert db.execute("SELECT active FROM cssd_sets WHERE id = ?", (ln["set_id"],)).fetchone()[0] == 0
         assert [r_[0] for r_ in db.execute("SELECT event FROM cssd_events WHERE copy_id = ? ORDER BY id", (ln["copy_id"],))][:2] == \
             ["Added to service", "Loaner received"]
+
+
+def cssd_load_row(app, load_no, status="Released", bi_result=None, started="2026-01-01 08:00:00"):
+    """A sterilization load straight in the database (steam sterilizer); returns its id."""
+    with app.app_context():
+        db = get_db()
+        steam = db.execute("SELECT id FROM cssd_machines WHERE kind = 'Steam'").fetchone()[0]
+        lid = db.execute("""INSERT INTO cssd_loads (load_no, machine_id, cycle_no, status, bi_used, bi_result, started_at,
+                                                    released_at) VALUES (?, ?, 'C', ?, ?, ?, ?, ?)""",
+                         (load_no, steam, status, 1 if bi_result else 0, bi_result, started,
+                          started if status == "Released" else None)).lastrowid
+        db.commit()
+        return lid
+
+
+def test_cssd_59d1_nonconformance_incident_and_recall_workflow(client, app):
+    """59d-1: a non-conformance opens a Quality incident (CAPA there); a positive BI on a released load opens a recall
+    with notices for the doctor of each patient whose pack was used and infection control, lists the sterilizer's loads
+    since its last negative BI to recall too, and closes only with every notice recorded, no recalled pack still out,
+    a closure note and – when required – a valid practising licence."""
+    login(client)
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        db = get_db()
+        r = db.execute("""SELECT r.patient_id, r.encounter_id, d.full_name AS surgeon FROM ot_requests r
+                          JOIN doctors d ON d.id = r.surgeon_id WHERE r.id = ?""", (rid,)).fetchone()
+        loc = db.execute("SELECT id FROM cssd_locations WHERE kind = 'Procedure room'").fetchone()[0]
+    old = cssd_load_row(app, "LD-OLD", started="2026-01-01 08:00:00")                         # before the negative BI
+    cssd_load_row(app, "LD-NEG", bi_result="Negative", started="2026-01-02 08:00:00")
+    other = cssd_load_row(app, "LD-MID", started="2026-01-03 08:00:00")                       # suspect
+    lid = cssd_load_row(app, "LD-POS", bi_result="Pending", started="2026-01-04 08:00:00")
+    used = cssd_sterile_pack(app, "LAP-MAJ-01")
+    out = cssd_sterile_pack(app, "LAP-MAJ-02")
+    store = cssd_sterile_pack(app, "MINOR-01")
+    mid = cssd_sterile_pack(app, "MINOR-02")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE cssd_packs SET load_id = ? WHERE id IN (?, ?, ?)", (lid, used, out, store))
+        db.execute("UPDATE cssd_packs SET load_id = ? WHERE id = ?", (other, mid))
+        db.execute("""UPDATE cssd_packs SET status = 'Used', ot_request_id = ?, patient_id = ?, encounter_id = ? WHERE id = ?""",
+                   (rid, r["patient_id"], r["encounter_id"], used))
+        db.execute("UPDATE cssd_packs SET status = 'Issued', location_id = ? WHERE id = ?", (loc, out))
+        db.execute("UPDATE cssd_copies SET status = 'Issued' WHERE pack_id IN (?, ?)", (used, out))
+        db.commit()
+
+    # positive BI → recall with notices, a non-conformance and an incident
+    t = token(client, f"/cssd/load/{lid}")
+    client.post(f"/cssd/load/{lid}/bi", data={"_csrf": t, "bi_result": "Positive"})
+    with app.app_context():
+        db = get_db()
+        rc = db.execute("SELECT * FROM cssd_recalls WHERE load_id = ?", (lid,)).fetchone()
+        assert rc["status"] == "Open"
+        notices = db.execute("SELECT kind, patient_id, notify_whom FROM cssd_recall_notices WHERE recall_id = ? ORDER BY id",
+                             (rc["id"],)).fetchall()
+        assert [tuple(x) for x in notices] == [("Treating doctor", r["patient_id"], r["surgeon"]),
+                                              ("Infection control", None, "Infection prevention and control")]
+        nc = db.execute("SELECT * FROM cssd_nonconformances WHERE recall_id = ?", (rc["id"],)).fetchone()
+        inc = db.execute("SELECT * FROM incidents WHERE id = ?", (nc["incident_id"],)).fetchone()
+        assert (nc["kind"], inc["category"], inc["status"]) == ("Positive BI", "Sterilization / CSSD", "Reported")
+        assert db.execute("SELECT status FROM cssd_packs WHERE id = ?", (store,)).fetchone()[0] == "Recalled"
+    page = client.get(f"/cssd/quality/recalls/{rc['id']}").get_data(as_text=True)
+    assert "LD-MID" in page and "LD-OLD" not in page and "1 recalled packs are still out" in page
+    # the sterilizer's loads since the last negative BI are recalled too (each with its own recall)
+    t = token(client, f"/cssd/quality/recalls/{rc['id']}")
+    client.post(f"/cssd/quality/recalls/{rc['id']}/more", data={"_csrf": t, "load_id": [str(other)]})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM cssd_loads WHERE id = ?", (other,)).fetchone()[0] == "Recalled"
+        assert db.execute("SELECT source_load_id FROM cssd_recalls WHERE load_id = ?", (other,)).fetchone()[0] == lid
+    # closing: notices, packs back, note, licence
+    close = lambda **d: client.post(f"/cssd/quality/recalls/{rc['id']}/close", data={"_csrf": t, **d},
+                                    follow_redirects=True).get_data(as_text=True)
+    assert "Record the 2 notices still waiting before closing the recall." in close(close_note="All patients reviewed")
+    with app.app_context():
+        nids = [x[0] for x in get_db().execute("SELECT id FROM cssd_recall_notices WHERE recall_id = ?", (rc["id"],))]
+    r_ = client.post(f"/cssd/quality/notice/{nids[0]}", data={"_csrf": t}, follow_redirects=True)
+    assert "Enter who was told." in r_.get_data(as_text=True)
+    for n in nids:
+        client.post(f"/cssd/quality/notice/{n}", data={"_csrf": t, "notified_to": "Dr on call", "note": "By phone"})
+    assert "Recalled packs are still out (LAP-MAJ-02)" in close(close_note="All patients reviewed")
+    tr_ = token(client, "/cssd/")
+    client.post("/cssd/receive", data={"_csrf": tr_, "codes": "LAP-MAJ-02"})
+    assert "Write the closure note" in close(close_note="ok")
+    with app.app_context():
+        get_db().execute("UPDATE compliance_settings SET require_cssd_licence = 1")
+        if get_db().execute("SELECT COUNT(*) FROM compliance_settings").fetchone()[0] == 0:
+            get_db().execute("INSERT INTO compliance_settings (id, require_cssd_licence) VALUES (1, 1)")
+        get_db().commit()
+    assert "You have no practising licence recorded" in close(close_note="All patients reviewed, no infection")
+    with app.app_context():
+        admin = get_db().execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+        get_db().execute("""INSERT INTO practitioner_licences (user_id, authority, licence_no, valid_from, valid_to)
+                            VALUES (?, 'SCFHS', 'ST-1', '2020-01-01', '2099-12-31')""", (admin,))
+        get_db().commit()
+    assert "closed." in close(close_note="All patients reviewed, no infection")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM cssd_recalls WHERE id = ?", (rc["id"],)).fetchone()[0] == "Closed"
+        get_db().execute("UPDATE compliance_settings SET require_cssd_licence = 0")
+        get_db().commit()
+
+    # recall by hand (override) and a non-conformance recorded from the list
+    t = token(client, f"/cssd/load/{old}")
+    r_ = client.post(f"/cssd/quality/load/{old}/recall", data={"_csrf": t, "reason": "x"}, follow_redirects=True)
+    assert "Give the reason for recalling the load." in r_.get_data(as_text=True)
+    client.post(f"/cssd/quality/load/{old}/recall", data={"_csrf": t, "reason": "Printout shows 128 °C only"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM cssd_loads WHERE id = ?", (old,)).fetchone()[0] == "Recalled"
+    t = token(client, "/cssd/quality/nonconformances")
+    r_ = client.post("/cssd/quality/nonconformances", data={"_csrf": t, "kind": "Wet pack", "code": "MINOR-01",
+                                                            "description": "Pack wet after the cycle"}, follow_redirects=True)
+    body = r_.get_data(as_text=True)
+    assert "recorded; incident" in body and "Wet pack" in body
+    with app.app_context():
+        assert get_db().execute("SELECT event FROM cssd_events WHERE event = 'Non-conformance'").fetchone() is not None

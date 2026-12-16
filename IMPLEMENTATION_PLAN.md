@@ -1589,7 +1589,7 @@ each pushed after a full test run.
 
 ---
 
-## Phase 59 — CSSD (central sterile services) — 59a–59c built; 59d waits for the user
+## Phase 59 — CSSD (central sterile services) — 59a–59c built; 59d resumed by the user (16 Dec)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
 sterilization records Saudi MOH / CBAHI require, and a failed load can be recalled to the patients it reached.
@@ -1671,6 +1671,28 @@ AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biolo
     line, linked to the patient (`merge.MOVE`). Loaner implant billing (consignment) stays outside 59c.
     Built as `ot_implant_uses` (search *Implant register*); Item Master `sfda_code` is checked against the SFDA drug list
     only for medicines – a device keeps its MDNR registration (SFDA medical device registration) as typed.
+
+- **59d plan (user, 16 Dec: "Start CSSD 59d"; two parts, each with its own full run and push):**
+  - **59d-1 non-conformance and recall (P7) – built (licence check included):** `cssd_nonconformances` (NC…; kind Wet pack / Torn or damaged packaging /
+    Indicator not changed / Failed load / Positive BI / Missing or wrong instrument / Soiled after cleaning / Expired
+    pack issued / Other; load, pack, copy, recall) – raising one also opens a Quality **incident** (category
+    *Sterilization / CSSD*, added to the `incident_category` list; the patient when a used pack is involved) so the
+    investigation, corrective / preventive actions and closure use the incidents module (phase 54a, CBAHI CAPA).
+    **Recall workflow** (`cssd_recalls` RC… one per load + `cssd_recall_notices`): opened automatically when a released
+    load is recalled (positive BI) or by hand (`override`, reason) for a released load; the page lists every pack –
+    used ones with patient, surgery and surgeon become notices to the treating doctor plus one to infection control,
+    unused ones must come back –, the other loads of the same sterilizer released since its last negative BI (MOH GDIPC:
+    recall back to the last negative BI) with *Recall these loads too*; closure (`override`) needs every notice
+    recorded (who was told, when), no recalled pack still out, and a closure note; a recall also raises a
+    non-conformance (and so an incident).
+  - **59d-2 dashboard, reports, par levels, licence (P8 / P5):** CSSD dashboard (sets by stage, loads running /
+    quarantined, overdue BI, packs expiring within 7 days, open requests / recalls / non-conformances / repairs, QC
+    due); MIS for a date range (received, washed, packed, loads per sterilizer with failures, BI / Bowie-Dick failure
+    rates, turnaround dirty → sterile, packs issued per location, consumables taken from the CSSD sub-store; CSV,
+    print); **par levels** (`cssd_par_levels`: location × set × qty) with a shortfall report (packs at the location
+    vs par) and *Request the shortfall* (a CSSD request); **staff licence** – `compliance_settings.require_cssd_licence`:
+    releasing a load (also early release) and closing a recall need the user's current practitioner licence (SCFHS
+    sterilization, CBAHI CSS chapter).
 
 ### CSSD roadmap – the user's 8-phase plan (16 Dec) mapped onto 59a–59d
 

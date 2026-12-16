@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Load recalls") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Load recalls") }}</h1>
+    <p class="muted">{{ tr("Recalled sterilization loads: tell the doctors of the patients whose packs were used and infection control, get the other packs back, then close the recall.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssdnc.nonconformances') }}">{{ tr("Non-conformances") }}</a></div>
+</div>
+<section class="card">
+  <form method="get" class="inline" data-autosubmit>
+    <label>{{ tr("Show") }} <select name="show"><option value="open" {{ 'selected' if show == 'open' }}>{{ tr("Open") }}</option><option value="all" {{ 'selected' if show == 'all' }}>{{ tr("All") }}</option></select></label>
+    <noscript><button class="btn small">{{ tr("Show") }}</button></noscript>
+  </form>
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Recall") }}</th><th>{{ tr("Load") }}</th><th>{{ tr("Reason") }}</th><th class="right">{{ tr("Notices") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td class="mono"><a href="{{ url_for('cssdnc.recall', rid=r.id) }}">{{ r.recall_no }}</a><div class="muted small">{{ r.opened_at|nice_date }}</div></td>
+        <td class="mono">{{ r.load_no }}<div class="muted small">{{ r.machine_name }}</div></td>
+        <td>{{ r.reason }}</td>
+        <td class="right">{{ r.given }} / {{ r.notices }}</td>
+        <td><span class="badge {{ 'ok' if r.status == 'Closed' else 'danger' }}">{{ tr(r.status) }}</span></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No recalls.") }}</p>{% endif %}
+</section>
+{% endblock %}

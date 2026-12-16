@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ r.recall_no }} · {{ tr("Load recall") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Load recall") }} <span class="mono">{{ r.recall_no }}</span> <span class="badge {{ 'ok' if r.status == 'Closed' else 'danger' }}">{{ tr(r.status) }}</span></h1>
+    <p class="muted">{{ tr("Load") }} <a class="mono" href="{{ url_for('cssd.load', lid=r.load_id) }}">{{ r.load_no }}</a> · {{ r.machine_name }} · {{ r.reason }}
+      {% if r.source_load_no %} · {{ tr("because of load") }} <span class="mono">{{ r.source_load_no }}</span>{% endif %}</p>
+    <p class="muted small">{{ tr("Opened") }} {{ r.opened_at|nice_date }} · {{ r.opened_name or '—' }}{% if r.nc_no %} · {{ tr("Non-conformance") }} <span class="mono">{{ r.nc_no }}</span> · {{ tr("Incident") }} <span class="mono">{{ r.incident_no }}</span>{% endif %}</p>
+    {% if r.status == 'Closed' %}<p>{{ tr("Closed") }} {{ r.closed_at|nice_date }} · {{ r.closed_name or '—' }}: {{ r.close_note }}</p>{% endif %}</div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssdnc.recalls') }}">{{ tr("Recalls") }}</a></div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Notices") }}</h2>
+  {% if notices %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Tell") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Pack") }}</th><th>{{ tr("Recorded") }}</th></tr></thead>
+    <tbody>{% for x in notices %}
+      <tr><td>{{ tr(x.kind) }}{% if x.notify_whom %}<div class="small">{{ x.notify_whom }}</div>{% endif %}</td>
+        <td>{% if x.patient_name %}{{ x.patient_name }} <span class="mono small">{{ x.mrn }}</span>{% if x.request_no %}<div class="muted small mono">{{ x.request_no }}</div>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if x.pack_no %}<span class="mono">{{ x.pack_no }}</span> {{ x.set_name }}{% else %}—{% endif %}</td>
+        <td>{% if x.notified_at %}<span class="badge ok">{{ tr("Told") }}</span> {{ x.notified_to }} · {{ x.notified_at|nice_date }} {{ x.notified_at[11:16]|time12 }}{% if x.note %}<div class="small">{{ x.note }}</div>{% endif %}
+          {% elif r.status == 'Open' and can('cssd_process', 'edit') %}
+          <form method="post" action="{{ url_for('cssdnc.notify', nid=x.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input name="notified_to" required maxlength="100" placeholder="{{ tr('Who was told') }}" aria-label="{{ tr('Who was told') }}">
+            <input name="note" maxlength="300" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}">
+            <button class="btn small">{{ tr("Record notice") }}</button></form>
+          {% else %}<span class="badge warn">{{ tr("Waiting") }}</span>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No pack of this load was used on a patient.") }}</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Packs of the load") }}</h2>
+  {% if outstanding %}<div class="flash error">{{ tr("%(n)s recalled packs are still out: receive them back as dirty.", n=outstanding|length) }}</div>{% endif %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Pack") }}</th><th>{{ tr("Set") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Where") }}</th></tr></thead>
+    <tbody>{% for k in packs %}
+      <tr><td class="mono">{{ k.pack_no }}</td><td>{{ k.set_name }} <span class="mono muted small">{{ k.barcode }}</span></td>
+        <td><span class="badge {{ 'danger' if k.status == 'Recalled' else '' }}">{{ tr(k.status) }}</span></td>
+        <td>{% if k.copy_status == 'Issued' and k.status == 'Recalled' %}<span class="badge warn">{{ tr("Still out") }}</span> {{ k.location_name or '' }}{% else %}{{ tr(k.copy_status) }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+</section>
+
+{% if suspects and can('cssd_process', 'override') %}
+<form method="post" action="{{ url_for('cssdnc.recall_more', rid=r.id) }}" class="card form" data-confirm="{{ tr('Recall the ticked loads?') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Other loads of this sterilizer since its last negative biological indicator") }}</h2>
+  <table>
+    <thead><tr><th></th><th>{{ tr("Load") }}</th><th>{{ tr("Started") }}</th><th class="right">{{ tr("Packs") }}</th></tr></thead>
+    <tbody>{% for x in suspects %}<tr><td><input type="checkbox" name="load_id" value="{{ x.id }}" checked aria-label="{{ x.load_no }}"></td>
+      <td class="mono">{{ x.load_no }}</td><td>{{ x.started_at|nice_date }} {{ x.started_at[11:16]|time12 }}</td><td class="right">{{ x.packs }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <div class="form-actions"><button class="btn danger">{{ tr("Recall these loads too") }}</button></div>
+</form>
+{% endif %}
+
+{% if r.status == 'Open' and can('cssd_process', 'override') %}
+<form method="post" action="{{ url_for('cssdnc.close', rid=r.id) }}" class="card form narrow">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Close the recall") }}</h2>
+  <label>{{ tr("Closure note (what was done, outcome for the patients)") }} <textarea name="close_note" rows="3" required></textarea></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Close recall") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}
