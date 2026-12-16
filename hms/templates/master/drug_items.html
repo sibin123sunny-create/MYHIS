@@ -75,7 +75,7 @@
       {% for t in taxes if t.active or t.id == current.tax_group_id %}<option value="{{ t.id }}" {{ 'selected' if t.id == current.tax_group_id }}>{{ t.name }}</option>{% endfor %}
     </select></label>
     <label>{{ tr("HSN / tax code") }} <input name="hsn_code" value="{{ current.hsn_code or '' }}" maxlength="20" class="mono"></label>
-    <label>{{ tr("SFDA code") }} <span class="muted small">{{ tr("(medicines)") }}</span><input name="sfda_code" value="{{ current.sfda_code or '' }}" maxlength="40" class="mono"></label>
+    <label>{{ tr("SFDA code") }} <span class="muted small">{{ tr("(medicines: SFDA drug code; devices: MDNR registration)") }}</span><input name="sfda_code" value="{{ current.sfda_code or '' }}" maxlength="40" class="mono"></label>
     <label>{{ tr("Reorder level") }} <input name="reorder_level" type="number" step="any" min="0" value="{{ current.reorder_level or '' }}" placeholder="{{ tr('0 = no alert') }}"></label>
     <label class="check"><input type="checkbox" name="track_expiry" value="1" {{ 'checked' if current.track_expiry }}> {{ tr("Batch and expiry required on receipt") }}</label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active (can be ordered, prescribed and sold)") }}</label>

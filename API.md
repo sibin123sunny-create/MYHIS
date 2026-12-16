@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (737 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (742 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -338,6 +338,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/cssd/requests/<int:rid>` | `cssdreq.view` | cssd_requests | A request with its lines and the packs issued; acknowledge received packs. |
 | POST | `/cssd/requests/<int:rid>/cancel` | `cssdreq.cancel` | cssd_requests | Cancel a request with nothing issued (`create`). |
 | POST | `/cssd/requests/acknowledge` | `cssdreq.acknowledge` | cssd_requests | Confirm packs received at the destination (`acknowledge`): `pack_code[]` / scanned `codes`, `back`; issued packs only, once each; a request whose packs are all acknowledged becomes Received. |
+| GET,POST | `/cssd/loaners/` | `cssdloan.index` | cssd_process | Loaner (vendor) sets (`show` open / all); POST receives one (`edit`): `vendor_id`, `name`, `ot_request_id`, `items` (`2 x name` per line), `implant`, `due_back`, `checked_by` (second person), note → LN…, a temporary set + copy that runs the normal cycle. |
+| POST | `/cssd/loaners/<int:lid>/return` | `cssdloan.give_back` | cssd_process | Return a loaner set to the vendor (`edit`): only once washed or later; `count_ok` or `return_note`, `collected_by`; copy Retired, set inactive. |
+| GET | `/cssd/loaners/implants` | `cssdloan.implants` | cssd_process | Implant register: `q` = GS1 / UDI barcode, GTIN, lot, serial or name → the patients who received it (audited view). |
 | GET,POST | `/cssd/qc/` | `cssdqc.index` | cssd_process | Machine QC: per machine the due tests (Bowie-Dick daily – a steam sterilizer takes no load without today's passed test –, leak / soil / foil / seal weekly) and the log; POST records `machine_id`, `test`, `result` Pass / Fail (note required on failure), `cycle_no`, `lot` (`edit`). |
 | GET,POST | `/cssd/qc/repairs` | `cssdqc.repairs` | cssd_process | Instrument repairs opened by inspection (damaged / missing): `show` open / all; POST `repair_id`, `status` (Sent for repair needs `vendor`, Condemned a note), `note` (`edit`). |
 | GET,POST | `/master/cssd/` | `cssdmaster.sets` | cssd_setup | Instrument sets (code, name, items `qty x name [item code]`, packaging, implant flag, mapped services, copies to add). |
@@ -480,6 +483,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ot/case/` | `otcase.index` | ot_case | Theatre cases: booked, in theatre, in recovery and today's completed operations with their stage. |
 | GET | `/ot/case/<int:rid>` | `otcase.case` | ot_case | The operation's page: sign in, time out, anaesthesia record, vitals chart, operation note, sign out, recovery. |
 | POST | `/ot/case/<int:rid>/cssd` | `otcase.cssd_use` | ot_case | Confirm the CSSD packs issued for the operation (`edit`): ticked `pack_id` → Used on the case (patient traceability), the rest Returned unused. |
+| POST | `/ot/case/<int:rid>/implant` | `otcase.implant` | ot_case | Record an implant placed (`edit`): `udi` (GS1: GTIN, expiry, lot, serial; Item Master matched by GTIN) or `description`, `lot` / `serial` (one required), `expiry` (expired refused), `qty`, `site`, `loaner_id`; linked to the OT charge line of the same item. |
+| POST | `/ot/case/<int:rid>/implant/<int:uid>/remove` | `otcase.implant_remove` | ot_case | Mark an implant record entered in error (`edit`, `reason`); kept, left out of the register. |
 | POST | `/ot/case/<int:rid>/<step>` | `otcase.save` | ot_case | Record a step (edit), in order: `sign_in` (WHO checks, in_room_at; ward sent or emergency), `time_out` (checks, antibiotic given + detail / na, incision_at), `anaesthesia` (anaesthesia_type_id, airway, airway_detail, agents, start / end, fluids, blood, losses, urine), `vitals` (at, bp, pulse, spo2, etco2 / pain + aldrete in recovery), `op_note` (service_id[] / side[] done, findings, details, complications, implants, specimens, drains, surgery_end_at), `sign_out` (checks, counts correct / discrepancy + note, out_of_room_at), `recovery` (destination, recovery_out_at, note; last Aldrete ≥ 9 unless ICU). |
 | GET | `/ot/billing/` | `otbill.index` | ot_billing | Operations signed out: to charge, and charged (total, bill). |
 | GET,POST | `/ot/billing/<int:rid>` | `otbill.charge` | ot_billing | The final charge from the operation record (`ot_tariff.compute` with actual values); POST (edit): amount_<i> per line, reason when a line differs; posted once onto the IP account (admitted, no final bill) or a day-case Services bill. |

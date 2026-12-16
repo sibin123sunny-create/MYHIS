@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Loaner sets") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Loaner sets") }}</h1>
+    <p class="muted">{{ tr("Instrument and implant sets lent by a vendor for a surgery: counted on receipt, washed, inspected, packed and sterilized before use, and washed again before they go back.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssdloan.implants') }}">{{ tr("Implant register") }}</a></div>
+</div>
+<div class="list-form">
+<section class="card">
+  <form method="get" class="inline" data-autosubmit>
+    <label>{{ tr("Show") }} <select name="show"><option value="open" {{ 'selected' if show == 'open' }}>{{ tr("With us") }}</option><option value="all" {{ 'selected' if show == 'all' }}>{{ tr("All") }}</option></select></label>
+    <noscript><button class="btn small">{{ tr("Show") }}</button></noscript>
+  </form>
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Loaner set") }}</th><th>{{ tr("Vendor") }}</th><th>{{ tr("Surgery") }}</th><th>{{ tr("Stage") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>{% for l in rows %}
+      <tr>
+        <td><span class="mono">{{ l.loaner_no }}</span> {{ l.name }}{% if l.implant %} <span class="badge warn">{{ tr("Implants") }}</span>{% endif %}
+          <div class="muted small">{{ tr("Received") }} {{ l.received_at|nice_date }}{% if l.due_back %} · {{ tr("Due back") }} {{ l.due_back|nice_date }}{% if l.status == 'Received' and l.due_back < today %} <span class="badge danger">{{ tr("Overdue") }}</span>{% endif %}{% endif %}</div></td>
+        <td>{{ l.vendor_name }}</td>
+        <td>{% if l.request_no %}<span class="mono">{{ l.request_no }}</span><div class="muted small">{{ l.patient_name }} · <span class="mono">{{ l.mrn }}</span></div>{% else %}—{% endif %}</td>
+        <td>{% if l.copy_id %}<a class="mono" href="{{ url_for('cssd.copy', cid=l.copy_id) }}">{{ l.barcode }}</a> <span class="badge">{{ tr(l.copy_status) }}</span>{% endif %}</td>
+        <td>{% if l.status == 'Returned' %}<span class="badge ok">{{ tr("Returned") }}</span><div class="muted small">{{ l.returned_at|nice_date }}{% if not l.return_count_ok %} · <span class="warn-text">{{ l.return_note }}</span>{% endif %}</div>
+          {% elif can('cssd_process', 'edit') %}
+          <details class="cancel-box"><summary class="small">{{ tr("Return to vendor") }}</summary>
+            <form method="post" action="{{ url_for('cssdloan.give_back', lid=l.id) }}" class="form">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              {% if l.copy_status not in returnable %}<p class="small warn-text">{{ tr("Wash (decontaminate) the set first.") }}</p>{% endif %}
+              <label class="check"><input type="checkbox" name="count_ok" value="1" checked> {{ tr("All instruments counted back") }}</label>
+              <label>{{ tr("Missing or damaged") }} <input name="return_note" maxlength="300"></label>
+              <label>{{ tr("Collected by") }} <input name="collected_by" required maxlength="80"></label>
+              <button class="btn small primary">{{ tr("Return to vendor") }}</button>
+            </form></details>
+          {% else %}<span class="badge warn">{{ tr("With us") }}</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No loaner sets.") }}</p>{% endif %}
+</section>
+{% if can('cssd_process', 'edit') %}
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Receive a loaner set") }}</h2>
+  <label>{{ tr("Vendor") }} <select name="vendor_id" required><option value="">{{ tr("Choose…") }}</option>{% for v in vendors %}<option value="{{ v.id }}" {{ 'selected' if form.get('vendor_id') == v.id|string }}>{{ v.name }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Set name") }} <input name="name" required maxlength="100" value="{{ form.get('name', '') }}"></label>
+  <label>{{ tr("For surgery") }} <select name="ot_request_id"><option value="">—</option>{% for c in cases %}<option value="{{ c.id }}" {{ 'selected' if form.get('ot_request_id') == c.id|string }}>{{ c.request_no }} · {{ c.patient_name }} ({{ c.mrn }})</option>{% endfor %}</select></label>
+  <label>{{ tr("Instruments (one per line: 2 x Bone holding forceps)") }} <textarea name="items" rows="5" required>{{ form.get('items', '') }}</textarea></label>
+  <label class="check"><input type="checkbox" name="implant" value="1" {{ 'checked' if not form or form.get('implant') }}> {{ tr("Contains implants (the load waits for a negative biological indicator)") }}</label>
+  <label>{{ tr("Due back") }} <input type="date" name="due_back" value="{{ form.get('due_back', '') }}"></label>
+  <label>{{ tr("Count checked by") }} <select name="checked_by" required><option value="">{{ tr("Choose…") }}</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Note") }} <input name="note" maxlength="300" value="{{ form.get('note', '') }}"></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Receive") }}</button></div>
+</form>
+{% endif %}
+</div>
+{% endblock %}

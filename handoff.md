@@ -52,9 +52,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   **CSSD 59a–59b** (sets, wash / inspect / pack, sterilization loads with indicators, Bowie-Dick gate, machine QC,
   repairs, sterile store, issue to locations or for a surgery / procedure, recall) and the **Arabic fix** for
   validation messages plus a whole-app Arabic sweep (section 14).
-- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only ("Start CSSD 59c").**
-  After 59c don't start 59d or a new phase until the user asks.
-- **292 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only, now done (59c-1 – 59c-3).**
+  Don't start 59d or a new phase until the user asks.
+- **293 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -236,7 +236,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD 59c resumed by the user; after 59c don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD 59c done (sections 15–17); don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -1123,3 +1123,55 @@ The user asked about the carried gap "≈ 410 validation messages without Arabic
 2. Build **59c-3** (loaner sets from a vendor through the normal cycle and back; implant GTIN / lot / expiry / serial on
    the OT case by GS1 scan, `merge.MOVE`) – full run, push.
 3. Then **stop and ask the user** before 59d.
+
+## 17 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59c-3 CSSD loaner sets and implant register
+
+### Session Metadata
+- **Date:** 2026-12-16, about 09:00–10:00 local. **Outgoing agent:** Claude Code. **Branch:** `main`.
+- **Base commit:** `68a2029` (59c-2, 292 tests passed). The 59c-3 commit follows this section. **59c is complete.**
+
+### Session History & Objective
+- Last of the three 59c parts: vendor loaner sets through the normal cycle and back, and an implant register on the
+  OT case for SFDA traceability. After it development pauses again (user) – 59d waits for the user.
+
+### What Changed (59c-3)
+- New `hms/cssd/loaners.py`: blueprint `cssdloan` (`/cssd/loaners`: `index` GET / POST receive, `give_back` POST
+  `/<lid>/return`, `implants` GET register search), `parse_items`, `RETURNABLE`.
+- `hms/schema.sql`: `cssd_loaners`, `ot_implant_uses` (indexes on request, patient, GTIN). `hms/db.py`: `EXTRA_COLUMNS`
+  `cssd_sets.vendor_id`.
+- `hms/ot_case.py`: `implant_uses()`, routes `implant` (POST `/ot/case/<rid>/implant`) and `implant_remove`; the case page
+  gets `implants`, `loaners`. `hms/templates/ot/case.html`: *Implants* section (scan, list, remove with reason).
+- `hms/cssd/process.py` `case_target`: adds the surgery's open loaner sets to the sets needed.
+- `hms/drugs.py`: `parse_barcode` also returns `serial` (GS1 AI 21); Item Master `sfda_code` checked against the SFDA
+  list only for item type Medicine (devices keep the MDNR as typed, spaces removed, upper case);
+  `templates/master/drug_items.html` label.
+- `hms/merge.py`: `("ot_implant_uses", "patient_id", "implants")`. `hms/modules.py`: `cssdloan` on `cssd_process`.
+  `hms/__init__.py`, `hms/i18n.py` (`cssd.loaners`), `hms/cssd/__init__.py` events *Loaner received* / *Loaner returned*.
+- Templates: new `cssd/loaners.html`, `cssd/implants.html`; `cssd/index.html` buttons *Loaner sets*, *Implant register*.
+- `hms/translations/ar.json` +53; `tests/test_app.py` + `test_cssd_59c3_loaner_sets_and_implant_register`.
+- Docs: `API.md` (+5 routes, 742), `DATABASE.md` (241 tables), `ARCHITECTURE.md`, `CLAUDE.md` / `GEMINI.md` / `AGENTS.md`
+  (pause: 59c done, 293 tests), `README.md`, `TESTING.md`, `IMPLEMENTATION_PLAN.md` (59a–59c built), the daily log.
+
+### Errors Encountered & Root Cause Analysis
+- None: the new test passed on its first run; 64 related tests (CSSD, OT, drugs / barcode, MAR scan, code sets, i18n,
+  Arabic, routes, menus, merge, indexes, JSON helpers) passed.
+
+### Current System State
+- Working: loaner receive (two-person count) → normal cycle → issue for its surgery → wash → return to vendor (retired);
+  implants recorded by UDI on the OT case, register search by GTIN / lot / serial / name, removal kept with a reason.
+- No new environment variables or dependencies; no servers running.
+- **Full suite: 293 passed (18 min 29 s).** Committed and pushed as 59c-3.
+
+### Key Decisions & Constraints
+- **A loaner set is a temporary `cssd_sets` row + one copy** so it reuses every cycle rule (inspection, packing
+  checklist, implant BI quarantine, release) instead of a parallel flow; made inactive and the copy Retired on return.
+- **Implant records are never deleted:** removal sets `removed_at` / `reason` (traceability for the life of the record).
+- **SFDA field on devices = MDNR registration**, not validated against the SFDA drug list (which would refuse it).
+- **Out of scope (stated in the plan):** consignment billing of loaner implants; implant charging still goes through OT
+  Billing (`ot_charge_items`), and the implant record links to that line when the item matches.
+
+### Future Plan & Immediate Next Steps
+1. `git log -3 --oneline`: the 59c-3 commit on top of `68a2029`, clean tree.
+2. **Development is paused (user).** Don't start 59d or any new phase until the user asks; when asked, propose 59d
+   (non-conformance / CAPA linked to incidents, recall workflow with notification and closure, CSSD dashboard and MIS,
+   par levels per location, staff licence check) and wait.

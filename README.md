@@ -159,7 +159,11 @@ A doctor-linked login sees only their own appointments.
   procedure room or theatre asks for sets for its location; the CSSD approves or rejects (with a reason) and issues
   free packs first expiry first (packs reserved for a surgery are left alone); the destination confirms each pack it
   receives by scan. An unopened, intact pack that comes back unused returns to the sterile store with its expiry.
-  Grant *Sterile Processing* by hand; *Set Requests* is given on upgrade to users of Patient Indent or the OT pre-op
+  *Loaner sets* (59c-3): a vendor's set for a surgery is counted on receipt by two people, goes through the full cycle
+  before use (implant loads wait for the BI) and back to the vendor only after washing. *Implants* placed are
+  scanned on the OT case from the package barcode (GS1 / UDI: product, lot, expiry, serial); the *Implant register*
+  finds the patients for a lot or serial (SFDA recall). In Item Master the SFDA field of a device holds its MDNR
+  registration. Grant *Sterile Processing* by hand; *Set Requests* is given on upgrade to users of Patient Indent or the OT pre-op
   checklist.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
@@ -792,5 +796,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** CSSD 59c-3 – 59d (loaner sets, implant UDI, non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** CSSD 59d ( non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

@@ -118,7 +118,10 @@ def case(rid):
                            sign_out=SIGN_OUT, airways=AIRWAYS, destinations=DESTINATIONS,
                            anaesthesia=anaesthesia_types(db), services=surgery_services(db),
                            sides=["N/A", "Left", "Right", "Bilateral"], minutes=actual_minutes(c),
-                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"), cssd_packs=cssd_packs(db, rid))
+                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"), cssd_packs=cssd_packs(db, rid),
+                           implants=implant_uses(db, rid),
+                           loaners=db.execute("SELECT id, loaner_no, name FROM cssd_loaners WHERE ot_request_id = ?",
+                                              (rid,)).fetchall())
 
 
 def cssd_packs(db, rid):
@@ -325,4 +328,89 @@ def save(rid, step):
     audit(f"ot_{step}", "ot_request", rid)
     db.commit()
     flash(msg, "success")
+    return redirect(back)
+
+
+def implant_uses(db, rid):
+    """Implants recorded on this surgery (59c-3), with the loaner set they came from."""
+    return db.execute("""SELECT u.*, l.loaner_no, us.full_name AS recorded_name FROM ot_implant_uses u
+                         LEFT JOIN cssd_loaners l ON l.id = u.loaner_id LEFT JOIN users us ON us.id = u.recorded_by
+                         WHERE u.request_id = ? ORDER BY u.id""", (rid,)).fetchall()
+
+
+@bp.route("/<int:rid>/implant", methods=("POST",))
+@requires("ot_case", "edit")
+def implant(rid):
+    """Record an implant placed in the patient from its GS1 / UDI barcode (GTIN, lot, expiry, serial) – SFDA
+    traceability; matched to Item Master by GTIN, else described by hand; lot or serial required."""
+    from .drugs import parse_barcode
+    from .ot import get_request
+    db = get_db()
+    back = url_for("otcase.case", rid=rid) + "#implants"
+    r = get_request(rid)
+    c = get_case(db, rid)
+    if c is None:
+        raise RuleError("Open the theatre case first.", back=back)
+    f = request.form
+    raw = (f.get("udi") or "").strip()
+    parsed = parse_barcode(raw) if raw else None
+    gtin = (parsed or {}).get("gtin")
+    lot = " ".join((f.get("lot") or "").split())[:40] or (parsed or {}).get("lot")
+    serial = " ".join((f.get("serial") or "").split())[:40] or (parsed or {}).get("serial")
+    expiry = (f.get("expiry") or "")[:10] or (parsed or {}).get("expiry")
+    item = None
+    if parsed:
+        marks = ", ".join("lower(?)" for _ in parsed["variants"])
+        item = db.execute(f"SELECT * FROM drug_items WHERE lower(barcode) IN ({marks})", parsed["variants"]).fetchone()
+    desc = " ".join((f.get("description") or "").split())[:120] or (item["brand_name"] if item else "")
+    if not desc:
+        raise RuleError("Scan the implant's barcode (UDI) or describe the implant.", back=back)
+    if not lot and not serial:
+        raise RuleError("Enter the lot or serial number from the implant package (UDI).", back=back)
+    if expiry and expiry < datetime.now().strftime("%Y-%m-%d"):
+        raise RuleError("This implant has expired: do not implant it.", back=back)
+    qty = f.get("qty", type=int) or 1
+    if not 1 <= qty <= 50:
+        raise RuleError("Quantity: 1 to 50.", back=back)
+    loaner = f.get("loaner_id", type=int) or None
+    if loaner and not db.execute("SELECT 1 FROM cssd_loaners WHERE id = ? AND ot_request_id = ?", (loaner, rid)).fetchone():
+        raise RuleError("Choose a loaner set of this surgery.", back=back)
+    charge = None
+    if item:  # the OT charge line of the same item, not yet linked to an implant record
+        charge = db.execute("""SELECT x.id FROM ot_charge_items x WHERE x.request_id = ? AND x.item_id = ?
+                               AND NOT EXISTS (SELECT 1 FROM ot_implant_uses u WHERE u.charge_item_id = x.id AND u.removed_at IS NULL)
+                               ORDER BY x.id LIMIT 1""", (rid, item["id"])).fetchone()
+    uid = db.execute("""INSERT INTO ot_implant_uses (request_id, ot_case_id, patient_id, encounter_id, item_id, description, gtin,
+                                                    lot, serial, expiry, sfda_code, qty, site, udi_raw, loaner_id,
+                                                    charge_item_id, recorded_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (rid, c["id"], r["patient_id"], r["encounter_id"], item["id"] if item else None, desc,
+                      gtin or (item["barcode"] if item else None), lot, serial, expiry,
+                      item["sfda_code"] if item else None, qty, " ".join((f.get("site") or "").split())[:80] or None,
+                      (parsed or {}).get("raw"), loaner, charge["id"] if charge else None, g.user["id"])).lastrowid
+    audit("ot_implant", "ot_request", rid, f"{desc} · {gtin or ''} · {lot or ''} · {serial or ''}")
+    db.commit()
+    flash(f"Implant recorded: {desc}.", "success")
+    return redirect(back)
+
+
+@bp.route("/<int:rid>/implant/<int:uid>/remove", methods=("POST",))
+@requires("ot_case", "edit")
+def implant_remove(rid, uid):
+    """An implant record entered in error is kept with the reason, not deleted."""
+    db = get_db()
+    back = url_for("otcase.case", rid=rid) + "#implants"
+    u = db.execute("SELECT * FROM ot_implant_uses WHERE id = ? AND request_id = ?", (uid, rid)).fetchone()
+    if u is None:
+        abort(404)
+    reason = " ".join((request.form.get("reason") or "").split())[:200]
+    if u["removed_at"]:
+        raise RuleError("This implant record was already removed.", back=back)
+    if len(reason) < 3:
+        raise RuleError("Give the reason the implant record was entered in error.", back=back)
+    db.execute("UPDATE ot_implant_uses SET removed_at = ?, removed_by = ?, removed_reason = ? WHERE id = ?",
+               (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), g.user["id"], reason, uid))
+    audit("ot_implant_remove", "ot_request", rid, reason)
+    db.commit()
+    flash("Implant record removed (kept with the reason).", "success")
     return redirect(back)

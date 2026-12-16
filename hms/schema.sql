@@ -3691,6 +3691,59 @@ CREATE TABLE IF NOT EXISTS cssd_request_lines (
     issued_qty INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_request_lines_request_id ON cssd_request_lines(request_id);
+
+-- CSSD 59c-3: loaner (vendor) sets – a temporary set (cssd_sets.vendor_id) and copy run the normal cycle
+CREATE TABLE IF NOT EXISTS cssd_loaners (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    loaner_no       TEXT    NOT NULL UNIQUE,            -- LN2026000001 (also the temporary set's code)
+    vendor_id       INTEGER NOT NULL REFERENCES vendors(id),
+    ot_request_id   INTEGER REFERENCES ot_requests(id),
+    set_id          INTEGER NOT NULL REFERENCES cssd_sets(id),
+    copy_id         INTEGER NOT NULL REFERENCES cssd_copies(id),
+    name            TEXT    NOT NULL,
+    implant         INTEGER NOT NULL DEFAULT 1,
+    due_back        TEXT,
+    note            TEXT,
+    status          TEXT    NOT NULL DEFAULT 'Received' CHECK (status IN ('Received', 'Returned')),
+    received_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by     INTEGER REFERENCES users(id),
+    checked_by      INTEGER REFERENCES users(id),     -- second person counting the instruments on receipt
+    returned_at     TEXT,
+    returned_by     INTEGER REFERENCES users(id),
+    return_count_ok INTEGER,
+    return_note     TEXT,
+    collected_by    TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_loaners_ot_request_id ON cssd_loaners(ot_request_id);
+
+-- Implants placed in a patient (GS1 / UDI from the package), recorded on the OT case (SFDA traceability)
+CREATE TABLE IF NOT EXISTS ot_implant_uses (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id     INTEGER NOT NULL REFERENCES ot_requests(id),
+    ot_case_id     INTEGER REFERENCES ot_cases(id),
+    patient_id     INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id   INTEGER REFERENCES encounters(id),
+    item_id        INTEGER REFERENCES drug_items(id),
+    description    TEXT    NOT NULL,
+    gtin           TEXT,
+    lot            TEXT,
+    serial         TEXT,
+    expiry         TEXT,
+    sfda_code      TEXT,                             -- SFDA device registration (MDNR) from Item Master
+    qty            INTEGER NOT NULL DEFAULT 1,
+    site           TEXT,
+    udi_raw        TEXT,
+    loaner_id      INTEGER REFERENCES cssd_loaners(id),
+    charge_item_id INTEGER REFERENCES ot_charge_items(id),
+    recorded_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by    INTEGER REFERENCES users(id),
+    removed_at     TEXT,                             -- entered in error (kept, with the reason)
+    removed_by     INTEGER REFERENCES users(id),
+    removed_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ot_implant_uses_request_id ON ot_implant_uses(request_id);
+CREATE INDEX IF NOT EXISTS ix_ot_implant_uses_patient_id ON ot_implant_uses(patient_id);
+CREATE INDEX IF NOT EXISTS ix_ot_implant_uses_gtin ON ot_implant_uses(gtin);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_copy_id ON cssd_repairs(copy_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_status ON cssd_repairs(status);
 

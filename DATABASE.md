@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 239 tables, 22 domains |
+| Size today | 241 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -55,7 +55,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
 | Patients | patients (+ merged_into_id, merged_at, merged_by, merge_reason), patient_documents (Saudi National ID / Iqama / Border Number / GCC ID numbers stored normalised, unique across patients by `identity.check_documents`; no index, old data may hold duplicates), patient_insurance, patient_photos, patient_merges (keep_id, dup_id, keep_mrn, dup_mrn, reason, moved JSON of row ids per table.column, merged_at / by) | `patients.py`, `fields.py`, `merge.py` | Front Office |
-| Operation theatre | ot_tariff (one row: assistant / multiple / bilateral / emergency / ASA III+ %, recovery rate, room_applies, emergency_applies), ot_theatres (theatre_type, first_hour_rate, extra_30_rate), ot_anaesthesia_types (basis Fixed / Percent, value), ot_requests (request_no SRQ…, patient, encounter, surgeon, assistant, urgency, planned date / minutes, diagnosis, planned anaesthesia, theatre, room category, blood / implants / equipment, status Requested → PAC done → Scheduled → In OT → Recovery → Completed / Postponed / Cancelled, estimate_total, estimate_json = lines + tariff values used), ot_request_procedures (service, code / name copied, side, is_primary), ot_requests.asa; ot_pac (pre-anaesthesia check-ups, history kept: anaesthetist, decision Fit / Fit with high risk / Deferred / Unfit + reason, ASA 1–6 + E, comorbidities, history, current medicines, airway (Mallampati, mouth opening, neck, dentition), vitals, investigations, planned anaesthesia, NPO, premedication), ot_consent_templates (kind surgery / anaesthesia / blood, title, body with placeholders, body_ar (Arabic text, same placeholders), version), ot_consents (request, kind, text copied (+ body_ar), status Pending / Signed / Withdrawn, signer + relation, witness, doctor, signed_on, withdraw reason); ot_anaesthesia_types.consent_needed; booking on ot_requests (theatre_id, scheduled_start / end, anaesthetist_id, scrub_nurse, team_note, schedule_override, scheduled_by / at, postpone_reason); ot_preop (one per request: the eight ward checks, vitals, note, checked_by / at, sent_at / by); ot_cases (one per request: sign_in / time_out / sign_out JSON + by, in_room_at, incision_at, surgery_end_at, out_of_room_at, anaesthesia given + airway, agents, start / end, fluids, blood, blood loss, urine; operation note findings, details, complications, implants, specimens, drains; recovery in / out, destination), ot_case_procedures (procedures done: service, code / name, side), ot_case_vitals (phase Intra-op / Recovery, at, BP, pulse, SpO2, EtCO2, pain, Aldrete, note); ot_charges (one per request: bill, total, computed_total, lines JSON with bill_item_id, tariff snapshot, adjust_reason, posted_at / by), ot_charge_items (implants / consumables issued: bill_item_id, item, store, qty, note); services.surgery_grade / surgery_minutes, ip_bed_categories.surgery_pct | `ot.py`, `ot_tariff.py` | Operation Theatre, EMR, Master |
+| Operation theatre | ot_tariff (one row: assistant / multiple / bilateral / emergency / ASA III+ %, recovery rate, room_applies, emergency_applies), ot_theatres (theatre_type, first_hour_rate, extra_30_rate), ot_anaesthesia_types (basis Fixed / Percent, value), ot_requests (request_no SRQ…, patient, encounter, surgeon, assistant, urgency, planned date / minutes, diagnosis, planned anaesthesia, theatre, room category, blood / implants / equipment, status Requested → PAC done → Scheduled → In OT → Recovery → Completed / Postponed / Cancelled, estimate_total, estimate_json = lines + tariff values used), ot_request_procedures (service, code / name copied, side, is_primary), ot_requests.asa; ot_pac (pre-anaesthesia check-ups, history kept: anaesthetist, decision Fit / Fit with high risk / Deferred / Unfit + reason, ASA 1–6 + E, comorbidities, history, current medicines, airway (Mallampati, mouth opening, neck, dentition), vitals, investigations, planned anaesthesia, NPO, premedication), ot_consent_templates (kind surgery / anaesthesia / blood, title, body with placeholders, body_ar (Arabic text, same placeholders), version), ot_consents (request, kind, text copied (+ body_ar), status Pending / Signed / Withdrawn, signer + relation, witness, doctor, signed_on, withdraw reason); ot_anaesthesia_types.consent_needed; booking on ot_requests (theatre_id, scheduled_start / end, anaesthetist_id, scrub_nurse, team_note, schedule_override, scheduled_by / at, postpone_reason); ot_preop (one per request: the eight ward checks, vitals, note, checked_by / at, sent_at / by); ot_cases (one per request: sign_in / time_out / sign_out JSON + by, in_room_at, incision_at, surgery_end_at, out_of_room_at, anaesthesia given + airway, agents, start / end, fluids, blood, blood loss, urine; operation note findings, details, complications, implants, specimens, drains; recovery in / out, destination), ot_case_procedures (procedures done: service, code / name, side), ot_case_vitals (phase Intra-op / Recovery, at, BP, pulse, SpO2, EtCO2, pain, Aldrete, note); ot_charges (one per request: bill, total, computed_total, lines JSON with bill_item_id, tariff snapshot, adjust_reason, posted_at / by), ot_charge_items (implants / consumables issued: bill_item_id, item, store, qty, note); ot_implant_uses (59c-3 implant register: request, case, patient, item, description, GTIN, lot, serial, expiry, SFDA MDNR, qty, site, raw UDI, loaner, charge line, removed_at / reason); services.surgery_grade / surgery_minutes, ip_bed_categories.surgery_pct | `ot.py`, `ot_tariff.py` | Operation Theatre, EMR, Master |
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days) | `identity.py` | Personnel |
@@ -68,7 +68,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
 | Inventory and purchasing | inv_stores (+ is_blood_bank, is_cssd), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
-| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines | `cssd/` | CSSD, Master |
+| CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines, cssd_loaners | `cssd/` | CSSD, Master |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -534,6 +534,32 @@ Indexes: `(machine_id, started_at)`.
 | station_id | INTEGER | yes |  | → ip_stations |
 | active | INTEGER | no | 1 |  |
 
+#### `cssd_loaners`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| loaner_no | TEXT | no |  | unique |
+| vendor_id | INTEGER | no |  | → vendors |
+| ot_request_id | INTEGER | yes |  | → ot_requests |
+| set_id | INTEGER | no |  | → cssd_sets |
+| copy_id | INTEGER | no |  | → cssd_copies |
+| name | TEXT | no |  |  |
+| implant | INTEGER | no | 1 |  |
+| due_back | TEXT | yes |  |  |
+| note | TEXT | yes |  |  |
+| status | TEXT | no | 'Received' |  |
+| received_at | TEXT | no | datetime('now', 'localtime') |  |
+| received_by | INTEGER | yes |  | → users |
+| checked_by | INTEGER | yes |  | → users |
+| returned_at | TEXT | yes |  |  |
+| returned_by | INTEGER | yes |  | → users |
+| return_count_ok | INTEGER | yes |  |  |
+| return_note | TEXT | yes |  |  |
+| collected_by | TEXT | yes |  |  |
+
+Indexes: `(ot_request_id)`.
+
 #### `cssd_machines`
 
 | Column | Type | Null | Default | Key |
@@ -756,6 +782,7 @@ Unique: `(set_id, version_no)`.
 | active | INTEGER | no | 1 |  |
 | created_at | TEXT | no | datetime('now', 'localtime') |  |
 | created_by | INTEGER | yes |  | → users |
+| vendor_id | INTEGER | yes |  | → vendors |
 
 #### `cssd_washes`
 
@@ -4686,6 +4713,35 @@ Indexes: `(request_id)`.
 | body_ar | TEXT | yes |  |  |
 
 Indexes: `(request_id)`.
+
+#### `ot_implant_uses`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| request_id | INTEGER | no |  | → ot_requests |
+| ot_case_id | INTEGER | yes |  | → ot_cases |
+| patient_id | INTEGER | no |  | → patients |
+| encounter_id | INTEGER | yes |  | → encounters |
+| item_id | INTEGER | yes |  | → drug_items |
+| description | TEXT | no |  |  |
+| gtin | TEXT | yes |  |  |
+| lot | TEXT | yes |  |  |
+| serial | TEXT | yes |  |  |
+| expiry | TEXT | yes |  |  |
+| sfda_code | TEXT | yes |  |  |
+| qty | INTEGER | no | 1 |  |
+| site | TEXT | yes |  |  |
+| udi_raw | TEXT | yes |  |  |
+| loaner_id | INTEGER | yes |  | → cssd_loaners |
+| charge_item_id | INTEGER | yes |  | → ot_charge_items |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| recorded_by | INTEGER | yes |  | → users |
+| removed_at | TEXT | yes |  |  |
+| removed_by | INTEGER | yes |  | → users |
+| removed_reason | TEXT | yes |  |  |
+
+Indexes: `(request_id)`, `(patient_id)`, `(gtin)`.
 
 #### `ot_pac`
 

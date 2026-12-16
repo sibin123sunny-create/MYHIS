@@ -510,6 +510,14 @@ def case_target(db, ot_request_id=None, order_id=None):
                           FROM cssd_service_sets m JOIN cssd_sets s ON s.id = m.set_id
                           WHERE m.service_id IN ({','.join('?' * len(services)) or 'NULL'}) AND s.active = 1
                           GROUP BY s.id ORDER BY s.name""", [now_str(), *services]).fetchall()
+    if ot_request_id:  # loaner (vendor) sets received for this surgery (59c-3)
+        have = {n["id"] for n in need}
+        need = list(need) + [x for x in db.execute(
+            """SELECT s.id, s.code, s.name, 1 AS qty,
+                      (SELECT COUNT(*) FROM cssd_copies c JOIN cssd_packs k ON k.id = c.pack_id
+                       WHERE c.set_id = s.id AND c.status = 'Sterile' AND k.expires_at >= ?) AS sterile
+               FROM cssd_loaners l JOIN cssd_sets s ON s.id = l.set_id
+               WHERE l.ot_request_id = ? AND l.status = 'Received'""", (now_str(), ot_request_id)) if x["id"] not in have]
     return {"row": r, "need": need, "kind": "ot" if ot_request_id else "order"}
 
 

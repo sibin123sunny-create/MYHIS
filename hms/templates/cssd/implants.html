@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Implant register") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Implant register") }}</h1>
+    <p class="muted">{{ tr("Find the patients who received an implant: scan the barcode or type a GTIN, lot, serial or name (for an SFDA field safety notice).") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a></div>
+</div>
+<section class="card">
+  <form method="get" class="inline">
+    <label>{{ tr("Search") }} <input name="q" value="{{ q }}" class="mono" dir="ltr" maxlength="80" required></label>
+    <button class="btn">{{ tr("Find") }}</button>
+  </form>
+  {% if q %}
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Implant") }}</th><th>{{ tr("GTIN") }}</th><th>{{ tr("Lot") }}</th><th>{{ tr("Serial") }}</th><th>{{ tr("Surgery") }}</th><th>{{ tr("Recorded") }}</th></tr></thead>
+    <tbody>{% for u in rows %}
+      <tr><td>{{ u.patient_name }} <span class="mono muted small">{{ u.mrn }}</span></td>
+        <td>{{ u.description }}{% if u.loaner_no %}<div class="muted small">{{ tr("Loaner set") }} <span class="mono">{{ u.loaner_no }}</span>{% if u.vendor_name %} · {{ u.vendor_name }}{% endif %}</div>{% endif %}</td>
+        <td class="mono">{{ u.gtin or '—' }}</td><td class="mono">{{ u.lot or '—' }}</td><td class="mono">{{ u.serial or '—' }}</td>
+        <td class="mono">{{ u.request_no or '—' }}</td><td>{{ u.recorded_at|nice_date }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No implant matches.") }}</p>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

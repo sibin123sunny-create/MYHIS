@@ -38,10 +38,9 @@ Look things up in these as needed:
      (sections 02 and 06).
   5. Run the full suite.
   6. Commit and push.
-- **Development paused after 59b-2 (user, 16 Dec); CSSD 59c resumed by the user (16 Dec: "Start CSSD 59c"):** only
-  59c is resumed (parts 59c-1 storage / reservations, 59c-2 department requests, 59c-3 loaner sets / implant UDI). The
-  standing instruction to keep building automatically stays suspended: after 59c, do **not** start 59d or any new
-  phase until the user says so; when asked what's next, propose 59d (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
+- **Development paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only, now done (59c-1 – 59c-3).** The
+  standing instruction to keep building automatically stays suspended: do **not** start 59d or any new phase until the
+  user says so; when asked what's next, propose 59d (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -52,7 +51,7 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 292; they take about 14–17 minutes, and all must pass. The user
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 293; they take about 14–17 minutes, and all must pass. The user
   wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
   since the last passing run.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

@@ -4972,3 +4972,7 @@ No development commits on 12 and 13 Dec.
   packs first expiry first – reserved ones untouched –, the destination confirms each pack by scan), and unused intact
   packs back to the sterile store. *Set Requests* given on upgrade to Patient Indent and OT pre-op users.
 - **59c-2 full suite:** 292 passed (18 min); committed and pushed.
+- **59c-3:** vendor loaner sets (two-person count, full cycle before use, washed before return, retired) and the
+  implant register (GS1 / UDI scan on the OT case: product, lot, expiry, serial; search for a recall). Item Master's
+  SFDA field holds a device's MDNR registration. **CSSD 59c complete; development pauses again until the user asks.**
+- **59c-3 full suite:** 293 passed (18 min); committed and pushed.

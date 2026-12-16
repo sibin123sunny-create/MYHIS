@@ -146,4 +146,41 @@
   </form>
 </section>
 {% endif %}
+<section class="card" id="implants">
+  <h2>{{ tr("Implants") }}</h2>
+  <p class="muted">{{ tr("Scan each implant's package barcode (GS1 / UDI): the product, lot, expiry and serial are kept on the patient's record for an SFDA recall.") }}</p>
+  {% if implants %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Implant") }}</th><th>{{ tr("GTIN") }}</th><th>{{ tr("Lot") }}</th><th>{{ tr("Serial") }}</th><th>{{ tr("Expires") }}</th><th class="right">{{ tr("Qty") }}</th><th></th></tr></thead>
+    <tbody>{% for u in implants %}
+      <tr class="{{ 'inactive' if u.removed_at }}">
+        <td>{{ u.description }}{% if u.site %}<div class="muted small">{{ u.site }}</div>{% endif %}{% if u.loaner_no %}<div class="muted small">{{ tr("Loaner set") }} <span class="mono">{{ u.loaner_no }}</span></div>{% endif %}
+          {% if u.removed_at %}<div class="small warn-text">{{ tr("Removed") }}: {{ u.removed_reason }}</div>{% endif %}</td>
+        <td class="mono">{{ u.gtin or '—' }}</td><td class="mono">{{ u.lot or '—' }}</td><td class="mono">{{ u.serial or '—' }}</td>
+        <td>{{ u.expiry|nice_date if u.expiry else '—' }}</td><td class="right">{{ u.qty }}</td>
+        <td class="right">{% if edit and not u.removed_at %}<details class="cancel-box"><summary class="small">{{ tr("Remove") }}</summary>
+          <form method="post" action="{{ url_for('otcase.implant_remove', rid=r.id, uid=u.id) }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <label>{{ tr("Reason") }} <input name="reason" required maxlength="200"></label><button class="btn small">{{ tr("Remove") }}</button></form></details>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if edit and c %}
+  <form method="post" action="{{ url_for('otcase.implant', rid=r.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="grid">
+      <label>{{ tr("Scan the barcode (UDI)") }} <input name="udi" class="mono" dir="ltr" maxlength="200"></label>
+      <label>{{ tr("Implant (when not in Item Master)") }} <input name="description" maxlength="120"></label>
+      <label>{{ tr("Lot") }} <input name="lot" class="mono" dir="ltr" maxlength="40"></label>
+      <label>{{ tr("Serial") }} <input name="serial" class="mono" dir="ltr" maxlength="40"></label>
+      <label>{{ tr("Expires") }} <input type="date" name="expiry"></label>
+      <label>{{ tr("Qty") }} <input type="number" name="qty" value="1" min="1" max="50"></label>
+      <label>{{ tr("Site") }} <input name="site" maxlength="80"></label>
+      {% if loaners %}<label>{{ tr("From loaner set") }} <select name="loaner_id"><option value="">—</option>{% for l in loaners %}<option value="{{ l.id }}">{{ l.loaner_no }} · {{ l.name }}</option>{% endfor %}</select></label>{% endif %}
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record implant") }}</button></div>
+  </form>
+  {% endif %}
+</section>
 {% endblock %}

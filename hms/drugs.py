@@ -32,6 +32,8 @@ _GS1_B_EXP = re.compile(r"\(17\)(\d{6})")
 _GS1_R_EXP = re.compile(r"(?:^01\d{14}|\x1d)17(\d{6})")
 _GS1_B_LOT = re.compile(r"\(10\)([^(]+)")
 _GS1_R_LOT = re.compile(r"(?:^01\d{14}(?:17\d{6})?|\x1d)10([^\x1d]+)")
+_GS1_B_SER = re.compile(r"\(21\)([^(]+)")
+_GS1_R_SER = re.compile(r"(?:^01\d{14}(?:17\d{6})?|\x1d)21([^\x1d]+)")
 PAGE = 50
 
 
@@ -58,13 +60,16 @@ def parse_barcode(raw):
     expiry = _gs1_expiry(m_exp.group(1)) if m_exp else None
     m_lot = _GS1_B_LOT.search(no_gs) or _GS1_R_LOT.search(cleaned)
     lot = m_lot.group(1).strip()[:40] if m_lot else None
+    m_ser = _GS1_B_SER.search(no_gs) or _GS1_R_SER.search(cleaned)
+    serial = m_ser.group(1).strip()[:40] if m_ser else None
     code = (gtin or no_gs)[:80]
     variants = [code]
     if code.isdigit() and len(code) == 14 and code.startswith("0"):
         variants.append(code[1:])
     elif code.isdigit() and len(code) == 13:
         variants.append("0" + code)
-    return {"raw": no_gs[:120], "code": code, "gtin": gtin, "lot": lot, "expiry": expiry, "variants": variants}
+    return {"raw": no_gs[:120], "code": code, "gtin": gtin, "lot": lot, "expiry": expiry, "serial": serial,
+            "variants": variants}
 
 # generic, class, [(strength, form, route, dose, frequency, duration, [(brand, manufacturer, pack, price)])]
 SEED = [
@@ -320,9 +325,12 @@ def items(iid=None):
                 if clash:
                     errors.append(f"Barcode {d['barcode']} is already used by {clash['brand_name']}.")
         from .codesets import check as code_check
-        d["sfda_code"], err = code_check(db, "SFDA", f.get("sfda_code"))
-        if err:
-            errors.append(err)
+        if f.get("item_type") == "Medicine":
+            d["sfda_code"], err = code_check(db, "SFDA", f.get("sfda_code"))
+            if err:
+                errors.append(err)
+        else:  # devices (implants, instruments): SFDA medical device registration (MDNR), not the drug list
+            d["sfda_code"] = "".join((f.get("sfda_code") or "").split()).upper()[:40] or None
         if d["item_type"] not in ITEM_TYPES:
             errors.append("Choose the item type.")
         if d["item_type"] != "Medicine":

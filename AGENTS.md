@@ -204,10 +204,9 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 
 - All tests are in `tests/test_app.py` (pytest + Flask test client, temporary database per test). Run with
   `.venv/Scripts/python -m pytest -q`; the suite must pass before a change is reported done or committed.
-- **Development paused after 59b-2 (user, 16 Dec); CSSD 59c resumed by the user (16 Dec: "Start CSSD 59c"):** only
-  59c is resumed (parts 59c-1 storage / reservations, 59c-2 department requests, 59c-3 loaner sets / implant UDI). The
-  standing instruction to keep building automatically stays suspended: after 59c, do **not** start 59d or any new
-  phase until the user says so; when asked what's next, propose 59d (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
+- **Development paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only, now done (59c-1 – 59c-3).** The
+  standing instruction to keep building automatically stays suspended: do **not** start 59d or any new phase until the
+  user says so; when asked what's next, propose 59d (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -218,7 +217,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-  The user wants the **full** suite (292 tests, about 14–18 minutes) before every push, not a `-k` subset; a re-run
+  The user wants the **full** suite (293 tests, about 14–19 minutes) before every push, not a `-k` subset; a re-run
   may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

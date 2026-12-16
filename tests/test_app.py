@@ -14099,3 +14099,108 @@ def test_cssd_59c2_department_requests_allocation_acknowledgement_and_unused_ret
         assert (k["status"], k["expires_at"], k["location_id"], k["bin_id"], k["ack_at"]) == ("Sterile", exp, None, None, None)
         assert db.execute("SELECT status FROM cssd_copies WHERE id = ?", (k["copy_id"],)).fetchone()[0] == "Sterile"
     assert "LAP-MAJ-01" in client.get("/cssd/?tab=store&unshelved=1").get_data(as_text=True)
+
+
+def test_cssd_59c3_loaner_sets_and_implant_register(client, app):
+    """59c-3: a vendor's loaner set is received with a second-person count, runs the normal cycle as a temporary set,
+    is offered when issuing for its surgery, goes back only after washing (shortfall needs a note) and is retired;
+    implants placed are recorded on the OT case from the GS1 / UDI barcode (lot or serial required, expired refused),
+    found in the implant register by lot and kept (not deleted) when removed in error. A device's SFDA field holds its
+    MDNR registration and is not checked against the SFDA drug list."""
+    login(client)
+    make_user(client, app, "loancheck", ["cssd_process:view"])
+    relogin(client, "admin", "admin-pass-123")
+    rid = ot_ready_request(client, app)
+    with app.app_context():
+        db = get_db()
+        vid = db.execute("INSERT INTO vendors (code, name) VALUES ('ORTHO', 'Ortho Systems KSA')").lastrowid
+        db.execute("INSERT INTO code_catalogue (system, code, display) VALUES ('SFDA', '1234567890', 'Some drug')")
+        checker = db.execute("SELECT id FROM users WHERE username = 'loancheck'").fetchone()[0]
+        db.commit()
+    # Item Master: an implant's SFDA field is its device registration, not checked against the drug list
+    t = token(client, "/master/drugs/items")
+    r = client.post("/master/drugs/items", data={"_csrf": t, "item_type": "Implant", "brand_name": "Locking plate 6-hole",
+                                                 "code": "IMP-LP6", "barcode": "05012345678900", "sfda_code": "MDNR 22-0001",
+                                                 "uom": "Piece", "price": "1200", "active": "1"}, follow_redirects=True)
+    assert "Locking plate 6-hole saved" in r.get_data(as_text=True)
+    r = client.post("/master/drugs/items", data={"_csrf": t, "item_type": "Consumable", "brand_name": "Gauze roll",
+                                                 "sfda_code": "NOTINLIST", "uom": "Roll", "price": "1", "active": "1"},
+                    follow_redirects=True)
+    assert "Gauze roll saved" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT sfda_code FROM drug_items WHERE code = 'IMP-LP6'").fetchone()[0] == "MDNR22-0001"
+
+    # receive a loaner set for the surgery: a second person counts it
+    t = token(client, "/cssd/loaners/")
+    form = {"_csrf": t, "vendor_id": str(vid), "name": "Tibial nail system", "ot_request_id": str(rid),
+            "items": "2 x Reamer\nNail inserter\n3 x Locking screw driver", "implant": "1"}
+    r = client.post("/cssd/loaners/", data=form, follow_redirects=True)
+    assert "A second person checks the count of a loaner set." in r.get_data(as_text=True)
+    r = client.post("/cssd/loaners/", data={**form, "checked_by": str(checker)}, follow_redirects=True)
+    assert "goes through washing, inspection, packing and sterilization before use" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        ln = db.execute("SELECT * FROM cssd_loaners").fetchone()
+        s = db.execute("SELECT * FROM cssd_sets WHERE id = ?", (ln["set_id"],)).fetchone()
+        assert (s["code"], s["vendor_id"], s["implant"]) == (ln["loaner_no"], vid, 1)
+        assert [(r_["qty"], r_["name"]) for r_ in db.execute("SELECT qty, name FROM cssd_set_items WHERE set_id = ? ORDER BY sort", (s["id"],))] == \
+            [(2, "Reamer"), (1, "Nail inserter"), (3, "Locking screw driver")]
+        copy = db.execute("SELECT * FROM cssd_copies WHERE id = ?", (ln["copy_id"],)).fetchone()
+        assert copy["status"] == "Dirty" and copy["barcode"] == f"{ln['loaner_no']}-01"
+    # it can't go back unwashed
+    r = client.post(f"/cssd/loaners/{ln['id']}/return", data={"_csrf": t, "count_ok": "1", "collected_by": "Rep Omar"},
+                    follow_redirects=True)
+    assert "Wash (decontaminate) the loaner set before it goes back to the vendor." in r.get_data(as_text=True)
+    # sterile: offered when issuing for its surgery
+    cssd_sterile_pack(app, copy["barcode"], 30)
+    page = client.get(f"/cssd/issue?ot_request_id={rid}").get_data(as_text=True)
+    assert "Tibial nail system" in page and copy["barcode"] in page
+
+    # implants on the OT case
+    ot_through_theatre(client, app, rid, [("S001", "N/A")], minutes=60)
+    ct = token(client, f"/ot/case/{rid}")
+    r = client.post(f"/ot/case/{rid}/implant", data={"_csrf": ct, "udi": "(01)05012345678900"}, follow_redirects=True)
+    assert "Enter the lot or serial number from the implant package (UDI)." in r.get_data(as_text=True)
+    r = client.post(f"/ot/case/{rid}/implant", data={"_csrf": ct, "udi": "(01)05012345678900(17)200101(10)OLD1"},
+                    follow_redirects=True)
+    assert "This implant has expired: do not implant it." in r.get_data(as_text=True)
+    r = client.post(f"/ot/case/{rid}/implant", data={"_csrf": ct, "udi": "(01)05012345678900(17)301231(10)LOT77(21)SN001",
+                                                    "site": "Left tibia", "loaner_id": str(ln["id"])}, follow_redirects=True)
+    assert "Implant recorded: Locking plate 6-hole." in r.get_data(as_text=True)
+    client.post(f"/ot/case/{rid}/implant", data={"_csrf": ct, "description": "Interlocking screw 5 mm", "lot": "S-55"})
+    with app.app_context():
+        db = get_db()
+        u = db.execute("SELECT * FROM ot_implant_uses ORDER BY id").fetchall()
+        pid = db.execute("SELECT patient_id FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0]
+        assert (u[0]["gtin"], u[0]["lot"], u[0]["serial"], u[0]["expiry"], u[0]["sfda_code"], u[0]["patient_id"],
+                u[0]["loaner_id"]) == ("05012345678900", "LOT77", "SN001", "2030-12-31", "MDNR22-0001", pid, ln["id"])
+        assert u[1]["item_id"] is None and u[1]["description"] == "Interlocking screw 5 mm"
+        mrn = db.execute("SELECT mrn FROM patients WHERE id = ?", (pid,)).fetchone()[0]
+    page = client.get("/cssd/loaners/implants?q=LOT77").get_data(as_text=True)
+    assert mrn in page and "Locking plate 6-hole" in page and ln["loaner_no"] in page
+    assert mrn in client.get("/cssd/loaners/implants?q=(01)05012345678900(10)LOT77").get_data(as_text=True)
+    # removed in error: kept with the reason, out of the register
+    r = client.post(f"/ot/case/{rid}/implant/{u[1]['id']}/remove", data={"_csrf": ct, "reason": "x"}, follow_redirects=True)
+    assert "Give the reason the implant record was entered in error." in r.get_data(as_text=True)
+    client.post(f"/ot/case/{rid}/implant/{u[1]['id']}/remove", data={"_csrf": ct, "reason": "Wrong patient case"})
+    assert "Interlocking screw" not in client.get("/cssd/loaners/implants?q=S-55").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT removed_reason FROM ot_implant_uses WHERE id = ?", (u[1]["id"],)).fetchone()[0] == "Wrong patient case"
+
+    # back to the vendor after washing: a shortfall needs a note; the copy is retired and the set made inactive
+    with app.app_context():
+        get_db().execute("UPDATE cssd_copies SET status = 'Washed', pack_id = NULL WHERE id = ?", (ln["copy_id"],))
+        get_db().commit()
+    t = token(client, "/cssd/loaners/")
+    r = client.post(f"/cssd/loaners/{ln['id']}/return", data={"_csrf": t, "collected_by": "Rep Omar"}, follow_redirects=True)
+    assert "Describe what is missing or damaged in the returned set." in r.get_data(as_text=True)
+    r = client.post(f"/cssd/loaners/{ln['id']}/return", data={"_csrf": t, "collected_by": "Rep Omar",
+                                                              "return_note": "One reamer bent"}, follow_redirects=True)
+    assert f"Loaner set {ln['loaner_no']} returned to Ortho Systems KSA." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status, return_count_ok FROM cssd_loaners WHERE id = ?", (ln["id"],)).fetchone()[:] == ("Returned", 0)
+        assert db.execute("SELECT status FROM cssd_copies WHERE id = ?", (ln["copy_id"],)).fetchone()[0] == "Retired"
+        assert db.execute("SELECT active FROM cssd_sets WHERE id = ?", (ln["set_id"],)).fetchone()[0] == 0
+        assert [r_[0] for r_ in db.execute("SELECT event FROM cssd_events WHERE copy_id = ? ORDER BY id", (ln["copy_id"],))][:2] == \
+            ["Added to service", "Loaner received"]
