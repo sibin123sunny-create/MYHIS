@@ -121,8 +121,7 @@
         {% endfor %}
         </tbody>
       </table>
-      {% set at_checkin = e.chief_complaint if not complaints and not e.complaint_text else none %}
-      {% if at_checkin %}<p class="muted small">{{ tr("At check-in:") }} <strong>{{ at_checkin }}</strong></p>{% endif %}
+      {% if e.chief_complaint %}<p class="muted small">{{ tr("Reason for visit:") }} <strong>{{ e.chief_complaint }}</strong></p>{% endif %}
       <label>{{ tr("Complaint details") }} <span class="muted small">{{ tr("(optional)") }}</span>
         <input name="complaint_text" maxlength="500" value="{{ e.complaint_text or '' }}" placeholder="{{ tr('Anything not in the list, onset, severity…') }}"></label>
 
@@ -179,9 +178,10 @@
     <script src="{{ url_for('static', filename='notes.js') }}"></script>
     <script src="{{ url_for('static', filename='emr_entry.js') }}"></script>
     {% elif e %}
+      {% if e.chief_complaint %}<p class="muted small">{{ tr("Reason for visit:") }} <strong>{{ e.chief_complaint }}</strong></p>{% endif %}
       <h3 class="entry-h">{{ tr("Chief complaints") }}</h3>
       {% for c in complaints %}<div>{{ c.name }}{% if c.duration %} <span class="muted small">· {{ c.duration }} {{ c.duration_unit }}</span>{% endif %}</div>{% endfor %}
-      {% if e.complaint_text or (not complaints and e.chief_complaint) %}<p>{{ e.complaint_text or e.chief_complaint }}</p>{% elif not complaints %}<p class="muted">—</p>{% endif %}
+      {% if e.complaint_text %}<p>{{ e.complaint_text }}</p>{% elif not complaints %}<p class="muted">—</p>{% endif %}
       <h3 class="entry-h">{{ tr("Notes") }}</h3>
       <p class="pre">{{ e.notes or tr('No notes.') }}</p>
       <h3 class="entry-h">{{ tr("Diagnosis") }} <span class="muted small">{{ tr("(ICD-10)") }}</span></h3>
@@ -223,7 +223,7 @@
     {% if prev %}
       <div class="small"><a href="{{ url_for('emr.chart', pid=p.id, eid=prev.id) }}">{{ prev.encounter_at|nice_date }}</a> · {{ prev.doctor_name }}</div>
       {% for d in dx.get(prev.id, []) %}<div class="small"><span class="mono">{{ d.code }}</span> {{ d.description }}</div>{% endfor %}
-      <p class="pre small clip">{{ prev.notes or prev.chief_complaint or tr('No notes.') }}</p>
+      <p class="pre small clip">{{ prev.notes or tr('No notes.') }}</p>
     {% else %}<p class="muted small">{{ tr("First visit.") }}</p>{% endif %}
   </section>
 </div>
@@ -489,7 +489,7 @@
   {% if visits %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Encounter") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Complaint / notes") }}</th><th>{{ tr("Diagnosis") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Encounter") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Reason for visit / notes") }}</th><th>{{ tr("Diagnosis") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>
     {% for v in visits %}
       <tr class="{{ 'selected' if e and v.id == e.id }}">

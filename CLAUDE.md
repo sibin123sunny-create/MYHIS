@@ -95,7 +95,10 @@ The module list further down is the full target roadmap; this section records wh
   `visit_type` Follow-up; `couple_visit` = IVF, see below). Each doctor ticks the types they see with a fee (`doctor_fees`, doctor form; replaces the
   single fee, `doctors.consultation_fee` = first type's fee); the encounter form offers only the doctor's types
   (`encounter_types.offered` / `pick`), `encounters.encounter_type_id` / `encounter_type_name`, and
-  `billing.consultation_line` bills that fee. Editing a visit keeps OP / ER.
+  `billing.consultation_line` bills that fee. Editing a visit keeps OP / ER. `encounters.chief_complaint` is the
+  **Reason for visit** (user, 16 Dec): filled from the appointment's reason, else typed at the desk; shown only to the
+  doctor (EMR worklist / chart "Reason for visit:"), never on the visit slip or prescription and never used as the chief
+  complaints – the doctor picks those (`encounter_complaints`).
   IVF couples (`ivf.py`, blueprint `ivf` /ivf, menu `ivf_couples` view / create / edit): each partner registered
   separately (menu now in the IVF Management module); `ivf_couples` links a Female and a Male patient (CPL number, one active couple per patient, unlink with
   reason keeps history). A couple-visit encounter type (starter "IVF") opened for either partner creates one

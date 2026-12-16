@@ -51,7 +51,7 @@
       <dt>{{ tr("Source") }}</dt><dd>{% if e.appointment_id %}{% if can('appointments') %}<a href="{{ url_for('appointments.view', aid=e.appointment_id) }}">{{ tr("Appointment") }}</a>{% else %}{{ tr("Appointment") }}{% endif %} {{ e.appt_date|nice_date }} {{ e.appt_time|time12 }}{% else %}{{ tr("Walk-in") }}{% endif %}</dd>
       <dt>{{ tr("Payer") }}</dt><dd>{{ tr(e.payer_type) if e.payer_type else '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
       <dt>{{ tr("Referral") }}</dt><dd>{{ e.referral_source or '—' }}{% if e.referred_by %} · {{ e.referred_by }}{% endif %}</dd>
-      <dt>{{ tr("Chief complaint") }}</dt><dd class="pre">{{ e.chief_complaint or '—' }}</dd>
+      <dt>{{ tr("Reason for visit") }}</dt><dd class="pre">{{ e.chief_complaint or '—' }}</dd>
       <dt>{{ tr("Token") }}</dt><dd>{{ e.token_no or '—' }}{% if e.called_at %} <span class="muted small">· {{ tr("called %(time)s", time=e.called_at[11:16]|time12) }}{% if e.call_count > 1 %} ({{ e.call_count }}×){% endif %}</span>{% endif %}</dd>
       <dt>{{ tr("Bill") }}</dt><dd>{% if bill %}{% if can('billing') %}<a class="mono" href="{{ url_for('billing.view', bid=bill.id) }}">{{ bill.bill_no }}</a>{% else %}<span class="mono">{{ bill.bill_no }}</span>{% endif %}
         · {{ '%.2f'|format(bill.net) }} <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ tr(bill.status) }}</span>{% else %}—{% endif %}</dd>

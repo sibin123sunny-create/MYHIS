@@ -7616,5 +7616,8 @@
   "Where the instrument sets are now, and what needs attention.": "أين توجد أطقم الأدوات الآن، وما الذي يحتاج إلى متابعة.",
   "failed": "فاشلة",
   "recalled": "مستدعاة",
-  "{0} has no shortfall against its par levels.": "لا يوجد نقص في {0} مقارنة بمستوياته المعيارية."
+  "{0} has no shortfall against its par levels.": "لا يوجد نقص في {0} مقارنة بمستوياته المعيارية.",
+  "(from the appointment; shown to the doctor)": "(من الموعد؛ يظهر للطبيب)",
+  "Reason for visit:": "سبب الزيارة:",
+  "Reason for visit / notes": "سبب الزيارة / الملاحظات"
 }

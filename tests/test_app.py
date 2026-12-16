@@ -873,7 +873,13 @@ def test_walk_in_encounter_numbering_and_follow_up(client, app):
     listing = client.get("/encounters/").get_data(as_text=True)
     assert f"OP{year}000002" in listing and "Walk-in" in listing
     assert f"OP{year}000001" in client.get("/patients/3").get_data(as_text=True)
-    assert "Headache" in client.get(f"/encounters/{e['id']}/print").get_data(as_text=True)
+    # the reason for visit is for the doctor only (user, 16 Dec): not on the visit slip or the prescription,
+    # shown on the EMR worklist / chart as "Reason for visit", never copied into the chief complaints
+    assert "Headache" not in client.get(f"/encounters/{e['id']}/print").get_data(as_text=True)
+    assert "Headache" not in client.get(f"/emr/encounter/{e['id']}/prescription").get_data(as_text=True)
+    assert "Reason for visit" in client.get("/encounters/new?patient_id=3").get_data(as_text=True)
+    chart = client.get(f"/emr/patient/3?eid={e['id']}").get_data(as_text=True)
+    assert "Reason for visit: <strong>Headache" in chart
 
 
 def test_encounter_insurance_payer_needs_patient_insurance(client, app):
@@ -1885,7 +1891,7 @@ def test_emr_entry_complaints_and_icd10_diagnoses(client, app):
     with app.app_context():
         get_db().execute("UPDATE encounters SET chief_complaint = 'Fever since Monday' WHERE id = ?", (eid,))
         get_db().commit()
-    assert "At check-in: <strong>Fever since Monday" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    assert "Reason for visit: <strong>Fever since Monday" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
     client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "entry": "1", "notes": "Seen."})
     with app.app_context():  # nothing picked yet: the check-in complaint stays
         assert get_db().execute("SELECT chief_complaint FROM encounters WHERE id = ?", (eid,)).fetchone()[0] ==             "Fever since Monday"

@@ -17,7 +17,6 @@
   <dt>{{ bi("Payer") }}</dt><dd>{{ bi(e.payer_type) if e.payer_type else '—' }}{% if e.ins_company %} · {{ e.ins_company }}{% if e.ins_policy_number %} ({{ e.ins_policy_number }}){% endif %}{% endif %}</dd>
   {% if bill %}<dt>{{ bi("Bill") }}</dt><dd class="mono">{{ bill.bill_no }} · {{ '%.2f'|format(bill.net) }} ({{ bi(bill.status) }})</dd>{% endif %}
   {% if e.allergies %}<dt>{{ bi("Allergies") }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
-  <dt>{{ bi("Chief complaint") }}</dt><dd>{{ e.chief_complaint or '' }}</dd>
 </dl>
 <section><h2>{{ bi("Doctor's notes") }}</h2><div style="min-height: 260px">{{ e.notes or '' }}</div></section>
 <div class="foot">{{ bi("Signature: ______________________") }}</div>

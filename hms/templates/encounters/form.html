@@ -62,7 +62,7 @@
     </label>
     <label>{{ tr("Referred by") }} <input name="referred_by" value="{{ form.referred_by or '' }}" maxlength="100" placeholder="{{ tr('Doctor / hospital name') }}"></label>
   </div>
-  <label>{{ tr("Chief complaint") }} <textarea name="chief_complaint" rows="2" maxlength="500">{{ form.chief_complaint or '' }}</textarea></label>
+  <label>{{ tr("Reason for visit") }} <span class="muted small">{{ tr("(from the appointment; shown to the doctor)") }}</span> <textarea name="chief_complaint" rows="2" maxlength="500">{{ form.chief_complaint or '' }}</textarea></label>
   <label>{{ tr("Note to doctor") }} <span class="muted small">{{ tr("(optional – shown on the doctor's EMR patient list)") }}</span>
     <textarea name="doctor_note" rows="2" maxlength="500" placeholder="{{ tr('e.g. Patient is violent · Needs a Hindi translator · Came in a wheelchair') }}">{{ form.doctor_note or '' }}</textarea></label>
 

@@ -61,7 +61,7 @@
           <div class="nowrap">{{ v.encounter_at|nice_date }} <span class="muted">{{ v.encounter_at[11:16]|time12 }}</span></div>
           <div class="mono small muted">{{ v.encounter_no }}</div>
         </div>
-        <div class="pv-dx" title="{{ r.diag or v.chief_complaint or '' }}">{{ r.diag or v.chief_complaint or '—' }}</div>
+        <div class="pv-dx" title="{{ r.diag or '' }}">{{ r.diag or '—' }}</div>
         <div class="pv-doc">{{ v.doctor_name }}</div>
         <div class="pv-dept muted">{{ v.department_name or '' }}</div>
         <div class="pv-icons">

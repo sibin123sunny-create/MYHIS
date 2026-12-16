@@ -4986,3 +4986,4 @@ No development commits on 12 and 13 Dec.
   (nurse token call, nurse allergy / history intake, structured follow-up, front-office "doctor completed" queue with
   order / prescription prints, pharmacy prescription print, mobile input check) – proposed, waiting for the user.
 - **59d-2 full suite:** 295 passed (20 min); committed and pushed.
+- **Reason for visit (user):** the encounter field is now *Reason for visit* (from the appointment or typed), shown only to the doctor, off the visit slip and prescription; the doctor picks the chief complaints himself.

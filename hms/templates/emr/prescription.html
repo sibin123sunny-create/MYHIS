@@ -10,7 +10,6 @@
   <dt>{{ bi('Age / Sex') }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ e.gender }}{% endif %}</dd>
   <dt>{{ bi('Date') }}</dt><dd><bdi>{{ e.encounter_at|nice_date }}</bdi> · <span class="mono">{{ e.encounter_no }}</span></dd>
   {% if e.allergies %}<dt>{{ bi('Allergies') }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
-  {% if e.chief_complaint %}<dt>{{ bi('Complaint') }}</dt><dd>{{ e.chief_complaint }}</dd>{% endif %}
   {% if diagnoses %}<dt>{{ bi('Diagnosis') }}</dt><dd>{% for d in diagnoses %}<div><span class="mono">{{ d.code }}</span> – {{ d.description }}{% if d.certainty == 'Provisional' %} ({{ bi('provisional') }}){% endif %}</div>{% endfor %}</dd>{% endif %}
 </dl>
 <section>

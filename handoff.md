@@ -1286,3 +1286,35 @@ pharmacy / admission):
 5. Prescription print from the pharmacy screens.
 6. Mobile number input: block letters and a clearer message ("Enter the mobile number in digits, e.g. 05XXXXXXXX").
 Don't start these until the user says so.
+
+## 20 · Session Handover — 2026-12-16 (Claude Code → next agent): "Reason for visit" on the encounter
+
+### Session Metadata
+- **Date:** 2026-12-16 afternoon. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `1466579`
+  (59d-2, 295 tests passed).
+
+### Session History & Objective
+- The user asked why "Chief complaint" is on the encounter form, then: keep it as **Reason for visit** – taken from the
+  appointment when there is one, else typed at the desk; shown only to the doctor; the doctor chooses the chief
+  complaint himself ("chest pain will be the reason for visit but its real reason can be gas").
+
+### What Changed
+- `hms/templates/encounters/form.html`, `encounters/view.html`: label *Reason for visit* (+ hint). Column unchanged
+  (`encounters.chief_complaint`; the appointment's `reason` already pre-fills it).
+- `hms/templates/encounters/print.html` (visit slip) and `emr/prescription.html`: the line removed.
+- `hms/templates/emr/chart.html`: "Reason for visit:" shown in the entry and the read-only view; no longer used as the
+  complaints when the doctor picked none, nor as the previous visit's notes; visits table column *Reason for visit /
+  notes*. `emr/index.html`: worklist line labelled. `emr/_patient_view.html`: diagnosis column no longer falls back to it.
+- `ar.json` +3; tests: `test_walk_in_encounter_numbering_and_follow_up` now checks the slip / prescription don't show it
+  and the chart labels it; the EMR test expects "Reason for visit:".
+
+### Errors Encountered & Root Cause Analysis
+- None (37 related tests passed first time).
+
+### Current System State / Decisions
+- Nursing screens still show it in the patient header beside the doctor's name, and the ER quick registration keeps
+  its own "Chief complaint" (presenting complaint at triage) – not changed (the request was about the OPD encounter).
+- **Full suite: 295 passed (20 min 45 s).** Committed and pushed.
+
+### Next Steps
+- Development paused (user); the front-office flow part (section 19) is proposed and waits for the user.
