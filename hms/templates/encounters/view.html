@@ -53,6 +53,7 @@
       <dt>{{ tr("Referral") }}</dt><dd>{{ e.referral_source or '—' }}{% if e.referred_by %} · {{ e.referred_by }}{% endif %}</dd>
       <dt>{{ tr("Reason for visit") }}</dt><dd class="pre">{{ e.chief_complaint or '—' }}</dd>
       <dt>{{ tr("Token") }}</dt><dd>{{ e.token_no or '—' }}{% if e.called_at %} <span class="muted small">· {{ tr("called %(time)s", time=e.called_at[11:16]|time12) }}{% if e.call_count > 1 %} ({{ e.call_count }}×){% endif %}</span>{% endif %}</dd>
+      <dt>{{ tr("Doctor completed") }}</dt><dd>{% if e.emr_completed_at %}{{ e.emr_completed_at|nice_date }} {{ e.emr_completed_at[11:16]|time12 }}{% else %}—{% endif %}</dd>
       <dt>{{ tr("Bill") }}</dt><dd>{% if bill %}{% if can('billing') %}<a class="mono" href="{{ url_for('billing.view', bid=bill.id) }}">{{ bill.bill_no }}</a>{% else %}<span class="mono">{{ bill.bill_no }}</span>{% endif %}
         · {{ '%.2f'|format(bill.net) }} <span class="badge bill-{{ bill.status|lower|replace(' ', '') }}">{{ tr(bill.status) }}</span>{% else %}—{% endif %}</dd>
       <dt>{{ tr("Created") }}</dt><dd>{{ e.created_by_name or '—' }}{% if e.closed_at %} · {{ tr("closed %(when)s", when=(e.closed_at|nice_date) ~ ' ' ~ (e.closed_at[11:16]|time12)) }}{% endif %}</dd>
@@ -104,4 +105,34 @@
     <p class="small muted">{{ tr("Consultation:") }} {{ tr('notes written by the doctor') if e.notes else tr('not written yet') }}{% if e.status == 'Closed' %} {{ tr("· visit closed") }}{% endif %}.</p>
   </section>
 </div>
+{% if intake %}
+<section class="card">
+  <h2>{{ tr("Personal & social history") }}</h2>
+  {% from "nursing/_intake.html" import summary %}{{ summary(intake) }}
+</section>
+{% endif %}
+{% if e.follow_up %}
+<section class="card after-visit">
+  <h2>{{ tr("Follow-up recommendation") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Follow-up needed?") }}</dt><dd>{{ tr(e.follow_up) }}</dd>
+    {% if e.follow_up_interval %}<dt>{{ tr("When") }}</dt><dd>{{ tr(e.follow_up_interval) }}</dd>{% endif %}
+    {% if e.follow_up_advice %}<dt>{{ tr("Advice to the patient") }}</dt><dd class="pre">{{ e.follow_up_advice }}</dd>{% endif %}
+  </dl>
+</section>
+{% endif %}
+{% if e.emr_completed_at and e.status != 'Cancelled' %}
+<section class="card after-visit">
+  <h2>{{ tr("After the doctor") }}</h2>
+  <p class="muted small">{{ tr("The doctor finished the note at %(when)s. Bill the services, print the orders or prescription, book the follow-up or admit the patient.", when=e.emr_completed_at[11:16]|time12) }}</p>
+  <div class="toolbar">
+    {% if can('billing', 'create') %}<a class="btn primary" href="{{ url_for('billing.new', pid=e.patient_id) }}">{{ tr("Bill services") }}</a>{% endif %}
+    {% if has_orders and can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_orders', eid=e.id) }}" target="_blank">{{ tr("Print order details") }}</a>{% endif %}
+    {% if has_meds and can('emr_patients', 'print') %}<a class="btn" href="{{ url_for('emr.prescription', eid=e.id) }}" target="_blank">{{ tr("Print prescription") }}</a>
+    {% elif has_meds and can('encounters', 'print') %}<a class="btn" href="{{ url_for('encounters.print_prescription', eid=e.id) }}" target="_blank">{{ tr("Print prescription") }}</a>{% endif %}
+    {% if e.follow_up == 'Yes' and can('appointments', 'create') %}<a class="btn" href="{{ url_for('appointments.create', patient_id=e.patient_id, doctor_id=e.doctor_id, appt_date=follow_up_date or '', reason=e.follow_up_advice or '') }}">{{ tr("Book follow-up") }}</a>{% endif %}
+    {% if adm_request and can('adt_requests', 'create') %}<a class="btn" href="{{ url_for('adt.admit', request_id=adm_request.id) }}">{{ tr("Admit patient") }}</a>{% endif %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}

@@ -4988,3 +4988,5 @@ No development commits on 12 and 13 Dec.
 - **59d-2 full suite:** 295 passed (20 min); committed and pushed.
 - **Reason for visit (user):** the encounter field is now *Reason for visit* (from the appointment or typed), shown only to the doctor, off the visit slip and prescription; the doctor picks the chief complaints himself.
 - **Docs check (user asked):** handover pointers (section 20), current state (`818d8cc`), dev-server ports (5001 / browser pane 5000) and test time (~21 min) brought up to date. Front-office part: user said "Not now".
+- **Front-office outpatient flow (user approved, then "Review and push it"):** nurse token call, nurse allergy / social-history intake, doctor's structured follow-up, front-office "Doctor completed" queue with after-the-doctor actions, pharmacy prescription print, digits-only mobile. Review fixed missing Arabic for 10 choices, buttons shown only when they apply (admit / follow-up with its date / prescription), cancelled orders off the print, no intake on cancelled visits, and a name clash (`FOLLOW_UP_DAYS`) that broke 22 tests.
+- **Front-office full suite:** 301 passed (20 min); committed and pushed.

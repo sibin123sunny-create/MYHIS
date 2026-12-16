@@ -84,6 +84,12 @@
 {% include "emr/_patient_view.html" %}
 
 {% elif tab == 'consultation' %}
+{% if intake %}
+<section class="card">
+  <h2>{{ tr("Personal & social history") }} <span class="muted small">· {{ tr("from nursing intake") }}</span></h2>
+  {% from "nursing/_intake.html" import summary %}{{ summary(intake) }}
+</section>
+{% endif %}
 <div class="two-col entry-layout">
   <section class="card">
     {% set is_ip = e and e.encounter_type == 'IP' %}
@@ -159,6 +165,20 @@
         </tbody>
       </table></div>
       <p class="muted small dx-empty"{{ ' hidden' if my_dx }}>{{ tr("No diagnosis yet.") }}</p>
+
+      <h3 class="entry-h">{{ tr("Follow-up recommendation") }}</h3>
+      <div class="fgrid">
+        <div class="fld"><label>{{ tr("Follow-up needed?") }}</label>
+          <select name="follow_up"><option value=""></option>
+            {% for x in follow_up %}<option value="{{ x }}" {{ 'selected' if e.follow_up == x }}>{{ tr(x) }}</option>{% endfor %}
+          </select></div>
+        <div class="fld"><label>{{ tr("When") }}</label>
+          <select name="follow_up_interval"><option value=""></option>
+            {% for x in follow_up_intervals %}<option value="{{ x }}" {{ 'selected' if e.follow_up_interval == x }}>{{ tr(x) }}</option>{% endfor %}
+          </select></div>
+        <div class="fld span2"><label>{{ tr("Advice to the patient") }}</label>
+          <input name="follow_up_advice" maxlength="500" value="{{ e.follow_up_advice or '' }}" placeholder="{{ tr('e.g. Return in a week to recheck blood pressure') }}"></div>
+      </div>
 
       <div class="form-actions">
         <button class="btn primary" name="go" value="orders" title="{{ tr('Default: saves and opens the service orders (Enter)') }}">{{ tr("Save & next: Service orders →") }}</button>

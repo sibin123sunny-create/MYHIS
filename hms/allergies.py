@@ -159,14 +159,8 @@ def get_allergy(aid):
     return a
 
 
-@bp.route("/patient/<int:pid>", methods=("POST",))
-@requires("emr_patients", "consult")
-def add(pid):
-    """Record an allergy with its reactions; for an allergen already on the list, add the new reactions to it."""
-    from .emr import chart_patient
-    chart_patient(pid)
-    db = get_db()
-    f = request.form
+def save_allergy(db, pid, f):
+    """(saved, messages) from an allergy form. Shared by the EMR chart and the nursing intake."""
     kind = f.get("allergen_type")
     name = " ".join(f.get("allergen", "").split())[:120]
     notes = f.get("notes", "").strip()[:300] or None
@@ -186,29 +180,52 @@ def add(pid):
         cls = next((c for c in class_options(db) if c.lower() == name.lower()), None)
         drug_class = name = cls or name
     if errors:
-        for m in errors:
-            flash(m, "error")
-        return back(pid)
+        return False, errors
     old = db.execute("SELECT id, allergen FROM patient_allergies WHERE patient_id = ? AND status = 'Active' AND allergen_type = ? "
                      "AND allergen = ? COLLATE NOCASE", (pid, kind, name)).fetchone()
     if old:
         name = old["allergen"]
         added = add_reactions(db, old["id"], pairs)
         if not added:
-            flash(f"These reactions to {name} are already recorded.", "error")
-            return back(pid)
+            return False, [f"These reactions to {name} are already recorded."]
         audit("edit", "allergy", old["id"])
-        db.commit()
-        flash(f"{len(added)} reaction{'s' if len(added) != 1 else ''} added to the allergy to {name}.", "success")
-        return back(pid)
+        return True, [f"{len(added)} reaction{'s' if len(added) != 1 else ''} added to the allergy to {name}."]
     db.execute("UPDATE patients SET allergy_status = NULL WHERE id = ? AND allergy_status = 'NKA'", (pid,))  # no longer NKA
     aid = db.execute("""INSERT INTO patient_allergies (patient_id, allergen_type, allergen, generic_id, drug_class, severity,
-                                                       notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                     (pid, kind, name, generic_id, drug_class, pairs[0][1], notes, g.user["id"])).lastrowid
+                                                        notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                      (pid, kind, name, generic_id, drug_class, pairs[0][1], notes, g.user["id"])).lastrowid
     add_reactions(db, aid, pairs)
     audit("create", "allergy", aid)
-    db.commit()
-    flash(f"Allergy to {name} recorded.", "success")
+    return True, [f"Allergy to {name} recorded."]
+
+
+def save_nka(db, pid, clear=False):
+    """(saved, message) for no known allergies. Shared by the EMR chart and the nursing intake."""
+    if clear:
+        db.execute("UPDATE patients SET allergy_status = NULL WHERE id = ?", (pid,))
+        audit("nka_clear", "patient", pid)
+        return True, "“No known allergies” removed: the allergy status is not recorded."
+    if db.execute("SELECT 1 FROM patient_allergies WHERE patient_id = ? AND status = 'Active'", (pid,)).fetchone():
+        return False, ("The patient has active allergies: remove them (resolved / entered in error) before recording "
+                       "“No known allergies”.")
+    db.execute("""UPDATE patients SET allergy_status = 'NKA', allergy_checked_by = ?,
+                  allergy_checked_at = datetime('now', 'localtime') WHERE id = ?""", (g.user["id"], pid))
+    audit("nka", "patient", pid)
+    return True, "Recorded: no known allergies."
+
+
+@bp.route("/patient/<int:pid>", methods=("POST",))
+@requires("emr_patients", "consult")
+def add(pid):
+    """Record an allergy with its reactions; for an allergen already on the list, add the new reactions to it."""
+    from .emr import chart_patient
+    chart_patient(pid)
+    db = get_db()
+    saved, messages = save_allergy(db, pid, request.form)
+    if saved:
+        db.commit()
+    for m in messages:
+        flash(m, "success" if saved else "error")
     return back(pid)
 
 
@@ -219,20 +236,10 @@ def set_nka(pid):
     from .emr import chart_patient
     chart_patient(pid)
     db = get_db()
-    if request.form.get("clear"):
-        db.execute("UPDATE patients SET allergy_status = NULL WHERE id = ?", (pid,))
-        audit("nka_clear", "patient", pid)
-        flash("“No known allergies” removed: the allergy status is not recorded.", "success")
-    elif db.execute("SELECT 1 FROM patient_allergies WHERE patient_id = ? AND status = 'Active'", (pid,)).fetchone():
-        flash("The patient has active allergies: remove them (resolved / entered in error) before recording “No known allergies”.",
-              "error")
-        return back(pid)
-    else:
-        db.execute("""UPDATE patients SET allergy_status = 'NKA', allergy_checked_by = ?,
-                      allergy_checked_at = datetime('now', 'localtime') WHERE id = ?""", (g.user["id"], pid))
-        audit("nka", "patient", pid)
-        flash("Recorded: no known allergies.", "success")
-    db.commit()
+    saved, message = save_nka(db, pid, bool(request.form.get("clear")))
+    if saved:
+        db.commit()
+    flash(message, "success" if saved else "error")
     return back(pid)
 
 

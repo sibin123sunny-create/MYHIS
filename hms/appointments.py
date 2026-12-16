@@ -158,7 +158,7 @@ def read_guest(f):
     if not g_["guest_phone"]:
         errors.append("Enter the patient's mobile number.")
     elif not PHONE_RE.fullmatch(g_["guest_phone"]):
-        errors.append("Mobile number doesn't look valid.")
+        errors.append("Enter the mobile number in digits, e.g. 05XXXXXXXX")
     if g_["guest_gender"] and g_["guest_gender"] not in lookups()["gender"]:
         errors.append("Choose a valid gender.")
     if f.get("guest_age") and (g_["guest_age"] is None or not 0 <= g_["guest_age"] <= 130):
@@ -242,7 +242,9 @@ def create():
     form = {
         "patient_id": request.args.get("patient_id", type=int),
         "doctor_id": request.args.get("doctor_id", type=int),
-        "appt_date": date.today().isoformat(),
+        # a follow-up booked from a completed encounter arrives with the doctor, patient and reason
+        "appt_date": request.args.get("appt_date") or date.today().isoformat(),
+        "reason": request.args.get("reason", ""),
     }
     matches = []
     if request.method == "POST":

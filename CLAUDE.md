@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **20**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **21**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 16 Dec 2026)
 
@@ -68,12 +68,13 @@ The module list further down is the full target roadmap; this section records wh
   a message inside a message is translated too (`message` recurses one level; lower-cased labels use their
   capitalised entry; patterns are tried most fixed text first). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- **Development paused after 59b-2 (user, 16 Dec); the user then resumed CSSD 59c and 59d – both done, CSSD complete.**
-  The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
-  says so. Proposed next (user's outpatient workflow review, 16 Dec): a front-office flow part – nurse token call,
+- **Development paused after 59b-2 (user, 16 Dec); the user then resumed CSSD 59c and 59d – both done, CSSD complete.
+  The user then approved the front-office flow part (16 Dec, all six items) – built the same day: nurse token call,
   nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),
-  prescription print in the pharmacy, mobile-number input check – waiting for the user's go-ahead.
+  prescription print in the pharmacy, mobile-number input check.**
+  The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
+  says so.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -84,7 +85,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 295 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 301 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -100,6 +101,14 @@ The module list further down is the full target roadmap; this section records wh
   **Reason for visit** (user, 16 Dec): filled from the appointment's reason, else typed at the desk; shown only to the
   doctor (EMR worklist / chart "Reason for visit:"), never on the visit slip or prescription and never used as the chief
   complaints – the doctor picks those (`encounter_complaints`).
+  The front-office outpatient flow (16 Dec): the encounters list has a **Doctor completed** stage filter and column;
+  once the doctor finishes the EMR note, the visit shows *After the doctor* actions (bill services, print order details
+  `/encounters/<eid>/orders-print`, print prescription, book the follow-up pre-filled with the doctor's advice, admit) and
+  the doctor's structured follow-up recommendation (`encounters.follow_up*`, saved on the consultation, shown here).
+  Nurses call the token from the vitals page and record allergies / NKA and the structured personal & social history
+  (`nursing_intake`, one row per visit; shown to the doctor on the EMR chart and here) with `nursing_triage:create`.
+  Pharmacists print the prescription from both panels. Mobile numbers are digits-only (`pattern` + server check,
+  "Enter the mobile number in digits, e.g. 05XXXXXXXX").
   IVF couples (`ivf.py`, blueprint `ivf` /ivf, menu `ivf_couples` view / create / edit): each partner registered
   separately (menu now in the IVF Management module); `ivf_couples` links a Female and a Male patient (CPL number, one active couple per patient, unlink with
   reason keeps history). A couple-visit encounter type (starter "IVF") opened for either partner creates one
@@ -698,7 +707,7 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  CSSD complete (59a–59d); development paused until the user asks – the front-office flow part is proposed, then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  CSSD complete (59a–59d); the front-office flow part is built (16 Dec); development paused until the user asks – then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.

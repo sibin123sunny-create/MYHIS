@@ -1081,6 +1081,26 @@ CREATE TABLE IF NOT EXISTS clinical_reports (
 );
 CREATE INDEX IF NOT EXISTS idx_report_patient ON clinical_reports(patient_id, report_date);
 
+-- Nursing intake: the structured personal / social history taken once per visit (one row kept and
+-- updated). Values are copied as recorded; the marital status comes from the Settings dropdown list.
+CREATE TABLE IF NOT EXISTS nursing_intake (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id   INTEGER NOT NULL UNIQUE REFERENCES encounters(id),
+    patient_id     INTEGER NOT NULL REFERENCES patients(id),
+    marital_status TEXT,
+    occupation     TEXT,
+    smoking        TEXT,                    -- Never | Former | Current | Unknown
+    alcohol        TEXT,                    -- Never | Former | Current | Unknown
+    substance_use  TEXT,                    -- Never | Former | Current | Unknown
+    activity       TEXT,                    -- Sedentary | Light | Moderate | Active | Unknown
+    social_notes   TEXT,
+    recorded_by    INTEGER REFERENCES users(id),
+    recorded_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_by     INTEGER REFERENCES users(id),
+    updated_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_nursing_intake_patient ON nursing_intake(patient_id);
+
 -- Nursing triage: a set of vital signs recorded for a patient's encounter (repeatable; the latest is
 -- shown). Values are in vital_values; the value columns below are from before the Vitals master.
 CREATE TABLE IF NOT EXISTS vitals (

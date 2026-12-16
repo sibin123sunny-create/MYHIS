@@ -52,9 +52,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   department requests, loaner sets, implant register, non-conformances, recalls, licence check, dashboard / report /
   par levels; sections 11–19), the **Arabic fix** for validation messages (section 14) and the encounter's **Reason
   for visit** (section 20).
-- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d – CSSD is complete.**
-  Don't start a new phase until the user asks (front-office flow part proposed, see section 19).
-- **295 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d (complete) and then approved
+  the front-office flow part (built, section 21).** Don't start a new phase until the user asks.
+- **301 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -236,7 +236,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 20 (Reason for visit), then 19 (CSSD 59d-2, with the front-office review). CSSD complete (sections 11–19); development paused (user, 16 Dec: "Not now" to the front-office part) – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 21 (front-office outpatient flow), then 20 (Reason for visit) and 19 (CSSD 59d-2). CSSD complete; the front-office part was approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -1318,3 +1318,57 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Development paused (user); the front-office flow part (section 19) is proposed and waits for the user.
+
+## 21 · Session Handover — 2026-12-16 (Claude Code → next agent): front-office outpatient flow
+
+### Session Metadata
+- **Date:** 2026-12-16 evening. **Outgoing agent:** Claude Code (reviewed and shipped; the code was first written in
+  another session that left it uncommitted). **Branch:** `main`. **Base commit:** `c336ab4`.
+
+### Session History & Objective
+- After the user's workflow review (section 19) the user approved the six front-office items. A session built them but
+  did not run the full suite, commit, or update `handoff.md` / the daily log / plan / README / TESTING. The user asked
+  this session to **"Review and push it"**.
+
+### What Changed
+- **Built (found uncommitted):** `nursing_intake` table (`schema.sql`) + `merge.MOVE`; `encounters.follow_up`,
+  `follow_up_interval`, `follow_up_advice`, `follow_up_by`, `follow_up_at` (`EXTRA_COLUMNS`); `allergies.save_allergy` /
+  `save_nka` (shared by the EMR and nursing); `nursing.call_token`, `add_allergy`, `set_nka`, `save_intake` (on
+  `nursing_triage:create`) + `templates/nursing/_intake.html` and `nursing/record.html`; `encounters.call_token`,
+  `print_orders` (`/encounters/<eid>/orders-print`, new `encounters/orders_print.html`), `print_prescription`, stage filter
+  `?stage=completed`, *After the doctor* on `encounters/view.html`; `emr.FOLLOW_UP` / `FOLLOW_UP_INTERVALS`, follow-up
+  saved with the EMR entry, `emr.prescription_context`; `orders.encounter_orders`; `pharmacy.prescription_print` (OP and
+  IP panels); digits-only mobile (`pattern` on the booking, registration, ER quick / identify forms; messages in
+  `appointments.read_guest`, `patients.check_value`); 6 tests; `ar.json` re-sorted alphabetically (no key lost, 33 added).
+- **Review fixes (this session):**
+  - 10 choice values shown with `tr()` had no Arabic and weren't in `i18n.variable_texts()` (follow-up intervals,
+    Never / Former, Sedentary / Light): listed there and translated.
+  - *Admit patient* showed for every completed visit → only when the visit has a Requested `admission_requests` row,
+    opening `adt.admit?request_id=`.
+  - *Book follow-up* showed always and ignored the interval → only when the doctor said Yes; `appt_date` = visit date +
+    interval (`encounters.follow_up_date`, `FOLLOW_UP_INTERVAL_DAYS`).
+  - *Print prescription* showed without medicines → only when the visit has medicines.
+  - The front-office order print included cancelled orders → left out (`encounter_orders` without `order_no`).
+  - Nurse allergy / NKA / intake on a cancelled visit → refused ("This encounter is cancelled.").
+  - Test `test_front_office_doctor_completed_queue_and_prints` updated to the conditional buttons and the follow-up date.
+- Docs: this section, `CLAUDE.md` / `GEMINI.md` pointers (section 21), `IMPLEMENTATION_PLAN.md` (new "Front-office
+  outpatient flow" entry), `README.md`, `TESTING.md` (301), daily log. `AGENTS.md`, `API.md`, `DATABASE.md` were updated
+  by the building session.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* 22 tests failed with `TypeError: unsupported type for timedelta days component: dict` at `hms/encounters.py:50`.
+  *Why:* the new interval map was named `FOLLOW_UP_DAYS`, which already exists in `encounters.py` as the integer 14 used by
+  `suggested_visit_types`; the later definition replaced it. *Fix:* renamed the map `FOLLOW_UP_INTERVAL_DAYS`.
+
+### Current System State
+- Front-office flow working as above; dev server running on port 5000 (browser pane).
+- **Full suite: 301 passed (20 min 23 s).** Committed and pushed.
+
+### Key Decisions & Constraints
+- The personal history is the social history only (marital status, occupation, smoking, alcohol, substances,
+  activity); past medical / surgical / family history stay in the doctor's consultation template.
+- After-the-doctor buttons appear only when they apply, so the front office isn't offered an action the doctor didn't ask
+  for.
+
+### Next Steps
+- Development paused (user). When asked, propose the next roadmap module (maternity / NICU in the plan's order).

@@ -14,7 +14,14 @@
       <div class="muted small">{{ e.doctor_name }}{% if e.chief_complaint %} · {{ e.chief_complaint }}{% endif %}</div></div>
   </div>
 </div>
-<div class="head slim"><a href="{{ url_for('nursing.index') }}">{{ tr("← Vitals list") }}</a></div>
+<div class="head slim"><a href="{{ url_for('nursing.index') }}">{{ tr("← Vitals list") }}</a>
+  {% if e.status == 'Open' and can('nursing_triage', 'create') %}
+  <form method="post" action="{{ url_for('nursing.call_token', eid=e.id) }}" class="inline">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <button class="btn small primary">📣 {{ tr("Call patient") }}{% if e.token_no %} · {{ e.token_no }}{% endif %}</button>
+  </form>{% endif %}
+</div>
 {% set iso_pid = e.patient_id %}{% include "infection/_banner.html" %}
 {% if e.doctor_note %}<div class="doctor-note">📝 <strong>{{ tr("Note from front office:") }}</strong> {{ e.doctor_note }}</div>{% endif %}
 
@@ -91,4 +98,55 @@
     {% else %}<p class="muted">{{ tr("No vitals recorded for this patient yet.") }}</p>{% endfor %}
   </section>
 </div>
+
+<section class="card">
+  <h2>{{ tr("Allergies") }}</h2>
+  {% if allergy_nka.status == 'NKA' %}<p><span class="badge enc-closed">NKA</span> <span class="muted small">{{ tr("No known allergies recorded %(when)s", when=allergy_nka.at|nice_date) }}</span></p>{% endif %}
+  {% for a in intake_allergies %}{% if a.status == 'Active' %}
+  <div class="allergy-line"><strong class="badge allergy">{{ a.allergen }}</strong> <span class="muted small">{{ a.allergen_type }} · {{ a.severity }}{% if a.reactions %} · {{ a.reactions|map(attribute='reaction')|join(', ') }}{% endif %}</span></div>
+  {% endif %}{% else %}<p class="muted">{{ tr("No allergies recorded for this patient.") }}</p>{% endfor %}
+  {% if can('nursing_triage', 'create') and e.status != 'Cancelled' %}
+  <form method="post" action="{{ url_for('nursing.add_allergy', eid=e.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Allergen type") }}</label><select name="allergen_type">{% for t in allergy_types %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Allergen") }}</label><input name="allergen" list="rx-generics" maxlength="120" required>
+        <datalist id="rx-generics">{% for g in allergy_generics %}<option value="{{ g }}">{% endfor %}{% for c in allergy_classes %}<option value="{{ c }}">{% endfor %}</datalist></div>
+      <div class="fld"><label>{{ tr("Reaction") }}</label><select name="reaction">{% for r in reactions %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Severity") }}</label><select name="severity">{% for s in severities %}<option value="{{ s }}" {{ 'selected' if s == 'Moderate' }}>{{ tr(s) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record allergy") }}</button></div>
+  </form>
+  <form method="post" action="{{ url_for('nursing.set_nka', eid=e.id) }}" class="inline">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <button class="btn">{{ tr("Record no known allergies") }}</button>
+    {% if allergy_nka.status == 'NKA' %}<button class="btn ghost" name="clear" value="1">{{ tr("Clear NKA") }}</button>{% endif %}
+  </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Personal & social history") }}</h2>
+  {% if intake %}<p class="muted small">{{ tr("Recorded by %(who)s at %(when)s", who=intake.recorded_by_name or '—', when=intake.recorded_at|nice_date) }}</p>{% endif %}
+  {% if can('nursing_triage', 'create') and e.status != 'Cancelled' %}
+  <form method="post" action="{{ url_for('nursing.save_intake', eid=e.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Marital status") }}</label><select name="marital_status"><option value=""></option>{% for m in marital %}<option value="{{ m }}" {{ 'selected' if intake and intake.marital_status == m }}>{{ tr(m) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Occupation") }}</label><input name="occupation" maxlength="100" value="{{ intake.occupation if intake else '' }}"></div>
+      <div class="fld"><label>{{ tr("Smoking") }}</label><select name="smoking"><option value=""></option>{% for u in use %}<option value="{{ u }}" {{ 'selected' if intake and intake.smoking == u }}>{{ tr(u) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Alcohol") }}</label><select name="alcohol"><option value=""></option>{% for u in use %}<option value="{{ u }}" {{ 'selected' if intake and intake.alcohol == u }}>{{ tr(u) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Substance use") }}</label><select name="substance_use"><option value=""></option>{% for u in use %}<option value="{{ u }}" {{ 'selected' if intake and intake.substance_use == u }}>{{ tr(u) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Physical activity") }}</label><select name="activity"><option value=""></option>{% for a in activity %}<option value="{{ a }}" {{ 'selected' if intake and intake.activity == a }}>{{ tr(a) }}</option>{% endfor %}</select></div>
+      <div class="fld span4"><label>{{ tr("Social history notes") }}</label><textarea name="social_notes" rows="2" maxlength="500">{{ intake.social_notes if intake else '' }}</textarea></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save history") }}</button></div>
+  </form>
+  {% elif intake %}{% from "nursing/_intake.html" import summary %}{{ summary(intake) }}
+  {% else %}<p class="muted">{{ tr("No personal or social history recorded for this visit yet.") }}</p>{% endif %}
+</section>
 {% endblock %}

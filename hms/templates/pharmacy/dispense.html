@@ -8,7 +8,7 @@
     <p class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} {{ tr("yrs") }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}
       {{ tr("· visit") }} <span class="mono">{{ e.encounter_no }}</span> {{ e.encounter_at|nice_date }} · {{ e.doctor_name }} · {{ e.payer_type or tr('Self pay') }}</p>
   </div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for(ep ~ '.index') }}">← {{ panel_name }}</a></div>
+  <div class="actions">{% if can(menu, 'print') %}<a class="btn" href="{{ url_for(ep ~ '.prescription_print', eid=e.id) }}" target="_blank">{{ tr("Print prescription") }}</a>{% endif %}<a class="btn ghost" href="{{ url_for(ep ~ '.index') }}">← {{ panel_name }}</a></div>
 </div>
 {{ al.banner(allergies, e.allergies, url_for(ep ~ '.allergies', pid=e.patient_id, back=request.full_path), check=allergy_nka) }}
 {% if e.status == 'Cancelled' %}<div class="flash error">{{ tr("This encounter is cancelled.") }}</div>{% endif %}

@@ -27,6 +27,7 @@ MOVE = [
     ("clinical_reports", "patient_id", "Clinical reports"), ("clinical_notes", "patient_id", "Notes"),
     ("encounter_diagnoses", "patient_id", "Diagnoses"), ("medications", "patient_id", "Medications"),
     ("vitals", "patient_id", "Vitals"), ("assessments", "patient_id", "Assessments"),
+    ("nursing_intake", "patient_id", "Nursing intake"),
     ("patient_allergies", "patient_id", "Allergies"), ("allergy_overrides", "patient_id", "Allergy overrides"),
     ("prescribing_overrides", "patient_id", "Prescribing overrides"),
     ("admission_requests", "patient_id", "Admission requests"), ("admissions", "patient_id", "Admissions"),

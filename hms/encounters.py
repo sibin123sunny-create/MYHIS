@@ -99,12 +99,34 @@ def doctors_list():
     return active_doctors()
 
 
+FOLLOW_UP_INTERVAL_DAYS = {"3 days": 3, "1 week": 7, "2 weeks": 14, "1 month": 30, "3 months": 90}
+
+
+def follow_up_date(e):
+    """The date the doctor's follow-up interval points to (from the visit's date), or None ("As needed")."""
+    days = FOLLOW_UP_INTERVAL_DAYS.get(e["follow_up_interval"] or "")
+    if e["follow_up"] != "Yes" or not days:
+        return None
+    return (date.fromisoformat(e["encounter_at"][:10]) + timedelta(days=days)).isoformat()
+
+
+def call_token(db, e):
+    """Record that this visit's token was called; shared by the EMR and nursing call buttons."""
+    db.execute("""UPDATE encounters SET called_at = datetime('now', 'localtime'), call_count = call_count + 1
+                  WHERE id = ?""", (e["id"],))
+    audit("call_token", "encounter", e["id"])
+    return f"Token {e['token_no']} called – {e['patient_name']}."
+
+
 @bp.route("/")
 @requires("encounters", "view")
 def index():
     day = request.args.get("date", date.today().isoformat())
     f = {k: request.args.get(k, "") for k in ("status", "type")}
     doctor_id = request.args.get("doctor_id", type=int)
+    # "Doctor completed" is a stage, not a status: the doctor finished the EMR note (orders / medicines
+    # included) and the front office can now bill, book the follow-up or admit the patient.
+    stage = "completed" if request.args.get("stage") == "completed" else ""
     where, params = ["date(e.encounter_at) = ?", "p.deleted = 0", "e.encounter_type != 'IP'"], [day]
     if g.user["role"] == "doctor":
         doctor_id = g.user["doctor_id"] or -1
@@ -117,13 +139,15 @@ def index():
     if f["type"] in TYPES:
         where.append("e.encounter_type = ?")
         params.append(f["type"])
+    if stage:
+        where.append("e.emr_completed_at IS NOT NULL")
     rows = get_db().execute(
         f"""SELECT e.*, p.full_name AS patient_name, p.mrn, d.full_name AS doctor_name, c.name AS clinic
             FROM encounters e JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
             LEFT JOIN clinics c ON c.id = e.clinic_id
             WHERE {' AND '.join(where)} ORDER BY e.encounter_at DESC""", params).fetchall()
     return render_template("encounters/index.html", rows=rows, day=day, f=f, doctor_id=doctor_id,
-                           doctors=doctors_list(), types=TYPES, statuses=STATUSES)
+                           doctors=doctors_list(), types=TYPES, statuses=STATUSES, stage=stage)
 
 
 @bp.route("/patient-search")
@@ -306,9 +330,17 @@ def create_encounter(db, pid, data, appt=None, bill=True):
 def view(eid):
     from .billing import encounter_bill
     from .nphies import eligibilities_for
+    from .nursing import intake_for
     e = get_encounter(eid)
     db = get_db()
+    has_orders = bool(db.execute("SELECT 1 FROM service_orders WHERE encounter_id = ? AND status != 'Cancelled' LIMIT 1",
+                                 (eid,)).fetchone())
+    has_meds = bool(db.execute("SELECT 1 FROM medications WHERE encounter_id = ? AND deleted = 0 LIMIT 1", (eid,)).fetchone())
+    adm_request = db.execute("""SELECT id FROM admission_requests WHERE encounter_id = ? AND status = 'Requested'
+                                ORDER BY id DESC LIMIT 1""", (eid,)).fetchone()
     return render_template("encounters/view.html", e=e, types=TYPES, bill=encounter_bill(db, eid),
+                           has_orders=has_orders, has_meds=has_meds, adm_request=adm_request,
+                           follow_up_date=follow_up_date(e), intake=intake_for(db, eid),
                            eligibilities=eligibilities_for(db, e["patient_id"], limit=5))
 
 
@@ -471,6 +503,36 @@ def print_slip(eid):
     audit("print", "encounter", eid)
     get_db().commit()
     return render_template("encounters/print.html", e=e, types=TYPES, bill=encounter_bill(get_db(), eid))
+
+
+@bp.route("/<int:eid>/orders-print")
+@requires("encounters", "print")
+def print_orders(eid):
+    """The doctor's service orders for this visit, printed by the front office like an EMR requisition."""
+    from . import orders
+    from .clinical_master import encounter_diagnoses
+    e = get_encounter(eid)
+    db = get_db()
+    rows, instr = orders.encounter_orders(db, eid)
+    if not rows:
+        flash("No services were ordered on this visit.", "error")
+        return redirect(url_for("encounters.view", eid=eid))
+    audit("print_requisition", "encounter", eid)
+    db.commit()
+    return render_template("encounters/orders_print.html", e=e, rows=rows, instr=instr,
+                           diagnoses=encounter_diagnoses(db, [eid])[eid])
+
+
+@bp.route("/<int:eid>/prescription-print")
+@requires("encounters", "print")
+def print_prescription(eid):
+    """The visit's prescription, printed by the front office (the pharmacy keeps its own copy)."""
+    from . import emr
+    e = get_encounter(eid)
+    meds, diagnoses = emr.prescription_context(get_db(), eid)
+    audit("print_prescription", "encounter", eid)
+    get_db().commit()
+    return render_template("emr/prescription.html", e=e, meds=meds, diagnoses=diagnoses)
 
 
 @bp.route("/token-display")

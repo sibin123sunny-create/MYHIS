@@ -28,7 +28,7 @@ from .clinical_master import (CERTAINTY, DURATION_UNITS, DX_TYPES, complaint_opt
                               encounter_diagnoses, frequent_icd, save_entry, search_icd)
 from .clinical_notes import can_fill, create_note, patient_notes, read_values
 from .form_templates import TYPES as FORM_TYPES, available, structure_for
-from .nursing import latest_vitals, patient_vitals
+from .nursing import intake_for, latest_vitals, patient_vitals
 from .orders import chart_context as order_context
 from .drugs import from_master
 from .encounters import EDIT_CLOSED, editable
@@ -47,6 +47,8 @@ TABS = {"all": "All patients", "appointment": "Appointment patients", "checkedin
 REPORT_EXT = {"pdf", "jpg", "jpeg", "png", "webp"}
 PATIENT_FIELDS = """p.id AS patient_id, p.full_name AS patient_name, p.mrn, p.phone, p.gender, p.date_of_birth,
                     p.blood_group, p.allergies, p.photo"""
+FOLLOW_UP = ["Yes", "No"]  # the doctor's recommendation, read by the front office after the visit
+FOLLOW_UP_INTERVALS = ["As needed", "3 days", "1 week", "2 weeks", "1 month", "3 months"]
 
 
 def scoped_doctor():
@@ -154,17 +156,15 @@ def back_to_list():
 @bp.route("/encounter/<int:eid>/call", methods=("POST",))
 @requires("emr_patients", "consult")
 def call_token(eid):
-    from .encounters import get_encounter
+    from .encounters import call_token as record_call, get_encounter
     e = get_encounter(eid)  # a doctor can only call their own patients
     if e["status"] != "Open":
         flash("Only patients with an open encounter can be called.", "error")
     else:
         db = get_db()
-        db.execute("""UPDATE encounters SET called_at = datetime('now', 'localtime'), call_count = call_count + 1
-                      WHERE id = ?""", (eid,))
-        audit("call_token", "encounter", eid)
+        message = record_call(db, e)
         db.commit()
-        flash(f"Token {e['token_no']} called – {e['patient_name']}.", "success")
+        flash(message, "success")
     return back_to_list()
 
 
@@ -250,7 +250,9 @@ def chart(pid):
         critical_alerts=patient_alerts(db, pid) if can("emr_critical") else [],
         ews_alerts=ews_patient_alerts(db, pid) if can("emr_ews") else [], allergy_nka=allergy_check(db, pid),
         allergy_reactions=REACTIONS,
+        follow_up=FOLLOW_UP, follow_up_intervals=FOLLOW_UP_INTERVALS,
         allergy_classes=class_options(db), visit_open=visit_open, visit_editable=editable(e),
+        intake=intake_for(db, e["id"]) if e else None,
         allergy_generics=[r[0] for r in db.execute("SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")],
         **orders)
 
@@ -371,6 +373,20 @@ def save_notes(eid):
         flash(EDIT_CLOSED, "error")
         return chart_redirect(e["patient_id"], eid, "consultation")
     db = get_db()
+    # the follow-up recommendation is part of the consultation: validate it before any write
+    entry = bool(request.form.get("entry"))
+    fu = request.form.get("follow_up", "") if entry else ""
+    interval = request.form.get("follow_up_interval", "") if entry else ""
+    advice = request.form.get("follow_up_advice", "").strip()[:500] if entry else ""
+    fu_errors = []
+    if fu and fu not in FOLLOW_UP:
+        fu_errors.append("Choose yes or no for the follow-up.")
+    elif fu == "Yes" and interval not in FOLLOW_UP_INTERVALS:
+        fu_errors.append("Choose when the patient should come back.")
+    if fu_errors:
+        for msg in fu_errors:
+            flash(msg, "error")
+        return chart_redirect(e["patient_id"], eid, "consultation")
     # a template note filled in on the EMR entry: checked first, so nothing is saved when it is incomplete
     tpl, structure, vals = None, [], {}
     tid = request.form.get("note_template_id", type=int)
@@ -387,6 +403,10 @@ def save_notes(eid):
         create_note(db, e, tpl, structure, vals)
     if request.form.get("entry"):  # the EMR entry: complaints picked from the master, ICD-10 diagnoses
         save_entry(db, e, request.form)
+        if fu:
+            db.execute("""UPDATE encounters SET follow_up = ?, follow_up_interval = ?, follow_up_advice = ?,
+                          follow_up_by = ?, follow_up_at = datetime('now', 'localtime') WHERE id = ?""",
+                       (fu, interval if fu == "Yes" else None, advice or None, g.user["id"], eid))
     elif "chief_complaint" in request.form:
         db.execute("UPDATE encounters SET chief_complaint = ? WHERE id = ?",
                    (request.form["chief_complaint"].strip()[:500] or None, eid))
@@ -660,13 +680,19 @@ def diag_result(rid):
     return emr_result_page(rid)
 
 
+def prescription_context(db, eid):
+    """The visit's medicines and diagnoses for a prescription print (shared with the front office)."""
+    meds = db.execute("""SELECT * FROM medications WHERE encounter_id = ? AND deleted = 0
+                         ORDER BY id""", (eid,)).fetchall()
+    return meds, encounter_diagnoses(db, [eid])[eid]
+
+
 @bp.route("/encounter/<int:eid>/prescription")
 @requires("emr_patients", "print")
 def prescription(eid):
     from .encounters import get_encounter
     e = get_encounter(eid)
-    meds = get_db().execute("""SELECT * FROM medications WHERE encounter_id = ? AND deleted = 0
-                               ORDER BY id""", (eid,)).fetchall()
+    meds, diagnoses = prescription_context(get_db(), eid)
     audit("print_prescription", "encounter", eid)
     get_db().commit()
-    return render_template("emr/prescription.html", e=e, meds=meds, diagnoses=encounter_diagnoses(get_db(), [eid])[eid])
+    return render_template("emr/prescription.html", e=e, meds=meds, diagnoses=diagnoses)

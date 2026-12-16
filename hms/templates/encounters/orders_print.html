@@ -1,0 +1,33 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Service orders") }} {{ e.encounter_no }}{% endblock %}
+{% block subtitle %}{{ tr("Order details ·") }} {{ e.doctor_name }}{% if e.clinic %} · {{ e.clinic }}{% endif %}{% endblock %}
+{% block sheet %}
+<h1>{{ e.patient_name }}</h1>
+<dl class="kv">
+  <dt>{{ tr("MRN") }}</dt><dd class="mono">{{ e.mrn }}</dd>
+  <dt>{{ tr("Age / Sex") }}</dt><dd>{{ age(e.date_of_birth) or '—' }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}</dd>
+  <dt>{{ tr("Encounter") }}</dt><dd class="mono">{{ e.encounter_no }} · {{ e.encounter_at|nice_date }}</dd>
+  {% if e.allergies %}<dt>{{ tr("Allergies") }}</dt><dd><strong>{{ e.allergies }}</strong></dd>{% endif %}
+  {% if diagnoses %}<dt>{{ tr("Diagnosis") }}</dt><dd>{% for d in diagnoses %}<div>{{ d.code }} – {{ d.description }}</div>{% endfor %}</dd>{% endif %}
+</dl>
+{% for order_no, items in rows|groupby('order_no') %}
+<section>
+  <h2>{{ tr("Order") }} <span class="mono">{{ order_no }}</span> · {{ items[0].ordered_at|nice_date }} {{ items[0].ordered_at[11:16]|time12 }}</h2>
+  {% for dept, lines in items|groupby('department', default='Other') %}
+  <h3>{{ dept }}</h3>
+  <table class="bill-table">
+    <thead><tr><th>#</th><th>{{ tr("Service") }}</th><th>{{ tr("Qty") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr("Clinical note / instructions") }}</th></tr></thead>
+    <tbody>
+    {% for o in lines %}
+      <tr class="{{ 'inactive' if o.status == 'Cancelled' }}"><td>{{ loop.index }}</td>
+        <td><strong>{{ o.service_name }}</strong> <span class="mono small">{{ o.service_code }}</span><div class="small">{{ o.category_name }}{% if o.subcategory_name %} › {{ o.subcategory_name }}{% endif %}{% if o.status == 'Cancelled' %} · <strong>{{ tr("CANCELLED") }}</strong>{% endif %}</div></td>
+        <td>{{ o.qty }}</td><td>{{ tr(o.priority) }}</td>
+        <td>{{ o.note or '' }}{% if instr.get(o.service_id) %}<div class="small">{{ instr[o.service_id] }}</div>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+</section>
+{% endfor %}
+<div class="foot">{{ rows[0].ordered_by_name or e.doctor_name }} {{ tr("· Signature: ______________________") }}</div>
+{% endblock %}

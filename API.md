@@ -658,7 +658,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/encounters/<int:eid>/close` | `encounters.close_view` | encounters | Close view |
 | POST | `/encounters/<int:eid>/doctor-note` | `encounters.save_doctor_note` | encounters | Front office's note to the doctor (optional); shown on the EMR patient list and chart. |
 | GET,POST | `/encounters/<int:eid>/edit` | `encounters.edit` | encounters | Edit |
+| GET | `/encounters/<int:eid>/orders-print` | `encounters.print_orders` | encounters | The visit's service orders, printed by the front office after the doctor completes the note. |
 | GET | `/encounters/<int:eid>/print` | `encounters.print_slip` | encounters | Print slip |
+| GET | `/encounters/<int:eid>/prescription-print` | `encounters.print_prescription` | encounters | The visit's prescription, printed by the front office after the doctor completes the note. |
 | GET,POST | `/encounters/new` | `encounters.create` | encounters | New encounter: from an appointment (?appointment_id=, checks it in) or a walk-in (?patient_id=); `chief_complaint` is the *Reason for visit* (pre-filled from the appointment, shown to the doctor only). |
 | GET | `/encounters/patient-search` | `encounters.patient_search` | encounters | Patient search |
 | GET | `/encounters/token-display` | `encounters.token_display` | encounters | Waiting-area screen: the token each doctor called last, refreshed every few seconds. |
@@ -923,6 +925,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/nursing/admission/<int:aid>/transfer-request` | `nursing.transfer_request` | nursing_triage | Nurse asks ADT for a transfer from the Nursing IP list (create). |
 | GET | `/nursing/ews/` | `ews.board` | nursing_ews | Early Warning board: `area` = ward (the session's nursing station, `station_id`) or er; latest NEWS2, points per parameter, sepsis flag, next observations due / overdue, open alerts; highest risk first. |
 | GET,POST | `/nursing/encounter/<int:eid>` | `nursing.record` | nursing_triage | Record a vital-sign set; saving scores NEWS2 and the sepsis screen (`ews.score_set`) and raises an early warning alert when needed. |
+| POST | `/nursing/encounter/<int:eid>/allergy` | `nursing.add_allergy` | nursing_triage | Record an allergy from the nursing intake (create): same form and rules as the EMR chart, via `allergies.save_allergy`. |
+| POST | `/nursing/encounter/<int:eid>/call` | `nursing.call_token` | nursing_triage | Call this visit's token (create): the nurse calls the patient to the doctor without the EMR consult privilege. |
+| POST | `/nursing/encounter/<int:eid>/intake` | `nursing.save_intake` | nursing_triage | Save the visit's structured personal and social history (create): marital status, occupation, smoking, alcohol, substance use, activity and notes; one row per encounter. |
+| POST | `/nursing/encounter/<int:eid>/nka` | `nursing.set_nka` | nursing_triage | Record or clear "no known allergies" from the nursing intake (create). |
 | GET | `/nursing/templates/` | `assessments.index` | nursing_assessments | Index |
 | POST | `/nursing/templates/assessment/<int:aid>/delete` | `assessments.delete` | nursing_assessments | Delete |
 | GET,POST | `/nursing/templates/encounter/<int:eid>` | `assessments.record` | nursing_assessments | Record |
@@ -988,8 +994,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/pharmacy/bill/<int:bid>/pay` | `pharmacy.pay` | pharmacy_op | Pay |
 | GET | `/pharmacy/bill/<int:bid>/print` | `pharmacy.print_bill` | pharmacy_op | Print bill |
 | GET,POST | `/pharmacy/encounter/<int:eid>` | `pharmacy.dispense` | pharmacy_op | Dispense |
+| GET | `/pharmacy/encounter/<int:eid>/prescription` | `pharmacy.prescription_print` | pharmacy_op | The visit's prescription, printed by the pharmacist from the Outpatient Panel. |
 | GET | `/pharmacy/ip/` | `ippharmacy.index` | pharmacy_ip | Index |
 | GET,POST | `/pharmacy/ip/admission/<int:eid>` | `ippharmacy.dispense` | pharmacy_ip | The doctor's medicine orders for an inpatient, issued onto the running IP account. |
+| GET | `/pharmacy/ip/admission/<int:eid>/prescription` | `ippharmacy.prescription_print` | pharmacy_ip | The visit's prescription, printed by the pharmacist from the Inpatient Panel. |
 | GET | `/pharmacy/ip/bill/<int:bid>` | `ippharmacy.view` | pharmacy_ip | View |
 | POST | `/pharmacy/ip/bill/<int:bid>/cancel` | `ippharmacy.cancel_view` | pharmacy_ip | Cancel view |
 | POST | `/pharmacy/ip/bill/<int:bid>/discount` | `ippharmacy.discount` | pharmacy_ip | Discount |

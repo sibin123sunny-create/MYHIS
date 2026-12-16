@@ -263,6 +263,12 @@ A doctor-linked login sees only their own appointments.
   is. Changing the encounter's doctor moves the patient to that doctor's queue and re-prices an
   unpaid bill. **Token display screen** (`/encounters/token-display`) is a waiting-area page showing
   the token each doctor called last.
+- **Outpatient flow after the doctor** – the nurse calls the token from the vitals page and records allergies (or
+  "no known allergies") and the personal & social history; the doctor records a follow-up recommendation (when, advice)
+  with the consultation. *Encounters* has a **Doctor completed** filter; on the visit, *After the doctor* offers bill
+  services, print order details (for tests done outside), print prescription, book the follow-up (date pre-filled from
+  the doctor's interval) and admit (when the doctor requested admission). The pharmacy prints the prescription too.
+  Mobile numbers accept digits only.
 - **Billing → New invoice** – services the doctor orders in the EMR wait at the front office as
   *unbilled*. The FO user picks the patient (the list shows everyone with services to bill), ticks
   the services the patient pays for now and saves: an invoice `INV<year><seq>` (type *Services*) is
@@ -804,5 +810,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** front-office flow additions (nurse token call, nurse intake, structured follow-up, doctor-completed queue), ( non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** ( non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

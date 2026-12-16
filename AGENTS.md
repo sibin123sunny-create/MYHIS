@@ -204,12 +204,13 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 
 - All tests are in `tests/test_app.py` (pytest + Flask test client, temporary database per test). Run with
   `.venv/Scripts/python -m pytest -q`; the suite must pass before a change is reported done or committed.
-- **Development paused after 59b-2 (user, 16 Dec); the user then resumed CSSD 59c and 59d – both done, CSSD complete.**
-  The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
-  says so. Proposed next (user's outpatient workflow review, 16 Dec): a front-office flow part – nurse token call,
+- **Development paused after 59b-2 (user, 16 Dec); the user then resumed CSSD 59c and 59d – both done, CSSD complete.
+  The user then approved the front-office flow part (16 Dec, all six items) – built the same day: nurse token call,
   nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),
-  prescription print in the pharmacy, mobile-number input check – waiting for the user's go-ahead.
+  prescription print in the pharmacy, mobile-number input check.**
+  The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
+  says so.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -220,7 +221,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-  The user wants the **full** suite (295 tests, about 14–21 minutes) before every push, not a `-k` subset; a re-run
+  The user wants the **full** suite (301 tests, about 14–21 minutes) before every push, not a `-k` subset; a re-run
   may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

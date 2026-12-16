@@ -1,0 +1,12 @@
+{# Read-only summary of the nurse's structured personal / social history. #}
+{% macro summary(i) -%}
+<dl class="kv">
+  <dt>{{ tr("Marital status") }}</dt><dd>{{ tr(i.marital_status) if i.marital_status else '—' }}</dd>
+  <dt>{{ tr("Occupation") }}</dt><dd>{{ i.occupation or '—' }}</dd>
+  <dt>{{ tr("Smoking") }}</dt><dd>{{ tr(i.smoking) if i.smoking else '—' }}</dd>
+  <dt>{{ tr("Alcohol") }}</dt><dd>{{ tr(i.alcohol) if i.alcohol else '—' }}</dd>
+  <dt>{{ tr("Substance use") }}</dt><dd>{{ tr(i.substance_use) if i.substance_use else '—' }}</dd>
+  <dt>{{ tr("Physical activity") }}</dt><dd>{{ tr(i.activity) if i.activity else '—' }}</dd>
+  <dt>{{ tr("Social history notes") }}</dt><dd class="pre">{{ i.social_notes or '—' }}</dd>
+</dl>
+{%- endmacro %}

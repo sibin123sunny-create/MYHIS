@@ -38,7 +38,7 @@
     <p class="small muted">{{ tr("Book with minimal details. No MRN is issued now; the patient is registered when they arrive (at check-in).") }}</p>
     <div class="grid">
       <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="guest_name" value="{{ form.guest_name or '' }}" maxlength="100" placeholder="{{ tr('Full name') }}"></label>
-      <label><span>{{ tr("Mobile") }}<b class="star">*</b></span><input name="guest_phone" id="guestPhone" type="tel" value="{{ form.guest_phone or '' }}" maxlength="20"></label>
+      <label><span>{{ tr("Mobile") }}<b class="star">*</b></span><input name="guest_phone" id="guestPhone" type="tel" inputmode="numeric" pattern="[+0-9() -]{5,20}" title="{{ tr('Enter the mobile number in digits, e.g. 05XXXXXXXX') }}" value="{{ form.guest_phone or '' }}" maxlength="20"></label>
       <label>{{ tr("Gender") }}
         <select name="guest_gender"><option value=""></option>
           {% for gname in genders %}<option {{ 'selected' if form.guest_gender == gname }}>{{ gname }}</option>{% endfor %}

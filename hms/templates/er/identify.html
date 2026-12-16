@@ -13,7 +13,7 @@
     <label><span>{{ tr("Gender") }}<b class="star">*</b></span><select name="gender" required>{% for x in genders %}<option {{ 'selected' if x == form.gender }}>{{ x }}</option>{% endfor %}</select></label>
     <label>{{ tr("Date of birth") }} <input type="date" name="date_of_birth" value="{{ form.date_of_birth or '' }}"></label>
   </div>
-  <label>{{ tr("Mobile") }} <input name="phone" maxlength="20" value="{{ form.phone or '' }}"></label>
+  <label>{{ tr("Mobile") }} <input name="phone" inputmode="numeric" pattern="[+0-9() -]{5,20}" title="{{ tr('Enter the mobile number in digits, e.g. 05XXXXXXXX') }}" maxlength="20" value="{{ form.phone or '' }}"></label>
   <div class="row2">
     <label>{{ tr("ID document") }} <select name="doc_type"><option value="">—</option>{% for x in doc_types %}<option {{ 'selected' if x == form.doc_type }}>{{ x }}</option>{% endfor %}</select></label>
     <label>{{ tr("ID number") }} <input name="doc_value" maxlength="40" value="{{ form.doc_value or '' }}" placeholder="{{ tr('National ID, Iqama, passport…') }}"></label>

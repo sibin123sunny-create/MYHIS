@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 245 tables, 22 domains |
+| Size today | 246 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -1543,6 +1543,11 @@ A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
 | complaint_text | TEXT | yes |  |  |
 | emr_completed_at | TEXT | yes |  |  |
 | emr_completed_by | INTEGER | yes |  | → users |
+| follow_up | TEXT | yes |  |  (Yes / No: the doctor's structured recommendation, empty when not recorded) |
+| follow_up_interval | TEXT | yes |  |  (As needed / 3 days / 1 week / 2 weeks / 1 month / 3 months; set only when follow_up is Yes) |
+| follow_up_advice | TEXT | yes |  |  (what the doctor told the patient to do and why) |
+| follow_up_by | INTEGER | yes |  | → users |
+| follow_up_at | TEXT | yes |  |  |
 
 Indexes: `(couple_id)`; `(encounter_type_id)`; `(doctor_id, encounter_at)`; `(patient_id)`.
 
@@ -1749,6 +1754,29 @@ Uploaded / typed clinical reports.
 | deleted_by | INTEGER | yes |  | → users |
 
 - Indexes: idx_clinical_reports_deleted (deleted); idx_report_patient (patient_id, report_date); ix_clinical_reports_encounter_id (encounter_id)
+
+#### `nursing_intake`
+
+The structured personal / social history taken by the nurse once per visit (one row kept and updated; shown to the doctor on the EMR chart and to the front office on the encounter). Marital status comes from the Settings dropdown list.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| encounter_id | INTEGER | no |  | → encounters, unique |
+| patient_id | INTEGER | no |  | → patients |
+| marital_status | TEXT | yes |  |  |
+| occupation | TEXT | yes |  |  |
+| smoking | TEXT | yes |  |  (Never / Former / Current / Unknown) |
+| alcohol | TEXT | yes |  |  (Never / Former / Current / Unknown) |
+| substance_use | TEXT | yes |  |  (Never / Former / Current / Unknown) |
+| activity | TEXT | yes |  |  (Sedentary / Light / Moderate / Active / Unknown) |
+| social_notes | TEXT | yes |  |  |
+| recorded_by | INTEGER | yes |  | → users |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| updated_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+
+- Indexes: idx_nursing_intake_patient (patient_id)
 
 #### `vitals`
 

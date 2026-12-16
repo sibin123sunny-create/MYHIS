@@ -25,6 +25,8 @@ TRIAGE_LEVELS = {1: "1 – Resuscitation", 2: "2 – Emergent", 3: "3 – Urgent
                  5: "5 – Non-urgent"}
 TABS = {"pending": "Vitals pending", "done": "Vitals done", "all": "All in clinic"}
 ENCOUNTER_TYPES = {"OP": "Outpatient (OP)", "ER": "Emergency (ER)"}
+INTAKE_USE = ["Never", "Former", "Current", "Unknown"]  # smoking, alcohol and substance use
+INTAKE_ACTIVITY = ["Sedentary", "Light", "Moderate", "Active", "Unknown"]
 
 # Built-in vitals, seeded once: code, name, short name, unit, type, decimals, accepted (min, max),
 # normal (low, high), critical (low, high), options, abnormal options. Their codes drive the
@@ -449,9 +451,127 @@ def record(eid):
                   "error" if bad or alert else "success")
             return redirect(safe_path(request.form.get("next"), url_for("nursing.index")))
     history = patient_vitals(db, e["patient_id"])
+    from .allergies import (TYPES as ALLERGY_TYPES, SEVERITIES, REACTIONS, allergy_check, class_options,
+                            patient_allergies)
     return render_template("nursing/record.html", e=e, form=form, history=history, cat=cat, params=params,
                            cats=categories(db, cat["id"] if cat else None), opts=opts,
-                           triage_levels=TRIAGE_LEVELS, next_url=src.get("next", ""))
+                           triage_levels=TRIAGE_LEVELS, next_url=src.get("next", ""),
+                           intake=intake_for(db, eid), marital=marital_options(), use=INTAKE_USE,
+                           activity=INTAKE_ACTIVITY, intake_allergies=patient_allergies(db, e["patient_id"]),
+                           allergy_nka=allergy_check(db, e["patient_id"]),
+                           allergy_types=ALLERGY_TYPES, severities=SEVERITIES, reactions=REACTIONS,
+                           allergy_classes=class_options(db),
+                           allergy_generics=[r[0] for r in db.execute(
+                               "SELECT name FROM drug_generics WHERE active = 1 ORDER BY name")])
+
+
+def intake_for(db, eid):
+    """The visit's structured personal / social history (one row per encounter)."""
+    return db.execute("""SELECT i.*, u.full_name AS recorded_by_name FROM nursing_intake i
+                         LEFT JOIN users u ON u.id = i.recorded_by WHERE i.encounter_id = ?""", (eid,)).fetchone()
+
+
+def marital_options():
+    from .fields import lookups
+    return lookups().get("marital_status", [])
+
+
+@bp.route("/encounter/<int:eid>/call", methods=("POST",))
+@requires("nursing_triage", "create")
+def call_token(eid):
+    """A nurse calls the patient to the doctor, without needing the EMR consult privilege."""
+    from .encounters import call_token as record_call, get_encounter
+    e = get_encounter(eid)
+    if e["status"] != "Open":
+        flash("Only patients with an open encounter can be called.", "error")
+    else:
+        db = get_db()
+        message = record_call(db, e)
+        db.commit()
+        flash(message, "success")
+    return redirect(safe_path(request.form.get("next"), url_for("nursing.record", eid=eid)))
+
+
+@bp.route("/encounter/<int:eid>/allergy", methods=("POST",))
+@requires("nursing_triage", "create")
+def add_allergy(eid):
+    """Record an allergy from the nursing intake, using the EMR allergy engine."""
+    from . import allergies
+    from .encounters import get_encounter
+    e = get_encounter(eid)
+    if e["status"] == "Cancelled":
+        flash("This encounter is cancelled.", "error")
+        return redirect(url_for("nursing.record", eid=eid))
+    db = get_db()
+    saved, messages = allergies.save_allergy(db, e["patient_id"], request.form)
+    if saved:
+        db.commit()
+    for m in messages:
+        flash(m, "success" if saved else "error")
+    return redirect(safe_path(request.form.get("next"), url_for("nursing.record", eid=eid)))
+
+
+@bp.route("/encounter/<int:eid>/nka", methods=("POST",))
+@requires("nursing_triage", "create")
+def set_nka(eid):
+    """Record or clear “no known allergies” from the nursing intake."""
+    from . import allergies
+    from .encounters import get_encounter
+    e = get_encounter(eid)
+    if e["status"] == "Cancelled":
+        flash("This encounter is cancelled.", "error")
+        return redirect(url_for("nursing.record", eid=eid))
+    db = get_db()
+    saved, message = allergies.save_nka(db, e["patient_id"], bool(request.form.get("clear")))
+    if saved:
+        db.commit()
+    flash(message, "success" if saved else "error")
+    return redirect(safe_path(request.form.get("next"), url_for("nursing.record", eid=eid)))
+
+
+@bp.route("/encounter/<int:eid>/intake", methods=("POST",))
+@requires("nursing_triage", "create")
+def save_intake(eid):
+    """Save (or update) the visit's structured personal and social history."""
+    from .encounters import get_encounter
+    e = get_encounter(eid)
+    if e["status"] == "Cancelled":
+        flash("This encounter is cancelled.", "error")
+        return redirect(url_for("nursing.record", eid=eid))
+    db = get_db()
+    f = request.form
+    use = {k: f.get(k, "").strip() for k in ("smoking", "alcohol", "substance_use")}
+    activity, marital = f.get("activity", "").strip(), f.get("marital_status", "").strip()
+    occupation, notes = f.get("occupation", "").strip()[:100], f.get("social_notes", "").strip()[:500]
+    errors = []
+    if any(v and v not in INTAKE_USE for v in use.values()):
+        errors.append("Choose a valid smoking, alcohol or substance-use status.")
+    if activity and activity not in INTAKE_ACTIVITY:
+        errors.append("Choose a valid activity level.")
+    if marital and marital not in marital_options():
+        errors.append("Choose a valid marital status.")
+    if errors:
+        for msg in errors:
+            flash(msg, "error")
+        return redirect(safe_path(request.form.get("next"), url_for("nursing.record", eid=eid)))
+    vals = (marital or None, occupation or None, use["smoking"] or None, use["alcohol"] or None,
+            use["substance_use"] or None, activity or None, notes or None)
+    old = intake_for(db, eid)
+    if old:
+        db.execute("""UPDATE nursing_intake SET marital_status = ?, occupation = ?, smoking = ?, alcohol = ?,
+                      substance_use = ?, activity = ?, social_notes = ?, updated_by = ?,
+                      updated_at = datetime('now', 'localtime') WHERE id = ?""",
+                   (*vals, g.user["id"], old["id"]))
+        audit("edit", "nursing_intake", old["id"])
+    else:
+        nid = db.execute("""INSERT INTO nursing_intake (encounter_id, patient_id, marital_status, occupation, smoking,
+                            alcohol, substance_use, activity, social_notes, recorded_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                         (eid, e["patient_id"], *vals, g.user["id"])).lastrowid
+        audit("create", "nursing_intake", nid)
+    db.commit()
+    flash("Personal and social history recorded.", "success")
+    return redirect(safe_path(request.form.get("next"), url_for("nursing.record", eid=eid)))
 
 
 @bp.route("/admission/<int:aid>/arrived", methods=("POST",))

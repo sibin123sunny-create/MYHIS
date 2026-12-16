@@ -329,6 +329,28 @@ def dispense_page(e, panel):
                            rx_overrides=interactions.overrides(db, med_ids=[m["id"] for m in pending]))
 
 
+def _prescription_print(eid):
+    """Print the visit's prescription from the pharmacy, using the same sheet as the EMR."""
+    from . import emr
+    e = get_visit(eid)
+    meds, diagnoses = emr.prescription_context(get_db(), eid)
+    audit("print_prescription", "encounter", eid)
+    get_db().commit()
+    return render_template("emr/prescription.html", e=e, meds=meds, diagnoses=diagnoses)
+
+
+@bp.route("/encounter/<int:eid>/prescription")
+@requires("pharmacy_op", "print")
+def prescription_print(eid):
+    return _prescription_print(eid)
+
+
+@ip.route("/admission/<int:eid>/prescription")
+@requires("pharmacy_ip", "print")
+def prescription_print(eid):
+    return _prescription_print(eid)
+
+
 def prescribe_overrides(db, med_ids):
     """The doctor's reasons for prescribing despite an allergy, per medication."""
     out = {}

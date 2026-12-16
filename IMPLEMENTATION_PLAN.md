@@ -1589,6 +1589,25 @@ each pushed after a full test run.
 
 ---
 
+## Front-office outpatient flow (16 Dec, user's workflow review) — built
+
+The user's flow: appointment → registration → encounter (token) → nurse (calls the token, vitals, allergies, personal
+history) → doctor (calls the patient, EMR, diagnosis, orders, medicines, admission or follow-up) → front office (bill
+services or print the order details, book the follow-up) → pharmacy (dispense or print the prescription) / admission
+office. Gaps closed:
+- **Nurse token call** (`nursing.call_token`, `nursing_triage:create`; shared `encounters.call_token`).
+- **Nurse intake** on the vitals page: allergies / NKA through the EMR allergy engine (`allergies.save_allergy` /
+  `save_nka`), structured personal & social history `nursing_intake` (one per visit: marital status, occupation,
+  smoking / alcohol / substance use, activity, notes), shown to the doctor on the chart and on the visit page. Past
+  medical / surgical / family history stay in the doctor's consultation template (not duplicated).
+- **Doctor's structured follow-up** on the consultation (`encounters.follow_up` Yes / No, interval, advice).
+- **Front office "Doctor completed"** stage filter and column; *After the doctor* actions on the visit: bill services,
+  print order details (`encounters.print_orders`, cancelled orders left out), print prescription (only with medicines),
+  book follow-up (only when recommended; date = visit date + interval), admit (only when the doctor requested it –
+  opens that request).
+- **Pharmacy prescription print** on both panels; **mobile numbers** digits only (`pattern`, message "Enter the
+  mobile number in digits, e.g. 05XXXXXXXX").
+
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
@@ -2101,7 +2120,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59d (16 Dec); proposed: the front-office flow part (nurse token call, nurse intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check – the user said "Not now" on 16 Dec, so it waits), then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); next, when the user asks: the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

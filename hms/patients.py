@@ -45,7 +45,8 @@ def check_value(f, val, label, allowed_extra=()):
         if f.key == "date_of_birth" and d.year < 1880:
             return "Date of birth looks wrong."
     elif f.type == "tel" and not PHONE_RE.fullmatch(val):
-        return f"{label} doesn't look like a phone number."
+        return ("Enter the mobile number in digits, e.g. 05XXXXXXXX" if f.key == "mobile" else
+                f"{label} must be digits (e.g. 05XXXXXXXX).")
     elif f.type == "email" and not EMAIL_RE.fullmatch(val):
         return f"{label} doesn't look like an email address."
     elif f.type == "select" and val not in F.lookups()[f.lookup] and val not in allowed_extra:

@@ -16,7 +16,7 @@
   </div>
   <div class="row2">
     <label>{{ tr("Date of birth (if known)") }} <input type="date" name="date_of_birth" max="{{ today }}" value="{{ form.date_of_birth or '' }}"></label>
-    <label>{{ tr("Mobile") }} <input name="phone" maxlength="20" value="{{ form.phone or '' }}"></label>
+    <label>{{ tr("Mobile") }} <input name="phone" inputmode="numeric" pattern="[+0-9() -]{5,20}" title="{{ tr('Enter the mobile number in digits, e.g. 05XXXXXXXX') }}" maxlength="20" value="{{ form.phone or '' }}"></label>
   </div>
   <div class="row2">
     <label><span>{{ tr("ER doctor") }}<b class="star">*</b></span><select name="doctor_id" required><option value="">{{ tr("Choose…") }}</option>

@@ -187,6 +187,12 @@ EXTRA_COLUMNS = [
     ("encounters", "complaint_text", "TEXT"),
     ("encounters", "emr_completed_at", "TEXT"),   # consultation → orders → medicines finished by the doctor
     ("encounters", "emr_completed_by", "INTEGER REFERENCES users(id)"),
+    # The doctor's structured follow-up recommendation, visible to the front office after the visit.
+    ("encounters", "follow_up", "TEXT"),          # Yes / No (empty: not recorded)
+    ("encounters", "follow_up_interval", "TEXT"), # As needed / 3 days / 1 week / 2 weeks / 1 month / 3 months
+    ("encounters", "follow_up_advice", "TEXT"),   # what the doctor told the patient to do and why
+    ("encounters", "follow_up_by", "INTEGER REFERENCES users(id)"),
+    ("encounters", "follow_up_at", "TEXT"),
     # Bill lines that come from an EMR service order.
     ("bill_items", "order_id", "INTEGER REFERENCES service_orders(id)"),
     # Medications prescribed from the drug masters (generic, recommended dose, brand).

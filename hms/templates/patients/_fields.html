@@ -20,6 +20,7 @@
     {% else %}
       <input id="{{ prefix_id ~ f.key }}" name="{{ f.key }}" value="{{ v }}"
              type="{{ {'date': 'date', 'email': 'email', 'tel': 'tel'}.get(f.type, 'text') }}"
+             {% if f.type == 'tel' %}inputmode="numeric" pattern="[+0-9() -]{5,20}" title="{{ tr('Enter the mobile number in digits, e.g. 05XXXXXXXX') }}"{% endif %}
              {% if f.type == 'date' and f.key == 'date_of_birth' %}max="{{ today() }}"{% endif %}
              {% if f.rtl %}dir="rtl" lang="ar"{% endif %}
              {{ 'data-required' if c.mandatory }} class="{{ 'req' if c.mandatory }}" maxlength="200">

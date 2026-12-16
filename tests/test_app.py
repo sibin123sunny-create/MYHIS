@@ -775,7 +775,7 @@ def test_booking_warns_when_mobile_is_registered(client, app):
 def test_unregistered_booking_validation(client):
     login(client)
     body = book_guest(client, guest_name="", guest_phone="abc", guest_age="200").get_data(as_text=True)
-    assert "Enter the patient&#39;s name" in body and "Mobile number doesn" in body and "Age must be" in body
+    assert "Enter the patient&#39;s name" in body and "Enter the mobile number in digits" in body and "Age must be" in body
 
 
 def test_link_unregistered_booking_to_existing_patient(client, app):
@@ -14384,3 +14384,194 @@ def test_cssd_59d2_dashboard_report_and_par_levels(client, app):
     client.post("/cssd/dashboard/par", data={"_csrf": t, "location_id": str(loc), "set_id": str(lap), "qty": "0"})
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM cssd_par_levels WHERE set_id = ?", (lap,)).fetchone()[0] == 0
+
+
+# ---------------- front-office outpatient flow ----------------
+
+def test_front_office_doctor_completed_queue_and_prints(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid, enc_no = db.execute("SELECT patient_id, encounter_no FROM encounters WHERE id = ?", (eid,)).fetchone()
+        svc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+    t = token(client, f"/emr/patient/{pid}?eid={eid}")
+    r = client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "entry": "1", "notes": "Seen", "complete": "1",
+                                                         "follow_up": "Yes"}, follow_redirects=True)
+    assert "Choose when the patient should come back." in r.get_data(as_text=True)
+    client.post(f"/emr/encounter/{eid}/notes", data={"_csrf": t, "entry": "1", "notes": "Seen", "complete": "1",
+                                                     "follow_up": "Yes", "follow_up_interval": "1 week",
+                                                     "follow_up_advice": "Recheck BP"})
+    with app.app_context():
+        e_ = get_db().execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        assert e_["emr_completed_at"] and (e_["follow_up"], e_["follow_up_interval"]) == ("Yes", "1 week")
+        week = (date.fromisoformat(e_["encounter_at"][:10]) + timedelta(days=7)).isoformat()
+    day = date.today().isoformat()
+    listed = client.get(f"/encounters/?date={day}&stage=completed").get_data(as_text=True)
+    assert enc_no in listed and 'value="completed" selected' in listed
+    # the front-office actions appear on the visit once the doctor has completed the note
+    view = client.get(f"/encounters/{eid}").get_data(as_text=True)
+    assert "After the doctor" in view and "Doctor completed" in view and "Bill services" in view
+    assert f"/billing/new?pid={pid}" in view and "Book follow-up" in view and f"appt_date={week}" in view
+    # admission only when the doctor asked for it; prescription only with medicines; orders only when ordered
+    assert "Admit patient" not in view and "Print prescription" not in view
+    assert "Print order details" not in view  # no services ordered yet
+    client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": svc, "svc_qty": "1",
+                                                      "svc_priority": "Routine", "svc_note": ""})
+    view = client.get(f"/encounters/{eid}").get_data(as_text=True)
+    assert "Print order details" in view
+    orders = client.get(f"/encounters/{eid}/orders-print").get_data(as_text=True)
+    assert "Service orders" in orders and enc_no in orders
+    rx = client.get(f"/encounters/{eid}/prescription-print")
+    assert rx.status_code == 200 and "Prescription" in rx.get_data(as_text=True)
+
+
+def test_mobile_number_input_blocks_letters_and_explains_format(client, app):
+    login(client)
+    html = client.get("/appointments/new").get_data(as_text=True)
+    assert 'pattern="[+0-9() -]{5,20}"' in html and "05XXXXXXXX" in html
+    t = token(client, "/appointments/new")
+    r = client.post("/appointments/new", data={"_csrf": t, "patient_mode": "new", "guest_name": "Bad Mobile",
+                                               "guest_phone": "05abc1234", "doctor_id": 2,
+                                               "appt_date": TOMORROW, "appt_time": "10:00"},
+                    follow_redirects=True)
+    assert "Enter the mobile number in digits, e.g. 05XXXXXXXX" in r.get_data(as_text=True)
+    html = client.get("/patients/new").get_data(as_text=True)
+    assert 'pattern="[+0-9() -]{5,20}"' in html
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "not-a-phone"},
+                    follow_redirects=True)
+    assert "must be digits" in r.get_data(as_text=True)
+
+
+def test_pharmacy_prescription_print_from_both_panels(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency,
+                      duration, status, dispense_status) VALUES (?, ?, 'Paracetamol 500 mg', '1 tablet',
+                      'Oral', 'TDS', '5 days', 'Active', 'Pending')""", (pid, eid))
+        db.commit()
+    dispense = client.get(f"/pharmacy/encounter/{eid}").get_data(as_text=True)
+    assert "Print prescription" in dispense and f"/pharmacy/encounter/{eid}/prescription" in dispense
+    rx = client.get(f"/pharmacy/encounter/{eid}/prescription")
+    assert rx.status_code == 200 and "Prescription" in rx.get_data(as_text=True)
+    # the inpatient panel has its own URL and privilege
+    iprx = client.get(f"/pharmacy/ip/admission/{eid}/prescription")
+    assert iprx.status_code == 200 and "Prescription" in iprx.get_data(as_text=True)
+    # a user without pharmacy access cannot print from either panel
+    emp = make_employee(client, app, "Front Desk Rx", "Normal User")
+    make_login(client, emp, "frontdeskrx", FRONT_DESK)
+    relogin(client, "frontdeskrx")
+    assert client.get(f"/pharmacy/encounter/{eid}/prescription").status_code == 403
+    assert client.get(f"/pharmacy/ip/admission/{eid}/prescription").status_code == 403
+
+
+def test_nurse_token_call_allergy_and_intake_from_vitals_page(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid, tok = db.execute("SELECT patient_id, token_no FROM encounters WHERE id = ?", (eid,)).fetchone()
+        tok = tok or 1
+    # both users are made by the administrator first
+    emp = make_employee(client, app, "Front Desk Call", "Normal User")
+    make_login(client, emp, "frontdeskcall", FRONT_DESK)
+    nurse = make_employee(client, app, "Nurse Rita", "Nurse")
+    make_login(client, nurse, "nurserita", ["nursing_triage:view", "nursing_triage:create", "encounters:view"])
+    # a front-desk-only user cannot use the nursing call
+    relogin(client, "frontdeskcall")
+    assert client.post(f"/nursing/encounter/{eid}/call", data={"_csrf": token(client, "/encounters/")}).status_code == 403
+    # a nurse (Nursing → Vitals view/create) can call the token, record NKA, an allergy and the intake
+    relogin(client, "nurserita")
+    page = client.get(f"/nursing/encounter/{eid}").get_data(as_text=True)
+    assert "Personal &amp; social history" in page and "Record allergy" in page
+    t = token(client, f"/nursing/encounter/{eid}")
+    r = client.post(f"/nursing/encounter/{eid}/call", data={"_csrf": t, "next": f"/nursing/encounter/{eid}"},
+                    follow_redirects=True)
+    assert f"Token {tok} called" in r.get_data(as_text=True)
+    r = client.post(f"/nursing/encounter/{eid}/nka", data={"_csrf": t, "next": f"/nursing/encounter/{eid}"},
+                    follow_redirects=True)
+    assert "no known allergies" in r.get_data(as_text=True)
+    r = client.post(f"/nursing/encounter/{eid}/allergy",
+                    data={"_csrf": t, "next": f"/nursing/encounter/{eid}", "allergen_type": "Drug",
+                          "allergen": "Paracetamol", "reaction": "Rash", "severity": "Moderate", "notes": ""},
+                    follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert "Allergy to Paracetamol recorded." in body and "Paracetamol" in body
+    r = client.post(f"/nursing/encounter/{eid}/intake",
+                    data={"_csrf": t, "next": f"/nursing/encounter/{eid}", "marital_status": "Married",
+                          "occupation": "Teacher", "smoking": "Never", "alcohol": "Never",
+                          "substance_use": "Never", "activity": "Moderate", "social_notes": "Lives with family"},
+                    follow_redirects=True)
+    assert "Personal and social history recorded." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        i = db.execute("SELECT marital_status, occupation, smoking, recorded_by FROM nursing_intake WHERE encounter_id = ?",
+                       (eid,)).fetchone()
+        assert i["marital_status"] == "Married" and i["occupation"] == "Teacher" and i["smoking"] == "Never"
+        assert i["recorded_by"] is not None
+        a = db.execute("SELECT allergen FROM patient_allergies WHERE patient_id = ? AND status = 'Active'", (pid,)).fetchall()
+        assert [r["allergen"] for r in a] == ["Paracetamol"]
+        e = get_db().execute("SELECT call_count FROM encounters WHERE id = ?", (eid,)).fetchone()
+        assert e["call_count"] == 1
+    # an invalid marital status is refused and nothing is written
+    r = client.post(f"/nursing/encounter/{eid}/intake",
+                    data={"_csrf": t, "next": f"/nursing/encounter/{eid}", "marital_status": "Bogus"},
+                    follow_redirects=True)
+    assert "Choose a valid marital status." in r.get_data(as_text=True)
+    # the front office sees the intake on the visit
+    relogin(client, "admin", "admin-pass-123")
+    view = client.get(f"/encounters/{eid}").get_data(as_text=True)
+    assert "Teacher" in view and "Married" in view
+
+
+def test_doctor_follow_up_recommendation_saved_and_shown_to_front_office(client, app):
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        pid = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    t = token(client, f"/emr/patient/{pid}?eid={eid}")
+    # follow-up "Yes" needs a when; the note is not saved otherwise
+    r = client.post(f"/emr/encounter/{eid}/notes",
+                    data={"_csrf": t, "entry": "1", "notes": "Seen", "follow_up": "Yes"})
+    assert r.status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT follow_up FROM encounters WHERE id = ?", (eid,)).fetchone()[0] is None
+    client.post(f"/emr/encounter/{eid}/notes",
+                data={"_csrf": t, "entry": "1", "notes": "Seen", "follow_up": "Yes",
+                      "follow_up_interval": "1 week", "follow_up_advice": "Recheck blood pressure",
+                      "complete": "1"})
+    with app.app_context():
+        e = get_db().execute("SELECT follow_up, follow_up_interval, follow_up_advice FROM encounters WHERE id = ?",
+                             (eid,)).fetchone()
+        assert e["follow_up"] == "Yes" and e["follow_up_interval"] == "1 week"
+        assert e["follow_up_advice"] == "Recheck blood pressure"
+    view = client.get(f"/encounters/{eid}").get_data(as_text=True)
+    assert "Follow-up recommendation" in view and "Recheck blood pressure" in view and "1 week" in view
+    assert "/appointments/new?" in view and "patient_id=" in view and "doctor_id=" in view and "Recheck" in view
+
+
+def test_front_office_intake_migration_old_db(app):
+    """An older database gains the intake table and follow-up columns (idempotent)."""
+    import sqlite3
+    from hms.db import migrate
+    path = app.config["DATABASE"]
+    con = sqlite3.connect(path)
+    cur = con.cursor()
+    cur.execute("DROP TABLE IF EXISTS nursing_intake")
+    cols = {r[1] for r in cur.execute("PRAGMA table_info(encounters)")}
+    for c in ("follow_up", "follow_up_interval", "follow_up_advice", "follow_up_by", "follow_up_at"):
+        if c in cols:
+            cur.execute(f"ALTER TABLE encounters DROP COLUMN {c}")
+    con.commit()
+    con.close()
+    with app.app_context():
+        db = get_db()
+        migrate()
+        migrate()
+        assert db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_intake'").fetchone()
+        cols = {r["name"] for r in db.execute("PRAGMA table_info(encounters)")}
+        assert {"follow_up", "follow_up_interval", "follow_up_advice", "follow_up_by", "follow_up_at"} <= cols

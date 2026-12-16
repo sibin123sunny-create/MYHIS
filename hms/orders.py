@@ -204,20 +204,37 @@ def cancel(oid):
     return back(e)
 
 
+def encounter_orders(db, eid, order_no=None):
+    """A visit's service orders with department and instructions (one order, or all its orders not cancelled)."""
+    where, params = ["o.encounter_id = ?"], [eid]
+    if order_no:
+        where.append("o.order_no = ?")
+        params.append(order_no)
+    else:
+        where.append("o.status != 'Cancelled'")
+    rows = db.execute(f"""SELECT o.*, d.name AS department, u.full_name AS ordered_by_name FROM service_orders o
+                          LEFT JOIN departments d ON d.id = o.department_id LEFT JOIN users u ON u.id = o.ordered_by
+                          WHERE {' AND '.join(where)} ORDER BY o.order_no, d.name, o.category_name, o.id""",
+                      params).fetchall()
+    instr = {}
+    if rows:
+        instr = {r["id"]: r["instructions"] for r in db.execute(
+            f"SELECT id, instructions FROM services WHERE id IN ({','.join('?' * len(rows))})",
+            [r["service_id"] for r in rows])}
+    return rows, instr
+
+
 @bp.route("/requisition/<order_no>")
 @requires("emr_patients", "print")
 def requisition(order_no):
     """The requisition slip, grouped by the department that performs the services."""
     from .encounters import get_encounter
     db = get_db()
-    rows = db.execute("""SELECT o.*, d.name AS department, u.full_name AS ordered_by_name FROM service_orders o
-                         LEFT JOIN departments d ON d.id = o.department_id LEFT JOIN users u ON u.id = o.ordered_by
-                         WHERE o.order_no = ? ORDER BY d.name, o.category_name, o.id""", (order_no,)).fetchall()
-    if not rows:
+    first = db.execute("SELECT encounter_id FROM service_orders WHERE order_no = ? LIMIT 1", (order_no,)).fetchone()
+    if first is None:
         abort(404)
+    rows, instr = encounter_orders(db, first["encounter_id"], order_no)
     e = get_encounter(rows[0]["encounter_id"])
-    instr = {r["id"]: r["instructions"] for r in db.execute(
-        f"SELECT id, instructions FROM services WHERE id IN ({','.join('?' * len(rows))})", [r["service_id"] for r in rows])}
     from .clinical_master import encounter_diagnoses
     audit("print_requisition", "encounter", e["id"])
     db.commit()

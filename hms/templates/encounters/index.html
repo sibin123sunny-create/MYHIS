@@ -24,13 +24,17 @@
     <option value="">{{ tr("Any status") }}</option>
     {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ tr(s) }}</option>{% endfor %}
   </select>
+  <select name="stage" data-autosubmit>
+    <option value="">{{ tr("All visits") }}</option>
+    <option value="completed" {{ 'selected' if stage == 'completed' }}>{{ tr("Doctor completed") }}</option>
+  </select>
   <noscript><button class="btn">{{ tr("Filter") }}</button></noscript>
 </form>
 <div class="card">
 {% if rows %}
 <div class="table-wrap">
 <table>
-  <thead><tr><th>{{ tr("Token") }}</th><th>{{ tr("Encounter") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th>{% if g.user.role != 'doctor' %}<th>{{ tr("Doctor") }}</th>{% endif %}<th>{{ tr("Visit") }}</th><th>{{ tr("Payer") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <thead><tr><th>{{ tr("Token") }}</th><th>{{ tr("Encounter") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th>{% if g.user.role != 'doctor' %}<th>{{ tr("Doctor") }}</th>{% endif %}<th>{{ tr("Visit") }}</th><th>{{ tr("Payer") }}</th><th>{{ tr("Doctor completed") }}</th><th>{{ tr("Status") }}</th></tr></thead>
   <tbody>
   {% for e in rows %}
     <tr class="{{ 'inactive' if e.status == 'Cancelled' }}">
@@ -42,6 +46,7 @@
       {% if g.user.role != 'doctor' %}<td>{{ e.doctor_name }}<div class="muted small">{{ e.clinic or '' }}</div></td>{% endif %}
       <td>{{ e.encounter_type_name or e.visit_type }}{% if e.couple_id %} <span title="{{ tr('Couple visit: one encounter per partner') }}">👫</span>{% endif %}</td>
       <td>{{ tr(e.payer_type) if e.payer_type else '—' }}</td>
+      <td class="nowrap">{% if e.emr_completed_at %}<span class="badge enc-closed" title="{{ e.emr_completed_at|nice_date }}">{{ e.emr_completed_at[11:16]|time12 }}</span>{% else %}—{% endif %}</td>
       <td><span class="badge enc-{{ e.status|lower }}">{{ tr(e.status) }}</span></td>
     </tr>
   {% endfor %}
