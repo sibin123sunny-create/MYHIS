@@ -3648,6 +3648,18 @@ CREATE TABLE IF NOT EXISTS cssd_repairs (
     updated_by    INTEGER REFERENCES users(id),
     closed_at     TEXT
 );
+
+-- CSSD 59c-1: sterile store bins (rack / shelf / bin); packs carry bin_id and a surgery reservation (EXTRA_COLUMNS)
+CREATE TABLE IF NOT EXISTS cssd_bins (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    code       TEXT    NOT NULL UNIQUE COLLATE NOCASE,   -- scanned at put-away, e.g. R1-S2-B03
+    rack       TEXT    NOT NULL,
+    shelf      TEXT,
+    bin        TEXT,
+    note       TEXT,
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_copy_id ON cssd_repairs(copy_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_status ON cssd_repairs(status);
 

@@ -18,8 +18,8 @@ from ..db import audit, get_db
 from ..errors import RuleError
 from ..modules import require, requires
 from . import (
-    BI_RESULTS, PASS_FAIL, STERILIZERS, WASHERS, checklist, cssd_stores, current_version, log, next_load_no, next_pack_no,
-    next_receipt_no, now_str, pack_expiry, set_copy, take_stock,
+    BI_RESULTS, PASS_FAIL, STERILIZERS, WASHERS, checklist, cssd_stores, current_version, leave_store, log, next_load_no,
+    next_pack_no, next_receipt_no, now_str, pack_expiry, release_stale_reservations, set_copy, take_stock,
 )
 
 
@@ -39,10 +39,12 @@ TABS = {"dirty": "Dirty", "washed": "Washed", "packed": "Packed", "loads": "Load
 
 COPY_SQL = """SELECT c.*, s.code, s.name AS set_name, s.implant, s.packaging_id, k.pack_no, k.status AS pack_status,
                      k.expires_at, k.load_id, COALESCE(lo.name, d.name) AS issued_to_name, k.issued_at,
-                     pt.mrn AS case_mrn, pt.full_name AS case_patient
+                     pt.mrn AS case_mrn, pt.full_name AS case_patient, k.bin_id, b.code AS bin_code,
+                     k.reserved_ot_request_id, rr.request_no AS reserved_no
               FROM cssd_copies c JOIN cssd_sets s ON s.id = c.set_id LEFT JOIN cssd_packs k ON k.id = c.pack_id
               LEFT JOIN departments d ON d.id = k.issued_to LEFT JOIN cssd_locations lo ON lo.id = k.location_id
-              LEFT JOIN patients pt ON pt.id = k.patient_id"""
+              LEFT JOIN patients pt ON pt.id = k.patient_id LEFT JOIN cssd_bins b ON b.id = k.bin_id
+              LEFT JOIN ot_requests rr ON rr.id = k.reserved_ot_request_id"""
 
 
 def _copy_by_code(db, code):
@@ -61,9 +63,17 @@ def _codes(raw):
 @requires("cssd_process", "view")
 def index():
     db = get_db()
+    release_stale_reservations(db, g.user["id"])
     tab = request.args.get("tab") if request.args.get("tab") in TABS else "dirty"
     status = {"dirty": "Dirty", "washed": "Washed", "packed": "Packed", "store": "Sterile", "issued": "Issued"}.get(tab)
-    rows = db.execute(f"{COPY_SQL} WHERE c.status = ? ORDER BY s.name, c.barcode", (status,)).fetchall() if status else []
+    bin_filter = request.args.get("bin", type=int) if tab == "store" else None
+    unshelved_only = tab == "store" and request.args.get("unshelved") == "1"
+    rows = db.execute(f"""{COPY_SQL} WHERE c.status = ?{' AND k.bin_id = ?' if bin_filter else ''}
+                          {' AND k.bin_id IS NULL' if unshelved_only else ''}
+                          ORDER BY {'b.code, ' if tab == 'store' else ''}s.name, c.barcode""",
+                      (status, bin_filter) if bin_filter else (status,)).fetchall() if status else []
+    unshelved = db.execute("""SELECT COUNT(*) FROM cssd_packs k JOIN cssd_copies c ON c.pack_id = k.id
+                              WHERE k.status = 'Sterile' AND c.status = 'Sterile' AND k.bin_id IS NULL""").fetchone()[0]
     loads = db.execute("""SELECT l.*, m.name AS machine_name, (SELECT COUNT(*) FROM cssd_packs p WHERE p.load_id = l.id) AS packs
                           FROM cssd_loads l JOIN cssd_machines m ON m.id = l.machine_id
                           ORDER BY CASE l.status WHEN 'Running' THEN 0 WHEN 'Quarantine' THEN 1 ELSE 2 END, l.started_at DESC
@@ -88,7 +98,9 @@ def index():
                            users=db.execute("""SELECT id, full_name FROM users WHERE active = 1 AND id != ? AND username IS NOT NULL
                                                ORDER BY full_name""", (g.user["id"],)).fetchall(),
                            pass_fail=PASS_FAIL, now=now_str(), stores=cssd_stores(db), inspected=inspected,
-                           pack_checks=checklist(db, "Packing"), qc_alerts=qc_alerts, open_repairs=open_repairs)
+                           pack_checks=checklist(db, "Packing"), qc_alerts=qc_alerts, open_repairs=open_repairs,
+                           unshelved=unshelved, unshelved_only=unshelved_only, bin_filter=bin_filter,
+                           bins=db.execute("SELECT * FROM cssd_bins WHERE active = 1 ORDER BY code").fetchall())
 
 
 @bp.route("/receive", methods=("POST",))
@@ -123,6 +135,7 @@ def receive():
                           WHERE id = ? AND status IN ('Issued', 'Sterile')""", (new, new, now_str(), c["pack_id"]))
         outcome = None
         if c["pack_id"]:
+            leave_store(db, c["pack_id"])
             outcome = db.execute("SELECT status FROM cssd_packs WHERE id = ?", (c["pack_id"],)).fetchone()[0]
             db.execute("UPDATE cssd_packs SET receipt_id = ? WHERE id = ?", (rid, c["pack_id"]))
         db.execute("INSERT INTO cssd_receipt_lines (receipt_id, copy_id, pack_id, pack_outcome) VALUES (?, ?, ?, ?)",
@@ -353,6 +366,7 @@ def _fail_packs(db, lid, status, why, event):
         if k["status"] in ("Used", "Returned unused", "Failed", "Recalled", "Expired"):
             continue
         db.execute("UPDATE cssd_packs SET status = ? WHERE id = ?", (status, k["id"]))
+        leave_store(db, k["id"])
         if k["status"] != "Issued":
             set_copy(db, k["copy_id"], "Dirty", None)
         log(db, k["copy_id"], event, k["id"], note=why, user_id=g.user["id"])
@@ -502,6 +516,7 @@ def case_target(db, ot_request_id=None, order_id=None):
 @requires("cssd_process", "issue")
 def issue():
     db = get_db()
+    release_stale_reservations(db, g.user["id"])
     ot_id = request.values.get("ot_request_id", type=int)
     order_id = request.values.get("service_order_id", type=int)
     target = case_target(db, ot_id, order_id)
@@ -527,7 +542,8 @@ def issue():
                                  AND o.service_id IN (SELECT service_id FROM cssd_service_sets)
                                ORDER BY o.ordered_at DESC LIMIT 50""").fetchall()
         return render_template("cssd/issue.html", target=target, sterile=sterile, locations=locations, cases=cases,
-                               orders=orders,
+                               orders=orders, reserved={c["barcode"] for c in sterile
+                                                        if ot_id and c["reserved_ot_request_id"] == ot_id},
                                default_loc=default_loc, ot_id=ot_id, order_id=order_id,
                                need_ids={n["id"] for n in target["need"]} if target else set())
     loc = db.execute("SELECT * FROM cssd_locations WHERE id = ? AND active = 1", (request.form.get("location_id", type=int),)).fetchone()
@@ -550,6 +566,10 @@ def issue():
             raise RuleError(f"{code} is not a sterile pack in the store.", back=back)
         if c["expires_at"] and c["expires_at"] < now:
             raise RuleError(f"{code} has expired: send it for reprocessing.", back=back)
+        if c["reserved_ot_request_id"] and c["reserved_ot_request_id"] != (ot_id if case else None):
+            raise RuleError(f"{code} is reserved for surgery {c['reserved_no']}: issue it for that case or release "
+                            "the reservation first.", back=back)
+        leave_store(db, c["pack_id"])
         db.execute("""UPDATE cssd_packs SET status = 'Issued', issued_to = ?, location_id = ?, issued_at = ?, issued_by = ?,
                              received_by_name = ?, ot_request_id = ?, service_order_id = ?, patient_id = ?, encounter_id = ?
                       WHERE id = ?""",
@@ -597,6 +617,7 @@ def reprocess_expired():
     rows = db.execute("SELECT * FROM cssd_packs WHERE status = 'Sterile' AND expires_at < ?", (now_str(),)).fetchall()
     for k in rows:
         db.execute("UPDATE cssd_packs SET status = 'Expired' WHERE id = ?", (k["id"],))
+        leave_store(db, k["id"])
         set_copy(db, k["copy_id"], "Dirty", None)
         log(db, k["copy_id"], "Expired", k["id"], user_id=g.user["id"])
     audit("cssd_expired", "cssd_pack", None, f"{len(rows)} packs")
@@ -636,3 +657,135 @@ def label(pid):
     db.commit()
     return render_template("cssd/pack_label.html", k=k, bar=code128_svg(k["barcode"], height=40, module=1.0),
                            autoprint=not request.args.get("preview"))
+
+
+@bp.route("/put-away", methods=("POST",))
+@requires("cssd_process", "edit")
+def put_away():
+    """Place released packs in a store bin (scan the bin, then the packs); a pack already in a bin is moved."""
+    db = get_db()
+    back = url_for("cssd.index", tab="store")
+    code = "".join((request.form.get("bin_code") or "").split())
+    b = db.execute("SELECT * FROM cssd_bins WHERE code = ? COLLATE NOCASE AND active = 1", (code,)).fetchone()
+    if b is None:
+        raise RuleError(f"No storage bin with code {code}." if code else "Scan the storage bin first.", back=back)
+    codes = list(dict.fromkeys(x.upper() for x in _codes(request.form.get("codes")) + request.form.getlist("copy_code") if x))
+    if not codes:
+        raise RuleError("Scan the packs to put in this bin.", back=back)
+    n = 0
+    for x in codes:
+        c = _copy_by_code(db, x)
+        if c is None or c["status"] != "Sterile" or c["pack_status"] != "Sterile":
+            raise RuleError(f"{x} is not a sterile pack in the store.", back=back)
+        if c["bin_id"] == b["id"]:
+            continue
+        db.execute("UPDATE cssd_packs SET bin_id = ? WHERE id = ?", (b["id"], c["pack_id"]))
+        if c["bin_id"]:
+            log(db, c["id"], "Moved", c["pack_id"], note=f"{c['bin_code']} → {b['code']}", user_id=g.user["id"])
+        else:
+            log(db, c["id"], "Put away", c["pack_id"], note=b["code"], user_id=g.user["id"])
+        n += 1
+    if not n:
+        raise RuleError("These packs are already in this bin.", back=back)
+    audit("cssd_put_away", "cssd_bin", b["id"], f"{n} packs")
+    db.commit()
+    flash(f"{n} packs placed in bin {b['code']}.", "success")
+    return redirect(back)
+
+
+def _upcoming(db):
+    """Scheduled surgeries (from yesterday on) with the sets their services need, reserved and free counts."""
+    now = now_str()
+    rows = db.execute("""SELECT r.id, r.request_no, r.status, r.scheduled_start, p.full_name AS patient_name, p.mrn,
+                                t.name AS theatre_name
+                         FROM ot_requests r JOIN patients p ON p.id = r.patient_id LEFT JOIN ot_theatres t ON t.id = r.theatre_id
+                         WHERE r.status IN ('Scheduled', 'In OT') AND r.scheduled_start IS NOT NULL
+                           AND r.scheduled_start >= datetime('now', 'localtime', '-1 day')
+                         ORDER BY r.scheduled_start LIMIT 60""").fetchall()
+    out = []
+    for r in rows:
+        target = case_target(db, r["id"])
+        if not target or not target["need"]:
+            continue
+        valid_from = max(now, r["scheduled_start"])
+        sets = []
+        for n in target["need"]:
+            reserved = db.execute("""SELECT COUNT(*) FROM cssd_packs WHERE reserved_ot_request_id = ? AND set_id = ?
+                                     AND status = 'Sterile'""", (r["id"], n["id"])).fetchone()[0]
+            free = db.execute("""SELECT COUNT(*) FROM cssd_packs k JOIN cssd_copies c ON c.pack_id = k.id
+                                 WHERE k.set_id = ? AND k.status = 'Sterile' AND c.status = 'Sterile'
+                                   AND k.reserved_ot_request_id IS NULL AND k.expires_at >= ?""",
+                              (n["id"], valid_from)).fetchone()[0]
+            sets.append({"id": n["id"], "code": n["code"], "name": n["name"], "qty": n["qty"], "reserved": reserved,
+                         "free": free})
+        out.append({"r": r, "sets": sets, "complete": all(x["reserved"] >= x["qty"] for x in sets)})
+    return out
+
+
+@bp.route("/reservations")
+@requires("cssd_process", "view")
+def reservations():
+    db = get_db()
+    release_stale_reservations(db, g.user["id"])
+    return render_template("cssd/reservations.html", cases=_upcoming(db))
+
+
+@bp.route("/reservations/<int:rid>/reserve", methods=("POST",))
+@requires("cssd_process", "issue")
+def reserve(rid):
+    """Reserve free sterile packs, first expiry first and still valid at the surgery's start, for the sets it needs."""
+    db = get_db()
+    back = url_for("cssd.reservations")
+    release_stale_reservations(db, g.user["id"])
+    r = db.execute("SELECT * FROM ot_requests WHERE id = ?", (rid,)).fetchone()
+    if r is None:
+        abort(404)
+    if r["status"] not in ("Scheduled", "In OT") or not r["scheduled_start"]:
+        raise RuleError("Only a scheduled surgery can have packs reserved.", back=back)
+    target = case_target(db, rid)
+    if not target or not target["need"]:
+        raise RuleError("No sets are mapped to this case's services (CSSD Setup → Instrument sets).", back=back)
+    valid_from, now, got, short = max(now_str(), r["scheduled_start"]), now_str(), 0, []
+    for n in target["need"]:
+        have = db.execute("""SELECT COUNT(*) FROM cssd_packs WHERE reserved_ot_request_id = ? AND set_id = ?
+                             AND status = 'Sterile'""", (rid, n["id"])).fetchone()[0]
+        missing = n["qty"] - have
+        if missing <= 0:
+            continue
+        packs = db.execute("""SELECT k.id, k.copy_id FROM cssd_packs k JOIN cssd_copies c ON c.pack_id = k.id
+                              WHERE k.set_id = ? AND k.status = 'Sterile' AND c.status = 'Sterile'
+                                AND k.reserved_ot_request_id IS NULL AND k.expires_at >= ?
+                              ORDER BY k.expires_at, k.id LIMIT ?""", (n["id"], valid_from, missing)).fetchall()
+        for k in packs:
+            db.execute("""UPDATE cssd_packs SET reserved_ot_request_id = ?, reserved_at = ?, reserved_by = ?
+                          WHERE id = ? AND reserved_ot_request_id IS NULL""", (rid, now, g.user["id"], k["id"]))
+            log(db, k["copy_id"], "Reserved", k["id"], note=r["request_no"], user_id=g.user["id"])
+            got += 1
+        if len(packs) < missing:
+            short.append(f"{n['name']} ({missing - len(packs)})")
+    audit("cssd_reserve", "ot_request", rid, f"{got} packs")
+    db.commit()
+    if short:
+        flash(f"{got} packs reserved for {r['request_no']}. Not enough sterile packs: {', '.join(short)}.", "error")
+    else:
+        flash(f"{got} packs reserved for {r['request_no']}." if got else "The sets for this surgery are already reserved.",
+              "success")
+    return redirect(back)
+
+
+@bp.route("/reservations/<int:rid>/release", methods=("POST",))
+@requires("cssd_process", "issue")
+def unreserve(rid):
+    db = get_db()
+    r = db.execute("SELECT * FROM ot_requests WHERE id = ?", (rid,)).fetchone()
+    if r is None:
+        abort(404)
+    rows = db.execute("SELECT id, copy_id FROM cssd_packs WHERE reserved_ot_request_id = ?", (rid,)).fetchall()
+    for k in rows:
+        db.execute("UPDATE cssd_packs SET reserved_ot_request_id = NULL, reserved_at = NULL, reserved_by = NULL WHERE id = ?",
+                   (k["id"],))
+        log(db, k["copy_id"], "Reservation released", k["id"], note=r["request_no"], user_id=g.user["id"])
+    audit("cssd_unreserve", "ot_request", rid, f"{len(rows)} packs")
+    db.commit()
+    flash(f"{len(rows)} reserved packs released.", "success")
+    return redirect(url_for("cssd.reservations"))

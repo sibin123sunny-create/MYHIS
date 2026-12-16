@@ -476,6 +476,7 @@ MODULES = {
                           {"label": "Machines", "endpoint": "cssdmaster.machines"},
                           {"label": "Packaging", "endpoint": "cssdmaster.packaging"},
                           {"label": "Locations", "endpoint": "cssdmaster.locations"},
+                          {"label": "Storage bins", "endpoint": "cssdmaster.bins"},
                           {"label": "Checklists", "endpoint": "cssdmaster.checklists"}]},
             {"key": "bb_master", "label": "Blood Bank Setup", "endpoint": "bbmaster.products", "blueprints": ["bbmaster"],
              "actions": ["view", "create", "edit"],

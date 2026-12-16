@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head">
   <div><h1>{{ c.set_name }} <span class="mono muted">{{ c.barcode }}</span> <span class="badge">{{ tr(c.status) }}</span></h1>
-    <p class="muted">{% if c.pack_no %}{{ tr("Pack") }} <span class="mono">{{ c.pack_no }}</span>{% if c.expires_at %} · {{ tr("Expires") }} {{ c.expires_at|nice_date }}{% endif %}{% endif %}</p></div>
+    <p class="muted">{% if c.pack_no %}{{ tr("Pack") }} <span class="mono">{{ c.pack_no }}</span>{% if c.expires_at %} · {{ tr("Expires") }} {{ c.expires_at|nice_date }}{% endif %}{% endif %}{% if c.bin_code %} · {{ tr("Bin") }} <span class="mono">{{ c.bin_code }}</span>{% endif %}{% if c.reserved_no %} · {{ tr("Reserved") }} <span class="mono">{{ c.reserved_no }}</span>{% endif %}</p></div>
   <div class="actions">
     {% if c.pack_id %}<a class="btn" href="{{ url_for('cssd.label', pid=c.pack_id) }}" target="_blank">{{ tr("Pack label") }}</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a>

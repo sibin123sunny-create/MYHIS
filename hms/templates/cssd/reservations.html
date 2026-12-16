@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Pack reservations") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Pack reservations") }}</h1>
+    <p class="muted">{{ tr("Scheduled surgeries and the instrument sets their procedures need. Reserving holds sterile packs, first expiry first and still valid at the surgery's start, for that case.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index', tab='store') }}">{{ tr("Sterile store") }}</a>
+    {% if can('cssd_process', 'issue') %}<a class="btn ghost" href="{{ url_for('cssd.issue') }}">{{ tr("Issue sterile packs") }}</a>{% endif %}</div>
+</div>
+{% if cases %}
+{% for x in cases %}
+<section class="card">
+  <div class="head">
+    <div><h2><span class="mono">{{ x.r.request_no }}</span> · {{ x.r.patient_name }} <span class="mono muted small">{{ x.r.mrn }}</span></h2>
+      <p class="muted">{{ x.r.scheduled_start|nice_date }} {{ x.r.scheduled_start[11:16]|time12 }}{% if x.r.theatre_name %} · {{ x.r.theatre_name }}{% endif %} · {{ tr(x.r.status) }}
+        {% if x.complete %}<span class="badge ok">{{ tr("All sets reserved") }}</span>{% endif %}</p></div>
+    {% if can('cssd_process', 'issue') %}
+    <div class="actions">
+      {% if not x.complete %}<form method="post" action="{{ url_for('cssd.reserve', rid=x.r.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small primary">{{ tr("Reserve") }}</button></form>{% endif %}
+      {% if x.sets|sum(attribute='reserved') %}<form method="post" action="{{ url_for('cssd.unreserve', rid=x.r.id) }}" class="inline" data-confirm="{{ tr('Release the packs reserved for this surgery?') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Release reservation") }}</button></form>
+      <a class="btn small" href="{{ url_for('cssd.issue', ot_request_id=x.r.id) }}">{{ tr("Issue") }}</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Set") }}</th><th class="right">{{ tr("Needed") }}</th><th class="right">{{ tr("Reserved") }}</th><th class="right">{{ tr("Free sterile") }}</th></tr></thead>
+    <tbody>{% for s in x.sets %}
+      <tr><td>{{ s.name }} <span class="mono muted small">{{ s.code }}</span></td><td class="right">{{ s.qty }}</td>
+        <td class="right">{% if s.reserved >= s.qty %}<span class="badge ok">{{ s.reserved }}</span>{% else %}{{ s.reserved }}{% endif %}</td>
+        <td class="right">{% if s.reserved + s.free < s.qty %}<span class="badge danger">{{ s.free }}</span>{% else %}{{ s.free }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}
+{% else %}
+<section class="card"><p class="muted">{{ tr("No scheduled surgery needs instrument sets mapped in CSSD Setup.") }}</p></section>
+{% endif %}
+{% endblock %}

@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (721 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (727 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -319,11 +319,15 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/cssd/load/<int:lid>/release` | `cssd.release` | cssd_process | Release (`release`, not the operator or checker; implant loads only after a negative BI): packs Sterile with expiry = release + packaging shelf life. |
 | POST | `/cssd/load/<int:lid>/early` | `cssd.early_release` | cssd_process | Early release of an implant load before its BI (`override`, `reason`). |
 | POST | `/cssd/load/<int:lid>/bi` | `cssd.bi` | cssd_process | BI result (`edit`): Negative / Positive (positive fails an unreleased load or recalls a released one). |
-| GET,POST | `/cssd/issue` | `cssd.issue` | cssd_process | Issue sterile packs (`issue`): `location_id`, `received_by_name`, `copy_code[]` / scanned `codes`; optional `ot_request_id` / `service_order_id` (pick list of mapped sets; the pack carries the patient and visit). |
+| GET,POST | `/cssd/issue` | `cssd.issue` | cssd_process | Issue sterile packs (`issue`): `location_id`, `received_by_name`, `copy_code[]` / scanned `codes`; optional `ot_request_id` / `service_order_id` (pick list of mapped sets; the pack carries the patient and visit; the case's reserved packs are preselected, a pack reserved for another case is refused). |
 | POST | `/cssd/pack/<int:pid>/use` | `cssd.use` | cssd_process | Record an issued pack used on a patient by MRN (`issue`; refused for another case's patient). |
 | POST | `/cssd/expired` | `cssd.reprocess_expired` | cssd_process | Send expired sterile packs for reprocessing (`edit`). |
 | GET | `/cssd/copy/<int:cid>` | `cssd.copy` | cssd_process | A set copy: instruments, current pack, full history. |
 | GET | `/cssd/pack/<int:pid>/label` | `cssd.label` | cssd_process | Pack label 60 × 40 mm (Code 128 of the set barcode, load, expiry, implant flag; audited). |
+| POST | `/cssd/put-away` | `cssd.put_away` | cssd_process | Put sterile packs in a storage bin (`edit`): `bin_code` (scanned), `codes` (packs); a pack already in another bin is moved (events Put away / Moved). |
+| GET | `/cssd/reservations` | `cssd.reservations` | cssd_process | Scheduled surgeries with the sets their services need: needed / reserved / free sterile counts; lapsed reservations (surgery cancelled, completed, postponed or > 24 h past) are released on load. |
+| POST | `/cssd/reservations/<int:rid>/reserve` | `cssd.reserve` | cssd_process | Reserve free sterile packs for OT request `rid` (`issue`): first expiry first, valid at the surgery's start; shortfall reported. |
+| POST | `/cssd/reservations/<int:rid>/release` | `cssd.unreserve` | cssd_process | Release every pack reserved for OT request `rid` (`issue`). |
 | GET,POST | `/cssd/qc/` | `cssdqc.index` | cssd_process | Machine QC: per machine the due tests (Bowie-Dick daily – a steam sterilizer takes no load without today's passed test –, leak / soil / foil / seal weekly) and the log; POST records `machine_id`, `test`, `result` Pass / Fail (note required on failure), `cycle_no`, `lot` (`edit`). |
 | GET,POST | `/cssd/qc/repairs` | `cssdqc.repairs` | cssd_process | Instrument repairs opened by inspection (damaged / missing): `show` open / all; POST `repair_id`, `status` (Sent for repair needs `vendor`, Condemned a note), `note` (`edit`). |
 | GET,POST | `/master/cssd/` | `cssdmaster.sets` | cssd_setup | Instrument sets (code, name, items `qty x name [item code]`, packaging, implant flag, mapped services, copies to add). |
@@ -336,6 +340,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/cssd/locations` | `cssdmaster.locations` | cssd_setup | Where packs go: OT theatres, OPD clinics, procedure rooms, wards, ER, dental. |
 | GET,POST | `/master/cssd/locations/<int:lid>` | `cssdmaster.locations` | cssd_setup | Edit a location. |
 | GET,POST | `/master/cssd/checklists` | `cssdmaster.checklists` | cssd_setup | Inspection and packing checklist items: activate / deactivate, add (`stage`, `text`). |
+| GET,POST | `/master/cssd/bins` | `cssdmaster.bins` | cssd_setup | Sterile store bins: `code` (scanned at put-away), `rack`, `shelf`, `bin`, note, active (refused inactive while it holds sterile packs). |
+| GET,POST | `/master/cssd/bins/<int:bid>` | `cssdmaster.bins` | cssd_setup | Edit a bin. |
 
 #### ADT
 

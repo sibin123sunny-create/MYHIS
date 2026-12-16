@@ -137,7 +137,7 @@ A doctor-linked login sees only their own appointments.
   runs with vital signs before, at 15 minutes and at the end, within 4 hours of issue; a reaction stops it and goes
   to the blood bank for investigation (severe ones also as an incident). A donor blocked after release recalls the
   units already issued.
-- **CSSD** (phases 59a–59b) – *Master → CSSD Setup*: instrument sets with their instruments and counts (optionally
+- **CSSD** (phases 59a–59c) – *Master → CSSD Setup*: instrument sets with their instruments and counts (optionally
   linked to Item Master; every change of instruments kept as a new composition version), the surgery / procedure /
   dental services each set is used for, physical copies with barcodes, sterilizers / washers / sealers, packaging
   with shelf life, locations (OT theatres, OPD clinics, procedure rooms, wards, ER), inspection and packing
@@ -151,7 +151,11 @@ A doctor-linked login sees only their own appointments.
   positive BI recalls the load and lists the patients its packs were used on. *Machine QC*: a steam sterilizer takes
   no load until today's Bowie-Dick test is recorded as passed; leak, washer soil, ultrasonic foil and sealer tests
   weekly (due or failed shown as warnings). *Instrument repairs*: damaged or missing instruments followed until
-  repaired, replaced, condemned or found. Grant *Sterile Processing* by hand.
+  repaired, replaced, condemned or found. *Sterile store* (59c-1): released packs are put in a rack / shelf / bin by
+  scanning the bin then the packs (bins in CSSD Setup → Storage bins), moved between bins, and the store lists any
+  pack not yet in a bin; *Reservations* hold sterile packs for a scheduled surgery (the sets its procedures need, first
+  expiry first and still valid at its start) – they can't be issued for anything else, are preselected when issuing
+  for the case and lapse when the surgery is cancelled, completed or postponed. Grant *Sterile Processing* by hand.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
   flow), and IVF Outcomes (by cycle type and female age band); CSV export and A4 print on each report.
@@ -783,5 +787,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** CSSD 59c–59d (racks / bins, reservations, department requests, loaner sets, SFDA / GTIN, non-conformance, dashboard; development paused after 59b by the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** CSSD 59c-2 – 59d (department requests, loaner sets, implant UDI, non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

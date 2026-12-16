@@ -310,3 +310,49 @@ def checklists():
         return redirect(url_for("cssdmaster.checklists"))
     rows = db.execute("SELECT * FROM cssd_checklist_items ORDER BY stage, sort, id").fetchall()
     return render_template("cssd/master_checklists.html", rows=rows, stages=CHECK_STAGES)
+
+
+@bp.route("/bins", methods=("GET", "POST"))
+@bp.route("/bins/<int:bid>", methods=("GET", "POST"))
+@requires("cssd_setup", "view")
+def bins(bid=None):
+    """Sterile store bins: rack / shelf / bin, scanned at put-away."""
+    db = get_db()
+    current = db.execute("SELECT * FROM cssd_bins WHERE id = ?", (bid,)).fetchone() if bid else None
+    if bid and current is None:
+        abort(404)
+    if request.method == "POST":
+        require("cssd_setup", "edit" if bid else "create")
+        f = request.form
+        d = {"code": "".join((f.get("code") or "").split()).upper()[:30],
+             "rack": " ".join((f.get("rack") or "").split())[:40], "shelf": " ".join((f.get("shelf") or "").split())[:40] or None,
+             "bin": " ".join((f.get("bin") or "").split())[:40] or None, "note": " ".join((f.get("note") or "").split())[:200] or None,
+             "active": 1 if f.get("active") else 0}
+        errors = []
+        if not d["code"]:
+            errors.append("Enter the bin code (printed on the bin label).")
+        elif db.execute("SELECT 1 FROM cssd_bins WHERE code = ? AND id != ?", (d["code"], bid or -1)).fetchone():
+            errors.append(f"A bin with code {d['code']} already exists.")
+        if not d["rack"]:
+            errors.append("Enter the rack.")
+        if bid and not d["active"] and db.execute(
+                "SELECT 1 FROM cssd_packs WHERE bin_id = ? AND status = 'Sterile'", (bid,)).fetchone():
+            errors.append("Move the packs out of this bin before making it inactive.")
+        if errors:
+            for m in errors:
+                flash(m, "error")
+            current = {**(dict(current) if current else {}), **d, "id": bid}
+        else:
+            if bid:
+                db.execute(f"UPDATE cssd_bins SET {', '.join(k + ' = ?' for k in d)} WHERE id = ?", [*d.values(), bid])
+                audit("update", "cssd_bin", bid)
+            else:
+                bid = db.execute(f"INSERT INTO cssd_bins ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
+                                 list(d.values())).lastrowid
+                audit("create", "cssd_bin", bid)
+            db.commit()
+            flash(f"Bin {d['code']} saved.", "success")
+            return redirect(url_for("cssdmaster.bins"))
+    rows = db.execute("""SELECT b.*, (SELECT COUNT(*) FROM cssd_packs k WHERE k.bin_id = b.id AND k.status = 'Sterile') AS packs
+                         FROM cssd_bins b ORDER BY b.active DESC, b.rack, b.shelf, b.bin, b.code""").fetchall()
+    return render_template("cssd/master_bins.html", rows=rows, bid=bid, current=current or {"active": 1})

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD Setup · Storage bins") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD Setup · Storage bins") }}</h1>
+    <p class="muted">{{ tr("Racks, shelves and bins of the sterile store. Each bin's code is scanned when packs are put away.") }}</p></div>
+  {% include "cssd/_setup_tabs.html" %}
+</div>
+<div class="list-form">
+  <section class="card">
+    {% if rows %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{ tr("Bin code") }}</th><th>{{ tr("Rack") }}</th><th>{{ tr("Shelf") }}</th><th>{{ tr("Bin") }}</th><th class="right">{{ tr("Sterile packs") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == bid }}">
+          <td class="mono"><strong>{{ r.code }}</strong>{% if r.note %}<div class="muted small">{{ r.note }}</div>{% endif %}</td>
+          <td>{{ r.rack }}</td><td>{{ r.shelf or '—' }}</td><td>{{ r.bin or '—' }}</td>
+          <td class="right">{% if r.packs %}<a href="{{ url_for('cssd.index', tab='store', bin=r.id) }}">{{ r.packs }}</a>{% else %}0{% endif %}</td>
+          <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+          <td class="right">{% if can('cssd_setup', 'edit') %}<a class="btn small ghost" href="{{ url_for('cssdmaster.bins', bid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted">{{ tr("No storage bins yet.") }}</p>{% endif %}
+  </section>
+  {% if can('cssd_setup', 'edit' if bid else 'create') %}
+  <form class="card form" method="post" action="{{ url_for('cssdmaster.bins', bid=bid) if bid else url_for('cssdmaster.bins') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>{{ tr('Edit bin') if bid else tr('Add bin') }}</h2>
+    <label>{{ tr("Bin code") }} <input name="code" value="{{ current.code or '' }}" required maxlength="30" class="mono" dir="ltr"></label>
+    <label>{{ tr("Rack") }} <input name="rack" value="{{ current.rack or '' }}" required maxlength="40"></label>
+    <label>{{ tr("Shelf") }} <input name="shelf" value="{{ current.shelf or '' }}" maxlength="40"></label>
+    <label>{{ tr("Bin") }} <input name="bin" value="{{ current.bin or '' }}" maxlength="40"></label>
+    <label>{{ tr("Note") }} <input name="note" value="{{ current.note or '' }}" maxlength="200"></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    <div class="form-actions">
+      {% if bid %}<a class="btn ghost" href="{{ url_for('cssdmaster.bins') }}">{{ tr("Cancel") }}</a>{% endif %}
+      <button class="btn primary">{{ tr("Save") }}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

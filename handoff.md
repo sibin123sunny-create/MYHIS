@@ -52,8 +52,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   **CSSD 59a–59b** (sets, wash / inspect / pack, sterilization loads with indicators, Bowie-Dick gate, machine QC,
   repairs, sterile store, issue to locations or for a surgery / procedure, recall) and the **Arabic fix** for
   validation messages plus a whole-app Arabic sweep (section 14).
-- **Development is paused after 59b-2 (user, 16 Dec):** don't start 59c or a new phase until the user asks.
-- **290 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c only ("Start CSSD 59c").**
+  After 59c don't start 59d or a new phase until the user asks.
+- **291 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -235,7 +236,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. Development is paused after 59b-2 (user) – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD 59c resumed by the user; after 59c don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -997,3 +998,71 @@ The user asked about the carried gap "≈ 410 validation messages without Arabic
 1. `git log -3 --oneline`: clean tree at this commit.
 2. When the user resumes: CSSD 59c (`IMPLEMENTATION_PLAN.md` → Phase 59).
 
+
+## 15 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59c-1 CSSD storage bins and reservations
+
+### Session Metadata
+- **Date:** 2026-12-16, about 07:00–08:00 local. **Outgoing agent:** Claude Code. **Branch:** `main`.
+- **Base commit:** `0e49d83` (docs); last code commit before this part `043f0bb`. The 59c-1 commit follows this section.
+
+### Session History & Objective
+- The user asked "What is next?", then **"Start CSSD 59c"**. That resumes **59c only**: the automatic-continuation
+  instruction stays suspended, and after 59c the next agent asks before 59d.
+- 59c is split into three parts, each with its own full run and push (plan in `IMPLEMENTATION_PLAN.md` → Phase 59 →
+  "59c plan"): **59c-1** storage bins / put-away / reservations (this section), **59c-2** department requests, receipt
+  acknowledgement, return-unused integrity check, **59c-3** loaner sets and implant UDI on the OT case.
+
+### What Changed (59c-1)
+- `hms/schema.sql`: new table `cssd_bins` (code unique NOCASE, rack, shelf, bin, note, active).
+- `hms/db.py`: `EXTRA_COLUMNS` `cssd_packs.bin_id`, `reserved_ot_request_id`, `reserved_at`, `reserved_by`;
+  `EXTRA_INDEXES` `cssd_packs(bin_id)`, `cssd_packs(reserved_ot_request_id)` (created after the column loop).
+- `hms/cssd/__init__.py`: `EVENTS` + *Put away*, *Moved*, *Reserved*, *Reservation released*; `leave_store(db,
+  pack_id)` (clears bin and reservation); `STALE_RESERVATION` + `release_stale_reservations(db, user_id)`; `seed()`
+  adds four starter bins `R1-S1-B1` … `R1-S2-B2` when `cssd_bins` is empty.
+- `hms/cssd/process.py`: `COPY_SQL` joins bin and reserved request (`bin_code`, `reserved_no`); `index` releases stale
+  reservations, store tab filters by bin / not in a bin, counts packs not in a bin; `receive`, `_fail_packs`,
+  `reprocess_expired`, `issue` call `leave_store`; `issue` refuses a pack reserved for another case, preselects the
+  case's reserved packs; new routes `put_away` (POST `/cssd/put-away`), `reservations` (GET), `reserve` / `unreserve`
+  (POST `/cssd/reservations/<rid>/reserve|release`), helper `_upcoming`.
+- `hms/cssd/masters.py`: route `bins` (`/master/cssd/bins[/<bid>]`; refuses deactivating a bin holding sterile
+  packs). `hms/modules.py`: CSSD Setup child *Storage bins*.
+- Templates: new `cssd/master_bins.html`, `cssd/reservations.html`; changed `cssd/index.html` (Reservations button,
+  not-in-a-bin banner, put-away form, bin filter, Bin column with reserved badge), `cssd/issue.html` (reserved badge,
+  bin, preselect, no checkbox for another case's pack), `cssd/copy.html` (bin / reservation), `cssd/_setup_tabs.html`.
+- `hms/translations/ar.json`: +47 entries. `tests/test_app.py`: helper `cssd_sterile_pack`, test
+  `test_cssd_59c1_storage_bins_put_away_and_surgery_reservations`.
+- Docs: `API.md` (+6 routes, 727), `DATABASE.md` (237 tables, `cssd_bins`, new pack columns), `IMPLEMENTATION_PLAN.md`
+  (59c plan, 59c-1 built), `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` (pause note: 59c resumed only; 291 tests),
+  `README.md`, `TESTING.md`, this file, the daily log.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `git diff --stat hms/translations/ar.json` showed 7,399 insertions / 7,352 deletions after adding 47 entries.
+  *Why:* the catalogue was rewritten with `json.dumps(..., indent=1)`; the file uses `indent=2`.
+  *Fix:* rewritten with `indent=2` (diff 48 insertions / 1 deletion). Always keep `indent=2, ensure_ascii=False` and a
+  final newline.
+- No test failures: the new test passed on its first run; 56 related tests (CSSD, i18n, Arabic, routes, menus, child
+  indexes, OT, merge, JSON helpers) passed.
+
+### Current System State
+- 59c-1 works: bins master, put-away / move by scan, store bin column and "not in a bin" count, reservations with
+  first-expiry-first valid at the surgery's start, refusal for other use, lapse on cancel / complete / postpone / > 24 h
+  past, preselect and clear on issue.
+- No new environment variables or dependencies. No servers left running.
+- **Full suite: 291 passed (18 min 04 s).** Committed and pushed as 59c-1.
+
+### Key Decisions & Constraints
+- **Reservations are columns on the pack, not a status:** the `cssd_packs.status` CHECK list can't change on existing
+  databases (same reason the blood bank kept later states in columns).
+- **A pack only counts as reserved while its surgery is coming:** stale reservations are freed when the store pages
+  load (no job needed), with a *Reservation released* event noted "lapsed".
+- **Packs must be valid at the surgery's start:** `expires_at >= max(now, scheduled_start)`.
+- **Par levels per location** move to 59d (shortfall report), stated in the plan.
+- Rejected: reserving by set (without naming packs) – the store can't then show which pack is held or refuse it.
+
+### Future Plan & Immediate Next Steps
+1. `git log -3 --oneline`: the 59c-1 commit on top of `0e49d83`, clean tree.
+2. Build **59c-2** (department requests: `cssd_requests` + lines, menu `cssd_requests` view / create / receive granted on
+   upgrade to `nursing_indent` / `ot_preop` holders, approve / reject, allocate free packs first expiry first through the
+   issue code, acknowledgement `ack_at` / `ack_by`, return-unused integrity check) – full run, push.
+3. Build **59c-3** (loaner sets with vendor, implant UDI on the OT case via `drugs.parse_barcode`, `merge.MOVE`) – full
+   run, push. Then **stop and ask the user** before 59d.

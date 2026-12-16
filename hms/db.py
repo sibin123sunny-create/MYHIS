@@ -307,6 +307,10 @@ EXTRA_COLUMNS = [
     ("cssd_packs", "version_id", "INTEGER REFERENCES cssd_set_versions(id)"),
     ("cssd_packs", "checklist_json", "TEXT"),
     ("cssd_packs", "receipt_id", "INTEGER REFERENCES cssd_receipts(id)"),
+    ("cssd_packs", "bin_id", "INTEGER REFERENCES cssd_bins(id)"),                 # 59c-1: sterile store location
+    ("cssd_packs", "reserved_ot_request_id", "INTEGER REFERENCES ot_requests(id)"),  # 59c-1: reserved for a surgery
+    ("cssd_packs", "reserved_at", "TEXT"),
+    ("cssd_packs", "reserved_by", "INTEGER REFERENCES users(id)"),
 ]
 
 
@@ -330,6 +334,7 @@ EXTRA_INDEXES = [
     # lab reports by collection date (Sample Log, Rejection Statistics)
     ("lab_samples", "collected_at"),
     ("mar_scan_logs", "med_administration_id"),
+    ("cssd_packs", "bin_id"), ("cssd_packs", "reserved_ot_request_id"),   # CSSD 59c-1 (columns added later)
 ]
 
 

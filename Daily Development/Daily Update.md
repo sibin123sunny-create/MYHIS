@@ -4959,3 +4959,12 @@ No development commits on 12 and 13 Dec.
 **Next (when the user resumes):** CSSD 59c (storage, reservations, department requests, loaner sets), then 59d.
 
 ---
+
+# Ḥayāh – development summary, 16 Dec 2026 (continued)
+
+- **CSSD 59c resumed by the user** ("Start CSSD 59c"); only 59c – after it development pauses again until asked.
+  Planned as three parts: 59c-1 storage / reservations, 59c-2 department requests, 59c-3 loaner sets and implant UDI.
+- **59c-1:** storage bins (rack / shelf / bin) with put-away and moves by scan, store tab shows the bin and the packs
+  not yet in one; reservations of sterile packs for a scheduled surgery (first expiry first, valid at its start),
+  refused for other use, released when the surgery is cancelled / completed / postponed, preselected when issuing.
+- **59c-1 full suite:** 291 passed (18 min); committed and pushed.

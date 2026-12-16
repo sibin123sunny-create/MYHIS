@@ -67,9 +67,10 @@ The module list further down is the full target roadmap; this section records wh
   a message inside a message is translated too (`message` recurses one level; lower-cased labels use their
   capitalised entry; patterns are tried most fixed text first). Patient
   handouts: `{% set patient_print = true %}` + `bi()`. IT pages stay English.
-- **Development paused after 59b-2 (user, 16 Dec):** the user said to stop after CSSD 59b-2. The standing
-  instruction to keep building automatically is suspended: do **not** start 59c or any new phase until the user
-  says so; when asked what's next, propose 59c (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
+- **Development paused after 59b-2 (user, 16 Dec); CSSD 59c resumed by the user (16 Dec: "Start CSSD 59c"):** only
+  59c is resumed (parts 59c-1 storage / reservations, 59c-2 department requests, 59c-3 loaner sets / implant UDI). The
+  standing instruction to keep building automatically stays suspended: after 59c, do **not** start 59d or any new
+  phase until the user says so; when asked what's next, propose 59d (see `IMPLEMENTATION_PLAN.md` → Phase 59) and wait.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -80,7 +81,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 290 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–17 min, 291 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -589,7 +590,14 @@ The module list further down is the full target roadmap; this section records wh
   leak / soil / foil / seal weekly, warnings on Sterile Processing), `cssd_repairs` opened by `qc.open_repairs` from
   inspection damage / shortfall (Open → Sent for repair (vendor) → Repaired / Replaced / Condemned (note) / Found).
   Tests that start steam loads call `cssd_bowie_dick(app)` first. The user's 8-phase CSSD plan is mapped
-  onto 59b–59d in `IMPLEMENTATION_PLAN.md`.
+  onto 59b–59d in `IMPLEMENTATION_PLAN.md`. 59c-1: `cssd_bins` (Master → CSSD Setup → Storage bins, seeded R1-S1-B1 …),
+  `cssd_packs.bin_id` set by `cssd.put_away` (scan bin then packs; events *Put away* / *Moved*), store tab shows the bin
+  and counts packs not in a bin; reservations as columns `cssd_packs.reserved_ot_request_id` / `reserved_at` /
+  `reserved_by` (`cssd.reservations` page, `reserve` first expiry first valid at `scheduled_start`, `unreserve`);
+  `issue` refuses a pack reserved for another case and preselects the case's; `cssd.leave_store(db, pack_id)` clears
+  bin + reservation whenever a pack leaves the store (issue, receive, expiry, failed / recalled load);
+  `release_stale_reservations` (surgery Cancelled / Completed / Postponed or > 24 h past) runs when the store pages
+  load. Test helper `cssd_sterile_pack(app, barcode, days)`.
 - **Reports & BI** (phase 43; `reports.py`, blueprint `reports` /reports, five menus granted by hand:
   `bi_overview` Executive Summary, `bi_occupancy` Bed Occupancy & ALOS, `bi_er` ER Waiting Times, `bi_revenue`
   Revenue & Collections, `bi_ivf` IVF Outcomes; view / print + CSV export): computes bed occupancy from `bed_stays`
@@ -652,8 +660,8 @@ The module list further down is the full target roadmap; this section records wh
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
   lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
-  Paused by the user after 59b-2. When resumed: CSSD 59c (racks / bins, reservations, department requests, loaner
-  sets, SFDA / GTIN on instruments and implants), then 59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
+  CSSD 59c resumed by the user (59c-1 storage / reservations built; 59c-2 department requests, 59c-3 loaner sets and
+  implant UDI next); after 59c pause again until the user asks – then 59d (user's 8-phase CSSD plan), then the other roadmap modules in the plan's recommended order; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.

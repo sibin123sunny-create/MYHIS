@@ -43,8 +43,10 @@
   <table>
     <thead><tr><th><input type="checkbox" data-check-all="copy_code" aria-label="{{ tr('All') }}"></th><th>{{ tr("Set") }}</th><th>{{ tr("Barcode") }}</th><th>{{ tr("Expires") }}</th></tr></thead>
     <tbody>{% for c in sterile %}{% if not target or c.set_id in need_ids %}
-      <tr><td><input type="checkbox" name="copy_code" value="{{ c.barcode }}" aria-label="{{ c.barcode }}"></td><td>{{ c.set_name }}</td>
-        <td class="mono">{{ c.barcode }}</td><td>{{ c.expires_at|nice_date }}</td></tr>{% endif %}{% endfor %}</tbody>
+      {% set other = c.reserved_ot_request_id and c.reserved_ot_request_id != ot_id %}
+      <tr><td>{% if not other %}<input type="checkbox" name="copy_code" value="{{ c.barcode }}" aria-label="{{ c.barcode }}" {{ 'checked' if c.barcode in reserved }}>{% endif %}</td>
+        <td>{{ c.set_name }}{% if c.reserved_no %} <span class="badge recollect">{{ tr("Reserved") }}</span> <span class="mono small">{{ c.reserved_no }}</span>{% endif %}</td>
+        <td class="mono">{{ c.barcode }}{% if c.bin_code %}<div class="muted small">{{ tr("Bin") }} {{ c.bin_code }}</div>{% endif %}</td><td>{{ c.expires_at|nice_date }}</td></tr>{% endif %}{% endfor %}</tbody>
   </table>
   </div>
   {% else %}<p class="muted">{{ tr("No sterile packs in the store.") }}</p>{% endif %}

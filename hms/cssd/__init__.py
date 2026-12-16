@@ -23,7 +23,8 @@ LOCATION_KINDS = ["OT theatre", "OPD clinic", "Procedure room", "Ward", "ER", "D
 MAPPED_CATEGORIES = ("Surgery", "OP Procedures", "Dental")   # services a set can be mapped to
 # fixed event keys (shown translated; details go in the note)
 EVENTS = ["Added to service", "Received dirty", "Washed", "Wash failed", "Inspected", "Packed", "Loaded", "Load failed",
-          "Released sterile", "Early release", "Recalled", "Issued", "Used", "Returned unused", "Expired"]
+          "Released sterile", "Early release", "Recalled", "Issued", "Used", "Returned unused", "Expired",
+          "Put away", "Moved", "Reserved", "Reservation released"]
 PASS_FAIL = ["Pass", "Fail"]
 
 # (name, shelf life days, item code, items per pack)
@@ -77,6 +78,30 @@ def log(db, copy_id, event, pack_id=None, department_id=None, note=None, user_id
     assert event in EVENTS, event
     db.execute("""INSERT INTO cssd_events (copy_id, pack_id, event, department_id, note, by_user)
                   VALUES (?, ?, ?, ?, ?, ?)""", (copy_id, pack_id, event, department_id, note, user_id))
+
+
+def leave_store(db, pack_id):
+    """A pack leaves the sterile store (issued, used, failed, recalled, expired, received back): no bin, no reservation."""
+    db.execute("""UPDATE cssd_packs SET bin_id = NULL, reserved_ot_request_id = NULL, reserved_at = NULL,
+                  reserved_by = NULL WHERE id = ?""", (pack_id,))
+
+
+# a reservation lapses when its surgery is no longer coming: cancelled, completed, postponed, or started > 24 h ago
+STALE_RESERVATION = """(k.status != 'Sterile' OR r.status IN ('Cancelled', 'Completed', 'Postponed')
+                         OR r.scheduled_start IS NULL OR r.scheduled_start < datetime('now', 'localtime', '-1 day'))"""
+
+
+def release_stale_reservations(db, user_id=None):
+    """Free packs reserved for surgeries that are no longer coming (run when the store pages load)."""
+    rows = db.execute(f"""SELECT k.id, k.copy_id, r.request_no FROM cssd_packs k
+                          JOIN ot_requests r ON r.id = k.reserved_ot_request_id WHERE {STALE_RESERVATION}""").fetchall()
+    for k in rows:
+        db.execute("UPDATE cssd_packs SET reserved_ot_request_id = NULL, reserved_at = NULL, reserved_by = NULL WHERE id = ?",
+                   (k["id"],))
+        log(db, k["copy_id"], "Reservation released", k["id"], note=f"{k['request_no']} · lapsed", user_id=user_id)
+    if rows:
+        db.commit()
+    return len(rows)
 
 
 def set_copy(db, copy_id, status, pack_id=False):
@@ -197,6 +222,10 @@ def seed(db):
     if db.execute("SELECT 1 FROM cssd_checklist_items LIMIT 1").fetchone() is None:
         for n, (stage, text) in enumerate(SEED_CHECKLIST):
             db.execute("INSERT INTO cssd_checklist_items (stage, text, sort) VALUES (?, ?, ?)", (stage, text, n))
+    if db.execute("SELECT 1 FROM cssd_bins LIMIT 1").fetchone() is None:  # starter rack (59c-1), edited in CSSD Setup
+        for rack, shelf, b in [("R1", "S1", "B1"), ("R1", "S1", "B2"), ("R1", "S2", "B1"), ("R1", "S2", "B2")]:
+            db.execute("INSERT INTO cssd_bins (code, rack, shelf, bin) VALUES (?, ?, ?, ?)",
+                       (f"{rack}-{shelf}-{b}", f"Rack {rack[1:]}", f"Shelf {shelf[1:]}", f"Bin {b[1:]}"))
     _seed(db)
     for r in db.execute("""SELECT id FROM cssd_sets s WHERE NOT EXISTS
                            (SELECT 1 FROM cssd_set_versions v WHERE v.set_id = s.id)""").fetchall():

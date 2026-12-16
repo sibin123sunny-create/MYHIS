@@ -1589,7 +1589,7 @@ each pushed after a full test run.
 
 ---
 
-## Phase 59 — CSSD (central sterile services) — 59a–59b built; paused by the user (59c next when resumed)
+## Phase 59 — CSSD (central sterile services) — 59a–59b built; 59c resumed by the user (16 Dec), 59d waits
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
 sterilization records Saudi MOH / CBAHI require, and a failed load can be recalled to the patients it reached.
@@ -1646,6 +1646,29 @@ AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biolo
   sealer tests weekly (due or failed shown on Sterile Processing); instrument repairs (`cssd_repairs`) opened by
   inspection damage or shortfall and followed to Repaired / Replaced / Condemned / Found. **Moved to 59c:** SFDA
   registration and GTIN / UDI on instrument and implant items (with the loaner implant sets).
+
+- **59c plan (user, 16 Dec: "Start CSSD 59c"; three parts, each with its own full run and push):**
+  - **59c-1 storage and reservations (P5) – built:** `cssd_bins` (code, rack, shelf, bin; Master → CSSD Setup → Storage bins);
+    `cssd_packs.bin_id`; put-away by scanning the bin then the packs, moves between bins (events *Put away*, *Moved*);
+    the Sterile store tab shows each pack's bin and counts packs not put away (acceptance: every released pack located);
+    issue, receive, expiry and recall clear the bin. **Reservations** as columns on the pack (`reserved_ot_request_id`,
+    `reserved_at`, `reserved_by` – no new status, the CHECK lists can't change on existing databases): a Reservations
+    page lists the scheduled surgeries with the sets their services need (`case_target` need), reserved / free sterile
+    counts, *Reserve* picks free packs first expiry first that are still valid at the surgery's start; issuing refuses a
+    pack reserved for another case and preselects the case's reserved packs; reservations are released on page load
+    when the surgery is Cancelled / Completed / Postponed or its start passed more than 24 h ago, and by expiry, recall
+    and receive (events *Reserved*, *Reservation released*).
+  - **59c-2 department requests (P6):** `cssd_requests` (CRQ…) + lines (set, qty, issued qty): a ward / OPD / OT user
+    asks for sets for a location (menu `cssd_requests` view / create / receive, granted on upgrade to `nursing_indent`
+    and `ot_preop` holders); CSSD approves or rejects (reason), allocates free packs first expiry first (reserved packs
+    skipped) and issues through the same issue code; the destination acknowledges receipt by scan (`cssd_packs.ack_at`
+    / `ack_by`); a returned unused pack is checked for integrity – intact goes back to the sterile store (keeps its
+    expiry, needs put-away), not intact is reprocessed. Par levels per location move to 59d (shortfall report).
+  - **59c-3 loaner sets and implant UDI (SFDA):** loaner (vendor) sets received for a surgery (`cssd_loaners`, LN…,
+    vendor from `vendors`, items and implants with GTIN / lot): a temporary set + copy runs the normal cycle (implant
+    BI quarantine included) before use and is reprocessed before going back to the vendor (count checked); implants
+    used on the OT case recorded by GS1 scan (`drugs.parse_barcode`: GTIN, lot, expiry; serial) next to the OT charge
+    line, linked to the patient (`merge.MOVE`). Loaner implant billing (consignment) stays outside 59c.
 
 ### CSSD roadmap – the user's 8-phase plan (16 Dec) mapped onto 59a–59d
 
@@ -1990,7 +2013,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58c and 59a–59b are built (CSSD 59c–59d paused by the user; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58c and 59a–59b are built (CSSD 59c resumed by the user, 59d waits for the user; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -2054,7 +2077,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59b-2; when resumed, CSSD 59c–59d, then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** CSSD 59c (resumed by the user, 16 Dec); after it development pauses again until the user asks – then 59d, then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

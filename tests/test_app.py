@@ -13896,3 +13896,109 @@ def test_form_validation_messages_show_in_arabic(client, app):
         db = get_db()
         db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
         db.commit()
+
+
+def cssd_sterile_pack(app, barcode, days=30):
+    """Put a set copy straight into the sterile store (pack Sterile, expiring in `days`); returns the pack id."""
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM cssd_copies WHERE barcode = ?", (barcode,)).fetchone()
+        exp = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        pid = db.execute("""INSERT INTO cssd_packs (pack_no, copy_id, set_id, status, sterilized_at, expires_at)
+                            VALUES (?, ?, ?, 'Sterile', datetime('now', 'localtime'), ?)""",
+                         (f"PKT-{barcode}-{days}", c["id"], c["set_id"], exp)).lastrowid
+        db.execute("UPDATE cssd_copies SET status = 'Sterile', pack_id = ? WHERE id = ?", (pid, c["id"]))
+        db.commit()
+        return pid
+
+
+def test_cssd_59c1_storage_bins_put_away_and_surgery_reservations(client, app):
+    """59c-1: released packs are put in a rack / shelf / bin by scan and moved between bins; packs are reserved for a
+    scheduled surgery (first expiry first, valid at its start), refused for anything else, released when the surgery
+    is postponed, preselected and issued for the case (bin and reservation cleared)."""
+    login(client)
+    rid = ot_ready_request(client, app)
+    start = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d 09:00")
+    with app.app_context():
+        db = get_db()
+        s001 = db.execute("SELECT id FROM services WHERE code = 'S001'").fetchone()[0]
+        lap = db.execute("SELECT id FROM cssd_sets WHERE code = 'LAP-MAJ'").fetchone()[0]
+        minor = db.execute("SELECT id FROM cssd_sets WHERE code = 'MINOR'").fetchone()[0]
+        db.execute("INSERT INTO cssd_service_sets (service_id, set_id, qty) VALUES (?, ?, 2), (?, ?, 1)", (s001, lap, s001, minor))
+        db.execute("UPDATE ot_requests SET status = 'Scheduled', scheduled_start = ? WHERE id = ?", (start, rid))
+        req_no = db.execute("SELECT request_no FROM ot_requests WHERE id = ?", (rid,)).fetchone()[0]
+        loc = db.execute("SELECT id FROM cssd_locations WHERE kind = 'Procedure room'").fetchone()[0]
+        db.commit()
+    p1 = cssd_sterile_pack(app, "LAP-MAJ-01", 30)
+    p2 = cssd_sterile_pack(app, "LAP-MAJ-02", 1)     # expires before the surgery: never reserved for it
+    p3 = cssd_sterile_pack(app, "MINOR-01", 30)
+
+    # every released pack must be located: the store shows the packs without a bin
+    page = client.get("/cssd/?tab=store").get_data(as_text=True)
+    assert "3 sterile packs are not in a storage bin yet." in page and "Not in a bin" in page
+    t = token(client, "/cssd/?tab=store")
+    r = client.post("/cssd/put-away", data={"_csrf": t, "bin_code": "R9-X", "codes": "LAP-MAJ-01"}, follow_redirects=True)
+    assert "No storage bin with code R9-X." in r.get_data(as_text=True)
+    r = client.post("/cssd/put-away", data={"_csrf": t, "bin_code": "r1-s1-b1", "codes": "LAP-MAJ-01 LAP-MAJ-02 MINOR-01"},
+                    follow_redirects=True)
+    assert "3 packs placed in bin R1-S1-B1." in r.get_data(as_text=True)
+    r = client.post("/cssd/put-away", data={"_csrf": t, "bin_code": "R1-S1-B1", "codes": "LAP-MAJ-01"}, follow_redirects=True)
+    assert "already in this bin" in r.get_data(as_text=True)
+    client.post("/cssd/put-away", data={"_csrf": t, "bin_code": "R1-S1-B2", "codes": "LAP-MAJ-01"})
+    with app.app_context():
+        db = get_db()
+        ev = [tuple(r_) for r_ in db.execute("""SELECT event, note FROM cssd_events WHERE pack_id = ? ORDER BY id""", (p1,))]
+        assert ev == [("Put away", "R1-S1-B1"), ("Moved", "R1-S1-B1 → R1-S1-B2")]
+        b1 = db.execute("SELECT id FROM cssd_bins WHERE code = 'R1-S1-B1'").fetchone()[0]
+    assert "not in a storage bin" not in client.get("/cssd/?tab=store").get_data(as_text=True)
+    assert "LAP-MAJ-02" in client.get(f"/cssd/?tab=store&bin={b1}").get_data(as_text=True)
+    # a bin holding packs can't be made inactive; a new bin is added in CSSD Setup
+    t = token(client, "/master/cssd/bins")
+    r = client.post(f"/master/cssd/bins/{b1}", data={"_csrf": t, "code": "R1-S1-B1", "rack": "Rack 1"}, follow_redirects=True)
+    assert "Move the packs out of this bin before making it inactive." in r.get_data(as_text=True)
+    r = client.post("/master/cssd/bins", data={"_csrf": t, "code": "r2-s1-b1", "rack": "Rack 2", "shelf": "Shelf 1",
+                                               "active": "1"}, follow_redirects=True)
+    assert "Bin R2-S1-B1 saved." in r.get_data(as_text=True)
+
+    # reservations: the surgery needs 2 laparotomy sets and 1 minor set; one laparotomy pack expires before it
+    page = client.get("/cssd/reservations").get_data(as_text=True)
+    assert req_no in page and "Major laparotomy set" in page
+    t = token(client, "/cssd/reservations")
+    r = client.post(f"/cssd/reservations/{rid}/reserve", data={"_csrf": t}, follow_redirects=True)
+    assert f"2 packs reserved for {req_no}. Not enough sterile packs: Major laparotomy set (1)." in r.get_data(as_text=True)
+    with app.app_context():
+        held = {r_[0] for r_ in get_db().execute("SELECT id FROM cssd_packs WHERE reserved_ot_request_id = ?", (rid,))}
+        assert held == {p1, p3}
+    # a reserved pack can't be issued for anything else
+    t = token(client, "/cssd/issue")
+    r = client.post("/cssd/issue", data={"_csrf": t, "location_id": str(loc), "received_by_name": "Nurse Huda",
+                                         "codes": "LAP-MAJ-01"}, follow_redirects=True)
+    assert f"LAP-MAJ-01 is reserved for surgery {req_no}" in r.get_data(as_text=True)
+    # postponing the surgery lapses the reservation when the store is opened
+    with app.app_context():
+        get_db().execute("UPDATE ot_requests SET status = 'Postponed' WHERE id = ?", (rid,))
+        get_db().commit()
+    client.get("/cssd/")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM cssd_packs WHERE reserved_ot_request_id IS NOT NULL").fetchone()[0] == 0
+        assert db.execute("SELECT note FROM cssd_events WHERE pack_id = ? AND event = 'Reservation released'",
+                          (p1,)).fetchone()[0] == f"{req_no} · lapsed"
+        db.execute("UPDATE ot_requests SET status = 'Scheduled' WHERE id = ?", (rid,))
+        db.commit()
+    t = token(client, "/cssd/reservations")
+    client.post(f"/cssd/reservations/{rid}/reserve", data={"_csrf": t})
+    r = client.post(f"/cssd/reservations/{rid}/release", data={"_csrf": t}, follow_redirects=True)
+    assert "2 reserved packs released." in r.get_data(as_text=True)
+    client.post(f"/cssd/reservations/{rid}/reserve", data={"_csrf": t})
+    # issuing for the case preselects its reserved packs; the bin and the reservation are cleared on issue
+    page = client.get(f"/cssd/issue?ot_request_id={rid}").get_data(as_text=True)
+    assert 'value="LAP-MAJ-01" aria-label="LAP-MAJ-01" checked' in page and 'value="LAP-MAJ-02" aria-label="LAP-MAJ-02" >' in page
+    t = token(client, f"/cssd/issue?ot_request_id={rid}")
+    client.post("/cssd/issue", data={"_csrf": t, "ot_request_id": str(rid), "location_id": str(loc),
+                                     "received_by_name": "Nurse Huda", "copy_code": ["LAP-MAJ-01", "MINOR-01"]})
+    with app.app_context():
+        rows = get_db().execute("SELECT status, bin_id, reserved_ot_request_id, ot_request_id FROM cssd_packs WHERE id IN (?, ?)",
+                                (p1, p3)).fetchall()
+        assert [tuple(r_) for r_ in rows] == [("Issued", None, None, rid)] * 2
+        assert get_db().execute("SELECT bin_id FROM cssd_packs WHERE id = ?", (p2,)).fetchone()[0] == b1
