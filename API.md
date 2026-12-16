@@ -659,7 +659,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/encounters/<int:eid>/doctor-note` | `encounters.save_doctor_note` | encounters | Front office's note to the doctor (optional); shown on the EMR patient list and chart. |
 | GET,POST | `/encounters/<int:eid>/edit` | `encounters.edit` | encounters | Edit |
 | GET | `/encounters/<int:eid>/print` | `encounters.print_slip` | encounters | Print slip |
-| GET,POST | `/encounters/new` | `encounters.create` | encounters | New encounter: from an appointment (?appointment_id=, checks it in) or a walk-in (?patient_id=). |
+| GET,POST | `/encounters/new` | `encounters.create` | encounters | New encounter: from an appointment (?appointment_id=, checks it in) or a walk-in (?patient_id=); `chief_complaint` is the *Reason for visit* (pre-filled from the appointment, shown to the doctor only). |
 | GET | `/encounters/patient-search` | `encounters.patient_search` | encounters | Patient search |
 | GET | `/encounters/token-display` | `encounters.token_display` | encounters | Waiting-area screen: the token each doctor called last, refreshed every few seconds. |
 | GET | `/front-office/` | `dashboard.front_office` | fo_dashboard | Front Office → Dashboard: today's appointments and counts. |

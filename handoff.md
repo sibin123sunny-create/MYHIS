@@ -47,16 +47,16 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `main` is clean and pushed at `043f0bb` (16 Dec): Blood Bank 58a–58c complete (donor screening → collection →
-  processing / testing / release → stock → requests, cross-match → issue, bedside check, transfusion, reactions),
-  **CSSD 59a–59b** (sets, wash / inspect / pack, sterilization loads with indicators, Bowie-Dick gate, machine QC,
-  repairs, sterile store, issue to locations or for a surgery / procedure, recall) and the **Arabic fix** for
-  validation messages plus a whole-app Arabic sweep (section 14).
+- `main` is clean and pushed at `818d8cc` (16 Dec): Blood Bank 58a–58c complete, **CSSD 59a–59d complete** (sets,
+  wash / inspect / pack, loads with indicators, Bowie-Dick gate, machine QC, repairs, storage bins, reservations,
+  department requests, loaner sets, implant register, non-conformances, recalls, licence check, dashboard / report /
+  par levels; sections 11–19), the **Arabic fix** for validation messages (section 14) and the encounter's **Reason
+  for visit** (section 20).
 - **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d – CSSD is complete.**
   Don't start a new phase until the user asks (front-office flow part proposed, see section 19).
-- **295 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **295 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
-  `instance/hms.sqlite`).
+  `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
   `dr-pull --from <share>` / `dr-status` / `dr-restore --into <folder>` (standby); runbook in `README.md`.
   **Worker:** `flask --app hms worker` (hourly bundle + NAS / SAN / S3 copies, downtime sheet).
@@ -236,7 +236,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD complete (sections 15–19); don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 20 (Reason for visit), then 19 (CSSD 59d-2, with the front-office review). CSSD complete (sections 11–19); development paused (user, 16 Dec: "Not now" to the front-office part) – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of

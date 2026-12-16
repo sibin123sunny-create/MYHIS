@@ -1513,7 +1513,7 @@ A visit: OP, ER or IP. Token, visit type, payer, status, EMR completion.
 | insurance_id | INTEGER | yes |  | → patient_insurance |
 | referral_source | TEXT | yes |  |  |
 | referred_by | TEXT | yes |  |  |
-| chief_complaint | TEXT | yes |  |  |
+| chief_complaint | TEXT | yes |  |  (shown as *Reason for visit*: from the appointment or typed at the desk; doctor only) |
 | notes | TEXT | yes |  |  |
 | status | TEXT | no | 'Open' |  |
 | cancel_reason | TEXT | yes |  |  |

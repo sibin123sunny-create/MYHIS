@@ -1,14 +1,15 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. The newest dated section (currently **14**) comes first.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **20**) is the last one, and sections 02 / 06 hold the current state and next step.
 
-## Current state (updated 15 Dec 2026)
+## Current state (updated 16 Dec 2026)
 
 Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
 The module list further down is the full target roadmap; this section records what exists.
 
 ### Run and test
-- Dev server: `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (database `instance/hms.sqlite`).
+- Dev server: `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (database `instance/hms.sqlite`); the
+  browser pane's `.claude/launch.json` entry "hms" runs the same app on port 5000 without debug.
 - Backup: `flask --app hms backup-db [--to <folder>] [--keep 14]` (`db.backup`: online copy + integrity check +
   uploads; restore steps in `README.md`).
 - Tests: `.venv/Scripts/python -m pytest -q` (all in `tests/test_app.py`; keep them passing).
@@ -83,7 +84,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–20 min, 295 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 295 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far

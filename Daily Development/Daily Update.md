@@ -4987,3 +4987,4 @@ No development commits on 12 and 13 Dec.
   order / prescription prints, pharmacy prescription print, mobile input check) – proposed, waiting for the user.
 - **59d-2 full suite:** 295 passed (20 min); committed and pushed.
 - **Reason for visit (user):** the encounter field is now *Reason for visit* (from the appointment or typed), shown only to the doctor, off the visit slip and prescription; the doctor picks the chief complaints himself.
+- **Docs check (user asked):** handover pointers (section 20), current state (`818d8cc`), dev-server ports (5001 / browser pane 5000) and test time (~21 min) brought up to date. Front-office part: user said "Not now".
