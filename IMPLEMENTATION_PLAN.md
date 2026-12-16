@@ -1589,7 +1589,7 @@ each pushed after a full test run.
 
 ---
 
-## Phase 59 — CSSD (central sterile services) — 59a–59c built; 59d resumed by the user (16 Dec)
+## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
 sterilization records Saudi MOH / CBAHI require, and a failed load can be recalled to the patients it reached.
@@ -1685,7 +1685,7 @@ AAMI ST79 / ISO 17665 (steam), ISO 11140 (chemical indicators), ISO 11138 (biolo
     recall back to the last negative BI) with *Recall these loads too*; closure (`override`) needs every notice
     recorded (who was told, when), no recalled pack still out, and a closure note; a recall also raises a
     non-conformance (and so an incident).
-  - **59d-2 dashboard, reports, par levels, licence (P8 / P5):** CSSD dashboard (sets by stage, loads running /
+  - **59d-2 dashboard, reports, par levels (P8 / P5) – built (licence check went into 59d-1):** CSSD dashboard (sets by stage, loads running /
     quarantined, overdue BI, packs expiring within 7 days, open requests / recalls / non-conformances / repairs, QC
     due); MIS for a date range (received, washed, packed, loads per sterilizer with failures, BI / Bowie-Dick failure
     rates, turnaround dirty → sterile, packs issued per location, consumables taken from the CSSD sub-store; CSV,
@@ -2037,7 +2037,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58c and 59a–59c are built (CSSD 59d waits for the user; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58c and 59a–59d are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -2101,7 +2101,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59c (16 Dec); when the user asks: CSSD 59d, then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59d (16 Dec); proposed: the front-office flow part (nurse token call, nurse intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check), then then the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

@@ -4981,3 +4981,8 @@ No development commits on 12 and 13 Dec.
   loads since its last negative BI, closure), and an optional licence requirement for releasing loads and closing
   recalls.
 - **59d-1 full suite:** 294 passed (20 min); committed and pushed.
+- **59d-2:** CSSD dashboard, period report (CSV) and par levels per location with one-click shortfall requests.
+  **CSSD (phase 59) complete.** The user described the outpatient front-office workflow; a review found six gaps
+  (nurse token call, nurse allergy / history intake, structured follow-up, front-office "doctor completed" queue with
+  order / prescription prints, pharmacy prescription print, mobile input check) – proposed, waiting for the user.
+- **59d-2 full suite:** 295 passed (20 min); committed and pushed.

@@ -14318,3 +14318,63 @@ def test_cssd_59d1_nonconformance_incident_and_recall_workflow(client, app):
     assert "recorded; incident" in body and "Wet pack" in body
     with app.app_context():
         assert get_db().execute("SELECT event FROM cssd_events WHERE event = 'Non-conformance'").fetchone() is not None
+
+
+def test_cssd_59d2_dashboard_report_and_par_levels(client, app):
+    """59d-2: the CSSD dashboard counts stages and what needs attention (overdue BI, expiring packs, recalls …); the
+    report for a period gives loads per sterilizer with BI / Bowie-Dick failure rates, turnaround, packs per location
+    and consumables (CSV too); par levels per location show packs held and on order, and the shortfall becomes a
+    set request."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        loc = db.execute("SELECT id FROM cssd_locations WHERE kind = 'Procedure room'").fetchone()[0]
+        minor = db.execute("SELECT id FROM cssd_sets WHERE code = 'MINOR'").fetchone()[0]
+        lap = db.execute("SELECT id FROM cssd_sets WHERE code = 'LAP-MAJ'").fetchone()[0]
+    today = date.today().isoformat()
+    cssd_load_row(app, "LD-BI1", status="Quarantine", bi_result="Pending", started=f"{date.today() - timedelta(days=3)} 08:00:00")
+    cssd_load_row(app, "LD-F1", status="Failed", started=f"{today} 07:00:00")
+    cssd_load_row(app, "LD-P1", status="Recalled", bi_result="Positive", started=f"{today} 06:00:00")
+    cssd_bowie_dick(app)
+    cssd_bowie_dick(app, "Fail")
+    soon = cssd_sterile_pack(app, "MINOR-01", 3)
+    held = cssd_sterile_pack(app, "MINOR-02", 30)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE cssd_packs SET status = 'Issued', location_id = ? WHERE id = ?", (loc, held))
+        db.execute("UPDATE cssd_copies SET status = 'Issued' WHERE pack_id = ?", (held,))
+        db.commit()
+    page = client.get("/cssd/dashboard/").get_data(as_text=True)
+    assert "LD-BI1" in page and "Biological indicators not read after 48 hours" in page
+    assert "Sterile packs expiring within 7 days" in page
+    report = client.get(f"/cssd/dashboard/report?from={today}&to={today}").get_data(as_text=True)
+    assert "Steam Sterilizer 1" in report and "1 / 1 (100.0 %)" in report and "1 / 2 (50.0 %)" in report
+    r = client.get(f"/cssd/dashboard/report?from={today}&to={today}&format=csv")
+    assert r.mimetype == "text/csv" and "Loads failed,1" in r.get_data(as_text=True)
+
+    # par levels: 3 minor sets at the procedure room, 1 held there → short 2; 1 laparotomy set → short 1
+    t = token(client, "/cssd/dashboard/par")
+    r = client.post("/cssd/dashboard/par", data={"_csrf": t, "location_id": str(loc), "set_id": str(minor), "qty": "101"},
+                    follow_redirects=True)
+    assert "Par level: 0 to 100 packs (0 removes it)." in r.get_data(as_text=True)
+    client.post("/cssd/dashboard/par", data={"_csrf": t, "location_id": str(loc), "set_id": str(minor), "qty": "3"})
+    client.post("/cssd/dashboard/par", data={"_csrf": t, "location_id": str(loc), "set_id": str(lap), "qty": "1"})
+    with app.app_context():
+        from hms.cssd.dashboard import par_rows
+        rows = {x["set_id"]: (x["qty"], x["held"], x["on_order"], x["short"]) for x in par_rows(get_db(), loc)}
+    assert rows == {minor: (3, 1, 0, 2), lap: (1, 0, 0, 1)}
+    assert "Locations below par" in client.get("/cssd/dashboard/").get_data(as_text=True)
+    r = client.post(f"/cssd/dashboard/par/{loc}/request", data={"_csrf": t}, follow_redirects=True)
+    assert "3 packs." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        q = db.execute("SELECT * FROM cssd_requests ORDER BY id DESC").fetchone()
+        lines = {x["set_id"]: x["qty"] for x in db.execute("SELECT * FROM cssd_request_lines WHERE request_id = ?", (q["id"],))}
+        assert (q["location_id"], q["status"], lines) == (loc, "Requested", {minor: 2, lap: 1})
+        rows = {x["set_id"]: x["short"] for x in par_rows(db, loc)}
+    assert rows == {minor: 0, lap: 0}   # now on order
+    r = client.post(f"/cssd/dashboard/par/{loc}/request", data={"_csrf": t}, follow_redirects=True)
+    assert "has no shortfall against its par levels" in r.get_data(as_text=True)
+    client.post("/cssd/dashboard/par", data={"_csrf": t, "location_id": str(loc), "set_id": str(lap), "qty": "0"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM cssd_par_levels WHERE set_id = ?", (lap,)).fetchone()[0] == 0

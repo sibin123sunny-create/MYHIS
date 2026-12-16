@@ -3767,6 +3767,18 @@ CREATE TABLE IF NOT EXISTS cssd_recall_notices (
 CREATE INDEX IF NOT EXISTS ix_cssd_recall_notices_recall_id ON cssd_recall_notices(recall_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_recall_notices_patient_id ON cssd_recall_notices(patient_id);
 
+-- CSSD 59d-2: how many sterile packs of a set each location keeps (shortfall → set request)
+CREATE TABLE IF NOT EXISTS cssd_par_levels (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    location_id INTEGER NOT NULL REFERENCES cssd_locations(id),
+    set_id      INTEGER NOT NULL REFERENCES cssd_sets(id),
+    qty         INTEGER NOT NULL DEFAULT 1,
+    updated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_by  INTEGER REFERENCES users(id),
+    UNIQUE (location_id, set_id)
+);
+CREATE INDEX IF NOT EXISTS ix_cssd_par_levels_set_id ON cssd_par_levels(set_id);
+
 -- Implants placed in a patient (GS1 / UDI from the package), recorded on the OT case (SFDA traceability)
 CREATE TABLE IF NOT EXISTS ot_implant_uses (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,

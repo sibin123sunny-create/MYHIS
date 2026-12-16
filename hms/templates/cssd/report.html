@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD report") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD report") }}</h1>
+    <p class="muted">{{ d_from|nice_date }} – {{ d_to|nice_date }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssddash.index') }}">{{ tr("CSSD dashboard") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssddash.report', **{'from': d_from.isoformat(), 'to': d_to.isoformat(), 'format': 'csv'}) }}">{{ tr("CSV") }}</a>
+    <button class="btn ghost" type="button" data-print>{{ tr("Print") }}</button></div>
+</div>
+<section class="card">
+  <form method="get" class="inline">
+    <label>{{ tr("From") }} <input type="date" name="from" value="{{ d_from.isoformat() }}"></label>
+    <label>{{ tr("To") }} <input type="date" name="to" value="{{ d_to.isoformat() }}"></label>
+    <button class="btn">{{ tr("Show") }}</button>
+  </form>
+  <table>
+    <tbody>
+      <tr><td>{{ tr("Sets received for reprocessing") }}</td><td class="right">{{ m.received }}</td></tr>
+      <tr><td>{{ tr("Wash cycles") }}</td><td class="right">{{ m.washes }}{% if m.washes_failed %} · {{ tr("failed") }} {{ m.washes_failed }}{% endif %}</td></tr>
+      <tr><td>{{ tr("Packs made") }}</td><td class="right">{{ m.packed }}</td></tr>
+      <tr><td>{{ tr("Sterilization loads") }}</td><td class="right">{{ m.total_loads }}{% if m.load_failed %} · {{ tr("failed") }} {{ m.load_failed }} ({{ pct(m.load_failed, m.total_loads) }} %){% endif %}{% if m.load_recalled %} · {{ tr("recalled") }} {{ m.load_recalled }}{% endif %}</td></tr>
+      <tr><td>{{ tr("Biological indicators positive") }}</td><td class="right">{{ m.bi_positive }} / {{ m.bi_read }}{% if m.bi_read %} ({{ pct(m.bi_positive, m.bi_read) }} %){% endif %}</td></tr>
+      <tr><td>{{ tr("Bowie-Dick tests failed") }}</td><td class="right">{{ m.bd_failed }} / {{ m.bd_tests }}{% if m.bd_tests %} ({{ pct(m.bd_failed, m.bd_tests) }} %){% endif %}</td></tr>
+      <tr><td>{{ tr("Turnaround from dirty receipt to sterile release") }}</td><td class="right">{% if m.turnaround_hours is not none %}{{ tr("%(h)s hours on average (%(n)s packs)", h=m.turnaround_hours, n=m.turnaround_n) }}{% else %}—{% endif %}</td></tr>
+    </tbody>
+  </table>
+</section>
+<div class="two-col">
+<section class="card">
+  <h2>{{ tr("Loads per sterilizer") }}</h2>
+  {% if m.loads %}
+  <table>
+    <thead><tr><th>{{ tr("Sterilizer") }}</th><th class="right">{{ tr("Loads") }}</th><th class="right">{{ tr("Failed") }}</th><th class="right">{{ tr("Recalled") }}</th><th class="right">{{ tr("BI positive") }}</th></tr></thead>
+    <tbody>{% for x in m.loads %}<tr><td>{{ x.machine }}</td><td class="right">{{ x.loads }}</td><td class="right">{{ x.failed or 0 }}</td><td class="right">{{ x.recalled or 0 }}</td><td class="right">{{ x.bi_positive or 0 }} / {{ x.bi_read or 0 }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">{{ tr("Nothing in this period.") }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>{{ tr("Packs issued per location") }}</h2>
+  {% if m.issued %}
+  <table>
+    <tbody>{% for x in m.issued %}<tr><td>{{ x.location }}</td><td class="right">{{ x.n }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">{{ tr("Nothing in this period.") }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>{{ tr("Consumables used from the CSSD store") }}</h2>
+  {% if m.consumables %}
+  <table>
+    <tbody>{% for x in m.consumables %}<tr><td>{{ x.item }} <span class="mono muted small">{{ x.code or '' }}</span></td><td class="right">{{ x.qty|round(0)|int }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">{{ tr("Nothing in this period.") }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>{{ tr("Non-conformances") }}</h2>
+  {% if m.nonconformances %}
+  <table>
+    <tbody>{% for x in m.nonconformances %}<tr><td>{{ tr(x.kind) }}</td><td class="right">{{ x.n }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">{{ tr("Nothing in this period.") }}</p>{% endif %}
+</section>
+</div>
+{% endblock %}

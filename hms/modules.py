@@ -290,7 +290,7 @@ MODULES = {
         "icon": "🧼",
         "menu": [
             {"key": "cssd_process", "label": "Sterile Processing", "endpoint": "cssd.index",
-             "blueprints": ["cssd", "cssdqc", "cssdalloc", "cssdloan", "cssdnc"],
+             "blueprints": ["cssd", "cssdqc", "cssdalloc", "cssdloan", "cssdnc", "cssddash"],
              "actions": ["view", "edit", "release", "override", "issue"]},
             {"key": "cssd_requests", "label": "Set Requests", "endpoint": "cssdreq.index", "blueprints": ["cssdreq"],
              "actions": ["view", "create", "acknowledge"]},

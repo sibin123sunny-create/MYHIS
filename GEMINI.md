@@ -38,10 +38,12 @@ Look things up in these as needed:
      (sections 02 and 06).
   5. Run the full suite.
   6. Commit and push.
-- **Development paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c (done) and then CSSD 59d only (16 Dec:
-  "Start CSSD 59d"; parts 59d-1 non-conformance / recall, 59d-2 dashboard / reports / par levels / licence check).**
-  The standing instruction to keep building automatically stays suspended: after 59d, do **not** start a new phase until
-  the user says so; when asked what's next, propose options from `IMPLEMENTATION_PLAN.md` and wait.
+- **Development paused after 59b-2 (user, 16 Dec); the user then resumed CSSD 59c and 59d – both done, CSSD complete.**
+  The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
+  says so. Proposed next (user's outpatient workflow review, 16 Dec): a front-office flow part – nurse token call,
+  nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
+  queue (bill services or print order details, book the follow-up, print the prescription, admission link),
+  prescription print in the pharmacy, mobile-number input check – waiting for the user's go-ahead.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -52,7 +54,7 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 294; they take about 14–17 minutes, and all must pass. The user
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 295; they take about 14–17 minutes, and all must pass. The user
   wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
   since the last passing run.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

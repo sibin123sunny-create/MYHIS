@@ -52,9 +52,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   **CSSD 59a–59b** (sets, wash / inspect / pack, sterilization loads with indicators, Bowie-Dick gate, machine QC,
   repairs, sterile store, issue to locations or for a surgery / procedure, recall) and the **Arabic fix** for
   validation messages plus a whole-app Arabic sweep (section 14).
-- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c (done) and then 59d only
-  ("Start CSSD 59d").** After 59d don't start a new phase until the user asks.
-- **294 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
+- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d – CSSD is complete.**
+  Don't start a new phase until the user asks (front-office flow part proposed, see section 19).
+- **295 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–17 minutes, all in `tests/test_app.py`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`).
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -236,7 +236,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD 59c done (sections 15–17), 59d resumed by the user; after 59d don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 14 (Arabic for validation messages, Claude Code), then 13. CSSD complete (sections 15–19); don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Latest session (15 Dec, Antigravity):** Phase 58a (Blood Bank masters, donor registration, e-questionnaire &
    manual screening, deferral blocking, physical exam; `b7d1d2f`) finished, hardened, browser-checked, and cleared of
@@ -1231,3 +1231,58 @@ The user asked about the carried gap "≈ 410 validation messages without Arabic
 2. Build **59d-2** (CSSD dashboard, MIS report with CSV / print, par levels per location with shortfall → request) –
    full run, push.
 3. Then **stop**: development pauses until the user asks.
+
+## 19 · Session Handover — 2026-12-16 (Claude Code → next agent): phase 59d-2 CSSD dashboard, report, par levels
+
+### Session Metadata
+- **Date:** 2026-12-16, about 11:00–13:00 local. **Outgoing agent:** Claude Code. **Branch:** `main`.
+- **Base commit:** `f99bc4e` (59d-1, 294 tests passed). The 59d-2 commit follows this section. **CSSD (phase 59) is
+  complete.**
+
+### Session History & Objective
+- Last part of 59d. Mid-way the user started the dev server (`preview_start` "hms", port 5000 from
+  `.claude/launch.json`, dev database), asked about the mobile-number check on booking, and described the outpatient
+  front-office workflow; a read-only review mapped it against the code (gaps below). The user said **"Finish 59d-2
+  first"**; the front-office part waits for the user.
+
+### What Changed (59d-2)
+- New `hms/cssd/dashboard.py`: blueprint `cssddash` (`/cssd/dashboard`: `index`, `report` (+ CSV), `par` GET / POST,
+  `request_shortfall` POST `/par/<lid>/request`); `figures`, `mis`, `par_rows`, `pct`.
+- `hms/schema.sql`: `cssd_par_levels` (UNIQUE location × set). `hms/modules.py`: `cssddash` on `cssd_process`.
+  `hms/__init__.py`, `hms/i18n.py` (`cssd.dashboard`).
+- Templates: new `cssd/dashboard.html`, `cssd/report.html`, `cssd/par.html`; `cssd/index.html` button *CSSD dashboard*.
+- `hms/translations/ar.json` +47; `tests/test_app.py` + `test_cssd_59d2_dashboard_report_and_par_levels`.
+- Docs: `API.md` (+4 routes, 753), `DATABASE.md` (245 tables), `ARCHITECTURE.md`, `CLAUDE.md` / `GEMINI.md` /
+  `AGENTS.md` (CSSD complete, pause, front-office proposal, 295 tests), `README.md`, `TESTING.md`,
+  `IMPLEMENTATION_PLAN.md`, the daily log.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* the related-tests run after wiring 59d-2 never reported (`Background shell command didn't finish before
+  the previous session ended`). *Why:* the conversation was rewound / the session restarted while it ran.
+  *Fix:* re-checked the files on disk (wiring, templates, test, `i18n-missing` 0), ran the 59d-2 test and the
+  route checks again (4 passed), then the full suite before the push.
+
+### Current System State
+- CSSD complete: dashboard, period report / CSV, par levels with shortfall requests.
+- The dev server may still be running on port 5000 (started from the browser pane; stop it with the pane or
+  `preview_stop`). No new environment variables or dependencies.
+- **Full suite: 295 passed (20 min 09 s).** Committed and pushed as 59d-2.
+
+### Key Decisions & Constraints
+- Par levels count packs **issued to the location and still Issued** (not used / returned) and subtract open request
+  lines, so a shortfall isn't requested twice.
+- The report reads existing rows only (no new counters); turnaround = last *Received dirty* event before packing →
+  sterilized_at.
+
+### Future Plan & Immediate Next Steps (front-office review, 16 Dec – waiting for the user)
+Gaps found against the user's outpatient flow (appointment → registration → visit → nurse → doctor → front office →
+pharmacy / admission):
+1. Nurse token call (only `emr.call` with `emr_patients:consult` exists).
+2. Nurse allergy entry (allergies need `emr_patients:consult`) and a structured personal / social history form.
+3. Doctor's structured follow-up recommendation (none on `encounters`; front office can't see it).
+4. Front-office "doctor completed" queue: `emr_completed_at` isn't shown on the encounters list; bill services or
+   print order details (requisition print needs `emr_patients:print`), book the follow-up pre-filled, print the
+   prescription, admission link.
+5. Prescription print from the pharmacy screens.
+6. Mobile number input: block letters and a clearer message ("Enter the mobile number in digits, e.g. 05XXXXXXXX").
+Don't start these until the user says so.

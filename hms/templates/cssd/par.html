@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Par levels") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Par levels") }}</h1>
+    <p class="muted">{{ tr("How many sterile packs of each set a location keeps. The shortfall is the par less the packs held there and those already on order.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssddash.index') }}">{{ tr("CSSD dashboard") }}</a></div>
+</div>
+<div class="list-form">
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Location") }}</th><th>{{ tr("Set") }}</th><th class="right">{{ tr("Par") }}</th><th class="right">{{ tr("Held") }}</th><th class="right">{{ tr("On order") }}</th><th class="right">{{ tr("Short") }}</th></tr></thead>
+    <tbody>{% for x in rows %}
+      {% if loop.first or x.location_id != rows[loop.index0 - 1].location_id %}
+      <tr><th colspan="5">{{ x.location_name }}</th>
+        <th class="right">{% if can('cssd_process', 'edit') and rows|selectattr('location_id', 'equalto', x.location_id)|selectattr('short', 'gt', 0)|list %}<form method="post" action="{{ url_for('cssddash.request_shortfall', lid=x.location_id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small primary">{{ tr("Request the shortfall") }}</button></form>{% endif %}</th></tr>
+      {% endif %}
+      <tr><td></td><td>{{ x.set_name }} <span class="mono muted small">{{ x.code }}</span></td><td class="right">{{ x.qty }}</td><td class="right">{{ x.held }}</td><td class="right">{{ x.on_order }}</td>
+        <td class="right">{% if x.short %}<span class="badge warn">{{ x.short }}</span>{% else %}0{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">{{ tr("No par levels yet.") }}</p>{% endif %}
+</section>
+{% if can('cssd_process', 'edit') %}
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Set a par level") }}</h2>
+  <label>{{ tr("Location") }} <select name="location_id" required><option value="">{{ tr("Choose…") }}</option>{% for l in locations %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Set") }} <select name="set_id" required><option value="">{{ tr("Choose…") }}</option>{% for s in sets %}<option value="{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}</select></label>
+  <label>{{ tr("Packs to keep (0 removes)") }} <input type="number" name="qty" min="0" max="100" value="2" required></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endif %}
+</div>
+{% endblock %}

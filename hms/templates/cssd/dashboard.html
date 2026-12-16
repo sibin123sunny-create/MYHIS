@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("CSSD dashboard") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("CSSD dashboard") }}</h1>
+    <p class="muted">{{ tr("Where the instrument sets are now, and what needs attention.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssd.index') }}">{{ tr("Sterile Processing") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssddash.report') }}">{{ tr("CSSD report") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssddash.par') }}">{{ tr("Par levels") }}</a></div>
+</div>
+<h2>{{ tr("Sets by stage") }}</h2>
+<div class="stats">
+  {% for s, n in f.stages %}<div class="stat"><div class="n">{{ n }}</div><div class="l">{{ tr(s) }}</div></div>{% endfor %}
+</div>
+<section class="card">
+  <h2>{{ tr("Needs attention") }}</h2>
+  <table>
+    <tbody>
+      <tr><td>{{ tr("Loads running") }}</td><td class="right">{{ f.running }}</td><td><a href="{{ url_for('cssd.index', tab='loads') }}">{{ tr("Loads") }}</a></td></tr>
+      <tr><td>{{ tr("Implant loads in quarantine") }}</td><td class="right">{{ f.quarantine }}</td><td><a href="{{ url_for('cssd.index', tab='loads') }}">{{ tr("Loads") }}</a></td></tr>
+      <tr><td>{{ tr("Biological indicators not read after %(n)s hours", n=bi_hours) }}</td><td class="right">{% if f.bi_overdue %}<span class="badge danger">{{ f.bi_overdue|length }}</span>{% else %}0{% endif %}</td>
+        <td>{% for l in f.bi_overdue %}<a class="mono" href="{{ url_for('cssd.load', lid=l.id) }}">{{ l.load_no }}</a> {% endfor %}</td></tr>
+      <tr><td>{{ tr("Sterile packs expiring within %(n)s days", n=warn_days) }}</td><td class="right">{% if f.expiring %}<span class="badge warn">{{ f.expiring }}</span>{% else %}0{% endif %}</td><td><a href="{{ url_for('cssd.index', tab='store') }}">{{ tr("Sterile store") }}</a></td></tr>
+      <tr><td>{{ tr("Expired packs in the store") }}</td><td class="right">{% if f.expired %}<span class="badge danger">{{ f.expired }}</span>{% else %}0{% endif %}</td><td><a href="{{ url_for('cssd.index', tab='store') }}">{{ tr("Sterile store") }}</a></td></tr>
+      <tr><td>{{ tr("Sterile packs not in a bin") }}</td><td class="right">{% if f.unshelved %}<span class="badge warn">{{ f.unshelved }}</span>{% else %}0{% endif %}</td><td><a href="{{ url_for('cssd.index', tab='store', unshelved=1) }}">{{ tr("Show them") }}</a></td></tr>
+      <tr><td>{{ tr("Open set requests") }}</td><td class="right">{{ f.requests }}</td><td><a href="{{ url_for('cssdalloc.index') }}">{{ tr("Set requests") }}</a></td></tr>
+      <tr><td>{{ tr("Locations below par") }}</td><td class="right">{% if f.shortfalls %}<span class="badge warn">{{ f.shortfalls }}</span>{% else %}0{% endif %}</td><td><a href="{{ url_for('cssddash.par') }}">{{ tr("Par levels") }}</a></td></tr>
+      <tr><td>{{ tr("Open recalls") }}</td><td class="right">{% if f.recalls %}<span class="badge danger">{{ f.recalls }}</span>{% else %}0{% endif %}</td><td><a href="{{ url_for('cssdnc.recalls') }}">{{ tr("Recalls") }}</a></td></tr>
+      <tr><td>{{ tr("Open non-conformances") }}</td><td class="right">{{ f.nonconformances }}</td><td><a href="{{ url_for('cssdnc.nonconformances') }}">{{ tr("Non-conformances") }}</a></td></tr>
+      <tr><td>{{ tr("Instrument repairs open") }}</td><td class="right">{{ f.repairs }}</td><td><a href="{{ url_for('cssdqc.repairs') }}">{{ tr("Instrument repairs") }}</a></td></tr>
+      <tr><td>{{ tr("Loaner sets with us") }}</td><td class="right">{{ f.loaners }}</td><td><a href="{{ url_for('cssdloan.index') }}">{{ tr("Loaner sets") }}</a></td></tr>
+    </tbody>
+  </table>
+  {% for m, t in f.qc %}<div class="flash {{ 'error' if t.state == 'Failed' or t.gate else 'warn' }}">{{ m.name }}: {{ tr(t.test) }} – {{ tr(t.state) }}</div>{% endfor %}
+</section>
+{% endblock %}

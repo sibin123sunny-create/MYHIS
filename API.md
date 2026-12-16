@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (749 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (753 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -348,6 +348,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/cssd/quality/recalls/<int:rid>/more` | `cssdnc.recall_more` | cssd_process | Recall the ticked other loads (`override`, `load_id[]`), each with its own recall pointing to this load. |
 | POST | `/cssd/quality/notice/<int:nid>` | `cssdnc.notify` | cssd_process | Record a recall notice (`edit`): `notified_to`, note. |
 | POST | `/cssd/quality/recalls/<int:rid>/close` | `cssdnc.close` | cssd_process | Close a recall (`override`): every notice recorded, no recalled pack still out, `close_note`; a valid licence when required. |
+| GET | `/cssd/dashboard/` | `cssddash.index` | cssd_process | CSSD dashboard: sets by stage, loads running / in quarantine, BI unread after 48 h, packs expiring within 7 days / expired / not in a bin, open requests, locations below par, recalls, non-conformances, repairs, loaners, machine QC due. |
+| GET | `/cssd/dashboard/report` | `cssddash.report` | cssd_process | MIS for `from` – `to` (default last 30 days, ≤ 366): received, washes, packs, loads per sterilizer (failed / recalled / BI), Bowie-Dick failures, turnaround dirty → sterile, packs per location, consumables, non-conformances; `format=csv` (audited). |
+| GET,POST | `/cssd/dashboard/par` | `cssddash.par` | cssd_process | Par levels per location × set with packs held, on order and short; POST (`edit`) `location_id`, `set_id`, `qty` 0–100 (0 removes). |
+| POST | `/cssd/dashboard/par/<int:lid>/request` | `cssddash.request_shortfall` | cssd_process | Raise a set request for the location's shortfall (`edit`). |
 | GET,POST | `/cssd/qc/` | `cssdqc.index` | cssd_process | Machine QC: per machine the due tests (Bowie-Dick daily – a steam sterilizer takes no load without today's passed test –, leak / soil / foil / seal weekly) and the log; POST records `machine_id`, `test`, `result` Pass / Fail (note required on failure), `cycle_no`, `lot` (`edit`). |
 | GET,POST | `/cssd/qc/repairs` | `cssdqc.repairs` | cssd_process | Instrument repairs opened by inspection (damaged / missing): `show` open / all; POST `repair_id`, `status` (Sent for repair needs `vendor`, Condemned a note), `note` (`edit`). |
 | GET,POST | `/master/cssd/` | `cssdmaster.sets` | cssd_setup | Instrument sets (code, name, items `qty x name [item code]`, packaging, implant flag, mapped services, copies to add). |

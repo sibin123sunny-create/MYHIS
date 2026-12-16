@@ -137,7 +137,7 @@ A doctor-linked login sees only their own appointments.
   runs with vital signs before, at 15 minutes and at the end, within 4 hours of issue; a reaction stops it and goes
   to the blood bank for investigation (severe ones also as an incident). A donor blocked after release recalls the
   units already issued.
-- **CSSD** (phases 59a–59c) – *Master → CSSD Setup*: instrument sets with their instruments and counts (optionally
+- **CSSD** (phases 59a–59d) – *Master → CSSD Setup*: instrument sets with their instruments and counts (optionally
   linked to Item Master; every change of instruments kept as a new composition version), the surgery / procedure /
   dental services each set is used for, physical copies with barcodes, sterilizers / washers / sealers, packaging
   with shelf life, locations (OT theatres, OPD clinics, procedure rooms, wards, ER), inspection and packing
@@ -168,7 +168,10 @@ A doctor-linked login sees only their own appointments.
   *Recalls*: a positive biological indicator on a released load opens a recall listing the doctor of every patient
   whose pack was used and infection control to tell, the packs to get back and the sterilizer's other loads since its
   last negative indicator; it closes only when all are done. Personnel → Licences can require a valid practising
-  licence for releasing loads and closing recalls. Grant *Sterile Processing* by hand; *Set Requests* is given on upgrade to users of Patient Indent or the OT pre-op
+  licence for releasing loads and closing recalls. *CSSD dashboard* (59d-2): sets by stage and what needs attention;
+  a report for any period (loads per sterilizer, indicator and Bowie-Dick failure rates, turnaround, packs per
+  location, consumables; CSV); *par levels* – how many packs each location keeps, with a one-click request for the
+  shortfall. Grant *Sterile Processing* by hand; *Set Requests* is given on upgrade to users of Patient Indent or the OT pre-op
   checklist.
 - **Reports & BI** – Executive Summary KPIs, Bed Occupancy & ALOS (with 30-day readmissions and mortality), ER
   Waiting Times against triage targets, Revenue & Collections (by bill type, payer, department and payment mode cash
@@ -801,5 +804,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
   consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
   lists, hosting in the Kingdom.
-- **Modules:** CSSD 59d ( non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
+- **Modules:** front-office flow additions (nurse token call, nurse intake, structured follow-up, doctor-completed queue), ( non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
   SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

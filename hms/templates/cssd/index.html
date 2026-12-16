@@ -4,7 +4,8 @@
 <div class="head">
   <div><h1>{{ tr("Sterile Processing") }}</h1>
     <p class="muted">{{ tr("Instrument sets from dirty return to sterile use, with every sterilization load monitored.") }}</p></div>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('cssdalloc.index') }}">{{ tr("Set requests") }}{% if waiting_requests %} <span class="badge recollect">{{ waiting_requests }}</span>{% endif %}</a>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('cssddash.index') }}">{{ tr("CSSD dashboard") }}</a>
+    <a class="btn ghost" href="{{ url_for('cssdalloc.index') }}">{{ tr("Set requests") }}{% if waiting_requests %} <span class="badge recollect">{{ waiting_requests }}</span>{% endif %}</a>
     <a class="btn ghost" href="{{ url_for('cssd.reservations') }}">{{ tr("Reservations") }}</a>
     <a class="btn ghost" href="{{ url_for('cssdloan.index') }}">{{ tr("Loaner sets") }}</a>
     <a class="btn ghost" href="{{ url_for('cssdnc.nonconformances') }}">{{ tr("Non-conformances") }}</a>
