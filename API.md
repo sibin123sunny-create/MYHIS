@@ -14,7 +14,7 @@ is defined here (§8) but is built only when the first integration needs it.
 
 | Interface | Consumers | Format | Status |
 |---|---|---|---|
-| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (753 routes, §15) |
+| Pages and forms | Staff browsers | HTML (GET), form POST → redirect | Built (761 routes, §15) |
 | Page-helper JSON | The application's own JavaScript | JSON (GET / POST) | Built (11 `@json_endpoint` helpers, §5) |
 | Protected files | Staff browsers | Image / PDF / XML / JSON / snapshot download | Built (§6) |
 | Print views | Staff browsers | HTML sized for A4 / wristband / label | Built |
@@ -81,7 +81,7 @@ privileges reaches nothing but the home page.
 
 ## 5. Page-helper JSON endpoints
 
-Read-only, called by the application's own scripts, same session and privileges as the page.
+Called by the application's own scripts, same session and privileges as the page (`GET` helpers are read-only; `POST /nursing/mar/<aid>/scan-check` logs scan outcomes).
 
 | Method + path | Used by | Access | Query parameters | Response |
 |---|---|---|---|---|
@@ -124,7 +124,7 @@ Rules for these endpoints:
 | `GET /vendors/contract-file/<cid>` | Vendor contract | Vendors menu |
 | `GET /master/deleted/photo/<row_id>` | Removed patient photo (restore preview) | Deleted Records menu |
 
-Also downloadable generated documents: ZATCA invoice XML (`GET /billing/einvoice/<eid>.xml`), NPHIES FHIR JSON (`GET /insurance/nphies/<mid>/json`), PDPL patient export JSON (`GET /privacy/patient/<pid>/export`), Downtime HTML snapshot (`GET /downtime/snapshot`), and CSV exports (`lab.rejections`, `reports/*`).
+Also downloadable generated documents: ZATCA invoice XML (`GET /billing/einvoice/<eid>.xml`), NPHIES FHIR JSON (`GET /insurance/nphies/<mid>/json`), PDPL patient export JSON (`GET /privacy/patient/<pid>/export`), Downtime HTML snapshot (`GET /downtime/snapshot`), and CSV exports (`lab.rejections`, `cssddash.report`, `reports/*`).
 
 - Files are stored under `instance/uploads/` with generated names and served only through these views (never
   as static files), with `nosniff`. Uploads accept only listed types (JPG, PNG, WebP, PDF) and sizes (5 MB;

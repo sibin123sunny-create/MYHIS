@@ -448,7 +448,7 @@ Printed outputs extend `print_base.html` and follow these rules:
 - Documents handed to the patient are bilingual and fixed, whoever prints them (`{% set patient_print = true %}`:
   English layout and dates, labels as "Arabic · English" via `bi()`, the patient's Arabic name where registered):
   invoice, discharge summary, prescription, consents, wristband, appointment slip, visit / token slip, token screen,
-  admission slip, IP bill. Internal prints (worklists, census, lab reports for now) follow the printing user's
+  admission slip, IP bill. Internal prints (worklists, census, order details, lab reports for now) follow the printing user's
   language.
 
 ---

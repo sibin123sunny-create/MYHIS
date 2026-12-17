@@ -11,6 +11,8 @@ which are the source of truth:
 | `DATABASE.md` | Data model, conventions, ownership, constraints, indexes, migrations, privacy |
 | `API.md` | Endpoints, authentication / authorisation, request / error conventions, integrations |
 
+For the full Saudi-aligned target enterprise HIS module catalogue, see [`vision.md`](vision.md).
+
 When a rule here and a project document disagree, the document wins and this file is corrected in the same
 change. When the code and a document disagree, say so to the user; don't silently "fix" either side.
 
@@ -52,8 +54,9 @@ change. When the code and a document disagree, say so to the user; don't silentl
 ## 3. Project and folder structure
 
 - Application code lives in `hms/`; one module per area, shared rules in engine modules (`inventory.py`,
-  `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `blood_bank/__init__.py`, `allergies.py`,
-  `interactions.py`, `critical.py`, `ews.py`, `order_sets.py`, `ot_tariff.py`, `recycle.py`). Don't create new top-level folders or new layers.
+  `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `blood_bank/__init__.py`, `cssd/__init__.py`,
+  `allergies.py`, `interactions.py`, `critical.py`, `ews.py`, `order_sets.py`, `ot_tariff.py`, `recycle.py`). Don't
+  create new top-level folders or new layers.
 - Templates in `hms/templates/<area>/`; partials start with `_`; prints extend `print_base.html`; pages extend
   `base.html`.
 - Static files: one stylesheet `hms/static/style.css`; one JavaScript file per interactive feature in

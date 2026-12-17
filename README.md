@@ -19,18 +19,20 @@ and the side menu shows that module's pages.
 | **IP Billing** | Final Billing |
 | **Insurance & Claims** | Eligibility, Pre-authorisation, Claims, NPHIES Messages |
 | **Housekeeping** | Bed Cleaning |
-| **Nursing** | Vitals, Early Warning, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Intake / Output, Verbal Orders, Patient Indent, Patient Assignment, Shift Handover |
+| **Nursing** | Vitals, Downtime View, Early Warning, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Blood Transfusion, Intake / Output, Verbal Orders, Patient Indent, Pre-op Checklist, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results, Early Warning Alerts |
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
-| **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Critical Results, Worklist & Reporting, IVF Lab Worklist, Lab Cases, My Lab Work |
+| **CSSD** | Sterile Processing, Set Requests |
+| **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Donor Tests, Cross-match, Critical Results, Worklist & Reporting (Radiology, Cardiology), IVF Lab Worklist, Lab Cases, My Lab Work |
 | **Pharmacy** | Outpatient Panel, Inpatient Panel |
 | **Blood Bank** | Donors & Screening, Blood Collection, Processing & Testing, Blood Stock, Blood Requests |
 | **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Blood Bank Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Diagnostics Setup, Deleted Records |
+| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, OT Tariff, CSSD Setup, Blood Bank Setup, Diagnostics Setup, Deleted Records |
 | **Personnel** | Doctors, Employees (with practising licences) |
 | **Quality & Safety** | Incidents, Infection Control, Quality KPIs |
+| **Privacy (PDPL)** | Privacy Consents, Privacy Notice, Data Retention |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
-| **User Management** | Users |
+| **User Management** | Users, Audit Trail, Backup & Recovery, Scheduled Jobs, Interfaces (HL7) |
 
 **Employees** are staff records with a type: *Doctor*, *Non MD* (social workers, dietitians,
 respiratory therapists, physiotherapists, …), *Nurse* or *Normal User*.
@@ -790,6 +792,9 @@ hms/
   privacy.py       PDPL privacy notice, patient consents and data export
   retention.py     PDPL data retention rules, dry-run and anonymisation
   downtime.py      Downtime View and standalone HTML snapshot export
+  clinical_master.py Master → Chief Complaints and ICD-10 Codes (incl. CSV import)
+  services.py      Service Master (categories, sub-categories, department mapping)
+  merge.py         merge duplicate patient records into the kept MRN
   blood_bank/      Blood Bank: __init__ (thresholds, blocks, seed), masters (ISBT products, questionnaires, bags),
                    donors (registration, public/manual e-questionnaire, verification, blocking, physical exam),
                    collection (ISBT 128 DIN, bag use, units in quarantine, bag labels), processing (separation,
@@ -797,18 +802,20 @@ hms/
                    lab_tests (Laboratory → Donor Tests: receive, enter, authorise), requests (blood requests,
                    patient samples, compatibility, reservation, cross-match), patient_lab (Laboratory → Cross-match),
                    issue (issue, emergency issue, slip, return, charging, reactions), transfusion (Nursing bedside)
+  cssd/            CSSD: __init__ (constants, seeds, events), masters (sets, versions, machines, packaging,
+                   locations, bins, checklists), process (receive, wash, inspect, pack, load, release, store,
+                   put-away, reservations, issue, return unused), qc (Bowie-Dick gate, machine QC, repairs),
+                   requests (department set requests, allocation, acknowledgement), loaners (vendor loaner sets,
+                   OT implant register), quality (non-conformances, positive-BI recalls, notices), dashboard
+                   (dashboard KPIs, MIS report/CSV, par levels)
   templates/, static/style.css, static/logo.png, static/logo-mark.png
 tests/test_app.py
 ```
 
 ## What comes next
 
-The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan*. In short:
+The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan* (and the full Saudi-aligned enterprise target catalogue is in `vision.md`). In short:
 
-- **Saudi readiness:** ZATCA signing and Fatoora connection, NPHIES (eligibility, prior authorisation, claims),
-  barcode medication administration, deterioration alerts and order sets, incident reporting, Arabic / RTL, PDPL
-  consent and retention, a downtime view; Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
-- **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code
-  lists, hosting in the Kingdom.
-- **Modules:** ( non-conformance, dashboard; 59c resumed by the user, 59d waits for the user), maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, patient portal,
-  SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.
+- **Saudi readiness:** ZATCA signing and Fatoora connection (49), live CHI sandbox tests for NPHIES (51), and Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
+- **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code lists, retention periods (56b), hosting in the Kingdom.
+- **Modules:** maternity / NICU, ICU, mortuary, oncology, dialysis, rehabilitation, dietary, home care, HR / payroll, finance / GL, patient portal, telemedicine, SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

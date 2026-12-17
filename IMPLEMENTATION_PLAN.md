@@ -2,10 +2,11 @@
 
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
-SQLite, Jinja, plain JavaScript, pytest. Phases 0–58c and 59a–59b are written up below as built (12–13 wait for a confirmed LIS / PACS
+SQLite, Jinja, plain JavaScript, pytest. Phases 0–58c and 59a–59d (plus the front-office outpatient flow) are written up below as built (12–13 wait for a confirmed LIS / PACS
 vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phase
-49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order).
+49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order; see also
+[`vision.md`](vision.md) for the Saudi-aligned enterprise module catalogue).
 
 Every task below is meant to be one change: implemented, tested, documented and (on request) committed on its
 own. Each phase lists its prerequisites; phases without a dependency between them may be swapped.
@@ -89,7 +90,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
 | 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation with time limits, TTI / ABO testing (Laboratory Donor Tests or Blood Bank entry) with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
 | 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
-| 59 | CSSD (user's 8-phase plan): 59a sets, process, loads with CI / PCD / BI, implant quarantine, release, sterile store, issue to locations / for a surgery, use on the patient, recall (built) · 59b instrument master, set versions, inspection and packing checklists, Bowie-Dick and machine QC · 59c racks / bins, reservations, department requests, loaner sets · 59d non-conformance / CAPA, recall workflow, dashboard and MIS | 37–41, 54a–54b |
+| 59 | CSSD (user's 8-phase plan): 59a–59d built (complete) — sets, process, loads with CI / PCD / BI, implant quarantine, release, sterile store, issue to locations / for a surgery, use on the patient, recall; set versions, inspection and packing checklists, Bowie-Dick and machine QC; racks / bins, reservations, department requests, loaner sets, implant register; non-conformance / CAPA, recall workflow, dashboard, report and par levels | 37–41, 54a–54b |
 
 ---
 
@@ -2111,10 +2112,10 @@ reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnos
 
 ### Track C — roadmap modules (`CLAUDE.md` target roadmap)
 
-Blood bank (58a–58c built: screening, collection, processing, stock, requests, cross-match, issue, transfusion) · CSSD (trays, sterilisation cycles and indicators, OT / ward distribution, recall) · Maternity and NICU (ANC,
+Blood bank (58a–58c built: screening, collection, processing, stock, requests, cross-match, issue, transfusion) · CSSD (59a–59d built: trays, versions, inspection / packing checklists, Bowie-Dick & QC, sterilization cycles, bins, reservations, requests, loaners, implant UDI, non-conformances, recall, dashboard & par levels) · Maternity and NICU (ANC,
 partograph, delivery, birth registration, APGAR, growth charts) · ICU (scores, ventilator charting, device data) ·
 Mortuary · Oncology (regimens, cycles, toxicity, tumour board) · Rehabilitation · Dietary · Home care · Patient portal
-and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets).
+and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets). See [`vision.md`](vision.md) for the complete Saudi-aligned enterprise module catalogue.
 
 ### Recommended order
 

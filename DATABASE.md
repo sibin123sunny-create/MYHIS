@@ -59,10 +59,10 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days, require_cssd_licence – 59d) | `identity.py` | Personnel |
-| Billing | bills, bill_items, payments; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py` | Billing, IP Billing, Pharmacy, Master |
+| Billing | bills, bill_items, payments, price_lists, price_list_items, price_list_packages, price_list_surgery_packages; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py`, `price_lists.py` | Billing, IP Billing, Pharmacy, Master |
 | Insurance & Claims | insurance_eligibilities, insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines, nphies_settings, nphies_payers, nphies_messages | `insurance.py`, `nphies.py` | Insurance & Claims, Master (NPHIES) |
-| Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
-| Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
+| Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, nursing_intake, ews_alerts, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py`, `ews.py` | EMR, Nursing, Front Office (intake read), Pharmacy (read) |
+| Clinical masters | vital_*, form_templates, form_headings, order_sets, order_set_lines, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `order_sets.py`, `clinical_master.py`, `interactions.py` | Master, EMR (order sets) |
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
@@ -358,7 +358,7 @@ that changes the schema.
 
 | Seed | When | Content |
 |---|---|---|
-| Reference data | Fresh install, only into empty tables | Departments, lookups, vital parameters / categories, Morse Fall Scale, form templates (incl. Daily Round Note), chief complaints, ICD-10 subset, service catalogue and lab parameters, diagnostic rooms / settings, generics / doses / items, stores (incl. Blood Bank Sub-Store), tax groups, drug interactions, bed categories and sample bed hierarchy, starter ISBT products, donor questionnaire and blood bag type |
+| Reference data | Fresh install, only into empty tables | Departments, lookups, vital parameters / categories, Morse Fall Scale, form templates (incl. Daily Round Note), chief complaints, ICD-10 subset, service catalogue and lab parameters, diagnostic rooms / settings, generics / doses / items, stores (incl. Blood Bank and CSSD Sub-Stores), tax groups, drug interactions, bed categories and sample bed hierarchy, starter ISBT products, donor questionnaire and blood bag type, CSSD starter sets, machines, packaging, locations, bins and checklists |
 | Administrator | `flask --app hms init-db` | One `admin` login; the password is entered by the installer or taken from `HMS_ADMIN_PASSWORD`, never stored in files |
 | Demo data | `flask --app hms seed-demo`, development / training only | Doctors, patients, appointments |
 | Tests | Each test | Fresh temporary database with `init_db` + `seed_demo` |
@@ -391,7 +391,7 @@ Recorded so they are fixed deliberately, not copied into new tables:
 | Money stored as REAL | Always round at write; becomes `numeric(12,2)` on PostgreSQL |
 | `users` holds both employees and logins; `role` keeps legacy values (`receptionist`, `doctor`) next to privileges | Keep; privileges decide access. Split into `employees` + `logins` only if HR features need it |
 | Legacy columns kept for old data: `patients.allergies` (free text, superseded by `patient_allergies`), `ip_beds.room_no` (superseded by `ip_rooms`) | Read-only; drop with an expand / contract migration once no screen uses them |
-| Future Roadmap modules (CSSD, maternity / NICU, ICU, …) | Design tables in §13 before implementing, following §2 |
+| Future Roadmap modules (maternity / NICU, ICU, mortuary, oncology, …) | Design tables in §13 before implementing, following §2 |
 
 ---
 
@@ -402,7 +402,7 @@ Generated from a fresh database. *Null* = whether the column accepts NULL; *Key*
 each table.
 
 
-### Identity, access and audit
+### CSSD
 
 #### `cssd_bins`
 
@@ -864,6 +864,8 @@ Unique: `(set_id, version_no)`.
 | note | TEXT | yes |  |  |
 | done_at | TEXT | no | datetime('now', 'localtime') |  |
 | done_by | INTEGER | yes |  | → users |
+
+### Identity, access and audit
 
 #### `users`
 

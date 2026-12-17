@@ -2,9 +2,9 @@
 
 > **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **21**) is the last one, and sections 02 / 06 hold the current state and next step.
 
-## Current state (updated 16 Dec 2026)
+## Current state (updated 17 Dec 2026)
 
-Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
+Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main` (with the target enterprise module catalogue in `vision.md`).
 The module list further down is the full target roadmap; this section records what exists.
 
 ### Run and test
@@ -711,7 +711,7 @@ The module list further down is the full target roadmap; this section records wh
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
+- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue): maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,

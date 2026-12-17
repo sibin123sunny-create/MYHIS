@@ -231,5 +231,5 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ### Module – Master Setup, User Management, Security & Interoperability
 
-* **Screens:** Facility, Department, Clinic & Bed Masters; Clinical Code Sets (ICD-10-AM, ACHI, SBS V3.0, LOINC, SNOMED CT, SDC, GTIN/GLN); Role-Based Access Control (RBAC) & MFA; Immutable Audit Trail & SIEM Export; Backup, Standby & Disaster Recovery; Integration Engine (**HL7 v2, FHIR R4, DICOM, REST APIs**).
+* **Screens:** Facility, Department, Clinic & Bed Masters; Clinical Code Sets (ICD-10-AM, ACHI, SBS V3.0, LOINC, SNOMED CT, SDC, GTIN/GLN); Bilingual EN/AR RTL UI & Patient Documents; Role-Based Access Control (RBAC) & MFA; Immutable Audit Trail & SIEM Export; Backup, Standby & Disaster Recovery; Integration Engine (**HL7 v2, FHIR R4, DICOM, REST APIs**).
 * **Saudi Alignment:** **NCA (ECC / CCC / DCC)** KSA data residency, encryption at rest/in transit, SIEM, MFA, and DR; **NHIC / SeHE** & **NPHIES** FHIR interoperability.

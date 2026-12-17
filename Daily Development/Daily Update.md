@@ -4990,3 +4990,18 @@ No development commits on 12 and 13 Dec.
 - **Docs check (user asked):** handover pointers (section 20), current state (`818d8cc`), dev-server ports (5001 / browser pane 5000) and test time (~21 min) brought up to date. Front-office part: user said "Not now".
 - **Front-office outpatient flow (user approved, then "Review and push it"):** nurse token call, nurse allergy / social-history intake, doctor's structured follow-up, front-office "Doctor completed" queue with after-the-doctor actions, pharmacy prescription print, digits-only mobile. Review fixed missing Arabic for 10 choices, buttons shown only when they apply (admit / follow-up with its date / prescription), cancelled orders off the print, no intake on cancelled visits, and a name clash (`FOLLOW_UP_DAYS`) that broke 22 tests.
 - **Front-office full suite:** 301 passed (20 min); committed and pushed.
+- **Built-so-far snapshot (`0452edb` on local `main`):** documented modules and flows built so far in `until_now.md`.
+
+---
+
+# Ḥayāh – development summary, 17 Dec 2026
+
+- **`vision.md` (`e322658` on `docs/module-catalogue`):** replaced `until_now.md` with `vision.md`, a comprehensive
+  Saudi-aligned enterprise HIS module catalogue (screens, flows and regulatory alignment across MOH, CBAHI, NHIC,
+  CHI / NPHIES, ZATCA, SFDA, SDAIA PDPL, NCA, MHRSD and HIMSS EMRAM Stages 6–7).
+- **Full 13-document audit and sync:** reviewed all project docs (`AGENTS.md`, `API.md`, `ARCHITECTURE.md`,
+  `CLAUDE.md`, `DATABASE.md`, `DESIGN.md`, `GEMINI.md`, `handoff.md`, `IMPLEMENTATION_PLAN.md`, `README.md`,
+  `TESTING.md`, `Daily Update.md`, `vision.md`) against the codebase and fixed remaining stale counts/gaps (`761` routes
+  in `API.md`, CSSD & Privacy modules / `cssd/` layout / What comes next in `README.md`, `DATABASE.md` §3 ownership &
+  §13 CSSD heading, `CLAUDE.md` / `GEMINI.md` / `IMPLEMENTATION_PLAN.md` / `handoff.md` built-phase and file sync,
+  `vision.md` bilingual EN/AR RTL entry). No code or test changes.

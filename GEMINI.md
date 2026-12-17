@@ -14,7 +14,7 @@ Read these in order at the start of every conversation:
 2. `AGENTS.md`: the rules for coding agents in this repository.
 3. `CLAUDE.md`: what exists, conventions, run / test commands. Despite its name, it is the project guide for
    every agent.
-4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–58b), how a new phase is written up, and at the end the
+4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–58c, 59a–59d), how a new phase is written up, and at the end the
    **Future development plan** (decisions the hospital owns, planned phases 49–57, national platforms, follow-ups,
    roadmap modules, recommended order). The next step is in `handoff.md` → 06.
 
@@ -25,6 +25,7 @@ Look things up in these as needed:
 - `ARCHITECTURE.md`: structure, security and deployment.
 - `TESTING.md`: test strategy.
 - `README.md`: features for users.
+- `vision.md`: full Saudi-aligned enterprise HIS module catalogue (target blueprint).
 - `Daily Development/Daily Update.md`: the daily log (one heading per day). Keep it and update it together with the
   other documents at each phase / push (user, 15 Dec): the day's work, commits and decisions.
 
