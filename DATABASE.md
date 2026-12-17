@@ -54,6 +54,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
+| Obstetrics (ANC) | ob_pregnancies (one episode per pregnancy: LMP / EDD, gravida / para / abortus / living, notes, status Active / Closed, close reason / at / by), ob_anc_visits (visit date, gestational age weeks / days derived from LMP when omitted, weight, BP, fundal height, fetal heart, complaints, plan, next visit, recorded / updated by / at) | `obstetrics.py` | Antenatal Care (`anc`) |
 | Patients | patients (+ merged_into_id, merged_at, merged_by, merge_reason), patient_documents (Saudi National ID / Iqama / Border Number / GCC ID numbers stored normalised, unique across patients by `identity.check_documents`; no index, old data may hold duplicates), patient_insurance, patient_photos, patient_merges (keep_id, dup_id, keep_mrn, dup_mrn, reason, moved JSON of row ids per table.column, merged_at / by) | `patients.py`, `fields.py`, `merge.py` | Front Office |
 | Operation theatre | ot_tariff (one row: assistant / multiple / bilateral / emergency / ASA III+ %, recovery rate, room_applies, emergency_applies), ot_theatres (theatre_type, first_hour_rate, extra_30_rate), ot_anaesthesia_types (basis Fixed / Percent, value), ot_requests (request_no SRQ…, patient, encounter, surgeon, assistant, urgency, planned date / minutes, diagnosis, planned anaesthesia, theatre, room category, blood / implants / equipment, status Requested → PAC done → Scheduled → In OT → Recovery → Completed / Postponed / Cancelled, estimate_total, estimate_json = lines + tariff values used), ot_request_procedures (service, code / name copied, side, is_primary), ot_requests.asa; ot_pac (pre-anaesthesia check-ups, history kept: anaesthetist, decision Fit / Fit with high risk / Deferred / Unfit + reason, ASA 1–6 + E, comorbidities, history, current medicines, airway (Mallampati, mouth opening, neck, dentition), vitals, investigations, planned anaesthesia, NPO, premedication), ot_consent_templates (kind surgery / anaesthesia / blood, title, body with placeholders, body_ar (Arabic text, same placeholders), version), ot_consents (request, kind, text copied (+ body_ar), status Pending / Signed / Withdrawn, signer + relation, witness, doctor, signed_on, withdraw reason); ot_anaesthesia_types.consent_needed; booking on ot_requests (theatre_id, scheduled_start / end, anaesthetist_id, scrub_nurse, team_note, schedule_override, scheduled_by / at, postpone_reason); ot_preop (one per request: the eight ward checks, vitals, note, checked_by / at, sent_at / by); ot_cases (one per request: sign_in / time_out / sign_out JSON + by, in_room_at, incision_at, surgery_end_at, out_of_room_at, anaesthesia given + airway, agents, start / end, fluids, blood, blood loss, urine; operation note findings, details, complications, implants, specimens, drains; recovery in / out, destination), ot_case_procedures (procedures done: service, code / name, side), ot_case_vitals (phase Intra-op / Recovery, at, BP, pulse, SpO2, EtCO2, pain, Aldrete, note); ot_charges (one per request: bill, total, computed_total, lines JSON with bill_item_id, tariff snapshot, adjust_reason, posted_at / by), ot_charge_items (implants / consumables issued: bill_item_id, item, store, qty, note); ot_implant_uses (59c-3 implant register: request, case, patient, item, description, GTIN, lot, serial, expiry, SFDA MDNR, qty, site, raw UDI, loaner, charge line, removed_at / reason); services.surgery_grade / surgery_minutes, ip_bed_categories.surgery_pct | `ot.py`, `ot_tariff.py` | Operation Theatre, EMR, Master |
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
@@ -5487,3 +5488,51 @@ Indexes: `(issue_id)`.
 | recall_reason | TEXT | yes |  |  |
 
 Indexes: `(collection_id)`, `(status, isbt_product_id)`.
+
+### Obstetrics (antenatal care)
+
+#### `ob_pregnancies`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| status | TEXT | no | 'Active' | CHECK ('Active', 'Closed') |
+| lmp_date | TEXT | yes |  | ISO date |
+| edd_date | TEXT | yes |  | ISO date; derived from LMP + 280 days when left blank |
+| gravida | INTEGER | yes |  |  |
+| para | INTEGER | yes |  |  |
+| abortus | INTEGER | yes |  |  |
+| living | INTEGER | yes |  |  |
+| notes | TEXT | yes |  |  |
+| closed_reason | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| closed_at | TEXT | yes |  |  |
+| closed_by | INTEGER | yes |  | → users |
+
+Indexes: `(patient_id)`, `(status)`. At most one Active episode per patient (enforced in `obstetrics.py`).
+
+#### `ob_anc_visits`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| pregnancy_id | INTEGER | no |  | → ob_pregnancies |
+| visit_date | TEXT | no |  | ISO date |
+| gest_weeks | INTEGER | yes |  | derived from LMP when omitted |
+| gest_days | INTEGER | yes |  | derived from LMP when omitted |
+| weight_kg | REAL | yes |  |  |
+| bp_systolic | INTEGER | yes |  |  |
+| bp_diastolic | INTEGER | yes |  |  |
+| fundal_height_cm | REAL | yes |  |  |
+| fetal_heart | TEXT | yes |  |  |
+| complaints | TEXT | yes |  |  |
+| plan | TEXT | yes |  |  |
+| next_visit_date | TEXT | yes |  | ISO date |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| recorded_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+
+Indexes: `(pregnancy_id)`, `(visit_date)`. Visits of a Closed episode cannot be added or edited.

@@ -676,6 +676,21 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/patients/<int:pid>/print` | `patients.print_card` | patients | Printable registration sheet. |
 | GET,POST | `/patients/new` | `patients.create` | patients | Create |
 
+#### Obstetrics (ANC)
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/obstetrics/` | `obstetrics.index` | anc | Pregnancy episodes (Active / Closed / All; search patient name, MRN or phone). |
+| GET | `/obstetrics/find-patient` | `obstetrics.find_patient` | anc | Find a patient by name, MRN or phone before starting an episode. |
+| GET | `/obstetrics/patient/<int:patient_id>` | `obstetrics.patient_page` | anc | Patient's active and previous pregnancy episodes. |
+| GET,POST | `/obstetrics/patient/<int:patient_id>/new` | `obstetrics.new_pregnancy` | anc | Start an episode (create): LMP, EDD (280 days from LMP when blank), gravida / para / abortus / living, notes. One active episode per patient. |
+| GET | `/obstetrics/pregnancy/<int:pid>` | `obstetrics.pregnancy_view` | anc | Episode details and antenatal visits. |
+| GET,POST | `/obstetrics/pregnancy/<int:pid>/edit` | `obstetrics.pregnancy_edit` | anc | Edit episode dates, obstetric history and notes (edit). |
+| POST | `/obstetrics/pregnancy/<int:pid>/close` | `obstetrics.pregnancy_close` | anc | Close an active episode with a reason (edit). |
+| GET,POST | `/obstetrics/pregnancy/<int:pid>/visit/new` | `obstetrics.visit_new` | anc | Record an ANC visit (create): date, gestational age (derived from LMP when blank), weight, BP, fundal height, fetal heart, complaints, plan, next visit. |
+| GET,POST | `/obstetrics/visit/<int:vid>/edit` | `obstetrics.visit_edit` | anc | Edit an ANC visit of an active episode (edit). |
+| GET | `/obstetrics/pregnancy/<int:pid>/print` | `obstetrics.pregnancy_print` | anc | Printable antenatal record with its visits (print, audited). |
+
 #### Purchase & Inventory
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |

@@ -1,6 +1,6 @@
 # handoff.md — Session handoff
 
-*Ḥayāh. Covers the whole project, 03 → 17 Dec 2026: plan phases 0–59d, front-office outpatient flow, vision catalogue.*
+*Ḥayāh. Covers the whole project, 03 → 17 Dec 2026: plan phases 0–59d, front-office outpatient flow, M1 ANC OPD, vision catalogue.*
 *Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
 `DATABASE.md`, the git history.*
 
@@ -52,9 +52,11 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Arabic validation & page sweep, encounter **Reason for visit** (section 20), and **front-office outpatient flow**
   (section 21). Local `main` added `until_now.md` (`0452edb`), and branch `docs/module-catalogue` (`e322658`, 17 Dec)
   replaced `until_now.md` with `vision.md` (the Saudi-aligned full enterprise HIS module catalogue) + documentation sync.
-- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d (complete) and then approved
-  the front-office flow part (built, section 21).** Don't start a new phase until the user asks.
-- **301 tests pass:** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d (complete), approved the
+  front-office flow part (built, section 21), then approved M1 Obstetrics / ANC OPD (built, section 22, uncommitted).**
+  Don't start a new phase until the user asks.
+- **304 tests (301 + 3 M1):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Full-suite result in section 22.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -75,11 +77,11 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 | **14 Dec** | Rebranded the product to **Ḥayāh** (removed `HMS` suffix across templates, backup manifests and docs), updated `static/logo.png` and `static/logo-mark.png`, and changed the login page subtitle to *Ḥayāh Hospital Information System*. Full workflow check (all pages crawled after every test, browser walk-through); fixed the admission deposit not following the chosen bed. **44** surgery packages per payer (price list tab, flat package in the OT estimate and final charge). Saudi requirements gap analysis (NPHIES, EMRAM, national platforms, CBAHI, PDPL / NCA / ZATCA, Arabic) → **45** patient identifiers (Saudi ID / Iqama check digit, unique matching) and practitioner licences (expiry blocks bookings, visits, admissions) · **46** NCA ECC: tamper-evident audit trail with record-view logging, idle timeout, two-step sign-in (TOTP) · **47** national code sets (SBS, SFDA, LOINC lists and codes on the masters; ICD-10-AM as the diagnosis system) · **48** ZATCA e-invoices, generation side (XML, counter / hash chain, QR data, credit notes, VAT split; signing and Fatoora need onboarding). Future development plan written (`IMPLEMENTATION_PLAN.md`: decisions, phases 49–57, platforms, follow-ups, modules). **50** NPHIES foundation (`nphies.py`, `nphies_fhir.py`): SBS codes on Encounter Types & Bed Categories, `bill_items` SBS/SFDA snapshots, Master → NPHIES setup + payer mapping (`nphies_payers`), FHIR R4 Bundle builders + CHI validator, `nphies_messages` log (`merge.MOVE` updated), and `MockTransport` / `HttpTransport` pluggable dispatch. **51** NPHIES transactions (`insurance_eligibilities`, `elig` blueprint, `ins_eligibility` menu): inline Patient/Encounter/Insurance eligibility checks, Pre-auth send / poll / `Communication` with clinical note & result attachments, Claim dispatch, `PaymentReconciliation` remittance sync into `payments`, and Denied claim Correct & Resubmit (`resubmitted_from_id`, `denial_code`). **52** Closed-loop barcode MAR (`mar.scan_check`, `static/mar_scan.js`, `drug_items.barcode`, `mar_scan_logs`): wristband MRN + item barcode / GS1 GTIN Five-Rights verification, wrong-patient blocking, override reasons, and logged scan/warning audit trail. **53a** Early warning (`ews.py`): NEWS2 scored when vitals are saved (new ACVPU and air / oxygen vitals), escalation alerts for the doctor (header, chart banner, EMR → Early Warning Alerts, acknowledge with action), sepsis screen, Nursing → Early Warning board (ward / ER). **53b** Order sets (`order_sets.py`): Master → Order Sets (services + medicines, suggested by ICD prefix / department); *Use an order set* on the EMR Orders / Medications steps applies the ticked lines through the normal ordering and prescribing checks (alerting medicines left out). **54a** Incident reporting (`incidents.py`): any user reports (user menu; anonymous = no name, audit row without user / address); Quality & Safety → Incidents: investigation, sentinel events with RCA due in 45 days, corrective / preventive actions, closure with lessons. **54b** Infection control (`infection.py`): isolation precautions from the chart shown on every patient list and bed board, terminal clean of the bed, HAI log; Quality KPIs (`kpis.py`) for accreditation evidence. **55** Arabic / RTL (`i18n.py`, own translation layer, no library): per-user language (account, user menu, sign-in page), mirrored layout (logical CSS properties), shell / menus / sign-in / account in Arabic, bilingual patient prints (invoice, discharge summary, prescription, OT / IVF consents with an Arabic consent text, wristband) with the Arabic patient name; Arabic catalogue `hms/translations/ar.json` is a draft for the hospital to review. **56a** Privacy (PDPL) (`privacy.py`): versioned privacy notice in English / Arabic with purposes and legal basis, the patient's record of it (informed / consent given / declined per optional use, withdrawal), banner on the patient record, bilingual form, patient data export (JSON, audited). **56b** Data retention (`retention.py`: schedule off by default, dry run, anonymise inactive patients with holds and blocks, `flask retention-run`) and Downtime View (`downtime.py`: inpatients / ER with allergies, medicines, diagnoses, vitals, results; print, snapshot file, `flask downtime-export`). |
 | **15 Dec** | **57a** Disaster recovery (`dr.py`): recovery bundles (code, database, uploads, key, SHA-256 manifest) on the main server; the standby pulls and verifies them (hashes, no planted files, integrity, audit chain with the bundled key, pinned key, chain continuity, suspect on sharp falls), keeps generations, restores the newest good one into a runnable folder; restore banner on every page until dismissed; User Management → Backup & Recovery. **57b** Background job worker (`jobs.py`, `flask worker`, Scheduled Jobs page) running the hourly bundle and downtime sheet; off-site copies (`offsite.py`) to NAS / SAN folders and S3-compatible cloud storage (stdlib SigV4, Object Lock, retries, never prunes uncopied bundles). **57c** HL7 v2 hand-off (`hl7.py`): ADT A28 / A31 / A04 / A01 / A02 / A03 / A11 and ORM^O01 into an outbox, sent by the worker over MLLP with ACKs, in order, with retries; User Management → Interfaces (HL7). 57d PostgreSQL: deferred (the DR setup meets the need; inventory kept). **55b-1/2** Arabic for messages and the front office: flash / RuleError / JSON error texts translated when shown (pattern entries with {0}, {1} … read from the code), script texts via `hmsT()`, front-office page bodies (patients, appointments, encounters, billing, dashboard) and their statuses / field labels in Arabic. Arabic digits typed by users are saved and searched as 0-9. **55b-3** ward and front line in Arabic (nursing, MAR, I/O, ER, EWS, pharmacy, indents, verbal orders, downtime); appointment / visit slips and the token screen bilingual. **55b-4a** EMR and diagnostics in Arabic (EMR chart and worklist, notes, order sets, critical results, laboratory, radiology / cardiology). **55b-4b** dental and operation theatre in Arabic (dental chart, perio, dental lab; OT request to charge, tariff). **55b-4c** IVF in Arabic (couples, cycles, embryology, cryo storage, IVF lab, donors, packages, consents). **55b-5a** inpatients in Arabic (ADT, IP chart, IP billing, Bed Master, housekeeping); admission slip and IP bill bilingual. **55b-5b** insurance, Reports & BI, incidents, infection control, KPIs, privacy and retention in Arabic. **55b-5c** setup screens and inventory in Arabic; whole-app check that no dropdown submits Arabic. 55b complete (IT pages stay English). **58a Blood Bank** (`blood_bank/` package): Master → *Blood Bank Setup* (`bbmaster`, ISBT 128 products, conditional questionnaires & sub-questions with auto-deferral rules, empty blood bag types linked to `inv_stores.is_blood_bank = 1` sub-stores); *Blood Bank → Donors & Screening* (`bbdonor`, `bb_donors` with Saudi ID/Iqama check, 56-day interval & permanent/temporary blocks, public single-use 24h token `bbeq.fill` e-Questionnaire with no PII & strict `Yes/No`/`Choice` validation, manual questionnaire, verification enforcing permanent flag lock, MOH/CBAHI physical exam thresholds); Arabic translations and migration tested (`b7d1d2f`). UI check & 58a→58b bridges (`04f724c`): donation status badges (`inventory.STATUS_CLASS`), `bbdonor.cancel_donation` closing active e-Questionnaire links, patient profile shortcut pre-filling `patient_documents`, and PDPL retention blocking / PII anonymisation for linked `bb_donors`. **58b Blood Bank** (`collection.py`, `processing.py`, `units.py`, `lab_tests.py`): ISBT 128 DIN collection + bag stock + labels; component separation with time limits; Laboratory → Donor Tests (second-user authorise); reactive decision (block donor / repeat test); two-person normal and manual release; Blood Stock. **58c Blood Bank** (`requests.py`, `patient_lab.py`, `issue.py`, `transfusion.py`): requests from EMR / OT, sample receipt, group + antibody screen, wrong-blood-in-tube + two-sample rules, compatibility, reservation, cross-match (Laboratory → Cross-match), issue + emergency issue + return + charging, Nursing → Blood Transfusion bedside two-person scan check, vitals, reactions and recall. **59a–59b-1 CSSD** (`cssd/`): sets, versions, receipts, wash, per-instrument inspection, packing checklist, sterilization loads with CI / PCD / BI, release, sterile store, issue to locations / surgeries / procedure orders, OT use confirmation, positive BI recall. |
 | **16 Dec** | **59b-2 CSSD**: daily Bowie-Dick gate on steam sterilizers, weekly machine QC log, instrument repair log (`qc.py`). **Arabic sweep**: 351+ validation messages (`errors` / `problems` / `warnings` / `issues`, problem-check helpers) + nested messages + whole-app page sweep (+101 texts). **59c-1..59c-3 CSSD**: storage bins (`cssd_bins`), put-away / move by scan, surgery reservations; department set requests (`cssd_requests`, `cssd_allocation`) & unused-pack returns; vendor loaner sets (`cssd_loaners`) & OT implant UDI register (`ot_implant_uses`, `cssdloan.implants`). **59d-1..59d-2 CSSD**: non-conformances → Quality incidents, recall workflow with notices & suspect loads, optional SCFHS licence check, CSSD dashboard KPIs, MIS report / CSV, location par levels with shortfall requests. **Reason for visit**: `encounters.chief_complaint` labelled *Reason for visit* and shown only to the doctor. **Front-office outpatient flow**: nurse token call, nurse allergy / NKA & structured personal/social history (`nursing_intake`), doctor structured follow-up (`encounters.follow_up*`), front-office *Doctor completed* queue with conditional *After the doctor* actions (bill services, order print, Rx print, follow-up booking on interval date, admit link), pharmacy Rx print, digits-only mobile validation. |
-| **17 Dec** | **`vision.md`** (Saudi-aligned full enterprise HIS module catalogue replacing `until_now.md`) on branch `docs/module-catalogue`, plus 13-document audit and sync. |
+| **17 Dec** | **`vision.md`** (Saudi-aligned full enterprise HIS module catalogue replacing `until_now.md`) on branch `docs/module-catalogue`, plus 13-document audit and sync. **M1 Obstetrics / ANC OPD** (user approved): pregnancy episodes, ANC visits and the antenatal print (section 22), with all 13 documents synced. |
 
 ### Modules in the app today
 
-Front Office · **Emergency** · **Quality & Safety** · **Privacy (PDPL)** · **Operation Theatre** · ADT · IP Billing · **Insurance & Claims** · Housekeeping · Nursing · EMR · **IVF Management** · **CSSD** · Service Management (Laboratory,
+Front Office · **Emergency** · **Quality & Safety** · **Privacy (PDPL)** · **Operation Theatre** · ADT · IP Billing · **Insurance & Claims** · Housekeeping · Nursing · EMR · **Obstetrics (Antenatal Care)** · **IVF Management** · **CSSD** · Service Management (Laboratory,
 Radiology, Cardiology, **IVF Lab**, **Dental Lab**) · Pharmacy · **Blood Bank** · Purchase & Inventory · Master · Personnel · **Reports & BI** ·
 User Management. The full menu list is in the `README.md` modules table.
 
@@ -92,7 +94,7 @@ User Management. The full menu list is in the `README.md` modules table.
 - **Saudi readiness still open:** ZATCA stamp and Fatoora connection (49), live CHI sandbox tests for NPHIES (51),
   the hospital's real retention periods (56b rules are off); Yaqeen, SCFHS, Wasfaty, SeHE,
   Sehhaty / SEHA, MOH reporting after agreements.
-- **Roadmap gaps** (see `vision.md` for the full Saudi-aligned enterprise catalogue): maternity / NICU, ICU, mortuary, oncology, dialysis, rehabilitation, dietary, home care, HR / payroll, finance / GL, patient portal, telemedicine, SMS / WhatsApp reminders.
+- **Roadmap gaps** (see `vision.md` for the full Saudi-aligned enterprise catalogue): maternity / NICU (M1 ANC OPD built; delivery, partograph, birth registration, postpartum and NICU remain), ICU, mortuary, oncology, dialysis, rehabilitation, dietary, home care, HR / payroll, finance / GL, patient portal, telemedicine, SMS / WhatsApp reminders.
 - **Known follow-ups from built phases:** dental lab charges to Payables and an X-ray viewer; price lists for
   consultation fees and bed charges; undoing a merge on screen; OT op-note print, histopathology orders, packages with
   stay days / several procedures / per room; MFA QR and recovery codes; off-site audit hash; LOINC panels, SNOMED CT,
@@ -147,7 +149,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (301 tests)
+tests/test_app.py     every test (304 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -242,14 +244,14 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 21 (front-office outpatient flow), then 20 (Reason for visit) and 19 (CSSD 59d-2). CSSD complete; the front-office part was approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (17 Dec 2026):** Phases 0–58c (incl. full Blood Bank), 59a–59d (full CSSD), and the front-office
    outpatient flow (section 21) are complete on `origin/main` (`743be9a`), with 301 tests passing. Branch
    `docs/module-catalogue` (`e322658` + doc audit/sync) adds `vision.md`, the Saudi-aligned full enterprise HIS
-   module catalogue replacing `until_now.md`. Development remains **paused** per user instruction until the user asks
-   to start the next phase (suggested next roadmap module: Maternity & NICU, or ICU, per `IMPLEMENTATION_PLAN.md` and
-   `vision.md`).
+   module catalogue replacing `until_now.md`. **M1 ANC OPD (section 22) is implemented in this uncommitted worktree
+   (304 tests); it is not committed or pushed.** Development remains **paused** per user instruction until the user asks
+   to start the next phase (suggested next: M2 maternity or ICU, per `IMPLEMENTATION_PLAN.md` and `vision.md`).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
 2. **Open decisions (asked on 14 Dec, not yet answered):** are prices VAT-inclusive (phase 48's assumption)? May we add
    `segno` (QR image) and later `cryptography` (ZATCA signing)? The tax adviser should confirm the zero-rating rules;
@@ -1358,3 +1360,68 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Development paused (user). When asked, propose the next roadmap module (maternity / NICU in the plan's order).
+
+## 22 · Session Handover — 2026-12-17 (Claude Code → next agent): M1 Obstetrics / ANC OPD
+
+### Session Metadata
+- **Date:** 2026-12-17. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base:** `e322658` / `743be9a`
+  (17 Dec docs sync on `docs/module-catalogue`, 16 Dec code on `main`; M1 is uncommitted in this worktree).
+- **Objective:** the user approved **M1** and asked to implement it, then update all project documents with the changes.
+
+### Session History & Objective
+- Maternity / NICU is the next Track C roadmap module. The user approved the M1 slice (pregnancy episode + ANC
+  visits) and explicitly asked for the documentation sync. The standing "build the next phase automatically" instruction
+  remains suspended; no M2 or other phase was started.
+
+### What Changed
+- **Database:** `hms/schema.sql` adds `ob_pregnancies` (patient, Active / Closed status, LMP, EDD, gravida / para /
+  abortus / living, notes, close reason / at / by) and `ob_anc_visits` (pregnancy, visit date, gest weeks / days,
+  weight, BP, fundal height, fetal heart, complaints, plan, next visit, recorded / updated by / at) with indexes on
+  patient / status and pregnancy / visit date. `hms/db.py` adds `had_anc` and an idempotent upgrade grant.
+- **Code:** new `hms/obstetrics.py` blueprint `obstetrics` (/obstetrics) with ten views: index, patient finder, patient
+  page, new / view / edit / close / print episode, new / edit visit. LMP + 280 days derives EDD; gestational age is
+  derived from LMP when omitted; one Active episode per patient; visits and edits are refused on a Closed episode;
+  writing actions check `anc:create` / `anc:edit`, print checks `anc:print`, every page checks `anc:view`; all writes
+  are audited. Registered in `hms/__init__.py`, menu `anc` + four actions in `hms/modules.py`, and `obstetrics` in
+  `i18n.MESSAGE_MODULES`.
+- **UI:** nine templates in `hms/templates/obstetrics/` (index, find, patient, pregnancy new / view / edit / close,
+  visit new / edit, print). The print extends `print_base.html`. All shown texts use `tr()` / `msg()`; 66 new keys in
+  `hms/translations/ar.json` (kept sorted).
+- **Tests:** `tests/test_app.py` gains `test_anc_pregnancy_and_visits_workflow`,
+  `test_anc_access_and_form_validation`, `test_anc_schema_and_privilege_migration` (3 tests, 304 total).
+- **Docs:** this section; `API.md` route catalogue (+10 routes); `DATABASE.md` ownership and data dictionary (+2 tables);
+  `ARCHITECTURE.md`, `DESIGN.md`, `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `IMPLEMENTATION_PLAN.md` (M1 write-up and
+  overview row), `README.md`, `TESTING.md`, `vision.md` and the daily log.
+
+### Errors Encountered & Root Cause Analysis
+- The first `had_anc` grant copied the EMR `consult` action into a non-existent `anc` action. Root cause: ANC declares
+  `view / create / edit / print`, not `consult`. Fixed by inserting four rows with `SELECT DISTINCT user_id, 'anc', ?`
+  from EMR holders of view / consult / print; the migration test asserts exactly those four actions and idempotency.
+- The access test's "no privilege" user was created with no privileges at all; the app correctly redirected such a
+  login to a first-privilege page, so the test saw 302 instead of 403. Fixed by giving that test user an unrelated
+  `fo_dashboard:view` privilege, so the ANC page still refuses with 403. No production access rule was changed.
+- *Review fix (before the PR):* `merge.MOVE` listed `("ob_anc_visits", "pregnancy_id", …)`. *Why it was wrong:* Merge
+  Records rewrites each listed column from the duplicate's patient id to the kept one, so it would have re-pointed the
+  visits of whichever pregnancy had the same number as the duplicate patient. *Fix:* the entry was removed; visits
+  follow their pregnancy (`ob_pregnancies.patient_id` is still moved).
+- Console encoding (cp1252) could not print Arabic catalogue keys during inspection; helper scripts printed `ascii(...)`
+  instead. No application or catalogue data was affected.
+
+### Current System State
+- M1 implemented end to end, uncommitted. Targeted gates: 14 ANC tests passed; 5 catalogue / access / i18n tests passed;
+  `flask --app hms i18n-missing` prints `0 text(s) without a translation in ar.json`.
+- **Full suite: 304 passed (20 min 14 s)**, after the review fix below. Committed on branch `docs/module-catalogue`
+  and opened as a pull request into `main` (user asked to create the PR, 17 Dec).
+
+### Key Decisions & Constraints
+- M1 stays an OPD assessment slice: no diagnosis, investigation ordering, labour / delivery, birth registration or
+  postpartum workflow; those belong to later M phases or their owning modules.
+- **Grant default (no explicit answer recorded):** upgrade gives ANC view / create / edit / print to existing holders of
+  `emr_patients` view / consult / print; all other users, including a fresh admin, are granted by hand. Recorded in
+  `IMPLEMENTATION_PLAN.md` §M1; change only on the user's decision.
+- No new dependency, top-level folder, JS file, CSS token or component was introduced; existing card / table / form /
+  badge patterns and `print_base.html` were reused.
+
+### Next Steps
+- Development remains paused. When the user asks, choose M2 (risk / investigations) or the next Track C module, and
+  revisit the ANC grant default with the hospital before rollout. Commit / push only on request.

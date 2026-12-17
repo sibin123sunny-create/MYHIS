@@ -3,7 +3,7 @@
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
 SQLite, Jinja, plain JavaScript, pytest. Phases 0–58c and 59a–59d (plus the front-office outpatient flow) are written up below as built (12–13 wait for a confirmed LIS / PACS
-vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); **what comes next is in
+vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); M1 (Obstetrics / ANC OPD) is built and written up below; **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phase
 49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order; see also
 [`vision.md`](vision.md) for the Saudi-aligned enterprise module catalogue).
@@ -91,6 +91,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation with time limits, TTI / ABO testing (Laboratory Donor Tests or Blood Bank entry) with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
 | 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
 | 59 | CSSD (user's 8-phase plan): 59a–59d built (complete) — sets, process, loads with CI / PCD / BI, implant quarantine, release, sterile store, issue to locations / for a surgery, use on the patient, recall; set versions, inspection and packing checklists, Bowie-Dick and machine QC; racks / bins, reservations, department requests, loaner sets, implant register; non-conformance / CAPA, recall workflow, dashboard, report and par levels | 37–41, 54a–54b |
+| M1 | Obstetrics / ANC OPD: pregnancy episodes, ANC visits, antenatal record print | Front Office (patients), 17 |
 
 ---
 
@@ -1609,6 +1610,34 @@ office. Gaps closed:
 - **Pharmacy prescription print** on both panels; **mobile numbers** digits only (`pattern`, message "Enter the
   mobile number in digits, e.g. 05XXXXXXXX").
 
+## M1 — Obstetrics / antenatal care OPD (17 Dec, user approved) — built
+
+**Goal:** give an antenatal clinic a pregnancy episode with its history and the visits of that pregnancy, before
+the later M2–M8 maternity phases (partograph, delivery, birth registration, postpartum and NICU).
+
+- **Scope (approved):** one Active pregnancy episode per patient (`ob_pregnancies`), with LMP / EDD (EDD = LMP +
+  280 days when left blank), gravida / para / abortus / living and notes; episodes can be edited, closed with a reason
+  (no reopen in M1) and printed. `ob_anc_visits` records the visit date, gestational age (weeks / days derived from
+  LMP when omitted), weight, BP, fundal height, fetal heart, complaints, plan and next visit; visits can be edited
+  only while the episode is Active. Patient search is by name / MRN / phone through the Patient Index.
+- **Saudi-market choice recorded per the standing instruction:** keep the first slice at OPD assessment level and
+  use CBAHI / MOH antenatal-care expectations without introducing a second patient identity or a parallel visit
+  record; clinical diagnosis, investigations and delivery remain in their owning modules / later phases.
+- **Files:** `hms/obstetrics.py` (blueprint `obstetrics`, /obstetrics), nine templates in
+  `hms/templates/obstetrics/`, two tables plus four indexes in `hms/schema.sql`, `anc` menu in `hms/modules.py`,
+  `had_anc` upgrade grant in `hms/db.py`, 66 Arabic entries in `hms/translations/ar.json`, three tests in
+  `tests/test_app.py`, ten routes in `API.md`.
+- **Privilege decision (conservative default):** existing holders of `emr_patients` view / consult / print get
+  `anc` view / create / edit / print on migration; everyone else, including admin on a fresh install, is granted by
+  hand. No explicit grant preference was recorded with the approval, so the narrowest group that already consults
+  patients was used.
+- **Tests:** workflow through HTTP (create → derive EDD and gestational age → duplicate Active refused → visit →
+  edit → print → close → closed episode refuses a visit → new episode allowed), access (anonymous → login,
+  no privilege → 403, view-only write → 403, invalid input re-rendered with entered values) and old-shape
+  migration (tables restored, grants four actions, idempotent). `i18n-missing` prints nothing.
+- **Done when:** full suite passes; API route catalogue and every-route-classified tests stay green; print uses
+  `print_base.html` and the `print` privilege. M2–M8 are not part of this phase.
+
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
@@ -2057,7 +2086,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58c and 59a–59d are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58c, 59a–59d and M1 (ANC OPD) are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -2112,8 +2141,7 @@ reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnos
 
 ### Track C — roadmap modules (`CLAUDE.md` target roadmap)
 
-Blood bank (58a–58c built: screening, collection, processing, stock, requests, cross-match, issue, transfusion) · CSSD (59a–59d built: trays, versions, inspection / packing checklists, Bowie-Dick & QC, sterilization cycles, bins, reservations, requests, loaners, implant UDI, non-conformances, recall, dashboard & par levels) · Maternity and NICU (ANC,
-partograph, delivery, birth registration, APGAR, growth charts) · ICU (scores, ventilator charting, device data) ·
+Blood bank (58a–58c built: screening, collection, processing, stock, requests, cross-match, issue, transfusion) · CSSD (59a–59d built: trays, versions, inspection / packing checklists, Bowie-Dick & QC, sterilization cycles, bins, reservations, requests, loaners, implant UDI, non-conformances, recall, dashboard & par levels) · Maternity and NICU (M1 ANC OPD built: pregnancy episodes and ANC visits; partograph, delivery, birth registration, APGAR, growth charts remain) · ICU (scores, ventilator charting, device data) ·
 Mortuary · Oncology (regimens, cycles, toxicity, tumour board) · Rehabilitation · Dietary · Home care · Patient portal
 and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets). See [`vision.md`](vision.md) for the complete Saudi-aligned enterprise module catalogue.
 
@@ -2121,7 +2149,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); next, when the user asks: the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec). Next, when the user asks: M2–M8 or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

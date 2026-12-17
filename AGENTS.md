@@ -212,6 +212,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),
   prescription print in the pharmacy, mobile-number input check.**
+  The user then approved M1 (17 Dec): Obstetrics / ANC OPD – pregnancy episodes, ANC visits and the antenatal print – built the same day.
   The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
   says so.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
@@ -224,7 +225,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-  The user wants the **full** suite (301 tests, about 14–21 minutes) before every push, not a `-k` subset; a re-run
+  The user wants the **full** suite (304 tests, about 14–21 minutes) before every push, not a `-k` subset; a re-run
   may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

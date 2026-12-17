@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Antenatal Care") }} — {{ pt.full_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Antenatal care") }} — {{ pt.full_name }} <span class="mono muted small">{{ pt.mrn }}</span></h1>
+    <p class="muted">{{ pt.gender }} {% if pt.date_of_birth %}· {{ age(pt.date_of_birth) }} {{ tr("yrs") }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can('anc', 'create') and not active %}<a class="btn primary" href="{{ url_for('obstetrics.new_pregnancy', patient_id=pt.id) }}">{{ tr("Start pregnancy episode") }}</a>{% endif %}
+  </div>
+</div>
+<section class="card">
+  <h2>{{ tr("Active episodes") }}</h2>
+  {% for p in active %}
+    <p><a href="{{ url_for('obstetrics.pregnancy_view', pid=p.id) }}">{{ tr("Pregnancy") }} #{{ p.id }}</a> · {{ tr("LMP") }} {{ p.lmp_date|nice_date or '—' }} · {{ tr("EDD") }} {{ p.edd_date|nice_date or '—' }}</p>
+  {% else %}<p class="muted">{{ tr("No active pregnancy episode.") }}</p>{% endfor %}
+</section>
+<section class="card">
+  <h2>{{ tr("Previous episodes") }}</h2>
+  {% for p in closed %}
+    <p><a href="{{ url_for('obstetrics.pregnancy_view', pid=p.id) }}">{{ tr("Pregnancy") }} #{{ p.id }}</a> · {{ tr("Closed") }} {{ p.closed_at|nice_date }} {% if p.closed_reason %}— {{ p.closed_reason }}{% endif %}</p>
+  {% else %}<p class="muted">{{ tr("No previous episodes.") }}</p>{% endfor %}
+</section>
+{% endblock %}

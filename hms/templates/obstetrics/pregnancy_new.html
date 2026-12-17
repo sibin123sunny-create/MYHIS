@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Start pregnancy episode") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Start pregnancy episode") }} — {{ pt.full_name }} <span class="mono muted small">{{ pt.mrn }}</span></h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('obstetrics.patient_page', patient_id=pt.id) }}">{{ tr("Back") }}</a></div>
+</div>
+<form class="form card" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="grid">
+    <label>{{ tr("Last menstrual period (LMP)") }} <input type="date" name="lmp_date" value="{{ form.lmp_date or '' }}" max="{{ today }}"></label>
+    <label>{{ tr("Expected delivery date (EDD)") }} <input type="date" name="edd_date" value="{{ form.edd_date or '' }}"><span class="muted small">{{ tr("Calculated from LMP (280 days) when left empty.") }}</span></label>
+    <label>{{ tr("Gravida") }} <input type="number" name="gravida" min="0" max="50" value="{{ form.gravida if form.gravida is not none else '' }}"></label>
+    <label>{{ tr("Para") }} <input type="number" name="para" min="0" max="50" value="{{ form.para if form.para is not none else '' }}"></label>
+    <label>{{ tr("Abortus") }} <input type="number" name="abortus" min="0" max="50" value="{{ form.abortus if form.abortus is not none else '' }}"></label>
+    <label>{{ tr("Living children") }} <input type="number" name="living" min="0" max="50" value="{{ form.living if form.living is not none else '' }}"></label>
+  </div>
+  <label>{{ tr("Notes") }} <textarea name="notes" rows="3" maxlength="2000">{{ form.notes or '' }}</textarea></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Create episode") }}</button></div>
+</form>
+{% endblock %}

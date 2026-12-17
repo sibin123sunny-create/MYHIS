@@ -80,7 +80,9 @@ Browser ──HTTP(S)──▶ Reverse proxy (TLS) ──▶ Flask app (one proc
   tables directly. Example: IPD posts orders through `orders.place` / `ipd.post_orders`; pharmacy issues stock
   through the inventory engine.
 - **Menus and privileges** for every module are declared once in `hms/modules.py` (`MODULES`). A new module
-  adds its entry there; nothing else hard-codes menus.
+  adds its entry there; nothing else hard-codes menus. Obstetrics (`hms/obstetrics.py`) owns `ob_pregnancies`
+  and `ob_anc_visits` behind the `anc` menu (view / create / edit / print); patient look-ups go through the
+  Patient Index, not through direct writes to `patients`.
 
 ### 3.4 Request lifecycle
 
@@ -140,7 +142,7 @@ PR ─▶ approval ─▶ RFQ ─▶ PO ─▶ approval ─▶ GRN ─▶ approv
 │   ├── schema.sql        CREATE TABLE IF NOT EXISTS for every table
 │   ├── modules.py        MODULES registry: menus, actions, endpoints; requires / require / can
 │   ├── auth.py           login, logout, account, session user
-│   ├── <area>.py         one module per area (patients, encounters, emr, lab, pharmacy, ipd, purchase, …)
+│   ├── <area>.py         one module per area (patients, encounters, emr, lab, pharmacy, ipd, purchase, obstetrics, …)
 │   ├── <engine>.py       shared domain engines (inventory, diagnostics, orders, billing, recycle, …)
 │   ├── static/           style.css + one JS file per interactive feature
 │   └── templates/

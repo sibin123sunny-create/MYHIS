@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **21**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **22**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 This is **Ḥayāh**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
 documents are named for Claude, but they apply to every agent working on this repository.
@@ -14,7 +14,7 @@ Read these in order at the start of every conversation:
 2. `AGENTS.md`: the rules for coding agents in this repository.
 3. `CLAUDE.md`: what exists, conventions, run / test commands. Despite its name, it is the project guide for
    every agent.
-4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–58c, 59a–59d), how a new phase is written up, and at the end the
+4. `IMPLEMENTATION_PLAN.md`: every phase built so far (0–58c, 59a–59d, M1 ANC OPD), how a new phase is written up, and at the end the
    **Future development plan** (decisions the hospital owns, planned phases 49–57, national platforms, follow-ups,
    roadmap modules, recommended order). The next step is in `handoff.md` → 06.
 
@@ -44,6 +44,7 @@ Look things up in these as needed:
   nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),
   prescription print in the pharmacy, mobile-number input check.**
+  The user then approved M1 (17 Dec): Obstetrics / ANC OPD – pregnancy episodes, ANC visits and the antenatal print – built the same day.
   The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
   says so.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
@@ -56,7 +57,7 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 301; they take about 14–21 minutes, and all must pass. The user
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 304; they take about 14–21 minutes, and all must pass. The user
   wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
   since the last passing run.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

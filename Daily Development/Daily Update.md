@@ -5005,3 +5005,16 @@ No development commits on 12 and 13 Dec.
   in `API.md`, CSSD & Privacy modules / `cssd/` layout / What comes next in `README.md`, `DATABASE.md` §3 ownership &
   §13 CSSD heading, `CLAUDE.md` / `GEMINI.md` / `IMPLEMENTATION_PLAN.md` / `handoff.md` built-phase and file sync,
   `vision.md` bilingual EN/AR RTL entry). No code or test changes.
+- **M1 Obstetrics / ANC OPD (user: "M1 is Approved" / "Implement M1 now then update the docs with all changes"):**
+  built the approved slice the same day – `obstetrics.py` blueprint and ten routes, `ob_pregnancies` and
+  `ob_anc_visits` tables/indexes, `anc` menu with view / create / edit / print, nine templates including the audited
+  antenatal record print, EDD = LMP + 280 days and gestational age derived from LMP when omitted, one Active episode
+  per patient, no visits or edits on a Closed episode, 66 new Arabic keys, and three workflow / access / migration
+  tests (301 → 304). Targeted ANC, catalogue and i18n gates pass; `i18n-missing` prints nothing.
+- Upgrade grant decision (no explicit preference recorded): existing `emr_patients` view / consult / print holders get
+  the four `anc` actions; all other users, including a fresh admin, are granted by hand. Recorded in
+  `IMPLEMENTATION_PLAN.md` §M1 and `handoff.md` §22.
+- Documentation synced in the same change: `AGENTS.md`, `API.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `DATABASE.md`,
+  `DESIGN.md`, `GEMINI.md`, `handoff.md` (new section 22), `IMPLEMENTATION_PLAN.md`, `README.md`, `TESTING.md`,
+  this daily log and `vision.md`. Full-suite result: see `handoff.md` §22. No commit or push was requested.
+- **M1 review and PR (17 Dec):** fixed a Merge Records rule that would have moved antenatal visits by pregnancy number; full suite 304 passed (20 min); committed on `docs/module-catalogue` and opened as a pull request into `main`.

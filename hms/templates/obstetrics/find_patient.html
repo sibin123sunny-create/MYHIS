@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Select patient") }} — {{ tr("Antenatal Care") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Select patient") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('obstetrics.index') }}">{{ tr("Back to antenatal care") }}</a></div>
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Name, MRN or phone') }}" aria-label="{{ tr('Search patients') }}">
+  <button class="btn">{{ tr("Search") }}</button>
+</form>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("MRN") }}</th><th>{{ tr("Gender") }}</th><th>{{ tr("Phone") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for pt in rows %}
+      <tr>
+        <td>{{ pt.full_name }}</td><td class="mono">{{ pt.mrn }}</td><td>{{ tr(pt.gender or '') }}</td><td>{{ pt.phone or '—' }}</td>
+        <td><a class="btn small" href="{{ url_for('obstetrics.patient_page', patient_id=pt.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr('No patients match.') if q else tr('Search by name, MRN or phone to begin.') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

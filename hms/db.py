@@ -547,6 +547,7 @@ def migrate():
     had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
     had_pharmacy = had_users and "dispense_status" in {
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
+    had_anc = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_pregnancies'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -897,6 +898,11 @@ def migrate():
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT user_id, 'ivf_couples', action FROM user_privileges
                           WHERE menu = 'patients' AND action IN ('view', 'create', 'edit')""")
+    if had_users and not had_anc:  # whoever consults patients records antenatal care
+        for action in ("view", "create", "edit", "print"):
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'anc', ? FROM user_privileges
+                          WHERE menu = 'emr_patients' AND action IN ('view', 'consult', 'print')""", (action,))
     if had_users and not had_insurance:
         # whoever handles Billing or IP Billing gets Pre-authorisation and Claims
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

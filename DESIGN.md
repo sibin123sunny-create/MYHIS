@@ -121,7 +121,7 @@ except table headers, which are uppercase captions. Never use text below 0.75rem
 
 - Buttons say what happens: **Save**, **Save & next**, **Mark arrived in bed**, **Authorise**, not "Submit" or "OK".
 - Use the hospital's terms consistently: Encounter / Visit, MRN, Admission, Nursing station, Bed, Order, Result,
-  Invoice. The same object has the same name in every module.
+  Invoice, Pregnancy episode, ANC visit. The same object has the same name in every module.
 - Dates: `09 Dec 2026`; date-time: `09 Dec 2026 14:05` (24-hour, or 12-hour `02:05 PM` / `02:05 م` via `time12` in charts/views). Relative times ("12 min ago") only next to the
   absolute time, never instead of it.
 - Money: currency code once in the column header or total, two decimals, thousand separators.
@@ -352,7 +352,8 @@ station → unit / room.
 - **Home** shows only the modules the user has a privilege for, as tiles. Selecting a module opens its first menu
   item (usually its dashboard).
 - **Sidebar** lists the menu items of the current module in workflow order, then setup items. Items the user
-  cannot use are hidden, not disabled.
+  cannot use are hidden, not disabled. The Obstetrics module's item is **Antenatal Care**, opening the pregnancy
+  episode list before the patient-finder and episode / ANC visit pages.
 - **Breadcrumbs** are not used; instead the page header shows "← Back to <list>" when the page is a detail of a
   list.
 - **Lists remember filters** for the session; returning from a detail page restores the list as it was.
@@ -448,8 +449,8 @@ Printed outputs extend `print_base.html` and follow these rules:
 - Documents handed to the patient are bilingual and fixed, whoever prints them (`{% set patient_print = true %}`:
   English layout and dates, labels as "Arabic · English" via `bi()`, the patient's Arabic name where registered):
   invoice, discharge summary, prescription, consents, wristband, appointment slip, visit / token slip, token screen,
-  admission slip, IP bill. Internal prints (worklists, census, order details, lab reports for now) follow the printing user's
-  language.
+  admission slip, IP bill. The ANC record print follows the printing user's language. Internal prints (worklists,
+  census, order details, lab reports for now) follow the printing user's language.
 
 ---
 

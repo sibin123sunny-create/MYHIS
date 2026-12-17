@@ -54,6 +54,7 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ### Module – Maternity (OB-GYN) & NICU
 
+* **Built (M1, 17 Dec):** Antenatal Care OPD – pregnancy episodes (`ob_pregnancies`) with LMP / EDD, obstetric history and notes, ANC visits (`ob_anc_visits`) with gestational age, weight, BP, fundal height, fetal heart, plan and next visit, and the auditable antenatal record print. High-risk pregnancy stratification, labour and NICU remain future screens below.
 * **Screens:** Antenatal Clinic (ANC) & High-Risk Pregnancy; Labour & Delivery (Partograph, CTG link, delivery summary, Apgar); Postnatal Care; Newborn Registration (auto-linked to mother MRN); **NICU** (incubator/vent flowsheet, growth charts, bilirubin/phototherapy, expressed breast milk – EBM barcode tracking).
 * **Flows:** ANC → Labour admission → Partograph → Delivery → Newborn MRN & wristband → Postnatal / NICU → Birth notification & discharge.
 * **Saudi Alignment:** **MOH Raqeem** electronic birth notification; **HIMSS EMRAM** closed-loop breast milk barcode verification; **CBAHI** maternal/newborn safety.

@@ -186,6 +186,15 @@ MODULES = {
              "actions": ["view", "edit"]},
         ],
     },
+    "obstetrics": {
+        "title": "Obstetrics",
+        "desc": "Antenatal care (ANC): pregnancy episodes and visits",
+        "icon": "🤰",
+        "menu": [
+            {"key": "anc", "label": "ANC (Antenatal)", "endpoint": "obstetrics.index", "blueprints": ["obstetrics"],
+             "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "emergency": {
         "title": "Emergency",
         "desc": "ER tracking board by triage level and waiting time, quick registration of unknown patients, bays",

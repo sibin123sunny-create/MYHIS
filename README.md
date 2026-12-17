@@ -1,7 +1,7 @@
 # Ḥayāh — Hospital Management Information System
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
-EMR, laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests, cross-match, issue and transfusion), CSSD (instrument sets, washing, packing, sterilization loads with indicators, sterile store, issue to locations and surgeries), purchase & inventory, IVF
+EMR, antenatal care (pregnancy episodes and ANC visits), laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests, cross-match, issue and transfusion), CSSD (instrument sets, washing, packing, sterilization loads with indicators, sterile store, issue to locations and surgeries), purchase & inventory, IVF
 management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
@@ -21,6 +21,7 @@ and the side menu shows that module's pages.
 | **Housekeeping** | Bed Cleaning |
 | **Nursing** | Vitals, Downtime View, Early Warning, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Blood Transfusion, Intake / Output, Verbal Orders, Patient Indent, Pre-op Checklist, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results, Early Warning Alerts |
+| **Obstetrics** | Antenatal Care (pregnancy episodes and ANC visits) |
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **CSSD** | Sterile Processing, Set Requests |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Donor Tests, Cross-match, Critical Results, Worklist & Reporting (Radiology, Cardiology), IVF Lab Worklist, Lab Cases, My Lab Work |
@@ -756,6 +757,7 @@ hms/
   intake_output.py Nursing → Intake / Output
   verbal_orders.py verbal orders by nurses, verified by the doctor
   indents.py       Nursing → Patient Indent (station sub-store issues, replacement request)
+  obstetrics.py    Obstetrics → Antenatal Care (pregnancy episodes, ANC visits, record print)
   ivf.py           IVF couples and couple visits
   ivf_cycles.py    IVF treatment cycles, embryology and cryo storage
   ivf_billing.py   IVF packages and cycle billing
@@ -818,4 +820,4 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan* (and the f
 
 - **Saudi readiness:** ZATCA signing and Fatoora connection (49), live CHI sandbox tests for NPHIES (51), and Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code lists, retention periods (56b), hosting in the Kingdom.
-- **Modules:** maternity / NICU, ICU, mortuary, oncology, dialysis, rehabilitation, dietary, home care, HR / payroll, finance / GL, patient portal, telemedicine, SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.
+- **Modules:** maternity / NICU (M1 antenatal care built; delivery, birth registration, postpartum and NICU remain), ICU, mortuary, oncology, dialysis, rehabilitation, dietary, home care, HR / payroll, finance / GL, patient portal, telemedicine, SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.
