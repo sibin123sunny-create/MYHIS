@@ -3830,3 +3830,47 @@ CREATE INDEX IF NOT EXISTS ix_ot_implant_uses_gtin ON ot_implant_uses(gtin);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_copy_id ON cssd_repairs(copy_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_repairs_status ON cssd_repairs(status);
 
+
+
+-- M1: Obstetrics (ANC) — pregnancy episodes and antenatal visits
+CREATE TABLE IF NOT EXISTS ob_pregnancies (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    status          TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Closed')),
+    lmp_date        TEXT,
+    edd_date        TEXT,
+    gravida         INTEGER,
+    para            INTEGER,
+    abortus         INTEGER,
+    living          INTEGER,
+    notes           TEXT,
+    closed_reason   TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id),
+    closed_at       TEXT,
+    closed_by       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_pregnancies_patient_id ON ob_pregnancies(patient_id);
+CREATE INDEX IF NOT EXISTS ix_ob_pregnancies_status ON ob_pregnancies(status);
+
+CREATE TABLE IF NOT EXISTS ob_anc_visits (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    pregnancy_id      INTEGER NOT NULL REFERENCES ob_pregnancies(id),
+    visit_date        TEXT    NOT NULL,
+    gest_weeks        INTEGER,
+    gest_days         INTEGER,
+    weight_kg         REAL,
+    bp_systolic       INTEGER,
+    bp_diastolic      INTEGER,
+    fundal_height_cm  REAL,
+    fetal_heart       TEXT,
+    complaints        TEXT,
+    plan              TEXT,
+    next_visit_date   TEXT,
+    recorded_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by       INTEGER REFERENCES users(id),
+    updated_at        TEXT,
+    updated_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_anc_visits_pregnancy_id ON ob_anc_visits(pregnancy_id);
+CREATE INDEX IF NOT EXISTS ix_ob_anc_visits_visit_date ON ob_anc_visits(visit_date);

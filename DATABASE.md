@@ -54,15 +54,16 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
+| Obstetrics (ANC) | ob_pregnancies (one episode per pregnancy: LMP / EDD, gravida / para / abortus / living, notes, status Active / Closed, close reason / at / by), ob_anc_visits (visit date, gestational age weeks / days derived from LMP when omitted, weight, BP, fundal height, fetal heart, complaints, plan, next visit, recorded / updated by / at) | `obstetrics.py` | Antenatal Care (`anc`) |
 | Patients | patients (+ merged_into_id, merged_at, merged_by, merge_reason), patient_documents (Saudi National ID / Iqama / Border Number / GCC ID numbers stored normalised, unique across patients by `identity.check_documents`; no index, old data may hold duplicates), patient_insurance, patient_photos, patient_merges (keep_id, dup_id, keep_mrn, dup_mrn, reason, moved JSON of row ids per table.column, merged_at / by) | `patients.py`, `fields.py`, `merge.py` | Front Office |
 | Operation theatre | ot_tariff (one row: assistant / multiple / bilateral / emergency / ASA III+ %, recovery rate, room_applies, emergency_applies), ot_theatres (theatre_type, first_hour_rate, extra_30_rate), ot_anaesthesia_types (basis Fixed / Percent, value), ot_requests (request_no SRQ…, patient, encounter, surgeon, assistant, urgency, planned date / minutes, diagnosis, planned anaesthesia, theatre, room category, blood / implants / equipment, status Requested → PAC done → Scheduled → In OT → Recovery → Completed / Postponed / Cancelled, estimate_total, estimate_json = lines + tariff values used), ot_request_procedures (service, code / name copied, side, is_primary), ot_requests.asa; ot_pac (pre-anaesthesia check-ups, history kept: anaesthetist, decision Fit / Fit with high risk / Deferred / Unfit + reason, ASA 1–6 + E, comorbidities, history, current medicines, airway (Mallampati, mouth opening, neck, dentition), vitals, investigations, planned anaesthesia, NPO, premedication), ot_consent_templates (kind surgery / anaesthesia / blood, title, body with placeholders, body_ar (Arabic text, same placeholders), version), ot_consents (request, kind, text copied (+ body_ar), status Pending / Signed / Withdrawn, signer + relation, witness, doctor, signed_on, withdraw reason); ot_anaesthesia_types.consent_needed; booking on ot_requests (theatre_id, scheduled_start / end, anaesthetist_id, scrub_nurse, team_note, schedule_override, scheduled_by / at, postpone_reason); ot_preop (one per request: the eight ward checks, vitals, note, checked_by / at, sent_at / by); ot_cases (one per request: sign_in / time_out / sign_out JSON + by, in_room_at, incision_at, surgery_end_at, out_of_room_at, anaesthesia given + airway, agents, start / end, fluids, blood, blood loss, urine; operation note findings, details, complications, implants, specimens, drains; recovery in / out, destination), ot_case_procedures (procedures done: service, code / name, side), ot_case_vitals (phase Intra-op / Recovery, at, BP, pulse, SpO2, EtCO2, pain, Aldrete, note); ot_charges (one per request: bill, total, computed_total, lines JSON with bill_item_id, tariff snapshot, adjust_reason, posted_at / by), ot_charge_items (implants / consumables issued: bill_item_id, item, store, qty, note); ot_implant_uses (59c-3 implant register: request, case, patient, item, description, GTIN, lot, serial, expiry, SFDA MDNR, qty, site, raw UDI, loaner, charge line, removed_at / reason); services.surgery_grade / surgery_minutes, ip_bed_categories.surgery_pct | `ot.py`, `ot_tariff.py` | Operation Theatre, EMR, Master |
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days, require_cssd_licence – 59d) | `identity.py` | Personnel |
-| Billing | bills, bill_items, payments; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py` | Billing, IP Billing, Pharmacy, Master |
+| Billing | bills, bill_items, payments, price_lists, price_list_items, price_list_packages, price_list_surgery_packages; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py`, `price_lists.py` | Billing, IP Billing, Pharmacy, Master |
 | Insurance & Claims | insurance_eligibilities, insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines, nphies_settings, nphies_payers, nphies_messages | `insurance.py`, `nphies.py` | Insurance & Claims, Master (NPHIES) |
-| Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py` | EMR, Nursing, Pharmacy (read) |
-| Clinical masters | vital_*, form_templates, form_headings, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `clinical_master.py`, `interactions.py` | Master |
+| Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, nursing_intake, ews_alerts, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py`, `ews.py` | EMR, Nursing, Front Office (intake read), Pharmacy (read) |
+| Clinical masters | vital_*, form_templates, form_headings, order_sets, order_set_lines, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `order_sets.py`, `clinical_master.py`, `interactions.py` | Master, EMR (order sets) |
 | Services and orders | service_categories, service_subcategories, services, service_orders | `services.py`, `orders.py` | Master, EMR, Billing |
 | Diagnostics | lab_parameters, diag_resources, diag_settings, lab_samples, lab_sample_tests, diag_results, diag_result_values, diag_result_auth, diag_result_files, critical_alerts | `diagnostics.py`, `lab.py`, `imaging.py`, `critical.py` | Service Management, EMR (results, critical) |
 | Drugs and items | drug_generics, drug_doses, drug_items | `drugs.py`, `inv_master.py` | Master |
@@ -358,7 +359,7 @@ that changes the schema.
 
 | Seed | When | Content |
 |---|---|---|
-| Reference data | Fresh install, only into empty tables | Departments, lookups, vital parameters / categories, Morse Fall Scale, form templates (incl. Daily Round Note), chief complaints, ICD-10 subset, service catalogue and lab parameters, diagnostic rooms / settings, generics / doses / items, stores (incl. Blood Bank Sub-Store), tax groups, drug interactions, bed categories and sample bed hierarchy, starter ISBT products, donor questionnaire and blood bag type |
+| Reference data | Fresh install, only into empty tables | Departments, lookups, vital parameters / categories, Morse Fall Scale, form templates (incl. Daily Round Note), chief complaints, ICD-10 subset, service catalogue and lab parameters, diagnostic rooms / settings, generics / doses / items, stores (incl. Blood Bank and CSSD Sub-Stores), tax groups, drug interactions, bed categories and sample bed hierarchy, starter ISBT products, donor questionnaire and blood bag type, CSSD starter sets, machines, packaging, locations, bins and checklists |
 | Administrator | `flask --app hms init-db` | One `admin` login; the password is entered by the installer or taken from `HMS_ADMIN_PASSWORD`, never stored in files |
 | Demo data | `flask --app hms seed-demo`, development / training only | Doctors, patients, appointments |
 | Tests | Each test | Fresh temporary database with `init_db` + `seed_demo` |
@@ -391,7 +392,7 @@ Recorded so they are fixed deliberately, not copied into new tables:
 | Money stored as REAL | Always round at write; becomes `numeric(12,2)` on PostgreSQL |
 | `users` holds both employees and logins; `role` keeps legacy values (`receptionist`, `doctor`) next to privileges | Keep; privileges decide access. Split into `employees` + `logins` only if HR features need it |
 | Legacy columns kept for old data: `patients.allergies` (free text, superseded by `patient_allergies`), `ip_beds.room_no` (superseded by `ip_rooms`) | Read-only; drop with an expand / contract migration once no screen uses them |
-| Future Roadmap modules (CSSD, maternity / NICU, ICU, …) | Design tables in §13 before implementing, following §2 |
+| Future Roadmap modules (maternity / NICU, ICU, mortuary, oncology, …) | Design tables in §13 before implementing, following §2 |
 
 ---
 
@@ -402,7 +403,7 @@ Generated from a fresh database. *Null* = whether the column accepts NULL; *Key*
 each table.
 
 
-### Identity, access and audit
+### CSSD
 
 #### `cssd_bins`
 
@@ -864,6 +865,8 @@ Unique: `(set_id, version_no)`.
 | note | TEXT | yes |  |  |
 | done_at | TEXT | no | datetime('now', 'localtime') |  |
 | done_by | INTEGER | yes |  | → users |
+
+### Identity, access and audit
 
 #### `users`
 
@@ -5485,3 +5488,51 @@ Indexes: `(issue_id)`.
 | recall_reason | TEXT | yes |  |  |
 
 Indexes: `(collection_id)`, `(status, isbt_product_id)`.
+
+### Obstetrics (antenatal care)
+
+#### `ob_pregnancies`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| patient_id | INTEGER | no |  | → patients |
+| status | TEXT | no | 'Active' | CHECK ('Active', 'Closed') |
+| lmp_date | TEXT | yes |  | ISO date |
+| edd_date | TEXT | yes |  | ISO date; derived from LMP + 280 days when left blank |
+| gravida | INTEGER | yes |  |  |
+| para | INTEGER | yes |  |  |
+| abortus | INTEGER | yes |  |  |
+| living | INTEGER | yes |  |  |
+| notes | TEXT | yes |  |  |
+| closed_reason | TEXT | yes |  |  |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+| created_by | INTEGER | yes |  | → users |
+| closed_at | TEXT | yes |  |  |
+| closed_by | INTEGER | yes |  | → users |
+
+Indexes: `(patient_id)`, `(status)`. At most one Active episode per patient (enforced in `obstetrics.py`).
+
+#### `ob_anc_visits`
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| pregnancy_id | INTEGER | no |  | → ob_pregnancies |
+| visit_date | TEXT | no |  | ISO date |
+| gest_weeks | INTEGER | yes |  | derived from LMP when omitted |
+| gest_days | INTEGER | yes |  | derived from LMP when omitted |
+| weight_kg | REAL | yes |  |  |
+| bp_systolic | INTEGER | yes |  |  |
+| bp_diastolic | INTEGER | yes |  |  |
+| fundal_height_cm | REAL | yes |  |  |
+| fetal_heart | TEXT | yes |  |  |
+| complaints | TEXT | yes |  |  |
+| plan | TEXT | yes |  |  |
+| next_visit_date | TEXT | yes |  | ISO date |
+| recorded_at | TEXT | no | datetime('now', 'localtime') |  |
+| recorded_by | INTEGER | yes |  | → users |
+| updated_at | TEXT | yes |  |  |
+| updated_by | INTEGER | yes |  | → users |
+
+Indexes: `(pregnancy_id)`, `(visit_date)`. Visits of a Closed episode cannot be added or edited.

@@ -14575,3 +14575,125 @@ def test_front_office_intake_migration_old_db(app):
         assert db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_intake'").fetchone()
         cols = {r["name"] for r in db.execute("PRAGMA table_info(encounters)")}
         assert {"follow_up", "follow_up_interval", "follow_up_advice", "follow_up_by", "follow_up_at"} <= cols
+
+
+# ---------------- M1: Obstetrics / antenatal care ----------------
+
+def test_anc_pregnancy_and_visits_workflow(client, app):
+    """A pregnancy episode is started once, ANC visits are recorded and edited, then the episode is closed."""
+    login(client)
+    assert "Antenatal Care" in client.get("/obstetrics/").get_data(as_text=True)
+    assert "Select patient" in client.get("/obstetrics/find-patient?q=Test").get_data(as_text=True)
+    lmp = (date.today() - timedelta(days=70)).isoformat()
+    t = token(client, "/obstetrics/patient/1/new")
+    r = client.post("/obstetrics/patient/1/new",
+                    data={"_csrf": t, "lmp_date": lmp, "gravida": "2", "para": "1", "notes": "Booking visit"},
+                    follow_redirects=True)
+    assert "Pregnancy episode created." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        p = db.execute("SELECT * FROM ob_pregnancies WHERE patient_id = 1").fetchone()
+        assert p["status"] == "Active" and p["edd_date"] == (date.today() + timedelta(days=210)).isoformat()
+        pid = p["id"]
+    page = client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    assert "10w" not in page  # no visits yet
+    assert "No antenatal visits recorded." in page
+    # a second active episode is refused
+    duplicate = client.post("/obstetrics/patient/1/new",
+                            data={"_csrf": t, "lmp_date": lmp}, follow_redirects=True).get_data(as_text=True)
+    assert "already has an active pregnancy episode" in duplicate
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM ob_pregnancies WHERE patient_id = 1").fetchone()[0] == 1
+    # the gestational age is derived from the LMP when it is not typed in
+    vt = token(client, f"/obstetrics/pregnancy/{pid}/visit/new")
+    r = client.post(f"/obstetrics/pregnancy/{pid}/visit/new",
+                    data={"_csrf": vt, "visit_date": date.today().isoformat(), "weight_kg": "62.5",
+                          "bp_systolic": "110", "bp_diastolic": "70", "fundal_height_cm": "20",
+                          "fetal_heart": "Audible", "plan": "Repeat in 4 weeks"},
+                    follow_redirects=True)
+    assert "ANC visit recorded." in r.get_data(as_text=True)
+    with app.app_context():
+        v = get_db().execute("SELECT * FROM ob_anc_visits WHERE pregnancy_id = ?", (pid,)).fetchone()
+        assert (v["gest_weeks"], v["gest_days"]) == (10, 0) and v["weight_kg"] == 62.5
+        vid = v["id"]
+    page = client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    assert "10w 0d" in page and "Repeat in 4 weeks" in page
+    et = token(client, f"/obstetrics/visit/{vid}/edit")
+    r = client.post(f"/obstetrics/visit/{vid}/edit",
+                    data={"_csrf": et, "visit_date": date.today().isoformat(), "gest_weeks": "11",
+                          "plan": " ultrasound and bloods "}, follow_redirects=True)
+    assert "ANC visit updated." in r.get_data(as_text=True)
+    with app.app_context():
+        v = get_db().execute("SELECT * FROM ob_anc_visits WHERE id = ?", (vid,)).fetchone()
+        assert v["gest_weeks"] == 11 and v["plan"] == "ultrasound and bloods"
+    printed = client.get(f"/obstetrics/pregnancy/{pid}/print").get_data(as_text=True)
+    assert "Antenatal record" in printed and "ultrasound and bloods" in printed
+    ct = token(client, f"/obstetrics/pregnancy/{pid}")
+    r = client.post(f"/obstetrics/pregnancy/{pid}/close",
+                    data={"_csrf": ct, "closed_reason": "Delivered"}, follow_redirects=True)
+    assert "Pregnancy episode closed." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        p = db.execute("SELECT * FROM ob_pregnancies WHERE id = ?", (pid,)).fetchone()
+        assert p["status"] == "Closed" and p["closed_reason"] == "Delivered"
+        actions = [(r["action"], r["entity"]) for r in db.execute(
+            "SELECT action, entity FROM audit_log WHERE entity IN ('ob_pregnancy', 'ob_anc_visit') ORDER BY id")]
+    assert ("create", "ob_pregnancy") in actions and ("create", "ob_anc_visit") in actions
+    assert ("update", "ob_anc_visit") in actions and ("print", "ob_pregnancy") in actions
+    assert ("close", "ob_pregnancy") in actions
+    # a closed episode cannot take another visit
+    client.post(f"/obstetrics/pregnancy/{pid}/visit/new",
+                data={"_csrf": vt, "visit_date": date.today().isoformat()}, follow_redirects=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM ob_anc_visits WHERE pregnancy_id = ?", (pid,)).fetchone()[0] == 1
+    # the patient can start a new episode once the previous one is closed
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": lmp}, follow_redirects=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM ob_pregnancies WHERE patient_id = 1 AND status = 'Active'"
+                                ).fetchone()[0] == 1
+
+
+def test_anc_access_and_form_validation(client, app):
+    """Anonymous → login, no privilege → 403, view-only cannot write, and invalid input keeps what was typed."""
+    assert client.get("/obstetrics/").status_code == 302 and "/login" in client.get("/obstetrics/").headers["Location"]
+    login(client)
+    make_user(client, app, "noanc", ["fo_dashboard:view"])
+    make_user(client, app, "ancviewer", ["anc:view"])
+    relogin(client, "noanc")
+    assert client.get("/obstetrics/").status_code == 403
+    relogin(client, "ancviewer")
+    assert client.get("/obstetrics/").status_code == 200
+    assert client.post("/obstetrics/patient/1/new", data={"_csrf": token(client, "/obstetrics/")}).status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    bad = client.post("/obstetrics/patient/1/new",
+                      data={"_csrf": token(client, "/obstetrics/patient/1/new"), "lmp_date": "not-a-date",
+                            "gravida": "many"}, follow_redirects=True).get_data(as_text=True)
+    assert "Enter a valid last menstrual period (LMP) date." in bad
+    assert "Gravida must be a whole number." in bad
+    assert 'value="not-a-date"' in bad
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM ob_pregnancies").fetchone()[0] == 0
+
+
+def test_anc_schema_and_privilege_migration(client, app):
+    """An older database gets the ANC tables back and its EMR users get the new menu actions, idempotently."""
+    from hms.db import migrate
+    login(client)
+    make_user(client, app, "ancconsult", ["emr_patients:consult"])
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = 'ancconsult'").fetchone()[0]
+        db.execute("DROP TABLE IF EXISTS ob_anc_visits")
+        db.execute("DROP TABLE IF EXISTS ob_pregnancies")
+        db.execute("DELETE FROM user_privileges WHERE menu = 'anc'")
+        db.commit()
+        migrate()
+        migrate()
+        assert db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_pregnancies'").fetchone()
+        assert db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_anc_visits'").fetchone()
+        actions = {r["action"] for r in db.execute("SELECT action FROM user_privileges WHERE user_id = ? AND menu = 'anc'",
+                                                   (uid,))}
+        assert actions == {"view", "create", "edit", "print"}
+        assert db.execute("SELECT COUNT(*) FROM user_privileges WHERE user_id = ? AND menu = 'anc'", (uid,)
+                          ).fetchone()[0] == 4
+

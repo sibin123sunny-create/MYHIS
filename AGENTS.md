@@ -11,6 +11,8 @@ which are the source of truth:
 | `DATABASE.md` | Data model, conventions, ownership, constraints, indexes, migrations, privacy |
 | `API.md` | Endpoints, authentication / authorisation, request / error conventions, integrations |
 
+For the full Saudi-aligned target enterprise HIS module catalogue, see [`vision.md`](vision.md).
+
 When a rule here and a project document disagree, the document wins and this file is corrected in the same
 change. When the code and a document disagree, say so to the user; don't silently "fix" either side.
 
@@ -52,8 +54,9 @@ change. When the code and a document disagree, say so to the user; don't silentl
 ## 3. Project and folder structure
 
 - Application code lives in `hms/`; one module per area, shared rules in engine modules (`inventory.py`,
-  `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `blood_bank/__init__.py`, `allergies.py`,
-  `interactions.py`, `critical.py`, `ews.py`, `order_sets.py`, `ot_tariff.py`, `recycle.py`). Don't create new top-level folders or new layers.
+  `diagnostics.py`, `orders.py`, `billing.py`, `ipd/__init__.py`, `blood_bank/__init__.py`, `cssd/__init__.py`,
+  `allergies.py`, `interactions.py`, `critical.py`, `ews.py`, `order_sets.py`, `ot_tariff.py`, `recycle.py`). Don't
+  create new top-level folders or new layers.
 - Templates in `hms/templates/<area>/`; partials start with `_`; prints extend `print_base.html`; pages extend
   `base.html`.
 - Static files: one stylesheet `hms/static/style.css`; one JavaScript file per interactive feature in
@@ -209,6 +212,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),
   prescription print in the pharmacy, mobile-number input check.**
+  The user then approved M1 (17 Dec): Obstetrics / ANC OPD – pregnancy episodes, ANC visits and the antenatal print – built the same day.
   The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
   says so.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
@@ -221,7 +225,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-  The user wants the **full** suite (301 tests, about 14–21 minutes) before every push, not a `-k` subset; a re-run
+  The user wants the **full** suite (304 tests, about 14–21 minutes) before every push, not a `-k` subset; a re-run
   may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

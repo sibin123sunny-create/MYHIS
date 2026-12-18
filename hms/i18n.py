@@ -379,7 +379,9 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    "blood_bank.collection", "blood_bank.processing", "blood_bank.units", "blood_bank.lab_tests",
                    "blood_bank.requests", "blood_bank.patient_lab", "blood_bank.issue", "blood_bank.transfusion",
                    # 59: CSSD
-                   "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard")
+                   "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
+                    # M1: Obstetrics / antenatal care
+                    "obstetrics")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

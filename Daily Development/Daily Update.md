@@ -4990,3 +4990,31 @@ No development commits on 12 and 13 Dec.
 - **Docs check (user asked):** handover pointers (section 20), current state (`818d8cc`), dev-server ports (5001 / browser pane 5000) and test time (~21 min) brought up to date. Front-office part: user said "Not now".
 - **Front-office outpatient flow (user approved, then "Review and push it"):** nurse token call, nurse allergy / social-history intake, doctor's structured follow-up, front-office "Doctor completed" queue with after-the-doctor actions, pharmacy prescription print, digits-only mobile. Review fixed missing Arabic for 10 choices, buttons shown only when they apply (admit / follow-up with its date / prescription), cancelled orders off the print, no intake on cancelled visits, and a name clash (`FOLLOW_UP_DAYS`) that broke 22 tests.
 - **Front-office full suite:** 301 passed (20 min); committed and pushed.
+- **Built-so-far snapshot (`0452edb` on local `main`):** documented modules and flows built so far in `until_now.md`.
+
+---
+
+# Ḥayāh – development summary, 17 Dec 2026
+
+- **`vision.md` (`e322658` on `docs/module-catalogue`):** replaced `until_now.md` with `vision.md`, a comprehensive
+  Saudi-aligned enterprise HIS module catalogue (screens, flows and regulatory alignment across MOH, CBAHI, NHIC,
+  CHI / NPHIES, ZATCA, SFDA, SDAIA PDPL, NCA, MHRSD and HIMSS EMRAM Stages 6–7).
+- **Full 13-document audit and sync:** reviewed all project docs (`AGENTS.md`, `API.md`, `ARCHITECTURE.md`,
+  `CLAUDE.md`, `DATABASE.md`, `DESIGN.md`, `GEMINI.md`, `handoff.md`, `IMPLEMENTATION_PLAN.md`, `README.md`,
+  `TESTING.md`, `Daily Update.md`, `vision.md`) against the codebase and fixed remaining stale counts/gaps (`761` routes
+  in `API.md`, CSSD & Privacy modules / `cssd/` layout / What comes next in `README.md`, `DATABASE.md` §3 ownership &
+  §13 CSSD heading, `CLAUDE.md` / `GEMINI.md` / `IMPLEMENTATION_PLAN.md` / `handoff.md` built-phase and file sync,
+  `vision.md` bilingual EN/AR RTL entry). No code or test changes.
+- **M1 Obstetrics / ANC OPD (user: "M1 is Approved" / "Implement M1 now then update the docs with all changes"):**
+  built the approved slice the same day – `obstetrics.py` blueprint and ten routes, `ob_pregnancies` and
+  `ob_anc_visits` tables/indexes, `anc` menu with view / create / edit / print, nine templates including the audited
+  antenatal record print, EDD = LMP + 280 days and gestational age derived from LMP when omitted, one Active episode
+  per patient, no visits or edits on a Closed episode, 66 new Arabic keys, and three workflow / access / migration
+  tests (301 → 304). Targeted ANC, catalogue and i18n gates pass; `i18n-missing` prints nothing.
+- Upgrade grant decision (no explicit preference recorded): existing `emr_patients` view / consult / print holders get
+  the four `anc` actions; all other users, including a fresh admin, are granted by hand. Recorded in
+  `IMPLEMENTATION_PLAN.md` §M1 and `handoff.md` §22.
+- Documentation synced in the same change: `AGENTS.md`, `API.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `DATABASE.md`,
+  `DESIGN.md`, `GEMINI.md`, `handoff.md` (new section 22), `IMPLEMENTATION_PLAN.md`, `README.md`, `TESTING.md`,
+  this daily log and `vision.md`. Full-suite result: see `handoff.md` §22. No commit or push was requested.
+- **M1 review and PR (17 Dec):** fixed a Merge Records rule that would have moved antenatal visits by pregnancy number; full suite 304 passed (20 min); committed on `docs/module-catalogue` and opened as a pull request into `main`.

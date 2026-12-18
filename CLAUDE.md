@@ -1,10 +1,10 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **21**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **22**) is the last one, and sections 02 / 06 hold the current state and next step.
 
-## Current state (updated 16 Dec 2026)
+## Current state (updated 17 Dec 2026)
 
-Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main`.
+Flask + SQLite hospital management system in `hms/`, private GitHub repo, branch `main` (with the target enterprise module catalogue in `vision.md`).
 The module list further down is the full target roadmap; this section records what exists.
 
 ### Run and test
@@ -85,7 +85,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 301 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 304 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -115,6 +115,13 @@ The module list further down is the full target roadmap; this section records wh
   encounter per partner (`ivf.open_couple_visit`: same doctor / type / token, `couple_id`, `partner_encounter_id`);
   only the female partner's gets the consultation bill (`create_encounter(bill=False)` for the male); edit of doctor /
   type and cancel apply to both. Jinja globals `couple_for_patient`, `couple_partner`, `couple_cycles`.
+- **Obstetrics / Antenatal Care (M1, 17 Dec)** (`obstetrics.py`, blueprint `obstetrics` /obstetrics, menu `anc`
+  view / create / edit / print, granted on upgrade to existing EMR patient consult holders): patient finder →
+  pregnancy episodes (`ob_pregnancies`; one active per patient, LMP, EDD computed as LMP + 280 days when blank,
+  gravida / para / abortus / living, notes) → ANC visits (`ob_anc_visits`; visit date, gestational weeks / days
+  derived from LMP when blank, weight, BP, fundal height, fetal heart, complaints, plan, next visit). Episodes can
+  be edited, closed with a reason (no reopen in M1) and printed as an audited antenatal record; visits can be edited
+  only while the episode is active. Diagnosis, delivery, labour and postpartum workflows remain future phases.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg
@@ -711,7 +718,7 @@ The module list further down is the full target roadmap; this section records wh
   Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below: blood bank (58b–58c), CSSD, maternity / NICU, ICU, mortuary, oncology, HR / payroll, finance, portal.
+- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue): maternity / NICU (M1 ANC OPD built; delivery, labour, postpartum and NICU remain), ICU, mortuary, oncology, HR / payroll, finance, portal.
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,

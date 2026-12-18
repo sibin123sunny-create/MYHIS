@@ -1,0 +1,26 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Antenatal record") }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Antenatal record") }}</h1>
+<p>{{ pt.full_name }} · {{ pt.mrn }}{% if pt.date_of_birth %} · {{ age(pt.date_of_birth) }} {{ tr("yrs") }}{% endif %}</p>
+<p>{{ tr("LMP") }}: {{ p.lmp_date|nice_date or '—' }} · {{ tr("EDD") }}: {{ p.edd_date|nice_date or '—' }} · {{ tr("Gravida / Para / Abortus / Living") }}: {{ p.gravida or '—' }} / {{ p.para or '—' }} / {{ p.abortus or '—' }} / {{ p.living or '—' }}</p>
+<table>
+  <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Gestational age") }}</th><th>{{ tr("Weight (kg)") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Fundal height (cm)") }}</th><th>{{ tr("Fetal heart") }}</th><th>{{ tr("Complaints") }}</th><th>{{ tr("Plan") }}</th></tr></thead>
+  <tbody>
+  {% for v in visits %}
+    <tr>
+      <td>{{ v.visit_date|nice_date }}</td>
+      <td>{% if v.gest_weeks is not none %}{{ v.gest_weeks }}w{% if v.gest_days is not none %} {{ v.gest_days }}d{% endif %}{% else %}—{% endif %}</td>
+      <td>{{ v.weight_kg if v.weight_kg is not none else '—' }}</td>
+      <td>{% if v.bp_systolic is not none %}{{ v.bp_systolic }}/{{ v.bp_diastolic }}{% else %}—{% endif %}</td>
+      <td>{{ v.fundal_height_cm if v.fundal_height_cm is not none else '—' }}</td>
+      <td>{{ v.fetal_heart or '—' }}</td>
+      <td>{{ v.complaints or '—' }}</td>
+      <td>{{ v.plan or '—' }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8">{{ tr("No antenatal visits recorded.") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

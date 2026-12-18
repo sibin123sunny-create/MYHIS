@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Record ANC visit") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Record ANC visit") }} — {{ pt.full_name }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('obstetrics.pregnancy_view', pid=p.id) }}">{{ tr("Back") }}</a></div>
+</div>
+<form class="form card" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="grid">
+    <label>{{ tr("Visit date") }} <input type="date" name="visit_date" value="{{ form.visit_date or '' }}" required></label>
+    <label>{{ tr("Gestational age (weeks)") }} <input type="number" name="gest_weeks" min="0" max="60" value="{{ form.gest_weeks if form.gest_weeks is not none else '' }}"></label>
+    <label>{{ tr("Gestational age (days)") }} <input type="number" name="gest_days" min="0" max="6" value="{{ form.gest_days if form.gest_days is not none else '' }}"></label>
+    <label>{{ tr("Weight (kg)") }} <input type="number" name="weight_kg" step="0.1" min="0" max="300" value="{{ form.weight_kg if form.weight_kg is not none else '' }}"></label>
+    <label>{{ tr("Systolic BP") }} <input type="number" name="bp_systolic" min="0" max="300" value="{{ form.bp_systolic if form.bp_systolic is not none else '' }}"></label>
+    <label>{{ tr("Diastolic BP") }} <input type="number" name="bp_diastolic" min="0" max="200" value="{{ form.bp_diastolic if form.bp_diastolic is not none else '' }}"></label>
+    <label>{{ tr("Fundal height (cm)") }} <input type="number" name="fundal_height_cm" step="0.1" min="0" max="60" value="{{ form.fundal_height_cm if form.fundal_height_cm is not none else '' }}"></label>
+    <label>{{ tr("Fetal heart") }} <input name="fetal_heart" maxlength="120" value="{{ form.fetal_heart or '' }}" placeholder="{{ tr('e.g. audible / not audible') }}"></label>
+    <label>{{ tr("Next visit date") }} <input type="date" name="next_visit_date" value="{{ form.next_visit_date or '' }}"></label>
+  </div>
+  <label>{{ tr("Complaints") }} <textarea name="complaints" rows="2" maxlength="2000">{{ form.complaints or '' }}</textarea></label>
+  <label>{{ tr("Plan") }} <textarea name="plan" rows="2" maxlength="2000">{{ form.plan or '' }}</textarea></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save visit") }}</button></div>
+</form>
+{% endblock %}
