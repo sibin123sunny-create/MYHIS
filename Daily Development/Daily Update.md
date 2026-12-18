@@ -5018,3 +5018,8 @@ No development commits on 12 and 13 Dec.
   `DESIGN.md`, `GEMINI.md`, `handoff.md` (new section 22), `IMPLEMENTATION_PLAN.md`, `README.md`, `TESTING.md`,
   this daily log and `vision.md`. Full-suite result: see `handoff.md` §22. No commit or push was requested.
 - **M1 review and PR (17 Dec):** fixed a Merge Records rule that would have moved antenatal visits by pregnancy number; full suite 304 passed (20 min); committed on `docs/module-catalogue` and opened as a pull request into `main`.
+
+# Ḥayāh – development summary, 18 Dec 2026
+
+- **PR #1 merged** (M1 Antenatal Care, vision.md); branch `docs/module-catalogue` deleted.
+- **Front Office:** Appointment now comes before Patient Registration in the menu; unregistered bookings (minimal details) are listed on the Patient Registration page to pick and register.

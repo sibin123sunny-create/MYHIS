@@ -66,11 +66,11 @@ MODULES = {
         "menu": [
             {"key": "fo_dashboard", "label": "Dashboard", "endpoint": "dashboard.front_office",
              "endpoints": ["dashboard.front_office"], "actions": ["view"]},
-            {"key": "patients", "label": "Patient Registration", "endpoint": "patients.index",
-             "blueprints": ["patients"], "actions": ["view", "create", "edit", "delete", "print"]},
             {"key": "appointments", "label": "Appointment", "endpoint": "appointments.index",
              "blueprints": ["appointments"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
+            {"key": "patients", "label": "Patient Registration", "endpoint": "patients.index",
+             "blueprints": ["patients"], "actions": ["view", "create", "edit", "delete", "print"]},
             {"key": "patient_merge", "label": "Merge Records", "endpoint": "merge.page", "blueprints": ["merge"],
              "actions": ["view", "merge"]},
             {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",

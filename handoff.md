@@ -244,7 +244,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (17 Dec 2026):** Phases 0–58c (incl. full Blood Bank), 59a–59d (full CSSD), and the front-office
    outpatient flow (section 21) are complete on `origin/main` (`743be9a`), with 301 tests passing. Branch
@@ -1425,3 +1425,37 @@ Don't start these until the user says so.
 ### Next Steps
 - Development remains paused. When the user asks, choose M2 (risk / investigations) or the next Track C module, and
   revisit the ANC grant default with the hospital before rollout. Commit / push only on request.
+
+## 23 · Session Handover — 2026-12-18 (Claude Code → next agent): Front Office order and unregistered bookings
+
+### Session Metadata
+- **Date:** 2026-12-18. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `8fe33c7` (PR #1 merged:
+  M1 Antenatal Care + `vision.md`; branch `docs/module-catalogue` deleted on GitHub and locally).
+
+### Session History & Objective
+- User: "Front office module – first Appointment, then Patient Registration. The non-registered patients (appointment
+  taken with minimal details) can be selected in Patient Registration."
+
+### What Changed
+- `hms/modules.py`: Front Office menu order is Dashboard, **Appointment**, **Patient Registration**, Merge Records, …
+- `hms/templates/patients/_bookings.html` (new): the *Booked without registration?* picker (scheduled bookings without
+  a patient, today onwards, filter box, *Register* → `patients.create?appt_id=`), moved out of `patients/form.html` and
+  now always open.
+- `hms/patients.py` `index` + `templates/patients/index.html`: the Patient Registration list shows the picker above the
+  list for users with `patients:create`, on page 1 and not while searching.
+- Wording: "%(n)s appointment(s) for patients not registered yet" split into singular / plural keys (Arabic for both).
+- Test `test_register_patient_picked_from_unregistered_booking`: the list page shows the booking, it is hidden while
+  searching, and Appointment comes before Patient Registration in the sidebar.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `ValueError: substring not found` in the new sidebar-order assertion. *Why:* it read `/`, the module home,
+  which has no Front Office sidebar items. *Fix:* the assertion reads the Patient Registration page's sidebar.
+
+### Current System State
+- **Full suite: 304 passed (19 min 58 s).** Committed and pushed to `main`.
+
+### Decisions
+- The age given at booking stays a note on the form; it is not turned into an estimated date of birth.
+
+### Next Steps
+- Development otherwise paused: next options M2 Maternity, ICU, Arabic for master data (`IMPLEMENTATION_PLAN.md`).

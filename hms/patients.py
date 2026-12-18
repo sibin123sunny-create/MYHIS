@@ -210,7 +210,9 @@ def index():
         params + [PAGE_SIZE, (page - 1) * PAGE_SIZE],
     ).fetchall()
     pages = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
-    return render_template("patients/index.html", patients=rows, q=q, page=page, pages=pages, total=total)
+    bookings = unregistered_bookings() if can("patients", "create") and not q and page == 1 else []
+    return render_template("patients/index.html", patients=rows, q=q, page=page, pages=pages, total=total,
+                           bookings=bookings)
 
 
 @bp.route("/new", methods=("GET", "POST"))

@@ -742,7 +742,13 @@ def test_register_patient_picked_from_unregistered_booking(client, app):
     login(client)
     r = book_guest(client)
     aid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
-    # Patient Registration lists the booking; picking it pre-fills the form
+    # Patient Registration (the list page and the new-patient form) lists the booking; picking it pre-fills the form
+    listed = client.get("/patients/").get_data(as_text=True)
+    assert "Booked without registration?" in listed and "Walk In Caller" in listed
+    assert f"/patients/new?appt_id={aid}" in listed and "1 appointment for a patient not registered yet" in listed
+    assert "Walk In Caller" not in client.get("/patients/?q=zzz").get_data(as_text=True)  # not while searching
+    side = listed  # the sidebar of the Patient Registration page
+    assert side.index(">Appointment<") < side.index(">Patient Registration<")  # Appointment first in Front Office
     html = client.get("/patients/new").get_data(as_text=True)
     assert "Booked without registration?" in html and "Walk In Caller" in html
     assert f"/patients/new?appt_id={aid}" in html

@@ -33,31 +33,7 @@
   {% endif %}
 </div>
 {% endif %}
-{% if not editing and not appt and bookings %}
-<details class="card bookings-pick" {{ 'open' if bookings[0].appt_date == today() }}>
-  <summary><strong>{{ tr("Booked without registration?") }}</strong>
-    <span class="muted small">{{ tr("%(n)s appointment(s) for patients not registered yet", n=bookings|length) }}
-    ({{ tr("%(n)s today", n=bookings|selectattr('appt_date', 'equalto', today())|list|length) }}). {{ tr("Pick one to register them from the booking.") }}</span></summary>
-  <input type="search" id="bookingSearch" placeholder="{{ tr('Filter by name, mobile or doctor…') }}" aria-label="{{ tr('Filter appointments') }}">
-  <div class="table-wrap">
-  <table id="bookingList">
-    <thead><tr><th>{{ tr("Name") }}</th><th>{{ tr("Mobile") }}</th><th>{{ tr("Gender / age") }}</th><th>{{ tr("Appointment") }}</th><th></th></tr></thead>
-    <tbody>
-    {% for b in bookings %}
-      <tr data-text="{{ (b.guest_name ~ ' ' ~ b.guest_phone ~ ' ' ~ b.doctor_name)|lower }}">
-        <td><strong>{{ b.guest_name }}</strong> <span class="badge unreg">{{ tr("Unregistered") }}</span></td>
-        <td class="mono">{{ b.guest_phone }}</td>
-        <td>{{ tr(b.guest_gender) if b.guest_gender else '—' }}{% if b.guest_age is not none %} / {{ b.guest_age }} {{ tr("yrs") }}{% endif %}</td>
-        <td class="nowrap">{{ tr('Today') if b.appt_date == today() else b.appt_date|nice_date }} {{ b.appt_time|time12 }}
-          <div class="muted small">{{ b.doctor_name }}</div></td>
-        <td class="right"><a class="btn small primary" href="{{ url_for('patients.create', appt_id=b.id) }}">{{ tr("Register") }}</a></td>
-      </tr>
-    {% endfor %}
-    <tr class="no-match" hidden><td colspan="5" class="muted">{{ tr("No appointment matches.") }}</td></tr>
-    </tbody>
-  </table>
-  </div>
-</details>
+{% if not editing and not appt and bookings %}{% include "patients/_bookings.html" %}
 {% endif %}
 <form id="regForm" method="post" enctype="multipart/form-data" novalidate>
   {% if appt %}<input type="hidden" name="appt_id" value="{{ appt.id }}">{% if checkin %}<input type="hidden" name="checkin" value="1">{% endif %}{% endif %}

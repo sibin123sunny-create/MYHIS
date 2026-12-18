@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **22**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **23**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 17 Dec 2026)
 
@@ -89,7 +89,7 @@ The module list further down is the full target roadmap; this section records wh
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
-- **Front Office**: dashboard, patient registration (configurable fields, MRN, duplicate check,
+- **Front Office** (menu order: Dashboard, Appointment, Patient Registration, …): dashboard, patient registration (configurable fields, MRN, duplicate check,
   insurance, documents; *Merge Records*, see Emergency), appointments, encounters (check-in, tokens), billing (bill per
   encounter; New invoice for ordered services; payments, discounts, cancel/refund, print), Lab Reports print.
   Encounter types (`encounter_types.py`, Master → Encounter Types, menu `encounter_types`): Normal, Emergency,
@@ -107,6 +107,9 @@ The module list further down is the full target roadmap; this section records wh
   the doctor's structured follow-up recommendation (`encounters.follow_up*`, saved on the consultation, shown here).
   Nurses call the token from the vitals page and record allergies / NKA and the structured personal & social history
   (`nursing_intake`, one row per visit; shown to the doctor on the EMR chart and here) with `nursing_triage:create`.
+  Unregistered bookings (`patients.unregistered_bookings`: Scheduled, `patient_id` NULL, today onwards) are listed as
+  *Booked without registration?* (`patients/_bookings.html`) on the Patient Registration list (not while searching) and
+  the new-patient form; *Register* opens `patients.create?appt_id=` pre-filled and links the booking to the MRN.
   Pharmacists print the prescription from both panels. Mobile numbers are digits-only (`pattern` + server check,
   "Enter the mobile number in digits, e.g. 05XXXXXXXX").
   IVF couples (`ivf.py`, blueprint `ivf` /ivf, menu `ivf_couples` view / create / edit): each partner registered

@@ -7,6 +7,7 @@
   <a class="btn primary" href="{{ url_for('patients.create') }}">{{ tr("Register patient") }}</a>
   {% endif %}
 </div>
+{% if bookings %}{% include "patients/_bookings.html" %}{% endif %}
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Search by name, phone or MRN') }}" autofocus>
   <button class="btn">{{ tr("Search") }}</button>
