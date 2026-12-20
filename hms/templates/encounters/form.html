@@ -51,9 +51,11 @@
     </label>
     <label id="insuranceBox"><span>{{ tr("Insurance") }}<b class="star">*</b></span>
       <select name="insurance_id">
-        {% for i in insurances %}<option value="{{ i.id }}" {{ 'selected' if form.insurance_id|string == i.id|string }}>{{ i.ins_company or i.ins_tpa or tr('Insurance') }}{% if i.ins_policy_number %} · {{ i.ins_policy_number }}{% endif %}{% if i.ins_valid_to %} · {{ tr("valid to %(date)s", date=i.ins_valid_to|nice_date) }}{% endif %}</option>{% else %}<option value="">{{ tr("No valid insurance on the patient record") }}</option>{% endfor %}
+        {% for i in insurances %}<option value="{{ i.id }}" {{ 'selected' if form.insurance_id|string == i.id|string }}>{{ i.ins_company or i.ins_tpa or tr('Insurance') }}{% if i.ins_policy_number %} · {{ i.ins_policy_number }}{% endif %}{% if i.ins_valid_to %} · {{ tr("valid to %(date)s", date=i.ins_valid_to|nice_date) }}{% endif %}{% if i.eligibility_status %} · {{ tr(i.eligibility_status) }}{% endif %}</option>{% else %}<option value="">{{ tr("No valid insurance on the patient record") }}</option>{% endfor %}
       </select>
     </label>
+    {% if insurances|selectattr('eligibility_status', 'equalto', 'Ineligible')|list %}<label><span>{{ tr("Reason to bill an ineligible insurance") }}</span>
+      <input name="eligibility_override" maxlength="200" value="{{ form.eligibility_override or '' }}" placeholder="{{ tr('Only if the insurer confirmed the cover') }}"></label>{% endif %}
     <label>{{ tr("Referral source") }}
       <select name="referral_source">
         <option value=""></option>

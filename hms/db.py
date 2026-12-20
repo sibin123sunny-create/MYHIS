@@ -52,6 +52,13 @@ EXTRA_COLUMNS = [
     ("ob_pregnancies", "management", "TEXT"),
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
+    ("service_orders", "approval_status", "TEXT"),  # PC: Required / Requested / Approved / Rejected / Not covered / Notify / Cash
+    ("service_orders", "preauth_id", "INTEGER REFERENCES insurance_preauths(id)"),
+    ("service_orders", "approval_no", "TEXT"),
+    ("encounters", "eligibility_override", "TEXT"),  # PC: reason for billing an ineligible policy
+    ("medications", "approval_status", "TEXT"),  # PC: insurer approval of a medicine (contract rule)
+    ("medications", "approval_no", "TEXT"),
+    ("admissions", "preauth_id", "INTEGER REFERENCES insurance_preauths(id)"),  # PC3: pre-approval / notification
     ("insurance_preauths", "nphies_msg_id", "INTEGER REFERENCES nphies_messages(id)"),
     ("insurance_claims", "nphies_status", "TEXT"),
     ("insurance_claims", "nphies_msg_id", "INTEGER REFERENCES nphies_messages(id)"),
@@ -573,6 +580,7 @@ def migrate():
     had_cmp = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cmp_orders'").fetchone() is not None
     had_path = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'path_cases'").fetchone() is not None
     had_micro = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'micro_cases'").fetchone() is not None
+    had_contracts = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'payer_contracts'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -609,6 +617,10 @@ def migrate():
     if had_ipd and not had_arrival:  # patients admitted before arrival was recorded are in their beds
         db.execute("UPDATE admissions SET arrived_at = admitted_at WHERE arrived_at IS NULL")
     ensure_schema(db)
+    have_pi = {r["name"] for r in db.execute("PRAGMA table_info(patient_insurance)")}
+    for col in ("eligibility_status", "eligibility_note", "eligibility_at"):  # PC: latest eligibility on the policy
+        if col not in have_pi:
+            db.execute(f"ALTER TABLE patient_insurance ADD COLUMN {col} TEXT")
     from .recycle import ensure_columns
     ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
     _localise_timestamps(db, utc_tables)
@@ -949,6 +961,11 @@ def migrate():
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
                           WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+    if had_users and not had_contracts:  # price list editors maintain the payer contracts (PC)
+        for action in ("view", "create", "edit"):
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'payer_contracts', ? FROM user_privileges
+                          WHERE menu = 'price_lists' AND action = 'view'""", (action,))
     if had_users and not had_micro:  # the lab result entry team works the microbiology bench (MB)
         for action in ("view", "create"):
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

@@ -199,8 +199,13 @@ def read_form(f, db, patient_id, fixed_doctor=None):
     elif data["payer_type"] not in lk["payer_type"]:
         errors.append("Choose a valid payer.")
     if data["payer_type"] == "Insurance":
-        if not any(i["id"] == data["insurance_id"] for i in patient_insurance(db, patient_id)):
+        pol = next((i for i in patient_insurance(db, patient_id) if i["id"] == data["insurance_id"]), None)
+        if pol is None:
             errors.append("Choose the patient's insurance (add it on the patient record if it's missing).")
+        elif pol["eligibility_status"] == "Ineligible":
+            data["_elig_reason"] = (f.get("eligibility_override") or "").strip()[:200]
+            if not data["_elig_reason"]:
+                errors.append("The insurance was found not eligible: choose Self pay, or enter the reason to bill the insurer anyway.")
     else:
         data["insurance_id"] = None
     if data["referral_source"] and data["referral_source"] not in lk["referral_source"]:
@@ -254,11 +259,12 @@ def create():
     form["encounter_type_id"] = suggest(offered(db, form["doctor_id"]).get(form["doctor_id"], []), follow_up) \
         if form["doctor_id"] else None
     ins = patient_insurance(db, pid)
-    if ins:
-        form.update(payer_type="Insurance", insurance_id=ins[0]["id"])
+    if ins:  # PC: an ineligible policy defaults the visit to Self pay
+        form.update(payer_type="Self pay" if ins[0]["eligibility_status"] == "Ineligible" else "Insurance", insurance_id=ins[0]["id"])
     if request.method == "POST":
         data, errors = read_form(request.form, db, pid, fixed_doctor=appt["doctor_id"] if appt else None)
         couple = data.pop("_couple", False)
+        elig_reason = data.pop("_elig_reason", None)
         if couple and not errors:
             from .ivf import couple_visit_error
             msg = couple_visit_error(db, pid)
@@ -282,6 +288,9 @@ def create():
                 eid, partner = open_couple_visit(db, pid, data, appt, create_encounter)
             else:
                 eid = create_encounter(db, pid, data, appt)
+            if elig_reason:
+                db.execute("UPDATE encounters SET eligibility_override = ? WHERE id = ?", (elig_reason, eid))
+                audit("eligibility_override", "encounter", eid, elig_reason)
             db.commit()
             q = """SELECT e.encounter_no, e.token_no, p.full_name, b.bill_no, b.net FROM encounters e
                    JOIN patients p ON p.id = e.patient_id

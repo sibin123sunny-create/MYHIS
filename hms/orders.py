@@ -133,6 +133,8 @@ def place_services(db, e, rows, repeat=False):
         placed.append(oid)
     from .hl7 import emit
     emit(db, "O01", e["patient_id"], e["id"], order_ids=placed)
+    from .contracts import flag_orders
+    flag_orders(db, e, placed)  # PC: services the insurer's contract holds for approval (fail open)
     return order_no, placed, []
 
 

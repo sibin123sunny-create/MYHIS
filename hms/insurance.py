@@ -320,7 +320,8 @@ def view(paid):
                                   WHERE preauth_id = ? AND status != 'Cancelled' ORDER BY id DESC""", (paid,)).fetchall()
     nphies_msgs = db.execute("""SELECT id, message_no, msg_type, status, outcome_text, created_at FROM nphies_messages
                                 WHERE preauth_id = ? ORDER BY id DESC""", (paid,)).fetchall()
-    return render_template("insurance/preauth_view.html", r=r, items=items, linked_claims=linked_claims,
+    pitems = db.execute("SELECT * FROM insurance_preauth_items WHERE preauth_id = ? ORDER BY id", (paid,)).fetchall()
+    return render_template("insurance/preauth_view.html", r=r, items=items, linked_claims=linked_claims, pitems=pitems,
                            nphies_msgs=nphies_msgs, open_=r["status"] in PREAUTH_OPEN, usable=r["status"] in PREAUTH_USABLE)
 
 
@@ -409,7 +410,9 @@ def decide(paid):
     db = get_db()
     r = get_preauth(paid)
     back = url_for("preauth.view", paid=paid)
-    if r["status"] != "Submitted":
+    pitems = db.execute("SELECT * FROM insurance_preauth_items WHERE preauth_id = ?", (paid,)).fetchall()
+    allocating = r["status"] == "Partly approved" and any(i["status"] == "Pending" for i in pitems)
+    if r["status"] != "Submitted" and not allocating:
         raise RuleError("Record the insurer decision after submitting the pre-authorisation.", back=back)
     f = request.form
     decision = f.get("decision", "")
@@ -433,6 +436,8 @@ def decide(paid):
             raise RuleError("Enter the insurer approval number.", back=back)
         raw = (f.get("approved_amount") or "").strip()
         amt = finite_float(raw) if raw else (r["requested_amount"] if decision == "Approved" else None)
+        if decision == "Partly approved" and pitems:
+            amt = r["requested_amount"]  # PC: replaced below by the sum of the items' approved amounts
         if amt is None or amt <= 0:
             raise RuleError("Enter an approved amount greater than 0.", back=back)
         if amt > r["requested_amount"] + 0.005:
@@ -447,12 +452,24 @@ def decide(paid):
     else:
         if not note:
             raise RuleError("Specify what information the insurer requested.", back=back)
+    per_item = {}
+    if decision == "Partly approved" and pitems:  # PC: each item's approved quantity and amount, from the payer
+        for it in pitems:
+            q = finite_float(f.get(f"item_qty_{it['id']}") or "")
+            a = finite_float(f.get(f"item_amt_{it['id']}") or "")
+            if q is None or a is None or q < 0 or a < 0 or q > it["requested_qty"]:
+                raise RuleError(f"{it['description']}: enter the approved quantity (0–{it['requested_qty']:g}) and amount.", back=back)
+            per_item[it["id"]] = (q, a if q else 0)
+        amt = round(sum(a for _q, a in per_item.values()), 2)
     db.execute(
         """UPDATE insurance_preauths
            SET status = ?, approval_no = ?, approved_amount = ?, valid_from = ?, valid_to = ?,
                decision_note = ?, decision_at = datetime('now', 'localtime'), decision_by = ?
            WHERE id = ?""",
         (decision, approval_no, amt, vfrom, vto, note, g.user["id"], paid))
+    if pitems and decision in ("Approved", "Partly approved", "Rejected"):
+        from .contracts import apply_item_decisions
+        apply_item_decisions(db, paid, decision, per_item, approval_no)
     audit("decide", "preauth", paid)
     db.commit()
     flash(f"{r['preauth_no']} marked {decision}.", "success")

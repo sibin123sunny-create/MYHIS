@@ -6,7 +6,7 @@
     <h1>{{ tr("Bills") }}</h1>
     <p class="muted">{{ tr("A consultation bill is generated with each encounter; services the doctor orders are billed with") }} <strong>{{ tr("New invoice") }}</strong>{{ tr(". Open a bill to collect payment or print it.") }}</p>
   </div>
-  {% if can('billing', 'create') %}<div class="actions"><a class="btn primary" href="{{ url_for('billing.new') }}">{{ tr("+ New invoice") }}{% if unbilled %} <span class="badge">{{ tr("1 patient to bill") if unbilled == 1 else tr("%(n)s patients to bill", n=unbilled) }}</span>{% endif %}</a> <a class="btn ghost" href="{{ url_for('rehab.approvals') }}">{{ tr("Therapy insurance approvals") }}</a></div>{% endif %}
+  {% if can('billing', 'create') %}<div class="actions"><a class="btn primary" href="{{ url_for('billing.new') }}">{{ tr("+ New invoice") }}{% if unbilled %} <span class="badge">{{ tr("1 patient to bill") if unbilled == 1 else tr("%(n)s patients to bill", n=unbilled) }}</span>{% endif %}</a> <a class="btn ghost" href="{{ url_for('contracts.desk') }}">{{ tr("Insurance approvals desk") }}</a> <a class="btn ghost" href="{{ url_for('rehab.approvals') }}">{{ tr("Therapy insurance approvals") }}</a></div>{% endif %}
 </div>
 <form class="toolbar" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Bill no., MRN, name or encounter no.') }}">

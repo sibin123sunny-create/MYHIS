@@ -215,6 +215,16 @@ def index():
                            bookings=bookings)
 
 
+def _check_eligibility(db, pid):
+    """PC: check the patient's policies after the save (never inside its write transaction, never blocking)."""
+    from .contracts import check_patient
+    for res in check_patient(db, pid):
+        if res:
+            status, note = res
+            flash(f"Insurance eligibility: {status}.", "warning" if status != "Eligible" else "info")
+    db.commit()
+
+
 @bp.route("/new", methods=("GET", "POST"))
 @requires("patients", "create")
 def create():
@@ -265,6 +275,7 @@ def create():
                 link_patient(db, appt["id"], pid)
             db.commit()
             flash("Patient registered.", "success")
+            _check_eligibility(db, pid)
             if appt and checkin and can("encounters", "create"):
                 return redirect(url_for("encounters.create", appointment_id=appt["id"]))
             if appt:
@@ -347,6 +358,7 @@ def edit(pid):
                 flash(w, "warning")
             db.commit()
             flash("Patient details saved.", "success")
+            _check_eligibility(db, pid)
             return redirect(url_for("patients.view", pid=pid))
     return render_template("patients/form.html", **form_context(p, lists, errors, editing=True))
 

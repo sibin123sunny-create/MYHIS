@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ c.company }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ c.company }}{% if c.plan %} · {{ c.plan }}{% endif %} <span class="badge">{{ tr('Active') if c.active else tr('Inactive') }}</span></h1>
+  <p class="muted">{{ c.valid_from|nice_date if c.valid_from else '…' }} – {{ c.valid_to|nice_date if c.valid_to else '…' }}{% if c.notes %} · {{ c.notes }}{% endif %}</p></div>
+  <div class="actions">{% if can('payer_contracts', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="toggle"><button class="btn ghost">{{ tr('Deactivate') if c.active else tr('Activate') }}</button></form>{% endif %}
+    <a class="btn ghost" href="{{ url_for('contracts.index') }}">{{ tr("← Contracts") }}</a></div></div>
+<section class="card"><h2>{{ tr("Rules") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Applies to") }}</th><th>{{ tr("Action") }}</th><th>{{ tr("From amount") }}</th><th>OP</th><th>IP</th><th>ER</th><th></th></tr></thead>
+  <tbody>{% for x in rules %}{% set r = x.r %}<tr><td>{{ tr(r.scope) }}{% if r.scope_id %}: {{ x.label }}{% endif %}</td><td>{{ tr(r.action) }}</td><td>{{ '%.2f'|format(r.min_amount) if r.min_amount else '—' }}</td>
+    <td>{{ '✓' if r.applies_op }}</td><td>{{ '✓' if r.applies_ip }}</td><td>{{ '✓' if r.applies_er }}</td>
+    <td>{% if can('payer_contracts', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="delete_rule"><input type="hidden" name="rule_id" value="{{ r.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr("No rules: nothing is held for this insurer.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('payer_contracts', 'edit') %}<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="rule">
+    <div class="fld"><label>{{ tr("Applies to") }}</label><select name="scope" data-show-for="scopeId">{% for s in scopes %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+    <div class="fld span2"><label>{{ tr("Service / sub-category / category") }}</label><select name="scope_id"><option value=""></option>
+      <optgroup label="{{ tr('Category') }}">{% for x in categories %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</optgroup>
+      <optgroup label="{{ tr('Sub-category') }}">{% for x in subcategories %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</optgroup>
+      <optgroup label="{{ tr('Service') }}">{% for x in services %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</optgroup></select></div>
+    <div class="fld"><label>{{ tr("Action") }}</label><select name="action">{% for a in actions %}<option value="{{ a }}">{{ tr(a) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("From amount (optional)") }}</label><input type="number" name="min_amount" min="0" step="0.01"></div>
+    <div class="fld span2"><label class="check"><input type="checkbox" name="applies_op" value="1" checked> OP</label> <label class="check"><input type="checkbox" name="applies_ip" value="1" checked> IP</label> <label class="check"><input type="checkbox" name="applies_er" value="1"> ER</label></div>
+    <div class="form-actions"><button class="btn">{{ tr("Add rule") }}</button></div></form>
+  <p class="muted small">{{ tr("Choose the item that matches 'Applies to' (a category, a sub-category or a service); leave it empty for every medicine or an inpatient admission. ER care is never held: an approval rule there means the insurer is notified.") }}</p>{% endif %}
+</section>
+{% endblock %}

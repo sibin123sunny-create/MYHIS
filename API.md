@@ -948,6 +948,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/master/price-lists/<int:lid>` | `pricelists.view` | price_lists | Service / item prices of a list; `?tab=` services / items / packages (IVF) / surgery (flat operation packages) |
 | GET,POST | `/master/price-lists/<int:lid>/edit` | `pricelists.edit` | price_lists | Edit list details |
 | POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) `tab=packages`: IVF package stage prices (`price_list_packages`); `tab=surgery`: flat operation prices of Surgery services (`price_list_surgery_packages`, other services ignored). |
+| GET, POST | `/master/payer-contracts/` | `contracts.index` | payer_contracts (view; POST create) | Payer contracts per insurer (and plan) and a new contract (PC). |
+| GET, POST | `/master/payer-contracts/<int:cid>` | `contracts.view` | payer_contracts (view; POST edit) | Contract rules: service / sub-category / category / all medicines / inpatient admission, optional amount threshold, OP / IP / ER, *Approval required* or *Not covered*; activate / deactivate (PC). |
+| GET, POST | `/master/payer-contracts/desk` | `contracts.desk` | billing or ins_preauth (view; POST create; shared) | Insurance approvals desk: requests waiting with minutes (deemed approved after 60 minutes, CHI), IP services awaiting approval and ER services to notify (prepare the pre-authorisation), emergency admissions to notify within 24 hours, OP medicines needing approval (record the approval number) (PC). |
 | GET,POST | `/master/services/` | `services.index` | services | Index |
 | GET,POST | `/master/services/<int:sid>` | `services.index` | services | Index |
 | GET,POST | `/master/services/categories` | `services.categories` | services | Categories |

@@ -525,8 +525,11 @@ def insert_medication(db, pid, e, data, order_set_id=None):
     prescription goes to the pharmacy (Pending). Returns the medication id; the caller audits and commits."""
     cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],
             "dispense_status": "Pending" if e else None, "order_set_id": order_set_id}
-    return db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-                      list(cols.values())).lastrowid
+    mid = db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                     list(cols.values())).lastrowid
+    from .contracts import flag_medication
+    flag_medication(db, e, mid)  # PC: an outpatient medicine the insurer's contract holds for approval (fail open)
+    return mid
 
 
 @bp.route("/patient/<int:pid>/medications", methods=("POST",))

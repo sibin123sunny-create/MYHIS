@@ -125,6 +125,10 @@ def admit():
             errors.append("Choose the patient's valid insurance.")
         if d["payer_type"] != "Insurance":
             d["insurance_id"] = None
+        else:
+            from ..contracts import admission_problem
+            if admission_problem(db, pid, d["insurance_id"], d["admission_type"]):
+                errors.append(admission_problem(db, pid, d["insurance_id"], d["admission_type"]))
         bed = db.execute(f"{BED_SQL} WHERE b.id = ?", (d["bed_id"],)).fetchone() if d["bed_id"] else None
         if bed is None or bed_state(bed) != "Available":
             errors.append("Choose an available bed (it may have been taken meanwhile).")
@@ -172,6 +176,11 @@ def admit():
                               f"{posted} unbilled service{'s' if posted != 1 else ''} posted"
                               + (f"; {kept} paid / discounted ER bill{'s' if kept != 1 else ''} kept as issued." if kept
                                  else "."), "success")
+            if d["payer_type"] == "Insurance":
+                from ..contracts import after_admission
+                note = after_admission(db, aid, pid, d["insurance_id"], d["admission_type"], g.user["id"])
+                if note:
+                    flash(note, "info")
             audit("create", "admission", aid)
             hl7_emit(db, "A01", admission_id=aid)
             db.commit()

@@ -168,9 +168,14 @@ def refer(eid):
                          (no, e["patient_id"], eid, e["doctor_id"], discipline, reason,
                           (f.get("precautions") or "").strip()[:300] or None,
                           f.get("urgency") if f.get("urgency") in URGENCY else "Routine", g.user["id"])).lastrowid
-        insured = e["payer_type"] == "Insurance" and e["insurance_id"] and e["encounter_type"] != "IP"
+        from .contracts import approval_needed
+        insured = False
         for sid, units, sessions in lines:
-            if insured:
+            svc = db.execute("SELECT * FROM services WHERE id = ?", (sid,)).fetchone()
+            held = (e["payer_type"] == "Insurance" and e["encounter_type"] == "OP"
+                    and approval_needed(db, e, service=svc, amount=(svc["price"] or 0) * units * sessions)[0] == "Approval required")
+            if held:  # PC: the payer contract says these sessions need the insurer's approval
+                insured = True
                 db.execute("""INSERT INTO rehab_lines (referral_id, service_id, units, sessions, requested_sessions, approval_status)
                               VALUES (?, ?, ?, ?, ?, 'Awaiting')""", (rid, sid, units, sessions, sessions))
                 continue

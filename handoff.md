@@ -54,7 +54,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation + 2 payer contracts):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
   Last full suite: section 41 (medical records).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (330 tests)
+tests/test_app.py     every test (332 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -2118,8 +2118,57 @@ Don't start these until the user says so.
   rules: none. Therapists are any active user.
 
 ### Current System State
-- Faster checks (`rh_rehab` + app-wide): 49 passed (3 min 57 s). The full suite will close the group with phase PC.
+- Faster checks (`rh_rehab` + app-wide): 49 passed (3 min 57 s). Full suite on `352d928` afterwards (baseline before PC): **330 passed (25 min 45 s)**.
 
 ### Next Steps
 - Phase PC (payer contracts, eligibility at registration, approval only for contract-flagged services, IP
   pre-approval) – user request, being planned.
+
+## 43 · Session Handover — 2026-12-20 (Claude Code → next agent): Payer contracts, eligibility, prior approval (PC1–PC3)
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `352d928` (RH; baseline full
+  suite 330 passed).
+
+### Session History & Objective
+- User: eligibility at / after registration against the payer contract; only services needing approval go for approval;
+  IP pre-approval; "implement it for all types of patients and services going forward"; "search online if any doubts".
+  Online: NPHIES HFS IG (eligibility, per-item prior authorisation), CHI beneficiary rights (insurer answers within 60
+  minutes, silence = approved), emergencies treated first and notified within 24 hours; draft unified provider contract
+  (OP < SAR 500 without approval – consultation until 22 Dec 2026, not hard-coded). A reviewer pass (advisor) shaped the
+  design: fail open, one rule function at every charge path, extend pre-auth per item, eligibility never blocking and
+  after the commit, no co-pay in this phase.
+
+### What Changed
+- New `hms/contracts.py`; templates `contracts/index.html`, `view.html`, `desk.html`; `hms/schema.sql` `payer_contracts`,
+  `payer_contract_rules`, `insurance_preauth_items`; `hms/db.py` EXTRA_COLUMNS (`service_orders.approval_status /
+  preauth_id / approval_no`, `encounters.eligibility_override`, `medications.approval_status / approval_no`,
+  `admissions.preauth_id`), `patient_insurance.eligibility_*` after `ensure_schema`, grant `payer_contracts`;
+  `hms/modules.py` menu + shared desk; hooks in `orders.py`, `emr.py`, `clinpharm.py`, `billing.py` + `billing/new.html`,
+  `billing/index.html`, `insurance.py` + `preauth_view.html`, `nphies.py`, `patients.py`, `encounters.py` +
+  `encounters/form.html`, `ipd/adt_views.py`, `rehab.py`; i18n, Arabic, `API.md` +3; tests
+  `test_pc_contracts_eligibility_and_held_services`, `test_pc_deemed_approval_medicines_and_ip_admission`; the RH insured
+  test now creates a contract rule.
+
+### Errors Encountered & Root Cause Analysis
+- `sqlite3.OperationalError: no such table: patient_insurance` at `db.migrate` – the list table is created by
+  `fields.ensure_schema`, after the EXTRA_COLUMNS loop; the three eligibility columns are added after `ensure_schema`.
+- `test_nphies_setup_payers_fhir_validation_and_mock_transport`: claim not created – my per-item block was inserted
+  between `elif decision == "Rejected"` and its `else`, so a full approval fell into "Specify what information the insurer
+  requested"; moved after the `else`.
+- Partly approved with items asked for a total amount → the total now comes from the items.
+- An approved service pre-auth (with items) counted as admission pre-approval → `approved_preauth` excludes pre-auths
+  with item lines.
+- Two leftover `if False else` expressions removed (patients flash, rehab).
+
+### Key Decisions & Constraints
+- Fail open; ER never held; IP care never delayed (orders posted, flagged; IP medicines not held); OP held at billing.
+  Eligibility never blocks: Ineligible → visit defaults to Self pay, Insurance needs a reason. Deemed approval only after
+  60 minutes. Not built: patient share, rehab approved-part orders still posted by `rehab._post_order` (not
+  `place_services`), planned admission with a linked approved pre-auth not covered by a test.
+
+### Current System State
+- **Full suite: 332 passed (26 min 19 s).** Pushed to `main`.
+
+### Next Steps
+- Development pauses. Hospital: enter payer contracts and their approval rules; switch on NPHIES for live eligibility.

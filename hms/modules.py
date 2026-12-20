@@ -539,6 +539,8 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
             {"key": "price_lists", "label": "Price Lists", "endpoint": "pricelists.index", "blueprints": ["pricelists"],
              "actions": ["view", "create", "edit"]},
+            {"key": "payer_contracts", "label": "Payer Contracts", "endpoint": "contracts.index", "blueprints": ["contracts"],
+             "actions": ["view", "create", "edit"]},
             {"key": "ot_tariff", "label": "OT Tariff", "endpoint": "ottariff.index", "blueprints": ["ottariff"],
              "actions": ["view", "edit"]},
             {"key": "cssd_setup", "label": "CSSD Setup", "endpoint": "cssdmaster.sets", "blueprints": ["cssdmaster"],
@@ -700,7 +702,8 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
                     "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent",
                     "bbreqdoc.view", "bbreqdoc.label", "bbreqdoc.cancel",  # blood request: EMR or blood bank
                     "micro.antibiogram", "micro.alerts",  # microbiology or infection control
-                    "rehab.approvals"}  # rehabilitation sessions approved by the insurer: billing or pre-authorisation
+                    "rehab.approvals",
+                    "contracts.desk"}  # insurance approvals desk: billing or pre-authorisation  # rehabilitation sessions approved by the insurer: billing or pre-authorisation
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",

@@ -4795,3 +4795,42 @@ CREATE TABLE IF NOT EXISTS rehab_session_lines (
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_session_lines_session_id ON rehab_session_lines(session_id);
 CREATE INDEX IF NOT EXISTS ix_rehab_session_lines_line_id ON rehab_session_lines(line_id);
+
+-- PC payer contracts: per insurer (and plan) the services that need prior approval or are not covered; per-item
+-- pre-authorisation decisions
+CREATE TABLE IF NOT EXISTS payer_contracts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    company     TEXT    NOT NULL,
+    plan        TEXT,
+    valid_from  TEXT,
+    valid_to    TEXT,
+    notes       TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS payer_contract_rules (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_id  INTEGER NOT NULL REFERENCES payer_contracts(id),
+    scope        TEXT    NOT NULL,
+    scope_id     INTEGER,
+    min_amount   REAL,
+    action       TEXT    NOT NULL,
+    applies_op   INTEGER NOT NULL DEFAULT 1,
+    applies_ip   INTEGER NOT NULL DEFAULT 1,
+    applies_er   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_payer_contract_rules_contract_id ON payer_contract_rules(contract_id);
+CREATE TABLE IF NOT EXISTS insurance_preauth_items (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    preauth_id        INTEGER NOT NULL REFERENCES insurance_preauths(id),
+    order_id          INTEGER REFERENCES service_orders(id),
+    medication_id     INTEGER REFERENCES medications(id),
+    description       TEXT    NOT NULL,
+    requested_qty     REAL    NOT NULL DEFAULT 1,
+    requested_amount  REAL    NOT NULL DEFAULT 0,
+    approved_qty      REAL,
+    approved_amount   REAL,
+    status            TEXT    NOT NULL DEFAULT 'Pending'
+);
+CREATE INDEX IF NOT EXISTS ix_insurance_preauth_items_preauth_id ON insurance_preauth_items(preauth_id);

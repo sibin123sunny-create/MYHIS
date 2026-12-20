@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Insurance approvals desk") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Insurance approvals desk") }}</h1></div>
+<section class="card"><h2>{{ tr("Waiting for the insurer") }}</h2>
+  <p class="muted small">{{ tr("The insurer answers within %(n)s minutes; without an answer the request counts as approved within the policy benefits.", n=deemed_minutes) }}</p>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Pre-authorisation") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Insurer") }}</th><th class="right">{{ tr("Amount") }}</th><th>{{ tr("Waiting") }}</th><th></th></tr></thead>
+  <tbody>{% for x in waiting %}{% set p = x.p %}<tr><td><a class="mono" href="{{ url_for('preauth.view', paid=p.id) }}">{{ p.preauth_no }}</a></td><td>{{ p.patient_name }} <span class="mono muted small">{{ p.mrn }}</span></td>
+    <td>{{ p.ins_company }}</td><td class="right">{{ '%.2f'|format(p.requested_amount) }}</td>
+    <td>{% if x.minutes is not none %}{{ x.minutes }} {{ tr("min") }}{% if x.minutes >= deemed_minutes %} <span class="badge allergy">{{ tr("Over 60 minutes") }}</span>{% endif %}{% endif %}</td>
+    <td>{% if x.minutes is not none and x.minutes >= deemed_minutes %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="deemed"><input type="hidden" name="preauth_id" value="{{ p.id }}"><button class="btn small">{{ tr("Deemed approved") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Inpatient services awaiting approval and ER services to notify") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Visit") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Services") }}</th><th class="right">{{ tr("Amount") }}</th><th></th></tr></thead>
+  <tbody>{% for h in held %}<tr><td>{{ h.encounter_no }} <span class="muted small">{{ h.encounter_type }}</span></td><td>{{ h.patient_name }} <span class="mono muted small">{{ h.mrn }}</span></td><td>{{ h.services }}</td><td class="right">{{ '%.2f'|format(h.total or 0) }}</td>
+    <td><form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="encounter_id" value="{{ h.encounter_id }}"><input type="hidden" name="what" value="{{ 'er_notify' if h.approval_status == 'Notify' else 'ip_preauth' }}"><button class="btn small">{{ tr('Notify insurer') if h.approval_status == 'Notify' else tr('Prepare pre-authorisation') }}</button></form></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Emergency admissions to notify (within 24 hours)") }}</h2>
+  {% for a in notify_adm %}<p class="small"><a class="mono" href="{{ url_for('preauth.view', paid=a.preauth_id) }}">{{ a.preauth_no }}</a> · {{ a.patient_name }} <span class="mono muted">{{ a.mrn }}</span> · {{ tr("admitted") }} {{ a.admitted_at|nice_date }} {{ a.admitted_at[11:16]|time12 }}{% set m = minutes_since(a.admitted_at) %}{% if m is not none and m > 1440 %} <span class="badge allergy">{{ tr("Over 24 hours") }}</span>{% endif %}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+<section class="card"><h2>{{ tr("Medicines needing approval") }}</h2>
+  {% for m in meds %}<form method="post" class="inline-row small"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="medicine"><input type="hidden" name="medication_id" value="{{ m.id }}">
+    {{ m.drug }} · {{ m.patient_name }} <span class="mono muted">{{ m.mrn }}</span> · {{ m.encounter_no }} <input name="approval_no" maxlength="60" placeholder="{{ tr('Approval no.') }}" aria-label="{{ tr('Approval no.') }}"><button class="btn small">{{ tr("Record approval") }}</button></form>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+{% endblock %}

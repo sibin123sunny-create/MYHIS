@@ -1768,6 +1768,48 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## PC — Payer contracts, eligibility and prior approval for all patients — built (20 Dec, user: "Upon registration … check the
+eligibility with existing contract … Only the services needed approval will send for approval … For IP Patients pre
+approval … Implement it for all types of patients and services going forward")
+
+Saudi workflow (NPHIES Healthcare Financial Services IG: CoverageEligibilityRequest at reception, prior authorisation
+per item – institutional / professional / pharmacy / dental / vision –, ClaimResponse adjudicating each item's quantity
+and amount; CHI unified policy: services on the payer's approval list need prior authorisation, emergencies are treated
+first and notified, elective admissions need pre-approval). Recommended options taken:
+- **Fail open:** no contract (or a contract without rules) = today's behaviour exactly; existing flows and tests are
+  unchanged. Only a contract's rules hold anything.
+- **PC1 – Payer contracts + eligibility.** `payer_contracts` (insurance company, optional plan / class, validity, price
+  list, notes, active; resolved like `price_lists.resolve`: company + plan, then company, then none) and
+  `payer_contract_rules` (scope service / sub-category / category / every medicine, optional amount threshold, applies
+  to OP / IP / ER, *approval required* or *not covered*). Master → *Payer Contracts* (menu `payer_contracts`, granted on
+  upgrade to `price_lists` holders). Eligibility is checked when a policy is added or changed (after the save, never
+  inside the write transaction; NPHIES `check_eligibility` when switched on, otherwise a local check: policy dates +
+  an active contract) and its latest result is stored on the policy (`patient_insurance.eligibility_status / _at /
+  _note`); the visit form shows it. **Ineligible → the visit defaults to Self pay; Insurance can still be chosen with a
+  recorded reason** (never blocks registration, like privacy consents).
+- **PC2 – Approval only for contract-flagged services, every charge path.** One rule function
+  `contracts.approval_needed(db, e, service / item, qty, amount)` used by `orders.place_services` (EMR, order sets,
+  admission orders, verbal, dental, blood bank, rehab) and medicine dispensing (`clinpharm.dispense_problem` pattern).
+  Consultation and bed charges never need approval. OT and IVF keep their own pre-auth links (the contract only decides
+  whether they are required). Per-item approval: `insurance_preauth_items` (order / rehab line, requested qty / amount,
+  approved qty / amount, status) + `service_orders.approval_status` / `preauth_id`. **OP:** a held order is not billed
+  to the insurer until approved – the front office sees *Waiting for approval* in New invoice with *Request approval*
+  (pre-auth from the held orders) or *Bill as cash*; approved items bill at the approved amount, rejected ones are paid
+  by the patient or cancelled. **ER:** exempt; a notification pre-auth is created automatically. **IP:** care is not
+  delayed: the order is posted and flagged *awaiting approval* and added to the admission's pre-auth (extension).
+  Rehab's own *Awaiting* path is replaced by these rules (its approvals page becomes a view of the per-item pre-auth).
+  The approval number is carried onto the claim.
+- **PC3 – Inpatient pre-approval.** ADT admit of an insured patient whose contract requires admission approval needs an
+  approved *Admission* pre-auth (elective); an ER-originated admission is allowed and a notification is due within
+  24 hours (listed on the approvals desk).
+- **Response time (CHI beneficiary rights, unified policy):** the insurer answers a prior-approval request within 60 minutes;
+  no answer = deemed approved within the policy benefits. The approvals desk shows the minutes waiting and lets staff
+  record *Deemed approved (no reply in 60 minutes)*. Emergencies: treat at once, notify within 24 hours. The draft
+  unified provider contract (consultation until 22 Dec 2026) would exempt OP services under SAR 500 – not hard-coded;
+  a contract rule's amount threshold covers it.
+- **Not in PC:** patient share (deductible / co-pay %) – it changes `billing.recalc`, claims, remittance and ZATCA VAT
+  lines; a separate part if wanted.
+
 ## RH — Rehabilitation (20 Dec, user: "Rehabilitation (physiotherapy, occupational and speech therapy)"; session-wise
 ordering, billed / done / pending sessions, appointments against a service or a room) — built; insured OP lines
 wait for the insurer's approved sessions (payer amount); to be folded into the payer-contract approval rules (phase PC)

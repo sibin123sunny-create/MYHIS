@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **42**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **43**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~26 min, 330 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~26 min, 332 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -167,6 +167,20 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Payer contracts, eligibility, prior approval (PC, 20 Dec)** (`contracts.py`, blueprint `contracts`
+  /master/payer-contracts, menu `payer_contracts` view / create / edit in Master, granted on upgrade to `price_lists`
+  holders; `contracts.desk` SHARED for `billing` / `ins_preauth`, link on Billing). **Fail open:** no contract / no rule =
+  old behaviour. `contract_for` (plan, then company) + `rule_for` / `approval_needed(db, e, service, medicine, amount)`;
+  ER never held (`Notify`). Hooks: `orders.place_services` → `flag_orders` (every service path); `emr.insert_medication`
+  → `flag_medication` (OP only; `clinpharm.dispense_problem` blocks Required); `billing.new` refuses held orders and offers
+  *Request approval* (`create_order_preauth`: pre-auth + `insurance_preauth_items`) / *Bill as cash* (`bill_as_cash`, Self
+  pay bill); `preauth.decide` per-item for Partly approved + `apply_item_decisions` (split on partial qty; also from NPHIES
+  full approve / reject); desk: deemed approval after 60 minutes (CHI), IP Required / ER Notify → pre-auth, emergency
+  admission notifications, OP medicine approval numbers. Eligibility: `patients` create / edit → `check_patient` after the
+  commit (NPHIES `check_eligibility` wrapped, else `local_eligibility`); visit form shows it, Ineligible → Self pay default,
+  Insurance needs `eligibility_override`. ADT admit: `admission_problem` (planned + *Inpatient admission* rule needs an
+  approved pre-auth without items), `after_admission` links it or drafts the emergency notification (`admissions.preauth_id`).
+  Rehab holds insured OP lines only when `approval_needed`. Not built: patient share (deductible / co-pay).
 - **Rehabilitation (RH, 20 Dec)** (`rehab.py`, blueprint `rehab` /rehab, module *Rehabilitation*, menu `rehab` view /
   create / edit / print, granted by hand; doctor `rehabdoc` /emr/rehab on `emr_patients`, chart bar *Refer to
   rehabilitation*): referral lines = service × units per session × sessions, ordered as qty = units × sessions

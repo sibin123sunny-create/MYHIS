@@ -251,12 +251,34 @@ def new():
     if pid and patient is None:
         abort(404)
     if request.method == "POST" and patient is not None:
+        from .contracts import HELD, bill_as_cash, create_order_preauth
         chosen = {int(x) for x in request.form.getlist("order_id") if x.isdigit()}
         rows = [o for o in unbilled_orders(db, pid) if o["id"] in chosen]
+        action = request.form.get("action") or "bill"
+        held = [o for o in rows if o["payer_type"] == "Insurance" and o["approval_status"] in HELD]
         if not chosen:
             flash("Tick the services to bill.", "error")
         elif len(rows) != len(chosen):
             flash("Some services were billed or cancelled meanwhile; check the list again.", "error")
+        elif action in ("request_approval", "cash"):
+            if len(held) != len(rows):
+                flash("Tick only services waiting for the insurer's approval or not covered.", "error")
+            elif action == "request_approval" and any(o["approval_status"] not in ("Required", "Rejected") for o in rows):
+                flash("Approval is requested only for services that need it and are not requested yet.", "error")
+            else:
+                for eid in dict.fromkeys(o["encounter_id"] for o in rows):
+                    e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+                    mine = [o for o in rows if o["encounter_id"] == eid]
+                    if action == "cash":
+                        bill_as_cash(db, e, mine, g.user["id"])
+                    else:
+                        create_order_preauth(db, e, mine, g.user["id"])
+                db.commit()
+                flash("Billed to the patient as cash." if action == "cash" else
+                      "Pre-authorisation prepared: submit it to the insurer from Insurance → Pre-authorisation.", "success")
+                return redirect(url_for("billing.new", pid=pid))
+        elif held:
+            flash(f"{held[0]['service_name']} needs the insurer's approval (or is not covered): request approval or bill it to the patient.", "error")
         else:
             made = []
             for eid in dict.fromkeys(o["encounter_id"] for o in rows):

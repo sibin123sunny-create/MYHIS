@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Payer Contracts") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Payer Contracts") }}</h1></div>
+<p class="muted small">{{ tr("Per insurer (and plan): which services need the insurer's prior approval or are not covered. Without a contract nothing is held.") }}</p>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Insurance company") }}</th><th>{{ tr("Plan") }}</th><th>{{ tr("Valid") }}</th><th>{{ tr("Rules") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for c in rows %}<tr><td><a href="{{ url_for('contracts.view', cid=c.id) }}">{{ c.company }}</a></td><td>{{ c.plan or tr('All plans') }}</td>
+    <td class="nowrap">{{ c.valid_from|nice_date if c.valid_from else '…' }} – {{ c.valid_to|nice_date if c.valid_to else '…' }}</td><td>{{ c.rules }}</td><td>{{ tr('Active') if c.active else tr('Inactive') }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("No contracts: every insured service is billed to the insurer without approval.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can('payer_contracts', 'create') %}<section class="card"><h2>{{ tr("New contract") }}</h2>
+  <form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld span2"><label>{{ tr("Insurance company") }}<b class="star">*</b></label><select name="company" required><option value=""></option>{% for x in companies %}<option value="{{ x }}">{{ x }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Plan (empty = all plans)") }}</label><input name="plan" maxlength="80"></div>
+    <div class="fld"><label>{{ tr("Valid from") }}</label><input type="date" name="valid_from"></div>
+    <div class="fld"><label>{{ tr("Valid to") }}</label><input type="date" name="valid_to"></div>
+    <div class="fld span3"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500"></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Add contract") }}</button></div></form></section>{% endif %}
+{% endblock %}

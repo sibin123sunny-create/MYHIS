@@ -122,7 +122,12 @@
     </section>
     {% endif %}
 
-    {% if r.status == 'Submitted' and can('ins_preauth', 'approve') %}
+    {% if pitems %}<section class="card"><h2>{{ tr("Items") }}</h2><div class="table-wrap"><table>
+      <thead><tr><th>{{ tr("Item") }}</th><th class="right">{{ tr("Requested qty") }}</th><th class="right">{{ tr("Requested amount") }}</th><th class="right">{{ tr("Approved qty") }}</th><th class="right">{{ tr("Approved amount") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+      <tbody>{% for it in pitems %}<tr><td>{{ it.description }}</td><td class="right">{{ '%g'|format(it.requested_qty) }}</td><td class="right">{{ '%.2f'|format(it.requested_amount) }}</td>
+        <td class="right">{{ '%g'|format(it.approved_qty) if it.approved_qty is not none else '—' }}</td><td class="right">{{ '%.2f'|format(it.approved_amount) if it.approved_amount is not none else '—' }}</td><td>{{ tr(it.status) }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+
+    {% if (r.status == 'Submitted' or (r.status == 'Partly approved' and pitems|selectattr('status', 'equalto', 'Pending')|list)) and can('ins_preauth', 'approve') %}
     <section class="card">
       <h2>{{ tr("Record insurer decision") }}</h2>
       <form class="form" method="post" action="{{ url_for('preauth.decide', paid=r.id) }}">
@@ -142,6 +147,10 @@
           <div class="fld"><label>{{ tr("Valid to") }}</label><input type="date" name="valid_to"></div>
           <div class="fld span2"><label>{{ tr("Note / reason (required for partial, query or rejection)") }}</label><textarea name="decision_note" rows="2" maxlength="400"></textarea></div>
         </div>
+        {% if pitems %}<p class="muted small">{{ tr("Partly approved: enter each item's approved quantity and amount from the payer (the total is their sum).") }}</p>
+        <div class="table-wrap"><table><tbody>{% for it in pitems %}<tr><td>{{ it.description }}</td>
+          <td><input type="number" name="item_qty_{{ it.id }}" min="0" max="{{ it.requested_qty }}" step="any" value="{{ '%g'|format(it.requested_qty) }}" aria-label="{{ tr('Approved qty') }}"></td>
+          <td><input type="number" name="item_amt_{{ it.id }}" min="0" step="0.01" value="{{ '%.2f'|format(it.requested_amount) }}" aria-label="{{ tr('Approved amount') }}"></td></tr>{% endfor %}</tbody></table></div>{% endif %}
         <div class="form-actions"><button class="btn primary">{{ tr("Save decision") }}</button></div>
       </form>
     </section>

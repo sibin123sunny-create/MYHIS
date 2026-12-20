@@ -16352,6 +16352,11 @@ def test_rh_rehab_insurance_approved_sessions(client, app):
                             VALUES (?, 'Bupa Arabia', 'POL-77', 'Gold', '2099-12-31')""", (pid,)).lastrowid
         db.execute("UPDATE encounters SET payer_type = 'Insurance', insurance_id = ? WHERE id = ?", (ins, eid))
         pt02, price = db.execute("SELECT id, price FROM services WHERE code = 'PT02'").fetchone()
+        # PC: the payer contract says physiotherapy needs the insurer's approval (without it nothing is held)
+        cid = db.execute("INSERT INTO payer_contracts (company) VALUES ('Bupa Arabia')").lastrowid
+        sub = db.execute("SELECT subcategory_id FROM services WHERE id = ?", (pt02,)).fetchone()[0]
+        db.execute("""INSERT INTO payer_contract_rules (contract_id, scope, scope_id, action, applies_op, applies_ip)
+                      VALUES (?, 'Sub-category', ?, 'Approval required', 1, 1)""", (cid, sub))
         db.commit()
     url = f"/emr/rehab/encounter/{eid}"
     t = token(client, url)
@@ -16383,3 +16388,202 @@ def test_rh_rehab_insurance_approved_sessions(client, app):
     assert "Insurer approved 4 of 6 sessions" in client.get(f"/rehab/{l['referral_id']}").get_data(as_text=True)
     assert "4 of 6 sessions" in client.get("/rehab/approvals?show=Decided").get_data(as_text=True)
     assert "This line is not waiting for approval." in post(approved_sessions="4", approved_amount="480", approval_no="PA-1")
+
+
+def _pc_contract(app, company, scope, scope_code=None, action="Approval required", op=1, ip=1, er=0):
+    """A payer contract with one rule (scope_code: a service code, or a category / sub-category name)."""
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT id FROM payer_contracts WHERE company = ?", (company,)).fetchone()
+        cid = c[0] if c else db.execute("INSERT INTO payer_contracts (company) VALUES (?)", (company,)).lastrowid
+        sid = None
+        if scope == "Service":
+            sid = db.execute("SELECT id FROM services WHERE code = ?", (scope_code,)).fetchone()[0]
+        elif scope == "Category":
+            sid = db.execute("SELECT id FROM service_categories WHERE name = ?", (scope_code,)).fetchone()[0]
+        db.execute("""INSERT INTO payer_contract_rules (contract_id, scope, scope_id, action, applies_op, applies_ip, applies_er)
+                      VALUES (?, ?, ?, ?, ?, ?, ?)""", (cid, scope, sid, action, op, ip, er))
+        db.commit()
+        return cid
+
+
+def _pc_insured_visit(client, app, company="Tawuniya"):
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        ins = db.execute("""INSERT INTO patient_insurance (patient_id, ins_company, ins_policy_number, ins_plan, ins_valid_to)
+                            VALUES (?, ?, 'POL-PC', 'Gold', '2099-12-31')""", (pid, company)).lastrowid
+        db.execute("UPDATE encounters SET payer_type = 'Insurance', insurance_id = ? WHERE id = ?", (ins, eid))
+        db.commit()
+    return eid, pid, ins
+
+
+def test_pc_contracts_eligibility_and_held_services(client, app):
+    """PC1 + PC2: contract screens; local eligibility on the policy; an ineligible policy needs a reason on the visit; a
+    service the contract holds is Required and can't go on the insurer's bill; Request approval → per-item pre-auth;
+    partial approval splits the order; rejected → billed to the patient as cash; unheld services bill normally."""
+    login(client)
+    # screens
+    t = token(client, "/master/payer-contracts/")
+    r = client.post("/master/payer-contracts/", data={"_csrf": t, "company": "Tawuniya"}, follow_redirects=True).get_data(as_text=True)
+    assert "Contract added" in r
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM payer_contracts WHERE company = 'Tawuniya'").fetchone()[0]
+        rad = get_db().execute("SELECT id FROM service_categories WHERE name = 'Radiology'").fetchone()[0]
+    assert "Tick at least one of OP, IP and ER." in client.post(f"/master/payer-contracts/{cid}", data={
+        "_csrf": t, "what": "rule", "scope": "Category", "scope_id": rad, "action": "Approval required"}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/master/payer-contracts/{cid}", data={"_csrf": t, "what": "rule", "scope": "Category", "scope_id": rad,
+                                                        "action": "Approval required", "applies_op": "1", "applies_ip": "1"})
+    eid, pid, ins = _pc_insured_visit(client, app)
+    # eligibility (local: policy dates + an active contract)
+    with app.app_context():
+        from hms.contracts import check_policy, local_eligibility
+        db = get_db()
+        assert check_policy(db, pid, ins)[0] == "Eligible"
+        pol = db.execute("SELECT * FROM patient_insurance WHERE id = ?", (ins,)).fetchone()
+        other = dict(pol); other["ins_company"] = "Unknown Insurer"
+        assert local_eligibility(db, other)[0] == "Not verified"
+        db.commit()
+    # orders: X-ray held (Radiology rule), CBC not
+    with app.app_context():
+        svc = {r["code"]: r["id"] for r in get_db().execute("SELECT id, code FROM services")}
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=orders")
+    client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": t, "svc_id": [svc["R001"], svc["L001"], svc["R002"]], "svc_qty": ["2", "1", "1"],
+                                                      "svc_priority": ["Routine"] * 3, "svc_note": [""] * 3})
+    with app.app_context():
+        o = {r["service_code"]: r for r in get_db().execute("SELECT * FROM service_orders WHERE encounter_id = ?", (eid,))}
+    assert o["R001"]["approval_status"] == "Required" and o["L001"]["approval_status"] is None
+    t = token(client, f"/billing/new?pid={pid}")
+    page = client.get(f"/billing/new?pid={pid}").get_data(as_text=True)
+    assert "Request insurer approval for the ticked" in page
+    r = client.post(f"/billing/new?pid={pid}", data={"_csrf": t, "pid": pid, "order_id": [o["R001"]["id"]]}, follow_redirects=True).get_data(as_text=True)
+    assert "needs the insurer&#39;s approval (or is not covered)" in r
+    assert "Tick only services waiting for the insurer" in client.post(f"/billing/new?pid={pid}", data={
+        "_csrf": t, "pid": pid, "order_id": [o["L001"]["id"]], "action": "cash"}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/billing/new?pid={pid}", data={"_csrf": t, "pid": pid, "order_id": [o["R001"]["id"], o["R002"]["id"]],
+                                                     "action": "request_approval"}, follow_redirects=True).get_data(as_text=True)
+    assert "Pre-authorisation prepared" in r
+    bill_orders(client, pid, [o["L001"]])  # not held: billed to the insurer as before
+    with app.app_context():
+        db = get_db()
+        pa = db.execute("SELECT * FROM insurance_preauths WHERE encounter_id = ?", (eid,)).fetchone()
+        items = {i["order_id"]: i for i in db.execute("SELECT * FROM insurance_preauth_items WHERE preauth_id = ?", (pa["id"],))}
+        db.execute("UPDATE insurance_preauths SET status = 'Submitted', submitted_at = datetime('now', 'localtime') WHERE id = ?", (pa["id"],))
+        db.commit()
+    assert set(items) == {o["R001"]["id"], o["R002"]["id"]}
+    tp = token(client, f"/insurance/preauth/{pa['id']}")
+    xr, kn = items[o["R001"]["id"]], items[o["R002"]["id"]]
+    r = client.post(f"/insurance/preauth/{pa['id']}/decide", data={"_csrf": tp, "decision": "Partly approved", "approval_no": "TAW-9",
+        "decision_note": "One view approved", f"item_qty_{xr['id']}": "1", f"item_amt_{xr['id']}": "300",
+        f"item_qty_{kn['id']}": "0", f"item_amt_{kn['id']}": "0"}, follow_redirects=True).get_data(as_text=True)
+    assert "marked Partly approved" in r
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT * FROM service_orders WHERE encounter_id = ? AND service_code IN ('R001', 'R002') ORDER BY id", (eid,)).fetchall()
+    by = [(r["service_code"], r["qty"], r["approval_status"], r["amount"]) for r in rows]
+    assert ("R001", 1, "Approved", 300) in by and ("R002", 1, "Rejected", by[[b[0] for b in by].index("R002")][3]) in by
+    assert any(b[0] == "R001" and b[2] == "Rejected" and b[1] == 1 for b in by)  # the unapproved view split off
+    approved = next(r for r in rows if r["service_code"] == "R001" and r["approval_status"] == "Approved")
+    rejected = [r for r in rows if r["approval_status"] == "Rejected"]
+    bill_orders(client, pid, [approved])  # approved: billed to the insurer at the approved amount
+    r = client.post(f"/billing/new?pid={pid}", data={"_csrf": t, "pid": pid, "order_id": [x["id"] for x in rejected], "action": "cash"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Billed to the patient as cash." in r
+    with app.app_context():
+        db = get_db()
+        pays = {r["approval_status"]: r["payer_type"] for r in db.execute(
+            """SELECT o.approval_status, b.payer_type FROM service_orders o JOIN bills b ON b.id = o.bill_id
+               WHERE o.encounter_id = ? AND o.service_code IN ('R001', 'R002')""", (eid,))}
+    assert pays == {"Approved": "Insurance", "Cash": "Self pay"}
+    # an ineligible policy: the visit form defaults to Self pay and Insurance needs a reason
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patient_insurance SET eligibility_status = 'Ineligible' WHERE id = ?", (ins,))
+        doc = db.execute("SELECT doctor_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.commit()
+    form = client.get(f"/encounters/new?patient_id={pid}").get_data(as_text=True)
+    assert "Reason to bill an ineligible insurance" in form
+
+
+def test_pc_deemed_approval_medicines_and_ip_admission(client, app):
+    """PC2 / PC3: a request unanswered for 60 minutes is deemed approved (items too); an OP medicine held by an
+    'All medicines' rule can't be dispensed until its approval is recorded; a planned insured admission needs an
+    approved pre-auth, an emergency one is admitted with a notification draft."""
+    login(client)
+    _pc_contract(app, "Tawuniya", "All medicines", op=1, ip=0)
+    _pc_contract(app, "Tawuniya", "Inpatient admission", op=0, ip=1)
+    _pc_contract(app, "Tawuniya", "Service", "R001")
+    eid, pid, ins = _pc_insured_visit(client, app)
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        from flask import g
+        from hms.emr import insert_medication
+        from hms.clinpharm import dispense_problem
+        from hms.contracts import approval_needed, admission_problem
+        g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
+        mid = insert_medication(db, pid, e, {"drug": "Atorvastatin 20 mg", "dose": "1 tab", "frequency": "OD"})
+        m = db.execute("SELECT * FROM medications WHERE id = ?", (mid,)).fetchone()
+        assert m["approval_status"] == "Required"
+        assert "needs the insurer's approval first" in dispense_problem(db, m)
+        er = dict(e); er["encounter_type"] = "ER"
+        assert approval_needed(db, er, service=db.execute("SELECT * FROM services WHERE code = 'R001'").fetchone())[0] is None  # rule is OP / IP only
+        assert "requires pre-approval of a planned admission" in admission_problem(db, pid, ins, "Planned")
+        assert admission_problem(db, pid, ins, "Emergency") is None
+        db.commit()
+    t = token(client, "/master/payer-contracts/desk")
+    desk = client.get("/master/payer-contracts/desk").get_data(as_text=True)
+    assert "Atorvastatin 20 mg" in desk
+    assert "Enter the insurer&#39;s approval number." in client.post("/master/payer-contracts/desk", data={
+        "_csrf": t, "what": "medicine", "medication_id": mid}, follow_redirects=True).get_data(as_text=True)
+    client.post("/master/payer-contracts/desk", data={"_csrf": t, "what": "medicine", "medication_id": mid, "approval_no": "TAW-M1"})
+    with app.app_context():
+        from hms.clinpharm import dispense_problem
+        m = get_db().execute("SELECT * FROM medications WHERE id = ?", (mid,)).fetchone()
+        assert m["approval_status"] == "Approved" and (dispense_problem(get_db(), m) or "") .find("insurer") == -1
+    # deemed approval after 60 minutes
+    with app.app_context():
+        svc = get_db().execute("SELECT id FROM services WHERE code = 'R001'").fetchone()[0]
+    tt = token(client, f"/emr/patient/{pid}?eid={eid}&tab=orders")
+    client.post(f"/emr/orders/encounter/{eid}", data={"_csrf": tt, "svc_id": [svc], "svc_qty": ["1"], "svc_priority": ["Routine"], "svc_note": [""]})
+    with app.app_context():
+        o = get_db().execute("SELECT * FROM service_orders WHERE encounter_id = ? AND service_code = 'R001'", (eid,)).fetchone()
+    tb = token(client, f"/billing/new?pid={pid}")
+    client.post(f"/billing/new?pid={pid}", data={"_csrf": tb, "pid": pid, "order_id": [o["id"]], "action": "request_approval"})
+    with app.app_context():
+        db = get_db()
+        pa = db.execute("SELECT * FROM insurance_preauths WHERE encounter_id = ? ORDER BY id DESC", (eid,)).fetchone()
+        db.execute("UPDATE insurance_preauths SET status = 'Submitted', submitted_at = datetime('now', 'localtime', '-10 minutes') WHERE id = ?", (pa["id"],))
+        db.commit()
+    assert "only after 60 minutes" in client.post("/master/payer-contracts/desk", data={"_csrf": t, "what": "deemed", "preauth_id": pa["id"]},
+                                                  follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE insurance_preauths SET submitted_at = datetime('now', 'localtime', '-75 minutes') WHERE id = ?", (pa["id"],))
+        db.commit()
+    assert "Over 60 minutes" in client.get("/master/payer-contracts/desk").get_data(as_text=True)
+    assert "recorded as deemed approved." in client.post("/master/payer-contracts/desk", data={"_csrf": t, "what": "deemed", "preauth_id": pa["id"]},
+                                                         follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT approval_status FROM service_orders WHERE id = ?", (o["id"],)).fetchone()[0] == "Approved"
+    # IP: planned admission refused, emergency admitted with a notification draft
+    with app.app_context():
+        db = get_db()
+        bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'M-01'").fetchone()[0]
+        gender = db.execute("SELECT gender FROM patients WHERE id = ?", (pid,)).fetchone()[0]
+        if gender == "Female":
+            bed = db.execute("SELECT id FROM ip_beds WHERE bed_no = 'F-01'").fetchone()[0]
+        doc = db.execute("SELECT doctor_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    ta = token(client, f"/adt/admit?pid={pid}")
+    base = {"_csrf": ta, "pid": pid, "doctor_id": doc, "reason": "Pneumonia", "payer_type": "Insurance", "insurance_id": ins,
+            "bed_id": bed, "deposit": "0", "mode": "Cash"}
+    r = client.post("/adt/admit", data={**base, "admission_type": "Planned"}, follow_redirects=True).get_data(as_text=True)
+    assert "requires pre-approval of a planned admission" in r
+    r = client.post("/adt/admit", data={**base, "admission_type": "Emergency"}, follow_redirects=True).get_data(as_text=True)
+    assert "notify the insurer within 24 hours" in r
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM admissions WHERE patient_id = ?", (pid,)).fetchone()
+        pa2 = get_db().execute("SELECT * FROM insurance_preauths WHERE id = ?", (a["preauth_id"],)).fetchone()
+    assert pa2["source_type"] == "Admission" and pa2["status"] == "Draft"
+    assert pa2["preauth_no"] in client.get("/master/payer-contracts/desk").get_data(as_text=True)

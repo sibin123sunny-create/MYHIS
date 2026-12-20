@@ -726,6 +726,8 @@ def _apply_preauth_response(db, pa, mid, res):
                WHERE id = ?""",
             (disp[:400] or "Rejected by NPHIES payer", now_str, uid, now_str, uid, mid, pa["id"]),
         )
+        from .contracts import apply_item_decisions
+        apply_item_decisions(db, pa["id"], "Rejected")
         return "Rejected", disp
 
     # Approved or Partly approved
@@ -743,6 +745,9 @@ def _apply_preauth_response(db, pa, mid, res):
         (new_st, app_ref, app_ref, app_amt, today_str, now_str, uid, now_str, uid,
          disp[:400] or f"Approved via NPHIES ({app_ref})", new_st, mid, pa["id"]),
     )
+    if new_st == "Approved":  # a partial approval by total is allocated per item on the pre-authorisation page
+        from .contracts import apply_item_decisions
+        apply_item_decisions(db, pa["id"], "Approved", approval_no=app_ref)
     return new_st, disp
 
 

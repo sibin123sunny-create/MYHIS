@@ -63,7 +63,8 @@
         <td><input type="checkbox" name="order_id" value="{{ o.id }}" data-amount="{{ o.amount }}" checked aria-label="Bill {{ o.service_name }}"></td>
         <td class="nowrap"><span class="mono small">{{ o.order_no }}</span><div class="muted small">{{ o.ordered_at|nice_date }} {{ o.ordered_at[11:16]|time12 }}</div></td>
         <td><strong>{{ o.service_name }}</strong> <span class="mono muted small">{{ o.service_code }}</span>
-          <div class="muted small">{{ o.category_name }}{% if o.subcategory_name %} › {{ o.subcategory_name }}{% endif %}{% if o.priority != 'Routine' %} · <span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span>{% endif %}</div></td>
+          <div class="muted small">{{ o.category_name }}{% if o.subcategory_name %} › {{ o.subcategory_name }}{% endif %}{% if o.priority != 'Routine' %} · <span class="badge prio-{{ o.priority|lower }}">{{ o.priority }}</span>{% endif %}</div>
+          {% if o.payer_type == 'Insurance' and o.approval_status %}<span class="badge {{ 'allergy' if o.approval_status in ('Required', 'Requested', 'Rejected', 'Not covered') }}">{{ tr(o.approval_status) }}{% if o.approval_no %} · {{ o.approval_no }}{% endif %}</span>{% endif %}</td>
         <td>{{ o.department or '—' }}</td>
         <td>{{ o.ordered_by_name or o.doctor_name }}</td>
         <td class="right">{{ o.qty }}</td>
@@ -77,7 +78,11 @@
   </table>
   </div>
   <p class="muted small">{{ tr("One invoice is made per encounter, with that encounter's payer.") }}</p>
-  <div class="form-actions"><button class="btn primary">{{ tr("Save & generate invoice") }}</button></div>
+  <div class="form-actions"><button class="btn primary" name="action" value="bill">{{ tr("Save & generate invoice") }}</button>
+    {% if orders|selectattr('approval_status', 'in', ['Required', 'Rejected', 'Not covered'])|list %}
+    <button class="btn" name="action" value="request_approval">{{ tr("Request insurer approval for the ticked") }}</button>
+    <button class="btn ghost" name="action" value="cash">{{ tr("Bill the ticked to the patient (cash)") }}</button>{% endif %}</div>
+  <p class="muted small">{{ tr("Services marked Required need the insurer's approval under the payer contract; Rejected or Not covered ones can be billed to the patient.") }}</p>
   {% else %}<p class="muted">{{ tr("This patient has no services to bill.") }}</p>{% endif %}
 </form>
 {% endif %}
