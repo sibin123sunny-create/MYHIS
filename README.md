@@ -21,7 +21,7 @@ and the side menu shows that module's pages.
 | **Housekeeping** | Bed Cleaning |
 | **Nursing** | Vitals, Downtime View, Early Warning, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Blood Transfusion, Intake / Output, Verbal Orders, Patient Indent, Pre-op Checklist, Patient Assignment, Shift Handover |
 | **EMR** | Patient List, Verbal Orders, Critical Results, Early Warning Alerts |
-| **Obstetrics** | Antenatal Care (pregnancy episodes and ANC visits) |
+| **Obstetrics** | Antenatal Care (pregnancy episodes, ANC visits, risk assessment, antenatal test schedule and ordering, overdue / high-risk lists) |
 | **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
 | **CSSD** | Sterile Processing, Set Requests |
 | **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Donor Tests, Cross-match, Critical Results, Worklist & Reporting (Radiology, Cardiology), IVF Lab Worklist, Lab Cases, My Lab Work |
@@ -757,7 +757,7 @@ hms/
   intake_output.py Nursing → Intake / Output
   verbal_orders.py verbal orders by nurses, verified by the doctor
   indents.py       Nursing → Patient Indent (station sub-store issues, replacement request)
-  obstetrics.py    Obstetrics → Antenatal Care (pregnancy episodes, ANC visits, record print)
+  obstetrics.py    Obstetrics → Antenatal Care (pregnancy episodes, ANC visits, risk, test schedule / ordering, record print)
   ivf.py           IVF couples and couple visits
   ivf_cycles.py    IVF treatment cycles, embryology and cryo storage
   ivf_billing.py   IVF packages and cycle billing

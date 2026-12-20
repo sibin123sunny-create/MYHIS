@@ -2117,7 +2117,7 @@ languages – without a new library.
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58c, 59a–59d and M1 (ANC OPD) are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58c, 59a–59d, M1 (ANC OPD) and M2 (antenatal risk, investigations, overdue visits) are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -2172,7 +2172,7 @@ reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnos
 
 ### Track C — roadmap modules (`CLAUDE.md` target roadmap)
 
-Blood bank (58a–58c built: screening, collection, processing, stock, requests, cross-match, issue, transfusion) · CSSD (59a–59d built: trays, versions, inspection / packing checklists, Bowie-Dick & QC, sterilization cycles, bins, reservations, requests, loaners, implant UDI, non-conformances, recall, dashboard & par levels) · Maternity and NICU (M1 ANC OPD built: pregnancy episodes and ANC visits; partograph, delivery, birth registration, APGAR, growth charts remain) · ICU (scores, ventilator charting, device data) ·
+Blood bank (58a–58c built: screening, collection, processing, stock, requests, cross-match, issue, transfusion) · CSSD (59a–59d built: trays, versions, inspection / packing checklists, Bowie-Dick & QC, sterilization cycles, bins, reservations, requests, loaners, implant UDI, non-conformances, recall, dashboard & par levels) · Maternity and NICU (M1 ANC OPD and M2 risk assessment / antenatal test schedule / overdue visits built; partograph, delivery, birth registration, APGAR, growth charts remain) · ICU (scores, ventilator charting, device data) ·
 Mortuary · Oncology (regimens, cycles, toxicity, tumour board) · Rehabilitation · Dietary · Home care · Patient portal
 and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general ledger, AR / AP, cost centres, budgets). See [`vision.md`](vision.md) for the complete Saudi-aligned enterprise module catalogue.
 
@@ -2180,7 +2180,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec). Next, when the user asks: M2–M8 or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). Next, when the user asks: M3+ (labour & delivery, postnatal, NICU) or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

@@ -14770,6 +14770,20 @@ def test_m2_risk_assessment_investigations_and_overdue_visits(client, app):
     assert f"/obstetrics/pregnancy/{pid}" in client.get("/obstetrics/?view=high").get_data(as_text=True)
     printed = client.get(f"/obstetrics/pregnancy/{pid}/print").get_data(as_text=True)
     assert "High risk" in printed and "Complete blood count (booking) (Ordered)" in printed
+    # a visit still Open from 3 days ago (e.g. an admission) is offered; a pregnancy without dates pre-ticks nothing
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET encounter_at = ? WHERE id = ?",
+                   ((datetime.now() - timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S"), eid))
+        enc_no = db.execute("SELECT encounter_no FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.execute("UPDATE ob_pregnancies SET lmp_date = NULL, edd_date = NULL WHERE id = ?", (pid,))
+        other = db.execute("SELECT id FROM services WHERE id != ? AND active = 1 ORDER BY id LIMIT 1", (svc,)).fetchone()[0]
+        db.execute("UPDATE ob_anc_tests SET service_id = ? WHERE id = ?", (other, ogtt))  # an orderable, unordered test
+        db.commit()
+    page = client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    assert f'<option value="{eid}">{enc_no}' in page and "Gestation unknown" in page
+    assert f'name="test_id" value="{ogtt}"' in page  # orderable by hand …
+    assert not re.search(r'name="test_id" value="\d+" checked', page)  # … but nothing pre-ticked
     # ordering needs the EMR consult privilege as well as ANC
     make_user(client, app, "ancnurse", privs=("anc:view", "anc:create"))
     relogin(client, "ancnurse")

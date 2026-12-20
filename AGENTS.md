@@ -207,7 +207,9 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 
 - All tests are in `tests/test_app.py` (pytest + Flask test client, temporary database per test). Run with
   `.venv/Scripts/python -m pytest -q`; the suite must pass before a change is reported done or committed.
-- **Development paused after 59b-2 (user, 16 Dec); the user then resumed CSSD 59c and 59d – both done, CSSD complete.
+- **Development paused after 59b-2 (user, 16 Dec); since then each part was built only on request: CSSD 59c / 59d
+  (CSSD complete), the front-office flow, M1 Antenatal Care, the Front Office menu / unregistered bookings (18 Dec)
+  and M2 Maternity (20 Dec) – paused again after each.
   The user then approved the front-office flow part (16 Dec, all six items) – built the same day: nurse token call,
   nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),

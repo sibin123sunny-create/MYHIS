@@ -5027,3 +5027,4 @@ No development commits on 12 and 13 Dec.
 # Ḥayāh – development summary, 20 Dec 2026
 
 - **M2 Maternity (user: "Start M2 Maternity"):** antenatal risk assessment (recorded + derived factors, High / Moderate / Low), antenatal test schedule with ordering on the open visit through the EMR order engine, overdue-visit and high-risk tabs on Antenatal Care.
+- **M2 review fixes:** antenatal tests can be ordered on any open visit (admissions included; a doctor sees only their own visits); a pregnancy without dates no longer pre-ticks every test (status *Gestation unknown*). Full suite 305 passed.

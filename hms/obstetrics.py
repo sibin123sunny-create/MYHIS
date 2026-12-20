@@ -456,7 +456,7 @@ RISK_LEVELS = ["High", "Moderate", "Low"]
 DERIVED_FLAGS = ["Maternal age under 18", "Maternal age 35 or over", "Maternal age 40 or over", "Para 5 or more",
                  "Raised BP at the last visit (140/90 or more)", "41 weeks or more"]
 # Antenatal test statuses on the pregnancy page.
-TEST_STATUSES = ["Not due yet", "Due now", "Window passed", "Ordered", "Result ready"]
+TEST_STATUSES = ["Not due yet", "Due now", "Window passed", "Ordered", "Result ready", "Gestation unknown"]
 
 # Starter antenatal test schedule (MOH / WHO): name, from week, to week. Services are mapped by the hospital.
 SEED_TESTS = [
@@ -586,8 +586,10 @@ def schedule(db, p):
         o = orders.get(t["id"])
         if o is not None:
             status = "Result ready" if o["result_status"] == "Authorised" else "Ordered"
-        elif weeks is None or weeks < t["from_week"]:
-            status = "Not due yet" if weeks is not None else "Due now"
+        elif weeks is None:
+            status = "Gestation unknown"  # no LMP / EDD: orderable by hand, never pre-ticked
+        elif weeks < t["from_week"]:
+            status = "Not due yet"
         elif weeks <= t["to_week"]:
             status = "Due now"
         else:
@@ -600,10 +602,13 @@ def schedule(db, p):
 def open_visits(db, patient_id):
     """The patient's visits that can still take orders (open, or closed today), newest first."""
     from .encounters import editable
-    rows = db.execute("""SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
-                         WHERE e.patient_id = ? AND e.status IN ('Open', 'Closed')
-                           AND date(e.encounter_at) >= date('now', 'localtime', '-1 day')
-                         ORDER BY e.encounter_at DESC, e.id DESC""", (patient_id,)).fetchall()
+    sql, params = """SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
+                      WHERE e.patient_id = ? AND (e.status = 'Open'
+                            OR (e.status = 'Closed' AND date(COALESCE(e.closed_at, e.encounter_at)) = date('now', 'localtime')))""", [patient_id]
+    if g.user["role"] == "doctor":  # a doctor orders on their own visits only (get_encounter refuses the others)
+        sql += " AND e.doctor_id = ?"
+        params.append(g.user["doctor_id"])
+    rows = db.execute(sql + " ORDER BY e.encounter_at DESC, e.id DESC LIMIT 20", params).fetchall()
     return [e for e in rows if editable(e)]
 
 

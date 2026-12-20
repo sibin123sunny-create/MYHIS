@@ -1,6 +1,6 @@
 # handoff.md — Session handoff
 
-*Ḥayāh. Covers the whole project, 03 → 17 Dec 2026: plan phases 0–59d, front-office outpatient flow, M1 ANC OPD, vision catalogue.*
+*Ḥayāh. Covers the whole project, 03 → 20 Dec 2026: plan phases 0–59d, front-office outpatient flow, M1 ANC OPD, M2 maternity, vision catalogue.*
 *Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
 `DATABASE.md`, the git history.*
 
@@ -48,15 +48,14 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `origin/main` is clean and pushed at `743be9a` (16 Dec): Blood Bank 58a–58c complete, **CSSD 59a–59d complete**,
-  Arabic validation & page sweep, encounter **Reason for visit** (section 20), and **front-office outpatient flow**
-  (section 21). Local `main` added `until_now.md` (`0452edb`), and branch `docs/module-catalogue` (`e322658`, 17 Dec)
-  replaced `until_now.md` with `vision.md` (the Saudi-aligned full enterprise HIS module catalogue) + documentation sync.
-- **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d (complete), approved the
-  front-office flow part (built, section 21), then approved M1 Obstetrics / ANC OPD (built, section 22, uncommitted).**
-  Don't start a new phase until the user asks.
+- `origin/main` is the only branch: Blood Bank 58a–58c and **CSSD 59a–59d complete**, Arabic validation & page sweep,
+  **Reason for visit** (section 20), **front-office outpatient flow** (21), **M1 Antenatal Care** + `vision.md`
+  (PR #1 merged, 18 Dec; section 22), Front Office menu order + unregistered bookings (23, `4393263`) and **M2
+  Maternity** (24, 20 Dec). Nothing uncommitted.
+- **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
+  Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
 - **305 tests (301 + 3 M1 + 1 M2):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Full-suite result in section 22.
+  Full-suite result in section 24.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -246,12 +245,11 @@ instance/             dev database, uploads, logs (never committed)
 
 > **Latest handover: section 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
-0. **Current state (17 Dec 2026):** Phases 0–58c (incl. full Blood Bank), 59a–59d (full CSSD), and the front-office
-   outpatient flow (section 21) are complete on `origin/main` (`743be9a`), with 301 tests passing. Branch
-   `docs/module-catalogue` (`e322658` + doc audit/sync) adds `vision.md`, the Saudi-aligned full enterprise HIS
-   module catalogue replacing `until_now.md`. **M1 ANC OPD (section 22) is implemented in this uncommitted worktree
-   (304 tests); it is not committed or pushed.** Development remains **paused** per user instruction until the user asks
-   to start the next phase (suggested next: M2 maternity or ICU, per `IMPLEMENTATION_PLAN.md` and `vision.md`).
+0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
+   M1 Antenatal Care, the Front Office menu / unregistered-bookings change and **M2 Maternity** are on `origin/main`
+   (305 tests passing). Development is **paused** until the user asks. Next maternity phases when asked: labour &
+   delivery (partograph, delivery note, birth registration with the baby's MRN), postnatal care, NICU; other options:
+   ICU, Arabic for master data (`IMPLEMENTATION_PLAN.md`, `vision.md`).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
 2. **Open decisions (asked on 14 Dec, not yet answered):** are prices VAT-inclusive (phase 48's assumption)? May we add
    `segno` (QR image) and later `cryptography` (ZATCA signing)? The tax adviser should confirm the zero-rating rules;
@@ -1488,7 +1486,14 @@ Don't start these until the user says so.
   simply not orderable.
 
 ### Current System State
-- **Full suite: 305 passed (20 min 13 s).** Committed and pushed to `main`.
+- **Full suite: 305 passed (20 min 13 s)**; pushed as `af1f55a`.
+- **Review fixes (follow-up commit):** (1) `open_visits` filtered visits to `encounter_at >= yesterday`, so a visit
+  still Open from earlier (e.g. an admission) was never offered and the IP branch was unreachable – now every Open visit
+  plus visits closed today (`editable()` decides), `LIMIT 20`, and a doctor sees only their own visits (else
+  `get_encounter` would 403). (2) With no LMP / EDD the schedule showed every test *Due now* and pre-ticked all of them
+  (one click would order and bill 15 tests) – now status *Gestation unknown*, orderable by hand, never pre-ticked. The
+  M2 test covers both. Docs synced (sections 02 / 06, `CLAUDE.md`, plan, README, `GEMINI.md`, `AGENTS.md`).
+- **Follow-up full suite: 305 passed (20 min 16 s).** Pushed to `main`.
 
 ### Key Decisions & Constraints
 - Investigations reuse the EMR order engine on the patient's open visit (no parallel orders / results); ordering is a
