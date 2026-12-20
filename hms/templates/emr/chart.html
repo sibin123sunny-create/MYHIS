@@ -38,6 +38,7 @@
 {% include "critical/_banner.html" %}
 {% include "ews/_banner.html" %}
 {% include "infection/_banner.html" %}
+{% set nb_eid = e.id if e else none %}{% include "labour/_newborn_cover.html" %}
 
 <div class="head slim">
   <a href="{{ url_for('emr.index') }}">{{ tr("← Patient list") }}</a>

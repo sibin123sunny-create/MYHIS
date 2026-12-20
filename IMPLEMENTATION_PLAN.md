@@ -1784,17 +1784,34 @@ occupancy or charges. Nurses' newborn entries are the Postnatal newborn checks (
 band** prints from the delivery (`labour.baby_band`): baby MRN barcode, birth date / time, sex, mother's name and MRN
 (CBAHI two identifiers + mother link), infant 152 × 19 mm, 1–4 copies, audited.
 
-## Newborn OPD referral (20 Dec, user: "Create a OPD Referral to Neonatal or Pediatrics. Billing will be OPD basis") — in progress
+## Newborn referral to Neonatal / Pediatrics (20 Dec) — built
 
-- The user confirmed the newborn needs **no admission**; nurses and doctors need the baby's file, documentation and basic
-  services (ABO grouping, vaccinations) with billing. From the baby's row (labour page) or cradle line, *Refer to
-  Neonatal / Pediatrics* opens a normal **OPD visit** for the baby: doctors of a department whose name contains
-  Neonat / Pediatr / Paediatr are offered first (all doctors with an OP encounter type when none exists); the doctor's
-  OP encounter type and fee; payer Self pay or the baby's insurance; referral source *Doctor*, referred by the user;
-  the reason becomes the visit's *Reason for visit*. It goes through `encounters.read_form` + `create_encounter`
-  (licence check, token, consultation bill, HL7 A04) – **billing on OPD basis**: the consultation and every service the
-  doctor orders (lab ABO grouping, vaccines, …) are billed at the front office like any OPD visit. The visit gives the
-  EMR chart, nursing vitals, orders and medications. Needs `labour:create`; one open referral visit at a time.
+- User: no admission for a well newborn; nurses / doctors need the baby's file, documentation and basic services (ABO
+  grouping, vaccinations) with billing. First built as an OPD referral, then changed by the user: "IP referral will be
+  better; if any orders are there, bill for baby generated separately; covered by the mother's insurance → insurance,
+  else cash; if not covered or cash, … billing should be done same as OPD before proceeding; doctors and nurses should
+  get validation".
+- **Saudi rule** (asked by the user, checked online – Insurance Authority FAQ, ia.gov.sa): a newborn's treatment is
+  covered under the mother's policy for up to 30 days from birth, up to the policy maximum, until the baby is added to
+  a policy of its own (retroactively from birth).
+- **Built:** *Refer to Neonatal / Pediatrics* on the baby's row (labour:create) opens a visit for the baby with a
+  Neonatal / Pediatrics doctor (department names Neonat / Pediatr / Paediatr first) via `create_encounter(bill=False)` –
+  no consultation charge, no admission (an IP encounter without an admission can't order: `ipd.can_order` /
+  `post_orders` need the admission) – and an `nb_referrals` row. With the mother's valid policy and the baby ≤ 30 days
+  old, a **dependent policy** is copied onto the baby (valid until the earlier of her policy end and birth + 30 days), so
+  price lists, claims and eligibility work unchanged.
+- **Billing per order** (`newborn_billing.route_orders`, called after `place_services` in `orders.place` and the
+  order-set apply only): a service is covered when the baby is in cover and the insurer's price list in force (if any)
+  has a price for it → posted onto the baby's **insurance account** (a running Services bill under the dependent policy,
+  priced from the insurer's list; created at the first covered order; the lab / imaging see it at once). A cash baby or
+  an uncovered service stays unbilled → **front office, same as OPD** (Billing → New invoice; the visit is Self pay) and
+  doesn't start until billed. Nothing is billed when nothing is ordered. Cancelling a posted order before work starts
+  removes its line (`newborn_billing.unpost`).
+- **Validation for doctors / nurses:** a coverage notice on the EMR chart and the nursing vitals page
+  (`labour/_newborn_cover.html`, Jinja `newborn_cover(eid)`) – covered until <date>, or cash; the services waiting for
+  front-office payment; ordering flashes what went to the insurance and what must be paid first. Deposits were
+  considered and dropped by the user ("billing same as OPD").
+- Not done: NPHIES newborn-specific claim fields; a per-service benefit table (the price list stands in for it).
 
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 

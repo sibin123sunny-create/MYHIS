@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Refer to Neonatal / Pediatrics") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Refer to Neonatal / Pediatrics") }}</h1>
+    <p class="muted">{{ b.baby_name }} <span class="mono">{{ b.baby_mrn }}</span> · {{ tr("A visit for the baby with Neonatal / Pediatrics (no admission, no consultation charge); services ordered are billed on the baby's own account.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('labour.view', lid=lid) }}">{{ tr("Cancel") }}</a></div>
+</div>
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld span2"><label>{{ tr("Doctor and visit type") }}<b class="star">*</b></label>
+      <select name="doctor_type" id="referDoctorType" required><option value=""></option>
+        {% for d, types in doctors %}{% for t in types %}<option value="{{ d.id }}:{{ t.id }}">{{ d.full_name }}{% if d.department %} · {{ d.department }}{% endif %} · {{ t.name }} ({{ '%.2f'|format(t.fee or 0) }})</option>{% endfor %}{% else %}<option value="" disabled>{{ tr("No doctor with an outpatient visit type") }}</option>{% endfor %}
+      </select></div>
+    <div class="fld span2"><label>{{ tr("Billing") }}</label>
+      {% if policy and within %}<p class="small"><span class="badge note-verified">{{ tr("Mother's insurance") }}</span> {{ policy.ins_company }} · {{ policy.ins_policy_number }} – {{ tr("the baby is covered under the mother's policy for the first %(n)s days; services the insurance doesn't cover are paid at the front office.", n=cover_days) }}</p>
+      {% else %}<p class="small"><span class="badge note-pending">{{ tr("Cash") }}</span> {% if policy %}{{ tr("The baby is older than %(n)s days: not covered under the mother's policy.", n=cover_days) }}{% else %}{{ tr("The mother has no valid insurance.") }}{% endif %} {{ tr("Services are paid at the front office first, like OPD.") }}</p>{% endif %}
+    </div>
+    <div class="fld span4"><label>{{ tr("Reason for the referral") }}<b class="star">*</b></label><input name="reason" maxlength="500" required placeholder="{{ tr('e.g. newborn check, ABO grouping, vaccination') }}"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Refer") }}</button></div>
+</form>
+{% endblock %}

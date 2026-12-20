@@ -1,0 +1,9 @@
+{# Newborn referral visit: coverage notice for doctors / nurses (set nb_eid before including) #}
+{% set nb = newborn_cover(nb_eid) if nb_eid else none %}
+{% if nb %}
+<div class="flash {{ 'success' if nb.covered else 'warning' }} newborn-cover">
+  👶 {% if nb.covered %}{{ tr("Newborn covered under the mother's insurance until %(d)s: covered services are charged to the insurance and can start.", d=nb.ref.cover_until|nice_date) }} {{ tr("Services the insurance doesn't cover are paid at the front office first.") }}
+  {% else %}{{ tr("Cash newborn (not covered under the mother's insurance): every service must be paid at the front office before it can start.") }}{% endif %}
+  {% if nb.waiting %}<br><strong>{{ tr("Waiting for payment at the front office:") }}</strong> {% for w in nb.waiting %}{{ w.service_name }}{% if not loop.last %}, {% endif %}{% endfor %} ({{ '%.2f'|format(nb.waiting_amount) }}){% endif %}
+</div>
+{% endif %}

@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **30**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **31**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~21 min, 312 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~21 min, 314 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -183,7 +183,14 @@ The module list further down is the full target roadmap; this section records wh
   id)` (one query per request): active while her admission is current, the baby alive and not admitted itself; 👶 line
   under the mother on `ip/beds.html` and `ip/nursing_list.html`; `cradle_of_baby` gives the location on the labour /
   postnatal pages. A normal ADT admission of the baby ends it automatically. `labour.baby_band` prints the newborn band
-  (labour:print, `print_band` audited) without an admission.
+  (labour:print, `print_band` audited) without an admission. **Newborn referral** (`labour.baby_refer`, labour:create,
+  `newborn_billing.py`): a visit with a Neonatal / Pediatrics doctor via `create_encounter(bill=False)` (no admission, no
+  consultation charge, payer Self pay) + `nb_referrals`; mother's valid policy and baby ≤ 30 days (Insurance Authority
+  rule) → dependent policy copied onto the baby. `route_orders` (after `place_services` in `orders.place` / order-set
+  apply only): covered service (in cover + on the insurer's price list in force, if any) → baby's insurance account
+  (Services bill, insurer's price); otherwise unbilled → front office like OPD; `orders.cancel` unposts from that
+  account. Coverage notice for doctors / nurses: `labour/_newborn_cover.html` (Jinja `newborn_cover(eid)`) on the EMR
+  chart and nursing vitals page; ordering flashes what is covered / must be paid first.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg

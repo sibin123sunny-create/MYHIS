@@ -318,6 +318,11 @@ def apply(eid):
                 if placed:
                     db.execute(f"UPDATE service_orders SET order_set_id = ? WHERE id IN ({','.join('?' * len(placed))})",
                                (s["id"], *placed))
+                    from .newborn_billing import route_orders
+                    nb = route_orders(db, e, placed)  # newborn referral: insurance account / front office
+                    if nb["front_office"]:
+                        flash(f"Not covered – pay at the front office before it can start: "
+                              f"{', '.join(nb['front_office'])}.", "warning")
                     if e["encounter_type"] == "IP":
                         post_orders(db, e, placed)
     from .emr import check_prescription, insert_medication

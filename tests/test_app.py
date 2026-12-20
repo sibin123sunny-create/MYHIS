@@ -15279,3 +15279,127 @@ def test_rooming_in_cradle_and_newborn_band(client, app):
         db.commit()
     assert "Cradle" not in client.get(f"/nursing/?view=ip&station_id={station}").get_data(as_text=True)
     assert "Cradle" not in client.get("/adt/beds").get_data(as_text=True)
+
+
+def _newborn_for_referral(client, app, born_days_ago=0):
+    """Mother (patient 1) delivers a live-born girl; returns (labour id, ob_babies row, csrf token)."""
+    t = token(client, "/obstetrics/labour/start")
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": (date.today() - timedelta(days=275)).isoformat()})
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1 AND status = 'Active'").fetchone()[0]
+    client.post("/obstetrics/labour/start", data={"_csrf": t, "pregnancy_id": pid})
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM ob_labours WHERE pregnancy_id = ?", (pid,)).fetchone()[0]
+    client.post(f"/obstetrics/labour/{lid}/delivery", data={
+        "_csrf": t, "delivered_at": (datetime.now() - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M"),
+        "mode": "Spontaneous vaginal", "sex_1": "Female", "outcome_1": "Live birth", "weight_g_1": "3000",
+        **{f"apgar5_{j}_1": "2" for j in range(5)}})
+    with app.app_context():
+        db = get_db()
+        if born_days_ago:
+            db.execute("UPDATE ob_babies SET born_at = ?", ((datetime.now() - timedelta(days=born_days_ago)).strftime("%Y-%m-%d %H:%M:%S"),))
+            db.commit()
+        b = db.execute("SELECT * FROM ob_babies").fetchone()
+    return lid, b, t
+
+
+def _refer(client, app, lid, b, t):
+    with app.app_context():
+        doc = get_db().execute("""SELECT d.id, f.encounter_type_id FROM doctors d JOIN departments dep ON dep.id = d.department_id
+                                  JOIN doctor_fees f ON f.doctor_id = d.id JOIN encounter_types et ON et.id = f.encounter_type_id
+                                  WHERE dep.name = 'Pediatrics' AND et.base_type = 'OP' AND et.couple_visit = 0
+                                  ORDER BY d.id LIMIT 1""").fetchone()
+    r = client.post(f"/obstetrics/labour/{lid}/baby/{b['id']}/refer", data={
+        "_csrf": t, "doctor_type": f"{doc['id']}:{doc['encounter_type_id']}", "reason": "Newborn check, ABO grouping"},
+        follow_redirects=True)
+    with app.app_context():
+        e = get_db().execute("SELECT * FROM encounters WHERE patient_id = ? ORDER BY id DESC", (b["baby_patient_id"],)).fetchone()
+    return r.get_data(as_text=True), e
+
+
+def test_newborn_referral_insured_covered_and_uncovered_services(client, app):
+    """The mother's valid policy covers the baby for 30 days: covered services go to the baby's insurance account (the lab
+    sees them), a service missing from the insurer's price list waits for the front office with a warning; no
+    consultation charge, no admission; cancelling a posted order takes its line off."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO patient_insurance (patient_id, ins_company, ins_policy_number, ins_valid_to)
+                      VALUES (1, 'Star Health', 'POL-77', '2099-12-31')""")
+        lab = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services WHERE code IN ('L001', 'L002')")}
+        plid = db.execute("""INSERT INTO price_lists (name, payer_type, insurance_company) VALUES
+                             ('Star newborn', 'Insurance', 'Star Health')""").lastrowid
+        db.execute("INSERT INTO price_list_items (list_id, service_id, price) VALUES (?, ?, 77)", (plid, lab["L001"]))
+        db.commit()
+    lid, b, t = _newborn_for_referral(client, app)
+    form = client.get(f"/obstetrics/labour/{lid}/baby/{b['id']}/refer").get_data(as_text=True)
+    assert "Mother&#39;s insurance" in form and "POL-77" in form
+    page, e = _refer(client, app, lid, b, t)
+    assert "Referred: visit" in page and "Covered under the mother&#39;s insurance until" in page
+    with app.app_context():
+        db = get_db()
+        ref = db.execute("SELECT * FROM nb_referrals").fetchone()
+        dep = db.execute("SELECT * FROM patient_insurance WHERE id = ?", (ref["baby_insurance_id"],)).fetchone()
+        assert dep["patient_id"] == b["baby_patient_id"] and dep["ins_policy_number"] == "POL-77"
+        assert dep["ins_valid_to"] == (date.fromisoformat(b["born_at"][:10]) + timedelta(days=30)).isoformat()
+        assert e["payer_type"] == "Self pay"  # the visit stays cash: uncovered services are billed like OPD
+        assert db.execute("SELECT COUNT(*) FROM bills WHERE encounter_id = ?", (e["id"],)).fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM admissions WHERE patient_id = ?", (b["baby_patient_id"],)).fetchone()[0] == 0
+    chart = client.get(f"/emr/patient/{b['baby_patient_id']}?eid={e['id']}").get_data(as_text=True)
+    assert "Newborn covered under the mother&#39;s insurance until" in chart
+    ot = token(client, f"/emr/patient/{b['baby_patient_id']}?eid={e['id']}")
+    r = client.post(f"/emr/orders/encounter/{e['id']}", data={"_csrf": ot, "svc_id": [lab["L001"], lab["L002"]],
+                                                              "svc_qty": ["1", "1"], "svc_priority": ["Routine", "Routine"],
+                                                              "svc_note": ["ABO grouping", ""]}, follow_redirects=True)
+    txt = r.get_data(as_text=True)
+    assert "Charged to the mother&#39;s insurance (newborn):" in txt
+    assert "Not covered – pay at the front office before it can start:" in txt
+    with app.app_context():
+        db = get_db()
+        ref = db.execute("SELECT * FROM nb_referrals").fetchone()
+        acct = db.execute("SELECT * FROM bills WHERE id = ?", (ref["ins_bill_id"],)).fetchone()
+        assert acct["payer_type"] == "Insurance" and acct["insurance_id"] == ref["baby_insurance_id"]
+        o1 = db.execute("SELECT * FROM service_orders WHERE encounter_id = ? AND service_id = ?", (e["id"], lab["L001"])).fetchone()
+        o2 = db.execute("SELECT * FROM service_orders WHERE encounter_id = ? AND service_id = ?", (e["id"], lab["L002"])).fetchone()
+        assert o1["bill_id"] == acct["id"] and o1["rate"] == 77 and round(acct["net"], 2) == 77
+        assert o2["bill_id"] is None  # waits for the front office
+    assert "Waiting for payment at the front office:" in client.get(
+        f"/emr/patient/{b['baby_patient_id']}?eid={e['id']}").get_data(as_text=True)
+    # cancelling the covered order before work starts takes it off the insurance account
+    client.post(f"/emr/orders/{o1['id']}/cancel", data={"_csrf": ot, "reason": "Ordered twice"})
+    with app.app_context():
+        db = get_db()
+        assert tuple(db.execute("SELECT status, bill_id FROM service_orders WHERE id = ?", (o1["id"],)).fetchone()) == ("Cancelled", None)
+        assert db.execute("SELECT net FROM bills WHERE id = ?", (acct["id"],)).fetchone()[0] == 0
+
+
+def test_newborn_referral_cash_baby_billed_like_opd(client, app):
+    """A baby older than 30 days (or a mother without insurance) is cash: every order waits for the front office and the
+    doctor / nurse sees the warning; no account and no consultation charge until something is billed."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO patient_insurance (patient_id, ins_company, ins_policy_number, ins_valid_to)
+                      VALUES (1, 'Star Health', 'POL-78', '2099-12-31')""")
+        db.commit()
+        svc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+    lid, b, t = _newborn_for_referral(client, app, born_days_ago=31)
+    page, e = _refer(client, app, lid, b, t)
+    assert "Not covered under the mother&#39;s insurance" in page
+    with app.app_context():
+        ref = get_db().execute("SELECT * FROM nb_referrals").fetchone()
+        assert ref["baby_insurance_id"] is None and ref["mother_insurance_id"] is not None
+    chart = client.get(f"/emr/patient/{b['baby_patient_id']}?eid={e['id']}").get_data(as_text=True)
+    assert "Cash newborn (not covered under the mother&#39;s insurance)" in chart
+    nurse = client.get(f"/nursing/encounter/{e['id']}").get_data(as_text=True)
+    assert "Cash newborn" in nurse
+    ot = token(client, f"/emr/patient/{b['baby_patient_id']}?eid={e['id']}")
+    r = client.post(f"/emr/orders/encounter/{e['id']}", data={"_csrf": ot, "svc_id": svc, "svc_qty": "1",
+                                                              "svc_priority": "Routine", "svc_note": ""}, follow_redirects=True)
+    assert "Not covered – pay at the front office before it can start:" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT bill_id FROM service_orders WHERE encounter_id = ?", (e["id"],)).fetchone()[0] is None
+        assert db.execute("SELECT COUNT(*) FROM bills WHERE encounter_id = ?", (e["id"],)).fetchone()[0] == 0
+    labour_page = client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
+    assert "Waiting for payment at the front office:" in labour_page and "Bill at the front office" in labour_page

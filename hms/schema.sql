@@ -4154,3 +4154,19 @@ CREATE TABLE IF NOT EXISTS ob_rooming_in (
     UNIQUE (baby_id, mother_admission_id)
 );
 CREATE INDEX IF NOT EXISTS ix_ob_rooming_in_mother_admission_id ON ob_rooming_in(mother_admission_id);
+
+-- Newborn IP referral: the baby's visit to Neonatal / Pediatrics (no admission) and its two running accounts – the
+-- insurance account (mother's policy, first 30 days, as a dependent policy on the baby); the rest is billed as OPD
+CREATE TABLE IF NOT EXISTS nb_referrals (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    baby_id              INTEGER NOT NULL REFERENCES ob_babies(id),
+    patient_id           INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id         INTEGER NOT NULL UNIQUE REFERENCES encounters(id),
+    mother_insurance_id  INTEGER REFERENCES patient_insurance(id),
+    baby_insurance_id    INTEGER REFERENCES patient_insurance(id),
+    cover_until          TEXT,
+    ins_bill_id          INTEGER REFERENCES bills(id),
+    created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by           INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_nb_referrals_patient_id ON nb_referrals(patient_id);

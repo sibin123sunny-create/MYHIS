@@ -236,7 +236,9 @@ def view(lid):
     return render_template("labour/view.html", lb=lb, rows=rows, prog=prog, d=d,
                            d_flags=delivery_flags(d) if d else [],
                            babies=[{"b": b, "flags": baby_flags(b), "death": death_kind(b),
-                                    "cradle": cradle_of_baby(db, b["id"])} for b in babies],
+                                    "cradle": cradle_of_baby(db, b["id"]),
+                                    "visit": baby_visit(db, b["baby_patient_id"]) if b["baby_patient_id"] else None}
+                                   for b in babies], nb_summary=_nb_summary,
                            chart=cervicograph_svg(entries, prog["active_at"]), liquor=LIQUOR, moulding=MOULDING,
                            urine=URINE, end_reasons=END_REASONS, now=datetime.now().strftime("%Y-%m-%dT%H:%M"))
 
@@ -676,7 +678,8 @@ def cradle_of_baby(db, baby_id):
 
 @bp.app_context_processor
 def _cradle_helpers():
-    return {"cradles_of": cradles_of}
+    from .newborn_billing import cover_for
+    return {"cradles_of": cradles_of, "newborn_cover": cover_for}
 
 
 @bp.route("/<int:lid>/baby/<int:bid>/band")
@@ -697,3 +700,100 @@ def baby_band(lid, bid):
     db.commit()
     return render_template("labour/baby_band.html", b=b, mother=mother, copies=copies,
                            barcode=code128_svg(b["baby_mrn"], height=26, module=0.8))
+
+
+# ---------------------------------------------------------------- newborn referral (Neonatal / Pediatrics)
+
+def _nb_summary(eid):
+    from .newborn_billing import summary
+    return summary(get_db(), eid)
+
+
+def referral_doctors(db):
+    """Active doctors with an OP encounter type, Neonatal / Pediatrics departments first (all of them when the hospital
+    has no such department): [(doctor row, [types])]."""
+    from .encounter_types import offered
+    types = offered(db)
+    rows = db.execute("""SELECT d.*, dep.name AS department FROM doctors d LEFT JOIN departments dep ON dep.id = d.department_id
+                         WHERE d.active = 1 ORDER BY d.full_name""").fetchall()
+    paeds = lambda d: any(k in (d["department"] or "").lower() for k in ("neonat", "pediatr", "paediatr"))
+    out = [(d, [t for t in types.get(d["id"], []) if t["base"] == "OP" and not t.get("couple")]) for d in rows]
+    out = [x for x in out if x[1]]
+    first = [x for x in out if paeds(x[0])]
+    return first or out
+
+
+def baby_visit(db, baby_patient_id):
+    """The baby's latest open OPD visit (encounter), or None."""
+    return db.execute("""SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
+                         WHERE e.patient_id = ? AND e.status = 'Open' AND e.encounter_type = 'OP'
+                         ORDER BY e.id DESC LIMIT 1""", (baby_patient_id,)).fetchone()
+
+
+@bp.route("/<int:lid>/baby/<int:bid>/refer", methods=("GET", "POST"))
+@requires("labour", "create")
+def baby_refer(lid, bid):
+    """Refer a live-born baby to Neonatal / Pediatrics as an OPD visit (no admission): the doctor's OP encounter type and
+    fee, billed at the front office like any OPD visit; the visit gives the EMR chart, vitals, orders and medicines."""
+    from .encounters import create_encounter, read_form
+    db = get_db()
+    _labour(db, lid)
+    d, babies = _delivery(db, lid)
+    b = next((x for x in babies if x["id"] == bid), None)
+    if d is None or b is None or not b["baby_patient_id"] or b["outcome"] != "Live birth":
+        abort(404)
+    open_visit = baby_visit(db, b["baby_patient_id"])
+    if open_visit is not None:
+        flash("The baby already has an open OPD visit.", "error")
+        return redirect(url_for("labour.view", lid=lid) + "#delivery")
+    doctors = referral_doctors(db)
+    if request.method == "POST":
+        f = request.form.to_dict()
+        doc, _, typ = (f.pop("doctor_type", "") or "").partition(":")
+        f["doctor_id"], f["encounter_type_id"] = doc, typ
+        f["referral_source"] = "Doctor"
+        f["payer_type"] = "Self pay"  # set from the mother's insurance below
+        f["referred_by"] = g.user["full_name"]
+        f["chief_complaint"] = (request.form.get("reason") or "").strip()
+        from werkzeug.datastructures import MultiDict
+        data, errors = read_form(MultiDict(f), db, b["baby_patient_id"])
+        if not f["chief_complaint"]:
+            errors.append("Enter the reason for the referral.")
+        if not errors and data.get("encounter_type") != "OP":
+            errors.append("Choose an outpatient encounter type.")
+        if not errors and data["doctor_id"] not in {x[0]["id"] for x in doctors}:
+            errors.append("Choose the doctor.")
+        if errors:
+            for m in errors:
+                flash(m, "error")
+        else:
+            data.pop("_couple", None)
+            from .newborn_billing import COVER_DAYS, dependent_policy, mother_policy
+            lb = _labour(db, lid)
+            pol = mother_policy(db, lb["patient_id"])
+            born = b["born_at"] or ""
+            within = bool(born) and (date.today() - date.fromisoformat(born[:10])).days <= COVER_DAYS
+            data["payer_type"], data["insurance_id"] = "Self pay", None
+            ins_id, until = (dependent_policy(db, b["baby_patient_id"], pol, born, b["sex"]) if pol and within
+                             else (None, None))
+            eid = create_encounter(db, b["baby_patient_id"], data, bill=False)  # no consultation bill
+            rid = db.execute("""INSERT INTO nb_referrals (baby_id, patient_id, encounter_id, mother_insurance_id,
+                                    baby_insurance_id, cover_until, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                             (bid, b["baby_patient_id"], eid, pol["id"] if pol else None, ins_id, until,
+                              g.user["id"])).lastrowid
+            audit("create", "nb_referral", rid)
+            db.commit()
+            no = db.execute("SELECT encounter_no FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+            flash(f"Referred: visit {no} opened for the baby.", "success")
+            if ins_id:
+                flash(f"Covered under the mother's insurance until {until}.", "success")
+            else:
+                flash("Not covered under the mother's insurance: services are paid at the front office first, like OPD.",
+                      "warning")
+            return redirect(url_for("labour.view", lid=lid) + "#delivery")
+    from .newborn_billing import COVER_DAYS, mother_policy
+    pol = mother_policy(db, _labour(db, lid)["patient_id"])
+    within = bool(b["born_at"]) and (date.today() - date.fromisoformat(b["born_at"][:10])).days <= COVER_DAYS
+    return render_template("labour/refer.html", lid=lid, b=b, doctors=doctors, policy=pol, within=within,
+                           cover_days=COVER_DAYS)
+

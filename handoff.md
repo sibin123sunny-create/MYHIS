@@ -54,8 +54,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **312 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Last full suite in section 29; rooming-in pushed on the extended checks (section 30).
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Last full suite: section 31 (newborn referral).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (312 tests)
+tests/test_app.py     every test (314 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -1720,3 +1720,43 @@ Don't start these until the user says so.
 
 ### Current System State
 - **Extended checks (module + ADT / nursing / census / billing / pharmacy + app-wide): 70 passed (4 min 54 s).** Pushed to `main`.
+
+## 31 · Session Handover — 2026-12-20 (Claude Code → next agent): Newborn referral and billing
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `31612ec` (cradle).
+
+### Session History & Objective
+- User: no admission for the newborn; doctors / nurses need the baby's file, documentation and basic services with
+  billing. An OPD referral was built first (not pushed); the user then asked for an "IP referral": the baby's own bill
+  when there are orders, the mother's insurance if covered else cash, cash / uncovered services billed like OPD before
+  they proceed (deposit idea dropped), and a validation for doctors and nurses. Saudi rule checked online (Insurance
+  Authority FAQ: newborn covered under the mother's policy up to 30 days from birth).
+
+### What Changed
+- New `hms/newborn_billing.py` (coverage, dependent policy, insurance account, `route_orders`, `unpost`, `summary`,
+  Jinja `newborn_cover`). `hms/schema.sql`: `nb_referrals`. `hms/merge.py`: `nb_referrals.patient_id`.
+  `hms/labour.py`: `referral_doctors`, `baby_visit`, `baby_refer` (visit with `bill=False`, referral row, dependent
+  policy), labour view summary. `hms/orders.py`: `place` routes newborn orders and flashes covered / pay-first;
+  `cancel` unposts from the newborn insurance account. `hms/order_sets.py`: same routing after the set is applied.
+  Templates: `labour/refer.html` (new), `labour/_newborn_cover.html` (new), `labour/view.html`, `emr/chart.html`,
+  `nursing/record.html`, `ip/nursing_list.html` (*Baby's file*). Arabic entries; `API.md` route; tests
+  `test_newborn_referral_insured_covered_and_uncovered_services`, `test_newborn_referral_cash_baby_billed_like_opd`.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `IndexError: No item with that key` – the test read `bills.total`; the columns are `gross` / `net`.
+- *Error:* comparing a `sqlite3.Row` with a tuple failed in the test – compared `tuple(row)`.
+- *Error:* the nursing notice check returned the dashboard – the vitals page is `/nursing/encounter/<eid>`.
+- *Arabic:* an order flash glued an English plural ending and the referral flash joined two strings (the Arabic check
+  can't read a `+` expression) – split into separate flashes.
+
+### Key Decisions & Constraints
+- Not an IP encounter type: an IP encounter without an admission can't order (`ipd.can_order`, `post_orders`). The visit
+  stays Self pay so the front office bills uncovered services as OPD; covered ones go to a separate insurance account
+  (one payer per bill). Coverage per service = the insurer's price list in force has the service (no list = covered).
+
+### Current System State
+- **Full suite: 314 passed (21 min 44 s).** Pushed to `main`.
+
+### Next Steps
+- Development pauses. Options: ICU, mortuary, Arabic for master data; NPHIES newborn claim fields later.

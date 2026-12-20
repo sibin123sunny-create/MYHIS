@@ -53,6 +53,13 @@
         <td>{% if b.baby_patient_id %}{% if can('patients', 'view') %}<a href="{{ url_for('patients.view', pid=b.baby_patient_id) }}">{{ b.baby_name }}</a>{% else %}{{ b.baby_name }}{% endif %} <span class="mono small">{{ b.baby_mrn }}</span>{% else %}—{% endif %}</td>
         <td>{% if can('labour', 'print') and b.baby_patient_id %}<a class="btn small" href="{{ url_for('labour.baby_band', lid=lb.id, bid=b.id) }}" target="_blank">{{ tr("Newborn band") }}</a>
           <a class="btn small" href="{{ url_for('labour.birth_notification', lid=lb.id, bid=b.id) }}" target="_blank">{{ tr("Birth notification") }}</a>{% endif %}
+          {% if x.visit %}<div class="small">{{ tr("Visit %(no)s · %(doctor)s", no=x.visit.encounter_no, doctor=x.visit.doctor_name) }}{% if can('emr_patients', 'view') %} · <a href="{{ url_for('emr.chart', pid=b.baby_patient_id, eid=x.visit.id) }}">{{ tr("EMR") }}</a>{% endif %}{% if can('encounters', 'view') %} · <a href="{{ url_for('encounters.view', eid=x.visit.id) }}">{{ tr("Visit") }}</a>{% endif %}</div>
+                    {% if x.visit %}{% set nb = nb_summary(x.visit.id) %}{% if nb %}<div class="small">
+            {% if nb.covered %}<span class="badge note-verified">{{ tr("Mother's insurance until %(d)s", d=nb.ref.cover_until|nice_date) }}</span>{% else %}<span class="badge note-pending">{{ tr("Cash") }}</span>{% endif %}
+            {% if nb.ins %} · {{ tr("Insurance account") }} {{ nb.ins.bill_no }}: {{ '%.2f'|format(nb.ins.net) }}{% endif %}
+            {% if nb.waiting %} · <strong>{{ tr("Waiting for payment at the front office:") }} {{ nb.waiting|length }} ({{ '%.2f'|format(nb.waiting_amount) }})</strong>{% if can('billing', 'create') %} – <a href="{{ url_for('billing.new', pid=b.baby_patient_id) }}">{{ tr("Bill at the front office") }}</a>{% endif %}{% endif %}
+          </div>{% endif %}{% endif %}
+{% elif b.outcome == 'Live birth' and b.baby_patient_id and can('labour', 'create') %}<a class="btn small" href="{{ url_for('labour.baby_refer', lid=lb.id, bid=b.id) }}">{{ tr("Refer to Neonatal / Pediatrics") }}</a>{% endif %}
           {% if x.cradle %}<div class="small">{{ tr("Rooming in: cradle at %(bed)s", bed=(x.cradle.ward or '') ~ ' ' ~ (x.cradle.bed_no or '')) }}</div>{% endif %}</td>
       </tr>
     {% endfor %}

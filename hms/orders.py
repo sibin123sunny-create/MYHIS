@@ -157,14 +157,28 @@ def place(eid):
             flash(m, "error")
         return back(e)
     lines = placed
+    from .newborn_billing import route_orders
+    nb = route_orders(db, e, placed)  # newborn referral: the baby's insurance / deposit accounts
     if e["encounter_type"] == "IP":
         post_orders(db, e, placed)  # inpatients: straight onto the IP account
     db.commit()
-    flash(f"Order {order_no} placed: {len(lines)} service{'s' if len(lines) != 1 else ''}, " +
-          ("charged to the IP account." if e["encounter_type"] == "IP" else "to be billed at the front office."), "success")
+    if nb["insurance"] or nb["front_office"]:  # newborn referral: tell the doctor / nurse where each service goes
+        flash(f"Order {order_no} placed.", "success")
+        if nb["insurance"]:
+            flash(f"Charged to the mother's insurance (newborn): {', '.join(nb['insurance'])}.", "success")
+        if nb["front_office"]:
+            flash(f"Not covered – pay at the front office before it can start: {', '.join(nb['front_office'])}.", "warning")
+    else:
+        flash(f"Order {order_no} placed: {len(lines)} service{'s' if len(lines) != 1 else ''}, " +
+              ("charged to the IP account." if e["encounter_type"] == "IP" else "to be billed at the front office."), "success")
     if f.get("then") == "medications":  # "Save & next" of the EMR entry: on to the medicines
         return redirect(url_for("emr.chart", pid=e["patient_id"], eid=e["id"], tab="medications"))
     return back(e)
+
+
+def _nb_account(db, bill_id):
+    from .newborn_billing import is_account
+    return is_account(db, bill_id)
 
 
 @bp.route("/<int:oid>/cancel", methods=("POST",))
@@ -193,6 +207,12 @@ def cancel(oid):
         if not ok:
             flash(msg, "error")
             return back(e)
+    elif b is not None and b["status"] != "Cancelled" and _nb_account(db, b["id"]):
+        if o["work_status"]:
+            flash(f"{o['service_name']} is already in progress ({o['work_status']}): it can't be cancelled.", "error")
+            return back(e)
+        from .newborn_billing import unpost
+        unpost(db, o)
     elif b is not None and b["status"] != "Cancelled":
         flash(f"{o['service_name']} is billed on {b['bill_no']}: the invoice must be cancelled in Billing first.", "error")
         return back(e)

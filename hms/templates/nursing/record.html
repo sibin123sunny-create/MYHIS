@@ -23,6 +23,7 @@
   </form>{% endif %}
 </div>
 {% set iso_pid = e.patient_id %}{% include "infection/_banner.html" %}
+{% set nb_eid = e.id %}{% include "labour/_newborn_cover.html" %}
 {% if e.doctor_note %}<div class="doctor-note">📝 <strong>{{ tr("Note from front office:") }}</strong> {{ e.doctor_note }}</div>{% endif %}
 
 <div class="two-col">
