@@ -1,24 +1,32 @@
 {% extends "base.html" %}
 {% block title %}{{ tr("Antenatal Care") }}{% endblock %}
 {% block content %}
+{% from "obstetrics/_risk.html" import risk_badge %}
 <div class="head">
   <h1>{{ tr("Antenatal Care") }}</h1>
   <div class="actions">
+    <a class="btn ghost" href="{{ url_for('obstetrics.test_schedule') }}">{{ tr("ANC test schedule") }}</a>
     {% if can('anc', 'create') %}<a class="btn ghost" href="{{ url_for('obstetrics.find_patient') }}">{{ tr("Select patient") }}</a>{% endif %}
   </div>
 </div>
+<nav class="tabs">
+  <a href="{{ url_for('obstetrics.index') }}" class="{{ 'on' if not view }}">{{ tr("Pregnancies") }}</a>
+  <a href="{{ url_for('obstetrics.index', view='high') }}" class="{{ 'on' if view == 'high' }}">{{ tr("High risk") }} <span class="count">{{ counts.high }}</span></a>
+  <a href="{{ url_for('obstetrics.index', view='overdue') }}" class="{{ 'on' if view == 'overdue' }}">{{ tr("Overdue visits") }} <span class="count">{{ counts.overdue }}</span></a>
+</nav>
 <form class="toolbar" method="get">
+  {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Name, MRN or phone') }}" aria-label="{{ tr('Search pregnancy episodes') }}">
-  <select name="status" data-autosubmit>
+  {% if not view %}<select name="status" data-autosubmit>
     <option value="Active" {{ 'selected' if status == 'Active' }}>{{ tr("Active") }}</option>
     <option value="Closed" {{ 'selected' if status == 'Closed' }}>{{ tr("Closed") }}</option>
     <option value="All" {{ 'selected' if status not in ('Active', 'Closed') }}>{{ tr("All") }}</option>
-  </select>
+  </select>{% endif %}
   <button class="btn">{{ tr("Search") }}</button>
 </form>
 <div class="card">
   <div class="table-wrap"><table>
-    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("LMP") }}</th><th>{{ tr("EDD") }}</th><th>{{ tr("Gravida") }}</th><th>{{ tr("Para") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("LMP") }}</th><th>{{ tr("EDD") }}</th><th>{{ tr("Gravida") }}</th><th>{{ tr("Para") }}</th><th>{{ tr("Gestation") }}</th><th>{{ tr("Risk") }}</th><th>{{ tr("Next visit") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>
     {% for p in rows %}
       <tr>
@@ -27,10 +35,13 @@
         <td class="nowrap">{{ p.edd_date|nice_date or '—' }}</td>
         <td>{{ p.gravida if p.gravida is not none else '—' }}</td>
         <td>{{ p.para if p.para is not none else '—' }}</td>
+        <td>{% if p.weeks is not none %}{{ p.weeks }}{{ tr("w") }}{% else %}—{% endif %}</td>
+        <td>{{ risk_badge(p.risk) if p.status == 'Active' else '—' }}</td>
+        <td class="nowrap">{% if p.overdue %}<span class="badge allergy">{{ tr("Missed %(date)s", date=p.overdue|nice_date) }}</span>{% else %}—{% endif %}</td>
         <td><span class="badge {{ 's-completed' if p.status == 'Active' else 's-cancelled' }}">{{ tr(p.status) }}</span></td>
       </tr>
     {% else %}
-      <tr><td colspan="6" class="muted">{{ tr('No pregnancy episodes match.') if q else tr('No pregnancy episodes yet.') }}</td></tr>
+      <tr><td colspan="9" class="muted">{{ tr('No pregnancy episodes match.') if q else tr('No pregnancy episodes yet.') }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

@@ -324,6 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
+    from . import obstetrics as _ob
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -343,6 +344,8 @@ def variable_texts():
                 | set(_cssd_req.REQUEST_STATUSES) | set(_cssd_req.PRIORITIES) | set(_cssd_loan.LOANER_STATUSES)
                 | set(_cssd_nc.NC_KINDS) | set(_cssd_nc.NOTICE_KINDS) | {"Open", "Closed"}
                 | set(_fu) | set(_fu_int) | set(_use) | set(_act)
+                | set(_ob.RISK_LEVEL) | set(_ob.RISK_LEVELS) | {x + ' risk' for x in _ob.RISK_LEVELS}
+                | set(_ob.DERIVED_FLAGS) | set(_ob.TEST_STATUSES)
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})

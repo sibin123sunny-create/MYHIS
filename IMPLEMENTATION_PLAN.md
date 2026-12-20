@@ -92,6 +92,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
 | 59 | CSSD (user's 8-phase plan): 59a–59d built (complete) — sets, process, loads with CI / PCD / BI, implant quarantine, release, sterile store, issue to locations / for a surgery, use on the patient, recall; set versions, inspection and packing checklists, Bowie-Dick and machine QC; racks / bins, reservations, department requests, loaner sets, implant register; non-conformance / CAPA, recall workflow, dashboard, report and par levels | 37–41, 54a–54b |
 | M1 | Obstetrics / ANC OPD: pregnancy episodes, ANC visits, antenatal record print | Front Office (patients), 17 |
+| M2 | Maternity: risk assessment, antenatal test schedule and ordering, overdue visits | M1, EMR orders |
 
 ---
 
@@ -1637,6 +1638,36 @@ the later M2–M8 maternity phases (partograph, delivery, birth registration, po
   migration (tables restored, grants four actions, idempotent). `i18n-missing` prints nothing.
 - **Done when:** full suite passes; API route catalogue and every-route-classified tests stay green; print uses
   `print_base.html` and the `print` privilege. M2–M8 are not part of this phase.
+
+## M2 — Maternity: high-risk pregnancy, antenatal investigations, overdue visits (20 Dec, user: "Start M2 Maternity")
+
+**Goal:** the antenatal clinic sees which pregnancies are high risk, which antenatal tests are due / ordered /
+resulted, and which women missed their next visit.
+
+- **Risk assessment:** a fixed list of recorded risk factors (`obstetrics.RISK_FACTORS`, each High or Moderate –
+  pre-existing diabetes, chronic hypertension, pre-eclampsia, cardiac / renal disease, sickle cell disease, multiple
+  pregnancy, placenta praevia, previous stillbirth / neonatal death, Rh isoimmunisation, fetal growth restriction;
+  previous caesarean, previous preterm birth, previous pre-eclampsia, gestational diabetes, recurrent miscarriage,
+  previous postpartum haemorrhage, thyroid disease, epilepsy, anaemia, BMI ≥ 35, HBV / HIV / syphilis positive)
+  saved as assessments (`ob_risk_assessments`: factors JSON, other, note, by / at; the latest counts, history kept).
+  **Derived flags are computed, never stored:** maternal age < 18 or ≥ 35 (≥ 40 High) from the date of birth, para
+  ≥ 5, BP ≥ 140 / 90 at the latest visit (High), 41 weeks or more. Level = High if any High factor, else Moderate if
+  any, else Low; badge on the ANC list, patient page, pregnancy and print; list filter *High risk*.
+- **Investigations reuse the order engine (decision recorded, per the standing instruction):** a configurable
+  antenatal test schedule (`ob_anc_tests`: name, Service Master service, from / to week; seeded with the MOH /
+  WHO booking tests – CBC, blood group & Rh, antibody screen, HBsAg, HIV, syphilis, rubella IgG, urine, fasting
+  glucose / HbA1c –, dating scan 11–14 w, anomaly scan 18–22 w, OGTT 24–28 w, repeat CBC 28 w, growth scan 32–36 w,
+  GBS 35–37 w; services mapped by the hospital) on *ANC Test Schedule*. The pregnancy page lists each test as Not due /
+  Due / Overdue / Ordered (order no., progress) / Result ready, from `service_orders` + authorised `diag_results`.
+  Ordering places the ticked mapped services on the patient's **open, editable visit** with `orders.place_services`
+  (same guards as `orders.place`: `editable`, `ipd.can_order`; IP → `post_orders`) and links them in
+  `ob_investigations` (pregnancy, test, service order, gestational week). Lab, imaging, billing, HL7 O01 and results
+  work unchanged; no second result entry. Ordering needs `anc:create` **and** `emr_patients:consult` (ordering is a
+  doctor act); no open visit → "check the patient in first".
+- **Overdue visits (computed, no job):** an Active pregnancy whose latest visit's next-visit date is before today
+  and has no later visit; list tab *Overdue visits* with a count.
+- **Merge:** `ob_risk_assessments` / `ob_investigations` hang off the pregnancy (not in `merge.MOVE`).
+- **Done when:** full suite passes, `i18n-missing` prints nothing, routes in `API.md`.
 
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 

@@ -974,6 +974,8 @@ def migrate():
     if not had_sep_limit:  # 58b-3: starter separation limits (FFP and platelets within 8 h of collection)
         db.execute("""UPDATE bb_isbt_products SET separation_hours = 8
                       WHERE product_code IN ('E0664', 'E0758') AND separation_hours IS NULL""")
+    from .obstetrics import seed_tests as seed_anc_tests
+    seed_anc_tests(db)  # M2 antenatal test schedule (when empty; services mapped by the hospital)
     from .cssd import seed as seed_cssd
     seed_cssd(db)  # CSSD sub-store + items, packaging, machines, starter sets (phase 59a, when empty)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets

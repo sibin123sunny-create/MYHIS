@@ -4,6 +4,9 @@
 <h1>{{ tr("Antenatal record") }}</h1>
 <p>{{ pt.full_name }} · {{ pt.mrn }}{% if pt.date_of_birth %} · {{ age(pt.date_of_birth) }} {{ tr("yrs") }}{% endif %}</p>
 <p>{{ tr("LMP") }}: {{ p.lmp_date|nice_date or '—' }} · {{ tr("EDD") }}: {{ p.edd_date|nice_date or '—' }} · {{ tr("Gravida / Para / Abortus / Living") }}: {{ p.gravida or '—' }} / {{ p.para or '—' }} / {{ p.abortus or '—' }} / {{ p.living or '—' }}</p>
+<p><strong>{{ tr(risk.level ~ ' risk') }}</strong>{% if risk.recorded or risk.derived %}: {% for name, level in risk.recorded + risk.derived %}{{ tr(name) }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}{% if risk.assessment and risk.assessment.other %}; {{ risk.assessment.other }}{% endif %}</p>
+{% set done = tests|selectattr('order')|list %}
+{% if done %}<p>{{ tr("Antenatal investigations") }}: {% for t in done %}{{ t.test.name }} ({{ tr(t.status) }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 <table>
   <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Gestational age") }}</th><th>{{ tr("Weight (kg)") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Fundal height (cm)") }}</th><th>{{ tr("Fetal heart") }}</th><th>{{ tr("Complaints") }}</th><th>{{ tr("Plan") }}</th></tr></thead>
   <tbody>

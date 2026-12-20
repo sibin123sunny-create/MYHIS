@@ -1,0 +1,4 @@
+{# Risk level badge: High / Moderate / Low (M2). #}
+{% macro risk_badge(level) -%}
+<span class="badge {{ {'High': 'allergy', 'Moderate': 'note-pending'}.get(level, 'enc-closed') }}">{{ tr(level ~ ' risk') }}</span>
+{%- endmacro %}

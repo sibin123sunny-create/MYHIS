@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **23**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **24**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 This is **Ḥayāh**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
 documents are named for Claude, but they apply to every agent working on this repository.
@@ -57,7 +57,7 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 304; they take about 14–21 minutes, and all must pass. The user
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 305; they take about 14–21 minutes, and all must pass. The user
   wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
   since the last passing run.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

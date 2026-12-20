@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ tr("Pregnancy") }} #{{ p.id }}{% endblock %}
 {% block content %}
+{% from "obstetrics/_risk.html" import risk_badge %}
 <div class="head">
   <div>
     <h1>{{ tr("Pregnancy") }} #{{ p.id }}
-      <span class="badge {{ 's-completed' if p.status == 'Active' else 's-cancelled' }}">{{ tr(p.status) }}</span></h1>
+      <span class="badge {{ 's-completed' if p.status == 'Active' else 's-cancelled' }}">{{ tr(p.status) }}</span>
+      {% if p.status == 'Active' %}{{ risk_badge(risk.level) }}{% endif %}</h1>
     <p class="muted"><a href="{{ url_for('obstetrics.patient_page', patient_id=pt.id) }}">{{ pt.full_name }}</a> <span class="mono">{{ pt.mrn }}</span></p>
   </div>
   <div class="actions">
@@ -32,6 +34,66 @@
     </form>
   </details>
   {% endif %}
+</section>
+{% if overdue %}<p class="flash error">{{ tr("Next visit was due %(date)s and has not been recorded.", date=overdue|nice_date) }}</p>{% endif %}
+<section class="card" id="risk">
+  <h2>{{ tr("Risk assessment") }} {{ risk_badge(risk.level) }}</h2>
+  {% if risk.recorded or risk.derived or (risk.assessment and risk.assessment.other) %}
+  <ul class="plain">
+    {% for name, level in risk.recorded %}<li>{{ tr(name) }} <span class="muted small">· {{ tr(level) }}</span></li>{% endfor %}
+    {% if risk.assessment and risk.assessment.other %}<li>{{ risk.assessment.other }} <span class="muted small">· {{ tr("Other") }}</span></li>{% endif %}
+    {% for name, level in risk.derived %}<li>{{ tr(name) }} <span class="muted small">· {{ tr(level) }} · {{ tr("from the record") }}</span></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">{{ tr("No risk factors recorded.") }}</p>{% endif %}
+  {% if risk.assessment %}<p class="muted small">{{ tr("Last assessed by %(who)s, %(when)s", who=risk.assessment.assessed_by_name or '—', when=risk.assessment.assessed_at|nice_date) }}{% if risk.assessment.note %} · {{ risk.assessment.note }}{% endif %}</p>{% endif %}
+  {% if can('anc', 'edit') and p.status == 'Active' %}
+  {% set ticked = risk.recorded|map(attribute=0)|list %}
+  <details>
+    <summary class="small">{{ tr("Assess risk") }}</summary>
+    <form method="post" action="{{ url_for('obstetrics.risk_save', pid=p.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fgrid">
+        {% for name, level in risk_factors %}
+        <label class="check"><input type="checkbox" name="factor" value="{{ name }}" {{ 'checked' if name in ticked }}> {{ tr(name) }} <span class="muted small">({{ tr(level) }})</span></label>
+        {% endfor %}
+      </div>
+      <label>{{ tr("Other risk factor") }} <input name="other" maxlength="300" value="{{ risk.assessment.other if risk.assessment and risk.assessment.other else '' }}"></label>
+      <label>{{ tr("Note") }} <input name="note" maxlength="500"></label>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save risk assessment") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+<section class="card" id="investigations">
+  <h2>{{ tr("Antenatal investigations") }}{% if weeks is not none %} <span class="muted small">· {{ tr("%(n)s weeks today", n=weeks) }}</span>{% endif %}</h2>
+  <form method="post" action="{{ url_for('obstetrics.order_tests', pid=p.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="table-wrap"><table>
+      <thead><tr><th></th><th>{{ tr("Test") }}</th><th>{{ tr("Weeks") }}</th><th>{{ tr("Service") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+      <tbody>
+      {% for t in tests %}
+        <tr>
+          <td>{% if t.orderable and visits_open %}<input type="checkbox" name="test_id" value="{{ t.test.id }}" {{ 'checked' if t.status == 'Due now' }} aria-label="{{ tr('Order') }}">{% endif %}</td>
+          <td>{{ t.test.name }}</td>
+          <td class="nowrap">{{ t.test.from_week }}–{{ t.test.to_week }}</td>
+          <td>{{ t.test.service_name or tr("No service mapped") }}</td>
+          <td><span class="badge {{ {'Due now': 'note-pending', 'Window passed': 'allergy', 'Result ready': 'note-verified', 'Ordered': 'enc-closed'}.get(t.status, '') }}">{{ tr(t.status) }}</span>
+            {% if t.order %}<span class="mono small">{{ t.order.order_no }}</span>{% if t.order.work_status %} <span class="muted small">· {{ tr(t.order.work_status) }}</span>{% endif %}{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">{{ tr("The antenatal test schedule is empty.") }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if p.status == 'Active' and can('anc', 'create') and can('emr_patients', 'consult') %}
+      {% if visits_open %}
+      <div class="form-actions">
+        <label>{{ tr("Visit") }} <select name="encounter_id">{% for e in visits_open %}<option value="{{ e.id }}">{{ e.encounter_no }} · {{ e.encounter_at|nice_date }} · {{ e.doctor_name }}</option>{% endfor %}</select></label>
+        <button class="btn primary">{{ tr("Order ticked tests") }}</button>
+      </div>
+      {% else %}<p class="muted small">{{ tr("Check the patient in first: antenatal tests are ordered on her open visit.") }}</p>{% endif %}
+    {% endif %}
+  </form>
 </section>
 <section class="card">
   <h2>{{ tr("Antenatal visits") }}</h2>

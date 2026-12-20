@@ -5023,3 +5023,7 @@ No development commits on 12 and 13 Dec.
 
 - **PR #1 merged** (M1 Antenatal Care, vision.md); branch `docs/module-catalogue` deleted.
 - **Front Office:** Appointment now comes before Patient Registration in the menu; unregistered bookings (minimal details) are listed on the Patient Registration page to pick and register.
+
+# Ḥayāh – development summary, 20 Dec 2026
+
+- **M2 Maternity (user: "Start M2 Maternity"):** antenatal risk assessment (recorded + derived factors, High / Moderate / Low), antenatal test schedule with ordering on the open visit through the EMR order engine, overdue-visit and high-risk tabs on Antenatal Care.

@@ -690,6 +690,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/obstetrics/pregnancy/<int:pid>/visit/new` | `obstetrics.visit_new` | anc | Record an ANC visit (create): date, gestational age (derived from LMP when blank), weight, BP, fundal height, fetal heart, complaints, plan, next visit. |
 | GET,POST | `/obstetrics/visit/<int:vid>/edit` | `obstetrics.visit_edit` | anc | Edit an ANC visit of an active episode (edit). |
 | GET | `/obstetrics/pregnancy/<int:pid>/print` | `obstetrics.pregnancy_print` | anc | Printable antenatal record with its visits (print, audited). |
+| POST | `/obstetrics/pregnancy/<int:pid>/risk` | `obstetrics.risk_save` | anc (edit) | Record a risk assessment (ticked factors, other, note); the latest counts, earlier ones kept (M2). |
+| POST | `/obstetrics/pregnancy/<int:pid>/investigations` | `obstetrics.order_tests` | anc (create) + emr_patients (consult) | Order the ticked antenatal tests on the patient's open visit through the EMR order engine; linked in `ob_investigations` (M2). |
+| GET, POST | `/obstetrics/test-schedule` | `obstetrics.test_schedule` | anc (view; edit to save) | Antenatal test schedule: name, gestational window, mapped Service Master service, active (M2). |
 
 #### Purchase & Inventory
 

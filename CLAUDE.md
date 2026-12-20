@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **23**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **24**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 17 Dec 2026)
 
@@ -85,7 +85,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 304 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 305 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -124,7 +124,14 @@ The module list further down is the full target roadmap; this section records wh
   gravida / para / abortus / living, notes) → ANC visits (`ob_anc_visits`; visit date, gestational weeks / days
   derived from LMP when blank, weight, BP, fundal height, fetal heart, complaints, plan, next visit). Episodes can
   be edited, closed with a reason (no reopen in M1) and printed as an audited antenatal record; visits can be edited
-  only while the episode is active. Diagnosis, delivery, labour and postpartum workflows remain future phases.
+  only while the episode is active. **M2 (20 Dec):** risk assessment (`ob_risk_assessments`, ticked
+  `obstetrics.RISK_FACTORS` High / Moderate, latest counts; derived flags computed – maternal age < 18 / ≥ 35 / ≥ 40,
+  para ≥ 5, BP ≥ 140/90 at the last visit, ≥ 41 weeks; level badge `obstetrics/_risk.html`); antenatal test schedule
+  (`ob_anc_tests`, `/obstetrics/test-schedule`, anc:edit to change; seeded 15 tests, services mapped by the hospital);
+  the pregnancy page shows each test Not due yet / Due now / Window passed / Ordered / Result ready, and *Order ticked
+  tests* places them on the patient's open, editable visit with `orders.place_services` (guards as `orders.place`,
+  needs anc:create **and** emr_patients:consult) linked in `ob_investigations`; overdue visits (latest next-visit date
+  before today, computed) and High risk as list tabs. Delivery, labour and postpartum workflows remain future phases.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg

@@ -10,10 +10,11 @@
     {% if can('anc', 'create') and not active %}<a class="btn primary" href="{{ url_for('obstetrics.new_pregnancy', patient_id=pt.id) }}">{{ tr("Start pregnancy episode") }}</a>{% endif %}
   </div>
 </div>
+{% from "obstetrics/_risk.html" import risk_badge %}
 <section class="card">
   <h2>{{ tr("Active episodes") }}</h2>
   {% for p in active %}
-    <p><a href="{{ url_for('obstetrics.pregnancy_view', pid=p.id) }}">{{ tr("Pregnancy") }} #{{ p.id }}</a> · {{ tr("LMP") }} {{ p.lmp_date|nice_date or '—' }} · {{ tr("EDD") }} {{ p.edd_date|nice_date or '—' }}</p>
+    <p><a href="{{ url_for('obstetrics.pregnancy_view', pid=p.id) }}">{{ tr("Pregnancy") }} #{{ p.id }}</a> · {{ tr("LMP") }} {{ p.lmp_date|nice_date or '—' }} · {{ tr("EDD") }} {{ p.edd_date|nice_date or '—' }} {{ risk_badge(risks[p.id]) }}</p>
   {% else %}<p class="muted">{{ tr("No active pregnancy episode.") }}</p>{% endfor %}
 </section>
 <section class="card">

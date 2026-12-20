@@ -3874,3 +3874,35 @@ CREATE TABLE IF NOT EXISTS ob_anc_visits (
 );
 CREATE INDEX IF NOT EXISTS ix_ob_anc_visits_pregnancy_id ON ob_anc_visits(pregnancy_id);
 CREATE INDEX IF NOT EXISTS ix_ob_anc_visits_visit_date ON ob_anc_visits(visit_date);
+
+-- M2 maternity: risk assessments (latest counts), antenatal test schedule and the investigations ordered from it
+CREATE TABLE IF NOT EXISTS ob_risk_assessments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    pregnancy_id  INTEGER NOT NULL REFERENCES ob_pregnancies(id),
+    factors       TEXT    NOT NULL DEFAULT '[]',   -- JSON list of obstetrics.RISK_FACTORS names
+    other         TEXT,
+    note          TEXT,
+    assessed_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    assessed_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_risk_assessments_pregnancy_id ON ob_risk_assessments(pregnancy_id);
+CREATE TABLE IF NOT EXISTS ob_anc_tests (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE,
+    service_id  INTEGER REFERENCES services(id),
+    from_week   INTEGER NOT NULL DEFAULT 0,
+    to_week     INTEGER NOT NULL DEFAULT 42,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS ob_investigations (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    pregnancy_id      INTEGER NOT NULL REFERENCES ob_pregnancies(id),
+    test_id           INTEGER NOT NULL REFERENCES ob_anc_tests(id),
+    service_order_id  INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
+    gest_weeks        INTEGER,
+    ordered_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ordered_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_investigations_pregnancy_id ON ob_investigations(pregnancy_id);

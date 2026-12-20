@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("ANC test schedule") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("ANC test schedule") }}</h1>
+    <p class="muted">{{ tr("The antenatal tests offered on each pregnancy, their gestational window and the service each one orders.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('obstetrics.index') }}">{{ tr("← Antenatal Care") }}</a></div>
+</div>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Test") }}</th><th>{{ tr("From week") }}</th><th>{{ tr("To week") }}</th><th>{{ tr("Service") }}</th><th>{{ tr("Active") }}</th>{% if can('anc', 'edit') %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for t in tests %}
+      {% if can('anc', 'edit') %}
+      <tr><td colspan="6">
+        <form method="post" class="inline-row">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="test_id" value="{{ t.id }}">
+          <input name="name" value="{{ t.name }}" maxlength="120" required aria-label="{{ tr('Test') }}">
+          <input name="from_week" type="number" min="0" max="42" value="{{ t.from_week }}" aria-label="{{ tr('From week') }}">
+          <input name="to_week" type="number" min="0" max="42" value="{{ t.to_week }}" aria-label="{{ tr('To week') }}">
+          <select name="service_id" aria-label="{{ tr('Service') }}"><option value="">{{ tr("— not mapped —") }}</option>
+            {% for s in services %}<option value="{{ s.id }}" {{ 'selected' if s.id == t.service_id }}>{{ s.category }} · {{ s.name }} ({{ s.code }})</option>{% endfor %}</select>
+          <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if t.active }}> {{ tr("Active") }}</label>
+          <button class="btn small">{{ tr("Save") }}</button>
+        </form>
+      </td></tr>
+      {% else %}
+      <tr><td>{{ t.name }}</td><td>{{ t.from_week }}</td><td>{{ t.to_week }}</td><td>{{ t.service_name or '—' }}</td><td>{{ tr('Yes') if t.active else tr('No') }}</td></tr>
+      {% endif %}
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("The antenatal test schedule is empty.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% if can('anc', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Add a test") }}</h2>
+  <form method="post" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="name" maxlength="120" required placeholder="{{ tr('Test') }}" aria-label="{{ tr('Test') }}">
+    <input name="from_week" type="number" min="0" max="42" value="0" aria-label="{{ tr('From week') }}">
+    <input name="to_week" type="number" min="0" max="42" value="42" aria-label="{{ tr('To week') }}">
+    <select name="service_id" aria-label="{{ tr('Service') }}"><option value="">{{ tr("— not mapped —") }}</option>
+      {% for s in services %}<option value="{{ s.id }}">{{ s.category }} · {{ s.name }} ({{ s.code }})</option>{% endfor %}</select>
+    <button class="btn primary small">{{ tr("Add") }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

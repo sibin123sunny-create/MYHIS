@@ -14703,3 +14703,79 @@ def test_anc_schema_and_privilege_migration(client, app):
         assert db.execute("SELECT COUNT(*) FROM user_privileges WHERE user_id = ? AND menu = 'anc'", (uid,)
                           ).fetchone()[0] == 4
 
+
+
+def test_m2_risk_assessment_investigations_and_overdue_visits(client, app):
+    """M2: recorded and derived risk factors give the level; antenatal tests are ordered on the open visit through the
+    EMR order engine and tracked on the pregnancy; a missed next visit shows as overdue."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        ptid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.execute("UPDATE patients SET date_of_birth = ?, gender = 'Female' WHERE id = ?",
+                   ((date.today() - timedelta(days=365 * 41 + 20)).isoformat(), ptid))
+        svc = db.execute("SELECT id FROM services WHERE code = 'L001'").fetchone()[0]
+        cbc = db.execute("SELECT id FROM ob_anc_tests WHERE name = 'Complete blood count (booking)'").fetchone()[0]
+        ogtt = db.execute("SELECT id FROM ob_anc_tests WHERE name = 'Oral glucose tolerance test'").fetchone()[0]
+        assert db.execute("SELECT COUNT(*) FROM ob_anc_tests").fetchone()[0] == 15  # seeded schedule
+        db.commit()
+    # map the booking CBC to a lab service on the test schedule; a bad window is refused
+    t = token(client, "/obstetrics/test-schedule")
+    r = client.post("/obstetrics/test-schedule", data={"_csrf": t, "test_id": cbc, "name": "Complete blood count (booking)",
+                                                      "from_week": "20", "to_week": "10", "service_id": svc, "active": "1"},
+                    follow_redirects=True)
+    assert "Weeks: from 0 to 42, and the start not after the end." in r.get_data(as_text=True)
+    client.post("/obstetrics/test-schedule", data={"_csrf": t, "test_id": cbc, "name": "Complete blood count (booking)",
+                                                  "from_week": "0", "to_week": "16", "service_id": svc, "active": "1"})
+    lmp = (date.today() - timedelta(days=70)).isoformat()  # 10 weeks
+    client.post(f"/obstetrics/patient/{ptid}/new", data={"_csrf": t, "lmp_date": lmp, "gravida": "6", "para": "5"})
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM ob_pregnancies WHERE patient_id = ?", (ptid,)).fetchone()[0]
+    page = client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    # derived from the record: age 41 (High) and para 5 → High risk before anything is ticked
+    assert "Maternal age 40 or over" in page and "Para 5 or more" in page and "High risk" in page
+    assert "Complete blood count (booking)" in page and "Due now" in page and "Not due yet" in page
+    assert "No service mapped" in page
+    # a recorded assessment (latest counts)
+    client.post(f"/obstetrics/pregnancy/{pid}/risk", data={"_csrf": t, "factor": ["Previous caesarean section", "Bogus"],
+                                                          "other": "Short cervix"})
+    page = client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    assert "Previous caesarean section" in page and "Short cervix" in page and "Bogus" not in page
+    # order the due CBC on the open visit: one EMR order, linked to the pregnancy
+    r = client.post(f"/obstetrics/pregnancy/{pid}/investigations",
+                    data={"_csrf": t, "encounter_id": eid, "test_id": [cbc, ogtt]}, follow_redirects=True)
+    assert "1 antenatal test, to be billed at the front office." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        inv = db.execute("""SELECT i.*, o.encounter_id, o.service_id, o.note FROM ob_investigations i
+                            JOIN service_orders o ON o.id = i.service_order_id WHERE i.pregnancy_id = ?""", (pid,)).fetchall()
+        assert [(x["test_id"], x["encounter_id"], x["service_id"], x["gest_weeks"]) for x in inv] == [(cbc, eid, svc, 10)]
+        assert inv[0]["note"] == "ANC: Complete blood count (booking)"
+    page = client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    assert "Ordered" in page
+    # the order is visible to the EMR too, and ordering again finds nothing orderable
+    r = client.post(f"/obstetrics/pregnancy/{pid}/investigations", data={"_csrf": t, "encounter_id": eid, "test_id": cbc},
+                    follow_redirects=True)
+    assert "Tick at least one test that can be ordered." in r.get_data(as_text=True)
+    # a visit asking for a return in the past makes the pregnancy overdue
+    client.post(f"/obstetrics/pregnancy/{pid}/visit/new",
+                data={"_csrf": t, "visit_date": (date.today() - timedelta(days=10)).isoformat(),
+                      "bp_systolic": "150", "bp_diastolic": "95",
+                      "next_visit_date": (date.today() - timedelta(days=3)).isoformat()})
+    page = client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    assert "and has not been recorded." in page and "Raised BP at the last visit (140/90 or more)" in page
+    listed = client.get("/obstetrics/?view=overdue").get_data(as_text=True)
+    assert f"/obstetrics/pregnancy/{pid}" in listed and "Missed" in listed
+    assert f"/obstetrics/pregnancy/{pid}" in client.get("/obstetrics/?view=high").get_data(as_text=True)
+    printed = client.get(f"/obstetrics/pregnancy/{pid}/print").get_data(as_text=True)
+    assert "High risk" in printed and "Complete blood count (booking) (Ordered)" in printed
+    # ordering needs the EMR consult privilege as well as ANC
+    make_user(client, app, "ancnurse", privs=("anc:view", "anc:create"))
+    relogin(client, "ancnurse")
+    nt = token(client, f"/obstetrics/pregnancy/{pid}")
+    assert "Order ticked tests" not in client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+    assert client.post(f"/obstetrics/pregnancy/{pid}/investigations",
+                       data={"_csrf": nt, "encounter_id": eid, "test_id": ogtt}).status_code == 403
+    assert client.post("/obstetrics/test-schedule", data={"_csrf": nt, "name": "X", "from_week": "1",
+                                                         "to_week": "2"}).status_code == 403  # schedule needs anc:edit

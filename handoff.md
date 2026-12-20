@@ -55,7 +55,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Development was paused after 59b-2 (user, 16 Dec); the user resumed CSSD 59c and 59d (complete), approved the
   front-office flow part (built, section 21), then approved M1 Obstetrics / ANC OPD (built, section 22, uncommitted).**
   Don't start a new phase until the user asks.
-- **304 tests (301 + 3 M1):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **305 tests (301 + 3 M1 + 1 M2):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
   Full-suite result in section 22.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -149,7 +149,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (304 tests)
+tests/test_app.py     every test (305 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -244,7 +244,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (17 Dec 2026):** Phases 0–58c (incl. full Blood Bank), 59a–59d (full CSSD), and the front-office
    outpatient flow (section 21) are complete on `origin/main` (`743be9a`), with 301 tests passing. Branch
@@ -1459,3 +1459,42 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Development otherwise paused: next options M2 Maternity, ICU, Arabic for master data (`IMPLEMENTATION_PLAN.md`).
+
+## 24 · Session Handover — 2026-12-20 (Claude Code → next agent): M2 Maternity
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `4393263`.
+
+### Session History & Objective
+- User: "Start M2 Maternity" – the option proposed after M1: high-risk pregnancy, antenatal investigations, overdue
+  visit alert. Plan entry *M2* in `IMPLEMENTATION_PLAN.md` (decisions recorded there per the standing instruction).
+
+### What Changed
+- `hms/schema.sql`: `ob_risk_assessments`, `ob_anc_tests`, `ob_investigations` (+ indexes on pregnancy).
+- `hms/obstetrics.py`: `RISK_FACTORS` / `RISK_LEVELS` / `DERIVED_FLAGS` / `TEST_STATUSES`, `seed_tests` (called from
+  `db.migrate`), `gest_weeks_now`, `derived_flags`, `risk_summary`, `overdue_since`, `schedule`, `open_visits`; routes
+  `risk_save` (anc:edit), `order_tests` (anc:create + `can('emr_patients','consult')`, else 403; open editable visit of
+  the same patient, `ipd.can_order`, `orders.place_services`, IP → `post_orders`), `test_schedule` (GET anc:view, POST
+  `require('anc','edit')`). List: tabs High risk / Overdue visits with counts, columns gestation / risk / next visit.
+- Templates: `obstetrics/_risk.html` (badge macro), `test_schedule.html` (new); `index.html`, `pregnancy_view.html`
+  (risk card, investigations table with order form, overdue banner), `patient.html`, `pregnancy_print.html`.
+- `hms/i18n.py` `variable_texts()`: risk factors, levels, "<level> risk", derived flags, test statuses; 69 Arabic
+  entries. `API.md` +3 routes. Test `test_m2_risk_assessment_investigations_and_overdue_visits`.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* the new test failed on `"Not due yet" in page`. *Why:* the status logic checked "no service mapped" before
+  the gestational window, so every unmapped future test showed "No service mapped". *Fix:* the status is always the
+  window / order state; an unmapped service is shown in the Service column (`tr("No service mapped")`) and the row is
+  simply not orderable.
+
+### Current System State
+- **Full suite: 305 passed (20 min 13 s).** Committed and pushed to `main`.
+
+### Key Decisions & Constraints
+- Investigations reuse the EMR order engine on the patient's open visit (no parallel orders / results); ordering is a
+  doctor's act (needs EMR consult). Derived risk flags and overdue visits are computed, never stored. The M2 child
+  tables are not in `merge.MOVE` (they follow the pregnancy).
+
+### Next Steps
+- Development pauses again after M2. Next maternity phases when asked: labour & delivery (partograph, delivery note,
+  birth registration with the baby's MRN), postnatal, NICU. The hospital must map the antenatal tests to services.

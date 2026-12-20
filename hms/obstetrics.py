@@ -144,6 +144,9 @@ def index():
     db = get_db()
     q = (request.args.get("q") or "").strip()
     status = (request.args.get("status") or "Active").strip()
+    view = request.args.get("view") if request.args.get("view") in ("high", "overdue") else ""
+    if view:
+        status = "Active"
     where, params = [], []
     if status in ("Active", "Closed"):
         where.append("p.status = ?")
@@ -160,10 +163,37 @@ def index():
             JOIN patients pt ON pt.id = p.patient_id AND pt.deleted = 0
             {where_sql}
             ORDER BY p.created_at DESC, p.id DESC
-            LIMIT 300""",
+            LIMIT {2000 if view else 300}""",
         params,
     ).fetchall()
-    return render_template("obstetrics/index.html", rows=rows, q=q, status=status)
+    rows = [_list_row(db, r) for r in rows]
+    if view == "high":
+        rows = [r for r in rows if r["risk"] == "High"]
+    elif view == "overdue":
+        rows = sorted((r for r in rows if r["overdue"]), key=lambda r: r["overdue"])
+    counts = _list_counts(db)
+    return render_template("obstetrics/index.html", rows=rows, q=q, status=status, view=view, counts=counts)
+
+
+def _list_row(db, r):
+    """A list row with its risk level and missed next-visit date."""
+    v = last_visit(db, r["id"])
+    d = dict(r)
+    d["risk"] = risk_summary(db, r, r["patient_dob"])["level"]
+    d["overdue"] = overdue_since(v, r)
+    d["weeks"] = gest_weeks_now(r) if r["status"] == "Active" else None
+    return d
+
+
+def _list_counts(db):
+    """{'high': n, 'overdue': n} over the active pregnancies."""
+    high = overdue = 0
+    for r in db.execute("""SELECT p.*, pt.date_of_birth AS patient_dob FROM ob_pregnancies p
+                           JOIN patients pt ON pt.id = p.patient_id AND pt.deleted = 0 WHERE p.status = 'Active'"""):
+        d = _list_row(db, r)
+        high += d["risk"] == "High"
+        overdue += bool(d["overdue"])
+    return {"high": high, "overdue": overdue}
 
 
 @bp.route("/find-patient")
@@ -190,7 +220,8 @@ def patient_page(patient_id):
     preg = db.execute("SELECT * FROM ob_pregnancies WHERE patient_id = ? ORDER BY id DESC", (patient_id,)).fetchall()
     active = [p for p in preg if p["status"] == "Active"]
     closed = [p for p in preg if p["status"] != "Active"]
-    return render_template("obstetrics/patient.html", pt=pt, active=active, closed=closed)
+    risks = {p["id"]: risk_summary(db, p, pt["date_of_birth"])["level"] for p in active}
+    return render_template("obstetrics/patient.html", pt=pt, active=active, closed=closed, risks=risks)
 
 
 @bp.route("/patient/<int:patient_id>/new", methods=("GET", "POST"))
@@ -244,7 +275,13 @@ def pregnancy_view(pid):
            ORDER BY v.visit_date DESC, v.id DESC""",
         (pid,),
     ).fetchall()
-    return render_template("obstetrics/pregnancy_view.html", p=p, pt=pt, visits=visits)
+    from .modules import can
+    tests, weeks = schedule(db, p)
+    return render_template("obstetrics/pregnancy_view.html", p=p, pt=pt, visits=visits,
+                           risk=risk_summary(db, p, pt["date_of_birth"]), risk_factors=RISK_FACTORS,
+                           overdue=overdue_since(visits[0] if visits else None, p), tests=tests, weeks=weeks,
+                           visits_open=open_visits(db, p["patient_id"])
+                           if can("anc", "create") and can("emr_patients", "consult") else [])
 
 
 @bp.route("/pregnancy/<int:pid>/edit", methods=("GET", "POST"))
@@ -381,4 +418,322 @@ def pregnancy_print(pid):
     ).fetchall()
     audit("print", "ob_pregnancy", pid)
     db.commit()
-    return render_template("obstetrics/pregnancy_print.html", p=p, pt=pt, visits=visits)
+    tests, _weeks = schedule(db, p)
+    return render_template("obstetrics/pregnancy_print.html", p=p, pt=pt, visits=visits,
+                           risk=risk_summary(db, p, pt["date_of_birth"]), tests=tests)
+
+
+# ---------------------------------------------------------------- M2: risk, investigations, overdue visits
+
+# Recorded risk factors (name → level). Saudi MOH / WHO antenatal-care risk lists; the clinician ticks what applies.
+RISK_FACTORS = [
+    ("Pre-existing diabetes", "High"),
+    ("Chronic hypertension", "High"),
+    ("Pre-eclampsia in this pregnancy", "High"),
+    ("Cardiac disease", "High"),
+    ("Renal disease", "High"),
+    ("Sickle cell disease", "High"),
+    ("Multiple pregnancy", "High"),
+    ("Placenta praevia", "High"),
+    ("Previous stillbirth or neonatal death", "High"),
+    ("Rhesus isoimmunisation", "High"),
+    ("Fetal growth restriction", "High"),
+    ("Previous caesarean section", "Moderate"),
+    ("Previous preterm birth", "Moderate"),
+    ("Previous pre-eclampsia", "Moderate"),
+    ("Gestational diabetes", "Moderate"),
+    ("Recurrent miscarriage (3 or more)", "Moderate"),
+    ("Previous postpartum haemorrhage", "Moderate"),
+    ("Thyroid disease", "Moderate"),
+    ("Epilepsy", "Moderate"),
+    ("Anaemia (Hb below 10 g/dL)", "Moderate"),
+    ("BMI 35 or more", "Moderate"),
+    ("Hepatitis B, HIV or syphilis positive", "Moderate"),
+]
+RISK_LEVEL = dict(RISK_FACTORS)
+RISK_LEVELS = ["High", "Moderate", "Low"]
+# Flags worked out from the record (never stored), shown beside the recorded factors.
+DERIVED_FLAGS = ["Maternal age under 18", "Maternal age 35 or over", "Maternal age 40 or over", "Para 5 or more",
+                 "Raised BP at the last visit (140/90 or more)", "41 weeks or more"]
+# Antenatal test statuses on the pregnancy page.
+TEST_STATUSES = ["Not due yet", "Due now", "Window passed", "Ordered", "Result ready"]
+
+# Starter antenatal test schedule (MOH / WHO): name, from week, to week. Services are mapped by the hospital.
+SEED_TESTS = [
+    ("Complete blood count (booking)", 0, 16), ("Blood group and Rh", 0, 16), ("Antibody screen", 0, 16),
+    ("Hepatitis B surface antigen", 0, 16), ("HIV screening", 0, 16), ("Syphilis serology", 0, 16),
+    ("Rubella IgG", 0, 16), ("Urine analysis and culture", 0, 16), ("Fasting glucose or HbA1c", 0, 16),
+    ("Dating ultrasound", 11, 14), ("Anomaly ultrasound", 18, 22), ("Oral glucose tolerance test", 24, 28),
+    ("Complete blood count (28 weeks)", 28, 28), ("Growth ultrasound", 32, 36), ("Group B streptococcus swab", 35, 37),
+]
+
+
+def seed_tests(db):
+    """The starter antenatal test schedule, once (an empty table only)."""
+    if db.execute("SELECT 1 FROM ob_anc_tests LIMIT 1").fetchone():
+        return
+    for i, (name, lo, hi) in enumerate(SEED_TESTS, 1):
+        db.execute("INSERT INTO ob_anc_tests (name, from_week, to_week, sort_order) VALUES (?, ?, ?, ?)",
+                   (name, lo, hi, i * 10))
+
+
+def gest_weeks_now(p, today=None):
+    """Completed weeks of gestation today (from the LMP, else the EDD), or None."""
+    today = today or date.today()
+    start = None
+    try:
+        if p["lmp_date"]:
+            start = date.fromisoformat(p["lmp_date"])
+        elif p["edd_date"]:
+            start = date.fromisoformat(p["edd_date"]) - timedelta(days=280)
+    except ValueError:
+        return None
+    if start is None or start > today:
+        return None
+    return (today - start).days // 7
+
+
+def _age(dob, today):
+    try:
+        d = date.fromisoformat(dob[:10])
+    except (TypeError, ValueError):
+        return None
+    return today.year - d.year - ((today.month, today.day) < (d.month, d.day))
+
+
+def derived_flags(p, dob, last_bp, today=None):
+    """[(flag, level)] worked out from the record: maternal age, parity, BP at the last visit, post-dates."""
+    today = today or date.today()
+    out = []
+    age = _age(dob, today) if dob else None
+    if age is not None:
+        if age < 18:
+            out.append(("Maternal age under 18", "Moderate"))
+        elif age >= 40:
+            out.append(("Maternal age 40 or over", "High"))
+        elif age >= 35:
+            out.append(("Maternal age 35 or over", "Moderate"))
+    if p["para"] is not None and p["para"] >= 5:
+        out.append(("Para 5 or more", "Moderate"))
+    if last_bp and ((last_bp[0] or 0) >= 140 or (last_bp[1] or 0) >= 90):
+        out.append(("Raised BP at the last visit (140/90 or more)", "High"))
+    weeks = gest_weeks_now(p, today)
+    if p["status"] == "Active" and weeks is not None and weeks >= 41:
+        out.append(("41 weeks or more", "Moderate"))
+    return out
+
+
+def recorded_factors(assessment):
+    import json
+    if assessment is None:
+        return []
+    try:
+        names = json.loads(assessment["factors"] or "[]")
+    except ValueError:
+        names = []
+    return [(n, RISK_LEVEL[n]) for n in names if n in RISK_LEVEL]
+
+
+def risk_level(factors):
+    """High if any High factor, else Moderate if any factor, else Low."""
+    levels = {lvl for _n, lvl in factors}
+    return "High" if "High" in levels else "Moderate" if levels else "Low"
+
+
+def latest_assessment(db, pid):
+    return db.execute("""SELECT a.*, u.full_name AS assessed_by_name FROM ob_risk_assessments a
+                         LEFT JOIN users u ON u.id = a.assessed_by WHERE a.pregnancy_id = ?
+                         ORDER BY a.id DESC LIMIT 1""", (pid,)).fetchone()
+
+
+def last_visit(db, pid):
+    return db.execute("""SELECT * FROM ob_anc_visits WHERE pregnancy_id = ? ORDER BY visit_date DESC, id DESC
+                         LIMIT 1""", (pid,)).fetchone()
+
+
+def risk_summary(db, p, dob):
+    """{'level', 'recorded', 'derived', 'assessment'} for a pregnancy."""
+    a = latest_assessment(db, p["id"])
+    v = last_visit(db, p["id"])
+    recorded = recorded_factors(a)
+    derived = derived_flags(p, dob, (v["bp_systolic"], v["bp_diastolic"]) if v else None)
+    extra = [("Other", "Moderate")] if a is not None and a["other"] else []
+    return {"level": risk_level(recorded + derived + extra), "recorded": recorded, "derived": derived,
+            "assessment": a}
+
+
+def overdue_since(v, p, today=None):
+    """The missed next-visit date when an active pregnancy's latest visit asked for a return before today."""
+    today = (today or date.today()).isoformat()
+    if p["status"] == "Active" and v is not None and v["next_visit_date"] and v["next_visit_date"] < today:
+        return v["next_visit_date"]
+    return None
+
+
+def schedule(db, p):
+    """Each active antenatal test with its status for this pregnancy (latest non-cancelled order wins)."""
+    weeks = gest_weeks_now(p)
+    orders = {}
+    for r in db.execute("""SELECT i.test_id, o.id AS order_id, o.order_no, o.status, o.work_status, o.ordered_at,
+                                  r.status AS result_status, r.authorised_at
+                           FROM ob_investigations i JOIN service_orders o ON o.id = i.service_order_id
+                           LEFT JOIN diag_results r ON r.order_id = o.id
+                           WHERE i.pregnancy_id = ? AND o.status != 'Cancelled' ORDER BY i.id""", (p["id"],)):
+        orders[r["test_id"]] = r
+    rows = []
+    for t in db.execute("""SELECT t.*, s.name AS service_name FROM ob_anc_tests t LEFT JOIN services s ON s.id = t.service_id
+                           WHERE t.active = 1 ORDER BY t.sort_order, t.id"""):
+        o = orders.get(t["id"])
+        if o is not None:
+            status = "Result ready" if o["result_status"] == "Authorised" else "Ordered"
+        elif weeks is None or weeks < t["from_week"]:
+            status = "Not due yet" if weeks is not None else "Due now"
+        elif weeks <= t["to_week"]:
+            status = "Due now"
+        else:
+            status = "Window passed"
+        rows.append({"test": t, "order": o, "status": status,
+                     "orderable": o is None and bool(t["service_id"]) and p["status"] == "Active"})
+    return rows, weeks
+
+
+def open_visits(db, patient_id):
+    """The patient's visits that can still take orders (open, or closed today), newest first."""
+    from .encounters import editable
+    rows = db.execute("""SELECT e.*, d.full_name AS doctor_name FROM encounters e JOIN doctors d ON d.id = e.doctor_id
+                         WHERE e.patient_id = ? AND e.status IN ('Open', 'Closed')
+                           AND date(e.encounter_at) >= date('now', 'localtime', '-1 day')
+                         ORDER BY e.encounter_at DESC, e.id DESC""", (patient_id,)).fetchall()
+    return [e for e in rows if editable(e)]
+
+
+@bp.route("/pregnancy/<int:pid>/risk", methods=("POST",))
+@requires("anc", "edit")
+def risk_save(pid):
+    """Record a risk assessment: the ticked factors (the latest assessment counts; earlier ones are kept)."""
+    import json
+    db = get_db()
+    p = _pregnancy(db, pid)
+    if p["status"] != "Active":
+        flash("This pregnancy episode is closed.", "error")
+        return redirect(url_for("obstetrics.pregnancy_view", pid=pid))
+    factors = [n for n in request.form.getlist("factor") if n in RISK_LEVEL]
+    other = (request.form.get("other") or "").strip()[:300] or None
+    note = (request.form.get("note") or "").strip()[:500] or None
+    aid = db.execute("""INSERT INTO ob_risk_assessments (pregnancy_id, factors, other, note, assessed_by)
+                        VALUES (?, ?, ?, ?, ?)""", (pid, json.dumps(factors), other, note, g.user["id"])).lastrowid
+    audit("create", "ob_risk_assessment", aid)
+    db.commit()
+    flash("Risk assessment recorded.", "success")
+    return redirect(url_for("obstetrics.pregnancy_view", pid=pid) + "#risk")
+
+
+@bp.route("/pregnancy/<int:pid>/investigations", methods=("POST",))
+@requires("anc", "create")
+def order_tests(pid):
+    """Order the ticked antenatal tests on the patient's open visit, through the EMR order engine."""
+    from . import orders
+    from .encounters import EDIT_CLOSED, editable, get_encounter
+    from .ipd import can_order, post_orders
+    from .modules import can
+    db = get_db()
+    p = _pregnancy(db, pid)
+    back = redirect(url_for("obstetrics.pregnancy_view", pid=pid) + "#investigations")
+    if not can("emr_patients", "consult"):
+        abort(403)  # ordering investigations is a doctor's act
+    if p["status"] != "Active":
+        flash("This pregnancy episode is closed.", "error")
+        return back
+    eid = request.form.get("encounter_id", type=int)
+    if not eid:
+        flash("Check the patient in first: antenatal tests are ordered on her open visit.", "error")
+        return back
+    e = get_encounter(eid)
+    if e["patient_id"] != p["patient_id"]:
+        abort(404)
+    if not editable(e):
+        flash("Services can only be ordered while the visit is open. " + EDIT_CLOSED, "error")
+        return back
+    ok, msg = can_order(db, e)
+    if not ok:
+        flash(msg, "error")
+        return back
+    wanted = {int(x) for x in request.form.getlist("test_id") if x.isdigit()}
+    tests = [t for t in schedule(db, p)[0] if t["test"]["id"] in wanted and t["orderable"]]
+    if not tests:
+        flash("Tick at least one test that can be ordered.", "error")
+        return back
+    order_no, placed, errors = orders.place_services(
+        db, e, [(t["test"]["service_id"], 1, "Routine", "ANC: " + t["test"]["name"]) for t in tests])
+    if errors or not placed:
+        db.rollback()
+        for m in errors or ["Tick at least one test that can be ordered."]:
+            flash(m, "error")
+        return back
+    by_service = {}
+    for t in tests:
+        by_service.setdefault(t["test"]["service_id"], t["test"]["id"])
+    weeks = gest_weeks_now(p)
+    for o in db.execute(f"SELECT id, service_id FROM service_orders WHERE id IN ({','.join('?' * len(placed))})", placed):
+        iid = db.execute("""INSERT INTO ob_investigations (pregnancy_id, test_id, service_order_id, gest_weeks, ordered_by)
+                            VALUES (?, ?, ?, ?, ?)""",
+                         (pid, by_service[o["service_id"]], o["id"], weeks, g.user["id"])).lastrowid
+        audit("create", "ob_investigation", iid)
+    if e["encounter_type"] == "IP":
+        post_orders(db, e, placed)
+    db.commit()
+    n = len(placed)
+    flash((f"Order {order_no} placed: 1 antenatal test, to be billed at the front office." if n == 1 else
+           f"Order {order_no} placed: {n} antenatal tests, to be billed at the front office.")
+          if e["encounter_type"] != "IP" else f"Order {order_no} placed and charged to the IP account.", "success")
+    return back
+
+
+@bp.route("/test-schedule", methods=("GET", "POST"))
+@requires("anc", "view")
+def test_schedule():
+    """The antenatal test schedule: each test's gestational window and the Service Master service it orders."""
+    from .modules import require
+    db = get_db()
+    if request.method == "POST":
+        require("anc", "edit")
+        f = request.form
+        tid = f.get("test_id", type=int)
+        name = " ".join((f.get("name") or "").split())[:120]
+        sid = f.get("service_id", type=int)
+        lo, hi = f.get("from_week", type=int), f.get("to_week", type=int)
+        errors = []
+        if not name:
+            errors.append("Enter the test name.")
+        if lo is None or hi is None or not 0 <= lo <= hi <= 42:
+            errors.append("Weeks: from 0 to 42, and the start not after the end.")
+        if sid and db.execute("""SELECT 1 FROM services v JOIN service_categories c ON c.id = v.category_id
+                                 WHERE v.id = ? AND v.active = 1 AND c.name != 'Surgery'""", (sid,)).fetchone() is None:
+            errors.append("Choose an active service that is not a surgery.")
+        dup = db.execute("SELECT id FROM ob_anc_tests WHERE name = ? COLLATE NOCASE AND id != ?", (name, tid or 0)).fetchone()
+        if dup:
+            errors.append("A test with this name is already in the schedule.")
+        if errors:
+            _flash_errors(errors)
+            return redirect(url_for("obstetrics.test_schedule"))
+        active = 1 if f.get("active") else 0
+        if tid:
+            if db.execute("SELECT 1 FROM ob_anc_tests WHERE id = ?", (tid,)).fetchone() is None:
+                abort(404)
+            db.execute("""UPDATE ob_anc_tests SET name = ?, service_id = ?, from_week = ?, to_week = ?, active = ?
+                          WHERE id = ?""", (name, sid or None, lo, hi, active, tid))
+            audit("edit", "ob_anc_test", tid)
+        else:
+            nxt = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM ob_anc_tests").fetchone()[0]
+            tid = db.execute("""INSERT INTO ob_anc_tests (name, service_id, from_week, to_week, sort_order, active)
+                                VALUES (?, ?, ?, ?, ?, 1)""", (name, sid or None, lo, hi, nxt)).lastrowid
+            audit("create", "ob_anc_test", tid)
+        db.commit()
+        flash("Antenatal test schedule saved.", "success")
+        return redirect(url_for("obstetrics.test_schedule"))
+    tests = db.execute("""SELECT t.*, s.name AS service_name, s.code AS service_code FROM ob_anc_tests t
+                          LEFT JOIN services s ON s.id = t.service_id ORDER BY t.sort_order, t.id""").fetchall()
+    services = db.execute("""SELECT v.id, v.code, v.name, c.name AS category FROM services v
+                             JOIN service_categories c ON c.id = v.category_id
+                             WHERE v.active = 1 AND c.name != 'Surgery' ORDER BY c.name, v.name""").fetchall()
+    return render_template("obstetrics/test_schedule.html", tests=tests, services=services)
