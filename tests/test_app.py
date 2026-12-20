@@ -17183,3 +17183,46 @@ def test_fa3_corporate_visit_credit_limit_statement_payment(client, app):
     assert b["status"] == "Paid" and py["payer"] == "Company" and py["receipt_no"] is None and st == "Paid"
     assert "Statement of account" in client.get(f"/billing/corporate/statement/{s['id']}").get_data(as_text=True)
     assert "Ageing" in client.get(url).get_data(as_text=True)
+
+
+def test_fa4_card_settlement_and_bank_deposit(client, app):
+    """FA4: a card settlement matches the day's card takings (a difference needs a note); received cashier shifts go on a
+    bank deposit (DEP…, each once) confirmed credited with the bank reference; a Saudi IBAN is checked."""
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+        net = db.execute("SELECT net FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+    make_user(client, app, "cash4", privs=["billing:view", "billing:create", "billing:edit", "cashier_shifts:view", "cashier_shifts:create"])
+    relogin(client, "cash4")
+    t = token(client, "/billing/cashier/")
+    client.post("/billing/cashier/", data={"_csrf": t, "what": "open", "opening_float": "100"})
+    half = round(net / 2, 2)
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(half), "mode": "Card"})
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(round(net - half, 2)), "mode": "Cash"})
+    client.post("/billing/cashier/", data={"_csrf": t, "what": "submit", "cash_counted": str(round(100 + net - half, 2))})
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/billing/cashier/")
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM cashier_shifts WHERE status = 'Submitted'").fetchone()[0]
+    client.post("/billing/cashier/", data={"_csrf": t, "what": "receive", "id": sid})
+    url = "/finance/reconciliation/"
+    post = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "A Saudi IBAN has 24 characters" in post(what="bank", name="Main account", iban="GB00123")
+    assert "Bank account added." in post(what="bank", name="Main account", iban="SA0380000000608010167519")
+    today = date.today().isoformat()
+    assert "explain the difference" in post(what="settlement", day=today, terminal="POS-1", amount=str(half - 5), fee="0")
+    assert "Card settlement recorded." in post(what="settlement", day=today, terminal="POS-1", amount=str(round(half - 1.5, 2)), fee="1.5")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM card_settlements").fetchone()[0] == "Matched"
+        acc = db.execute("SELECT id FROM bank_accounts").fetchone()[0]
+    assert "Deposit DEP" in post(what="deposit", bank_account_id=acc, shift_id=sid, slip_ref="SLIP-9")
+    assert "Only received shifts not yet deposited" in post(what="deposit", bank_account_id=acc, shift_id=sid)
+    with app.app_context():
+        dep = get_db().execute("SELECT * FROM bank_deposits").fetchone()
+    assert round(dep["amount"], 2) == round(net - half, 2)
+    assert "Enter the bank statement reference." in post(what="credit", id=dep["id"])
+    assert "credited by the bank" in post(what="credit", id=dep["id"], bank_ref="STMT-77")

@@ -5283,3 +5283,39 @@ CREATE TABLE IF NOT EXISTS corporate_receipts (
     received_by   INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_corporate_receipts_statement_id ON corporate_receipts(statement_id);
+
+-- FA4 card terminal settlements, bank accounts and bank deposits of the cashier hand-over
+CREATE TABLE IF NOT EXISTS bank_accounts (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT    NOT NULL,
+    iban    TEXT,
+    active  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS card_settlements (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    settle_day      TEXT    NOT NULL,
+    terminal        TEXT    NOT NULL,
+    batch_ref       TEXT,
+    settled_amount  REAL    NOT NULL,
+    fee             REAL    NOT NULL DEFAULT 0,
+    system_amount   REAL    NOT NULL,
+    variance        REAL    NOT NULL,
+    status          TEXT    NOT NULL,
+    note            TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS bank_deposits (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    deposit_no       TEXT    NOT NULL UNIQUE,
+    bank_account_id  INTEGER NOT NULL REFERENCES bank_accounts(id),
+    amount           REAL    NOT NULL,
+    deposited_on     TEXT    NOT NULL,
+    slip_ref         TEXT,
+    status           TEXT    NOT NULL DEFAULT 'Deposited',
+    credited_on      TEXT,
+    bank_ref         TEXT,
+    credited_by      INTEGER REFERENCES users(id),
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by       INTEGER REFERENCES users(id)
+);

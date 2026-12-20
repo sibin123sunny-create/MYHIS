@@ -667,6 +667,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/billing/corporate/` | `corporate.index` | corporate_accounts (view; create to add) | Corporate credit accounts with open balance; add an account (code, VAT / CR, credit limit, credit days) (FA3). |
 | GET, POST | `/billing/corporate/<int:cid>` | `corporate.view` | corporate_accounts (view; edit / create to change) | Account: ageing, edit (limit, days, hold), bills not on a statement, issue a statement (CST…), record a payment allocated oldest first (payer Company). |
 | GET | `/billing/corporate/statement/<int:sid>` | `corporate.statement` | corporate_accounts (view) | Statement of account print (audited). |
+| GET, POST | `/finance/reconciliation/` | `recon.index` | finance_recon (view; create to record; approve for bank accounts / credited) | Card terminal settlements (bank amount + fee vs system card takings of the day; variance note) and bank deposits of received cashier shifts (DEP…), confirmed credited with the bank reference (FA4). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

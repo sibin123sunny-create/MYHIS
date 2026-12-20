@@ -53,6 +53,7 @@ EXTRA_COLUMNS = [
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("micro_cases", "amend_reason", "TEXT"),
+    ("cashier_shifts", "deposit_id", "INTEGER REFERENCES bank_deposits(id)"),  # FA4: the bank deposit of its cash
     ("encounters", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: the company paying (payer Corporate)
     ("bills", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: copied from the visit in recalc
     ("payments", "receipt_no", "TEXT"),  # FA1: RCT… receipt / RFV… refund voucher number

@@ -1785,7 +1785,7 @@ the final 388 – not built: e-invoicing completion is phase 49). Recommended op
   balance refunded with approval; IP deposits stay on the IP account.
 - **FA3 Corporate credit accounts (built 21 Dec)**: companies (not insurers) billed on credit with a credit limit, monthly statement,
   receipts against the statement.
-- **FA4 Card and bank reconciliation**: mada / card terminal settlement batches matched to card payments of the shifts;
+- **FA4 Card and bank reconciliation (built 21 Dec)**: mada / card terminal settlement batches matched to card payments of the shifts;
   cash hand-over → bank deposit slip.
 - **FA5 Petty cash**: imprest float per custodian, vouchers with receipts, replenishment.
 - Then **Finance & General Ledger** in parts (chart of accounts, cost centres, periods, journals; automatic postings;

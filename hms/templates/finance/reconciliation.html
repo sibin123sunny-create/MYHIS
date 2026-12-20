@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Card & Bank Reconciliation") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Card & Bank Reconciliation") }}</h1></div>
+<section class="card"><h2>{{ tr("Card terminal settlement") }}</h2>
+  <p class="muted small">{{ tr("Card takings recorded today") }}: {{ '%.2f'|format(today_card) }}</p>
+  {% if can('finance_recon', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="settlement">
+    <input type="date" name="day" value="{{ today_iso }}" max="{{ today_iso }}" aria-label="{{ tr('Day') }}"><input name="terminal" maxlength="40" required placeholder="{{ tr('Terminal') }}" aria-label="{{ tr('Terminal') }}">
+    <input name="batch_ref" maxlength="60" placeholder="{{ tr('Batch') }}" aria-label="{{ tr('Batch') }}"><input type="number" name="amount" step="0.01" min="0" required placeholder="{{ tr('Settled amount') }}" aria-label="{{ tr('Settled amount') }}">
+    <input type="number" name="fee" step="0.01" min="0" placeholder="{{ tr('Bank fee') }}" aria-label="{{ tr('Bank fee') }}"><input name="note" maxlength="300" placeholder="{{ tr('Note (required for a difference)') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Record") }}</button></form>{% endif %}
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Day") }}</th><th>{{ tr("Terminal") }}</th><th class="right">{{ tr("Settled") }}</th><th class="right">{{ tr("Fee") }}</th><th class="right">{{ tr("System") }}</th><th class="right">{{ tr("Variance") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for c in settlements %}<tr><td>{{ c.settle_day }}</td><td>{{ c.terminal }}{% if c.batch_ref %} · {{ c.batch_ref }}{% endif %}</td><td class="right">{{ '%.2f'|format(c.settled_amount) }}</td><td class="right">{{ '%.2f'|format(c.fee) }}</td><td class="right">{{ '%.2f'|format(c.system_amount) }}</td><td class="right">{{ '%.2f'|format(c.variance) }}</td><td>{{ tr(c.status) }}{% if c.note %} <span class="muted small">{{ c.note }}</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card"><h2>{{ tr("Bank deposits") }}</h2>
+  {% if can('finance_recon', 'create') and to_deposit %}<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="deposit">
+    {% for s in to_deposit %}<label class="check small"><input type="checkbox" name="shift_id" value="{{ s.id }}"> {{ s.cashier_name }} · {{ s.closed_at[:16] }} · {{ tr("cash") }} {{ '%.2f'|format((s.cash_counted or 0) - (s.opening_float or 0)) }}</label>{% endfor %}
+    <div class="inline-row"><select name="bank_account_id" aria-label="{{ tr('Bank account') }}">{% for b in banks %}<option value="{{ b.id }}">{{ b.name }}{% if b.iban %} · {{ b.iban }}{% endif %}</option>{% endfor %}</select>
+      <input type="date" name="deposited_on" value="{{ today_iso }}" aria-label="{{ tr('Date') }}"><input name="slip_ref" maxlength="60" placeholder="{{ tr('Deposit slip') }}" aria-label="{{ tr('Deposit slip') }}"><button class="btn small primary">{{ tr("Record deposit") }}</button></div></form>{% endif %}
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Deposit") }}</th><th>{{ tr("Bank account") }}</th><th class="right">{{ tr("Amount") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for d in deposits %}<tr><td class="mono">{{ d.deposit_no }}</td><td>{{ d.bank }}</td><td class="right">{{ '%.2f'|format(d.amount) }}</td><td>{{ d.deposited_on }}{% if d.slip_ref %} · {{ d.slip_ref }}{% endif %}</td>
+    <td>{{ tr(d.status) }}{% if d.bank_ref %} · {{ d.bank_ref }} {{ d.credited_on }}{% elif can('finance_recon', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="credit"><input type="hidden" name="id" value="{{ d.id }}"><input type="date" name="credited_on" value="{{ today_iso }}" aria-label="{{ tr('Date') }}"><input name="bank_ref" maxlength="60" placeholder="{{ tr('Bank statement reference') }}" aria-label="{{ tr('Bank statement reference') }}"><button class="btn small">{{ tr("Credited") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% if can('finance_recon', 'approve') %}<section class="card"><h2>{{ tr("Bank accounts") }}</h2>
+  {% for b in banks %}<p class="small">{{ b.name }}{% if b.iban %} · <span class="mono">{{ b.iban }}</span>{% endif %}</p>{% endfor %}
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="bank"><input name="name" maxlength="100" required placeholder="{{ tr('Bank account name') }}" aria-label="{{ tr('Bank account name') }}"><input name="iban" maxlength="34" placeholder="IBAN (SA…)" aria-label="IBAN"><button class="btn small">{{ tr("Add") }}</button></form>
+</section>{% endif %}
+{% endblock %}

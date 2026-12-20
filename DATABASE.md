@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 343 tables, 32 domains |
+| Size today | 346 tables, 33 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,13 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Card and bank reconciliation (FA4, Finance module)
+
+`bank_accounts` (name, IBAN – Saudi SA + 22, active). `card_settlements` (day, terminal, batch, settled amount, fee,
+system amount = the day's card payments + card advances, variance, status Matched / Variance, note).
+`bank_deposits` (DEP + year + 5 digits, bank account, amount = cash counted − float of its shifts, deposited on, slip,
+status Deposited / Credited, credited on, bank reference); `cashier_shifts.deposit_id`.
 
 #### Corporate credit accounts (FA3)
 

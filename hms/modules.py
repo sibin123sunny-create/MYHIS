@@ -231,6 +231,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "verify", "release", "print"]},
         ],
     },
+    "finance": {
+        "title": "Finance",
+        "desc": "Card settlements and bank deposits of the cashier hand-over, petty cash, and (later) the general ledger",
+        "icon": "🏦",
+        "menu": [
+            {"key": "finance_recon", "label": "Card & Bank Reconciliation", "endpoint": "recon.index", "blueprints": ["recon"],
+             "actions": ["view", "create", "approve"]},
+        ],
+    },
     "oncology": {
         "title": "Oncology",
         "desc": "Cancer episodes and staging, chemotherapy regimens, cycle orders, administration, oral chemotherapy and toxicity",
