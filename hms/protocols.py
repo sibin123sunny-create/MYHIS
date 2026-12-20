@@ -290,7 +290,9 @@ def queue():
     reviews = db.execute("""SELECT r.*, m.drug, p.full_name AS patient_name, u.full_name AS by_name FROM amr_reviews r
                             JOIN medications m ON m.id = r.medication_id JOIN patients p ON p.id = m.patient_id
                             LEFT JOIN users u ON u.id = r.created_by ORDER BY r.id DESC LIMIT 50""").fetchall()
+    from .microbiology import bug_drug_mismatches
     return render_template("protocols/stewardship.html", pending=pending, due=due, active=rows, reviews=reviews,
+                           mismatches=bug_drug_mismatches(db),
                            decisions=AMR_DECISIONS, review_decisions=REVIEW_DECISIONS, review_hours=REVIEW_HOURS)
 
 

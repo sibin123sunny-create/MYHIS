@@ -4834,3 +4834,72 @@ CREATE TABLE IF NOT EXISTS insurance_preauth_items (
     status            TEXT    NOT NULL DEFAULT 'Pending'
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_preauth_items_preauth_id ON insurance_preauth_items(preauth_id);
+
+-- MB2-1 microbiology over days: report versions, readings, blood culture bottles, critical calls, incubation rules
+CREATE TABLE IF NOT EXISTS micro_reports (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id     INTEGER NOT NULL REFERENCES micro_cases(id),
+    version     INTEGER NOT NULL,
+    kind        TEXT    NOT NULL,
+    text        TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id),
+    UNIQUE (case_id, version)
+);
+CREATE TABLE IF NOT EXISTS micro_bottles (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id      INTEGER NOT NULL REFERENCES micro_cases(id),
+    bottle_type  TEXT    NOT NULL,
+    site         TEXT,
+    loaded_at    TEXT    NOT NULL,
+    status       TEXT    NOT NULL DEFAULT 'Incubating',
+    flagged_at   TEXT,
+    created_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_micro_bottles_case_id ON micro_bottles(case_id);
+CREATE TABLE IF NOT EXISTS micro_readings (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id    INTEGER NOT NULL REFERENCES micro_cases(id),
+    bottle_id  INTEGER REFERENCES micro_bottles(id),
+    finding    TEXT    NOT NULL,
+    note       TEXT,
+    read_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    read_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_micro_readings_case_id ON micro_readings(case_id);
+CREATE TABLE IF NOT EXISTS micro_calls (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id    INTEGER NOT NULL REFERENCES micro_cases(id),
+    called_to  TEXT    NOT NULL,
+    result     TEXT    NOT NULL,
+    read_back  INTEGER NOT NULL DEFAULT 0,
+    called_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    called_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_micro_calls_case_id ON micro_calls(case_id);
+CREATE TABLE IF NOT EXISTS micro_incubation (
+    specimen  TEXT    PRIMARY KEY,
+    hours     INTEGER NOT NULL
+);
+
+-- MB2-2 organism-group panels, intrinsic resistance, cascade (selective) reporting rules
+CREATE TABLE IF NOT EXISTS micro_panels (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_name     TEXT    NOT NULL,
+    antibiotic_id  INTEGER NOT NULL REFERENCES micro_antibiotics(id),
+    tier           INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (group_name, antibiotic_id)
+);
+CREATE TABLE IF NOT EXISTS micro_intrinsic (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    organism_id    INTEGER NOT NULL REFERENCES micro_organisms(id),
+    antibiotic_id  INTEGER NOT NULL REFERENCES micro_antibiotics(id),
+    UNIQUE (organism_id, antibiotic_id)
+);
+CREATE TABLE IF NOT EXISTS micro_cascade (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_name     TEXT    NOT NULL,
+    antibiotic_id  INTEGER NOT NULL REFERENCES micro_antibiotics(id),
+    trigger_id     INTEGER NOT NULL REFERENCES micro_antibiotics(id),
+    UNIQUE (group_name, antibiotic_id)
+);

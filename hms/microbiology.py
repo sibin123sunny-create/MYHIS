@@ -30,6 +30,55 @@ RESULTS = ["S", "I", "R"]
 METHODS = ["Disk diffusion", "MIC"]
 GRAMS = ["Gram-positive", "Gram-negative", "Fungus", "Other"]
 MIN_ISOLATES = 30
+REPORT_KINDS = ["Interim", "Preliminary", "Final", "Amended"]
+BOTTLE_TYPES = ["Aerobic", "Anaerobic", "Paediatric"]
+BOTTLE_STATUSES = ["Incubating", "Positive", "No growth"]
+READINGS = ["No growth", "Growth seen", "Positive flag", "Subcultured"]
+# incubation before a no-growth final (hours): blood 5 days (Cumitech 1C), urine 48 h, CSF / stool 72 h, others 48 h
+SEED_INCUBATION = [("Blood", 120), ("Urine (mid-stream)", 48), ("Urine (catheter)", 48), ("CSF", 72), ("Stool", 72)]
+DEFAULT_INCUBATION = 48
+GROUPS = ["Enterobacterales", "Pseudomonas", "Acinetobacter", "Staphylococci", "Enterococci", "Streptococci", "Yeasts"]
+SEED_GROUPS = {"Escherichia coli": "Enterobacterales", "Klebsiella pneumoniae": "Enterobacterales", "Proteus mirabilis": "Enterobacterales",
+               "Enterobacter cloacae": "Enterobacterales", "Serratia marcescens": "Enterobacterales", "Salmonella species": "Enterobacterales",
+               "Pseudomonas aeruginosa": "Pseudomonas", "Acinetobacter baumannii": "Acinetobacter",
+               "Staphylococcus aureus": "Staphylococci", "Coagulase-negative staphylococci": "Staphylococci",
+               "Enterococcus faecalis": "Enterococci", "Enterococcus faecium": "Enterococci",
+               "Streptococcus pneumoniae": "Streptococci", "Streptococcus pyogenes": "Streptococci",
+               "Candida albicans": "Yeasts", "Candida auris": "Yeasts"}
+# panels per group (tier 1 = routinely reported first line … CLSI M100 style; the hospital edits them)
+SEED_PANELS = {
+    "Enterobacterales": [("Ampicillin", 1), ("Amoxicillin-clavulanate", 1), ("Cefazolin", 1), ("Ceftriaxone", 1), ("Gentamicin", 1),
+                         ("Trimethoprim-sulfamethoxazole", 1), ("Ciprofloxacin", 1), ("Nitrofurantoin", 1), ("Piperacillin-tazobactam", 2),
+                         ("Ceftazidime", 2), ("Cefepime", 2), ("Ertapenem", 2), ("Meropenem", 2), ("Imipenem", 2), ("Amikacin", 2),
+                         ("Levofloxacin", 2), ("Colistin", 3)],
+    "Pseudomonas": [("Piperacillin-tazobactam", 1), ("Ceftazidime", 1), ("Cefepime", 1), ("Gentamicin", 1), ("Ciprofloxacin", 1),
+                    ("Levofloxacin", 1), ("Meropenem", 2), ("Imipenem", 2), ("Amikacin", 2), ("Colistin", 3)],
+    "Acinetobacter": [("Piperacillin-tazobactam", 1), ("Ceftazidime", 1), ("Cefepime", 1), ("Gentamicin", 1), ("Ciprofloxacin", 1),
+                      ("Trimethoprim-sulfamethoxazole", 1), ("Meropenem", 2), ("Imipenem", 2), ("Amikacin", 2), ("Tetracycline", 2), ("Colistin", 3)],
+    "Staphylococci": [("Oxacillin / cefoxitin screen", 1), ("Erythromycin", 1), ("Clindamycin", 1), ("Trimethoprim-sulfamethoxazole", 1),
+                      ("Tetracycline", 1), ("Gentamicin", 2), ("Levofloxacin", 2), ("Nitrofurantoin", 2), ("Vancomycin", 2), ("Linezolid", 3)],
+    "Enterococci": [("Ampicillin", 1), ("Nitrofurantoin", 1), ("Vancomycin", 1), ("Gentamicin", 2), ("Linezolid", 3)],
+    "Streptococci": [("Erythromycin", 1), ("Clindamycin", 1), ("Ceftriaxone", 1), ("Levofloxacin", 2), ("Tetracycline", 2), ("Vancomycin", 2)],
+    "Yeasts": [("Fluconazole", 1)]}
+# intrinsic resistance (CLSI M100 Appendix B / EUCAST expected phenotypes – common examples, editable)
+SEED_INTRINSIC = {"Klebsiella pneumoniae": ["Ampicillin"],
+                  "Enterobacter cloacae": ["Ampicillin", "Amoxicillin-clavulanate", "Cefazolin"],
+                  "Serratia marcescens": ["Ampicillin", "Amoxicillin-clavulanate", "Cefazolin", "Colistin", "Nitrofurantoin"],
+                  "Proteus mirabilis": ["Colistin", "Nitrofurantoin", "Tetracycline"],
+                  "Pseudomonas aeruginosa": ["Ampicillin", "Amoxicillin-clavulanate", "Cefazolin", "Ceftriaxone", "Ertapenem",
+                                             "Trimethoprim-sulfamethoxazole", "Tetracycline"],
+                  "Acinetobacter baumannii": ["Ampicillin", "Amoxicillin-clavulanate", "Cefazolin", "Ertapenem"],
+                  "Enterococcus faecalis": ["Cefazolin", "Ceftriaxone", "Clindamycin", "Trimethoprim-sulfamethoxazole"],
+                  "Enterococcus faecium": ["Cefazolin", "Ceftriaxone", "Clindamycin", "Trimethoprim-sulfamethoxazole"],
+                  "Candida auris": ["Fluconazole"]}
+# cascade: (group, antibiotic shown only if trigger is R)
+SEED_CASCADE = [("Enterobacterales", "Ertapenem", "Ceftriaxone"), ("Enterobacterales", "Meropenem", "Ceftriaxone"),
+                ("Enterobacterales", "Imipenem", "Ceftriaxone"), ("Enterobacterales", "Cefepime", "Ceftriaxone"),
+                ("Enterobacterales", "Amikacin", "Gentamicin"), ("Enterobacterales", "Colistin", "Meropenem"),
+                ("Pseudomonas", "Meropenem", "Piperacillin-tazobactam"), ("Pseudomonas", "Imipenem", "Piperacillin-tazobactam"),
+                ("Pseudomonas", "Colistin", "Meropenem"), ("Acinetobacter", "Colistin", "Meropenem"),
+                ("Staphylococci", "Vancomycin", "Oxacillin / cefoxitin screen"), ("Staphylococci", "Linezolid", "Oxacillin / cefoxitin screen"),
+                ("Enterococci", "Linezolid", "Vancomycin")]
 SEED_ORGANISMS = [("Escherichia coli", "Gram-negative"), ("Klebsiella pneumoniae", "Gram-negative"),
                   ("Pseudomonas aeruginosa", "Gram-negative"), ("Acinetobacter baumannii", "Gram-negative"),
                   ("Proteus mirabilis", "Gram-negative"), ("Enterobacter cloacae", "Gram-negative"),
@@ -56,15 +105,104 @@ def seed_microbiology(db):
     """Organisms, antibiotics and the starter culture services (when their codes are free) – existing databases too."""
     if not db.execute("SELECT 1 FROM micro_organisms LIMIT 1").fetchone():
         db.executemany("INSERT INTO micro_organisms (name, gram) VALUES (?, ?)", SEED_ORGANISMS)
+    if not db.execute("SELECT 1 FROM micro_incubation LIMIT 1").fetchone():
+        db.executemany("INSERT INTO micro_incubation (specimen, hours) VALUES (?, ?)", SEED_INCUBATION)
     if not db.execute("SELECT 1 FROM micro_antibiotics LIMIT 1").fetchone():
         db.executemany("INSERT INTO micro_antibiotics (name, drug_class, sort_order) VALUES (?, ?, ?)",
                        [(n, c, i * 10) for i, (n, c) in enumerate(SEED_ANTIBIOTICS, 1)])
+    seed_rules(db)
     sub = db.execute("""SELECT s.id, s.category_id FROM service_subcategories s JOIN service_categories c ON c.id = s.category_id
                         WHERE c.name = 'Laboratory' AND s.name = 'Microbiology'""").fetchone()
     if sub:
         for code, name, price in SEED_SERVICES:
             db.execute("""INSERT OR IGNORE INTO services (code, name, category_id, subcategory_id, price)
                           VALUES (?, ?, ?, ?, ?)""", (code, name, sub["category_id"], sub["id"], price))
+
+
+def seed_rules(db):
+    """Organism groups, panels, intrinsic resistance, cascade rules and antibiotic → generic links (each only while empty /
+    unset, so the hospital's edits are kept)."""
+    orgs = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM micro_organisms")}
+    abx = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM micro_antibiotics")}
+    for name, grp in SEED_GROUPS.items():
+        if name in orgs:
+            db.execute("UPDATE micro_organisms SET group_name = ? WHERE id = ? AND group_name IS NULL", (grp, orgs[name]))
+    if not db.execute("SELECT 1 FROM micro_panels LIMIT 1").fetchone():
+        for grp, rows in SEED_PANELS.items():
+            db.executemany("INSERT OR IGNORE INTO micro_panels (group_name, antibiotic_id, tier) VALUES (?, ?, ?)",
+                           [(grp, abx[a], t) for a, t in rows if a in abx])
+    if not db.execute("SELECT 1 FROM micro_intrinsic LIMIT 1").fetchone():
+        for org, names in SEED_INTRINSIC.items():
+            if org in orgs:
+                db.executemany("INSERT OR IGNORE INTO micro_intrinsic (organism_id, antibiotic_id) VALUES (?, ?)",
+                               [(orgs[org], abx[a]) for a in names if a in abx])
+    if not db.execute("SELECT 1 FROM micro_cascade LIMIT 1").fetchone():
+        db.executemany("INSERT OR IGNORE INTO micro_cascade (group_name, antibiotic_id, trigger_id) VALUES (?, ?, ?)",
+                       [(g_, abx[a], abx[t]) for g_, a, t in SEED_CASCADE if a in abx and t in abx])
+    for a in db.execute("SELECT id, name FROM micro_antibiotics WHERE generic_id IS NULL").fetchall():
+        first = a["name"].split(" ")[0].split("-")[0].split("/")[0].strip()
+        gen = db.execute("SELECT id FROM drug_generics WHERE name = ? COLLATE NOCASE OR name LIKE ? COLLATE NOCASE ORDER BY length(name) LIMIT 1",
+                         (a["name"], first + "%")).fetchone()
+        if gen:
+            db.execute("UPDATE micro_antibiotics SET generic_id = ? WHERE id = ?", (gen["id"], a["id"]))
+
+
+def panel_for(db, organism_id):
+    """The antibiotics to test for this organism: its group's panel (tier order), else every active antibiotic; with the
+    intrinsic-resistance flag."""
+    org = db.execute("SELECT * FROM micro_organisms WHERE id = ?", (organism_id,)).fetchone()
+    intrinsic = {r["antibiotic_id"] for r in db.execute("SELECT antibiotic_id FROM micro_intrinsic WHERE organism_id = ?", (organism_id,))}
+    rows = db.execute("""SELECT b.*, p.tier FROM micro_panels p JOIN micro_antibiotics b ON b.id = p.antibiotic_id
+                         WHERE p.group_name = ? AND b.active = 1 ORDER BY p.tier, b.sort_order, b.name""",
+                      (org["group_name"],)).fetchall() if org and org["group_name"] else []
+    if not rows:
+        rows = db.execute("SELECT b.*, NULL AS tier FROM micro_antibiotics b WHERE b.active = 1 ORDER BY b.sort_order, b.name").fetchall()
+    have = {r["id"] for r in rows}
+    extra = db.execute(f"""SELECT b.*, NULL AS tier FROM micro_antibiotics b WHERE b.id IN ({','.join('?' * len(intrinsic)) or 'NULL'})""",
+                       list(intrinsic)).fetchall()
+    rows = list(rows) + [b for b in extra if b["id"] not in have]
+    return [{"b": b, "intrinsic": b["id"] in intrinsic} for b in rows]
+
+
+def apply_cascade(db, iid):
+    """Cascade (selective) reporting: an antibiotic with a cascade rule for the organism's group is reported only when
+    its trigger tested R, unless the microbiologist forced it."""
+    grp = db.execute("""SELECT o.group_name FROM micro_isolates i JOIN micro_organisms o ON o.id = i.organism_id WHERE i.id = ?""",
+                     (iid,)).fetchone()["group_name"]
+    if not grp:
+        return 0
+    results = {r["antibiotic_id"]: r["result"] for r in db.execute("SELECT antibiotic_id, result FROM micro_ast WHERE isolate_id = ?", (iid,))}
+    n = 0
+    for rule in db.execute("SELECT * FROM micro_cascade WHERE group_name = ?", (grp,)).fetchall():
+        if rule["antibiotic_id"] in results and results.get(rule["trigger_id"]) != "R":
+            n += db.execute("UPDATE micro_ast SET reported = 0 WHERE isolate_id = ? AND antibiotic_id = ? AND forced = 0",
+                            (iid, rule["antibiotic_id"])).rowcount
+    return n
+
+
+def cascade_rules(db, grp):
+    return {r["antibiotic_id"]: r["trigger"] for r in db.execute(
+        """SELECT c.antibiotic_id, t.name AS trigger FROM micro_cascade c JOIN micro_antibiotics t ON t.id = c.trigger_id
+           WHERE c.group_name = ?""", (grp,))} if grp else {}
+
+
+def bug_drug_mismatches(db, patient_id=None, days=30):
+    """Active medications whose generic tested R on a significant isolate reported (preliminary / final) for the same
+    patient in the last `days` days."""
+    where, params = "", [f"-{days} days"]
+    if patient_id:
+        where, params = " AND m.patient_id = ?", params + [patient_id]
+    return db.execute(f"""SELECT DISTINCT m.id AS medication_id, m.drug, m.patient_id, p.full_name AS patient_name, p.mrn,
+                                 o.name AS organism, ab.name AS antibiotic, c.case_no, c.id AS case_id
+                          FROM medications m JOIN micro_antibiotics ab ON ab.generic_id = m.generic_id
+                          JOIN micro_ast a ON a.antibiotic_id = ab.id AND a.result = 'R'
+                          JOIN micro_isolates i ON i.id = a.isolate_id AND i.significance = 'Significant'
+                          JOIN micro_organisms o ON o.id = i.organism_id
+                          JOIN micro_cases c ON c.id = i.case_id AND c.patient_id = m.patient_id
+                          JOIN patients p ON p.id = m.patient_id
+                          WHERE m.status = 'Active' AND c.status IN ('Preliminary', 'Final')
+                            AND c.received_at >= datetime('now', 'localtime', ?) AND p.deleted = 0{where}
+                          ORDER BY p.full_name""", params).fetchall()
 
 
 ORDERS_SQL = """SELECT o.*, p.full_name AS patient_name, p.mrn, e.encounter_no, e.encounter_type, d.full_name AS doctor_name
@@ -99,15 +237,56 @@ def isolates_of(db, cid):
     return out
 
 
-def report_text(db, c, final):
-    """The report for the EMR: Gram stain, culture, isolates with the antibiotics marked to report."""
-    rows = [f"{'FINAL' if final else 'PRELIMINARY'} REPORT – {c['case_no']} – {c['specimen']}"
-            + (f" ({c['source']})" if c["source"] else "")]
+def incubation_hours(db, specimen):
+    r = db.execute("SELECT hours FROM micro_incubation WHERE specimen = ?", (specimen,)).fetchone()
+    return r["hours"] if r else DEFAULT_INCUBATION
+
+
+def hours_incubated(c, now=None):
+    try:
+        start = datetime.strptime((c["plated_at"] or c["received_at"])[:16], "%Y-%m-%d %H:%M")
+        return int(((now or datetime.now()) - start).total_seconds() // 3600)
+    except (TypeError, ValueError):
+        return 0
+
+
+def ttp_hours(b):
+    """Time to positivity of a blood culture bottle (hours from loading to the positive flag)."""
+    try:
+        return round((datetime.strptime(b["flagged_at"][:16], "%Y-%m-%d %H:%M")
+                      - datetime.strptime(b["loaded_at"][:16], "%Y-%m-%d %H:%M")).total_seconds() / 3600, 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def bottles_of(db, cid):
+    return [{"b": b, "ttp": ttp_hours(b)} for b in db.execute("SELECT * FROM micro_bottles WHERE case_id = ? ORDER BY id", (cid,)).fetchall()]
+
+
+def report_text(db, c, kind):
+    """The report for the EMR: Gram stain, bottles (time to positivity), isolates with the antibiotics to report, or the
+    no-growth statement (interim: incubation continuing; final: hours / days incubated)."""
+    header = {"Interim": "INTERIM REPORT", "Preliminary": "PRELIMINARY REPORT", "Final": "FINAL REPORT",
+              "Amended": "AMENDED FINAL REPORT"}[kind]
+    rows = [f"{header} – {c['case_no']} – {c['specimen']}" + (f" ({c['source']})" if c["source"] else "")]
+    if kind == "Amended" and c["amend_reason"]:
+        rows.append("Reason for amendment: " + c["amend_reason"])
     if c["gram_stain"]:
         rows.append("Gram stain: " + c["gram_stain"])
+    for x in bottles_of(db, c["id"]):
+        b = x["b"]
+        line = f"Bottle {b['bottle_type'].lower()}" + (f" ({b['site']})" if b["site"] else "") + f": {b['status'].lower()}"
+        if x["ttp"] is not None:
+            line += f" – positive after {x['ttp']} h"
+        rows.append(line)
     isolates = isolates_of(db, c["id"])
-    if not isolates and c["no_growth_hours"]:
-        rows.append(f"Culture: no growth after {c['no_growth_hours']} hours.")
+    hours = max(c["no_growth_hours"] or 0, hours_incubated(c))
+    if not isolates:
+        if kind == "Interim":
+            rows.append(f"No growth at {hours} hours – incubation continuing.")
+        elif kind in ("Final", "Amended"):
+            rows.append(f"No growth after {hours // 24} days ({hours} hours) of incubation." if hours >= 24
+                        else f"No growth after {hours} hours of incubation.")
     for n, x in enumerate(isolates, 1):
         i = x["i"]
         line = f"Isolate {n}: {i['organism']}"
@@ -126,22 +305,31 @@ def report_text(db, c, final):
     return "\n".join(rows)
 
 
-def _write_result(db, c, final):
-    text = report_text(db, c, final)
-    impression = ("No growth" if not isolates_of(db, c["id"]) else
-                  "; ".join(x["i"]["organism"] for x in isolates_of(db, c["id"])))
+def _write_result(db, c, kind):
+    """Save the report as the next version and put it on the order's EMR result (latest first, earlier versions listed)."""
+    text = report_text(db, c, kind)
+    v = (db.execute("SELECT MAX(version) FROM micro_reports WHERE case_id = ?", (c["id"],)).fetchone()[0] or 0) + 1
+    db.execute("INSERT INTO micro_reports (case_id, version, kind, text, created_by) VALUES (?, ?, ?, ?, ?)",
+               (c["id"], v, kind, text, g.user["id"]))
+    earlier = db.execute("SELECT version, kind, created_at FROM micro_reports WHERE case_id = ? AND version < ? ORDER BY version DESC",
+                         (c["id"], v)).fetchall()
+    findings = text + ("\n\nEarlier reports: " + "; ".join(f"v{e['version']} {e['kind']} {e['created_at'][:16]}" for e in earlier)
+                       if earlier else "")
+    isolates = isolates_of(db, c["id"])
+    impression = "; ".join(x["i"]["organism"] for x in isolates) if isolates else (
+        "No growth so far" if kind == "Interim" else "No growth")
     r = db.execute("SELECT * FROM diag_results WHERE order_id = ?", (c["order_id"],)).fetchone()
     if r is None:
         rid = db.execute("""INSERT INTO diag_results (order_id, section, findings, impression, status, levels_required,
                                 level_done, entered_by, submitted_at, authorised_at)
                             VALUES (?, 'Laboratory', ?, ?, 'Authorised', 1, 1, ?, datetime('now', 'localtime'),
-                                    datetime('now', 'localtime'))""", (c["order_id"], text, impression, g.user["id"])).lastrowid
+                                    datetime('now', 'localtime'))""", (c["order_id"], findings, impression, g.user["id"])).lastrowid
     else:
         rid = r["id"]
         db.execute("""UPDATE diag_results SET findings = ?, impression = ?, status = 'Authorised', levels_required = 1,
-                      level_done = 1, authorised_at = datetime('now', 'localtime') WHERE id = ?""", (text, impression, rid))
+                      level_done = 1, authorised_at = datetime('now', 'localtime') WHERE id = ?""", (findings, impression, rid))
     db.execute("INSERT INTO diag_result_auth (result_id, level, action, remark, user_id) VALUES (?, 1, 'Authorised', ?, ?)",
-               (rid, f"Microbiology {'final' if final else 'preliminary'} {c['case_no']}", g.user["id"]))
+               (rid, f"Microbiology v{v} {kind.lower()} {c['case_no']}", g.user["id"]))
     db.execute("UPDATE service_orders SET work_status = 'Authorised' WHERE id = ?", (c["order_id"],))
     audit("authorise_l1", "diag_result", rid)
     return rid
@@ -156,11 +344,16 @@ def index():
         rows = db.execute(f"""{ORDERS_SQL} AND NOT EXISTS (SELECT 1 FROM micro_cases c WHERE c.order_id = o.id)
                               ORDER BY o.ordered_at LIMIT 300""").fetchall()
         cases = []
+    elif tab == "Incubation due":
+        cases = [c for c in db.execute(f"{CASE_SQL} AND c.status != 'Final' ORDER BY c.id LIMIT 500").fetchall()
+                 if hours_incubated(c) >= incubation_hours(db, c["specimen"])]
+        rows = []
     else:
         where, params = ("c.status = ?", [tab]) if tab in STATUSES else ("c.status != 'Final'", [])
         cases = db.execute(f"{CASE_SQL} AND {where} ORDER BY c.id DESC LIMIT 300", params).fetchall()
         rows = []
-    return render_template("micro/index.html", tab=tab, rows=rows, cases=cases, statuses=STATUSES)
+    return render_template("micro/index.html", tab=tab, rows=rows, cases=cases, statuses=STATUSES,
+                           hours_incubated=hours_incubated, incubation=lambda sp: incubation_hours(db, sp))
 
 
 @bp.route("/receive/<int:oid>", methods=("GET", "POST"))
@@ -197,7 +390,23 @@ def receive(oid):
 def view(cid):
     db = get_db()
     c = _case(db, cid)
-    return render_template("micro/view.html", c=c, isolates=isolates_of(db, cid),
+    reports = db.execute("""SELECT r.*, u.full_name AS by_name FROM micro_reports r LEFT JOIN users u ON u.id = r.created_by
+                            WHERE r.case_id = ? ORDER BY r.version DESC""", (cid,)).fetchall()
+    readings = db.execute("""SELECT r.*, b.bottle_type, u.full_name AS by_name FROM micro_readings r
+                             LEFT JOIN micro_bottles b ON b.id = r.bottle_id LEFT JOIN users u ON u.id = r.read_by
+                             WHERE r.case_id = ? ORDER BY r.id DESC""", (cid,)).fetchall()
+    calls = db.execute("""SELECT k.*, u.full_name AS by_name FROM micro_calls k LEFT JOIN users u ON u.id = k.called_by
+                          WHERE k.case_id = ? ORDER BY k.id DESC""", (cid,)).fetchall()
+    isolates = isolates_of(db, cid)
+    for x in isolates:
+        x["panel"] = panel_for(db, x["i"]["organism_id"])
+        x["cascade"] = cascade_rules(db, db.execute("SELECT group_name FROM micro_organisms WHERE id = ?",
+                                                    (x["i"]["organism_id"],)).fetchone()["group_name"])
+    return render_template("micro/view.html", c=c, isolates=isolates, reports=reports, readings=readings,
+                           mismatches=bug_drug_mismatches(db, c["patient_id"]),
+                           calls=calls, bottles=bottles_of(db, cid), bottle_types=BOTTLE_TYPES, readings_list=READINGS,
+                           incubated=hours_incubated(c), incubation=incubation_hours(db, c["specimen"]),
+                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"),
                            organisms=db.execute("SELECT * FROM micro_organisms WHERE active = 1 ORDER BY name").fetchall(),
                            antibiotics=db.execute("SELECT * FROM micro_antibiotics WHERE active = 1 ORDER BY sort_order, name").fetchall(),
                            significance=SIGNIFICANCE, markers=MARKERS, results=RESULTS, methods=METHODS)
@@ -274,7 +483,7 @@ def ast(cid, iid):
         return redirect(url_for("micro.view", cid=cid))
     f = request.form
     n = 0
-    for b in db.execute("SELECT * FROM micro_antibiotics WHERE active = 1").fetchall():
+    for b in db.execute("SELECT * FROM micro_antibiotics").fetchall():
         res = f.get(f"r_{b['id']}")
         if res not in RESULTS:
             if res == "":
@@ -282,42 +491,57 @@ def ast(cid, iid):
             continue
         method = f.get(f"m_{b['id']}") if f.get(f"m_{b['id']}") in METHODS else None
         value = (f.get(f"v_{b['id']}") or "").strip()[:20] or None
-        reported = 1 if f.get(f"rep_{b['id']}") else 0
-        db.execute("""INSERT INTO micro_ast (isolate_id, antibiotic_id, method, value, result, reported, entered_by)
-                      VALUES (?, ?, ?, ?, ?, ?, ?)
+        forced = 1 if f.get(f"force_{b['id']}") else 0
+        reported = 1 if (f.get(f"rep_{b['id']}") or forced) else 0
+        db.execute("""INSERT INTO micro_ast (isolate_id, antibiotic_id, method, value, result, reported, forced, entered_by)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                       ON CONFLICT (isolate_id, antibiotic_id) DO UPDATE SET method = excluded.method, value = excluded.value,
-                          result = excluded.result, reported = excluded.reported, entered_by = excluded.entered_by""",
-                   (iid, b["id"], method, value, res, reported, g.user["id"]))
+                          result = excluded.result, reported = excluded.reported, forced = excluded.forced,
+                          entered_by = excluded.entered_by""",
+                   (iid, b["id"], method, value, res, reported, forced, g.user["id"]))
         n += 1
+    hidden = apply_cascade(db, iid)
     audit("update", "micro_isolate", iid, f"{n} susceptibility results")
     db.commit()
     flash(f"Susceptibility results saved: {n}.", "success")
+    if hidden:
+        flash(f"Cascade reporting: {hidden} broader-spectrum antibiotics not reported (their first-line trigger is not R).", "info")
     return redirect(url_for("micro.view", cid=cid) + "#isolates")
+
+
+def _call_logged(db, cid):
+    return db.execute("SELECT 1 FROM micro_calls WHERE case_id = ? AND read_back = 1", (cid,)).fetchone() is not None
 
 
 @bp.route("/<int:cid>/report/<kind>", methods=("POST",))
 @requires("microbiology", "authorise")
 def report(cid, kind):
-    """Preliminary (Gram stain / positive culture; a positive blood culture needs the clinician informed) or final
-    report into the EMR result."""
+    """A report version into the EMR result: interim (no growth so far – incubation continuing), preliminary (Gram
+    stain / growth; a positive blood or CSF culture needs a read-back call logged first), final (isolates with
+    susceptibility, or no growth after the specimen's incubation), amended final (after *Amend*, with its reason)."""
     db = get_db()
     c = _case(db, cid)
-    if kind not in ("preliminary", "final"):
+    if kind not in ("interim", "preliminary", "final"):
         abort(404)
     if not _open(c):
         flash("The final report is already out.", "error")
         return redirect(url_for("micro.view", cid=cid))
-    called = (request.form.get("called_to") or "").strip()[:100]
     isolates = isolates_of(db, cid)
+    growth = bool(c["gram_stain"] or isolates or db.execute(
+        "SELECT 1 FROM micro_bottles WHERE case_id = ? AND status = 'Positive'", (cid,)).fetchone())
     errors = []
-    if kind == "preliminary":
-        if not (c["gram_stain"] or isolates):
-            errors.append("Enter the Gram stain or an isolate before a preliminary report.")
-        if c["specimen"] in ("Blood", "CSF") and (c["gram_stain"] or isolates) and not called:
-            errors.append("A positive blood or CSF culture is a critical result: enter the clinician informed.")
+    if kind == "interim":
+        if isolates:
+            errors.append("There is growth: send a preliminary report instead.")
+    elif kind == "preliminary":
+        if not growth:
+            errors.append("Enter the Gram stain, a positive bottle or an isolate before a preliminary report.")
+        if c["specimen"] in ("Blood", "CSF") and growth and not _call_logged(db, cid):
+            errors.append("A positive blood or CSF culture is a critical result: log the call to the clinician (with read-back) first.")
     else:
-        if not isolates and not c["no_growth_hours"]:
-            errors.append("Enter the isolates, or the hours of no growth, before the final report.")
+        need = incubation_hours(db, c["specimen"])
+        if not isolates and max(c["no_growth_hours"] or 0, hours_incubated(c)) < need:
+            errors.append(f"No growth so far, but the incubation is not complete ({hours_incubated(c)} of {need} hours): send an interim report.")
         for x in isolates:
             if x["i"]["significance"] == "Significant" and x["i"]["gram"] != "Fungus" and not x["ast"]:
                 errors.append(f"{x['i']['organism']}: enter the susceptibility results.")
@@ -325,18 +549,118 @@ def report(cid, kind):
         for m in errors:
             flash(m, "error")
         return redirect(url_for("micro.view", cid=cid))
-    rid = _write_result(db, c, kind == "final")
+    label = {"interim": "Interim", "preliminary": "Preliminary", "final": "Amended" if c["amend_reason"] else "Final"}[kind]
+    rid = _write_result(db, c, label)
     if kind == "final":
         db.execute("""UPDATE micro_cases SET status = 'Final', final_at = datetime('now', 'localtime'), final_by = ?,
-                      result_id = ? WHERE id = ?""", (g.user["id"], rid, cid))
+                      result_id = ?, amend_reason = NULL WHERE id = ?""", (g.user["id"], rid, cid))
     else:
-        db.execute("""UPDATE micro_cases SET status = 'Preliminary', preliminary_at = datetime('now', 'localtime'),
-                      called_to = COALESCE(?, called_to), result_id = ? WHERE id = ?""", (called or None, rid, cid))
-    audit(f"report_{kind}", "micro_case", cid)
+        db.execute("""UPDATE micro_cases SET status = ?, preliminary_at = datetime('now', 'localtime'), result_id = ? WHERE id = ?""",
+                   ("Preliminary" if kind == "preliminary" else "Incubating", rid, cid))
+    audit(f"report_{label.lower()}", "micro_case", cid)
     db.commit()
-    flash("Final report sent to the patient's chart." if kind == "final" else "Preliminary report sent to the patient's chart.",
-          "success")
+    flash(f"{label} report sent to the patient's chart.", "success")
     return redirect(url_for("micro.view", cid=cid))
+
+
+@bp.route("/<int:cid>/amend", methods=("POST",))
+@requires("microbiology", "authorise")
+def amend(cid):
+    """Reopen a final report for amendment (reason kept); the next final is issued as the amended report."""
+    db = get_db()
+    c = _case(db, cid)
+    reason = (request.form.get("reason") or "").strip()[:300]
+    if c["status"] != "Final":
+        flash("Only a final report can be amended.", "error")
+    elif not reason:
+        flash("Enter the reason for amending the final report.", "error")
+    else:
+        db.execute("UPDATE micro_cases SET status = 'Preliminary', amend_reason = ? WHERE id = ?", (reason, cid))
+        audit("amend", "micro_case", cid, reason)
+        db.commit()
+        flash("Final report reopened for amendment: correct the results, then send the final report again.", "success")
+    return redirect(url_for("micro.view", cid=cid))
+
+
+@bp.route("/<int:cid>/reading", methods=("POST",))
+@requires("microbiology", "create")
+def reading(cid):
+    """Daily plate / bottle reading (no growth, growth seen, positive flag, subcultured)."""
+    db = get_db()
+    c = _case(db, cid)
+    f = request.form
+    finding = f.get("finding")
+    bottle = db.execute("SELECT * FROM micro_bottles WHERE id = ? AND case_id = ?", (f.get("bottle_id", type=int), cid)).fetchone()
+    if not _open(c):
+        flash("The final report is out: the case can't be changed.", "error")
+    elif finding not in READINGS:
+        flash("Choose the reading.", "error")
+    else:
+        db.execute("INSERT INTO micro_readings (case_id, bottle_id, finding, note, read_by) VALUES (?, ?, ?, ?, ?)",
+                   (cid, bottle["id"] if bottle else None, finding, (f.get("note") or "").strip()[:300] or None, g.user["id"]))
+        if bottle and finding == "Positive flag" and bottle["status"] == "Incubating":
+            db.execute("UPDATE micro_bottles SET status = 'Positive', flagged_at = datetime('now', 'localtime') WHERE id = ?", (bottle["id"],))
+        db.execute("UPDATE micro_cases SET status = CASE WHEN status = 'Received' THEN 'Incubating' ELSE status END, "
+                   "plated_at = COALESCE(plated_at, datetime('now', 'localtime')) WHERE id = ?", (cid,))
+        audit("reading", "micro_case", cid, finding)
+        db.commit()
+        flash("Reading recorded.", "success")
+    return redirect(url_for("micro.view", cid=cid) + "#readings")
+
+
+@bp.route("/<int:cid>/bottle", methods=("POST",))
+@requires("microbiology", "create")
+def bottle(cid):
+    """Add a blood culture bottle (type, site, loaded time) or close one as no growth."""
+    db = get_db()
+    c = _case(db, cid)
+    f = request.form
+    if not _open(c):
+        flash("The final report is out: the case can't be changed.", "error")
+        return redirect(url_for("micro.view", cid=cid))
+    bid = f.get("bottle_id", type=int)
+    if bid:
+        n = db.execute("UPDATE micro_bottles SET status = 'No growth' WHERE id = ? AND case_id = ? AND status = 'Incubating'", (bid, cid)).rowcount
+        if n:
+            audit("no_growth", "micro_bottle", bid)
+            db.commit()
+        return redirect(url_for("micro.view", cid=cid) + "#bottles")
+    btype = f.get("bottle_type")
+    loaded = (f.get("loaded_at") or "").replace("T", " ")[:16] or datetime.now().strftime("%Y-%m-%d %H:%M")
+    if btype not in BOTTLE_TYPES:
+        flash("Choose the bottle type.", "error")
+    else:
+        db.execute("INSERT INTO micro_bottles (case_id, bottle_type, site, loaded_at, created_by) VALUES (?, ?, ?, ?, ?)",
+                   (cid, btype, (f.get("site") or "").strip()[:60] or None, loaded, g.user["id"]))
+        db.execute("UPDATE micro_cases SET status = CASE WHEN status = 'Received' THEN 'Incubating' ELSE status END, "
+                   "plated_at = COALESCE(plated_at, ?) WHERE id = ?", (loaded, cid))
+        audit("create", "micro_bottle", cid, btype)
+        db.commit()
+        flash("Bottle added.", "success")
+    return redirect(url_for("micro.view", cid=cid) + "#bottles")
+
+
+@bp.route("/<int:cid>/call", methods=("POST",))
+@requires("microbiology", "create")
+def call(cid):
+    """Critical result call: who was called, read back confirmed (CBAHI / JCI critical-result communication)."""
+    db = get_db()
+    _case(db, cid)
+    f = request.form
+    to = (f.get("called_to") or "").strip()[:100]
+    what = (f.get("result") or "").strip()[:300]
+    if not to or not what:
+        flash("Enter who was called and what was reported.", "error")
+    elif not f.get("read_back"):
+        flash("The result must be read back by the receiver: tick read back.", "error")
+    else:
+        db.execute("INSERT INTO micro_calls (case_id, called_to, result, read_back, called_by) VALUES (?, ?, ?, 1, ?)",
+                   (cid, to, what, g.user["id"]))
+        db.execute("UPDATE micro_cases SET called_to = ? WHERE id = ?", (to, cid))
+        audit("critical_call", "micro_case", cid, to)
+        db.commit()
+        flash("Call logged.", "success")
+    return redirect(url_for("micro.view", cid=cid) + "#calls")
 
 
 @bp.route("/setup", methods=("GET", "POST"))
@@ -353,12 +677,42 @@ def setup():
         if kind == "toggle":
             table = "micro_organisms" if f.get("table") == "organism" else "micro_antibiotics"
             db.execute(f"UPDATE {table} SET active = 1 - active WHERE id = ?", (f.get("id", type=int),))
-        elif not name:
+        elif kind in ("organism", "antibiotic") and not name:
             flash("Enter the name.", "error")
             return redirect(url_for("micro.setup"))
         elif kind == "organism":
             gram = f.get("gram") if f.get("gram") in GRAMS else "Other"
             db.execute("INSERT OR IGNORE INTO micro_organisms (name, gram) VALUES (?, ?)", (name, gram))
+        elif kind == "group":
+            grp = f.get("group_name") if f.get("group_name") in GROUPS else None
+            db.execute("UPDATE micro_organisms SET group_name = ? WHERE id = ?", (grp, f.get("id", type=int)))
+        elif kind == "generic":
+            gen = db.execute("SELECT id FROM drug_generics WHERE id = ?", (f.get("generic_id", type=int),)).fetchone()
+            db.execute("UPDATE micro_antibiotics SET generic_id = ? WHERE id = ?", (gen["id"] if gen else None, f.get("id", type=int)))
+        elif kind in ("panel_add", "cascade_add"):
+            grp, aid = f.get("group_name"), f.get("antibiotic_id", type=int)
+            trig = f.get("trigger_id", type=int)
+            if grp not in GROUPS or not db.execute("SELECT 1 FROM micro_antibiotics WHERE id = ?", (aid,)).fetchone() or (
+                    kind == "cascade_add" and (not trig or trig == aid)):
+                flash("Choose the group and the antibiotic(s).", "error")
+                return redirect(url_for("micro.setup"))
+            if kind == "panel_add":
+                db.execute("INSERT OR IGNORE INTO micro_panels (group_name, antibiotic_id, tier) VALUES (?, ?, ?)",
+                           (grp, aid, min(max(f.get("tier", type=int) or 1, 1), 4)))
+            else:
+                db.execute("""INSERT INTO micro_cascade (group_name, antibiotic_id, trigger_id) VALUES (?, ?, ?)
+                              ON CONFLICT (group_name, antibiotic_id) DO UPDATE SET trigger_id = excluded.trigger_id""", (grp, aid, trig))
+        elif kind == "panel_remove":
+            db.execute("DELETE FROM micro_panels WHERE id = ?", (f.get("id", type=int),))
+        elif kind == "cascade_remove":
+            db.execute("DELETE FROM micro_cascade WHERE id = ?", (f.get("id", type=int),))
+        elif kind == "incubation":
+            hours = f.get("hours", type=int)
+            if f.get("specimen") not in SPECIMENS or not hours or not 12 <= hours <= 720:
+                flash("Choose the specimen and enter 12–720 hours.", "error")
+                return redirect(url_for("micro.setup"))
+            db.execute("""INSERT INTO micro_incubation (specimen, hours) VALUES (?, ?)
+                          ON CONFLICT (specimen) DO UPDATE SET hours = excluded.hours""", (f.get("specimen"), hours))
         elif kind == "antibiotic":
             db.execute("INSERT OR IGNORE INTO micro_antibiotics (name, drug_class, sort_order) VALUES (?, ?, 999)",
                        (name, (f.get("drug_class") or "").strip()[:60] or None))
@@ -368,7 +722,14 @@ def setup():
         db.commit()
         flash("Saved.", "success")
         return redirect(url_for("micro.setup"))
-    return render_template("micro/setup.html", grams=GRAMS,
+    panels = db.execute("""SELECT p.*, b.name AS antibiotic FROM micro_panels p JOIN micro_antibiotics b ON b.id = p.antibiotic_id
+                           ORDER BY p.group_name, p.tier, b.name""").fetchall()
+    cascade = db.execute("""SELECT c.*, b.name AS antibiotic, t.name AS trigger FROM micro_cascade c JOIN micro_antibiotics b ON b.id = c.antibiotic_id
+                            JOIN micro_antibiotics t ON t.id = c.trigger_id ORDER BY c.group_name, b.name""").fetchall()
+    return render_template("micro/setup.html", grams=GRAMS, specimens=SPECIMENS, default_incubation=DEFAULT_INCUBATION,
+                           groups=GROUPS, panels=panels, cascade=cascade,
+                           generics=db.execute("SELECT id, name FROM drug_generics ORDER BY name").fetchall(),
+                           incubation={r["specimen"]: r["hours"] for r in db.execute("SELECT * FROM micro_incubation")},
                            organisms=db.execute("SELECT * FROM micro_organisms ORDER BY active DESC, name").fetchall(),
                            antibiotics=db.execute("SELECT * FROM micro_antibiotics ORDER BY active DESC, sort_order, name").fetchall())
 

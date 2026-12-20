@@ -54,7 +54,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation + 2 payer contracts):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation + 2 payer contracts + 1 MB2):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
   Last full suite: section 41 (medical records).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (332 tests)
+tests/test_app.py     every test (333 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -2172,3 +2172,40 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Development pauses. Hospital: enter payer contracts and their approval rules; switch on NPHIES for live eligibility.
+
+## 44 · Session Handover — 2026-12-20 (Claude Code → next agent): MB2 – microbiology over days, panels, cascade, stewardship link
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `2153f2f` (PC).
+
+### Session History & Objective
+- User asked how antibiotics and multi-day results are handled, then "Check how other systems handling it (Saudi
+  Market)" and "Yes, build MB2". Online: ASM Cumitech 1C (daily no-growth updates, preliminary with days to detection,
+  bottle type and source, critical call with read-back, negative final states days incubated), King Fahad Hospital
+  Madinah (BACTEC, 5-day incubation, MicroScan with expert rules), Saudi stewardship programmes (selective / cascade
+  reporting, MOH national AMR plan), CLSI M100 tiers / intrinsic resistance.
+
+### What Changed
+- `hms/microbiology.py`: incubation rules, bottles / TTP, readings, calls, report versions (`_write_result(kind)`),
+  interim / amended reports, `amend`, `reading`, `bottle`, `call` routes, Incubation due tab; groups, panels, intrinsic,
+  cascade (`seed_rules`, `panel_for`, `apply_cascade`, `cascade_rules`), generic link, `bug_drug_mismatches`; setup
+  editing. `hms/protocols.py` (stewardship queue shows mismatches). `hms/schema.sql` 8 tables; `hms/db.py`
+  `micro_cases.amend_reason`, `micro_organisms.group_name`, `micro_antibiotics.generic_id`, `micro_ast.forced`.
+  Templates `micro/view.html`, `index.html`, `setup.html`, `protocols/stewardship.html`; i18n, Arabic, `API.md` +4; test
+  `test_mb2_reports_over_days_panels_cascade_and_mismatch`; `test_mb_microbiology_culture_reports_and_antibiogram`
+  updated (call log, interim before final).
+
+### Errors Encountered & Root Cause Analysis
+- Existing MB test expected the old "enter the clinician informed" message – changed behaviour (read-back call log).
+- MB2 test's incubation-due check used 3 days for a blood culture (rule 5 days) – test corrected to 6 days.
+
+### Key Decisions & Constraints
+- S / I / R stays manual (breakpoints licensed; no analyser interface). Cascade hides a reported line unless forced; the
+  antibiogram still counts every result. Interim versions are visible as history on the EMR result; no push alert.
+
+### Current System State
+- **Full suite: 333 passed (26 min 54 s).** Pushed to `main`.
+
+### Next Steps
+- Development pauses. Hospital: review panels, intrinsic list, cascade rules and incubation hours with the stewardship
+  committee; link antibiotics to pharmacy generics where the name match failed.

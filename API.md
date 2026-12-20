@@ -1222,6 +1222,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/service/microbiology/antibiogram` | `micro.antibiogram` | microbiology or infection_control (view; shared) | Cumulative antibiogram (CLSI M39 first isolate per patient per organism, % susceptible, < 30 isolates flagged; setting / specimen filters; `format=csv`, audited). (MB) |
 | GET | `/service/microbiology/alerts` | `micro.alerts` | microbiology or infection_control (view; shared) | Reported isolates with an alert marker (MRSA, VRE, ESBL, carbapenemase …). (MB) |
 | GET | `/service/microbiology/<int:cid>/print` | `micro.print_report` | microbiology (print) | Preliminary / final microbiology report (reported antibiotics only; audited). (MB) |
+| POST | `/service/microbiology/<int:cid>/amend` | `micro.amend` | microbiology (authorise) | Reopen a final report for amendment with a reason; the next final is issued as Amended (MB2). |
+| POST | `/service/microbiology/<int:cid>/reading` | `micro.reading` | microbiology (create) | Daily reading (no growth / growth seen / positive flag / subcultured), optionally of a bottle; a positive flag sets the bottle's time (MB2). |
+| POST | `/service/microbiology/<int:cid>/bottle` | `micro.bottle` | microbiology (create) | Add a blood culture bottle (aerobic / anaerobic / paediatric, site, loaded) or close it as no growth (MB2). |
+| POST | `/service/microbiology/<int:cid>/call` | `micro.call` | microbiology (create) | Critical result call: clinician, result given, read back required (MB2). |
 | GET | `/mortuary/` | `mortuary.index` | mortuary (view) | Fridge slots; deaths to register (ER Deceased, IP discharge Death, neonatal death, ICU / NICU Died, patients marked Deceased, without a record) and deaths by tab. (MO) |
 | GET, POST | `/mortuary/register` | `mortuary.register` | mortuary (create) | Register a death (`pid` or `mrn` for brought in dead): time, place, medico-legal; sets the patient Deceased. (MO) |
 | GET | `/mortuary/<int:did>` | `mortuary.view` | mortuary (view) | Death record: certificate, police / autopsy, body. (MO) |

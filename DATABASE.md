@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 306 tables, 31 domains |
+| Size today | 314 tables, 31 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,19 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Microbiology over days, panels and cascade (MB2)
+
+`micro_reports` (`case_id`, `version` – UNIQUE per case –, `kind` Interim / Preliminary / Final / Amended, `text`,
+created): every report sent; the EMR result holds the latest text plus the list of earlier versions.
+`micro_bottles` (`bottle_type` Aerobic / Anaerobic / Paediatric, `site`, `loaded_at`, `status` Incubating / Positive /
+No growth, `flagged_at` → time to positivity, computed). `micro_readings` (`bottle_id` optional, `finding` No growth /
+Growth seen / Positive flag / Subcultured, `note`, read). `micro_calls` (`called_to`, `result`, `read_back`, called).
+`micro_incubation` (`specimen` PK, `hours`; blood 120, urine 48, CSF / stool 72; others 48). `micro_cases.amend_reason`
+(while a final is reopened). `micro_organisms.group_name`, `micro_panels` (`group_name`, `antibiotic_id`, `tier`),
+`micro_intrinsic` (`organism_id`, `antibiotic_id`), `micro_cascade` (`group_name`, `antibiotic_id` reported only if
+`trigger_id` is R), `micro_antibiotics.generic_id` → drug_generics (bug–drug mismatch), `micro_ast.forced` (reported
+despite a cascade rule).
 #### `mort_deaths` and the mortuary (MO)
 
 `mort_deaths`: `id` PK, `death_no` (DTH + year + 6 digits), `patient_id` → patients (UNIQUE; in `merge.MOVE`),

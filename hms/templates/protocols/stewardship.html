@@ -2,7 +2,10 @@
 {% block title %}{{ tr("Antimicrobial stewardship") }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ tr("Antimicrobial stewardship") }}</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.index') }}">{{ tr("← Verification queue") }}</a></div></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.index') }}">{{ tr("← Verification queue") }}</a></div>
+{% if mismatches %}<section class="card"><h2>{{ tr("Bug–drug mismatch") }}</h2>
+  <p class="muted small">{{ tr("Active medicines that a reported culture of the last 30 days tested resistant (microbiology).") }}</p>
+  {% for m in mismatches %}<p class="warn small">{{ m.patient_name }} <span class="mono">{{ m.mrn }}</span> · {{ tr("%(drug)s is active but %(org)s tested resistant to %(abx)s (%(case)s).", drug=m.drug, org=m.organism, abx=m.antibiotic, case=m.case_no) }}</p>{% endfor %}</section>{% endif %}</div>
 {% macro row(m, kind, options) %}
 <tr><td>{{ m.patient_name }} <span class="mono muted small">{{ m.mrn }}</span></td><td>{{ m.encounter_no }}</td><td><strong>{{ m.drug }}</strong> {{ m.dose or '' }} {{ m.route or '' }} {{ m.frequency or '' }}</td>
   <td class="nowrap">{{ m.created_at|nice_date }}</td><td>{{ m.doctor_name }}</td>

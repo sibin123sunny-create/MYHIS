@@ -16048,13 +16048,15 @@ def test_mb_microbiology_culture_reports_and_antibiogram(client, app):
     post("/work", gram_stain="Gram-positive cocci in clusters")
     r = post("/isolate", organism_id=org["Staphylococcus aureus"], significance="Significant", markers="MRSA")
     assert "Isolate Staphylococcus aureus added." in r
-    assert "A positive blood or CSF culture is a critical result: enter the clinician informed." in post("/report/preliminary")
+    assert "log the call to the clinician (with read-back) first." in post("/report/preliminary")
     relogin(client, "micro_tech")
     t2 = token(client, url)
-    assert client.post(url + "/report/preliminary", data={"_csrf": t2, "called_to": "Dr A"}).status_code == 403
+    assert client.post(url + "/report/preliminary", data={"_csrf": t2}).status_code == 403
     relogin(client, "admin", "admin-pass-123")
     t = token(client, url)
-    assert "Preliminary report sent to the patient&#39;s chart." in post("/report/preliminary", called_to="Dr Ward 3 (phone)")
+    assert "must be read back" in post("/call", called_to="Dr Ward 3", result="Gram-positive cocci in clusters")
+    assert "Call logged." in post("/call", called_to="Dr Ward 3", result="Gram-positive cocci in clusters", read_back="1")
+    assert "Preliminary report sent to the patient&#39;s chart." in post("/report/preliminary")
     with app.app_context():
         db = get_db()
         res = db.execute("SELECT * FROM diag_results WHERE order_id = ?", (bc["id"],)).fetchone()
@@ -16086,12 +16088,13 @@ def test_mb_microbiology_culture_reports_and_antibiogram(client, app):
         ucid = get_db().execute("SELECT id FROM micro_cases WHERE order_id = ?", (uc["id"],)).fetchone()[0]
     uurl = f"/service/microbiology/{ucid}"
     upost = lambda path, **kw: client.post(uurl + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
-    assert "Enter the isolates, or the hours of no growth, before the final report." in upost("/report/final")
+    assert "the incubation is not complete (0 of 48 hours): send an interim report." in upost("/report/final")
+    assert "Interim report sent to the patient&#39;s chart." in upost("/report/interim")
     upost("/work", no_growth_hours="48")
     upost("/report/final")
     with app.app_context():
-        assert "no growth after 48 hours" in get_db().execute("SELECT findings FROM diag_results WHERE order_id = ?",
-                                                               (uc["id"],)).fetchone()[0]
+        findings = get_db().execute("SELECT findings FROM diag_results WHERE order_id = ?", (uc["id"],)).fetchone()[0]
+        assert "No growth after 2 days (48 hours) of incubation." in findings and "Earlier reports: v1 Interim" in findings
     # antibiogram: a second S. aureus of the same patient is not counted (first isolate only)
     with app.app_context():
         db = get_db()
@@ -16587,3 +16590,90 @@ def test_pc_deemed_approval_medicines_and_ip_admission(client, app):
         pa2 = get_db().execute("SELECT * FROM insurance_preauths WHERE id = ?", (a["preauth_id"],)).fetchone()
     assert pa2["source_type"] == "Admission" and pa2["status"] == "Draft"
     assert pa2["preauth_no"] in client.get("/master/payer-contracts/desk").get_data(as_text=True)
+
+
+def test_mb2_reports_over_days_panels_cascade_and_mismatch(client, app):
+    """MB2: blood bottles with time to positivity, readings, interim → preliminary → final versions with history,
+    amended final with a reason, incubation-due tab; group panel (no vancomycin for E. coli), intrinsic R pre-filled for
+    Klebsiella, cascade (meropenem not reported while ceftriaxone is S, unless forced), bug–drug mismatch on the
+    stewardship queue."""
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L014"])
+    bc = orders["L014"]
+    bill_orders(client, pid, [bc])
+    t = token(client, f"/service/microbiology/receive/{bc['id']}")
+    client.post(f"/service/microbiology/receive/{bc['id']}", data={"_csrf": t, "specimen": "Blood"})
+    with app.app_context():
+        db = get_db()
+        cid = db.execute("SELECT id FROM micro_cases WHERE order_id = ?", (bc["id"],)).fetchone()[0]
+        org = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM micro_organisms")}
+        abx = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM micro_antibiotics")}
+        gen = db.execute("INSERT INTO drug_generics (name, drug_class) VALUES ('Ciprofloxacin', 'Antibiotic – fluoroquinolone')").lastrowid
+        db.execute("UPDATE micro_antibiotics SET generic_id = ? WHERE name = 'Ciprofloxacin'", (gen,))
+        db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, generic_id)
+                      VALUES (?, ?, 'Ciprofloxacin 500 mg', '500 mg', 'Oral', 'BD', ?)""", (pid, eid, gen))
+        db.commit()
+    url = f"/service/microbiology/{cid}"
+    post = lambda path, **kw: client.post(url + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    loaded = (datetime.now() - timedelta(hours=14)).strftime("%Y-%m-%dT%H:%M")
+    assert "Bottle added." in post("/bottle", bottle_type="Aerobic", site="Right arm", loaded_at=loaded)
+    post("/bottle", bottle_type="Anaerobic", site="Right arm", loaded_at=loaded)
+    assert "Reading recorded." in post("/reading", finding="No growth", note="Day 0 check")
+    assert "Interim report sent" in post("/report/interim")
+    with app.app_context():
+        b1 = get_db().execute("SELECT id FROM micro_bottles WHERE case_id = ? AND bottle_type = 'Aerobic'", (cid,)).fetchone()[0]
+    post("/reading", finding="Positive flag", bottle_id=b1)
+    page = client.get(url).get_data(as_text=True)
+    assert "time to positivity 14" in page
+    assert "There is growth" not in post("/report/interim")  # no isolate yet: still an interim
+    post("/work", gram_stain="Gram-negative rods")
+    assert "log the call to the clinician" in post("/report/preliminary")
+    post("/call", called_to="Dr Ward 5", result="Gram-negative rods in blood", read_back="1")
+    post("/report/preliminary")
+    post("/isolate", organism_id=org["Escherichia coli"], significance="Significant")
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM micro_isolates WHERE case_id = ?", (cid,)).fetchone()[0]
+    page = client.get(url).get_data(as_text=True)
+    assert "Reported only if Ceftriaxone is R" in page
+    i = page.index(f'action="/service/microbiology/{cid}/isolate/{iid}/ast"')
+    assert 'name="r_%d"' % abx["Meropenem"] in page[i:] and 'name="r_%d"' % abx["Vancomycin"] not in page[i:page.index("</form>", i)]
+    r = post(f"/isolate/{iid}/ast", **{f"r_{abx['Ceftriaxone']}": "S", f"rep_{abx['Ceftriaxone']}": "1",
+                                       f"r_{abx['Meropenem']}": "S", f"rep_{abx['Meropenem']}": "1",
+                                       f"r_{abx['Ertapenem']}": "S", f"rep_{abx['Ertapenem']}": "1", f"force_{abx['Ertapenem']}": "1",
+                                       f"r_{abx['Ciprofloxacin']}": "R", f"rep_{abx['Ciprofloxacin']}": "1"})
+    assert "Cascade reporting: 1 broader-spectrum" in r
+    with app.app_context():
+        rep = {r["antibiotic_id"]: r["reported"] for r in get_db().execute("SELECT * FROM micro_ast WHERE isolate_id = ?", (iid,))}
+    assert rep[abx["Meropenem"]] == 0 and rep[abx["Ertapenem"]] == 1 and rep[abx["Ceftriaxone"]] == 1
+    assert "Final report sent" in post("/report/final")
+    with app.app_context():
+        db = get_db()
+        res = db.execute("SELECT findings FROM diag_results WHERE order_id = ?", (bc["id"],)).fetchone()[0]
+        kinds = [r["kind"] for r in db.execute("SELECT kind FROM micro_reports WHERE case_id = ? ORDER BY version", (cid,))]
+    assert "Meropenem" not in res and "Ertapenem S" in res and "positive after 14" in res
+    assert kinds == ["Interim", "Interim", "Preliminary", "Final"] and "Earlier reports: v3 Preliminary" in res
+    # bug–drug mismatch: ciprofloxacin active, E. coli R
+    stew = client.get("/pharmacy/stewardship/").get_data(as_text=True)
+    assert "Ciprofloxacin 500 mg is active but Escherichia coli tested resistant to Ciprofloxacin" in stew
+    # amendment
+    assert "Enter the reason for amending the final report." in post("/amend")
+    assert "reopened for amendment" in post("/amend", reason="Second organism grew on day 3")
+    post("/isolate", organism_id=org["Klebsiella pneumoniae"], significance="Significant")
+    page = client.get(url).get_data(as_text=True)
+    with app.app_context():
+        kid = get_db().execute("SELECT id FROM micro_isolates WHERE case_id = ? ORDER BY id DESC", (cid,)).fetchone()[0]
+    j = page.index(f'action="/service/microbiology/{cid}/isolate/{kid}/ast"')
+    seg = page[j:page.index("</form>", j)]
+    assert "Intrinsic R" in seg and f'name="r_{abx["Ampicillin"]}"' in seg
+    post(f"/isolate/{kid}/ast", **{f"r_{abx['Ampicillin']}": "R", f"rep_{abx['Ampicillin']}": "1", f"r_{abx['Ceftriaxone']}": "S", f"rep_{abx['Ceftriaxone']}": "1"})
+    assert "Amended report sent" in post("/report/final")
+    with app.app_context():
+        res = get_db().execute("SELECT findings FROM diag_results WHERE order_id = ?", (bc["id"],)).fetchone()[0]
+    assert res.startswith("AMENDED FINAL REPORT") and "Reason for amendment: Second organism grew on day 3" in res
+    # incubation due: a blood culture (5 days) received 6 days ago and not final
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE micro_cases SET status = 'Incubating', received_at = datetime('now', 'localtime', '-6 days'), plated_at = NULL WHERE id = ?", (cid,))
+        case_no = db.execute("SELECT case_no FROM micro_cases WHERE id = ?", (cid,)).fetchone()[0]
+        db.commit()
+    assert case_no in client.get("/service/microbiology/?tab=Incubation+due").get_data(as_text=True)

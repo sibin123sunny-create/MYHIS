@@ -366,7 +366,7 @@ def variable_texts():
                 | set(_prot.AMR_DECISIONS) | set(_prot.REVIEW_DECISIONS) | set(_prot.SERIOUSNESS) | set(_prot.OUTCOMES) | set(_prot.ACTIONS_TAKEN) | set(_prot.CAUSALITY)
                 | set(_path.SUBCATEGORIES) | set(_path.KINDS) | set(_path.STATUSES) | set(_path.FIXATIVES) | set(_path.SLIDE_KINDS) | set(_path.STAINS)
                 | set(_path.SYNOPTIC_FIELDS) | set(_path.ADEQUACY) | set(_path.CATEGORIES) | set(_path.ADDENDUM_KINDS) | {'To accession', 'Open', 'Requested', 'Ready'}
-                | set(_mb.SPECIMENS) | set(_mb.STATUSES) | set(_mb.SIGNIFICANCE) | set(_mb.MARKERS) | set(_mb.METHODS) | set(_mb.GRAMS) | {'To receive'}
+                | set(_mb.SPECIMENS) | set(_mb.STATUSES) | set(_mb.SIGNIFICANCE) | set(_mb.MARKERS) | set(_mb.METHODS) | set(_mb.GRAMS) | {'To receive', 'Incubation due'} | set(_mb.REPORT_KINDS) | set(_mb.BOTTLE_TYPES) | set(_mb.BOTTLE_STATUSES) | set(_mb.READINGS) | set(_mb.GROUPS)
                 | set(_mo.PLACES) | set(_mo.MANNERS) | set(_mo.PREGNANCY) | set(_mo.AUTOPSY) | set(_mo.RELEASE_TO) | set(_mo.STATUSES) | set(_mo.BODY_STATUSES) | set(_mo.SOURCES.values()) | {'To register', 'Certificate due', 'In mortuary', 'Released', 'All', 'Not certified'}
                 | set(_mr.KINDS.values()) | set(_mr.REQUESTERS) | set(_mr.ITEMS) | set(_mr.DELIVERY) | set(_mr.ROI_STATUSES) | set(_mr.QUERY_STATUSES) | {'To code', 'Coded', 'Open', 'Closed'}
                 | set(_rh.DISCIPLINES) | set(_rh.DISCIPLINES.values()) | set(_rh.URGENCY) | set(_rh.STATUSES) | set(_rh.GOAL_STATUSES) | set(_rh.APPT_STATUSES) | set(_rh.ATTENDANCE) | set(_rh.ASSESSMENT_KINDS) | {b[0] for b in _rh.BARTHEL} | set(_rh.FOIS) | set(_rh.APPROVAL_STATUSES)

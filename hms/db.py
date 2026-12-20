@@ -52,6 +52,10 @@ EXTRA_COLUMNS = [
     ("ob_pregnancies", "management", "TEXT"),
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
+    ("micro_cases", "amend_reason", "TEXT"),
+    ("micro_organisms", "group_name", "TEXT"),  # MB2: Enterobacterales, Pseudomonas, … (panel + cascade)
+    ("micro_antibiotics", "generic_id", "INTEGER REFERENCES drug_generics(id)"),  # MB2: link to pharmacy (bug–drug mismatch)
+    ("micro_ast", "forced", "INTEGER NOT NULL DEFAULT 0"),  # MB2: reported despite a cascade rule  # MB2: reason while a final report is reopened for amendment
     ("service_orders", "approval_status", "TEXT"),  # PC: Required / Requested / Approved / Rejected / Not covered / Notify / Cash
     ("service_orders", "preauth_id", "INTEGER REFERENCES insurance_preauths(id)"),
     ("service_orders", "approval_no", "TEXT"),

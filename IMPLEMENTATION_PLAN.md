@@ -1768,6 +1768,55 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## HP2 — Histopathology reporting to Saudi / CAP practice (20 Dec, user asked to check and plan; not built yet)
+
+Checked online: Saudi Cancer Registry (MOH decree 1992 – notification of every cancer diagnosis is mandatory for all
+hospitals, clinics and laboratories; registrars find cases mainly from pathology reports; ICD-O-3 topography /
+morphology coding; CBAHI requires a cancer-case database where cancer is treated). CAP cancer protocols: organ-specific
+case summaries with *core* (always) and *conditional* elements in "Element: Response" synoptic format, audited in ≥ 90 %
+of definitive resections; routine surgical pathology turnaround ≥ 90 % within 2 days. ADASP / CAP quality practice:
+second-pathologist review of selected cases, critical / unexpected findings communicated and documented.
+Recommended options:
+- **Synoptic templates per organ** (`path_templates` + `path_template_fields`: field, required / conditional / optional,
+  allowed answers) seeded for breast (incl. ER, PR, HER2, Ki-67), colorectal, prostate, lung, thyroid, endometrium,
+  plus a generic one; editable. Sign-out refused while a required element is empty ("Cannot be determined" allowed).
+- **ICD-O-3 coding** on sign-out of a malignant case (topography C-code, morphology code with behaviour /3), a cancer
+  case log (`path_cancer_cases`) for the registry, export (CSV) and a *registry notification* status.
+- **Second-pathologist review** (`path_reviews`): required for malignant diagnoses (configurable) – the case can be
+  signed out only after a different pathologist agrees / disagrees with a note; intra-departmental QA list.
+- **Critical / unexpected findings call** (like microbiology): unexpected malignancy, frozen-section discordance with
+  the final diagnosis (logged automatically for QA), infection in a transplant / immunosuppressed patient; read-back.
+- **Turnaround targets** per case type (biopsy 2 working days, resection 3, cytology 2; editable) with an *overdue*
+  list and a monthly % within target.
+- **Images** (gross / microscopy photos) attached to the case and the printed report.
+- **Tumour board** list: malignant cases flagged for multidisciplinary discussion with the decision recorded.
+
+## MB2 — Microbiology workflow over days, panels and cascade, stewardship link — built (20 Dec, user: "Yes, build MB2")
+
+Practice checked online: ASM Cumitech 1C (blood cultures: daily "no growth so far" updates, a preliminary at detection
+with days to detection, bottle type and source, a positive blood culture is a critical value with read-back recorded,
+a negative final states the days incubated), Saudi tertiary labs (continuous-monitoring bottles, 5-day incubation,
+automated ID / AST with expert rules), CLSI M100 tiers and cascade reporting used by Saudi stewardship programmes (MOH
+national AMR action plan). Recommended options taken:
+- **MB2-1 Reports over days.** Every report is a numbered version (`micro_reports`: Interim / Preliminary / Final /
+  Amended, text, reason); the EMR result shows the latest with the earlier versions listed under it. *No growth so far*
+  interim ("No growth at N hours – incubation continuing"). Daily reading log (`micro_readings`). Blood culture bottles
+  (`micro_bottles`: aerobic / anaerobic / paediatric, site, loaded, flagged positive → time to positivity in hours, or
+  no growth at the end). Incubation per specimen type (`micro_incubation`, seeded: blood 5 days, urine 48 h, CSF 72 h,
+  stool 72 h, others 48 h; editable) → an *Incubation due* tab and a no-growth final refused before incubation is complete;
+  the final states the hours / days incubated. Critical call log (`micro_calls`: called by, to whom, read back, time) –
+  a positive blood / CSF preliminary needs a read-back call. Amending a final report needs a reason; the next final is
+  issued as *Amended*.
+- **MB2-2 Panels, expert rules, stewardship.** Organism groups (Enterobacterales, Pseudomonas, Acinetobacter,
+  Staphylococci, Enterococci, Streptococci, Yeasts; `micro_organisms.group_name`), a panel per group (`micro_panels`:
+  antibiotic, tier, intrinsic resistance) – the susceptibility form shows the group's panel and pre-fills intrinsic R;
+  cascade rules (`micro_cascade`: report antibiotic Y only if X is R) applied when results are saved, with a per-line
+  *always report* override. Each antibiotic links to a pharmacy generic (`micro_antibiotics.generic_id`, matched by name
+  at seed, editable); *bug–drug mismatch* = an active medication whose generic tested R on a reported isolate of the last
+  30 days – shown on the stewardship queue and the case.
+- **Not built:** breakpoint tables (licensed – S / I / R stays manual), analyser / blood culture instrument interfaces
+  (vendor), push alerts to the doctor on each interim version (the version history is on the EMR result).
+
 ## PC — Payer contracts, eligibility and prior approval for all patients — built (20 Dec, user: "Upon registration … check the
 eligibility with existing contract … Only the services needed approval will send for approval … For IP Patients pre
 approval … Implement it for all types of patients and services going forward")

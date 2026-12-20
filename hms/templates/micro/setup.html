@@ -5,15 +5,40 @@
 <div class="list-form">
 <section class="card"><h2>{{ tr("Organisms") }}</h2>
   {% for o in organisms %}<p class="small {{ 'muted' if not o.active }}">{{ o.name }} · {{ tr(o.gram) }}{% if can('microbiology', 'authorise') %}
+    <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="group"><input type="hidden" name="id" value="{{ o.id }}">
+      <select name="group_name" data-autosubmit aria-label="{{ tr('Group') }}"><option value="">{{ tr("No group") }}</option>{% for gname in groups %}<option value="{{ gname }}" {{ 'selected' if o.group_name == gname }}>{{ tr(gname) }}</option>{% endfor %}</select></form>{% elif o.group_name %} · {{ tr(o.group_name) }}{% endif %}{% if can('microbiology', 'authorise') %}
     <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="toggle"><input type="hidden" name="table" value="organism"><input type="hidden" name="id" value="{{ o.id }}"><button class="btn small ghost">{{ tr('Deactivate') if o.active else tr('Activate') }}</button></form>{% endif %}</p>{% endfor %}
   {% if can('microbiology', 'authorise') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="organism">
     <input name="name" maxlength="100" required placeholder="{{ tr('Organism') }}" aria-label="{{ tr('Organism') }}"><select name="gram" aria-label="Gram">{% for x in grams %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
 </section>
 <section class="card"><h2>{{ tr("Antibiotics") }}</h2>
   {% for b in antibiotics %}<p class="small {{ 'muted' if not b.active }}">{{ b.name }} · {{ b.drug_class or '' }}{% if can('microbiology', 'authorise') %}
+    <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="generic"><input type="hidden" name="id" value="{{ b.id }}">
+      <select name="generic_id" data-autosubmit aria-label="{{ tr('Pharmacy generic') }}"><option value="">{{ tr("No pharmacy generic") }}</option>{% for gn in generics %}<option value="{{ gn.id }}" {{ 'selected' if b.generic_id == gn.id }}>{{ gn.name }}</option>{% endfor %}</select></form>{% endif %}{% if can('microbiology', 'authorise') %}
     <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="toggle"><input type="hidden" name="table" value="antibiotic"><input type="hidden" name="id" value="{{ b.id }}"><button class="btn small ghost">{{ tr('Deactivate') if b.active else tr('Activate') }}</button></form>{% endif %}</p>{% endfor %}
   {% if can('microbiology', 'authorise') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="antibiotic">
     <input name="name" maxlength="100" required placeholder="{{ tr('Antibiotic') }}" aria-label="{{ tr('Antibiotic') }}"><input name="drug_class" maxlength="60" placeholder="{{ tr('Class') }}" aria-label="{{ tr('Class') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
 </section>
 </div>
+<section class="card"><h2>{{ tr("Panels per organism group") }}</h2>
+  {% for gname, rows in panels|groupby('group_name') %}<p class="small"><strong>{{ tr(gname) }}:</strong> {% for p in rows %}{{ p.antibiotic }} <span class="muted">({{ p.tier }})</span>{% if can('microbiology', 'authorise') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="panel_remove"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn small ghost" aria-label="{{ tr('Remove') }}">×</button></form>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endfor %}
+  {% if can('microbiology', 'authorise') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="panel_add">
+    <select name="group_name" aria-label="{{ tr('Group') }}">{% for gname in groups %}<option value="{{ gname }}">{{ tr(gname) }}</option>{% endfor %}</select>
+    <select name="antibiotic_id" aria-label="{{ tr('Antibiotic') }}">{% for b in antibiotics %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select>
+    <input type="number" name="tier" min="1" max="4" value="1" aria-label="{{ tr('Tier') }}"><button class="btn small">{{ tr("Add to panel") }}</button></form>{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Cascade reporting rules") }}</h2>
+  {% for c in cascade %}<p class="small">{{ tr(c.group_name) }}: {{ tr("%(x)s reported only if %(y)s is R", x=c.antibiotic, y=c.trigger) }}{% if can('microbiology', 'authorise') %} <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="cascade_remove"><input type="hidden" name="id" value="{{ c.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</p>{% endfor %}
+  {% if can('microbiology', 'authorise') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="cascade_add">
+    <select name="group_name" aria-label="{{ tr('Group') }}">{% for gname in groups %}<option value="{{ gname }}">{{ tr(gname) }}</option>{% endfor %}</select>
+    <select name="antibiotic_id" aria-label="{{ tr('Antibiotic') }}">{% for b in antibiotics %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select> {{ tr("only if") }}
+    <select name="trigger_id" aria-label="{{ tr('Trigger') }}">{% for b in antibiotics %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select> R <button class="btn small">{{ tr("Add rule") }}</button></form>{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Incubation before a no-growth final") }}</h2>
+  <p class="muted small">{{ tr("Hours of incubation per specimen before a no-growth final report (others: %(n)s hours).", n=default_incubation) }}</p>
+  {% for sp in specimens %}{% if sp in incubation %}<p class="small">{{ tr(sp) }}: {{ incubation[sp] }} h</p>{% endif %}{% endfor %}
+  {% if can('microbiology', 'authorise') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="incubation">
+    <select name="specimen" aria-label="{{ tr('Specimen') }}">{% for sp in specimens %}<option value="{{ sp }}">{{ tr(sp) }}</option>{% endfor %}</select>
+    <input type="number" name="hours" min="12" max="720" required aria-label="{{ tr('Hours') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}
+</section>
 {% endblock %}
