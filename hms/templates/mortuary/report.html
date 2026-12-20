@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Deaths report") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Deaths report") }}</h1></div>
+<form class="toolbar" method="get"><label>{{ tr("From") }} <input type="date" name="from" value="{{ d_from }}"></label><label>{{ tr("To") }} <input type="date" name="to" value="{{ d_to }}"></label>
+  <button class="btn">{{ tr("Show") }}</button><a class="btn ghost" href="{{ url_for('mortuary.report', **{'from': d_from, 'to': d_to, 'format': 'csv'}) }}">CSV</a></form>
+<p>{{ tr("Deaths in the period") }}: <strong>{{ rows|length }}</strong></p>
+<div class="list-form">{% for key, title in [('place', 'Place of death'), ('manner', 'Manner'), ('underlying', 'Underlying cause')] %}
+  <section class="card"><h2>{{ tr(title) }}</h2>{% for k, n in by[key] %}<p class="small">{{ tr(k) if key != 'underlying' or k == 'Not certified' else k }}: {{ n }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>{% endfor %}</div>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Death") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Died") }}</th><th>{{ tr("Place") }}</th><th>{{ tr("Manner") }}</th><th>{{ tr("Underlying cause") }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td><a class="mono" href="{{ url_for('mortuary.view', did=r.id) }}">{{ r.death_no }}</a></td><td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td><td>{{ r.died_at|nice_date }}</td><td>{{ tr(r.place) }}</td><td>{{ tr(r.manner) if r.manner else '—' }}</td><td>{{ r.underlying or '—' }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Deaths & Mortuary") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Deaths & Mortuary") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('mortuary.report') }}">{{ tr("Deaths report") }}</a> <a class="btn ghost" href="{{ url_for('mortuary.slots') }}">{{ tr("Fridge slots") }}</a></div></div>
+<section class="card"><h2>{{ tr("Fridge slots") }}</h2><div class="inline-row">
+  {% for s in slots %}<span class="badge {{ 'allergy' if s.body_id else '' }}">{{ s.code }}{% if s.body_id %} · <a href="{{ url_for('mortuary.view', did=s.death_id) }}">{{ s.patient_name }}</a>{% set h = hours_held({'received_at': s.received_at, 'released_at': none}) %}{% if h is not none and h > held_hours %} · {{ tr("over %(n)s h", n=held_hours) }}{% endif %}{% else %} · {{ tr("free") }}{% endif %}</span>{% endfor %}</div></section>
+<nav class="tabs">{% for t in ['To register', 'Certificate due', 'In mortuary', 'Released', 'All'] %}<a href="{{ url_for('mortuary.index', tab=t) }}" class="{{ 'on' if t == tab }}">{{ tr(t) }}</a>{% endfor %}</nav>
+{% if tab == 'To register' %}
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Noted in") }}</th><th>{{ tr("When") }}</th><th></th></tr></thead>
+  <tbody>{% for x in rows %}<tr><td>{{ x.p.full_name }} <span class="mono muted small">{{ x.p.mrn }}</span></td><td>{{ tr(sources[x.r.source]) }}</td><td class="nowrap">{{ x.r.at|nice_date if x.r.at else '—' }}</td>
+    <td>{% if can('mortuary', 'create') %}<a class="btn small" href="{{ url_for('mortuary.register', pid=x.p.id) }}">{{ tr("Register death") }}</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ tr("No deaths waiting to be registered.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('mortuary', 'create') %}<form method="get" action="{{ url_for('mortuary.register') }}" class="inline-row"><input name="mrn" required placeholder="{{ tr('MRN (brought in dead)') }}" aria-label="{{ tr('MRN') }}"><button class="btn small">{{ tr("Register by MRN") }}</button></form>{% endif %}
+</div>
+{% else %}
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Death") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Died") }}</th><th>{{ tr("Place") }}</th><th>{{ tr("Certificate") }}</th><th>{{ tr("Body") }}</th></tr></thead>
+  <tbody>{% for d in deaths %}<tr><td><a class="mono" href="{{ url_for('mortuary.view', did=d.id) }}">{{ d.death_no }}</a>{% if d.medico_legal %} <span class="badge allergy">{{ tr("Medico-legal") }}</span>{% endif %}</td>
+    <td>{{ d.patient_name }} <span class="mono muted small">{{ d.mrn }}</span></td><td class="nowrap">{{ d.died_at|nice_date }}</td><td>{{ tr(d.place) }}</td><td>{{ tr(d.status) }}</td>
+    <td>{% if d.body_status %}{{ tr(d.body_status) }}{% if d.slot and d.body_status == 'In mortuary' %} · {{ d.slot }}{% endif %}{% else %}—{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

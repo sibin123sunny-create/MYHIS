@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Fridge slots") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Fridge slots") }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('mortuary.index') }}">{{ tr("← Deaths") }}</a></div></div>
+<div class="card">{% for s in slots %}<p class="small {{ 'muted' if not s.active }}">{{ s.code }} · {{ s.location or '' }} · {{ tr("occupied") if s.occupied else tr("free") }}
+  {% if can('mortuary', 'edit') and not s.occupied %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ s.id }}"><button class="btn small ghost">{{ tr('Deactivate') if s.active else tr('Activate') }}</button></form>{% endif %}</p>{% endfor %}
+  {% if can('mortuary', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="code" maxlength="20" required placeholder="{{ tr('Slot code (e.g. F2-1)') }}" aria-label="{{ tr('Slot code') }}"><input name="location" maxlength="60" placeholder="{{ tr('Location') }}" aria-label="{{ tr('Location') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
+</div>
+{% endblock %}

@@ -199,6 +199,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
+    "mortuary": {
+        "title": "Mortuary",
+        "desc": "Death records, cause-of-death certificates, fridge slots and body release",
+        "icon": "🕊️",
+        "menu": [
+            {"key": "mortuary", "label": "Deaths & Mortuary", "endpoint": "mortuary.index", "blueprints": ["mortuary"],
+             "actions": ["view", "create", "edit", "verify", "release", "print"]},
+        ],
+    },
     "critical_care": {
         "title": "Critical Care",
         "desc": "Adult ICU episodes, flowsheet, devices and scores",

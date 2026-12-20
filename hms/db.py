@@ -679,6 +679,8 @@ def migrate():
     seed_pathology(db)  # HP: Cytology sub-category and starter pathology services when their codes are free
     from .microbiology import seed_microbiology
     seed_microbiology(db)  # MB: organisms, antibiotics, starter culture services
+    from .mortuary import seed_mortuary
+    seed_mortuary(db)  # MO: fridge slots F1-1 … F1-4
     from .ot_tariff import seed as seed_ot
     seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
     from .ot_pac import seed as seed_ot_consents

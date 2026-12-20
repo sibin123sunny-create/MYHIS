@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Register death") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Register death") }}</h1><p class="muted">{{ p.full_name }} <span class="mono">{{ p.mrn }}</span>{% if src %} · {{ tr(sources[src.source]) }}{% endif %}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('mortuary.index') }}">{{ tr("Cancel") }}</a></div></div>
+<form method="post" class="card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="pid" value="{{ p.id }}">
+  <div class="fgrid">
+    <div class="fld span2"><label>{{ tr("Date and time of death") }}<b class="star">*</b></label><input type="datetime-local" name="died_at" required max="{{ now }}" value="{{ default_at }}"></div>
+    <div class="fld span2"><label>{{ tr("Place of death") }}<b class="star">*</b></label><select name="place" required><option value=""></option>{% for x in places %}<option value="{{ x }}" {{ 'selected' if src and src.place == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld span4"><label class="check"><input type="checkbox" name="medico_legal" value="1"> {{ tr("Medico-legal case (police to be informed)") }}</label></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Register death") }}</button></div>
+</form>
+{% endblock %}

@@ -16112,3 +16112,98 @@ def test_mb_microbiology_culture_reports_and_antibiogram(client, app):
     assert "Staphylococcus aureus" in ab and "100%" in ab
     csv_r = client.get("/service/microbiology/antibiogram?from=2000-01-01&to=2100-01-01&format=csv")
     assert csv_r.mimetype == "text/csv" and "Staphylococcus aureus,1" in csv_r.get_data(as_text=True)
+
+
+def test_mo_mortuary_death_certificate_body_release(client, app):
+    """MO: an ER 'Deceased' disposition appears to register; registering marks the patient Deceased; the certificate
+    checks ICD-10 codes and needs the police report for a medico-legal manner (hold); the body goes into a free slot,
+    release is refused while the hold / autopsy is open, then released; corrections need a reason; brought in dead by
+    MRN; report and CSV."""
+    login(client)
+    make_user(client, app, "mort_clerk", privs=["mortuary:view", "mortuary:create"])
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        db.execute("UPDATE encounters SET er_disposition = 'Deceased', er_disposition_at = datetime('now', 'localtime', '-1 hour') WHERE id = ?", (eid,))
+        db.execute("INSERT OR IGNORE INTO icd10_codes (code, description) VALUES ('I21.9', 'Acute myocardial infarction, unspecified')")
+        db.execute("INSERT OR IGNORE INTO icd10_codes (code, description) VALUES ('I25.1', 'Atherosclerotic heart disease')")
+        other = db.execute("SELECT id, mrn FROM patients WHERE id != ? AND deleted = 0 ORDER BY id LIMIT 1", (pid,)).fetchone()
+        doc = db.execute("SELECT id FROM doctors WHERE active = 1 LIMIT 1").fetchone()[0]
+        db.commit()
+    idx = client.get("/mortuary/").get_data(as_text=True)
+    assert "ER disposition" in idx and "Register death" in idx
+    t = token(client, f"/mortuary/register?pid={pid}")
+    r = client.post("/mortuary/register", data={"_csrf": t, "pid": pid, "place": "Emergency"}, follow_redirects=True)
+    assert "Enter the date and time of death." in r.get_data(as_text=True)
+    died = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post("/mortuary/register", data={"_csrf": t, "pid": pid, "place": "Emergency", "died_at": died}, follow_redirects=True)
+    assert "registered." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        d = db.execute("SELECT * FROM mort_deaths WHERE patient_id = ?", (pid,)).fetchone()
+        assert db.execute("SELECT patient_status FROM patients WHERE id = ?", (pid,)).fetchone()[0] == "Deceased"
+        slots = {s["code"]: s["id"] for s in db.execute("SELECT id, code FROM mort_slots")}
+    did = d["id"]
+    assert "No deaths waiting to be registered." in client.get("/mortuary/").get_data(as_text=True)
+    url = f"/mortuary/{did}"
+    post = lambda path, **kw: client.post(url + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    # the clerk can register / receive but not certify
+    relogin(client, "mort_clerk")
+    t2 = token(client, url)
+    assert client.post(url + "/certify", data={"_csrf": t2, "cause_a": "x"}).status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    r = post("/certify", cause_a="Acute myocardial infarction", icd_a="X99.99", manner="Natural", doctor_id=doc)
+    assert "Line a: X99.99 is not in the ICD-10 code list." in r
+    r = post("/certify", cause_a="Acute myocardial infarction", icd_a="I21.9", interval_a="2 hours",
+             cause_b="Coronary atherosclerosis", icd_b="I25.1", interval_b="Years", manner="Pending investigation", doctor_id=doc)
+    assert "A medico-legal death needs the police report number." in r
+    r = post("/certify", cause_a="Acute myocardial infarction", icd_a="I21.9", interval_a="2 hours",
+             cause_b="Coronary atherosclerosis", icd_b="I25.1", interval_b="Years", manner="Pending investigation",
+             doctor_id=doc, police_report="RYD-2026-551")
+    assert "Cause of death certified." in r
+    with app.app_context():
+        d = get_db().execute("SELECT * FROM mort_deaths WHERE id = ?", (did,)).fetchone()
+    assert d["underlying"] == "I25.1" and d["police_hold"] == 1 and d["medico_legal"] == 1
+    # body
+    assert "Choose a free fridge slot." in post("/receive", identified_by="Brother, Ahmed")
+    assert "Body received: tag MT" in post("/receive", slot_id=slots["F1-1"], identified_by="Brother, Ahmed", belongings="Watch")
+    assert "The police hold must be lifted first." in client.get(url).get_data(as_text=True)
+    r = post("/release", release_to="Family", receiver_name="Ahmed", receiver_relation="Brother", receiver_id="1012345678")
+    assert "The police hold must be lifted first." in r
+    post("/legal", what="autopsy", autopsy="Requested")
+    post("/legal", what="lift_hold", hold_lifted_ref="Police letter 77")
+    assert "The autopsy is requested: record it as done first." in post("/release", release_to="Family", receiver_name="Ahmed",
+                                                                        receiver_relation="Brother", receiver_id="1012345678")
+    assert "Enter the autopsy findings." in post("/legal", what="autopsy", autopsy="Done")
+    post("/legal", what="autopsy", autopsy="Done", autopsy_findings="Occlusion of the LAD")
+    assert "Moved to slot F1-2." in post("/move", slot_id=slots["F1-2"], preparation="Washed")
+    assert "Enter the receiver&#39;s relation to the deceased." in post("/release", release_to="Family", receiver_name="Ahmed",
+                                                                        receiver_id="1012345678")
+    assert "Body released to Ahmed." in post("/release", release_to="Family", receiver_name="Ahmed", receiver_relation="Brother",
+                                             receiver_id="1012345678")
+    with app.app_context():
+        b = get_db().execute("SELECT * FROM mort_bodies WHERE death_id = ?", (did,)).fetchone()
+    assert b["status"] == "Released" and b["receiver_id"] == "1012345678"
+    # correction needs a reason
+    assert "enter the reason for the correction." in post("/certify", cause_a="Myocardial infarction", icd_a="I21.9",
+                                                          manner="Natural", doctor_id=doc)
+    post("/certify", cause_a="Myocardial infarction", icd_a="I21.9", manner="Natural", doctor_id=doc, police_report="RYD-2026-551",
+         reason="Autopsy findings")
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM mort_corrections WHERE death_id = ?", (did,)).fetchone()[0] == 1
+    cert = client.get(url + "/certificate").get_data(as_text=True)
+    assert "Medical certificate of cause of death" in cert and "I21.9" in cert
+    assert b["tag_no"] in client.get(url + "/tag").get_data(as_text=True)
+    # brought in dead by MRN: medico-legal; natural death needs the certificate before release
+    r = client.get(f"/mortuary/register?mrn={other['mrn']}")
+    assert r.status_code == 200 and "Register death" in r.get_data(as_text=True)
+    client.post("/mortuary/register", data={"_csrf": t, "pid": other["id"], "place": "Brought in dead", "died_at": died})
+    with app.app_context():
+        d2 = get_db().execute("SELECT * FROM mort_deaths WHERE patient_id = ?", (other["id"],)).fetchone()
+    assert d2["medico_legal"] == 1
+    rep = client.get("/mortuary/report?from=2000-01-01&to=2100-01-01").get_data(as_text=True)
+    assert "Deaths in the period" in rep and d["death_no"] in rep
+    csv_r = client.get("/mortuary/report?from=2000-01-01&to=2100-01-01&format=csv")
+    assert csv_r.mimetype == "text/csv" and "I21.9" in csv_r.get_data(as_text=True)

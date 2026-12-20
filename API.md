@@ -1219,6 +1219,18 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/service/microbiology/antibiogram` | `micro.antibiogram` | microbiology or infection_control (view; shared) | Cumulative antibiogram (CLSI M39 first isolate per patient per organism, % susceptible, < 30 isolates flagged; setting / specimen filters; `format=csv`, audited). (MB) |
 | GET | `/service/microbiology/alerts` | `micro.alerts` | microbiology or infection_control (view; shared) | Reported isolates with an alert marker (MRSA, VRE, ESBL, carbapenemase …). (MB) |
 | GET | `/service/microbiology/<int:cid>/print` | `micro.print_report` | microbiology (print) | Preliminary / final microbiology report (reported antibiotics only; audited). (MB) |
+| GET | `/mortuary/` | `mortuary.index` | mortuary (view) | Fridge slots; deaths to register (ER Deceased, IP discharge Death, neonatal death, ICU / NICU Died, patients marked Deceased, without a record) and deaths by tab. (MO) |
+| GET, POST | `/mortuary/register` | `mortuary.register` | mortuary (create) | Register a death (`pid` or `mrn` for brought in dead): time, place, medico-legal; sets the patient Deceased. (MO) |
+| GET | `/mortuary/<int:did>` | `mortuary.view` | mortuary (view) | Death record: certificate, police / autopsy, body. (MO) |
+| POST | `/mortuary/<int:did>/certify` | `mortuary.certify` | mortuary (verify) | Medical certificate of cause of death (Part I a–d with intervals and ICD-10 codes checked, Part II, manner, pregnancy status, certifying doctor, medico-legal police report); a correction needs a reason (kept). (MO) |
+| POST | `/mortuary/<int:did>/legal` | `mortuary.legal` | mortuary (edit) | Lift the police hold (reference) or record the autopsy (Not required / Requested / Done + findings). (MO) |
+| POST | `/mortuary/<int:did>/receive` | `mortuary.receive` | mortuary (create) | Receive the body: tag number, free fridge slot, identified by, belongings. (MO) |
+| POST | `/mortuary/<int:did>/move` | `mortuary.move` | mortuary (edit) | Move the body to another free slot (washing / preparation note). (MO) |
+| POST | `/mortuary/<int:did>/release` | `mortuary.release` | mortuary (release) | Release to family / funeral service / police / another facility (receiver's name, relation, ID, phone); refused with a police hold, a requested autopsy or (natural deaths) no certificate. (MO) |
+| GET | `/mortuary/<int:did>/certificate` | `mortuary.certificate` | mortuary (print) | Bilingual medical certificate of cause of death (audited). (MO) |
+| GET | `/mortuary/<int:did>/tag` | `mortuary.tag` | mortuary (print) | Body identification tag with the tag number as Code 128 (audited). (MO) |
+| GET, POST | `/mortuary/slots` | `mortuary.slots` | mortuary (view; POST edit) | Fridge slots: add, activate / deactivate (not while occupied). (MO) |
+| GET | `/mortuary/report` | `mortuary.report` | mortuary (view) | Deaths in a period by place, manner and underlying cause; `format=csv` (audited). (MO) |
 | GET | `/radiology/` | `radiology.worklist` | rad_worklist | Worklist |
 | GET | `/radiology/authorise` | `radiology.authorise` | rad_authorise | Authorise |
 | GET,POST | `/radiology/authorise/<int:rid>` | `radiology.authorise_result` | rad_authorise | Authorise result |

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ d.death_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1><span class="mono">{{ d.death_no }}</span> <span class="badge">{{ tr(d.status) }}</span>{% if d.medico_legal %} <span class="badge allergy">{{ tr("Medico-legal") }}</span>{% endif %}{% if d.police_hold and not d.hold_lifted_at %} <span class="badge allergy">{{ tr("Police hold") }}</span>{% endif %}</h1>
+    <p class="muted">{{ d.patient_name }} <span class="mono">{{ d.mrn }}</span>{% if d.gender %} · {{ tr(d.gender) }}{% endif %} · {{ tr("Died") }} {{ d.died_at|nice_date }} {{ d.died_at[11:16]|time12 }} · {{ tr(d.place) }}</p></div>
+  <div class="actions">{% if d.status == 'Certified' and can('mortuary', 'print') %}<a class="btn ghost" href="{{ url_for('mortuary.certificate', did=d.id) }}" target="_blank">{{ tr("Print certificate") }}</a>{% endif %}
+    {% if b and can('mortuary', 'print') %}<a class="btn ghost" href="{{ url_for('mortuary.tag', did=d.id) }}" target="_blank">{{ tr("Print tag") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('mortuary.index', tab='All') }}">{{ tr("← Deaths") }}</a></div>
+</div>
+<section class="card" id="certificate">
+  <h2>{{ tr("Medical certificate of cause of death") }}</h2>
+  {% if d.status == 'Certified' %}
+    <table>{% for k in 'abcd' %}{% if d['cause_' ~ k] %}<tr><td>{{ k }})</td><td>{{ d['cause_' ~ k] }}</td><td class="mono">{{ d['icd_' ~ k] or '' }}</td><td>{{ d['interval_' ~ k] or '' }}</td></tr>{% endif %}{% endfor %}</table>
+    {% if d.contributing %}<p><strong>{{ tr("Part II") }}:</strong> {{ d.contributing }}</p>{% endif %}
+    <p>{{ tr("Manner") }}: {{ tr(d.manner) }}{% if d.pregnancy %} · {{ tr(d.pregnancy) }}{% endif %}{% if d.police_report %} · {{ tr("Police report") }} {{ d.police_report }}{% endif %}</p>
+    <p class="muted small">{{ tr("Certified by") }} {{ d.certifier_name }} · {{ d.certified_at|nice_date }}</p>
+    {% for c in corrections %}<p class="small muted">{{ tr("Corrected") }} {{ c.created_at|nice_date }} · {{ c.by_name }} · {{ c.reason }} ({{ tr("was") }}: {{ c.previous }})</p>{% endfor %}
+  {% endif %}
+  {% if can('mortuary', 'verify') %}
+  <details {{ 'open' if d.status != 'Certified' }}><summary class="small">{{ tr("Correct the certificate") if d.status == 'Certified' else tr("Certify the cause of death") }}</summary>
+  <form method="post" action="{{ url_for('mortuary.certify', did=d.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p class="muted small">{{ tr("Part I: the disease or condition directly leading to death on line a, then the conditions that caused it, with the underlying cause on the lowest line used.") }}</p>
+    {% for k in 'abcd' %}<div class="inline-row"><span>{{ k }})</span><input name="cause_{{ k }}" maxlength="200" class="grow" value="{{ d['cause_' ~ k] or '' }}" aria-label="{{ tr('Cause') }} {{ k }}" {{ 'required' if k == 'a' }}>
+      <input name="icd_{{ k }}" maxlength="10" size="7" placeholder="ICD-10" value="{{ d['icd_' ~ k] or '' }}" aria-label="ICD-10 {{ k }}">
+      <input name="interval_{{ k }}" maxlength="40" size="12" placeholder="{{ tr('Interval') }}" value="{{ d['interval_' ~ k] or '' }}" aria-label="{{ tr('Interval') }} {{ k }}"></div>{% endfor %}
+    <div class="fgrid">
+      <div class="fld span4"><label>{{ tr("Part II: other significant conditions") }}</label><input name="contributing" maxlength="300" value="{{ d.contributing or '' }}"></div>
+      <div class="fld"><label>{{ tr("Manner") }}</label><select name="manner" required><option value=""></option>{% for m in manners %}<option value="{{ m }}" {{ 'selected' if d.manner == m }}>{{ tr(m) }}</option>{% endfor %}</select></div>
+      {% if woman %}<div class="fld span2"><label>{{ tr("Pregnancy status") }}</label><select name="pregnancy"><option value=""></option>{% for m in pregnancy %}<option value="{{ m }}" {{ 'selected' if d.pregnancy == m }}>{{ tr(m) }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="fld"><label>{{ tr("Certifying doctor") }}</label><select name="doctor_id" required><option value=""></option>{% for x in doctors %}<option value="{{ x.id }}" {{ 'selected' if d.certified_doctor_id == x.id }}>{{ x.full_name }}</option>{% endfor %}</select></div>
+      <div class="fld"><label class="check"><input type="checkbox" name="medico_legal" value="1" {{ 'checked' if d.medico_legal }}> {{ tr("Medico-legal case") }}</label></div>
+      <div class="fld"><label>{{ tr("Police report no.") }}</label><input name="police_report" maxlength="60" value="{{ d.police_report or '' }}"></div>
+      {% if d.status == 'Certified' %}<div class="fld span2"><label>{{ tr("Reason for the correction") }}<b class="star">*</b></label><input name="reason" maxlength="300"></div>{% endif %}
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save certificate") }}</button></div>
+  </form></details>{% endif %}
+</section>
+<section class="card" id="legal">
+  <h2>{{ tr("Police and autopsy") }}</h2>
+  <p class="small">{{ tr("Autopsy") }}: {{ tr(d.autopsy) }}{% if d.autopsy_findings %} · {{ d.autopsy_findings }}{% endif %}{% if d.hold_lifted_at %} · {{ tr("Police hold lifted") }} {{ d.hold_lifted_at|nice_date }} ({{ d.hold_lifted_ref }}){% endif %}</p>
+  {% if can('mortuary', 'edit') %}
+  {% if d.police_hold and not d.hold_lifted_at %}<form method="post" action="{{ url_for('mortuary.legal', did=d.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="lift_hold">
+    <input name="hold_lifted_ref" maxlength="100" required placeholder="{{ tr('Police release reference') }}" aria-label="{{ tr('Police release reference') }}"><button class="btn small">{{ tr("Lift police hold") }}</button></form>{% endif %}
+  <form method="post" action="{{ url_for('mortuary.legal', did=d.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="autopsy">
+    <select name="autopsy" aria-label="{{ tr('Autopsy') }}">{% for a in autopsy %}<option value="{{ a }}" {{ 'selected' if d.autopsy == a }}>{{ tr(a) }}</option>{% endfor %}</select>
+    <input name="autopsy_findings" maxlength="2000" class="grow" placeholder="{{ tr('Findings (when done)') }}" value="{{ d.autopsy_findings or '' }}" aria-label="{{ tr('Findings') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}
+</section>
+<section class="card" id="body">
+  <h2>{{ tr("Body") }}</h2>
+  {% if not b %}
+    {% if can('mortuary', 'create') %}<form method="post" action="{{ url_for('mortuary.receive', did=d.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Fridge slot") }}</label><select name="slot_id" required><option value=""></option>{% for s in free %}<option value="{{ s.id }}">{{ s.code }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Received from") }}</label><input name="received_from" maxlength="100"></div>
+      <div class="fld span2"><label>{{ tr("Identified by") }}<b class="star">*</b></label><input name="identified_by" maxlength="150" required></div>
+      <div class="fld span4"><label>{{ tr("Belongings") }}</label><input name="belongings" maxlength="500"></div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Receive body") }}</button></div></form>
+    {% else %}<p class="muted">{{ tr("Not received yet.") }}</p>{% endif %}
+  {% else %}
+    <p>{{ tr("Tag") }} <span class="mono">{{ b.tag_no }}</span> · {{ tr(b.status) }}{% if b.status == 'In mortuary' %} · {{ tr("slot") }} {{ b.slot }}{% endif %} · {{ tr("received") }} {{ b.received_at|nice_date }} {{ b.received_at[11:16]|time12 }}{% if held is not none %} · {{ held }} h{% if held > held_hours and b.status == 'In mortuary' %} <span class="badge allergy">{{ tr("over %(n)s h", n=held_hours) }}</span>{% endif %}{% endif %}</p>
+    <p class="small">{{ tr("Identified by") }}: {{ b.identified_by }}{% if b.belongings %} · {{ tr("Belongings") }}: {{ b.belongings }}{% endif %}{% if b.preparation %} · {{ b.preparation }}{% endif %}</p>
+    {% if b.status == 'Released' %}<p>{{ tr("Released") }} {{ b.released_at|nice_date }} {{ tr("to") }} {{ b.receiver_name }} ({{ tr(b.release_to) }}{% if b.receiver_relation %}, {{ b.receiver_relation }}{% endif %}) · {{ tr("ID") }} {{ b.receiver_id }}{% if b.destination %} · {{ b.destination }}{% endif %}</p>
+    {% else %}
+      {% if can('mortuary', 'edit') %}<form method="post" action="{{ url_for('mortuary.move', did=d.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <select name="slot_id" aria-label="{{ tr('Fridge slot') }}">{% for s in free %}<option value="{{ s.id }}">{{ s.code }}</option>{% endfor %}</select>
+        <input name="preparation" maxlength="300" placeholder="{{ tr('Washing / preparation note') }}" aria-label="{{ tr('Washing / preparation note') }}"><button class="btn small">{{ tr("Move") }}</button></form>{% endif %}
+      {% for m in problems %}<p class="warn small">{{ msg(m) }}</p>{% endfor %}
+      {% if can('mortuary', 'release') and not problems %}<form method="post" action="{{ url_for('mortuary.release', did=d.id) }}" class="fgrid" data-confirm="{{ tr('Release the body? This is recorded and cannot be undone.') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="fld"><label>{{ tr("Release to") }}</label><select name="release_to" required>{% for r in release_to %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+        <div class="fld span2"><label>{{ tr("Receiver's name") }}<b class="star">*</b></label><input name="receiver_name" maxlength="150" required></div>
+        <div class="fld"><label>{{ tr("Relation") }}</label><input name="receiver_relation" maxlength="60"></div>
+        <div class="fld"><label>{{ tr("ID number") }}<b class="star">*</b></label><input name="receiver_id" maxlength="40" required></div>
+        <div class="fld"><label>{{ tr("Mobile") }}</label><input name="receiver_phone" maxlength="20" inputmode="tel"></div>
+        <div class="fld span2"><label>{{ tr("Receiving facility (transfer)") }}</label><input name="destination" maxlength="150"></div>
+        <div class="form-actions"><button class="btn primary">{{ tr("Release body") }}</button></div></form>{% endif %}
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

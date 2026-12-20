@@ -1,0 +1,15 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}
+{% block title %}{{ d.death_no }}{% endblock %}
+{% block sheet %}
+<h1>{{ bi("Medical certificate of cause of death") }}</h1>
+<p><strong>{{ d.patient_name }}</strong>{% if d.full_name_ar %} · {{ d.full_name_ar }}{% endif %} · {{ bi("MRN") }} {{ d.mrn }}{% if d.gender %} · {{ bi(d.gender) }}{% endif %}{% if d.date_of_birth %} · {{ bi("Date of birth") }} {{ d.date_of_birth }}{% endif %}</p>
+<p>{{ bi("Date and time of death") }}: {{ d.died_at }} · {{ bi("Place of death") }}: {{ bi(d.place) }} · {{ bi("Death no.") }} {{ d.death_no }}</p>
+<h2>{{ bi("Part I") }}</h2>
+<table><tr><th></th><th>{{ bi("Cause") }}</th><th>ICD-10</th><th>{{ bi("Interval") }}</th></tr>
+{% for k in 'abcd' %}{% if d['cause_' ~ k] %}<tr><td>{{ k }})</td><td>{{ d['cause_' ~ k] }}</td><td>{{ d['icd_' ~ k] or '' }}</td><td>{{ d['interval_' ~ k] or '' }}</td></tr>{% endif %}{% endfor %}</table>
+{% if d.contributing %}<p><strong>{{ bi("Part II") }}:</strong> {{ d.contributing }}</p>{% endif %}
+<p>{{ bi("Manner") }}: {{ bi(d.manner) }}{% if d.pregnancy %} · {{ bi("Pregnancy status") }}: {{ bi(d.pregnancy) }}{% endif %}{% if d.medico_legal %} · {{ bi("Medico-legal case") }}{% if d.police_report %} ({{ d.police_report }}){% endif %}{% endif %}</p>
+<p>{{ bi("Autopsy") }}: {{ bi(d.autopsy) }}</p>
+<p class="sign">{{ bi("Certifying doctor") }}: {{ d.certifier_name }} · {{ d.certified_at }} · {{ bi("Signature and stamp") }}: ______________________</p>
+{% endblock %}

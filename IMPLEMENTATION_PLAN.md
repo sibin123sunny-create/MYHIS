@@ -1768,6 +1768,30 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## MO — Mortuary (20 Dec, user: "Start Mortuary") — built
+
+Until now a death was noted separately in the ER disposition (the only place that marked the patient Deceased), the IP
+discharge type *Death*, the neonatal death on the labour page and the ICU / NICU episode ending *Died*. Recommended
+options taken (WHO international form of the medical certificate of cause of death, MOH death notification practice –
+the official death certificate is issued by Civil Affairs from the hospital's notification –, CBAHI patient
+identification and medico-legal requirements):
+- **One death record per patient** (`mort_deaths`, menu *Deaths & Mortuary* `mortuary` view / create / verify / release
+  / print in a new *Mortuary* module, granted by hand). *Deaths to register* is computed from the five sources above
+  (patients without a record); registering links the visit / admission, sets `patients.patient_status = 'Deceased'`
+  and audits. Brought-in-dead deaths are registered by MRN.
+- **Medical certificate of cause of death** (WHO form): Part I a–d (each cause with interval and an ICD-10 code checked
+  against the code master), Part II contributing conditions, manner (natural / accident / suicide / homicide / pending
+  investigation / undetermined), pregnancy status for women 10–54, certified by a doctor (`mortuary:verify`); a
+  certificate can be corrected only with a reason (kept). Bilingual print (patient print).
+- **Medico-legal:** a non-natural or undetermined manner, or a ticked medico-legal case, needs the police report number
+  and places a police hold; autopsy Not required / Requested / Done (findings).
+- **Body tracking:** `mort_slots` (fridge compartments, seeded F1-1 … F1-4, editable), `mort_bodies` (tag number,
+  received, identified by, belongings, slot – one body per slot, moves audited, washing / preparation note); an
+  identification tag print (Code 128 of the tag). Release to the family / funeral service / police / another facility
+  with the receiver's name, relation, ID and phone, refused while a police hold or a requested autopsy is open or
+  (natural deaths) before the certificate. Bodies held more than 72 hours are flagged.
+- **Report:** deaths in a period by place, manner and underlying cause (Part I lowest line), fridge occupancy, CSV.
+
 ## MB — Microbiology and antibiogram (20 Dec, user: "Microbiology and Antibiogram (Lab)") — built
 
 Until now cultures (L013 urine, L014 blood) were ordinary lab tests with a text result. Recommended options taken

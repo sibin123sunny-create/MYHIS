@@ -4559,3 +4559,76 @@ CREATE TABLE IF NOT EXISTS micro_ast (
     UNIQUE (isolate_id, antibiotic_id)
 );
 CREATE INDEX IF NOT EXISTS ix_micro_ast_isolate_id ON micro_ast(isolate_id);
+
+-- MO deaths and mortuary: one death record per patient (cause-of-death certificate, medico-legal, autopsy), fridge
+-- slots, the body (tag, slot, identification, release) and certificate corrections
+CREATE TABLE IF NOT EXISTS mort_deaths (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    death_no            TEXT    NOT NULL UNIQUE,
+    patient_id          INTEGER NOT NULL UNIQUE REFERENCES patients(id),
+    died_at             TEXT    NOT NULL,
+    place               TEXT    NOT NULL,
+    source              TEXT,
+    source_id           INTEGER,
+    encounter_id        INTEGER REFERENCES encounters(id),
+    admission_id        INTEGER REFERENCES admissions(id),
+    status              TEXT    NOT NULL DEFAULT 'Registered',
+    cause_a TEXT, interval_a TEXT, icd_a TEXT,
+    cause_b TEXT, interval_b TEXT, icd_b TEXT,
+    cause_c TEXT, interval_c TEXT, icd_c TEXT,
+    cause_d TEXT, interval_d TEXT, icd_d TEXT,
+    contributing        TEXT,
+    underlying          TEXT,
+    manner              TEXT,
+    pregnancy           TEXT,
+    medico_legal        INTEGER NOT NULL DEFAULT 0,
+    police_report       TEXT,
+    police_hold         INTEGER NOT NULL DEFAULT 0,
+    hold_lifted_at      TEXT,
+    hold_lifted_ref     TEXT,
+    hold_lifted_by      INTEGER REFERENCES users(id),
+    autopsy             TEXT    NOT NULL DEFAULT 'Not required',
+    autopsy_findings    TEXT,
+    certified_doctor_id INTEGER REFERENCES doctors(id),
+    certified_at        TEXT,
+    certified_by        INTEGER REFERENCES users(id),
+    registered_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    registered_by       INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS mort_corrections (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    death_id    INTEGER NOT NULL REFERENCES mort_deaths(id),
+    previous    TEXT,
+    reason      TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_mort_corrections_death_id ON mort_corrections(death_id);
+CREATE TABLE IF NOT EXISTS mort_slots (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    code      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    location  TEXT,
+    active    INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS mort_bodies (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    death_id           INTEGER NOT NULL UNIQUE REFERENCES mort_deaths(id),
+    tag_no             TEXT    NOT NULL UNIQUE,
+    slot_id            INTEGER REFERENCES mort_slots(id),
+    status             TEXT    NOT NULL DEFAULT 'In mortuary',
+    received_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by        INTEGER REFERENCES users(id),
+    received_from      TEXT,
+    identified_by      TEXT,
+    belongings         TEXT,
+    preparation        TEXT,
+    released_at        TEXT,
+    released_by        INTEGER REFERENCES users(id),
+    release_to         TEXT,
+    receiver_name      TEXT,
+    receiver_relation  TEXT,
+    receiver_id        TEXT,
+    receiver_phone     TEXT,
+    destination        TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mort_bodies_slot_in ON mort_bodies(slot_id) WHERE status = 'In mortuary';
