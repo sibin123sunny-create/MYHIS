@@ -17438,3 +17438,47 @@ def test_gl2_sweep_posts_bills_payments_changes_and_reversals(client, app):
         assert j["entry_date"][:7] > period and "dated" in j["narration"]
         assert get_db().execute("SELECT COUNT(*) FROM gl_exceptions").fetchone()[0] == 0
     client.post("/finance/ledger/periods", data={"_csrf": t, "period": period})
+
+
+def test_gl3_stock_cost_consignment_bank_rec_close_checklist(client, app):
+    """GL3: a day's stock use posts cost of goods against inventory (owned batches only, transfers left out); the bank
+    reconciliation ticks ledger lines and refuses an unexplained difference; the periods page shows the close checklist."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        store = db.execute("SELECT id FROM inv_stores LIMIT 1").fetchone()[0]
+        item = db.execute("SELECT id FROM drug_items LIMIT 1").fetchone()[0]
+        own = db.execute("INSERT INTO stock_batches (store_id, item_id, batch_no, qty, cost_rate) VALUES (?, ?, 'B1', 10, 4)", (store, item)).lastrowid
+        cons = db.execute("INSERT INTO stock_batches (store_id, item_id, batch_no, qty, cost_rate, consignment) VALUES (?, ?, 'C1', 10, 9, 1)",
+                          (store, item)).lastrowid
+        for b, q, k in [(own, -3, "Dispense"), (own, -1, "Adjustment"), (own, -2, "Transfer out"), (cons, -5, "Dispense")]:
+            db.execute("INSERT INTO stock_moves (store_id, item_id, batch_id, qty, kind) VALUES (?, ?, ?, ?, ?)", (store, item, b, q, k))
+        db.commit()
+    t = token(client, "/finance/ledger/postings")
+    client.post("/finance/ledger/postings", data={"_csrf": t, "what": "sweep"})
+
+    def bal(code):
+        with app.app_context():
+            return round(get_db().execute("""SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM gl_lines l JOIN gl_accounts a ON a.id = l.account_id
+                                             WHERE a.code = ?""", (code,)).fetchone()[0], 2)
+    assert bal("5100") == 12 and bal("5110") == 4 and bal("1300") == -16
+    with app.app_context():
+        db = get_db()
+        acc = {r["code"]: r["id"] for r in db.execute("SELECT code, id FROM gl_accounts")}
+        from hms.gl import create_journal
+        create_journal(db, date.today().isoformat(), "Capital paid in", [{"account_id": acc["1150"], "debit": 1000},
+                                                                          {"account_id": acc["3100"], "credit": 1000}], post=True)
+        db.commit()
+        line = db.execute("SELECT id FROM gl_lines WHERE account_id = ? AND debit = 1000", (acc["1150"],)).fetchone()[0]
+    url = f"/finance/ledger/bank-reconciliation?account_id={acc['1150']}"
+    assert "Lines not yet on a statement" in client.get(url).get_data(as_text=True)
+    r = client.post(url, data={"_csrf": t, "account_id": acc["1150"], "statement_date": date.today().isoformat(), "statement_balance": "900",
+                               "line_id": line}, follow_redirects=True).get_data(as_text=True)
+    assert "explain the difference" in r
+    with app.app_context():
+        assert get_db().execute("SELECT reconciled_on FROM gl_lines WHERE id = ?", (line,)).fetchone()[0] is None
+    r = client.post(url, data={"_csrf": t, "account_id": acc["1150"], "statement_date": date.today().isoformat(), "statement_balance": "1000",
+                               "line_id": line}, follow_redirects=True).get_data(as_text=True)
+    assert "Bank reconciliation saved." in r
+    page = client.get("/finance/ledger/periods").get_data(as_text=True)
+    assert "Before closing" in page and "Bank reconciled to a statement" in page

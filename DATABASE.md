@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 358 tables, 33 domains |
+| Size today | 359 tables, 33 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,14 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Stock cost, bank reconciliation (GL3)
+
+Automatic source `stock_day` (id = `YYYYMMDD`): the day's owned stock movements at cost excluding the purchase VAT
+(`cost_rate` / (1 + the batch's GRN tax rate)); GRN, purchase returns and transfers left out; rules `cogs`,
+`stock_adjust` (account 5110 added), `stock_opening`; consignment invoices debit `cogs`; petty cash top-ups credit
+`petty_replenish` (bank). `gl_lines.reconciled_on` (statement date the line was matched); `gl_bank_recs` (account,
+statement date / balance, cleared balance, difference, note).
 
 #### Automatic ledger postings (GL2)
 

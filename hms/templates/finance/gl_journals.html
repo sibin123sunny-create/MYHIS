@@ -2,7 +2,7 @@
 {% from "finance/_acc.html" import acc_name %}
 {% block title %}{{ tr("Journal Vouchers") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ tr("Journal Vouchers") }}</h1><a class="btn ghost" href="{{ url_for('gl.postings') }}">{{ tr("Ledger postings") }}</a> <a class="btn ghost" href="{{ url_for('gl.periods') }}">{{ tr("Fiscal periods") }}</a></div>
+<div class="head"><h1>{{ tr("Journal Vouchers") }}</h1><a class="btn ghost" href="{{ url_for('gl.postings') }}">{{ tr("Ledger postings") }}</a> <a class="btn ghost" href="{{ url_for('gl.bank_rec') }}">{{ tr("Bank reconciliation") }}</a> <a class="btn ghost" href="{{ url_for('gl.periods') }}">{{ tr("Fiscal periods") }}</a></div>
 <form class="toolbar" method="get"><select name="status" data-autosubmit aria-label="{{ tr('Status') }}"><option value="">{{ tr("All") }}</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ tr(s) }}</option>{% endfor %}</select></form>
 <div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Voucher") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Narration") }}</th><th class="right">{{ tr("Amount") }}</th><th>{{ tr("Status") }}</th></tr></thead>
 <tbody>{% for j in rows %}<tr><td><a class="mono" href="{{ url_for('gl.journal', jid=j.id) }}">{{ j.voucher_no }}</a></td><td>{{ j.entry_date }}</td><td>{{ j.narration }}<div class="muted small">{{ j.by_name or '' }}{% if j.source %} · {{ j.source }}{% endif %}</div></td><td class="right">{{ '%.2f'|format(j.total) }}</td><td>{{ tr(j.status) }}</td></tr>

@@ -5063,3 +5063,4 @@ No development commits on 12 and 13 Dec.
 - **FA5:** petty cash funds per custodian with vouchers (receipt number, single-voucher limit approval), replenishment claims paid by finance, cash counts.
 - **GL1:** general ledger core – Saudi starter chart of accounts (Arabic names), cost centres, monthly periods with close, journal vouchers posted by another user and reversed (never edited), account ledger and trial balance. Advance applications no longer get receipt numbers.
 - **GL2:** automatic ledger postings as a sweep (page + hourly job) for bills, payments, advances, deposits, card settlements, petty cash and supplier invoices / payments – changes post the difference, unmapped documents are listed, never block billing.
+- **GL3:** daily stock cost of goods posting (owned stock at cost excl. VAT; consignment invoices to cost), petty cash top-ups from the bank, bank reconciliation against statements, month-close checklist.

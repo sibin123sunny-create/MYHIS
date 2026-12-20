@@ -54,6 +54,7 @@ EXTRA_COLUMNS = [
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("micro_cases", "amend_reason", "TEXT"),
     ("cashier_shifts", "deposit_id", "INTEGER REFERENCES bank_deposits(id)"),  # FA4: the bank deposit of its cash
+    ("gl_lines", "reconciled_on", "TEXT"),  # GL3: bank statement date the line was matched on
     ("encounters", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: the company paying (payer Corporate)
     ("bills", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: copied from the visit in recalc
     ("payments", "receipt_no", "TEXT"),  # FA1: RCT… receipt / RFV… refund voucher number

@@ -5448,3 +5448,17 @@ CREATE TABLE IF NOT EXISTS gl_exceptions (
 );
 CREATE INDEX IF NOT EXISTS ix_gl_exceptions_source ON gl_exceptions(source, source_id);
 CREATE INDEX IF NOT EXISTS ix_gl_journals_source ON gl_journals(source, source_id);
+
+-- GL3 bank reconciliation of a ledger bank account against the bank statement
+CREATE TABLE IF NOT EXISTS gl_bank_recs (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id         INTEGER NOT NULL REFERENCES gl_accounts(id),
+    statement_date     TEXT    NOT NULL,
+    statement_balance  REAL    NOT NULL,
+    cleared_balance    REAL    NOT NULL,
+    difference         REAL    NOT NULL,
+    note               TEXT,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by         INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_gl_bank_recs_account_id ON gl_bank_recs(account_id);

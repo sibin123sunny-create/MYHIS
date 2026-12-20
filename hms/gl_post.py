@@ -17,6 +17,9 @@ Targets (VAT-inclusive prices, VAT from the e-invoice rules when e-invoicing is 
 - petty fund set-up: Dr petty cash; Cr bank.  replenishment paid: Dr petty cash expenses + VAT input; Cr cash of mode.
 - supplier invoice (approved): Dr inventory (net of tax) + Dr VAT input; Cr supplier payables.
 - supplier payment: Dr supplier payables; Cr cash account of the mode.
+- stock day (GL3): stock leaving the stores that day at cost excl. purchase VAT (owned batches; GRN / returns /
+  transfers left out): Dr cost of goods (used), stock adjustments, opening balance (stock entries); Cr inventory.
+  Consignment invoices debit cost of goods (the stock was used); petty cash top-ups come from the bank.
 """
 from datetime import date
 
@@ -32,9 +35,14 @@ DEFAULT_RULES = {
     "pay:Insurance / corporate credit": "1220", "pay:Advance": "2300", "advances": "2300", "bank": "1150",
     "cash_on_hand": "1110", "card_transit": "1130", "card_fees": "5320", "petty_cash": "1120",
     "petty_expense": "5310", "inventory": "1300", "payables": "2100",
+    "cogs": "5100", "stock_adjust": "5110", "stock_opening": "3300", "petty_replenish": "1150",
 }
 SOURCES = ["bill", "payment", "advance", "deposit", "card_settlement", "petty_fund", "petty_claim", "supplier_invoice",
-           "supplier_payment"]
+           "supplier_payment", "stock_day"]
+# stock movements that are not consumption: valued through the supplier invoice (GRN, returns) or moving inside stores
+STOCK_SKIP = ("GRN", "Purchase return", "Transfer out", "Transfer in")
+# cost of a movement excluding the purchase VAT (input VAT is posted from the supplier invoice); + = stock leaves
+STOCK_VALUE = """-m.qty * b.cost_rate / (1 + COALESCE((SELECT g.tax_rate FROM grn_lines g WHERE g.batch_id = b.id LIMIT 1), 0) / 100.0)"""
 
 
 def seed_rules(db):
@@ -152,13 +160,23 @@ def _docs(db):
                                   (SELECT COALESCE(SUM(vat), 0) FROM petty_vouchers v WHERE v.replenishment_id = c.id) AS vat, c.amount
                            FROM petty_replenishments c""",
                         lambda r, rules: _petty_claim(rules, r)),
-        "supplier_invoice": ("""SELECT s.id, s.status || '|' || s.payable AS fp, s.invoice_date AS day, s.doc_no AS label, s.status, s.payable,
+        "supplier_invoice": ("""SELECT s.id, s.status || '|' || s.payable || '|' || s.consignment AS fp, s.invoice_date AS day, s.doc_no AS label,
+                                       s.status, s.payable, s.consignment,
                                        (SELECT COALESCE(SUM(l.tax_amount), 0) FROM grn_lines l JOIN grns g ON g.id = l.grn_id WHERE g.invoice_id = s.id)
                                      - (SELECT COALESCE(SUM(tax), 0) FROM purchase_returns pr WHERE pr.invoice_id = s.id) AS tax
                                 FROM supplier_invoices s""",
                              lambda r, rules: _supplier_invoice(rules, r)),
         "supplier_payment": ("""SELECT id, amount || '|' || mode AS fp, paid_on AS day, pay_no AS label, amount, mode FROM supplier_payments""",
                              lambda r, rules: _two(rules, "payables", f"pay:{r['mode']}", r["amount"])),
+        "stock_day": (f"""SELECT CAST(replace(date(m.at), '-', '') AS INTEGER) AS id, date(m.at) AS day, date(m.at) AS label,
+                                 COUNT(*) || '|' || ROUND(SUM({STOCK_VALUE}), 2) AS fp,
+                                 ROUND(SUM(CASE WHEN m.kind = 'Stock entry' THEN {STOCK_VALUE} ELSE 0 END), 2) AS opening,
+                                 ROUND(SUM(CASE WHEN m.kind = 'Adjustment' THEN {STOCK_VALUE} ELSE 0 END), 2) AS adjust,
+                                 ROUND(SUM(CASE WHEN m.kind NOT IN ('Stock entry', 'Adjustment') THEN {STOCK_VALUE} ELSE 0 END), 2) AS used
+                          FROM stock_moves m JOIN stock_batches b ON b.id = m.batch_id
+                          WHERE b.consignment = 0 AND m.kind NOT IN ({",".join("'" + k + "'" for k in STOCK_SKIP)})
+                          GROUP BY date(m.at)""",
+                      lambda r, rules: _stock_day(rules, r)),
     }
 
 
@@ -169,6 +187,17 @@ def _merge(a, b):
     return {k: v for k, v in t.items() if abs(v) > 0.004}
 
 
+def _stock_day(rules, r):
+    """A day's stock leaving the stores at cost: used → cost of goods, adjustments → stock adjustments, stock entries
+    (opening stock typed in) → opening balance; the inventory account takes the total."""
+    t = {}
+    for key, v in (("cogs", r["used"]), ("stock_adjust", r["adjust"]), ("stock_opening", r["opening"])):
+        if abs(v or 0) > 0.004:
+            _add(t, _acc(rules, key), v)
+            _add(t, _acc(rules, "inventory"), -v)
+    return {a: v for a, v in t.items() if abs(v) > 0.004}
+
+
 def _petty_claim(rules, r):
     if r["status"] != "Paid":
         return {}
@@ -177,7 +206,7 @@ def _petty_claim(rules, r):
     _add(t, _acc(rules, "petty_expense"), r["amount"] - vat)
     if vat:
         _add(t, _acc(rules, "vat_input"), vat)
-    _add(t, _acc(rules, f"pay:{r['mode'] or 'Cash'}"), -r["amount"])
+    _add(t, _acc(rules, "petty_replenish"), -r["amount"])  # the top-up comes from the bank
     return t
 
 
@@ -186,7 +215,7 @@ def _supplier_invoice(rules, r):
         return {}
     tax = round(max(min(r["tax"] or 0, r["payable"]), 0), 2)
     t = {}
-    _add(t, _acc(rules, "inventory"), r["payable"] - tax)
+    _add(t, _acc(rules, "cogs" if r["consignment"] else "inventory"), r["payable"] - tax)  # consignment stock is already used
     if tax:
         _add(t, _acc(rules, "vat_input"), tax)
     _add(t, _acc(rules, "payables"), -r["payable"])

@@ -20,6 +20,8 @@ bp = Blueprint("gl", __name__, url_prefix="/finance/ledger")
 TYPES = ["Asset", "Liability", "Equity", "Revenue", "Expense"]
 DEBIT_NORMAL = ("Asset", "Expense")
 JOURNAL_STATUSES = ["Draft", "Posted", "Reversed", "Cancelled"]
+CLOSE_CHECKS = ("Draft journals in the period", "Documents needing attention (ledger postings)",
+                "Posting run after the end of the period", "Bank reconciled to a statement dated in or after the period")
 # (code, English, Arabic, type, parent code, postable)
 SEED_ACCOUNTS = [
     ("1000", "Assets", "الأصول", "Asset", None, 0),
@@ -63,6 +65,7 @@ SEED_ACCOUNTS = [
     ("5300", "General and administrative expenses", "المصروفات العمومية والإدارية", "Expense", "5000", 1),
     ("5310", "Petty cash expenses", "مصروفات العهد النقدية", "Expense", "5000", 1),
     ("5320", "Bank charges and card fees", "رسوم بنكية ورسوم البطاقات", "Expense", "5000", 1),
+    ("5110", "Stock adjustments and expiry", "تسويات المخزون والمنتهي", "Expense", "5000", 1),
     ("5400", "Depreciation", "الإهلاك", "Expense", "5000", 1),
     ("5500", "Expected credit losses", "الخسائر الائتمانية المتوقعة", "Expense", "5000", 1),
     ("5600", "Zakat", "الزكاة", "Expense", "5000", 1),
@@ -76,6 +79,10 @@ def seed_gl(db):
         for code, en, ar, typ, parent, postable in SEED_ACCOUNTS:
             ids[code] = db.execute("""INSERT INTO gl_accounts (code, name, name_ar, type, parent_id, postable) VALUES (?, ?, ?, ?, ?, ?)""",
                                    (code, en, ar, typ, ids.get(parent), postable)).lastrowid
+    else:  # accounts added to the starter chart later (GL3: 5110) when the code is still free
+        for code, en, ar, typ, parent, postable in SEED_ACCOUNTS:
+            db.execute("""INSERT OR IGNORE INTO gl_accounts (code, name, name_ar, type, parent_id, postable)
+                          SELECT ?, ?, ?, ?, (SELECT id FROM gl_accounts WHERE code = ?), ?""", (code, en, ar, typ, parent, postable))
     for d in db.execute("SELECT id, name FROM departments WHERE id NOT IN (SELECT department_id FROM gl_cost_centres WHERE department_id IS NOT NULL)").fetchall():
         db.execute("INSERT OR IGNORE INTO gl_cost_centres (code, name, department_id) VALUES (?, ?, ?)", (f"CC{d['id']:03d}", d["name"], d["id"]))
     ensure_periods(db, date.today().year)
@@ -365,7 +372,11 @@ def periods():
             flash(f"Period {p['period']} reopened.", "success")
         return redirect(url_for("gl.periods"))
     db.commit()
-    return render_template("finance/gl_periods.html", rows=db.execute("SELECT * FROM gl_periods ORDER BY period DESC LIMIT 36").fetchall())
+    first_open = db.execute("SELECT period FROM gl_periods WHERE status = 'Open' AND period <= ? ORDER BY period LIMIT 1",
+                            (date.today().strftime("%Y-%m"),)).fetchone()
+    return render_template("finance/gl_periods.html", rows=db.execute("SELECT * FROM gl_periods ORDER BY period DESC LIMIT 36").fetchall(),
+                           check_period=first_open["period"] if first_open else None,
+                           checklist=close_checklist(db, first_open["period"]) if first_open else [])
 
 
 @bp.route("/postings", methods=("GET", "POST"))
@@ -397,3 +408,75 @@ def postings():
     return render_template("finance/gl_postings.html", rules=rules, counts=pending,
                            exceptions=db.execute("SELECT * FROM gl_exceptions ORDER BY id DESC LIMIT 200").fetchall(),
                            accounts=db.execute("SELECT * FROM gl_accounts WHERE postable = 1 AND active = 1 ORDER BY code").fetchall())
+
+
+@bp.route("/bank-reconciliation", methods=("GET", "POST"))
+@requires("gl_journals", "view")
+def bank_rec():
+    """GL3: tick the ledger lines of a bank account that appear on the statement; cleared balance vs statement balance."""
+    db = get_db()
+    banks = db.execute("""SELECT a.* FROM gl_accounts a JOIN gl_accounts p ON p.id = a.parent_id
+                          WHERE a.postable = 1 AND a.active = 1 AND p.code = '1100' ORDER BY a.code""").fetchall()
+    aid = request.values.get("account_id", type=int) or (next((b["id"] for b in banks if b["code"] == "1150"), None)
+                                                          or (banks[0]["id"] if banks else None))
+    acc = db.execute("SELECT * FROM gl_accounts WHERE id = ?", (aid,)).fetchone() if aid else None
+    back = url_for("gl.bank_rec", account_id=aid)
+    if request.method == "POST":
+        if not can("gl_journals", "approve"):
+            abort(403)
+        if acc is None:
+            abort(404)
+        f = request.form
+        day = (f.get("statement_date") or "")[:10]
+        bal = f.get("statement_balance", type=finite_float)
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            raise RuleError("Enter the statement date and closing balance.", back=back)
+        if bal is None:
+            raise RuleError("Enter the statement date and closing balance.", back=back)
+        ids = [int(x) for x in f.getlist("line_id") if x.isdigit()]
+        if ids:
+            marks = ",".join("?" * len(ids))
+            db.execute(f"""UPDATE gl_lines SET reconciled_on = ? WHERE id IN ({marks}) AND account_id = ? AND reconciled_on IS NULL
+                           AND journal_id IN (SELECT id FROM gl_journals WHERE status IN ('Posted', 'Reversed') AND entry_date <= ?)""",
+                       (day, *ids, acc["id"], day))
+        cleared = round(db.execute("SELECT COALESCE(SUM(debit - credit), 0) FROM gl_lines WHERE account_id = ? AND reconciled_on IS NOT NULL",
+                                   (acc["id"],)).fetchone()[0], 2)
+        diff = round(bal - cleared, 2)
+        note = (f.get("note") or "").strip()[:300]
+        if abs(diff) > 0.004 and not note:
+            db.rollback()
+            raise RuleError(f"The statement shows {bal:.2f} but the ticked lines come to {cleared:.2f}: tick the missing lines or explain the difference.", back=back)
+        db.execute("""INSERT INTO gl_bank_recs (account_id, statement_date, statement_balance, cleared_balance, difference, note, created_by)
+                      VALUES (?, ?, ?, ?, ?, ?, ?)""", (acc["id"], day, round(bal, 2), cleared, diff, note or None, g.user["id"]))
+        audit("bank_reconciliation", "gl_account", acc["id"], f"{day} {diff:.2f}")
+        db.commit()
+        flash("Bank reconciliation saved.", "success")
+        return redirect(back)
+    open_lines, book = [], 0.0
+    if acc:
+        open_lines = db.execute("""SELECT l.*, j.voucher_no, j.entry_date, j.narration FROM gl_lines l JOIN gl_journals j ON j.id = l.journal_id
+                                   WHERE l.account_id = ? AND j.status IN ('Posted', 'Reversed') AND l.reconciled_on IS NULL
+                                   ORDER BY j.entry_date, l.id LIMIT 500""", (acc["id"],)).fetchall()
+        book = round(db.execute("""SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM gl_lines l JOIN gl_journals j ON j.id = l.journal_id
+                                   WHERE l.account_id = ? AND j.status IN ('Posted', 'Reversed')""", (acc["id"],)).fetchone()[0], 2)
+    recs = db.execute("""SELECT r.*, u.full_name AS by_name FROM gl_bank_recs r LEFT JOIN users u ON u.id = r.created_by
+                         WHERE r.account_id = ? ORDER BY r.id DESC LIMIT 24""", (aid or 0,)).fetchall()
+    return render_template("finance/gl_bank_rec.html", banks=banks, acc=acc, lines=open_lines, book=book, recs=recs,
+                           today_iso=date.today().isoformat())
+
+
+def close_checklist(db, period):
+    """What to look at before closing a month (information; only draft journals block the close)."""
+    from .gl_post import SOURCES
+    last_sweep = db.execute(f"""SELECT MAX(posted_at) FROM gl_journals WHERE source IN ({",".join("?" * len(SOURCES))})""",
+                            SOURCES).fetchone()[0]
+    return [
+        (CLOSE_CHECKS[0], db.execute("SELECT COUNT(*) FROM gl_journals WHERE status = 'Draft' AND substr(entry_date, 1, 7) = ?",
+                                                    (period,)).fetchone()[0] == 0),
+        (CLOSE_CHECKS[1], db.execute("SELECT COUNT(*) FROM gl_exceptions").fetchone()[0] == 0),
+        (CLOSE_CHECKS[2], bool(last_sweep) and last_sweep[:7] > period),
+        (CLOSE_CHECKS[3],
+         db.execute("SELECT 1 FROM gl_bank_recs WHERE substr(statement_date, 1, 7) >= ?", (period,)).fetchone() is not None),
+    ]

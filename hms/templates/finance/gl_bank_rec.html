@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ tr("Bank reconciliation") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Bank reconciliation") }}</h1><a class="btn ghost" href="{{ url_for('gl.journals') }}">{{ tr("← Journal Vouchers") }}</a></div>
+<form class="toolbar" method="get"><select name="account_id" data-autosubmit aria-label="{{ tr('Account') }}">{% for b in banks %}<option value="{{ b.id }}" {{ 'selected' if acc and b.id == acc.id }}>{{ b.code }} {{ acc_name(b) }}</option>{% endfor %}</select></form>
+{% if acc %}<p>{{ tr("Ledger balance") }}: <strong>{{ '%.2f'|format(book) }}</strong></p>
+<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="account_id" value="{{ acc.id }}">
+<div class="card"><h2>{{ tr("Lines not yet on a statement") }}</h2><div class="table-wrap"><table><thead><tr><th><input type="checkbox" data-check-all="line_id" aria-label="{{ tr('All') }}"></th><th>{{ tr("Date") }}</th><th>{{ tr("Voucher") }}</th><th>{{ tr("Narration") }}</th><th class="right">{{ tr("Debit") }}</th><th class="right">{{ tr("Credit") }}</th></tr></thead>
+<tbody>{% for l in lines %}<tr><td><input type="checkbox" name="line_id" value="{{ l.id }}" aria-label="{{ l.voucher_no }}"></td><td>{{ l.entry_date }}</td><td class="mono">{{ l.voucher_no }}</td><td>{{ l.narration }}</td><td class="right">{{ '%.2f'|format(l.debit) if l.debit else '' }}</td><td class="right">{{ '%.2f'|format(l.credit) if l.credit else '' }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can('gl_journals', 'approve') %}<div class="inline-row"><label class="small">{{ tr("Statement date") }} <input type="date" name="statement_date" value="{{ today_iso }}"></label>
+  <label class="small">{{ tr("Statement closing balance") }} <input type="number" step="0.01" name="statement_balance" required></label>
+  <input name="note" maxlength="300" placeholder="{{ tr('Note (required for a difference)') }}" aria-label="{{ tr('Note') }}"><button class="btn primary">{{ tr("Save reconciliation") }}</button></div>{% endif %}
+</form>
+<section class="card"><h2>{{ tr("Reconciliations") }}</h2>{% for r in recs %}<p class="small">{{ r.statement_date }} · {{ tr("statement") }} {{ '%.2f'|format(r.statement_balance) }} · {{ tr("cleared") }} {{ '%.2f'|format(r.cleared_balance) }} · {{ tr("difference") }} {{ '%.2f'|format(r.difference) }}{% if r.note %} · {{ r.note }}{% endif %} · {{ r.by_name or '' }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+{% endif %}
+{% endblock %}
