@@ -681,6 +681,8 @@ def migrate():
     seed_microbiology(db)  # MB: organisms, antibiotics, starter culture services
     from .mortuary import seed_mortuary
     seed_mortuary(db)  # MO: fridge slots F1-1 … F1-4
+    from .rehab import seed_rehab
+    seed_rehab(db)  # RH: rooms, therapy sub-categories and starter services
     from .ot_tariff import seed as seed_ot
     seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
     from .ot_pac import seed as seed_ot_consents

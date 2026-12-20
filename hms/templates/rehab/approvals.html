@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Rehabilitation – insurance approvals") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Rehabilitation – insurance approvals") }}</h1></div>
+<p class="muted small">{{ tr("Insured outpatient therapy sessions wait for the insurer's approval. Record the sessions and the amount the payer approved: they are billed to the insurer; the sessions not approved are billed to the patient at the cash price, or dropped.") }}</p>
+<nav class="tabs">{% for t in ['Awaiting', 'Decided'] %}<a href="{{ url_for('rehab.approvals', show=t) }}" class="{{ 'on' if t == show }}">{{ tr(t) }}</a>{% endfor %}</nav>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Referral") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Insurance") }}</th><th>{{ tr("Service") }}</th><th>{{ tr("Requested") }}</th><th>{{ tr("Approved") }}</th></tr></thead>
+  <tbody>{% for l in rows %}<tr><td class="mono">{{ l.referral_no }}<br><span class="muted small">{{ tr(l.discipline) }}</span></td><td>{{ l.patient_name }} <span class="mono muted small">{{ l.mrn }}</span></td>
+    <td>{{ l.ins_company or '' }} <span class="muted small">{{ l.ins_policy_number or '' }}</span></td>
+    <td>{{ l.service_name }} <span class="mono muted small">{{ l.service_code }}</span></td>
+    <td>{{ l.requested_sessions }} × {{ l.units }}</td>
+    <td>{% if l.approval_status == 'Awaiting' %}
+      <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="line_id" value="{{ l.id }}">
+        <input type="number" name="approved_sessions" min="0" max="{{ l.sessions }}" value="{{ l.sessions }}" style="width:5em" aria-label="{{ tr('Approved sessions') }}">
+        <input type="number" name="approved_amount" min="0" step="0.01" placeholder="{{ tr('Approved amount') }}" style="width:8em" aria-label="{{ tr('Approved amount') }}">
+        <input name="approval_no" maxlength="60" placeholder="{{ tr('Approval no.') }}" size="10" aria-label="{{ tr('Approval no.') }}">
+        <label class="check small"><input type="checkbox" name="patient_pays" value="1" checked> {{ tr("Patient pays the rest") }}</label>
+        <button class="btn small">{{ tr("Save") }}</button></form>
+    {% else %}<strong>{{ tr("%(a)s of %(b)s sessions", a=l.approved_sessions, b=l.requested_sessions) }}</strong> · {{ tr(l.approval_status) }}{% if l.approved_amount %} · {{ '%.2f'|format(l.approved_amount) }}{% endif %}{% if l.cash_order_id %} · {{ tr("rest paid by the patient") }}{% endif %}{% if l.approval_no %} · {{ l.approval_no }}{% endif %}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

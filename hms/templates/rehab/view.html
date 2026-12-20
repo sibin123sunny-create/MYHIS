@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ r.referral_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1><span class="mono">{{ r.referral_no }}</span> <span class="badge">{{ tr(r.status) }}</span>{% if r.urgency == 'Urgent' %} <span class="badge allergy">{{ tr("Urgent") }}</span>{% endif %}</h1>
+    <p class="muted">{{ r.patient_name }} <span class="mono">{{ r.mrn }}</span> · {{ tr(r.discipline) }} · {{ r.encounter_no }} ({{ r.encounter_type }}) · {{ r.doctor_name or '' }}{% if r.therapist_name %} · {{ tr("Therapist") }} {{ r.therapist_name }}{% endif %}</p></div>
+  <div class="actions">{% if can('rehab', 'print') %}<a class="btn ghost" href="{{ url_for('rehab.print_summary', rid=r.id) }}" target="_blank">{{ tr("Print summary") }}</a>{% endif %}<a class="btn ghost" href="{{ url_for('rehab.index') }}">{{ tr("← Referrals") }}</a></div>
+</div>
+<section class="card"><p><strong>{{ tr("Reason") }}:</strong> {{ r.reason }}{% if r.precautions %} · <strong>{{ tr("Precautions") }}:</strong> {{ r.precautions }}{% endif %}</p>
+  <h2>{{ tr("Sessions") }}</h2>{% include "rehab/_lines.html" %}
+  {% if r.status == 'Referred' and can('rehab', 'edit') %}<div class="inline-row">
+    <form method="post" action="{{ url_for('rehab.accept', rid=r.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <select name="therapist_id" aria-label="{{ tr('Therapist') }}">{% for t in therapists %}<option value="{{ t.id }}" {{ 'selected' if t.id == g.user.id }}>{{ t.full_name }}</option>{% endfor %}</select><button class="btn primary">{{ tr("Accept") }}</button></form>
+    <form method="post" action="{{ url_for('rehab.accept', rid=r.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="decline">
+      <input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn danger">{{ tr("Decline") }}</button></form></div>{% endif %}
+  {% if r.summary %}<p><strong>{{ tr("Summary") }}:</strong> {{ r.summary }}</p>{% endif %}{% if r.home_programme %}<p><strong>{{ tr("Home programme") }}:</strong> {{ r.home_programme }}</p>{% endif %}
+</section>
+<section class="card" id="assessment"><h2>{{ tr("Assessments") }}</h2>
+  {% for a in assessments %}<div class="small"><strong>{{ tr(a.kind) }}</strong> · {{ a.created_at|nice_date }} · {{ a.by_name or '' }}{% if a.pain is not none %} · {{ tr("Pain") }} {{ a.pain }}/10{% endif %}{% if a.barthel_total is not none %} · Barthel {{ a.barthel_total }}/100{% endif %}{% if a.fois %} · FOIS {{ tr(a.fois) }}{% endif %}<br>{{ a.findings }}{% if a.plan %}<br><em>{{ tr("Plan") }}:</em> {{ a.plan }}{% endif %}</div>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if r.status == 'Active' and can('rehab', 'create') %}<details><summary class="small">{{ tr("Record an assessment") }}</summary>
+  <form method="post" action="{{ url_for('rehab.assessment', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid"><div class="fld"><label>{{ tr("Kind") }}</label><select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Pain (0–10)") }}</label><input type="number" name="pain" min="0" max="10"></div>
+      {% if r.discipline == 'Speech therapy' %}<div class="fld span2"><label>FOIS</label><select name="fois"><option value=""></option>{% for x in fois %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>{% endif %}</div>
+    {% if r.discipline != 'Speech therapy' %}<details><summary class="small">{{ tr("Barthel Index (score all ten or none)") }}</summary><div class="fgrid">
+      {% for item, allowed in barthel %}<div class="fld"><label>{{ tr(item) }}</label><select name="b{{ loop.index0 }}"><option value=""></option>{% for v in allowed %}<option value="{{ v }}">{{ v }}</option>{% endfor %}</select></div>{% endfor %}</div></details>{% endif %}
+    <label>{{ tr("Findings") }}<textarea name="findings" rows="3" maxlength="4000" required></textarea></label>
+    <label>{{ tr("Plan (frequency, interventions)") }}<input name="plan" maxlength="2000"></label>
+    <div class="form-actions"><button class="btn">{{ tr("Save assessment") }}</button></div></form></details>{% endif %}
+</section>
+<section class="card" id="goals"><h2>{{ tr("Goals") }}</h2>
+  {% for gl in goals %}<div class="inline-row small">{{ gl.goal }}{% if gl.target_date %} · {{ tr("by") }} {{ gl.target_date|nice_date }}{% endif %}
+    {% if can('rehab', 'create') %}<form method="post" action="{{ url_for('rehab.goal', rid=r.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="goal_id" value="{{ gl.id }}">
+      <select name="status" data-autosubmit aria-label="{{ tr('Status') }}">{% for st in goal_statuses %}<option value="{{ st }}" {{ 'selected' if gl.status == st }}>{{ tr(st) }}</option>{% endfor %}</select></form>{% else %} · {{ tr(gl.status) }}{% endif %}</div>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if r.status in ('Referred', 'Active') and can('rehab', 'create') %}<form method="post" action="{{ url_for('rehab.goal', rid=r.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="goal" maxlength="300" class="grow" required placeholder="{{ tr('Goal (e.g. walks 50 m with a stick)') }}" aria-label="{{ tr('Goal') }}"><input type="date" name="target_date" aria-label="{{ tr('Target date') }}"><button class="btn small">{{ tr("Add goal") }}</button></form>{% endif %}
+</section>
+<section class="card" id="appointments"><h2>{{ tr("Appointments") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Service") }}</th><th>{{ tr("Room") }}</th><th>{{ tr("Therapist") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>{% for a in appts %}<tr><td class="nowrap">{{ a.start_at|nice_date }} {{ a.start_at[11:16]|time12 }} · {{ a.minutes }} {{ tr("min") }}</td><td>{{ a.service_name or '—' }}</td><td>{{ a.room or '—' }}</td><td>{{ a.therapist_name or '—' }}</td><td>{{ tr(a.status) }}</td>
+      <td>{% if a.status in ('Booked', 'Arrived') and can('rehab', 'create') %}{% for st in (['Arrived'] if a.status == 'Booked' else []) + ['Did not attend', 'Cancelled'] %}<form method="post" action="{{ url_for('rehab.appointment', aid=a.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="status" value="{{ st }}"><button class="btn small ghost">{{ tr(st) }}</button></form>{% endfor %}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if r.status in ('Referred', 'Active') and can('rehab', 'create') %}<form method="post" action="{{ url_for('rehab.book', rid=r.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><label>{{ tr("Service") }}</label><select name="line_id"><option value=""></option>{% for x in lines %}<option value="{{ x.l.id }}">{{ x.l.service_name }} ({{ tr("left to book") }} {{ x.to_book }})</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Room") }}</label><select name="room_id"><option value=""></option>{% for m in rooms %}<option value="{{ m.id }}">{{ m.name }} ({{ m.capacity }})</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Therapist") }}</label><select name="therapist_id"><option value=""></option>{% for t in therapists %}<option value="{{ t.id }}" {{ 'selected' if t.id == r.therapist_id }}>{{ t.full_name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("First appointment") }}</label><input type="datetime-local" name="start_at" required min="{{ now }}"></div>
+    <div class="fld"><label>{{ tr("Minutes") }}</label><input type="number" name="minutes" min="5" max="240" value="30"></div>
+    <div class="fld"><label>{{ tr("Appointments") }}</label><input type="number" name="count" min="1" max="30" value="1"></div>
+    <div class="fld"><label>{{ tr("Every (days)") }}</label><input type="number" name="every_days" min="1" max="14" value="1"></div>
+    <div class="form-actions"><button class="btn">{{ tr("Book") }}</button></div></form>{% endif %}
+</section>
+<section class="card" id="sessions"><h2>{{ tr("Session notes") }}</h2>
+  {% for s in sessions %}<div class="small"><strong>{{ s.at|nice_date }} {{ s.at[11:16]|time12 }}</strong> · {{ tr(s.attendance) }}{% if s.minutes %} · {{ s.minutes }} {{ tr("min") }}{% endif %}{% if s.services %} · {{ s.services }}{% endif %}{% if s.pain_before is not none %} · {{ tr("Pain") }} {{ s.pain_before }} → {{ s.pain_after if s.pain_after is not none else '?' }}{% endif %} · {{ s.by_name or '' }}{% if s.interventions %}<br>{{ s.interventions }}{% endif %}{% if s.response %} · {{ s.response }}{% endif %}</div>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if r.status == 'Active' and can('rehab', 'create') %}<form method="post" action="{{ url_for('rehab.session', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid"><div class="fld"><label>{{ tr("Date and time") }}</label><input type="datetime-local" name="at" value="{{ now }}" max="{{ now }}" required></div>
+      <div class="fld"><label>{{ tr("Attendance") }}</label><select name="attendance">{% for a in attendance %}<option value="{{ a }}">{{ tr(a) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Minutes") }}</label><input type="number" name="minutes" min="5" max="240" value="30"></div>
+      <div class="fld"><label>{{ tr("Appointment") }}</label><select name="appointment_id"><option value=""></option>{% for a in appts if a.status in ('Booked', 'Arrived') %}<option value="{{ a.id }}">{{ a.start_at }}</option>{% endfor %}</select></div>
+      <div class="fld span4">{% for x in lines %}<label class="check small"><input type="checkbox" name="line_id" value="{{ x.l.id }}" {{ 'disabled' if x.pending < 1 }}> {{ x.l.service_name }} ({{ tr("pending") }} {{ x.pending }})</label> {% endfor %}</div>
+      <div class="fld"><label>{{ tr("Pain before") }}</label><input type="number" name="pain_before" min="0" max="10"></div><div class="fld"><label>{{ tr("Pain after") }}</label><input type="number" name="pain_after" min="0" max="10"></div>
+      <div class="fld span2"><label>{{ tr("Response") }}</label><input name="response" maxlength="500"></div>
+      <div class="fld span4"><label>{{ tr("Interventions") }}</label><input name="interventions" maxlength="2000"></div></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record session") }}</button></div></form>{% endif %}
+</section>
+{% if r.status == 'Active' and can('rehab', 'edit') %}<section class="card" id="discharge"><h2>{{ tr("Discharge from therapy") }}</h2>
+  <form method="post" action="{{ url_for('rehab.discharge', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>{{ tr("Summary (progress, goals met)") }}<textarea name="summary" rows="3" maxlength="3000" required></textarea></label>
+    <label>{{ tr("Home programme") }}<input name="home_programme" maxlength="2000"></label>
+    <div class="form-actions"><button class="btn">{{ tr("Discharge") }}</button></div></form></section>{% endif %}
+{% endblock %}

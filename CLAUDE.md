@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **41**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **42**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~25 min, 328 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~26 min, 330 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -167,6 +167,15 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Rehabilitation (RH, 20 Dec)** (`rehab.py`, blueprint `rehab` /rehab, module *Rehabilitation*, menu `rehab` view /
+  create / edit / print, granted by hand; doctor `rehabdoc` /emr/rehab on `emr_patients`, chart bar *Refer to
+  rehabilitation*): referral lines = service × units per session × sessions, ordered as qty = units × sessions
+  (`place_services(repeat=True)`, IP posted); billed / done / pending per line (`lines_of`); a session needs a billed
+  session left. Insured OP visits: lines wait (`approval_status = 'Awaiting'`); `rehab.approvals` (SHARED: `billing` or
+  `ins_preauth` create; link on Billing) records approved sessions, the payer's amount and approval number → insurance
+  Services bill at that amount (`_post_order`), the rest on a self-pay bill or dropped. Assessments (pain, Barthel
+  all-or-none, FOIS), goals, sessions, appointments against a line and / or a room (capacity, therapist clash, sessions
+  left to book; series), day board, rooms, discharge (needs the discharge assessment), summary print.
 - **Medical records (MR, 20 Dec)** (`medrecords.py`, blueprint `mr` /records, module *Medical Records*, menu
   `medical_records` view / create / edit / approve / release, granted by hand; doctor side `mrdoc` /emr/my-records on
   `emr_patients`, link *My incomplete records* on the EMR patient list for logins with a doctor): chart deficiencies
@@ -875,7 +884,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
 
 ---
 

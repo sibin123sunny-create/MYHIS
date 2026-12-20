@@ -1237,6 +1237,20 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/records/roi` | `mr.roi` | medical_records (view; POST create) | Release-of-information requests (open / closed, overdue) and a new request (requester, purpose, items, authorisation / order reference; due in 30 days). (MR) |
 | GET, POST | `/records/roi/<int:rid>` | `mr.roi_view` | medical_records (view; POST create / approve / release) | Request: authorisation reference, approve (third party needs the authorisation; deceased → next of kin) / reject with a reason, record the release (delivery, pages). (MR) |
 | GET, POST | `/emr/my-records/` | `mrdoc.mine` | emr_patients (view; POST consult) | The signed-in doctor's incomplete records and the coders' queries to answer. (MR) |
+| GET, POST | `/emr/rehab/encounter/<int:eid>` | `rehabdoc.refer` | emr_patients (view; POST consult) | Refer to physiotherapy / occupational / speech therapy with service lines (units per session × sessions = order qty); insured OP visits wait for the insurer's approval; IP posted to the account. (RH) |
+| GET | `/rehab/` | `rehab.index` | rehab (view) | Referrals by discipline (open / closed) with sessions billed / done / pending. (RH) |
+| GET | `/rehab/<int:rid>` | `rehab.view` | rehab (view) | Referral: lines with ordered / billed / done / pending / not billed and the insurer's approval, assessments, goals, appointments, session notes, discharge. (RH) |
+| POST | `/rehab/<int:rid>/accept` | `rehab.accept` | rehab (edit) | Accept with a therapist, or decline with a reason. (RH) |
+| POST | `/rehab/<int:rid>/assessment` | `rehab.assessment` | rehab (create) | Initial / discharge assessment: pain, Barthel Index (all ten items or none, total computed), FOIS, findings, plan. (RH) |
+| POST | `/rehab/<int:rid>/goal` | `rehab.goal` | rehab (create) | Add a goal (target date) or set its status. (RH) |
+| POST | `/rehab/<int:rid>/session` | `rehab.session` | rehab (create) | Record a session (lines delivered – each needs a billed session left –, minutes, pain before / after) or did not attend; closes the linked appointment. (RH) |
+| POST | `/rehab/<int:rid>/discharge` | `rehab.discharge` | rehab (edit) | Discharge from therapy (summary, home programme; needs the discharge assessment); future appointments cancelled. (RH) |
+| GET | `/rehab/<int:rid>/print` | `rehab.print_summary` | rehab (print) | Rehabilitation summary (audited). (RH) |
+| POST | `/rehab/<int:rid>/book` | `rehab.book` | rehab (create) | Book one appointment or a series (every N days) against a service line and / or a room with a therapist; refused when the room is full, the therapist busy or more than the sessions left to book. (RH) |
+| POST | `/rehab/appointment/<int:aid>` | `rehab.appointment` | rehab (create) | Appointment Arrived / Did not attend / Cancelled. (RH) |
+| GET | `/rehab/board` | `rehab.board` | rehab (view) | Day board of appointments per room. (RH) |
+| GET, POST | `/rehab/rooms` | `rehab.rooms` | rehab (view; POST edit) | Therapy rooms (discipline, capacity): add, activate / deactivate. (RH) |
+| GET, POST | `/rehab/approvals` | `rehab.approvals` | billing or ins_preauth (create; shared) | Insured OP therapy lines awaiting the insurer: record approved sessions, the payer's approved amount and approval number; approved sessions billed to the insurer at that amount, the rest to the patient (cash) or dropped. (RH) |
 | GET | `/radiology/` | `radiology.worklist` | rad_worklist | Worklist |
 | GET | `/radiology/authorise` | `radiology.authorise` | rad_authorise | Authorise |
 | GET,POST | `/radiology/authorise/<int:rid>` | `radiology.authorise_result` | rad_authorise | Authorise result |

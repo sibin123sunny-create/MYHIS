@@ -1,0 +1,5 @@
+<div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Service") }}</th><th>{{ tr("Units / session") }}</th><th>{{ tr("Sessions ordered") }}</th><th>{{ tr("Billed") }}</th><th>{{ tr("Done") }}</th><th>{{ tr("Pending") }}</th><th>{{ tr("Not billed yet") }}</th></tr></thead>
+  <tbody>{% for x in lines %}<tr><td>{{ x.l.service_name }} <span class="mono muted small">{{ x.l.service_code }}</span>{% if x.l.approval_status == 'Awaiting' %} <span class="badge allergy">{{ tr("Awaiting insurance approval") }}</span>{% elif x.l.approval_status %} <span class="badge">{{ tr("Insurer approved %(a)s of %(b)s sessions", a=x.l.approved_sessions, b=x.l.requested_sessions) }}</span>{% endif %}</td>
+    <td>{{ x.l.units }}</td><td>{{ x.ordered }}</td><td>{{ x.billed }}</td><td>{{ x.done }}</td><td><strong>{{ x.pending }}</strong></td>
+    <td>{% if x.unbilled %}<span class="badge allergy">{{ x.unbilled }}</span>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div>

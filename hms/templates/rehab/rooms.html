@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Rooms") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Therapy rooms") }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('rehab.index') }}">{{ tr("← Referrals") }}</a></div></div>
+<div class="card">{% for m in rooms %}<p class="small {{ 'muted' if not m.active }}">{{ m.name }} · {{ tr(m.discipline) }} · {{ tr("capacity") }} {{ m.capacity }}
+  {% if can('rehab', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ m.id }}"><button class="btn small ghost">{{ tr('Deactivate') if m.active else tr('Activate') }}</button></form>{% endif %}</p>{% endfor %}
+  {% if can('rehab', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="name" maxlength="80" required placeholder="{{ tr('Room name') }}" aria-label="{{ tr('Room name') }}">
+    <select name="discipline" aria-label="{{ tr('Discipline') }}">{% for d in disciplines %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select>
+    <input type="number" name="capacity" min="1" max="30" value="1" aria-label="{{ tr('capacity') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Refer to rehabilitation") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Refer to rehabilitation") }}</h1><p class="muted">{{ p.full_name }} <span class="mono">{{ p.mrn }}</span> · {{ e.encounter_no }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('emr.chart', pid=p.id, eid=e.id) }}">{{ tr("← Chart") }}</a></div></div>
+<nav class="tabs">{% for d in disciplines %}<a href="{{ url_for('rehabdoc.refer', eid=e.id, discipline=d) }}" class="{{ 'on' if d == discipline }}">{{ tr(d) }}</a>{% endfor %}</nav>
+{% if can('emr_patients', 'consult') %}
+<form method="post" class="card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="discipline" value="{{ discipline }}">
+  <div class="fgrid">
+    <div class="fld span3"><label>{{ tr("Reason / diagnosis") }}<b class="star">*</b></label><input name="reason" maxlength="500" required></div>
+    <div class="fld"><label>{{ tr("Urgency") }}</label><select name="urgency">{% for u in urgency %}<option value="{{ u }}">{{ tr(u) }}</option>{% endfor %}</select></div>
+    <div class="fld span4"><label>{{ tr("Precautions") }}</label><input name="precautions" maxlength="300"></div>
+  </div>
+  <p class="muted small">{{ tr("Each service is ordered as units per session × sessions (e.g. 2 × 3 = 6) and billed like any order.") }}</p>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Service") }}</th><th>{{ tr("Units / session") }}</th><th>{{ tr("Sessions") }}</th></tr></thead>
+    <tbody>{% for i in range(3) %}<tr><td><select name="service_id" aria-label="{{ tr('Service') }}"><option value=""></option>{% for s in services %}<option value="{{ s.id }}">{{ s.code }} · {{ s.name }}</option>{% endfor %}</select></td>
+      <td><input type="number" name="units" min="1" max="10" value="1" aria-label="{{ tr('Units / session') }}"></td><td><input type="number" name="sessions" min="1" max="60" value="6" aria-label="{{ tr('Sessions') }}"></td></tr>{% endfor %}</tbody></table></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Send referral") }}</button></div>
+</form>{% endif %}
+<section class="card"><h2>{{ tr("Referrals of this patient") }}</h2>
+  {% for r in referrals %}<p class="small"><span class="mono">{{ r.referral_no }}</span> · {{ tr(r.discipline) }} · {{ tr(r.status) }} · {{ r.referred_at|nice_date }} · {{ r.reason }}</p>
+    {% set lines = lines_of(r.id) %}{% include "rehab/_lines.html" %}
+  {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+{% endblock %}

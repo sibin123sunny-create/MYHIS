@@ -1,0 +1,7 @@
+{# EMR chart: the patient's open rehabilitation referrals and "Refer to rehabilitation" #}
+{% if e and e.status != 'Cancelled' and can_write %}
+<div class="ip-bar">
+  <span>🦽 {{ tr("Rehabilitation") }}</span>
+  <a class="btn small" href="{{ url_for('rehabdoc.refer', eid=e.id) }}">{{ tr("Refer to rehabilitation") }}</a>
+</div>
+{% endif %}

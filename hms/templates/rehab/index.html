@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Rehabilitation") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Rehabilitation") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('rehab.board') }}">{{ tr("Day board") }}</a> <a class="btn ghost" href="{{ url_for('rehab.rooms') }}">{{ tr("Rooms") }}</a>{% if can(('billing', 'ins_preauth'), 'create') %} <a class="btn ghost" href="{{ url_for('rehab.approvals') }}">{{ tr("Insurance approvals") }}</a>{% endif %}</div></div>
+<nav class="tabs"><a href="{{ url_for('rehab.index', show=show) }}" class="{{ 'on' if not discipline }}">{{ tr("All") }}</a>{% for d in disciplines %}<a href="{{ url_for('rehab.index', discipline=d, show=show) }}" class="{{ 'on' if d == discipline }}">{{ tr(d) }}</a>{% endfor %}</nav>
+<nav class="tabs">{% for t in ['Open', 'Closed'] %}<a href="{{ url_for('rehab.index', show=t, discipline=discipline or '') }}" class="{{ 'on' if t == show }}">{{ tr(t) }}</a>{% endfor %}</nav>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Referral") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Discipline") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Therapist") }}</th><th>{{ tr("Billed") }}</th><th>{{ tr("Done") }}</th><th>{{ tr("Pending") }}</th></tr></thead>
+  <tbody>{% for r in rows %}{% set s = summary[r.id] %}<tr><td><a class="mono" href="{{ url_for('rehab.view', rid=r.id) }}">{{ r.referral_no }}</a>{% if r.urgency == 'Urgent' %} <span class="badge allergy">{{ tr("Urgent") }}</span>{% endif %}</td>
+    <td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span> <span class="muted small">{{ r.encounter_type }}</span></td><td>{{ tr(r.discipline) }}</td><td>{{ tr(r.status) }}</td><td>{{ r.therapist_name or '—' }}</td>
+    <td>{{ s|sum(attribute='billed') }}</td><td>{{ s|sum(attribute='done') }}</td><td>{{ s|sum(attribute='pending') }}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">{{ tr("No referrals.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

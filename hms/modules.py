@@ -199,6 +199,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
+    "rehabilitation": {
+        "title": "Rehabilitation",
+        "desc": "Physiotherapy, occupational and speech therapy: referrals, sessions, appointments",
+        "icon": "🦽",
+        "menu": [
+            {"key": "rehab", "label": "Rehabilitation", "endpoint": "rehab.index", "blueprints": ["rehab"],
+             "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "medical_records": {
         "title": "Medical Records",
         "desc": "Chart deficiencies, coding and coder queries, release of information",
@@ -304,7 +313,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -690,7 +699,8 @@ PICKER_MENUS = ORDER_LOOKUP_MENUS + ("order_sets",)
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
                     "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent",
                     "bbreqdoc.view", "bbreqdoc.label", "bbreqdoc.cancel",  # blood request: EMR or blood bank
-                    "micro.antibiogram", "micro.alerts"}  # microbiology or infection control
+                    "micro.antibiogram", "micro.alerts",  # microbiology or infection control
+                    "rehab.approvals"}  # rehabilitation sessions approved by the insurer: billing or pre-authorisation
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",

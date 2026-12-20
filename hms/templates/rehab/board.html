@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Day board") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Rehabilitation day board") }}</h1>
+  <form class="toolbar" method="get"><input type="date" name="day" value="{{ day }}" aria-label="{{ tr('Date') }}"><button class="btn">{{ tr("Show") }}</button></form></div>
+{% for room, appts in rooms.items() %}<section class="card"><h2>{{ room }}</h2>
+  {% for a in appts %}<p class="small">{{ a.start_at[11:16]|time12 }} · {{ a.minutes }} {{ tr("min") }} · <a href="{{ url_for('rehab.view', rid=a.referral_id) }}">{{ a.patient_name }}</a> <span class="mono muted">{{ a.mrn }}</span> · {{ tr(a.discipline) }}{% if a.service_name %} · {{ a.service_name }}{% endif %}{% if a.therapist_name %} · {{ a.therapist_name }}{% endif %} · {{ tr(a.status) }}</p>{% endfor %}</section>
+{% else %}<p class="muted">{{ tr("No appointments on this day.") }}</p>{% endfor %}
+{% endblock %}

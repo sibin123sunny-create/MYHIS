@@ -4689,3 +4689,109 @@ CREATE TABLE IF NOT EXISTS mr_roi_requests (
     released_at        TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_mr_roi_requests_patient_id ON mr_roi_requests(patient_id);
+
+-- RH rehabilitation: referral with session-wise service lines (each line one service order, qty = units × sessions),
+-- assessments, goals, sessions (lines delivered), rooms and appointments
+CREATE TABLE IF NOT EXISTS rehab_rooms (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    discipline  TEXT    NOT NULL,
+    capacity    INTEGER NOT NULL DEFAULT 1,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS rehab_referrals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    referral_no     TEXT    NOT NULL UNIQUE,
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id    INTEGER NOT NULL REFERENCES encounters(id),
+    doctor_id       INTEGER REFERENCES doctors(id),
+    discipline      TEXT    NOT NULL,
+    reason          TEXT    NOT NULL,
+    precautions     TEXT,
+    urgency         TEXT    NOT NULL DEFAULT 'Routine',
+    status          TEXT    NOT NULL DEFAULT 'Referred',
+    referred_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    referred_by     INTEGER REFERENCES users(id),
+    therapist_id    INTEGER REFERENCES users(id),
+    accepted_at     TEXT,
+    summary         TEXT,
+    home_programme  TEXT,
+    closed_at       TEXT,
+    closed_by       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_rehab_referrals_patient_id ON rehab_referrals(patient_id);
+CREATE TABLE IF NOT EXISTS rehab_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    referral_id  INTEGER NOT NULL REFERENCES rehab_referrals(id),
+    service_id   INTEGER NOT NULL REFERENCES services(id),
+    units        INTEGER NOT NULL,
+    sessions     INTEGER NOT NULL,
+    order_id     INTEGER REFERENCES service_orders(id),    -- NULL while waiting for the insurer's approval
+    requested_sessions INTEGER,                            -- as referred (before the insurer's decision)
+    approval_status   TEXT,                                -- NULL (not insured) | Awaiting | Approved | Partly approved | Rejected
+    approved_sessions INTEGER,
+    approved_amount   REAL,                                -- amount approved by the payer for the approved sessions
+    approval_no       TEXT,
+    approved_by       INTEGER REFERENCES users(id),
+    approved_at       TEXT,
+    cash_order_id     INTEGER REFERENCES service_orders(id) -- sessions not approved, paid by the patient
+);
+CREATE INDEX IF NOT EXISTS ix_rehab_lines_referral_id ON rehab_lines(referral_id);
+CREATE TABLE IF NOT EXISTS rehab_assessments (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    referral_id    INTEGER NOT NULL REFERENCES rehab_referrals(id),
+    kind           TEXT    NOT NULL,
+    pain           INTEGER,
+    barthel        TEXT,
+    barthel_total  INTEGER,
+    fois           TEXT,
+    findings       TEXT    NOT NULL,
+    plan           TEXT,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_rehab_assessments_referral_id ON rehab_assessments(referral_id);
+CREATE TABLE IF NOT EXISTS rehab_goals (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    referral_id  INTEGER NOT NULL REFERENCES rehab_referrals(id),
+    goal         TEXT    NOT NULL,
+    target_date  TEXT,
+    status       TEXT    NOT NULL DEFAULT 'Not met'
+);
+CREATE INDEX IF NOT EXISTS ix_rehab_goals_referral_id ON rehab_goals(referral_id);
+CREATE TABLE IF NOT EXISTS rehab_appointments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    referral_id   INTEGER NOT NULL REFERENCES rehab_referrals(id),
+    line_id       INTEGER REFERENCES rehab_lines(id),
+    room_id       INTEGER REFERENCES rehab_rooms(id),
+    therapist_id  INTEGER REFERENCES users(id),
+    start_at      TEXT    NOT NULL,
+    minutes       INTEGER NOT NULL DEFAULT 30,
+    status        TEXT    NOT NULL DEFAULT 'Booked',
+    booked_by     INTEGER REFERENCES users(id),
+    booked_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_rehab_appointments_referral_id ON rehab_appointments(referral_id);
+CREATE INDEX IF NOT EXISTS ix_rehab_appointments_room ON rehab_appointments(room_id, start_at);
+CREATE TABLE IF NOT EXISTS rehab_sessions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    referral_id     INTEGER NOT NULL REFERENCES rehab_referrals(id),
+    appointment_id  INTEGER REFERENCES rehab_appointments(id),
+    at              TEXT    NOT NULL,
+    attendance      TEXT    NOT NULL,
+    minutes         INTEGER,
+    interventions   TEXT,
+    pain_before     INTEGER,
+    pain_after      INTEGER,
+    response        TEXT,
+    therapist_id    INTEGER REFERENCES users(id),
+    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_rehab_sessions_referral_id ON rehab_sessions(referral_id);
+CREATE TABLE IF NOT EXISTS rehab_session_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  INTEGER NOT NULL REFERENCES rehab_sessions(id),
+    line_id     INTEGER NOT NULL REFERENCES rehab_lines(id)
+);
+CREATE INDEX IF NOT EXISTS ix_rehab_session_lines_session_id ON rehab_session_lines(session_id);
+CREATE INDEX IF NOT EXISTS ix_rehab_session_lines_line_id ON rehab_session_lines(line_id);

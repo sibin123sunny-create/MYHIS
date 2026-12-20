@@ -1768,6 +1768,31 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## RH — Rehabilitation (20 Dec, user: "Rehabilitation (physiotherapy, occupational and speech therapy)"; session-wise
+ordering, billed / done / pending sessions, appointments against a service or a room) — built; insured OP lines
+wait for the insurer's approved sessions (payer amount); to be folded into the payer-contract approval rules (phase PC)
+
+Recommended options taken (common practice of therapy systems: a plan of care with a set number of visits, visits capped
+by what is authorised / paid with the remaining count always visible, series booking against therapist and room, room
+capacity for shared gyms; WHO ICF-oriented goals; Barthel Index for ADL, FOIS for swallowing):
+- **Referral (doctor, EMR):** `rehabdoc` /emr/rehab on `emr_patients`: discipline (Physiotherapy / Occupational therapy /
+  Speech therapy), reason, precautions, urgency and **service lines** – a service of that discipline's sub-category,
+  units per session and number of sessions. Each line is ordered on the open visit as **qty = units × sessions** (e.g. 2 ×
+  3 = 6) with `orders.place_services(repeat=True)`; inpatients go straight onto the IP account, outpatients are billed at
+  the front office like any OPD order. Starter sub-categories (under OP Procedures) and services are added when free.
+- **Sessions billed / done / pending** per line: billed sessions = sessions when the order is billed (OP: on a bill that is
+  not cancelled; IP: posted), done = sessions recorded against the line, pending = billed − done. A session can't be
+  recorded for a line with no billed session left (the patient is sent to the front office).
+- **Therapist (menu `rehab` view / create / edit / print in a new *Rehabilitation* module, granted by hand):** worklist by
+  discipline, accept the referral (therapist), initial / discharge assessment (pain 0–10, Barthel Index computed from its
+  ten items, FOIS 1–7 for swallowing, findings, plan), goals (target date, Not met / Partly met / Met), sessions (time,
+  minutes, lines delivered, interventions, pain before / after, response; attended or did not attend), discharge with a
+  summary and home programme; printable rehabilitation summary.
+- **Appointments** (`rehab_appointments`): against a service line and / or a room (`rehab_rooms` with capacity – a gym
+  takes several patients at once), with the therapist; a series (every N days, count) is booked at once; refused when the
+  room is full, the therapist is busy, or more sessions would be booked than remain ordered. Arrived / Done (opens the
+  session) / Did not attend / Cancelled. Day board per room.
+
 ## MR — Medical records (20 Dec, user: "Start Medical records") — built
 
 Recommended options taken (CBAHI medical records chapter: records completed within a set time after discharge,

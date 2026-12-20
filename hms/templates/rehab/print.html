@@ -1,0 +1,13 @@
+{% extends "print_base.html" %}
+{% block title %}{{ r.referral_no }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Rehabilitation summary") }} – {{ tr(r.discipline) }}</h1>
+<p><strong>{{ r.patient_name }}</strong> · {{ r.mrn }} · {{ r.referral_no }} · {{ tr("Referred by") }} {{ r.doctor_name or '' }} · {{ r.referred_at|nice_date }}{% if r.therapist_name %} · {{ tr("Therapist") }} {{ r.therapist_name }}{% endif %}</p>
+<p><strong>{{ tr("Reason") }}:</strong> {{ r.reason }}</p>
+<p>{{ tr("Sessions attended") }}: {{ sessions }}</p>
+{% for a in assessments %}<p><strong>{{ tr(a.kind) }} {{ tr("assessment") }}</strong> ({{ a.created_at|nice_date }}){% if a.pain is not none %} · {{ tr("Pain") }} {{ a.pain }}/10{% endif %}{% if a.barthel_total is not none %} · Barthel {{ a.barthel_total }}/100{% endif %}{% if a.fois %} · FOIS {{ tr(a.fois) }}{% endif %}: {{ a.findings }}</p>{% endfor %}
+{% if goals %}<h2>{{ tr("Goals") }}</h2><table>{% for gl in goals %}<tr><td>{{ gl.goal }}</td><td>{{ tr(gl.status) }}</td></tr>{% endfor %}</table>{% endif %}
+{% if r.summary %}<p><strong>{{ tr("Summary") }}:</strong> {{ r.summary }}</p>{% endif %}
+{% if r.home_programme %}<p><strong>{{ tr("Home programme") }}:</strong> {{ r.home_programme }}</p>{% endif %}
+<p class="sign">{{ tr("Therapist") }}: ______________________</p>
+{% endblock %}

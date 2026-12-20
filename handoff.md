@@ -54,7 +54,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
   Last full suite: section 41 (medical records).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (328 tests)
+tests/test_app.py     every test (330 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -2087,3 +2087,39 @@ Don't start these until the user says so.
 ### Next Steps
 - Development pauses. Hospital: grant *Medical Records* (edit = coders, approve / release = HIM officer); link doctors'
   logins to their doctor profile so *My incomplete records* works.
+
+## 42 · Session Handover — 2026-12-20 (Claude Code → next agent): Rehabilitation
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `085013c` (MR).
+
+### Session History & Objective
+- User: "Rehabilitation (physiotherapy, occupational and speech therapy)", then session-wise ordering (2 units × 3
+  sessions = 6 billed; the therapist sees billed / done / pending), appointments against a service or a room, and for
+  insurance the sessions approved by the insurer with the payer's amount. Last request (not built yet): eligibility at
+  registration, payer contracts with services needing approval, inpatient pre-approval, for all patients – phase *PC*.
+
+### What Changed
+- New `hms/rehab.py` (blueprints `rehab`, `rehabdoc`; `seed_rehab`, `lines_of`, referral, accept, assessment, goal,
+  session, discharge, print, book / appointment / board / rooms, `approvals` + `_post_order`), templates `rehab/*.html`
+  (refer, index, view, _lines, _chart_panel, print, board, rooms, approvals); `hms/schema.sql` 8 `rehab_*` tables;
+  `hms/modules.py` module *Rehabilitation*, `rehabdoc` on `emr_patients`, `rehab.approvals` shared; `hms/db.py` seed;
+  `hms/templates/emr/chart.html` (panel), `hms/templates/billing/index.html` (link); `merge.py`, `i18n.py`,
+  `__init__.py`, Arabic, `API.md` +14 routes; tests `test_rh_rehab_session_billing_appointments`,
+  `test_rh_rehab_insurance_approved_sessions`.
+
+### Errors Encountered & Root Cause Analysis
+- None at test time; two leftover `if False else` expressions and a joined-string message were removed before testing.
+
+### Key Decisions & Constraints
+- A line is one service order (qty = units × sessions) so billing, price lists and claims are unchanged. Insured OP lines
+  are held for the insurer (NPHIES "professional" pre-authorisation adjudicates quantity and amount per item); the
+  approved part is billed to the insurer at the payer's approved amount, the rest self-pay or dropped. S / I / R-style
+  rules: none. Therapists are any active user.
+
+### Current System State
+- Faster checks (`rh_rehab` + app-wide): 49 passed (3 min 57 s). The full suite will close the group with phase PC.
+
+### Next Steps
+- Phase PC (payer contracts, eligibility at registration, approval only for contract-flagged services, IP
+  pre-approval) – user request, being planned.

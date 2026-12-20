@@ -16275,3 +16275,111 @@ def test_mr_medical_records_deficiencies_coding_roi(client, app):
     with app.app_context():
         r = get_db().execute("SELECT * FROM mr_roi_requests WHERE id = ?", (rid,)).fetchone()
     assert r["status"] == "Released" and r["pages"] == 12
+
+
+def test_rh_rehab_session_billing_appointments(client, app):
+    """RH (cash visit): 2 units × 3 sessions = qty 6 ordered; no session before the front office bills it; billed 3 /
+    done / pending; series booking capped by sessions left, room capacity; Barthel all-or-none; discharge needs the
+    discharge assessment."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        pt02 = db.execute("SELECT id FROM services WHERE code = 'PT02'").fetchone()[0]
+        rooms = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM rehab_rooms")}
+    url = f"/emr/rehab/encounter/{eid}"
+    t = token(client, url)
+    r = client.post(url, data={"_csrf": t, "discipline": "Physiotherapy", "reason": "Low back pain", "service_id": [pt02],
+                               "units": ["2"], "sessions": ["3"]}, follow_redirects=True).get_data(as_text=True)
+    assert "sent." in r and "billed at the front office" in r
+    with app.app_context():
+        db = get_db()
+        ref = db.execute("SELECT * FROM rehab_referrals WHERE encounter_id = ?", (eid,)).fetchone()
+        o = db.execute("SELECT * FROM service_orders WHERE id = (SELECT order_id FROM rehab_lines WHERE referral_id = ?)", (ref["id"],)).fetchone()
+        line = db.execute("SELECT id FROM rehab_lines WHERE referral_id = ?", (ref["id"],)).fetchone()[0]
+    assert o["qty"] == 6 and o["bill_id"] is None
+    rid = ref["id"]
+    base = f"/rehab/{rid}"
+    post = lambda path, **kw: client.post(base + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Accept the referral first." in post("/session", attendance="Attended", at=datetime.now().strftime("%Y-%m-%dT%H:%M"), line_id=line, minutes="30")
+    post("/accept")
+    now = (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")
+    assert "no billed session left – send the patient to the front office to pay." in post("/session", attendance="Attended", at=now,
+                                                                                          line_id=line, minutes="30")
+    bill_orders(client, pid, [o])
+    page = client.get(base).get_data(as_text=True)
+    assert "Therapeutic exercise" in page
+    with app.app_context():
+        from hms.rehab import lines_of
+        x = lines_of(get_db(), rid)[0]
+    assert (x["ordered"], x["billed"], x["done"], x["pending"]) == (3, 3, 0, 3)
+    start = (datetime.now() + timedelta(days=1)).replace(hour=9, minute=0).strftime("%Y-%m-%dT%H:%M")
+    assert "only 3 sessions are left to book." in post("/book", line_id=line, room_id=rooms["Physiotherapy cubicle 1"], start_at=start,
+                                                       minutes="30", count="4", every_days="1")
+    assert "Appointments booked: 3." in post("/book", line_id=line, room_id=rooms["Physiotherapy cubicle 1"], start_at=start,
+                                             minutes="30", count="3", every_days="1")
+    assert "is full at 09:00" in post("/book", room_id=rooms["Physiotherapy cubicle 1"], start_at=start, minutes="30", count="1")
+    assert "Book against a service, a room or both." in post("/book", start_at=start, minutes="30", count="1")
+    assert "Score all ten Barthel items, or none." in post("/assessment", kind="Initial", findings="Reduced lumbar flexion", b0="10")
+    full = {f"b{i}": v for i, v in enumerate(["10", "5", "5", "10", "10", "10", "10", "15", "15", "10"])}
+    assert "Barthel 100/100." in post("/assessment", kind="Initial", findings="Independent ADL", pain="6", **full)
+    assert "Session recorded." in post("/session", attendance="Attended", at=now, line_id=line, minutes="30", pain_before="6", pain_after="4")
+    with app.app_context():
+        x = lines_of(get_db(), rid)[0]
+    assert (x["billed"], x["done"], x["pending"]) == (3, 1, 2)
+    assert "Record the discharge assessment first." in post("/discharge", summary="Improved")
+    post("/assessment", kind="Discharge", findings="Pain 2/10, full ROM")
+    assert "Patient discharged from therapy." in post("/discharge", summary="Goals met", home_programme="Core exercises daily")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM rehab_referrals WHERE id = ?", (rid,)).fetchone()[0] == "Discharged"
+        assert db.execute("SELECT COUNT(*) FROM rehab_appointments WHERE referral_id = ? AND status = 'Booked'", (rid,)).fetchone()[0] == 0
+    assert "Rehabilitation summary" in client.get(base + "/print").get_data(as_text=True)
+    assert "Physiotherapy gym" in client.get("/rehab/rooms").get_data(as_text=True)
+
+
+def test_rh_rehab_insurance_approved_sessions(client, app):
+    """RH (insured OP visit): the lines wait for the insurer; billing records approved sessions with the payer's amount and
+    approval number; approved sessions go on an insurance bill at that amount, the rest on a self-pay bill at the cash
+    price; billed counts both; the therapist sees 'approved 4 of 6'."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        ins = db.execute("""INSERT INTO patient_insurance (patient_id, ins_company, ins_policy_number, ins_plan, ins_valid_to)
+                            VALUES (?, 'Bupa Arabia', 'POL-77', 'Gold', '2099-12-31')""", (pid,)).lastrowid
+        db.execute("UPDATE encounters SET payer_type = 'Insurance', insurance_id = ? WHERE id = ?", (ins, eid))
+        pt02, price = db.execute("SELECT id, price FROM services WHERE code = 'PT02'").fetchone()
+        db.commit()
+    url = f"/emr/rehab/encounter/{eid}"
+    t = token(client, url)
+    r = client.post(url, data={"_csrf": t, "discipline": "Physiotherapy", "reason": "Knee OA", "service_id": [pt02],
+                               "units": ["1"], "sessions": ["6"]}, follow_redirects=True).get_data(as_text=True)
+    assert "wait for the insurance company" in r
+    with app.app_context():
+        l = get_db().execute("SELECT * FROM rehab_lines WHERE referral_id = (SELECT id FROM rehab_referrals WHERE encounter_id = ?)", (eid,)).fetchone()
+    assert l["approval_status"] == "Awaiting" and l["order_id"] is None
+    assert "Awaiting insurance approval" in client.get(f"/rehab/{l['referral_id']}").get_data(as_text=True)
+    ap = client.get("/rehab/approvals").get_data(as_text=True)
+    assert "Bupa Arabia" in ap and "Knee OA" not in ap and "6 × 1" in ap
+    post = lambda **kw: client.post("/rehab/approvals", data={"_csrf": t, "line_id": l["id"], **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Enter the insurer&#39;s approval number." in post(approved_sessions="4", approved_amount="480", patient_pays="1")
+    assert "Approved sessions must be 0–6." in post(approved_sessions="7", approved_amount="480", approval_no="PA-1")
+    r = post(approved_sessions="4", approved_amount="480", approval_no="PA-1", patient_pays="1")
+    assert "insurer approved 4 of 6 sessions." in r and "2 sessions billed to the patient" in r
+    with app.app_context():
+        db = get_db()
+        l = db.execute("SELECT * FROM rehab_lines WHERE id = ?", (l["id"],)).fetchone()
+        ins_o = db.execute("SELECT o.*, b.payer_type FROM service_orders o JOIN bills b ON b.id = o.bill_id WHERE o.id = ?", (l["order_id"],)).fetchone()
+        cash_o = db.execute("SELECT o.*, b.payer_type FROM service_orders o JOIN bills b ON b.id = o.bill_id WHERE o.id = ?", (l["cash_order_id"],)).fetchone()
+        from hms.rehab import lines_of
+        x = lines_of(db, l["referral_id"])[0]
+    assert l["approval_status"] == "Partly approved" and l["approved_sessions"] == 4
+    assert ins_o["payer_type"] == "Insurance" and ins_o["qty"] == 4 and ins_o["amount"] == 480 and ins_o["rate"] == 120
+    assert cash_o["payer_type"] == "Self pay" and cash_o["qty"] == 2 and cash_o["rate"] == price
+    assert (x["ordered"], x["billed"], x["insured"], x["cash"]) == (6, 6, 4, 2)
+    assert "Insurer approved 4 of 6 sessions" in client.get(f"/rehab/{l['referral_id']}").get_data(as_text=True)
+    assert "4 of 6 sessions" in client.get("/rehab/approvals?show=Decided").get_data(as_text=True)
+    assert "This line is not waiting for approval." in post(approved_sessions="4", approved_amount="480", approval_no="PA-1")

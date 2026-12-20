@@ -75,6 +75,7 @@ MOVE = [
     ("mr_coding", "patient_id", "coding abstracts"),
     ("mr_queries", "patient_id", "coder queries"),
     ("mr_roi_requests", "patient_id", "release-of-information requests"),
+    ("rehab_referrals", "patient_id", "rehabilitation referrals"),
     ("nb_referrals", "patient_id", "newborn referrals"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
