@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **47**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **48**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 This is **Ḥayāh**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
 documents are named for Claude, but they apply to every agent working on this repository.
@@ -47,8 +47,12 @@ Look things up in these as needed:
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),
   prescription print in the pharmacy, mobile-number input check.**
   The user then approved M1 (17 Dec): Obstetrics / ANC OPD – pregnancy episodes, ANC visits and the antenatal print – built the same day.
-  The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
-  says so.
+  (Until 21 Dec the standing instruction to keep building automatically was suspended.)
+  **Automatic building resumed (user, 21 Dec 00:40): "Continue building (don't stop) automatically plan next phases, check
+  how existing systems are working based on Saudi Market and standards (get help online if needed)"** – keep building the
+  next parts without waiting (order in `IMPLEMENTATION_PLAN.md`: BC / CS → finance front-end (receipts, discount
+  authority, advances, corporate credit, mada / bank deposit, petty cash) → Finance & GL). A one-time scheduled task
+  `his-resume-development` restarts the work at 04:01 on 21 Dec if a session stopped.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -59,7 +63,7 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 336; they take about 21 minutes, and all must pass. Testing rule
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 337; they take about 21 minutes, and all must pass. Testing rule
   (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4
   minutes) before its push; the full suite once before a group of parts is pushed or once a day.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

@@ -652,6 +652,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/billing/<int:bid>/einvoice` | `billing.einvoice_issue` | billing | Issue the bill as a ZATCA tax invoice (edit): `kind` Simplified / Standard (`buyer_name`, `buyer_vat` 15 digits 3…3, `buyer_address`); refused when off, already invoiced, cancelled, an IP account before clearance, an IVF bill of an open cycle, or a Saudi citizen without a Saudi National ID |
 | GET | `/billing/einvoice/<int:eid>.xml` | `billing.einvoice_xml` | billing | The invoice / credit note XML (download, audited) |
 | GET,POST | `/billing/new` | `billing.new` | billing | New invoice for ordered services: pick the patient, tick the unbilled services, save. |
+| POST | `/billing/cancellations/bill/<int:bid>/line` | `billcancel.cancel_line` | billing (cancel) | Cancel one line of an outpatient services / consultation / pharmacy bill (reason list, refund mode); above the approval limit or on an earlier day's bill it waits for a supervisor unless the user has billing:approve (BC). |
+| GET, POST | `/billing/cancellations/` | `billcancel.index` | billing (view; approve to decide) | Pending line cancellations (approve / reject, not by the requester) and the cancellations & refunds report (period, reasons; ?format=csv audited). |
+| POST | `/billing/cancellations/limit` | `billcancel.set_limit` | billing (approve) | Refund approval limit (compliance_settings.refund_approval_limit). |
+| GET, POST | `/billing/cashier/` | `cashier.index` | cashier_shifts (view; create to open / submit; approve to receive / return) | Cashier shift: open with a float, totals per mode, close with cash counted (variance note) and submit; finance receives or returns (CS). |
+| GET | `/billing/cashier/<int:sid>` | `cashier.view` | cashier_shifts (view; own shift or approve) | Shift report (Z-report): totals per mode, payments and refunds, method changes; ?print=1 (audited). |
+| POST | `/billing/cashier/payment/<int:pid>/mode` | `cashier.change_mode` | cashier_shifts (edit) | Change a payment's method with a reason (not after finance received its shift, not an insurer remittance). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

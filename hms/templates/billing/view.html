@@ -44,6 +44,16 @@
     {% endif %}
   </section>
 
+  {% if b.status != 'Cancelled' and b.bill_type in ('Services', 'Consultation', 'Pharmacy') and can(menu, 'cancel') and items|length > 1 %}
+  <section class="card"><details><summary>{{ tr("Cancel one line") }}</summary>
+    <form method="post" action="{{ url_for('billcancel.cancel_line', bid=b.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld span2"><label>{{ tr("Line") }}</label><select name="item_id" required>{% for it in items %}<option value="{{ it.id }}">{{ it.description }} · {{ '%.2f'|format(it.amount) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Reason") }}</label><select name="reason" required>{% for r in cancel_reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+      {% if b.paid > 0 %}<div class="fld"><label>{{ tr("Refund by") }}</label><select name="refund_mode">{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="form-actions"><button class="btn small danger">{{ tr("Cancel line") }}</button></div></form>
+    <p class="muted small">{{ tr("Above the approval limit, or on a bill from an earlier day, a supervisor approves the cancellation.") }}</p></details></section>
+  {% endif %}
   <section class="card">
     <h2>{{ tr("Payments") }}</h2>
     {% if pays %}
@@ -52,7 +62,10 @@
       <tbody>
       {% for p in pays %}
         <tr><td class="nowrap">{{ p.paid_at|nice_date }} {{ p.paid_at[11:16]|time12 }}<div class="muted small">{{ p.received_by_name or '' }}</div></td>
-          <td>{{ p.mode }}</td><td>{{ p.reference or '' }}</td>
+          <td>{{ p.mode }}{% if can('cashier_shifts', 'edit') and p.payer != 'Insurer' %}<details class="small"><summary>{{ tr("Change method") }}</summary>
+            <form method="post" action="{{ url_for('cashier.change_mode', pid=p.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <select name="mode" aria-label="{{ tr('Mode') }}">{% for m in modes %}<option {{ 'selected' if m == p.mode }}>{{ m }}</option>{% endfor %}</select>
+              <input name="reference" maxlength="100" placeholder="{{ tr('Reference') }}" aria-label="{{ tr('Reference') }}"><input name="reason" maxlength="300" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Change") }}</button></form></details>{% endif %}</td><td>{{ p.reference or '' }}</td>
           <td class="right{{ ' danger-text' if p.amount < 0 }}">{{ '%.2f'|format(p.amount) }}</td></tr>
       {% endfor %}
       </tbody>

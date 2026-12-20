@@ -1768,7 +1768,30 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
-## BC / CS — Line cancellation and refund, cashier shifts and hand-over to finance (21 Dec, user: "Yes, build line-level cancellation and refund"; "submit the collection to cashier or finance workflow (with collection and refund details)"; "Authorized user can change the payment method"; "Check other possibilities before building Finance & General Ledger")
+## FA — Finance front-end before the General Ledger (21 Dec, user: "Continue building (don't stop) automatically plan next phases, check how existing systems are working based on Saudi Market and standards")
+
+Checked online: a Saudi hospital's patient billing & payments policy (Al-Sobh Hospital: refunds authorised by the
+finance manager, original deposit receipt required and stamped at refund, refunds above SAR 5,000 by cheque / bank
+transfer, not cash; cash patient admitted on an advance, company letter within 48 h converts to charge and the advance is
+refunded), ZATCA e-invoicing guideline (an advance against a taxable supply needs a prepayment invoice 386, adjusted in
+the final 388 – not built: e-invoicing completion is phase 49). Recommended options, built in parts:
+- **FA1 Receipts and discount authority.** Every patient payment gets a receipt number (`RCT` + year + sequence) and
+  every refund a refund voucher (`RFV…`), printable (bilingual patient print, reprint marked COPY, audited). Discount
+  authority per user (`discount_authority`: maximum % and maximum SAR per bill; `billing:approve` unlimited); a user
+  without a row keeps today's behaviour (fail open) unless `compliance_settings.discount_authority_required` is on;
+  discounts above the authority are refused with the limit named; every discount needs a reason (`bills.discount_reason`).
+  Refunds above `compliance_settings.cash_refund_limit` (default SAR 5,000) can't be paid in cash.
+- **FA2 Patient advances (deposits on account)** for outpatients: deposit receipt, applied to bills (allocation), unused
+  balance refunded with approval; IP deposits stay on the IP account.
+- **FA3 Corporate credit accounts**: companies (not insurers) billed on credit with a credit limit, monthly statement,
+  receipts against the statement.
+- **FA4 Card and bank reconciliation**: mada / card terminal settlement batches matched to card payments of the shifts;
+  cash hand-over → bank deposit slip.
+- **FA5 Petty cash**: imprest float per custodian, vouchers with receipts, replenishment.
+- Then **Finance & General Ledger** in parts (chart of accounts, cost centres, periods, journals; automatic postings;
+  receivables / bank reconciliation / close; statements and VAT return).
+
+## BC / CS — Line cancellation and refund, cashier shifts and hand-over to finance — built (21 Dec, user: "Yes, build line-level cancellation and refund"; "submit the collection to cashier or finance workflow (with collection and refund details)"; "Authorized user can change the payment method"; "Check other possibilities before building Finance & General Ledger")
 
 - **BC Line cancellation** (`bill_cancel.py`): one line of an outpatient Services / Consultation / Pharmacy bill is
   cancelled with a reason from the `bill_cancel_reason` list (Ordered in error, Patient declined, Duplicate, Service not

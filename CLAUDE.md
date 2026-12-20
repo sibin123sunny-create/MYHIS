@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **47**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **48**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -75,8 +75,12 @@ The module list further down is the full target roadmap; this section records wh
   nurse allergy / personal-history intake, the doctor's structured follow-up, a front-office "doctor completed"
   queue (bill services or print order details, book the follow-up, print the prescription, admission link),
   prescription print in the pharmacy, mobile-number input check.**
-  The standing instruction to keep building automatically stays suspended: do **not** start a new phase until the user
-  says so.
+  (Until 21 Dec the standing instruction to keep building automatically was suspended.)
+  **Automatic building resumed (user, 21 Dec 00:40): "Continue building (don't stop) automatically plan next phases, check
+  how existing systems are working based on Saudi Market and standards (get help online if needed)"** – keep building the
+  next parts without waiting (order in `IMPLEMENTATION_PLAN.md`: BC / CS → finance front-end (receipts, discount
+  authority, advances, corporate credit, mada / bank deposit, petty cash) → Finance & GL). A one-time scheduled task
+  `his-resume-development` restarts the work at 04:01 on 21 Dec if a session stopped.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -91,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~28 min, 336 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~29 min, 337 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -167,6 +171,18 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Line cancellation / cashier shifts (BC / CS, 21 Dec):** `bill_cancel.py` (blueprint `billcancel`
+  /billing/cancellations on menu `billing`, new action `approve`): one line of a Services / Consultation / Pharmacy bill
+  (`line_problem`: not started work, no active claim, not the only line, not the consultation fee) → reason list
+  `bill_cancel_reason`; within `refund_approval_limit` (default 500) and same-day bill, or by a `billing:approve` user, it
+  runs at once, else Pending for another supervisor; `execute` removes the line (kept in `bill_line_cancellations`),
+  returns dispensed stock, cancels the order / medicine back to Pending, recalc, refunds the excess, ZATCA credit (381) +
+  reissue (388). Report + CSV on `billcancel.index`. `cashier.py` (blueprint `cashier` /billing/cashier, menu
+  `cashier_shifts` view / create / edit / approve; view + create granted on upgrade to `billing:create` holders):
+  shift open (float) → `billing.recalc` stamps the user's new Patient payments with `payments.shift_id` → close with
+  cash counted (variance note) → Submitted → finance (not the cashier) Received / Returned; Z-report `cashier.view`;
+  `require_cashier_shift` gate in `pay_bill`; `change_mode` (edit) with a reason in `payment_mode_changes`, refused once
+  Received or for insurer payments.
 - **Oncology (ONC, 21 Dec)** (`oncology.py`, blueprint `onc` /oncology, module *Oncology*, menu `oncology` view /
   create / edit / verify / administer / print, granted by hand; new action `administer`): `onc_episodes` (from an HP2
   cancer case or typed; TNM AJCC 8th, stage group, ECOG, intent, MDT decision) → `onc_plans` (one active regimen) →

@@ -76,6 +76,12 @@ def recalc(db, bid):
         status = "Partly paid" if paid > 0 else "Unpaid"
     db.execute("UPDATE bills SET gross = ?, net = ?, paid = ?, status = ? WHERE id = ?",
                (round(gross, 2), net, round(paid, 2), status, bid))
+    if g.get("user"):  # CS: payments / refunds the signed-in user recorded go on their open cashier shift
+        sh = db.execute("SELECT id FROM cashier_shifts WHERE user_id = ? AND status IN ('Open', 'Returned') ORDER BY id DESC LIMIT 1",
+                        (g.user["id"],)).fetchone()
+        if sh:
+            db.execute("""UPDATE payments SET shift_id = ? WHERE bill_id = ? AND shift_id IS NULL AND received_by = ?
+                          AND payer = 'Patient'""", (sh["id"], bid, g.user["id"]))
     if b["payer_type"] == "Insurance" or b["patient_share"]:
         from .contracts import apply_share
         apply_share(db, bid)  # PS: the patient's co-payment (fail open: no contract rule = no share)
@@ -326,6 +332,7 @@ def view(bid):
 
 
 def pay_bill(b, back):
+    from .cashier import collect_problem
     from .fields import lookups
     bid = b["id"]
     balance = round(b["net"] - b["paid"], 2)
@@ -339,6 +346,8 @@ def pay_bill(b, back):
         flash(f"The amount is more than the balance ({balance:.2f}).", "error")
     elif mode not in lookups()["payment_mode"]:
         flash("Choose the payment mode.", "error")
+    elif collect_problem(get_db()):
+        flash(collect_problem(get_db()), "error")
     else:
         db = get_db()
         db.execute("INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
@@ -408,6 +417,7 @@ def view_page(b, ep, menu):
     from .fields import lookups
     items, pays = bill_lines(b["id"])
     return render_template("billing/view.html", b=b, items=items, pays=pays, modes=lookups()["payment_mode"],
+                           cancel_reasons=lookups()["bill_cancel_reason"],
                            balance=round(b["net"] - b["paid"], 2), ep=ep, menu=menu)
 
 

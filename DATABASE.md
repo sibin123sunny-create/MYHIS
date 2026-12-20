@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 333 tables, 32 domains |
+| Size today | 336 tables, 32 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,15 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Line cancellation and cashier shifts (BC / CS)
+
+`bill_line_cancellations` (bill, removed line's description / qty / rate / amount, order, medication, reason from the
+`bill_cancel_reason` list + note, refund mode / amount, status Pending / Done / Rejected, requested / approved by,
+reject reason). `cashier_shifts` (cashier, status Open / Submitted / Received / Returned, opening float, closed, cash
+counted / expected, variance, note, totals collected / refunded, received by, finance note); `payments.shift_id`.
+`payment_mode_changes` (payment, old / new mode, reason, by). `compliance_settings.refund_approval_limit` (default 500
+when empty), `require_cashier_shift`.
 
 #### Patient share (PS)
 

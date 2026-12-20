@@ -54,7 +54,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation + 2 payer contracts + 1 MB2 + 1 HP2 + 1 ONC + 1 PS):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation + 2 payer contracts + 1 MB2 + 1 HP2 + 1 ONC + 1 PS + 1 BC/CS):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
   Last full suite: section 41 (medical records).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (336 tests)
+tests/test_app.py     every test (337 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -2320,3 +2320,38 @@ Don't start these until the user says so.
 ### Next Steps
 - Hospital: enter each contract's share rules (or Fill CHI maximums); choose the type of visit at the front office.
   Development pauses after this push.
+
+## 48 · Session Handover — 2026-12-21 (Claude Code → next agent): BC / CS – line cancellation, cashier shifts, payment-method change
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `7d30eeb` (PS).
+
+### Session History & Objective
+- User asked how service cancellations work, then "Yes, build line-level cancellation and refund", then "submit the
+  collection to cashier or finance workflow (with collection and refund details)", "Authorized user can change the
+  payment method (cash to card or vice Versa)" and "Check other possibilities before building Finance & General Ledger".
+
+### What Changed
+- New `hms/bill_cancel.py`, `hms/cashier.py`; templates `billing/cancellations.html`, `cashier.html`,
+  `cashier_shift.html`; `billing/view.html` (cancel one line, change method), `billing/index.html` links;
+  `billing.py` (shift stamp in recalc, shift gate in `pay_bill`, cancel reasons to the view); `modules.py` (billing
+  `approve`, menu `cashier_shifts`); `fields.py` list `bill_cancel_reason`; schema 3 tables + 3 columns; `db.py` upgrade
+  grant; i18n + Arabic; `API.md` +6; test `test_bc_line_cancel_refund_approval_cashier_shift_mode_change`.
+
+### Errors Encountered & Root Cause Analysis
+- PS full run (previous section) had one date-dependent failure, fixed there. BC / CS test passed first run.
+
+### Key Decisions & Constraints
+- A cancelled line is removed from `bill_items` (totals, ZATCA, claims unchanged in code) and kept in
+  `bill_line_cancellations` for the report; a tax invoice is credited in full and reissued for the remaining lines.
+- Supervisor = `billing:approve` (granted by hand); a supervisor's own cancellation above the limit runs directly, a
+  pending request is decided by someone else. Shift gate off by default.
+- Other possibilities recorded in the plan (receipt numbers, discount authority, OP advances, corporate credit, mada
+  settlement / bank deposit, petty cash) – before Finance & GL.
+
+### Current System State
+- **Full suite: 337 passed (29 min 3 s).** Pushed to `main`.
+
+### Next Steps
+- Hospital: grant `billing:approve` to supervisors, `cashier_shifts:approve` to finance, set the approval limit and
+  decide whether to require shifts. Development pauses after this push.

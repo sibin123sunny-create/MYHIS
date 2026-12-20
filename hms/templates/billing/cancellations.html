@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Cancellations & refunds") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Cancellations & refunds") }}</h1><a class="btn ghost" href="{{ url_for('billing.index') }}">{{ tr("← Bills") }}</a></div>
+<section class="card"><h2>{{ tr("Waiting for approval") }}</h2>
+  <p class="muted small">{{ tr("A line above %(n)s, or on a bill from an earlier day, needs a supervisor.", n='%.2f'|format(limit)) }}</p>
+  {% for r in pending %}<div class="inline-row small"><a class="mono" href="{{ url_for('billing.view', bid=r.bill_id) }}">{{ r.bill_no }}</a> · {{ r.patient_name }} · {{ r.description }} · <strong>{{ '%.2f'|format(r.amount) }}</strong> · {{ tr(r.reason) }}{% if r.note %} ({{ r.note }}){% endif %} · {{ r.requested_by_name or '' }} {{ r.requested_at[:16] }}
+    {% if can('billing', 'approve') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="decision" value="approve"><button class="btn small primary">{{ tr("Approve") }}</button></form>
+    <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="decision" value="reject"><input name="reject_reason" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small">{{ tr("Reject") }}</button></form>{% endif %}</div>
+  {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('billing', 'approve') %}<form method="post" action="{{ url_for('billcancel.set_limit') }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label class="small">{{ tr("Approval limit") }} <input type="number" name="limit" step="0.01" min="0" value="{{ limit }}"></label><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}
+</section>
+<form class="toolbar" method="get"><label>{{ tr("From") }} <input type="date" name="from" value="{{ frm }}"></label><label>{{ tr("To") }} <input type="date" name="to" value="{{ to }}"></label><button class="btn">{{ tr("Show") }}</button>
+  <a class="btn ghost" href="{{ url_for('billcancel.index', **{'from': frm, 'to': to, 'format': 'csv'}) }}">{{ tr("Export CSV") }}</a></form>
+<section class="card"><h2>{{ tr("Report") }}</h2>
+  <p class="small">{{ tr("Lines cancelled") }}: {{ '%.2f'|format(totals.lines) }} · {{ tr("Refunded") }}: {{ '%.2f'|format(totals.refunds) }}{% for k, n in reasons %} · {{ tr(k) }} {{ n }}{% endfor %}</p>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Bill") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Line") }}</th><th class="right">{{ tr("Amount") }}</th><th class="right">{{ tr("Refund") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("By") }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td><a class="mono" href="{{ url_for('billing.view', bid=r.bill_id) }}">{{ r.bill_no }}</a></td><td>{{ r.patient_name }}</td><td>{{ r.description }}</td><td class="right">{{ '%.2f'|format(r.amount) }}</td><td class="right">{{ '%.2f'|format(r.refund_amount or 0) }}</td>
+    <td>{{ tr(r.reason) }}{% if r.note %} <span class="muted small">{{ r.note }}</span>{% endif %}{% if r.reject_reason %} <span class="muted small">{{ r.reject_reason }}</span>{% endif %}</td><td>{{ tr(r.status) }}</td><td class="small">{{ r.requested_by_name or '' }}{% if r.approved_by_name %} / {{ r.approved_by_name }}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+  <h3>{{ tr("Whole bills cancelled") }}</h3>
+  <div class="table-wrap"><table><tbody>{% for r in bill_cancels %}<tr><td class="mono">{{ r.bill_no }}</td><td>{{ r.patient_name }}</td><td>{{ r.bill_type }}</td><td class="right">{{ '%.2f'|format(r.gross) }}</td><td class="right">{{ '%.2f'|format(r.refunded) }}</td><td class="small">{{ r.cancel_reason or '' }}</td></tr>
+  {% else %}<tr><td class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

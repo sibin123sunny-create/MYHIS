@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Cashier shift") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Cashier shift") }}</h1><a class="btn ghost" href="{{ url_for('billing.index') }}">{{ tr("← Bills") }}</a></div>
+{% if required %}<p class="muted small">{{ tr("Collecting money needs an open shift.") }}</p>{% endif %}
+<section class="card"><h2>{{ tr("My shift") }}</h2>
+  {% if mine %}
+    <p class="small">{{ tr("Opened") }} {{ mine.opened_at[:16] }} · {{ tr("Opening float") }} {{ '%.2f'|format(mine.opening_float) }}{% if mine.status == 'Returned' %} · <span class="badge allergy">{{ tr("Returned by finance") }}</span> {{ mine.finance_note or '' }}{% endif %}</p>
+    <div class="table-wrap"><table><thead><tr><th>{{ tr("Mode") }}</th><th class="right">{{ tr("Collected") }}</th><th class="right">{{ tr("Refunded") }}</th><th class="right">{{ tr("Net") }}</th></tr></thead>
+    <tbody>{% for m in t.modes %}<tr><td>{{ m.mode }}</td><td class="right">{{ '%.2f'|format(m.collected) }}</td><td class="right">{{ '%.2f'|format(m.refunded) }}</td><td class="right">{{ '%.2f'|format(m.net) }}</td></tr>{% else %}<tr><td colspan="4" class="muted">{{ tr("No payments yet.") }}</td></tr>{% endfor %}
+    <tr class="strong"><td>{{ tr("Total") }}</td><td class="right">{{ '%.2f'|format(t.collected) }}</td><td class="right">{{ '%.2f'|format(t.refunded) }}</td><td class="right">{{ '%.2f'|format(t.net) }}</td></tr></tbody></table></div>
+    <p class="small">{{ tr("Cash expected in the drawer") }}: <strong>{{ '%.2f'|format(mine.opening_float + t.cash) }}</strong> · <a href="{{ url_for('cashier.view', sid=mine.id) }}">{{ tr("Shift report") }}</a></p>
+    {% if can('cashier_shifts', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="submit">
+      <input type="number" name="cash_counted" step="0.01" min="0" required placeholder="{{ tr('Cash counted') }}" aria-label="{{ tr('Cash counted') }}"><input name="note" maxlength="300" class="grow" placeholder="{{ tr('Note (required if the cash differs)') }}" aria-label="{{ tr('Note') }}">
+      <button class="btn primary">{{ tr("Close and submit to finance") }}</button></form>{% endif %}
+  {% elif can('cashier_shifts', 'create') %}
+    <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="open">
+      <input type="number" name="opening_float" step="0.01" min="0" value="0" aria-label="{{ tr('Opening float') }}"><button class="btn primary">{{ tr("Open shift") }}</button></form>
+  {% else %}<p class="muted small">{{ tr("No open shift.") }}</p>{% endif %}
+</section>
+{% if can('cashier_shifts', 'approve') %}<section class="card"><h2>{{ tr("Waiting for finance") }}</h2>
+  {% for s in waiting %}<div class="inline-row small"><a href="{{ url_for('cashier.view', sid=s.id) }}">{{ s.cashier_name }} · {{ s.closed_at[:16] }}</a> · {{ tr("Collected") }} {{ '%.2f'|format(s.total_collected or 0) }} · {{ tr("Refunded") }} {{ '%.2f'|format(s.total_refunded or 0) }} · {{ tr("Variance") }} {{ '%.2f'|format(s.variance or 0) }}{% if s.note %} ({{ s.note }}){% endif %}
+    <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="receive"><input type="hidden" name="id" value="{{ s.id }}"><button class="btn small primary">{{ tr("Receive") }}</button></form>
+    <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="return"><input type="hidden" name="id" value="{{ s.id }}"><input name="finance_note" maxlength="300" placeholder="{{ tr('What to correct') }}" aria-label="{{ tr('What to correct') }}"><button class="btn small">{{ tr("Return") }}</button></form></div>
+  {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+</section>{% endif %}
+<section class="card"><h2>{{ tr("Recent shifts") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Cashier") }}</th><th>{{ tr("Opened") }}</th><th>{{ tr("Closed") }}</th><th>{{ tr("Status") }}</th><th class="right">{{ tr("Variance") }}</th></tr></thead>
+  <tbody>{% for s in recent %}<tr><td><a href="{{ url_for('cashier.view', sid=s.id) }}">{{ s.cashier_name }}</a></td><td>{{ s.opened_at[:16] }}</td><td>{{ s.closed_at[:16] if s.closed_at else '' }}</td><td>{{ tr(s.status) }}</td><td class="right">{{ '%.2f'|format(s.variance) if s.variance is not none else '' }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

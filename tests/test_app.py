@@ -16944,3 +16944,88 @@ def test_ps_patient_share_chi_ceilings_cap_per_visit_and_claims(client, app):
         recalc(db, b2)
         assert db.execute("SELECT patient_share FROM bills WHERE id = ?", (b2,)).fetchone()[0] == 0
         assert pc.share_problem("Outpatient medicines", 20, 30) is None and pc.share_problem("Inpatient", 30, None) is None
+
+
+def test_bc_line_cancel_refund_approval_cashier_shift_mode_change(client, app):
+    """BC + CS: cashier opens a shift, collects; one line is cancelled with a reason (refund of the excess, order
+    cancelled, report); above the limit a cashier's request waits and a supervisor (not the requester) approves; started
+    work / only line refused; payment method changed with a reason; shift closed with a variance note and received by
+    finance (not the cashier); a received shift's payment can't be changed; shift required gate."""
+    login(client)
+    make_user(client, app, "cashier1", privs=["billing:view", "billing:create", "billing:edit", "billing:cancel",
+                                              "cashier_shifts:view", "cashier_shifts:create"])
+    eid, pid, orders = order_and_bill(client, app, ["L001", "L003", "R001"])
+    bill_orders(client, pid, [orders["L001"], orders["L003"], orders["R001"]])
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+        items = {r["order_id"]: r for r in db.execute("SELECT * FROM bill_items WHERE bill_id = ?", (bid,))}
+        net = db.execute("SELECT net FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+        db.execute("UPDATE compliance_settings SET require_cashier_shift = 1 WHERE id = 1")
+        db.commit()
+    relogin(client, "cashier1")
+    t = token(client, f"/billing/{bid}")
+    r = client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(net), "mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    assert "Open your cashier shift first" in r
+    t = token(client, "/billing/cashier/")
+    assert "Shift opened" in client.post("/billing/cashier/", data={"_csrf": t, "what": "open", "opening_float": "200"},
+                                         follow_redirects=True).get_data(as_text=True)
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(net), "mode": "Cash"})
+    cbc = items[orders["L001"]["id"]]
+    post = lambda **kw: client.post(f"/billing/cancellations/bill/{bid}/line", data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Choose the reason" in post(item_id=cbc["id"], refund_mode="Cash")
+    assert "Describe the reason." in post(item_id=cbc["id"], reason="Other", refund_mode="Cash")
+    r = post(item_id=cbc["id"], reason="Ordered in error", refund_mode="Cash")
+    if cbc["amount"] > 500:
+        raise AssertionError("test expects a lab line under the default limit")
+    assert "cancelled." in r and f"Refund {cbc['amount']:.2f} to the patient." in r
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+        o = db.execute("SELECT * FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()
+        sid = db.execute("SELECT id FROM cashier_shifts WHERE status = 'Open'").fetchone()[0]
+        assert round(b["net"], 2) == round(net - cbc["amount"], 2) and round(b["paid"], 2) == round(b["net"], 2)
+        assert o["status"] == "Cancelled" and "Ordered in error" in o["cancel_reason"]
+        assert db.execute("SELECT COUNT(*) FROM payments WHERE bill_id = ? AND shift_id = ?", (bid, sid)).fetchone()[0] == 2
+        # the limit lowered: the cashier's request waits for a supervisor
+        db.execute("UPDATE compliance_settings SET refund_approval_limit = 1 WHERE id = 1")
+        db.commit()
+    rad = items[orders["R001"]["id"]]
+    assert "needs a supervisor&#39;s approval" in post(item_id=rad["id"], reason="Patient declined", refund_mode="Card")
+    assert "already waiting for approval" in post(item_id=rad["id"], reason="Patient declined", refund_mode="Card")
+    with app.app_context():
+        req = get_db().execute("SELECT * FROM bill_line_cancellations WHERE status = 'Pending'").fetchone()
+    assert client.post("/billing/cancellations/", data={"_csrf": t, "id": req["id"], "decision": "approve"}).status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/billing/cancellations/")
+    page = client.get("/billing/cancellations/").get_data(as_text=True)
+    assert "Waiting for approval" in page and rad["description"] in page
+    r = client.post("/billing/cancellations/", data={"_csrf": t, "id": req["id"], "decision": "approve"}, follow_redirects=True).get_data(as_text=True)
+    assert "Cancellation approved" in r
+    fbs = items[orders["L003"]["id"]]
+    assert "only line" in post(item_id=fbs["id"], reason="Duplicate", refund_mode="Cash")
+    csv_ = client.get("/billing/cancellations/?format=csv").get_data(as_text=True)
+    assert "Ordered in error" in csv_ and "Patient declined" in csv_
+    # payment method change (authorised user), then the shift: variance needs a note; finance receives
+    with app.app_context():
+        pay = get_db().execute("SELECT * FROM payments WHERE bill_id = ? AND amount > 0", (bid,)).fetchone()
+    assert "Enter the reason" in client.post(f"/billing/cashier/payment/{pay['id']}/mode", data={"_csrf": t, "mode": "Card"},
+                                             follow_redirects=True).get_data(as_text=True)
+    assert "Payment method changed from Cash to Card." in client.post(f"/billing/cashier/payment/{pay['id']}/mode",
+        data={"_csrf": t, "mode": "Card", "reason": "Patient paid by mada, keyed as cash"}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "cashier1")
+    t = token(client, "/billing/cashier/")
+    assert "explain the difference" in client.post("/billing/cashier/", data={"_csrf": t, "what": "submit", "cash_counted": "500"},
+                                                   follow_redirects=True).get_data(as_text=True)
+    assert "submitted to finance" in client.post("/billing/cashier/", data={"_csrf": t, "what": "submit", "cash_counted": "200",
+                                                                            "note": "Refunds paid in cash"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        s = get_db().execute("SELECT * FROM cashier_shifts WHERE id = ?", (sid,)).fetchone()
+    assert s["status"] == "Submitted" and s["total_collected"] > 0 and s["total_refunded"] > 0
+    assert "Shift report" in client.get(f"/billing/cashier/{sid}").get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/billing/cashier/")
+    assert "Shift received by finance." in client.post("/billing/cashier/", data={"_csrf": t, "what": "receive", "id": sid},
+                                                       follow_redirects=True).get_data(as_text=True)
+    assert "can&#39;t be changed" in client.post(f"/billing/cashier/payment/{pay['id']}/mode",
+        data={"_csrf": t, "mode": "Cash", "reason": "Back"}, follow_redirects=True).get_data(as_text=True)

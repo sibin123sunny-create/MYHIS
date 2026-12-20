@@ -1,0 +1,15 @@
+{% extends "print_base.html" if printing else "base.html" %}
+{% block title %}{{ tr("Shift report") }}{% endblock %}
+{% block content %}{{ self.sheet() }}{% endblock %}
+{% block sheet %}
+{% if not printing %}<div class="head"><h1>{{ tr("Shift report") }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('cashier.view', sid=s.id, print=1) }}" target="_blank">{{ tr("Print") }}</a><a class="btn ghost" href="{{ url_for('cashier.index') }}">{{ tr("← Cashier shift") }}</a></div></div>{% else %}<h1>{{ tr("Shift report") }}</h1>{% endif %}
+<p>{{ s.cashier_name }} · {{ tr("Opened") }} {{ s.opened_at[:16] }}{% if s.closed_at %} · {{ tr("Closed") }} {{ s.closed_at[:16] }}{% endif %} · {{ tr(s.status) }}{% if s.received_by_name %} · {{ tr("Received by") }} {{ s.received_by_name }} {{ s.received_at[:16] }}{% endif %}</p>
+<table><thead><tr><th>{{ tr("Mode") }}</th><th class="right">{{ tr("Collected") }}</th><th class="right">{{ tr("Refunded") }}</th><th class="right">{{ tr("Net") }}</th></tr></thead>
+<tbody>{% for m in t.modes %}<tr><td>{{ m.mode }}</td><td class="right">{{ '%.2f'|format(m.collected) }}</td><td class="right">{{ '%.2f'|format(m.refunded) }}</td><td class="right">{{ '%.2f'|format(m.net) }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total") }}</td><td class="right">{{ '%.2f'|format(t.collected) }}</td><td class="right">{{ '%.2f'|format(t.refunded) }}</td><td class="right">{{ '%.2f'|format(t.net) }}</td></tr></tbody></table>
+<p>{{ tr("Opening float") }} {{ '%.2f'|format(s.opening_float) }}{% if s.cash_counted is not none %} · {{ tr("Cash expected") }} {{ '%.2f'|format(s.cash_expected) }} · {{ tr("Cash counted") }} {{ '%.2f'|format(s.cash_counted) }} · {{ tr("Variance") }} {{ '%.2f'|format(s.variance) }}{% endif %}{% if s.note %} · {{ s.note }}{% endif %}{% if s.finance_note %} · {{ tr("Finance") }}: {{ s.finance_note }}{% endif %}</p>
+<h2>{{ tr("Payments and refunds") }}</h2>
+<table><thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Bill") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Mode") }}</th><th>{{ tr("Reference") }}</th><th class="right">{{ tr("Amount") }}</th></tr></thead>
+<tbody>{% for p in pays %}<tr><td>{{ p.paid_at[:16] }}</td><td class="mono">{{ p.bill_no }}</td><td>{{ p.patient_name }} <span class="mono small">{{ p.mrn }}</span></td><td>{{ p.mode }}</td><td class="small">{{ p.reference or '' }}</td><td class="right">{{ '%.2f'|format(p.amount) }}</td></tr>{% else %}<tr><td colspan="6">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table>
+{% if changes %}<h2>{{ tr("Payment method changes") }}</h2>{% for c in changes %}<p class="small">{{ c.changed_at[:16] }} · {{ c.old_mode }} → {{ c.new_mode }} · {{ c.reason }} · {{ c.by_name or '' }}</p>{% endfor %}{% endif %}
+{% endblock %}

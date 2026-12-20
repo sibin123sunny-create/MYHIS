@@ -5145,3 +5145,55 @@ CREATE TABLE IF NOT EXISTS payer_contract_shares (
     max_amount   REAL,
     UNIQUE (contract_id, care_type)
 );
+
+-- BC line cancellation / refund of outpatient bills; CS cashier shifts and payment-method changes
+CREATE TABLE IF NOT EXISTS bill_line_cancellations (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id        INTEGER NOT NULL REFERENCES bills(id),
+    bill_item_id   INTEGER,
+    description    TEXT    NOT NULL,
+    qty            REAL,
+    rate           REAL,
+    amount         REAL    NOT NULL,
+    order_id       INTEGER REFERENCES service_orders(id),
+    medication_id  INTEGER REFERENCES medications(id),
+    reason         TEXT    NOT NULL,
+    note           TEXT,
+    refund_mode    TEXT,
+    refund_amount  REAL,
+    status         TEXT    NOT NULL DEFAULT 'Pending',
+    reject_reason  TEXT,
+    requested_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    requested_by   INTEGER REFERENCES users(id),
+    approved_by    INTEGER REFERENCES users(id),
+    done_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bill_line_cancellations_bill_id ON bill_line_cancellations(bill_id);
+CREATE TABLE IF NOT EXISTS cashier_shifts (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id          INTEGER NOT NULL REFERENCES users(id),
+    status           TEXT    NOT NULL DEFAULT 'Open',
+    opened_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    opening_float    REAL    NOT NULL DEFAULT 0,
+    closed_at        TEXT,
+    cash_counted     REAL,
+    cash_expected    REAL,
+    variance         REAL,
+    note             TEXT,
+    total_collected  REAL,
+    total_refunded   REAL,
+    received_by      INTEGER REFERENCES users(id),
+    received_at      TEXT,
+    finance_note     TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cashier_shifts_user_id ON cashier_shifts(user_id);
+CREATE TABLE IF NOT EXISTS payment_mode_changes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    payment_id  INTEGER NOT NULL REFERENCES payments(id),
+    old_mode    TEXT,
+    new_mode    TEXT    NOT NULL,
+    reason      TEXT    NOT NULL,
+    changed_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    changed_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_payment_mode_changes_payment_id ON payment_mode_changes(payment_id);
