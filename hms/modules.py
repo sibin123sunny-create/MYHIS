@@ -199,6 +199,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
+    "neonatal": {
+        "title": "Neonatal ICU",
+        "desc": "NICU episodes, flowsheet and neonatal alerts",
+        "icon": "👶",
+        "menu": [
+            {"key": "nicu", "label": "NICU", "endpoint": "nicu.index", "blueprints": ["nicu"],
+             "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "emergency": {
         "title": "Emergency",
         "desc": "ER tracking board by triage level and waiting time, quick registration of unknown patients, bays",

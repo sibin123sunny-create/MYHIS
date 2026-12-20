@@ -95,6 +95,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | M2 | Maternity: risk assessment, antenatal test schedule and ordering, overdue visits | M1, EMR orders |
 | M3 | Maternity: labour & partograph (M3-1), delivery, babies, birth registration (M3-2) | M2, ADT, patients |
 | M4 | Postnatal care: mother's visits on the WHO contact schedule, newborn checks, screening, birth vaccines | M3 |
+| N | Neonatal ICU: episode on the ADT admission, flowsheet with neonatal alerts (N1); growth, screening, discharge (N2) | M3, ADT |
 
 ---
 
@@ -1744,6 +1745,28 @@ with the contacts that are due or missed and the danger signs flagged.
   birth vaccines (BCG, hepatitis B) ticked when given.
 - **Print:** the postnatal record (mother's visits, each baby's checks, screening and vaccines), audited.
 - **Merge:** both tables hang off the delivery / baby (not in `merge.MOVE`).
+
+## N — Neonatal ICU (20 Dec, user: "Start NICU")
+
+Two pushed parts (testing rule of 20 Dec: module tests + app-wide checks per part; the full suite before the second
+push closes the group).
+
+- **N1 Episode and flowsheet.** New module *Neonatal ICU* (`hms/nicu.py`, blueprint `nicu` /nicu, menu `nicu` view /
+  create / edit / print, **granted by hand** – NICU staff are a separate team). A NICU episode (`nicu_episodes`) is the
+  clinical layer on the baby's **ADT admission** (bed, IP billing and the infant-size wristband `adt.patient_band
+  ?size=infant` stay in ADT; no second admission): one Active per baby; started from the baby's MRN once admitted
+  (else a link to ADT admit); birth gestation and weight copied from the delivery (`ob_babies` → pregnancy LMP / EDD)
+  or entered; ended Discharged / Transferred / Died (note). `nicu_obs` flowsheet entries: temperature, heart rate,
+  respiratory rate, SpO2, mean BP, glucose, respiratory support (Room air / Oxygen / High-flow / CPAP / Ventilator)
+  with FiO2, PEEP, PIP, rate; feed type and volume, IV fluids, urine, stool, phototherapy, bilirubin. **Alerts
+  (computed):** temperature < 36.5 or > 37.5 °C, heart rate < 100 or > 180, respiratory rate < 30 or > 60, SpO2 < 90 %,
+  SpO2 > 95 % on oxygen in a baby born before 32 weeks (ROP risk), FiO2 > 40 %, glucose < 2.6 mmol/L, mean BP below the
+  gestational age in weeks. `nicu_episodes.patient_id` → `merge.MOVE`.
+- **N2 Growth, screening, discharge.** Weight / length / head circumference entries with corrected gestational age, a
+  server-side weight chart and days to regain birth weight; screening due from the birth gestation / weight –
+  retinopathy of prematurity (born < 32 weeks or < 1500 g: first exam at 31 weeks corrected or 4 weeks of age,
+  whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
+  discharge – with the result recorded; a NICU discharge summary print.
 
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 

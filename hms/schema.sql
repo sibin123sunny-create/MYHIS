@@ -4069,3 +4069,51 @@ CREATE TABLE IF NOT EXISTS ob_newborn_checks (
     recorded_by      INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_ob_newborn_checks_baby_id ON ob_newborn_checks(baby_id);
+
+-- N1 neonatal ICU: the clinical episode on a baby's ADT admission and its flowsheet observations
+CREATE TABLE IF NOT EXISTS nicu_episodes (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    admission_id      INTEGER NOT NULL REFERENCES admissions(id),
+    baby_id           INTEGER REFERENCES ob_babies(id),
+    status            TEXT    NOT NULL DEFAULT 'Active'
+                      CHECK (status IN ('Active', 'Discharged', 'Transferred', 'Died')),
+    reason            TEXT    NOT NULL,
+    birth_gest_weeks  INTEGER,
+    birth_gest_days   INTEGER,
+    birth_weight_g    INTEGER,
+    started_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    started_by        INTEGER REFERENCES users(id),
+    ended_at          TEXT,
+    ended_by          INTEGER REFERENCES users(id),
+    end_note          TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_nicu_episodes_patient_id ON nicu_episodes(patient_id);
+CREATE INDEX IF NOT EXISTS ix_nicu_episodes_status ON nicu_episodes(status);
+CREATE TABLE IF NOT EXISTS nicu_obs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id    INTEGER NOT NULL REFERENCES nicu_episodes(id),
+    observed_at   TEXT    NOT NULL,
+    temperature   REAL,
+    heart_rate    INTEGER,
+    resp_rate     INTEGER,
+    spo2          INTEGER,
+    mean_bp       INTEGER,
+    glucose       REAL,
+    resp_support  TEXT,
+    fio2          INTEGER,
+    peep          REAL,
+    pip           REAL,
+    vent_rate     INTEGER,
+    feed_type     TEXT,
+    feed_ml       REAL,
+    iv_ml_h       REAL,
+    urine_ml      REAL,
+    stool         TEXT,
+    phototherapy  INTEGER NOT NULL DEFAULT 0,
+    bilirubin     INTEGER,
+    note          TEXT,
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_nicu_obs_episode_id ON nicu_obs(episode_id);

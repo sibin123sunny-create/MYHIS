@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("NICU") }} · {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ e.patient_name }} <span class="badge {{ 'note-pending' if e.status == 'Active' else 'enc-closed' }}">{{ tr(e.status) }}</span></h1>
+    <p class="muted"><span class="mono">{{ e.mrn }}</span>{% if age is not none %} · {{ tr("%(n)s days old", n=age) }}{% endif %}
+      {% if e.birth_gest_weeks is not none %} · {{ tr("Born at %(w)s+%(d)s weeks", w=e.birth_gest_weeks, d=e.birth_gest_days or 0) }}{% endif %}
+      {% if e.birth_weight_g %} · {{ e.birth_weight_g }} g{% endif %}</p></div>
+  <div class="actions">
+    {% if can('adt_inpatients', 'print') %}<a class="btn ghost" href="{{ url_for('adt.patient_band', aid=e.admission_id, size='infant') }}" target="_blank">{{ tr("Infant wristband") }}</a>{% endif %}
+    {% if can('adt_inpatients', 'view') %}<a class="btn ghost" href="{{ url_for('adt.view', aid=e.admission_id) }}">{{ tr("Admission") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('nicu.index') }}">{{ tr("← NICU") }}</a>
+  </div>
+</div>
+{% if e.status == 'Active' and e.admission_status not in ('Admitted', 'Discharge advised') %}<p class="flash error">{{ tr("The ADT admission has ended: end this NICU episode.") }}</p>{% endif %}
+<section class="card">
+  <dl class="kv"><dt>{{ tr("Reason for NICU admission") }}</dt><dd>{{ e.reason }}</dd>
+    <dt>{{ tr("Started") }}</dt><dd>{{ e.started_at|nice_date }} {{ e.started_at[11:16]|time12 }}</dd>
+    {% if e.end_note %}<dt>{{ tr(e.status) }}</dt><dd>{{ e.ended_at|nice_date }} · {{ e.end_note }}</dd>{% endif %}</dl>
+</section>
+<section class="card" id="obs">
+  <h2>{{ tr("NICU flowsheet") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Temp") }}</th><th>{{ tr("HR") }}</th><th>{{ tr("RR") }}</th><th>SpO2</th><th>{{ tr("Mean BP") }}</th><th>{{ tr("Glucose") }}</th><th>{{ tr("Respiratory support") }}</th><th>{{ tr("Feed") }}</th><th>{{ tr("IV (mL/h)") }}</th><th>{{ tr("Urine (mL)") }}</th><th>{{ tr("Bilirubin") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set o = r.o %}
+      <tr>
+        <td class="nowrap">{{ o.observed_at|nice_date }} {{ o.observed_at[11:16]|time12 }}</td>
+        <td>{{ o.temperature if o.temperature is not none else '—' }}</td><td>{{ o.heart_rate if o.heart_rate is not none else '—' }}</td>
+        <td>{{ o.resp_rate if o.resp_rate is not none else '—' }}</td><td>{{ o.spo2 if o.spo2 is not none else '—' }}</td>
+        <td>{{ o.mean_bp if o.mean_bp is not none else '—' }}</td><td>{{ o.glucose if o.glucose is not none else '—' }}</td>
+        <td>{{ tr(o.resp_support) if o.resp_support else '—' }}{% if o.fio2 %} · FiO2 {{ o.fio2 }}%{% endif %}{% if o.peep is not none %} · PEEP {{ o.peep }}{% endif %}{% if o.pip is not none %} · PIP {{ o.pip }}{% endif %}{% if o.vent_rate %} · {{ o.vent_rate }}/min{% endif %}</td>
+        <td>{{ tr(o.feed_type) if o.feed_type else '—' }}{% if o.feed_ml is not none %} · {{ o.feed_ml }} mL{% endif %}</td>
+        <td>{{ o.iv_ml_h if o.iv_ml_h is not none else '—' }}</td><td>{{ o.urine_ml if o.urine_ml is not none else '—' }}</td>
+        <td>{{ o.bilirubin if o.bilirubin is not none else '—' }}{% if o.phototherapy %} · {{ tr("Phototherapy") }}{% endif %}</td>
+        <td>{% for a in r.alerts %}<span class="badge allergy">{{ tr(a) }}</span> {% else %}—{% endfor %}</td>
+      </tr>
+    {% else %}<tr><td colspan="13" class="muted">{{ tr("No observations recorded.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if e.status == 'Active' and can('nicu', 'create') %}
+  <details open><summary class="small">{{ tr("Record observation") }}</summary>
+  <form method="post" action="{{ url_for('nicu.add_obs', nid=e.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Time") }}</label><input type="datetime-local" name="observed_at" value="{{ now }}" max="{{ now }}" required></div>
+      <div class="fld"><label>{{ tr("Temperature (°C)") }}</label><input type="number" step="0.1" name="temperature" min="30" max="43"></div>
+      <div class="fld"><label>{{ tr("Heart rate") }}</label><input type="number" name="heart_rate" min="30" max="300"></div>
+      <div class="fld"><label>{{ tr("Respiratory rate") }}</label><input type="number" name="resp_rate" min="0" max="150"></div>
+      <div class="fld"><label>{{ tr("SpO2 (%)") }}</label><input type="number" name="spo2" min="30" max="100"></div>
+      <div class="fld"><label>{{ tr("Mean BP") }}</label><input type="number" name="mean_bp" min="10" max="120"></div>
+      <div class="fld"><label>{{ tr("Glucose (mmol/L)") }}</label><input type="number" step="0.1" name="glucose" min="0" max="40"></div>
+      <div class="fld"><label>{{ tr("Respiratory support") }}</label><select name="resp_support"><option value=""></option>{% for x in support %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("FiO2 (%)") }}</label><input type="number" name="fio2" min="21" max="100"></div>
+      <div class="fld"><label>PEEP</label><input type="number" step="0.1" name="peep" min="0" max="20"></div>
+      <div class="fld"><label>PIP</label><input type="number" step="0.1" name="pip" min="0" max="60"></div>
+      <div class="fld"><label>{{ tr("Ventilator rate") }}</label><input type="number" name="vent_rate" min="0" max="150"></div>
+      <div class="fld"><label>{{ tr("Feed") }}</label><select name="feed_type"><option value=""></option>{% for x in feeds %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Feed volume (mL)") }}</label><input type="number" step="0.1" name="feed_ml" min="0" max="500"></div>
+      <div class="fld"><label>{{ tr("IV fluids (mL/h)") }}</label><input type="number" step="0.1" name="iv_ml_h" min="0" max="100"></div>
+      <div class="fld"><label>{{ tr("Urine (mL)") }}</label><input type="number" step="0.1" name="urine_ml" min="0" max="500"></div>
+      <div class="fld"><label>{{ tr("Stool") }}</label><input name="stool" maxlength="100"></div>
+      <div class="fld"><label>{{ tr("Bilirubin (µmol/L)") }}</label><input type="number" name="bilirubin" min="0" max="900"></div>
+      <div class="fld"><label class="check"><input type="checkbox" name="phototherapy" value="1"> {{ tr("Phototherapy") }}</label></div>
+      <div class="fld span4"><label>{{ tr("Note") }}</label><input name="note" maxlength="500"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save observation") }}</button></div>
+  </form></details>
+  {% endif %}
+</section>
+{% if e.status == 'Active' and can('nicu', 'edit') %}
+<details class="card cancel-box"><summary class="small">{{ tr("End NICU episode") }}</summary>
+  <form method="post" action="{{ url_for('nicu.end', nid=e.id) }}" data-confirm="{{ tr('End this NICU episode?') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>{{ tr("Outcome") }} <select name="status">{% for s in end_statuses %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Note") }} <input name="end_note" maxlength="500" required></label>
+    <button class="btn danger small">{{ tr("End episode") }}</button>
+  </form></details>
+{% endif %}
+{% endblock %}

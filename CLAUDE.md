@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **27**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **28**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -89,7 +89,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~21 min, 309 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~21 min, 310 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -164,7 +164,15 @@ The module list further down is the full target roadmap; this section records wh
   uterus, wound, EPDS ≥ 13 / 10–12) and each live-born baby's checks (`ob_newborn_checks`; `baby_flags`: weight loss
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
-  / admission (NICU) remain.
+  / admission (NICU) – see Neonatal ICU.
+- **Neonatal ICU (N1, 20 Dec)** (`nicu.py`, blueprint `nicu` /nicu, module *Neonatal ICU*, menu `nicu` view / create /
+  edit / print, granted by hand): `nicu_episodes` is the clinical layer on the baby's **ADT admission** (bed, IP account
+  and the infant wristband `adt.patient_band?size=infant` stay in ADT; no admission → link to `adt.admit?pid=`); one
+  Active per baby; birth gestation / weight from the delivery (`nicu.birth_details` via `ob_babies.baby_patient_id`) or
+  entered; ended Discharged / Transferred / Died with a note; `merge.MOVE` has `nicu_episodes.patient_id`. Flowsheet
+  `nicu_obs` (vitals, glucose, respiratory support with FiO2 / PEEP / PIP / rate, feeds, IV, urine, stool, bilirubin,
+  phototherapy) with `nicu.obs_alerts` (temperature, HR, RR, SpO2 < 90, SpO2 > 95 on oxygen when born < 32 weeks,
+  FiO2 > 40, glucose < 2.6, mean BP < gestational weeks) – computed. N2 (growth, screening, discharge summary) next.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg
@@ -765,7 +773,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu` (and `privacy_consents:export`, `anc:approve`).
 
 ---
 

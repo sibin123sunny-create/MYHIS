@@ -15083,3 +15083,64 @@ def test_m4_postnatal_contacts_visits_and_newborn_checks(client, app):
     assert "Checks are recorded only for a live-born baby who has not died." in r.get_data(as_text=True)
     printed = client.get(f"/obstetrics/postnatal/delivery/{did}/print").get_data(as_text=True)
     assert "Postnatal record" in printed and "Significant jaundice" in printed
+
+
+def test_nicu_episode_on_adt_admission_flowsheet_alerts(client, app):
+    """N1: a NICU episode needs the baby's ADT admission; flowsheet entries are checked and flagged with neonatal
+    ranges (incl. the ROP oxygen rule for babies born before 32 weeks); the episode ends with a note."""
+    from hms.nicu import obs_alerts
+    login(client)
+    t = token(client, "/nicu/admit")
+    with app.app_context():
+        db = get_db()
+        baby = db.execute("SELECT * FROM patients WHERE id = 1").fetchone()
+        db.execute("UPDATE patients SET date_of_birth = ? WHERE id = 1", ((date.today() - timedelta(days=2)).isoformat(),))
+        db.commit()
+    # not admitted yet: refused with the ADT link offered
+    page = client.get(f"/nicu/admit?q={baby['mrn']}").get_data(as_text=True)
+    assert "Not admitted" in page and "/adt/admit?pid=1" in page
+    r = client.post("/nicu/admit", data={"_csrf": t, "patient_id": 1, "reason": "Prematurity"}, follow_redirects=True)
+    assert "Admit the baby in ADT first" in r.get_data(as_text=True)
+    pid, _ipeid, adm = admit_for_test(client, app)
+    assert pid == 1
+    r = client.post("/nicu/admit", data={"_csrf": t, "patient_id": 1, "reason": ""}, follow_redirects=True)
+    assert "Enter the reason for NICU admission." in r.get_data(as_text=True)
+    r = client.post("/nicu/admit", data={"_csrf": t, "patient_id": 1, "reason": "Prematurity, respiratory distress",
+                                         "birth_gest_weeks": "30", "birth_gest_days": "2", "birth_weight_g": "1350"},
+                    follow_redirects=True)
+    assert "NICU episode started." in r.get_data(as_text=True)
+    with app.app_context():
+        ep = get_db().execute("SELECT * FROM nicu_episodes WHERE patient_id = 1").fetchone()
+        assert (ep["admission_id"], ep["birth_gest_weeks"], ep["birth_weight_g"], ep["status"]) == (adm["id"], 30, 1350, "Active")
+        nid = ep["id"]
+    again = client.post("/nicu/admit", data={"_csrf": t, "patient_id": 1, "reason": "x"}, follow_redirects=True)
+    assert "This baby already has an active NICU episode." in again.get_data(as_text=True)
+    page = client.get(f"/nicu/{nid}").get_data(as_text=True)
+    assert f"/adt/admission/{adm['id']}/band?size=infant" in page and "Born at 30+2 weeks" in page
+    at = lambda m: (datetime.now() - timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(f"/nicu/{nid}/obs", data={"_csrf": t, "observed_at": at(30)}, follow_redirects=True)
+    assert "Enter at least one observation." in r.get_data(as_text=True)
+    r = client.post(f"/nicu/{nid}/obs", data={"_csrf": t, "observed_at": at(30), "spo2": "101"}, follow_redirects=True)
+    assert "SpO2 (%): enter a number from 30 to 100." in r.get_data(as_text=True)
+    r = client.post(f"/nicu/{nid}/obs", data={"_csrf": t, "observed_at": at(20), "temperature": "36.1", "heart_rate": "190",
+                                              "spo2": "98", "resp_support": "CPAP", "fio2": "45", "glucose": "2.1",
+                                              "mean_bp": "26", "feed_type": "Breast milk", "feed_ml": "5"},
+                    follow_redirects=True)
+    assert "Check the flagged values." in r.get_data(as_text=True)
+    page = client.get(f"/nicu/{nid}").get_data(as_text=True)
+    for a in ("Temperature below 36.5 or above 37.5 °C", "Heart rate below 100 or above 180", "FiO2 above 40 %",
+              "SpO2 above 95 % on oxygen (born before 32 weeks: ROP risk)", "Glucose below 2.6 mmol/L",
+              "Mean BP below the gestational age in weeks"):
+        assert a in page
+    r = client.post(f"/nicu/{nid}/obs", data={"_csrf": t, "observed_at": at(25), "heart_rate": "150"}, follow_redirects=True)
+    assert "The observation time can&#39;t be before the last observation." in r.get_data(as_text=True)
+    # a term baby on room air with SpO2 98 has no ROP alert
+    assert obs_alerts({"temperature": 36.8, "heart_rate": 140, "resp_rate": 45, "spo2": 98, "mean_bp": 45, "glucose": 3.5,
+                       "resp_support": "Room air", "fio2": None}, 39) == []
+    listed = client.get("/nicu/").get_data(as_text=True)
+    assert f"/nicu/{nid}" in listed and "CPAP" in listed
+    r = client.post(f"/nicu/{nid}/end", data={"_csrf": t, "status": "Discharged", "end_note": ""}, follow_redirects=True)
+    assert "Enter a note." in r.get_data(as_text=True)
+    client.post(f"/nicu/{nid}/end", data={"_csrf": t, "status": "Discharged", "end_note": "To postnatal ward"})
+    r = client.post(f"/nicu/{nid}/obs", data={"_csrf": t, "observed_at": at(1), "heart_rate": "140"}, follow_redirects=True)
+    assert "This NICU episode has ended." in r.get_data(as_text=True)

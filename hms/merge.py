@@ -61,6 +61,7 @@ MOVE = [
     ("cssd_recall_notices", "patient_id", "sterilization recall notices"),
     ("ob_pregnancies", "patient_id", "pregnancy episodes"),
     ("ob_babies", "baby_patient_id", "newborn records"),
+    ("nicu_episodes", "patient_id", "NICU episodes"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}

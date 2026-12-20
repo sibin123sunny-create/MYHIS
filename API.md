@@ -713,6 +713,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/obstetrics/postnatal/delivery/<int:did>/visit` | `postnatal.add_visit` | postnatal (create) | Record a mother's postnatal visit (vitals, uterus, lochia, wound, breastfeeding, EPDS, contraception, next visit) (M4). |
 | POST | `/obstetrics/postnatal/delivery/<int:did>/baby/<int:bid>/check` | `postnatal.add_check` | postnatal (create) | Record a newborn check (weight, temperature, feeding, jaundice, cord, metabolic / hearing / CCHD screening, BCG / hepatitis B) (M4). |
 | GET | `/obstetrics/postnatal/delivery/<int:did>/print` | `postnatal.print_record` | postnatal (print) | Postnatal record print (audited) (M4). |
+| GET | `/nicu/` | `nicu.index` | nicu | NICU episodes by status: age, birth gestation / weight, respiratory support, last observation, alerts (N1). |
+| GET, POST | `/nicu/admit` | `nicu.admit` | nicu (create) | Find the baby; start a NICU episode on the current ADT admission (reason, birth gestation / weight from the delivery or entered); not admitted → link to ADT (N1). |
+| GET | `/nicu/<int:nid>` | `nicu.view` | nicu | NICU episode: flowsheet with neonatal alerts, entry form, links to the infant wristband and the admission (N1). |
+| POST | `/nicu/<int:nid>/obs` | `nicu.add_obs` | nicu (create) | Record a flowsheet entry (vitals, glucose, respiratory support, feeds, fluids, urine, bilirubin, phototherapy) (N1). |
+| POST | `/nicu/<int:nid>/end` | `nicu.end` | nicu (edit) | End the episode: Discharged / Transferred / Died with a note (N1). |
 
 #### Purchase & Inventory
 

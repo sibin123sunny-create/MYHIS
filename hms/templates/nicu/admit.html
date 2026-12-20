@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Start NICU episode") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Start NICU episode") }}</h1>
+    <p class="muted">{{ tr("The baby is admitted in ADT first (bed, wristband, IP account); the NICU episode adds the neonatal record.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('nicu.index') }}">{{ tr("← NICU") }}</a></div>
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Baby name or MRN') }}" aria-label="{{ tr('Find the baby') }}" autofocus>
+  <button class="btn">{{ tr("Search") }}</button>
+</form>
+{% if q %}<div class="card">
+  {% for x in found %}
+  <div class="match">
+    <strong>{{ x.p.full_name }}</strong> <span class="mono muted small">{{ x.p.mrn }}</span>
+    {% if x.age is not none %}· {{ tr("%(n)s days old", n=x.age) }}{% endif %}
+    {% if x.active %}· <a href="{{ url_for('nicu.view', nid=x.active.id) }}">{{ tr("Active NICU episode") }}</a>
+    {% elif not x.admission %}· <span class="muted">{{ tr("Not admitted") }}</span>
+      {% if can('adt_requests', 'create') %}<a class="btn small" href="{{ url_for('adt.admit', pid=x.p.id) }}">{{ tr("Admit in ADT") }}</a>{% endif %}
+    {% else %}· {{ x.admission.ward }} {{ x.admission.bed_no }}
+      <form method="post" class="fgrid">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="patient_id" value="{{ x.p.id }}">
+        <input type="hidden" name="q" value="{{ q }}">
+        <div class="fld span2"><label>{{ tr("Reason for NICU admission") }}<b class="star">*</b></label><input name="reason" maxlength="300" required></div>
+        <div class="fld"><label>{{ tr("Gestation at birth (weeks)") }}</label><input type="number" name="birth_gest_weeks" min="20" max="44" value="{{ x.weeks if x.weeks is not none else '' }}"></div>
+        <div class="fld"><label>{{ tr("Gestation at birth (days)") }}</label><input type="number" name="birth_gest_days" min="0" max="6" value="{{ x.days if x.days is not none else '' }}"></div>
+        <div class="fld"><label>{{ tr("Birth weight (g)") }}</label><input type="number" name="birth_weight_g" min="200" max="7000" value="{{ x.weight if x.weight is not none else '' }}"></div>
+        <div class="form-actions"><button class="btn primary">{{ tr("Start NICU episode") }}</button></div>
+      </form>
+    {% endif %}
+  </div>
+  {% else %}<p class="muted">{{ tr("No patient matches.") }}</p>{% endfor %}
+</div>{% endif %}
+{% endblock %}

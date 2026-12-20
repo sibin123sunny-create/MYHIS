@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("NICU") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("NICU") }}</h1>
+  <div class="actions">{% if can('nicu', 'create') %}<a class="btn primary" href="{{ url_for('nicu.admit') }}">{{ tr("Start NICU episode") }}</a>{% endif %}</div>
+</div>
+<nav class="tabs">{% for s in statuses %}<a href="{{ url_for('nicu.index', status=s) }}" class="{{ 'on' if s == status }}">{{ tr(s) }}</a>{% endfor %}</nav>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Baby") }}</th><th>{{ tr("Age (days)") }}</th><th>{{ tr("Born at (weeks)") }}</th><th>{{ tr("Birth weight (g)") }}</th><th>{{ tr("Respiratory support") }}</th><th>{{ tr("Last observation") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('nicu.view', nid=r.e.id) }}">{{ r.e.patient_name }}</a> <span class="mono muted small">{{ r.e.mrn }}</span></td>
+        <td>{{ r.age if r.age is not none else '—' }}</td>
+        <td>{% if r.e.birth_gest_weeks is not none %}{{ r.e.birth_gest_weeks }}+{{ r.e.birth_gest_days or 0 }}{% else %}—{% endif %}</td>
+        <td>{{ r.e.birth_weight_g if r.e.birth_weight_g is not none else '—' }}</td>
+        <td>{{ tr(r.last.resp_support) if r.last and r.last.resp_support else '—' }}</td>
+        <td class="nowrap">{% if r.last %}{{ r.last.observed_at[11:16]|time12 }}{% else %}—{% endif %}</td>
+        <td>{% if r.alerts %}<span class="badge allergy">{{ r.alerts|length }}</span>{% else %}—{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No NICU episodes to show.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}
