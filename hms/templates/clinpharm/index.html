@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head">
   <h1>{{ tr("Medication Verification") }}</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.pom') }}">{{ tr("Patient's own medicines") }}</a> <a class="btn ghost" href="{{ url_for('clinpharm.interventions') }}">{{ tr("Interventions") }}</a></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.pom') }}">{{ tr("Patient's own medicines") }}</a> <a class="btn ghost" href="{{ url_for('clinpharm.interventions') }}">{{ tr("Interventions") }}</a> <a class="btn ghost" href="{{ url_for('amr.queue') }}">{{ tr("Stewardship") }}</a> <a class="btn ghost" href="{{ url_for('adr.reports') }}">{{ tr("ADR reports") }}</a></div>
 </div>
 <p class="small">{% if required %}<span class="badge note-verified">{{ tr("Required before dispensing") }}</span> {{ tr("The pharmacy panels dispense only verified medicines; the MAR asks for a reason before an unverified dose.") }}
   {% else %}<span class="badge note-pending">{{ tr("Not required yet") }}</span> {{ tr("Orders are reviewed here, but dispensing doesn't wait for verification until the hospital switches it on.") }}{% endif %}</p>

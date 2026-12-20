@@ -292,6 +292,8 @@ EXTRA_COLUMNS = [
     ("drug_generics", "controlled", "TEXT"),  # CP3: Narcotic / Psychotropic / Controlled (SFDA schedules)
     ("med_administrations", "double_check_by", "INTEGER REFERENCES users(id)"),  # CP3: second nurse (high-alert)
     ("bill_items", "cd_witness_id", "INTEGER REFERENCES users(id)"),  # CP3: witness when a controlled drug is issued
+    ("drug_generics", "restricted_amr", "INTEGER NOT NULL DEFAULT 0"),  # CP5: restricted antimicrobial
+    ("medications", "amr_status", "TEXT"),  # CP5: stewardship approval (Approved / Declined)
     # Infection control (plan phase 54b): the bed was left by a patient in isolation
     ("bed_cleaning", "terminal", "INTEGER NOT NULL DEFAULT 0"),
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves

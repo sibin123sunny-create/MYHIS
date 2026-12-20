@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}PCA · {{ p.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("PCA monitoring") }}</h1><p class="muted">{{ p.patient_name }} <span class="mono">{{ p.mrn }}</span> · {{ tr(p.drug) }} {{ p.concentration }} {{ tr(p.unit) }}/mL · {{ tr("bolus") }} {{ p.bolus }} · {{ tr("lockout") }} {{ p.lockout_min|int }} min · {{ tr(p.limit_kind) }} {{ p.limit_dose }} · {{ tr(p.status) }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('pcanurse.index') }}">{{ tr("← PCA monitoring") }}</a></div>
+</div>
+<section class="card">
+  <p>{{ tr("Total used") }}: <strong>{{ total }} {{ tr(p.unit) }}</strong></p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Pain") }}</th><th>{{ tr("Sedation") }}</th><th>{{ tr("RR") }}</th><th>SpO2</th><th>{{ tr("Attempts / delivered") }}</th><th>{{ tr("Amount used") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+    <tbody>{% for r in rows %}{% set o = r.o %}<tr><td class="nowrap">{{ o.observed_at|nice_date }} {{ o.observed_at[11:16]|time12 }}</td>
+      <td>{{ o.pain|int if o.pain is not none else '—' }}</td><td>{{ o.sedation or '—' }}</td><td>{{ o.resp_rate|int if o.resp_rate is not none else '—' }}</td>
+      <td>{{ o.spo2|int if o.spo2 is not none else '—' }}</td><td>{{ o.attempts|int if o.attempts is not none else '—' }} / {{ o.delivered|int if o.delivered is not none else '—' }}</td>
+      <td>{{ o.amount_used if o.amount_used is not none else '—' }}</td><td>{% for a in r.alerts %}<span class="badge allergy">{{ tr(a) }}</span> {% else %}—{% endfor %}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">{{ tr("No observations recorded.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% if p.status == 'Active' and can('nursing_mar', 'create') %}
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Time") }}</label><input type="datetime-local" name="observed_at" value="{{ now }}" max="{{ now }}" required></div>
+    <div class="fld"><label>{{ tr("Pain score") }}</label><input type="number" name="pain" min="0" max="10"></div>
+    <div class="fld span2"><label>{{ tr("Sedation (POSS)") }}<b class="star">*</b></label><select name="sedation" required>{% for k, v in poss.items() %}<option value="{{ k }}">{{ k }} – {{ tr(v) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Respiratory rate") }}</label><input type="number" name="resp_rate" min="0" max="60"></div>
+    <div class="fld"><label>SpO2 (%)</label><input type="number" name="spo2" min="50" max="100"></div>
+    <div class="fld"><label>{{ tr("Attempts") }}</label><input type="number" name="attempts" min="0" max="500"></div>
+    <div class="fld"><label>{{ tr("Doses delivered") }}</label><input type="number" name="delivered" min="0" max="500"></div>
+    <div class="fld"><label>{{ tr("Amount used") }}</label><input type="number" step="any" name="amount_used" min="0"></div>
+    <div class="fld span3"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save observation") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

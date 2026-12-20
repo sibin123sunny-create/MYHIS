@@ -67,6 +67,8 @@ MOVE = [
     ("pom_items", "patient_id", "patient's own medicines"),
     ("cd_wastage", "patient_id", "controlled drug wastage"),
     ("cmp_orders", "patient_id", "compounding orders"),
+    ("pca_orders", "patient_id", "PCA orders"),
+    ("adr_reports", "patient_id", "ADR reports"),
     ("nb_referrals", "patient_id", "newborn referrals"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.

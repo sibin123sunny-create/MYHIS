@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("ADR reports") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("ADR reports") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.index') }}">{{ tr("← Verification queue") }}</a></div></div>
+<p class="muted small">{{ tr("Adverse drug reactions with the Saudi Vigilance fields; send each report to the SFDA and record its reference.") }}</p>
+{% if can('pharmacy_verify', 'verify') %}
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Patient MRN") }}<b class="star">*</b></label><input name="mrn" maxlength="20" required></div>
+    <div class="fld span2"><label>{{ tr("Suspect medicine") }}<b class="star">*</b></label><input name="suspect_drug" maxlength="150" required></div>
+    <div class="fld"><label>{{ tr("Dose / route") }}</label><input name="dose_route" maxlength="150"></div>
+    <div class="fld span4"><label>{{ tr("Reaction") }}<b class="star">*</b></label><input name="reaction" maxlength="1000" required></div>
+    <div class="fld"><label>{{ tr("Onset") }}<b class="star">*</b></label><input type="date" name="onset_date" max="{{ today_iso }}" required></div>
+    <div class="fld"><label>{{ tr("Seriousness") }}</label><select name="seriousness">{% for x in seriousness %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Outcome") }}</label><select name="outcome">{% for x in outcomes %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Action taken") }}</label><select name="action_taken">{% for x in actions %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Causality (WHO-UMC)") }}</label><select name="causality">{% for x in causality %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld span3"><label>{{ tr("Other medicines") }}</label><input name="concomitant" maxlength="500"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Record ADR") }}</button></div>
+</form>
+{% endif %}
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Suspect medicine") }}</th><th>{{ tr("Reaction") }}</th><th>{{ tr("Seriousness") }}</th><th>{{ tr("Causality (WHO-UMC)") }}</th><th>SFDA</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="nowrap">{{ r.reported_at|nice_date }}</td><td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td><td>{{ r.suspect_drug }}</td><td>{{ r.reaction }}</td><td>{{ tr(r.seriousness) }}</td><td>{{ tr(r.causality) }}</td>
+    <td>{% if r.sfda_reference %}{{ r.sfda_reference }} <span class="muted small">{{ r.sent_at|nice_date }}</span>{% elif can('pharmacy_verify', 'verify') %}<form method="post" action="{{ url_for('adr.sent', rid=r.id) }}" class="inline-row">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="sfda_reference" maxlength="60" placeholder="{{ tr('SFDA reference') }}" aria-label="{{ tr('SFDA reference') }}"><button class="btn small">{{ tr("Sent") }}</button></form>{% else %}—{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr("No ADR reports.") }}</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

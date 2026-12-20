@@ -4340,3 +4340,67 @@ CREATE TABLE IF NOT EXISTS cmp_orders (
 );
 CREATE INDEX IF NOT EXISTS ix_cmp_orders_patient_id ON cmp_orders(patient_id);
 CREATE INDEX IF NOT EXISTS ix_cmp_orders_encounter_id ON cmp_orders(encounter_id);
+
+-- CP5 protocols and stewardship: PCA order + nursing monitoring, stewardship decisions, ADR reports (Saudi Vigilance)
+CREATE TABLE IF NOT EXISTS pca_orders (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id  INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    drug          TEXT    NOT NULL,
+    drug_other    TEXT,
+    unit          TEXT    NOT NULL,
+    concentration REAL    NOT NULL,
+    bolus         REAL    NOT NULL,
+    lockout_min   REAL    NOT NULL,
+    basal_rate    REAL    NOT NULL DEFAULT 0,
+    limit_kind    TEXT    NOT NULL,
+    limit_dose    REAL    NOT NULL,
+    loading_dose  REAL,
+    note          TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Active',
+    ordered_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ordered_by    INTEGER REFERENCES users(id),
+    stop_reason   TEXT,
+    stopped_at    TEXT,
+    stopped_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_pca_orders_admission_id ON pca_orders(admission_id);
+CREATE INDEX IF NOT EXISTS ix_pca_orders_patient_id ON pca_orders(patient_id);
+CREATE TABLE IF NOT EXISTS pca_obs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    pca_id       INTEGER NOT NULL REFERENCES pca_orders(id),
+    observed_at  TEXT    NOT NULL,
+    pain REAL, sedation TEXT, resp_rate REAL, spo2 REAL, attempts REAL, delivered REAL, amount_used REAL,
+    note         TEXT,
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_pca_obs_pca_id ON pca_obs(pca_id);
+CREATE TABLE IF NOT EXISTS amr_reviews (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    medication_id  INTEGER NOT NULL REFERENCES medications(id),
+    kind           TEXT    NOT NULL,
+    decision       TEXT    NOT NULL,
+    note           TEXT,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amr_reviews_medication_id ON amr_reviews(medication_id);
+CREATE TABLE IF NOT EXISTS adr_reports (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    suspect_drug    TEXT    NOT NULL,
+    dose_route      TEXT,
+    reaction        TEXT    NOT NULL,
+    onset_date      TEXT    NOT NULL,
+    seriousness     TEXT    NOT NULL,
+    outcome         TEXT    NOT NULL,
+    action_taken    TEXT    NOT NULL,
+    causality       TEXT    NOT NULL,
+    concomitant     TEXT,
+    sfda_reference  TEXT,
+    sent_at         TEXT,
+    reported_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    reported_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_adr_reports_patient_id ON adr_reports(patient_id);

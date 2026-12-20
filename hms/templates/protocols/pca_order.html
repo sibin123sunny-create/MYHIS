@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}PCA · {{ a.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Patient-controlled analgesia (PCA)") }}</h1><p class="muted">{{ a.patient_name }} <span class="mono">{{ a.mrn }}</span> · {{ a.encounter_no }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">{{ tr("← Chart") }}</a></div>
+</div>
+{% for p in orders %}<section class="card">
+  <p><strong>{{ tr(p.drug) }}{% if p.drug_other %} ({{ p.drug_other }}){% endif %}</strong> {{ p.concentration }} {{ tr(p.unit) }}/mL · {{ tr("bolus") }} {{ p.bolus }} {{ tr(p.unit) }} · {{ tr("lockout") }} {{ p.lockout_min|int }} min
+    · {{ tr("basal") }} {{ p.basal_rate }} {{ tr(p.unit) }}/h · {{ tr(p.limit_kind) }} {{ p.limit_dose }} {{ tr(p.unit) }}{% if p.loading_dose %} · {{ tr("loading") }} {{ p.loading_dose }} {{ tr(p.unit) }}{% endif %}
+    · <span class="badge {{ 'note-pending' if p.status == 'Active' else 'enc-closed' }}">{{ tr(p.status) }}</span></p>
+  {% if can('nursing_mar', 'view') %}<p><a class="btn small" href="{{ url_for('pcanurse.chart', pid=p.id) }}">{{ tr("Monitoring chart") }}</a></p>{% endif %}
+  {% if p.status == 'Active' and can_write %}<form method="post" action="{{ url_for('pcadoc.stop', pid=p.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" required placeholder="{{ tr('Reason for stopping') }}" aria-label="{{ tr('Reason') }}"><button class="btn small danger">{{ tr("Stop PCA") }}</button></form>{% endif %}
+  {% if p.stop_reason %}<p class="small muted">{{ tr("Stopped") }} {{ p.stopped_at|nice_date }} · {{ p.stop_reason }}</p>{% endif %}
+</section>{% endfor %}
+{% if can_write %}
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("New PCA order") }}</h2>
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Drug") }}<b class="star">*</b></label><select name="drug" required>{% for d in drugs %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Other drug") }}</label><input name="drug_other" maxlength="60"></div>
+    <div class="fld"><label>{{ tr("Unit") }}<b class="star">*</b></label><select name="unit">{% for u in units %}<option value="{{ u }}">{{ tr(u) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Concentration (per mL)") }}<b class="star">*</b></label><input type="number" step="any" name="concentration" min="0.001" required></div>
+    <div class="fld"><label>{{ tr("Bolus dose") }}<b class="star">*</b></label><input type="number" step="any" name="bolus" min="0.001" required></div>
+    <div class="fld"><label>{{ tr("Lockout (minutes)") }}<b class="star">*</b></label><input type="number" step="any" name="lockout_min" min="5" max="60" required></div>
+    <div class="fld"><label>{{ tr("Basal rate (per hour)") }}</label><input type="number" step="any" name="basal_rate" min="0" max="100" value="0"></div>
+    <div class="fld"><label>{{ tr("Dose limit") }}<b class="star">*</b></label><select name="limit_kind">{% for k in limit_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select><input type="number" step="any" name="limit_dose" min="0.001" required aria-label="{{ tr('Dose limit') }}"></div>
+    <div class="fld"><label>{{ tr("Loading dose") }}</label><input type="number" step="any" name="loading_dose" min="0"></div>
+    <div class="fld span3"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Order PCA") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

@@ -4,6 +4,7 @@
 {% block content %}
 <div class="head"><div><h1>{{ tr("Medication Chart (MAR)") }}</h1>
   <p class="muted">{% if station %}{{ station.name }} · {{ tr("doses due now and overdue (last 12 hours)") }} · {{ now.strftime('%H:%M') }}{% else %}{{ tr("Choose the nursing station") }}{% endif %}</p></div>
+  <div class="actions"><a class="btn small ghost" href="{{ url_for('pcanurse.index') }}">💉 {{ tr("PCA monitoring") }}</a></div>
   {% if station %}<div class="actions"><span class="badge mar-overdue">{{ tr("%(n)s overdue", n=overdue) }}</span> <span class="badge mar-due">{{ tr("%(n)s due", n=due) }}</span></div>{% endif %}
 </div>
 <form class="toolbar" method="get">

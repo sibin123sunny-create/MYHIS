@@ -15823,3 +15823,97 @@ def test_cp4_tpn_figures_and_compounding_steps(client, app):
         iv = get_db().execute("SELECT * FROM cmp_orders WHERE kind = 'IV admixture'").fetchone()
         assert iv["drug_dose"] == "Vancomycin 1 G 1 g" and iv["status"] == "Requested"
     assert "125.0 mL/h" in client.get(f"/pharmacy/compounding/{iv['id']}").get_data(as_text=True)
+
+
+def test_cp5_pca_order_and_monitoring_alerts(client, app):
+    """CP5 PCA: order checks (limit vs lockout, one active), nursing monitoring alerts (sedation, RR, SpO2, dose limit,
+    unsuccessful demands), stop with a reason."""
+    from hms.protocols import pca_alerts
+    login(client)
+    _p, ipe, a = admit_for_test(client, app)
+    url = f"/emr/pca/admission/{a['id']}"
+    t = token(client, url)
+    base = {"_csrf": t, "drug": "Morphine", "unit": "mg", "concentration": "1", "bolus": "1", "lockout_min": "10",
+            "basal_rate": "0", "limit_kind": "4-hour limit"}
+    r = client.post(url, data={**base, "limit_dose": "30"}, follow_redirects=True)
+    assert "more than the boluses the lockout allows" in r.get_data(as_text=True)  # max 1 mg × 6 / h × 4 h = 24
+    r = client.post(url, data={**base, "limit_dose": "20"}, follow_redirects=True)
+    assert "PCA ordered." in r.get_data(as_text=True)
+    r = client.post(url, data={**base, "limit_dose": "20"}, follow_redirects=True)
+    assert "Stop the active PCA before ordering a new one." in r.get_data(as_text=True)
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM pca_orders WHERE admission_id = ?", (a["id"],)).fetchone()[0]
+    now = datetime.now()
+    at = lambda h: (now - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    chart = f"/nursing/pca/{pid}"
+    client.post(chart, data={"_csrf": t, "observed_at": at(3), "pain": "4", "sedation": "1", "resp_rate": "16",
+                             "spo2": "97", "attempts": "6", "delivered": "6", "amount_used": "6"})
+    r = client.post(chart, data={"_csrf": t, "observed_at": at(1), "pain": "8", "sedation": "3", "resp_rate": "8",
+                                 "spo2": "90", "attempts": "30", "delivered": "15", "amount_used": "15"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Check the flagged values." in r
+    for alert in ("Sedation 3–4: stop the PCA and call the doctor", "Respiratory rate below 10", "SpO2 below 92 %",
+                  "Dose limit exceeded", "Many unsuccessful demands with pain ≥ 7: review the settings"):
+        assert alert in r, alert
+    assert "Total used" in r and "21" in r
+    r = client.post(chart, data={"_csrf": t, "observed_at": at(0), "sedation": "1", "attempts": "2", "delivered": "3"},
+                    follow_redirects=True)
+    assert "Doses delivered can&#39;t be more than the attempts." in r.get_data(as_text=True)
+    assert "No active PCA." not in client.get("/nursing/pca/").get_data(as_text=True)
+    assert pca_alerts({"limit_dose": 4, "limit_kind": "1-hour limit"},
+                      {"sedation": "S", "resp_rate": 14, "spo2": 98, "attempts": 1, "delivered": 1, "pain": 2,
+                       "observed_at": "2026-01-01 10:00:00"}, []) == []
+    client.post(f"/emr/pca/{pid}/stop", data={"_csrf": t, "reason": "Pain controlled on oral analgesia"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM pca_orders WHERE id = ?", (pid,)).fetchone()[0] == "Stopped"
+
+
+def test_cp5_stewardship_approval_review_and_adr(client, app):
+    """CP5: a restricted antimicrobial needs approval before dispensing; an antimicrobial order is due for the 72-hour
+    review; ADR reports with the SFDA reference."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        mrn = db.execute("SELECT mrn FROM patients WHERE id = ?", (pid,)).fetchone()[0]
+        gid = db.execute("INSERT INTO drug_generics (name, drug_class) VALUES ('Meropenem', 'Antibiotic – carbapenem')").lastrowid
+        db.execute("UPDATE drug_generics SET restricted_amr = 1 WHERE id = ?", (gid,))
+        mid = db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, generic_id,
+                                dispense_status, created_at) VALUES (?, ?, 'Meropenem 1 G', '1 g', 'IV', 'TDS (three times daily)',
+                                ?, 'Pending', ?)""",
+                         (pid, eid, gid, (datetime.now() - timedelta(hours=80)).strftime("%Y-%m-%d %H:%M:%S"))).lastrowid
+        db.commit()
+    t = token(client, "/patients/new")
+    page = client.get(f"/pharmacy/encounter/{eid}").get_data(as_text=True)
+    assert "is a restricted antimicrobial: it needs stewardship approval first." in page
+    q = client.get("/pharmacy/stewardship/").get_data(as_text=True)
+    assert "Restricted antimicrobials waiting for approval" in q and "Meropenem 1 G" in q
+    r = client.post(f"/pharmacy/stewardship/{mid}", data={"_csrf": t, "kind": "Approval", "decision": "Approved"},
+                    follow_redirects=True)
+    assert "Choose the decision and enter the indication / reason." in r.get_data(as_text=True)
+    client.post(f"/pharmacy/stewardship/{mid}", data={"_csrf": t, "kind": "Approval", "decision": "Approved",
+                                                      "note": "ESBL bacteraemia, ID approved"})
+    assert "is a restricted antimicrobial" not in client.get(f"/pharmacy/encounter/{eid}").get_data(as_text=True)
+    q = client.get("/pharmacy/stewardship/").get_data(as_text=True)
+    assert "Due for the 72-hour review" in q and q.count("Meropenem 1 G") >= 2  # due list + recent decisions
+    r = client.post(f"/pharmacy/stewardship/{mid}", data={"_csrf": t, "kind": "72-hour review", "decision": "De-escalate"},
+                    follow_redirects=True)
+    assert "Enter the recommendation for the prescriber." in r.get_data(as_text=True)
+    client.post(f"/pharmacy/stewardship/{mid}", data={"_csrf": t, "kind": "72-hour review", "decision": "De-escalate",
+                                                      "note": "Sensitive to ceftriaxone: switch"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM amr_reviews WHERE medication_id = ?", (mid,)).fetchone()[0] == 2
+    # ADR
+    r = client.post("/pharmacy/adr/", data={"_csrf": t, "mrn": mrn, "suspect_drug": "Meropenem", "reaction": "",
+                                            "onset_date": str(date.today()), "seriousness": "Non-serious", "outcome": "Recovered",
+                                            "action_taken": "Drug withdrawn", "causality": "Probable"}, follow_redirects=True)
+    assert "Describe the reaction." in r.get_data(as_text=True)
+    r = client.post("/pharmacy/adr/", data={"_csrf": t, "mrn": mrn, "suspect_drug": "Meropenem", "reaction": "Generalised rash",
+                                            "onset_date": str(date.today()), "seriousness": "Non-serious", "outcome": "Recovering",
+                                            "action_taken": "Drug withdrawn", "causality": "Probable"}, follow_redirects=True)
+    assert "ADR report recorded" in r.get_data(as_text=True)
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM adr_reports").fetchone()[0]
+    client.post(f"/pharmacy/adr/{rid}/sent", data={"_csrf": t, "sfda_reference": "SV-2026-0001"})
+    assert "SV-2026-0001" in client.get("/pharmacy/adr/").get_data(as_text=True)

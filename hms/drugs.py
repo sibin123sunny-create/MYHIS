@@ -194,7 +194,8 @@ def generics(gid=None):
         d = {"name": " ".join(f.get("name", "").split())[:100], "code": f.get("code", "").strip().upper()[:20] or None,
              "drug_class": f.get("drug_class", "").strip()[:100] or None, "active": 1 if f.get("active") else 0,
              "high_alert": 1 if f.get("high_alert") else 0, "lasa": 1 if f.get("lasa") else 0,
-             "controlled": f.get("controlled") if f.get("controlled") in ("Narcotic", "Psychotropic", "Controlled") else None}
+             "controlled": f.get("controlled") if f.get("controlled") in ("Narcotic", "Psychotropic", "Controlled") else None,
+             "restricted_amr": 1 if f.get("restricted_amr") else 0}
         errors = []
         if not d["name"]:
             errors.append("Name is required.")
@@ -205,11 +206,11 @@ def generics(gid=None):
         else:
             if gid:
                 db.execute("""UPDATE drug_generics SET name = ?, code = ?, drug_class = ?, active = ?, high_alert = ?, lasa = ?,
-                              controlled = ? WHERE id = ?""", (*d.values(), gid))
+                              controlled = ?, restricted_amr = ? WHERE id = ?""", (*d.values(), gid))
                 audit("update", "drug_generic", gid)
             else:
-                gid = db.execute("""INSERT INTO drug_generics (name, code, drug_class, active, high_alert, lasa, controlled)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?)""", tuple(d.values())).lastrowid
+                gid = db.execute("""INSERT INTO drug_generics (name, code, drug_class, active, high_alert, lasa, controlled,
+                                    restricted_amr) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", tuple(d.values())).lastrowid
                 audit("create", "drug_generic", gid)
             db.commit()
             flash(f"Generic {d['name']} saved.", "success")

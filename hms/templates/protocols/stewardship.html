@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Antimicrobial stewardship") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Antimicrobial stewardship") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.index') }}">{{ tr("← Verification queue") }}</a></div></div>
+{% macro row(m, kind, options) %}
+<tr><td>{{ m.patient_name }} <span class="mono muted small">{{ m.mrn }}</span></td><td>{{ m.encounter_no }}</td><td><strong>{{ m.drug }}</strong> {{ m.dose or '' }} {{ m.route or '' }} {{ m.frequency or '' }}</td>
+  <td class="nowrap">{{ m.created_at|nice_date }}</td><td>{{ m.doctor_name }}</td>
+  <td>{% if can('pharmacy_verify', 'approve') %}<form method="post" action="{{ url_for('amr.decide', mid=m.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="{{ kind }}">
+    <select name="decision" aria-label="{{ tr('Decision') }}">{% for d in options %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select>
+    <input name="note" maxlength="500" placeholder="{{ tr('Indication / recommendation') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}</td></tr>
+{% endmacro %}
+<section class="card">
+  <h2>{{ tr("Restricted antimicrobials waiting for approval") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Medicine") }}</th><th>{{ tr("Ordered") }}</th><th>{{ tr("Prescriber") }}</th><th></th></tr></thead>
+    <tbody>{% for m in pending %}{{ row(m, 'Approval', decisions) }}{% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>{{ tr("Due for the %(n)s-hour review", n=review_hours) }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Medicine") }}</th><th>{{ tr("Ordered") }}</th><th>{{ tr("Prescriber") }}</th><th></th></tr></thead>
+    <tbody>{% for m in due %}{{ row(m, '72-hour review', review_decisions) }}{% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>{{ tr("Recent decisions") }}</h2>
+  {% for r in reviews %}<p class="small">{{ r.created_at|nice_date }} · {{ r.patient_name }} · {{ r.drug }} · {{ tr(r.kind) }}: <strong>{{ tr(r.decision) }}</strong>{% if r.note %} · {{ r.note }}{% endif %} <span class="muted">· {{ r.by_name or '' }}</span></p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+</section>
+{% endblock %}

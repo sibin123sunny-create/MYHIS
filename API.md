@@ -1085,6 +1085,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/pharmacy/compounding/<int:cid>/step` | `compound.step` | pharmacy_compounding (create; verify / release actions) | verify (note required with warnings) → prepare (ingredients and lots) → release (checked by another person; beyond-use date) / cancel (reason) (CP4). |
 | GET | `/pharmacy/compounding/<int:cid>/label` | `compound.label` | pharmacy_compounding (view) | Label of a released preparation (audited) (CP4). |
 | GET, POST | `/emr/tpn/admission/<int:aid>` | `tpndoc.order` | emr_patients (view; POST consult) | The doctor's TPN order per kg (weight, fluid, macronutrients, electrolytes, line, hours) with computed figures and warnings (CP4). |
+| GET, POST | `/emr/pca/admission/<int:aid>` | `pcadoc.order` | emr_patients (view; POST consult) | PCA order (drug, concentration, bolus, lockout, basal, 1 h / 4 h limit checked against what the lockout allows, loading dose); one active (CP5). |
+| POST | `/emr/pca/<int:pid>/stop` | `pcadoc.stop` | emr_patients (consult) | Stop the PCA with a reason (CP5). |
+| GET | `/nursing/pca/` | `pcanurse.index` | nursing_mar (view) | Active PCAs with the last observation and alerts (CP5). |
+| GET, POST | `/nursing/pca/<int:pid>` | `pcanurse.chart` | nursing_mar (view; POST create) | PCA monitoring chart (pain, POSS sedation, RR, SpO2, attempts / delivered, amount used) with computed alerts (CP5). |
+| GET | `/pharmacy/stewardship/` | `amr.queue` | pharmacy_verify (view) | Restricted antimicrobials waiting for approval, antimicrobial orders due for the 72-hour review, recent decisions (CP5). |
+| POST | `/pharmacy/stewardship/<int:mid>` | `amr.decide` | pharmacy_verify (approve) | Approval (Approved / Declined + indication) or 72-hour review (Continue / De-escalate / IV to oral / Stop recommended) (CP5). |
+| GET, POST | `/pharmacy/adr/` | `adr.reports` | pharmacy_verify (view; POST verify) | ADR reports with the Saudi Vigilance fields (suspect medicine, reaction, onset, seriousness, outcome, action, WHO-UMC causality) (CP5). |
+| POST | `/pharmacy/adr/<int:rid>/sent` | `adr.sent` | pharmacy_verify (verify) | Mark an ADR report as sent to the SFDA with the reference (CP5). |
 | POST | `/pharmacy/medication/<int:mid>/not-dispensed` | `pharmacy.not_dispensed` | pharmacy_op | Not dispensed |
 | POST | `/pharmacy/medication/<int:mid>/pending` | `pharmacy.to_pending` | pharmacy_op | To pending |
 | GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |

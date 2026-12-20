@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("PCA monitoring") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("PCA monitoring") }}</h1></div>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("PCA") }}</th><th>{{ tr("Last observation") }}</th><th>{{ tr("Alerts") }}</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.p.patient_name }} <span class="mono muted small">{{ r.p.mrn }}</span></td>
+    <td>{{ tr(r.p.drug) }} {{ r.p.concentration }} {{ tr(r.p.unit) }}/mL · {{ tr("bolus") }} {{ r.p.bolus }}</td>
+    <td class="nowrap">{% if r.last %}{{ r.last.o.observed_at[11:16]|time12 }}{% else %}—{% endif %}</td>
+    <td>{% if r.last %}{% for a in r.last.alerts %}<span class="badge allergy">{{ tr(a) }}</span> {% else %}—{% endfor %}{% else %}—{% endif %}</td>
+    <td><a class="btn small" href="{{ url_for('pcanurse.chart', pid=r.p.id) }}">{{ tr("Chart") }}</a></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("No active PCA.") }}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **36**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **37**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~21 min, 322 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~21 min, 324 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -197,6 +197,14 @@ The module list further down is the full target roadmap; this section records wh
   person, `expires_at` from `bud_hours`) / Cancelled; label print. `tpn_figures` computes volume, rate, kcal (4 / 3.4 /
   10 per g), GIR, osmolarity (dextrose g × 5 + AA g × 10 + cation mEq × 2 per L; peripheral > 900 flagged) and the
   Ca (mEq/L) × PO4 (mmol/L) > 200 screen.
+  **CP5** (`protocols.py`): PCA – doctor `pcadoc` /emr/pca on `emr_patients` (limit checked against bolus × 60 /
+  lockout + basal per window; one active), nursing `pcanurse` /nursing/pca on `nursing_mar` (POSS sedation, RR, SpO2,
+  attempts / delivered, amount used; `pca_alerts` computed, link on the MAR station); stewardship `amr` /pharmacy/stewardship
+  and ADR `adr` /pharmacy/adr on menu `pharmacy_verify` (new action `approve` there, granted by hand):
+  `drug_generics.restricted_amr` → dispensing blocked until `medications.amr_status = 'Approved'` (`amr_problem`, called
+  by `clinpharm.dispense_problem`); antimicrobial orders (restricted or drug class antibiotic / antimicrobial /
+  antifungal / antiviral) due for the 72-hour review; `adr_reports` with the SFDA reference. **Clinical pharmacy
+  (CP1–CP5) complete.**
 - **Adult ICU (I1, 20 Dec)** (`icu.py`, blueprint `icu` /icu, module *Critical Care*, menu `icu` view / create / edit /
   print, granted by hand): `icu_episodes` on the patient's current ADT admission (one Active; source, reason, weight;
   ended Transferred to ward / Discharged / Transferred to another hospital / Died – devices still in are removed);
@@ -832,7 +840,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu` (and `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu` (and `pharmacy_verify:approve`, `privacy_consents:export`, `anc:approve`).
 
 ---
 

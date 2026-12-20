@@ -45,7 +45,8 @@ def dispense_problem(db, m):
         return f"{m['drug']} was rejected by the pharmacist: {m['verify_note'] or 'see the verification'}."
     if required(db) and m["verify_status"] != "Verified":
         return f"{m['drug']} is waiting for pharmacist verification."
-    return None
+    from .protocols import amr_problem
+    return amr_problem(db, m)
 
 
 def is_stat(m):
