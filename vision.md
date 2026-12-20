@@ -17,7 +17,7 @@ Overall about **52 %** of this catalogue is built (estimate: share of each modul
 | 4. Revenue Cycle, Supply Chain & Enterprise ERP | ≈ 36% |
 | 5. Governance, Patient Engagement & Platform Core | ≈ 54% |
 
-Not started: Oncology, Dialysis, Rehabilitation, Home Healthcare & Telemedicine, Dietary, Mortuary, Biomedical & Assets,
+Not started: Dialysis, Home Healthcare & Telemedicine, Dietary, Mortuary, Biomedical & Assets,
 Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding, live CHI / NPHIES, national platforms
 (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN), LIS / PACS vendor interfaces.
 
@@ -95,7 +95,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Oncology & Chemotherapy
 
-* **Status (20 Dec 2026):** 0% built – gaps: Not started.
+* **Status (21 Dec 2026):** ~55% built (ONC) – episodes and TNM staging, tumour board decision (HP2 cancer log), regimen library with BSA / AUC dosing, cycle orders with labs gate and cumulative limits, pharmacist independent double check, two-person bedside administration, oral chemotherapy education and adherence, CTCAE toxicity, RECIST response; gaps: day-care chair scheduling, radiation therapy, extravasation management record, survival tracking.
 * **Screens:** Tumour Board & Cancer Staging (TNM); Regimen & Protocol Builder (BSA/AUC dose calculation); Chemotherapy Day-Care Scheduling; Compounding / IV Admixture Pharmacy Queue; Toxicity & Extravasation Tracking; Radiation Therapy Coordination.
 * **Flows:** Staging → Tumour board → Protocol order → Pharmacist/Nurse double-verification → IV admixture → Day-care infusion → Toxicity follow-up.
 * **Saudi Alignment:** **MOH** Saudi Cancer Registry reporting; **CBAHI** cytotoxic high-alert double-checks & safe handling.

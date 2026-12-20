@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **45**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **46**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~26 min, 334 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~27 min, 335 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -167,6 +167,20 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Oncology (ONC, 21 Dec)** (`oncology.py`, blueprint `onc` /oncology, module *Oncology*, menu `oncology` view /
+  create / edit / verify / administer / print, granted by hand; new action `administer`): `onc_episodes` (from an HP2
+  cancer case or typed; TNM AJCC 8th, stage group, ECOG, intent, MDT decision) → `onc_plans` (one active regimen) →
+  `onc_cycles` ordered on an open visit / admission: BSA Mosteller, CrCl Cockcroft–Gault (creatinine µmol/L), carboplatin
+  Calvert (GFR ≤ 125), rounding (oral to 50 mg), dose % with reason, `max_dose` cap, lifetime `cumulative_limit`
+  (per m² / total; override with reason), labs within 72 h meeting the regimen's ANC / platelets / CrCl / bilirubin (else
+  delay or override), consent, oral lines need `onc_education`; allergy / interaction checks with override reasons; each
+  drug → `emr.insert_medication` (pharmacy dispenses / bills). `onc.verify`: another user re-enters BSA and chemotherapy
+  doses (±5 %, doses hidden on the page) → cycle + medications Verified; `clinpharm.dispense_problem` blocks oncology lines
+  until then, the CP1 queue leaves them out and redirects; the MAR leaves them out and refuses them. `onc.give`: per line
+  and day, second licensed user + six checks, vesicant patency, IT confirmation (vinca never IT); a fully given line stops
+  its medication, an all-oral cycle is Given at verification, ordering the next cycle stops the earlier ones'. Toxicity
+  (CTCAE v5, grade ≥ 3 prompt), RECIST response, adherence, treatment summary print; regimen library (8 seeded) on
+  `onc.regimens`; `drug_generics.hazardous` seeded (NIOSH names).
 - **Histopathology HP2 (20 Dec):** organ synoptic templates (`path_templates` / `path_template_fields`, seeded GEN,
   breast with ER / PR / HER2 / Ki-67, colorectal, prostate, lung, thyroid, endometrium; `synoptic_problems` blocks
   sign-out on an empty Required element); malignant cases need ICD-O-3 topography / morphology (/2 or /3) and a
@@ -912,7 +926,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
 
 ---
 

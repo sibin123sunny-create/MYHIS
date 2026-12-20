@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ e.patient_name }} · {{ tr("Oncology") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ e.patient_name }} <span class="mono muted">{{ e.mrn }}</span> <span class="badge">{{ tr(e.status) }}</span></h1>
+  <p class="muted">{{ e.primary_site }}{% if e.histology %} · {{ e.histology }}{% endif %}{% if e.icdo_topography %} · ICD-O-3 {{ e.icdo_topography }} / {{ e.icdo_morphology }}{% endif %}{% if e.stage_group %} · {{ tr("Stage") }} {{ e.stage_group }}{% endif %}{% if e.intent %} · {{ tr(e.intent) }}{% endif %}</p></div>
+  <div class="actions">{% if can('oncology', 'print') %}<a class="btn ghost" href="{{ url_for('onc.print_summary', eid=e.id) }}" target="_blank">{{ tr("Treatment summary") }}</a>{% endif %}<a class="btn ghost" href="{{ url_for('onc.index') }}">{{ tr("← Oncology") }}</a></div></div>
+{% if cums %}<section class="card"><h2>{{ tr("Cumulative doses") }}</h2>{% for k, v in cums.items() %}<p class="small {{ 'warn' if v.value > 0.8 * v.limit }}">{{ k }}: {{ v.value }} {{ v.unit }} · {{ tr("lifetime limit %(n)s", n=v.limit) }}</p>{% endfor %}</section>{% endif %}
+<section class="card" id="staging"><h2>{{ tr("Staging and status") }}</h2>
+  {% if can('oncology', 'edit') %}<form method="post" action="{{ url_for('onc.staging', eid=e.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><label>{{ tr("Basis") }}</label><select name="stage_basis"><option value=""></option>{% for b in basis %}<option value="{{ b }}" {{ 'selected' if e.stage_basis == b }}>{{ tr(b) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>T</label><input name="t_stage" maxlength="10" value="{{ e.t_stage or '' }}"></div><div class="fld"><label>N</label><input name="n_stage" maxlength="10" value="{{ e.n_stage or '' }}"></div><div class="fld"><label>M</label><input name="m_stage" maxlength="10" value="{{ e.m_stage or '' }}"></div>
+    <div class="fld"><label>{{ tr("Stage group (AJCC 8th)") }}</label><select name="stage_group"><option value=""></option>{% for s in groups %}<option value="{{ s }}" {{ 'selected' if e.stage_group == s }}>{{ tr(s) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>ECOG</label><select name="ecog"><option value=""></option>{% for s in ecog %}<option value="{{ s }}" {{ 'selected' if e.ecog == s }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Intent") }}</label><select name="intent">{% for i in intents %}<option value="{{ i }}" {{ 'selected' if e.intent == i }}>{{ tr(i) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Status") }}</label><select name="status">{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if e.status == s }}>{{ tr(s) }}</option>{% endfor %}</select></div>
+    <div class="fld span3"><label>{{ tr("Tumour board (MDT) decision") }}</label><input name="mdt_decision" maxlength="1000" value="{{ e.mdt_decision or '' }}"></div>
+    <div class="form-actions"><button class="btn small">{{ tr("Save") }}</button></div></form>
+  {% else %}<p class="small">{{ e.t_stage or '' }} {{ e.n_stage or '' }} {{ e.m_stage or '' }} · ECOG {{ e.ecog or '—' }}{% if e.mdt_decision %} · {{ e.mdt_decision }}{% endif %}</p>{% endif %}
+</section>
+<section class="card" id="plans"><h2>{{ tr("Regimens and cycles") }}</h2>
+  {% for p in plans %}<div class="card"><p><strong>{{ p.regimen_name }}</strong> <span class="badge">{{ tr(p.status) }}</span> · {{ tr("%(n)s cycles planned", n=p.cycles_planned) }}{% if p.stop_reason %} · {{ p.stop_reason }}{% endif %}</p>
+    {% if p.status == 'Active' %}<div class="inline-row">{% if can('oncology', 'create') %}<a class="btn small primary" href="{{ url_for('onc.order_cycle', pid=p.id) }}">{{ tr("Order next cycle") }}</a>
+      <form method="post" action="{{ url_for('onc.delay', pid=p.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" placeholder="{{ tr('Delay reason (e.g. neutropenia)') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Delay cycle") }}</button></form>{% endif %}
+      {% if can('oncology', 'edit') %}<form method="post" action="{{ url_for('onc.stop_plan', pid=p.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" placeholder="{{ tr('Reason to stop') }}" aria-label="{{ tr('Reason') }}"><button class="btn small danger">{{ tr("Stop regimen") }}</button></form>{% endif %}</div>{% endif %}</div>
+  {% endfor %}
+  {% if e.status == 'Active' and can('oncology', 'create') and not plans|selectattr('status', 'equalto', 'Active')|list %}<form method="post" action="{{ url_for('onc.plan', eid=e.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="regimen_id" required aria-label="{{ tr('Regimen') }}"><option value="">{{ tr("Regimen") }}</option>{% for r in regimens %}<option value="{{ r.id }}">{{ tr(r.name) }} · {{ r.cancer_type or '' }} · {{ tr("every %(d)s days", d=r.cycle_days) }} × {{ r.cycles }}</option>{% endfor %}</select>
+    <input type="number" name="cycles" min="1" max="60" placeholder="{{ tr('Cycles') }}" aria-label="{{ tr('Cycles') }}"><button class="btn small">{{ tr("Start regimen") }}</button></form>{% endif %}
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Cycle") }}</th><th>{{ tr("Status") }}</th><th>BSA</th><th>{{ tr("Dose %") }}</th><th>{{ tr("Ordered") }}</th><th>{{ tr("Verified") }}</th></tr></thead>
+  <tbody>{% for c in cycles %}<tr><td>{% if c.status != 'Delayed' %}<a href="{{ url_for('onc.cycle', cid=c.id) }}">{{ tr("Cycle %(n)s", n=c.cycle_no) }}</a>{% else %}{{ tr("Cycle %(n)s", n=c.cycle_no) }}{% endif %}</td><td>{{ tr(c.status) }}{% if c.status == 'Delayed' %} <span class="muted small">{{ c.override_reason }}</span>{% endif %}</td><td>{{ c.bsa or '' }}</td><td>{{ c.dose_pct|int }}</td><td class="small">{{ c.ordered_at[:16] }} · {{ c.ordered_by_name or '' }}</td><td class="small">{{ c.verified_by_name or '' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card" id="oral"><h2>{{ tr("Oral chemotherapy") }}</h2>
+  {% if educated %}<p class="small">{{ tr("Education given") }} {{ educated.educated_at|nice_date }} · {{ educated.given_to }}</p>{% endif %}
+  {% if can('oncology', 'create') %}<details {{ 'open' if not educated }}><summary class="small">{{ tr("Education checklist") }}</summary><form method="post" action="{{ url_for('onc.education', eid=e.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% for x in education %}<label class="check small"><input type="checkbox" name="ed_{{ loop.index0 }}" value="1"> {{ tr(x) }}</label>{% endfor %}
+    <div class="inline-row"><input name="given_to" maxlength="100" placeholder="{{ tr('Given to (patient / caregiver)') }}" aria-label="{{ tr('Given to') }}"><button class="btn small">{{ tr("Record education") }}</button></div></form></details>
+  <form method="post" action="{{ url_for('onc.adherence', eid=e.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="number" name="missed" min="0" max="200" placeholder="{{ tr('Missed doses') }}" aria-label="{{ tr('Missed doses') }}" required>
+    <input name="reason" maxlength="300" class="grow" placeholder="{{ tr('Reason for missed doses') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Record adherence") }}</button></form>{% endif %}
+  {% for a in adherence %}<p class="small">{{ a.checked_at[:16] }} · {{ tr("missed doses: %(n)s", n=a.missed) }}{% if a.reason %} · {{ a.reason }}{% endif %} · {{ a.by_name or '' }}</p>{% endfor %}
+</section>
+<section class="card" id="toxicity"><h2>{{ tr("Toxicity (CTCAE v5)") }}</h2>
+  {% for t in tox %}<p class="small {{ 'warn' if t.grade >= 3 }}">{{ t.recorded_at[:16] }} · {{ tr(t.term) }} · {{ tr("Grade %(n)s", n=t.grade) }}{% if t.note %} · {{ t.note }}{% endif %} · {{ t.by_name or '' }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('oncology', 'create') %}<form method="post" action="{{ url_for('onc.toxicity', eid=e.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="term" aria-label="{{ tr('Adverse event') }}">{% for t in terms %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select>
+    <select name="grade" aria-label="{{ tr('Grade') }}">{% for gr in grades %}<option value="{{ gr }}">{{ tr("Grade %(n)s", n=gr) }}</option>{% endfor %}</select>
+    <input name="note" maxlength="300" class="grow" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Record") }}</button></form>{% endif %}
+</section>
+<section class="card" id="response"><h2>{{ tr("Response (RECIST 1.1)") }}</h2>
+  {% for r in resp %}<p class="small">{{ r.assessed_on|nice_date }} · {{ tr(r.response) }}{% if r.method %} · {{ r.method }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('oncology', 'edit') %}<form method="post" action="{{ url_for('onc.response', eid=e.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="date" name="assessed_on" value="{{ today_iso }}" max="{{ today_iso }}" aria-label="{{ tr('Date') }}"><input name="method" maxlength="100" placeholder="{{ tr('Imaging (e.g. CT chest-abdomen)') }}" aria-label="{{ tr('Method') }}">
+    <select name="response" aria-label="{{ tr('Response') }}">{% for r in responses %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Record") }}</button></form>{% endif %}
+</section>
+{% endblock %}

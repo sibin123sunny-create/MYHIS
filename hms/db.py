@@ -53,6 +53,7 @@ EXTRA_COLUMNS = [
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("micro_cases", "amend_reason", "TEXT"),
+    ("drug_generics", "hazardous", "INTEGER"),  # ONC: NIOSH hazardous drug (CBAHI MM.28); NULL = not set
     ("path_cases", "case_type", "TEXT"),  # HP2: Biopsy / Resection / Cytology (turnaround target)
     ("path_cases", "template_id", "INTEGER REFERENCES path_templates(id)"),  # HP2: organ synoptic template
     ("path_cases", "malignant", "INTEGER NOT NULL DEFAULT 0"),
@@ -702,6 +703,8 @@ def migrate():
     seed_pathology(db)  # HP: Cytology sub-category and starter pathology services when their codes are free
     from .microbiology import seed_microbiology
     seed_microbiology(db)  # MB: organisms, antibiotics, starter culture services
+    from .oncology import seed_oncology
+    seed_oncology(db)  # ONC: regimen library, hazardous flag on chemotherapy generics
     from .mortuary import seed_mortuary
     seed_mortuary(db)  # MO: fridge slots F1-1 … F1-4
     from .rehab import seed_rehab

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New episode") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("New oncology episode") }}</h1><a class="btn ghost" href="{{ url_for('onc.index') }}">{{ tr("← Oncology") }}</a></div>
+<form class="toolbar" method="get"><input name="mrn" value="{{ mrn }}" placeholder="{{ tr('MRN') }}" aria-label="{{ tr('MRN') }}" required><button class="btn">{{ tr("Find") }}</button></form>
+{% if mrn and not p %}<p class="error small">{{ tr("No patient with this MRN.") }}</p>{% endif %}
+{% if p %}<section class="card">
+  <p><strong>{{ p.full_name }}</strong> <span class="mono">{{ p.mrn }}</span></p>
+  <form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="mrn" value="{{ p.mrn }}">
+    {% if cancers %}<div class="fld span3"><label>{{ tr("Pathology cancer case") }}</label><select name="cancer_case_id"><option value="">{{ tr("None") }}</option>{% for k in cancers %}<option value="{{ k.id }}">{{ k.case_no }} · {{ k.topography }} / {{ k.morphology }} · {{ k.diagnosis }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="fld span2"><label>{{ tr("Primary site") }} <span class="req">*</span></label><input name="primary_site" maxlength="150" required></div>
+    <div class="fld span2"><label>{{ tr("Histology") }}</label><input name="histology" maxlength="300"></div>
+    <div class="fld"><label>{{ tr("ICD-O-3 topography") }}</label><input name="icdo_topography" maxlength="6" placeholder="C50.4"></div>
+    <div class="fld"><label>{{ tr("ICD-O-3 morphology") }}</label><input name="icdo_morphology" maxlength="6" placeholder="8500/3"></div>
+    <div class="fld"><label>{{ tr("Intent") }} <span class="req">*</span></label><select name="intent" required>{% for i in intents %}<option value="{{ i }}">{{ tr(i) }}</option>{% endfor %}</select></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Open episode") }}</button></div>
+  </form></section>{% endif %}
+{% endblock %}

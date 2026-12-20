@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Cycle %(n)s", n=c.cycle_no) }}{% endblock %}
+{% block content %}
+{% set hide = c.status == 'Ordered' and can('oncology', 'verify') and c.ordered_by != g.user.id %}
+<div class="head"><div><h1>{{ tr(c.regimen_name) }} · {{ tr("Cycle %(n)s", n=c.cycle_no) }} <span class="badge">{{ tr(c.status) }}</span></h1>
+  <p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ tr("Height") }} {{ c.height_cm }} cm · {{ tr("Weight") }} {{ c.weight_kg }} kg{% if not hide %} · BSA {{ c.bsa }} m²{% endif %}{% if c.crcl %} · CrCl {{ c.crcl }} mL/min{% endif %} · {{ tr("Dose %") }} {{ c.dose_pct|int }}{% if c.mod_reason %} ({{ c.mod_reason }}){% endif %}</p>
+  {% if c.override_reason %}<p class="warn small">{{ tr("Override") }}: {{ c.override_reason }}</p>{% endif %}</div>
+  <a class="btn ghost" href="{{ url_for('onc.view', eid=e.id) }}">{{ tr("← Episode") }}</a></div>
+{% if hide %}
+<section class="card"><h2>{{ tr("Pharmacist independent double check") }}</h2>
+  <p class="muted small">{{ tr("Recalculate from the height, weight and regimen without looking at the order's doses; each must be within 5 %.") }}</p>
+  <form method="post" action="{{ url_for('onc.verify', cid=c.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><label>{{ tr("Your BSA (m²)") }}</label><input type="number" step="0.01" name="bsa" required></div>
+    {% for x in drugs if x.d.role == 'Chemotherapy' %}<div class="fld"><label>{{ x.d.generic_name }} ({{ x.d.unit }})</label><input type="number" step="0.1" name="dose_{{ x.d.id }}" required></div>{% endfor %}
+    <div class="form-actions"><button class="btn primary">{{ tr("Verify cycle") }}</button></div></form>
+</section>{% endif %}
+<section class="card"><h2>{{ tr("Drugs") }}</h2>
+  {% for x in drugs %}{% set d = x.d %}<div class="card">
+    <p><strong>{{ d.generic_name }}</strong> · {{ tr(d.role) }} · {% if not hide %}<strong>{{ d.final_dose|round(1) }} {{ d.unit }}</strong>{% else %}<span class="muted">{{ tr("dose hidden until your check") }}</span>{% endif %} · {{ d.route }} · {{ tr("day(s)") }} {{ d.days }}{% if d.frequency %} · {{ d.frequency }}{% endif %}
+      {% if d.role == 'Chemotherapy' %} <span class="badge allergy">{{ tr("Hazardous") }}</span>{% endif %}{% if d.vesicant %} <span class="badge allergy">{{ tr("Vesicant") }}</span>{% endif %}{% if d.capped %} <span class="badge">{{ tr("Capped at the maximum dose") }}</span>{% endif %}</p>
+    {% for a in x.admins %}<p class="small">{{ tr("Day %(n)s", n=a.day_no) }} · {{ a.given_at[:16] }} · {{ a.by_name }} + {{ a.second_name }}{% if a.reaction %} · <span class="warn">{{ a.reaction }}</span>{% endif %}</p>{% endfor %}
+    {% if c.status == 'Verified' and x.pending and can('oncology', 'administer') %}
+    <form method="post" action="{{ url_for('onc.give', cid=c.id, did=d.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Day") }}</label><select name="day">{% for n in x.pending %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Second verifier") }}</label><select name="second_by" required><option value=""></option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select></div>
+      <div class="fld span3"><label class="check small"><input type="checkbox" name="id_ok" value="1"> {{ tr("Two patient identifiers match the band and the label") }}</label>
+        <label class="check small"><input type="checkbox" name="drug_ok" value="1"> {{ tr("Drug") }}</label>
+        <label class="check small"><input type="checkbox" name="dose_ok" value="1"> {{ tr("Dose and volume") }}</label>
+        <label class="check small"><input type="checkbox" name="route_ok" value="1"> {{ tr("Route") }}</label>
+        <label class="check small"><input type="checkbox" name="rate_ok" value="1"> {{ tr("Rate / pump settings") }}</label>
+        <label class="check small"><input type="checkbox" name="expiry_ok" value="1"> {{ tr("Expiry and appearance") }}</label>
+        {% if d.vesicant %}<label class="check small"><input type="checkbox" name="patency_ok" value="1"> {{ tr("Vesicant: line patency / blood return checked") }}</label>{% endif %}
+        {% if d.route == 'IT' %}<label class="check small"><input type="checkbox" name="it_ok" value="1"> {{ tr("Intrathecal: only the intrathecal medicine is in the procedure area") }}</label>{% endif %}</div>
+      <div class="fld span2"><label>{{ tr("Reaction") }}</label><input name="reaction" maxlength="300"></div>
+      <div class="form-actions"><button class="btn small primary">{{ tr("Record given") }}</button></div></form>{% endif %}
+  </div>{% endfor %}
+</section>
+{% if c.status in ('Ordered', 'Verified') and can('oncology', 'edit') %}<section class="card"><details><summary class="small">{{ tr("Cancel cycle") }}</summary>
+  <form method="post" action="{{ url_for('onc.cancel', cid=c.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" required class="grow" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small danger">{{ tr("Cancel cycle") }}</button></form></details></section>{% endif %}
+{% endblock %}

@@ -4969,3 +4969,169 @@ CREATE TABLE IF NOT EXISTS path_cancer_cases (
     board_by        INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_path_cancer_cases_patient_id ON path_cancer_cases(patient_id);
+
+-- ONC oncology: episodes, regimen library, cycles with doses, administration, oral chemotherapy, toxicity, response
+CREATE TABLE IF NOT EXISTS onc_episodes (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    cancer_case_id   INTEGER REFERENCES path_cancer_cases(id),
+    primary_site     TEXT    NOT NULL,
+    histology        TEXT,
+    icdo_topography  TEXT,
+    icdo_morphology  TEXT,
+    stage_basis      TEXT,
+    t_stage          TEXT,
+    n_stage          TEXT,
+    m_stage          TEXT,
+    stage_group      TEXT,
+    ecog             TEXT,
+    intent           TEXT,
+    mdt_decision     TEXT,
+    status           TEXT    NOT NULL DEFAULT 'Active',
+    closed_at        TEXT,
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_onc_episodes_patient_id ON onc_episodes(patient_id);
+CREATE TABLE IF NOT EXISTS onc_regimens (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    code           TEXT    NOT NULL UNIQUE,
+    name           TEXT    NOT NULL,
+    cancer_type    TEXT,
+    cycle_days     INTEGER NOT NULL,
+    cycles         INTEGER NOT NULL,
+    emetogenic     TEXT,
+    min_anc        REAL,
+    min_platelets  REAL,
+    min_crcl       REAL,
+    max_bilirubin  REAL,
+    active         INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS onc_regimen_drugs (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    regimen_id        INTEGER NOT NULL REFERENCES onc_regimens(id),
+    role              TEXT    NOT NULL,
+    generic_name      TEXT    NOT NULL,
+    generic_id        INTEGER REFERENCES drug_generics(id),
+    dose              REAL    NOT NULL,
+    basis             TEXT    NOT NULL,
+    route             TEXT    NOT NULL,
+    days              TEXT    NOT NULL DEFAULT '1',
+    frequency         TEXT,
+    infusion_min      INTEGER,
+    diluent           TEXT,
+    max_dose          REAL,
+    cumulative_limit  REAL,
+    cumulative_basis  TEXT,
+    vesicant          INTEGER NOT NULL DEFAULT 0,
+    sort_order        INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_onc_regimen_drugs_regimen_id ON onc_regimen_drugs(regimen_id);
+CREATE TABLE IF NOT EXISTS onc_plans (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id      INTEGER NOT NULL REFERENCES onc_episodes(id),
+    regimen_id      INTEGER NOT NULL REFERENCES onc_regimens(id),
+    regimen_name    TEXT    NOT NULL,
+    cycles_planned  INTEGER NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'Active',
+    stop_reason     TEXT,
+    stopped_at      TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_onc_plans_episode_id ON onc_plans(episode_id);
+CREATE TABLE IF NOT EXISTS onc_cycles (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    plan_id          INTEGER NOT NULL REFERENCES onc_plans(id),
+    cycle_no         INTEGER NOT NULL,
+    encounter_id     INTEGER REFERENCES encounters(id),
+    status           TEXT    NOT NULL DEFAULT 'Ordered',
+    height_cm        REAL,
+    weight_kg        REAL,
+    bsa              REAL,
+    scr              REAL,
+    crcl             REAL,
+    age              INTEGER,
+    anc              REAL,
+    platelets        REAL,
+    bilirubin        REAL,
+    lab_date         TEXT,
+    dose_pct         REAL    NOT NULL DEFAULT 100,
+    mod_reason       TEXT,
+    override_reason  TEXT,
+    consent_ok       INTEGER NOT NULL DEFAULT 0,
+    ordered_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ordered_by       INTEGER REFERENCES users(id),
+    verified_at      TEXT,
+    verified_by      INTEGER REFERENCES users(id),
+    pharmacist_bsa   REAL,
+    given_at         TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_onc_cycles_plan_id ON onc_cycles(plan_id);
+CREATE TABLE IF NOT EXISTS onc_cycle_drugs (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id         INTEGER NOT NULL REFERENCES onc_cycles(id),
+    regimen_drug_id  INTEGER REFERENCES onc_regimen_drugs(id),
+    role             TEXT    NOT NULL,
+    generic_name     TEXT    NOT NULL,
+    generic_id       INTEGER REFERENCES drug_generics(id),
+    route            TEXT    NOT NULL,
+    days             TEXT    NOT NULL,
+    frequency        TEXT,
+    calc_dose        REAL    NOT NULL,
+    final_dose       REAL    NOT NULL,
+    unit             TEXT    NOT NULL,
+    capped           INTEGER NOT NULL DEFAULT 0,
+    vesicant         INTEGER NOT NULL DEFAULT 0,
+    medication_id    INTEGER REFERENCES medications(id),
+    sort_order       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_onc_cycle_drugs_cycle_id ON onc_cycle_drugs(cycle_id);
+CREATE TABLE IF NOT EXISTS onc_admins (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_drug_id  INTEGER NOT NULL REFERENCES onc_cycle_drugs(id),
+    day_no         INTEGER NOT NULL,
+    given_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    given_by       INTEGER REFERENCES users(id),
+    second_by      INTEGER REFERENCES users(id),
+    reaction       TEXT,
+    note           TEXT,
+    UNIQUE (cycle_drug_id, day_no)
+);
+CREATE TABLE IF NOT EXISTS onc_education (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id   INTEGER NOT NULL REFERENCES onc_episodes(id),
+    given_to     TEXT,
+    educated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    educated_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_onc_education_episode_id ON onc_education(episode_id);
+CREATE TABLE IF NOT EXISTS onc_adherence (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id  INTEGER NOT NULL REFERENCES onc_episodes(id),
+    missed      INTEGER NOT NULL DEFAULT 0,
+    reason      TEXT,
+    checked_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    checked_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_onc_adherence_episode_id ON onc_adherence(episode_id);
+CREATE TABLE IF NOT EXISTS onc_toxicities (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id   INTEGER NOT NULL REFERENCES onc_episodes(id),
+    term         TEXT    NOT NULL,
+    grade        INTEGER NOT NULL,
+    note         TEXT,
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_onc_toxicities_episode_id ON onc_toxicities(episode_id);
+CREATE TABLE IF NOT EXISTS onc_responses (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id   INTEGER NOT NULL REFERENCES onc_episodes(id),
+    assessed_on  TEXT    NOT NULL,
+    method       TEXT,
+    response     TEXT    NOT NULL,
+    note         TEXT,
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_onc_responses_episode_id ON onc_responses(episode_id);

@@ -23,9 +23,10 @@ ACTIONS = {
     "register": "Register", "merge": "Merge",
     "investigate": "Investigate", "close": "Close", "isolate": "Isolate", "hai": "HAI", "record": "Record",
     "export": "Export", "run": "Run", "resend": "Resend", "release": "Release", "override": "Override",
-    "discard": "Discard", "authorise": "Authorise", "issue": "Issue",
+    "discard": "Discard", "authorise": "Authorise", "issue": "Issue", "administer": "Administer",
 }
 ACTION_HELP = {
+    "administer": "give chemotherapy at the bedside with a second licensed person's verification (Oncology)",
     "cancel": "cancel appointments, encounters or bills",
     "consult": "write consultation notes, prescribe, add clinical reports, call tokens and complete the visit",
     "create": "create records (in Billing: invoices for ordered services; in Pharmacy: dispense and bill medicines)",
@@ -224,6 +225,15 @@ MODULES = {
         "menu": [
             {"key": "mortuary", "label": "Deaths & Mortuary", "endpoint": "mortuary.index", "blueprints": ["mortuary"],
              "actions": ["view", "create", "edit", "verify", "release", "print"]},
+        ],
+    },
+    "oncology": {
+        "title": "Oncology",
+        "desc": "Cancer episodes and staging, chemotherapy regimens, cycle orders, administration, oral chemotherapy and toxicity",
+        "icon": "🎗️",
+        "menu": [
+            {"key": "oncology", "label": "Oncology", "endpoint": "onc.index", "blueprints": ["onc"],
+             "actions": ["view", "create", "edit", "verify", "administer", "print"]},
         ],
     },
     "critical_care": {

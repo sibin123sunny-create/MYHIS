@@ -1,0 +1,13 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Treatment summary") }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Oncology treatment summary") }}</h1>
+<p><strong>{{ e.patient_name }}</strong> · {{ e.mrn }}{% if e.date_of_birth %} · {{ age(e.date_of_birth) }} {{ tr("yrs") }}{% endif %}</p>
+<p>{{ e.primary_site }}{% if e.histology %} · {{ e.histology }}{% endif %}{% if e.icdo_topography %} · ICD-O-3 {{ e.icdo_topography }} / {{ e.icdo_morphology }}{% endif %}</p>
+<p>{{ tr("Stage") }}: {{ e.t_stage or '' }} {{ e.n_stage or '' }} {{ e.m_stage or '' }} {{ e.stage_group or '' }} · ECOG {{ e.ecog or '—' }}{% if e.intent %} · {{ tr(e.intent) }}{% endif %}{% if e.mdt_decision %} · {{ tr("Tumour board (MDT) decision") }}: {{ e.mdt_decision }}{% endif %}</p>
+{% for p in plans %}<h2>{{ tr(p.regimen_name) }} · {{ tr(p.status) }}</h2>{% endfor %}
+<table><thead><tr><th>{{ tr("Cycle") }}</th><th>{{ tr("Status") }}</th><th>BSA</th><th>{{ tr("Drugs") }}</th></tr></thead><tbody>
+{% for c in cycles %}<tr><td>{{ c.cycle_no }}</td><td>{{ tr(c.status) }}</td><td>{{ c.bsa or '' }}</td><td class="small">{% for x in drugs[c.id] %}{{ x.d.generic_name }} {{ x.d.final_dose|round(1) }} {{ x.d.unit }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}</tbody></table>
+{% if tox %}<h2>{{ tr("Toxicity (CTCAE v5)") }}</h2>{% for t in tox %}<p class="small">{{ t.recorded_at[:10] }} · {{ tr(t.term) }} · {{ tr("Grade %(n)s", n=t.grade) }}</p>{% endfor %}{% endif %}
+{% if resp %}<h2>{{ tr("Response (RECIST 1.1)") }}</h2>{% for r in resp %}<p class="small">{{ r.assessed_on }} · {{ tr(r.response) }}</p>{% endfor %}{% endif %}
+{% endblock %}

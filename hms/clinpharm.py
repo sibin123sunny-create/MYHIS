@@ -43,6 +43,10 @@ def dispense_problem(db, m):
     verification is required."""
     if m["verify_status"] == "Rejected":
         return f"{m['drug']} was rejected by the pharmacist: {m['verify_note'] or 'see the verification'}."
+    onc = db.execute("""SELECT c.status FROM onc_cycle_drugs d JOIN onc_cycles c ON c.id = d.cycle_id WHERE d.medication_id = ?""",
+                     (m["id"],)).fetchone()
+    if onc and onc["status"] not in ("Verified", "Given"):
+        return f"{m['drug']} is chemotherapy: it needs the oncology pharmacist's independent double check first (Oncology → cycle)."
     if required(db) and m["verify_status"] != "Verified":
         return f"{m['drug']} is waiting for pharmacist verification."
     if "approval_status" in m.keys() and m["approval_status"] == "Required":
@@ -108,14 +112,14 @@ def index():
         flash("Verification setting saved.", "success")
         return redirect(url_for("clinpharm.index"))
     tab = request.args.get("tab") if request.args.get("tab") in QUEUE_TABS else "Waiting"
-    where = {"Waiting": "m.verify_status IS NULL AND m.status = 'Active' AND m.dispense_status = 'Pending'",
+    where = {"Waiting": "m.verify_status IS NULL AND m.status = 'Active' AND m.dispense_status = 'Pending' AND NOT EXISTS (SELECT 1 FROM onc_cycle_drugs ocd WHERE ocd.medication_id = m.id)",
              "Clarification needed": "m.verify_status = 'Clarification needed' AND m.status = 'Active'",
              "Rejected": "m.verify_status = 'Rejected' AND m.status = 'Active'",
              "Verified today": "m.verify_status = 'Verified' AND m.verified_at >= date('now', 'localtime')"}[tab]
     rows = db.execute(f"""{MED_SQL} AND {where}
                           ORDER BY e.encounter_type != 'IP', m.created_at LIMIT 300""").fetchall()
     counts = {t: db.execute(f"SELECT COUNT(*) FROM ({MED_SQL} AND {w})".replace("SELECT m.*", "SELECT m.id", 1)).fetchone()[0]
-              for t, w in (("Waiting", "m.verify_status IS NULL AND m.status = 'Active' AND m.dispense_status = 'Pending'"),
+              for t, w in (("Waiting", "m.verify_status IS NULL AND m.status = 'Active' AND m.dispense_status = 'Pending' AND NOT EXISTS (SELECT 1 FROM onc_cycle_drugs ocd WHERE ocd.medication_id = m.id)"),
                            ("Clarification needed", "m.verify_status = 'Clarification needed' AND m.status = 'Active'"))}
     return render_template("clinpharm/index.html", rows=[{"m": m, "stat": is_stat(m), "wait": waiting_minutes(m),
                                                           "overdue": overdue(m)} for m in rows],
@@ -132,6 +136,9 @@ def verify(mid):
     from .pharmacy import prescribe_overrides
     db = get_db()
     m = _med(db, mid)
+    onc = db.execute("SELECT cycle_id FROM onc_cycle_drugs WHERE medication_id = ?", (mid,)).fetchone()
+    if onc:  # chemotherapy: verified with the oncology independent double check (BSA and doses re-entered)
+        return redirect(url_for("onc.cycle", cid=onc["cycle_id"]))
     if request.method == "POST":
         if not can("pharmacy_verify", "verify"):
             abort(403)
@@ -166,7 +173,7 @@ def verify(mid):
             audit("create", "pharm_intervention", iid)
         db.commit()
         flash(f"{m['drug']} – pharmacist decision: {decision}.", "success")
-        nxt = db.execute(f"""{MED_SQL} AND m.verify_status IS NULL AND m.status = 'Active' AND m.dispense_status = 'Pending'
+        nxt = db.execute(f"""{MED_SQL} AND m.verify_status IS NULL AND m.status = 'Active' AND m.dispense_status = 'Pending' AND NOT EXISTS (SELECT 1 FROM onc_cycle_drugs ocd WHERE ocd.medication_id = m.id)
                              ORDER BY e.encounter_type != 'IP', m.created_at LIMIT 1""").fetchone()
         return redirect(url_for("clinpharm.verify", mid=nxt["id"]) if nxt and f.get("then") == "next"
                         else url_for("clinpharm.index"))

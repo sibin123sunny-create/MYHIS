@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 321 tables, 31 domains |
+| Size today | 332 tables, 32 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,18 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Oncology (ONC)
+
+`onc_episodes` (patient, `cancer_case_id` → path_cancer_cases, primary site, histology, ICD-O-3, stage basis, T / N / M,
+stage group, ECOG, intent, MDT decision, status; `patient_id` in `merge.MOVE`), `onc_regimens` (code UNIQUE, cycle days,
+cycles, emetogenic risk, ANC / platelets / CrCl / bilirubin criteria, active) + `onc_regimen_drugs` (role, generic,
+dose, basis mg/m² / mg/kg / AUC / mg / units, route, days "1-14", frequency, infusion, diluent, `max_dose`,
+`cumulative_limit` + basis, vesicant), `onc_plans` (episode × regimen, cycles planned, status), `onc_cycles` (cycle no,
+encounter, height, weight, BSA, creatinine, CrCl, labs + time, dose %, reasons, consent, ordered / verified by,
+pharmacist BSA, status Ordered / Verified / Given / Delayed / Cancelled), `onc_cycle_drugs` (calculated / final dose,
+unit, capped, `medication_id`), `onc_admins` (line × day UNIQUE, given by, second verifier, reaction), `onc_education`,
+`onc_adherence`, `onc_toxicities` (CTCAE term, grade), `onc_responses` (RECIST). `drug_generics.hazardous`.
 
 #### Histopathology to Saudi / CAP practice (HP2)
 

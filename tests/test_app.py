@@ -16751,3 +16751,133 @@ def test_hp2_templates_icdo_second_review_cancer_log_turnaround(client, app):
     with app.app_context():
         k = get_db().execute("SELECT * FROM path_cancer_cases WHERE case_id = ?", (cid,)).fetchone()
     assert k["board_status"] == "Discussed" and k["notified_at"]
+
+
+def test_onc_regimen_cycle_double_check_administration_oral(client, app):
+    """ONC: episode → AC regimen → cycle order (consent, labs within 72 h and criteria, BSA dose) → medication orders →
+    the prescriber can't verify, the pharmacist's independent BSA / doses must be within 5 % → two-person bedside
+    administration (vesicant check) → cycle Given; cumulative limit and override; vinca never IT; oral chemotherapy needs
+    education and isn't given by a nurse; Calvert / Cockcroft–Gault; toxicity, response, print."""
+    from hms import oncology as onc
+    assert onc.bsa_mosteller(160, 60) == 1.63
+    assert onc.crcl_cockcroft(60, 70, 88.4, False) == 77.9
+    carbo = {"basis": "AUC", "dose": 5, "role": "Chemotherapy", "route": "IV", "max_dose": None, "generic_name": "Carboplatin"}
+    assert onc.calc_dose(carbo, 1.8, 70, 77.9, 100)[0] == 514.0
+    assert onc.calc_dose(carbo, 1.8, 70, 200, 100)[0] == 750.0  # GFR capped at 125
+    assert onc.parse_days("1-3,8") == [1, 2, 3, 8]
+    login(client)
+    for u, privs in (("onc_pharm", ["oncology:view", "oncology:verify"]), ("onc_nurse", ["oncology:view", "oncology:administer"]),
+                     ("onc_nurse2", ["oncology:view"])):
+        make_user(client, app, u, privs=privs)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid, mrn = db.execute("SELECT p.id, p.mrn FROM encounters e JOIN patients p ON p.id = e.patient_id WHERE e.id = ?", (eid,)).fetchone()
+        ac = db.execute("SELECT id FROM onc_regimens WHERE code = 'AC'").fetchone()[0]
+        cape = db.execute("SELECT id FROM onc_regimens WHERE code = 'CAPE'").fetchone()[0]
+        nurse2 = db.execute("SELECT id FROM users WHERE username = 'onc_nurse2'").fetchone()[0]
+    t = token(client, "/oncology/new")
+    r = client.post("/oncology/new", data={"_csrf": t, "mrn": mrn, "primary_site": "Breast, left", "intent": "Adjuvant"}, follow_redirects=True)
+    assert "Oncology episode opened." in r.get_data(as_text=True)
+    with app.app_context():
+        ep = get_db().execute("SELECT id FROM onc_episodes WHERE patient_id = ?", (pid,)).fetchone()[0]
+    post = lambda path, **kw: client.post(path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Regimen AC – doxorubicin + cyclophosphamide started." in post(f"/oncology/{ep}/plan", regimen_id=ac)
+    with app.app_context():
+        plan = get_db().execute("SELECT id FROM onc_plans WHERE episode_id = ?", (ep,)).fetchone()[0]
+    now = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    base = {"encounter_id": eid, "height_cm": "160", "weight_kg": "60", "lab_date": now, "anc": "2.1", "platelets": "220",
+            "bilirubin": "10", "scr": "70", "dose_pct": "100"}
+    url = f"/oncology/plan/{plan}/cycle"
+    assert "Confirm that the chemotherapy consent is signed." in post(url, **base)
+    old = (datetime.now() - timedelta(days=5)).strftime("%Y-%m-%dT%H:%M")
+    r = post(url, **{**base, "lab_date": old, "anc": "1.0", "consent": "1"})
+    assert "Not ready to treat: labs older than 72 hours; ANC below 1.5" in r
+    assert "Enter the reason for the dose modification." in post(url, **{**base, "consent": "1", "dose_pct": "80"})
+    with app.app_context():  # an allergy to cyclophosphamide must be overridden with a reason
+        db = get_db()
+        db.execute("INSERT INTO patient_allergies (patient_id, allergen_type, allergen, severity) VALUES (?, 'Drug', 'cyclophosphamide', 'Moderate')", (pid,))
+        db.commit()
+    assert "Allergy alert – Cyclophosphamide matches" in post(url, **{**base, "consent": "1"})
+    base["allergy_reason"] = "Mild rash only, premedicated"
+    r = post(url, **{**base, "consent": "1"})
+    assert "Cycle 1 ordered" in r
+    with app.app_context():
+        db = get_db()
+        cid = db.execute("SELECT id FROM onc_cycles WHERE plan_id = ?", (plan,)).fetchone()[0]
+        lines = {d["generic_name"]: d for d in db.execute("SELECT * FROM onc_cycle_drugs WHERE cycle_id = ?", (cid,))}
+        med = db.execute("SELECT * FROM medications WHERE id = ?", (lines["Doxorubicin"]["medication_id"],)).fetchone()
+    assert lines["Doxorubicin"]["final_dose"] == 98 and lines["Cyclophosphamide"]["final_dose"] == 978
+    assert med["dose"] == "98 mg" and med["verify_status"] is None and "VESICANT" in med["instructions"]
+    with app.app_context():
+        from hms import clinpharm
+        db = get_db()
+        assert "independent double check first" in clinpharm.dispense_problem(db, med)
+        assert db.execute("SELECT COUNT(*) FROM allergy_overrides WHERE medication_id = ?", (lines["Cyclophosphamide"]["medication_id"],)).fetchone()[0] == 1
+    curl = f"/oncology/cycle/{cid}"
+    assert "The prescriber can&#39;t verify their own order" in post(curl + "/verify", bsa="1.63")
+    relogin(client, "onc_pharm")
+    t = token(client, curl)
+    page = client.get(curl).get_data(as_text=True)
+    assert "dose hidden until your check" in page and "98.0 mg" not in page
+    dox, cyc = lines["Doxorubicin"]["id"], lines["Cyclophosphamide"]["id"]
+    assert "Your BSA differs" in post(curl + "/verify", bsa="1.80", **{f"dose_{dox}": "98", f"dose_{cyc}": "978"})
+    assert "Your dose differs from the order by more than 5 %: Cyclophosphamide" in post(curl + "/verify", bsa="1.63", **{f"dose_{dox}": "97", f"dose_{cyc}": "900"})
+    assert "Cycle verified" in post(curl + "/verify", bsa="1.63", **{f"dose_{dox}": "97", f"dose_{cyc}": "980"})
+    with app.app_context():
+        assert get_db().execute("SELECT verify_status FROM medications WHERE id = ?", (med["id"],)).fetchone()[0] == "Verified"
+    relogin(client, "onc_nurse")
+    t = token(client, curl)
+    checks = {k: "1" for k in ("id_ok", "drug_ok", "dose_ok", "route_ok", "rate_ok", "expiry_ok")}
+    assert "A second licensed person" in post(f"{curl}/give/{dox}", day="1", **checks)
+    assert "line patency" in post(f"{curl}/give/{dox}", day="1", second_by=nurse2, **checks)
+    assert "Tick every bedside check" in post(f"{curl}/give/{dox}", day="1", second_by=nurse2, patency_ok="1")
+    assert "Doxorubicin day 1 recorded." in post(f"{curl}/give/{dox}", day="1", second_by=nurse2, patency_ok="1", **checks)
+    for name in ("Cyclophosphamide", "Ondansetron"):
+        post(f"{curl}/give/{lines[name]['id']}", day="1", second_by=nurse2, **checks)
+    assert "Cycle complete." in post(f"{curl}/give/{lines['Dexamethasone']['id']}", day="1", second_by=nurse2, **checks)
+    # cumulative limit (lowered for the test): 60.1 mg/m² given + 60 would pass 100
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE onc_regimen_drugs SET cumulative_limit = 100 WHERE regimen_id = ? AND generic_name = 'Doxorubicin'", (ac,))
+        db.commit()
+    assert "lifetime cumulative dose would be 120" in post(url, **{**base, "consent": "1"})
+    assert "Enter the reason for treating past the cumulative limit." in post(url, **{**base, "consent": "1", "cum_override": "1"})
+    assert "Cycle 2 ordered" in post(url, **{**base, "consent": "1", "cum_override": "1", "override_reason": "Oncologist decision, LVEF 62%"})
+    assert "Doxorubicin: 120" in client.get(f"/oncology/{ep}").get_data(as_text=True)
+    # vinca never intrathecal
+    assert "fatal intrathecally" in post("/oncology/regimens", what="drug", regimen_id=ac, role="Chemotherapy",
+                                         generic_name="Vincristine", dose="1.4", basis="mg/m²", route="IT", days="1")
+    # oral chemotherapy: education first, no nurse administration
+    r = client.post("/oncology/new", data={"_csrf": t, "mrn": mrn, "primary_site": "Colon", "intent": "Palliative"}, follow_redirects=True)
+    with app.app_context():
+        ep2 = get_db().execute("SELECT MAX(id) FROM onc_episodes WHERE patient_id = ?", (pid,)).fetchone()[0]
+    post(f"/oncology/{ep2}/plan", regimen_id=cape)
+    with app.app_context():
+        plan2 = get_db().execute("SELECT id FROM onc_plans WHERE episode_id = ?", (ep2,)).fetchone()[0]
+    assert "record the patient education checklist first" in post(f"/oncology/plan/{plan2}/cycle", **{**base, "consent": "1"})
+    assert "Cover every point" in post(f"/oncology/{ep2}/education", ed_0="1")
+    assert "Education recorded." in post(f"/oncology/{ep2}/education", given_to="Patient", **{f"ed_{i}": "1" for i in range(5)})
+    assert "Cycle 1 ordered" in post(f"/oncology/plan/{plan2}/cycle", **{**base, "consent": "1"})
+    with app.app_context():
+        db = get_db()
+        c2 = db.execute("SELECT id FROM onc_cycles WHERE plan_id = ?", (plan2,)).fetchone()[0]
+        po = db.execute("SELECT * FROM onc_cycle_drugs WHERE cycle_id = ?", (c2,)).fetchone()
+    assert po["final_dose"] == 2050 and po["route"] == "PO"
+    relogin(client, "onc_pharm")
+    t = token(client, f"/oncology/cycle/{c2}")
+    assert "Cycle verified" in post(f"/oncology/cycle/{c2}/verify", bsa="1.63", **{f"dose_{po['id']}": "2050"})
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM onc_cycles WHERE id = ?", (c2,)).fetchone()[0] == "Given"  # oral only
+    assert "Oral chemotherapy is taken by the patient" in post(f"/oncology/cycle/{c2}/give/{po['id']}", day="1", second_by=nurse2, **checks)
+    assert "Cycle 2 ordered" in post(f"/oncology/plan/{plan2}/cycle", **{**base, "consent": "1"})
+    assert "Enter why doses were missed." in post(f"/oncology/{ep2}/adherence", missed="2")
+    assert "Adherence recorded." in post(f"/oncology/{ep2}/adherence", missed="2", reason="Vomiting")
+    assert "Grade 3 or higher" in post(f"/oncology/{ep}/toxicity", term="Febrile neutropenia", grade="3")
+    assert "Response recorded." in post(f"/oncology/{ep}/response", response="Partial response (PR)", method="CT")
+    assert "Oncology treatment summary" in client.get(f"/oncology/{ep}/print").get_data(as_text=True)
+    assert "Regimen library" in client.get("/oncology/regimens").get_data(as_text=True)

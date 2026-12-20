@@ -1217,6 +1217,24 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/service/pathology/image/<int:iid>` | `pathology.image` | histopathology (view) | Serve a case image (HP2). |
 | GET, POST | `/service/pathology/cancer` | `pathology.cancer` | histopathology (view; create to record) | Cancer case log (Saudi Cancer Registry notification, ICD-O-3) and tumour board decisions; ?format=csv export (audited) (HP2). |
 | GET | `/service/pathology/turnaround` | `pathology.turnaround` | histopathology (view) | Working-day turnaround against the targets: overdue open cases and % within target per month (HP2). |
+| GET | `/oncology/` | `onc.index` | oncology (view) | Oncology episodes (status / search) and cycles waiting for verification or administration (ONC). |
+| GET, POST | `/oncology/new` | `onc.create` | oncology (create) | Open an episode for a patient (MRN), optionally from a pathology cancer case (ICD-O-3). |
+| GET | `/oncology/<int:eid>` | `onc.view` | oncology (view) | Episode: staging, regimens and cycles, cumulative doses, oral chemotherapy, toxicity, response. |
+| POST | `/oncology/<int:eid>/staging` | `onc.staging` | oncology (edit) | TNM (AJCC 8th), stage group, ECOG, intent, MDT decision, status. |
+| POST | `/oncology/<int:eid>/plan` | `onc.plan` | oncology (create) | Start a regimen (one active plan per episode). |
+| POST | `/oncology/plan/<int:pid>/stop` | `onc.stop_plan` | oncology (edit) | Stop the regimen with a reason. |
+| GET, POST | `/oncology/plan/<int:pid>/cycle` | `onc.order_cycle` | oncology (create) | Order the next cycle: BSA (Mosteller), CrCl (Cockcroft–Gault, µmol/L), Calvert carboplatin, rounding, cap, cumulative limit, labs within 72 h and criteria, consent; drugs become medication orders on the open visit. |
+| POST | `/oncology/plan/<int:pid>/delay` | `onc.delay` | oncology (create) | Record a cycle delay with the reason. |
+| GET | `/oncology/cycle/<int:cid>` | `onc.cycle` | oncology (view) | Cycle: doses (hidden from the verifying pharmacist until checked), administrations. |
+| POST | `/oncology/cycle/<int:cid>/verify` | `onc.verify` | oncology (verify) | Pharmacist's independent double check (BSA and chemotherapy doses within 5 %, not the prescriber); medications Verified. |
+| POST | `/oncology/cycle/<int:cid>/cancel` | `onc.cancel` | oncology (edit) | Cancel a cycle not yet given (reason); its medications are stopped. |
+| POST | `/oncology/cycle/<int:cid>/give/<int:did>` | `onc.give` | oncology (administer) | Bedside administration of a drug line on a cycle day with a second licensed person and the six checks; vesicant / intrathecal checks. |
+| POST | `/oncology/<int:eid>/education` | `onc.education` | oncology (create) | Oral chemotherapy education checklist (every point required). |
+| POST | `/oncology/<int:eid>/adherence` | `onc.adherence` | oncology (create) | Oral chemotherapy adherence: missed doses and reason. |
+| POST | `/oncology/<int:eid>/toxicity` | `onc.toxicity` | oncology (create) | Adverse event with its CTCAE v5 grade (grade ≥ 3 prompts delay / reduction). |
+| POST | `/oncology/<int:eid>/response` | `onc.response` | oncology (edit) | RECIST 1.1 response assessment. |
+| GET | `/oncology/<int:eid>/print` | `onc.print_summary` | oncology (print) | Treatment summary print (audited). |
+| GET, POST | `/oncology/regimens` | `onc.regimens` | oncology (view; edit to change) | Regimen library: regimens, drug lines (dose basis, route, days, cap, lifetime limit, vesicant), active flag. |
 | GET | `/service/microbiology/` | `micro.index` | microbiology (view) | Culture orders to receive (billed Microbiology services without a case) and cases by status. (MB) |
 | GET, POST | `/service/microbiology/receive/<int:oid>` | `micro.receive` | microbiology (create) | Receive the specimen (type, source): MB case number. (MB) |
 | GET | `/service/microbiology/<int:cid>` | `micro.view` | microbiology (view) | Case: Gram stain, culture, isolates with susceptibility, report buttons. (MB) |

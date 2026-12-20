@@ -71,6 +71,7 @@ MOVE = [
     ("adr_reports", "patient_id", "ADR reports"),
     ("path_cases", "patient_id", "pathology cases"),
     ("path_cancer_cases", "patient_id", "cancer registry log"),
+    ("onc_episodes", "patient_id", "oncology episodes"),
     ("micro_cases", "patient_id", "microbiology cases"),
     ("mort_deaths", "patient_id", "death records"),
     ("mr_coding", "patient_id", "coding abstracts"),

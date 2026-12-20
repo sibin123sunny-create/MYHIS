@@ -118,6 +118,7 @@ def slots(m, spec, a, frm, to):
 def ip_medications(db, a):
     return db.execute("""SELECT m.*, u.full_name AS by_name FROM medications m LEFT JOIN users u ON u.id = m.created_by
                          WHERE m.encounter_id = ? AND m.deleted = 0
+                           AND NOT EXISTS (SELECT 1 FROM onc_cycle_drugs ocd WHERE ocd.medication_id = m.id)
                          ORDER BY m.status = 'Stopped', m.created_at, m.id""", (a["encounter_id"],)).fetchall()
 
 
@@ -562,6 +563,8 @@ def record(aid):
         raise RuleError("The patient is not admitted.", back=back)
     if m is None:
         raise RuleError("Choose a medicine of this admission.", back=back)
+    if db.execute("SELECT 1 FROM onc_cycle_drugs WHERE medication_id = ?", (m["id"],)).fetchone():
+        raise RuleError("Chemotherapy is given on the oncology cycle page with the two-person bedside check.", back=back)
     if status not in STATUSES:
         raise RuleError("Choose what happened: given, held, refused or missed.", back=back)
     now_ = datetime.now()

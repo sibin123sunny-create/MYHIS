@@ -1768,7 +1768,28 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
-## ONC — Oncology (21 Dec, user: "After HP2 … build plan Oncology automatically (medicine protocols, oral chemo, chemotherapy sections ect... check online and build)")
+## PS — Patient share (deductible / co-payment) (21 Dec, user: "Start patient share after oncology push")
+
+Checked online: CHI unified policy *Health Benefits Schedule* – co-payment by type of care: primary-care clinic visit
+0–5 % up to SAR 25; specialist visit with a referral from primary care or ER 0–10 % up to SAR 75; specialist without a
+referral 0–50 % up to SAR 500; outpatient medicines 20 % up to SAR 30 per visit (all prescriptions of the visit together,
+generics / no generic alternative); emergency treatment carries no co-payment. NPHIES claims carry the item-level
+`patientShare` (Claim extension) and the ClaimResponse adjudication `patientShare` / `copay`. Recommended options:
+- **Share rules per payer contract** (`payer_contract_shares`: care type, %, maximum per visit), with a *Fill CHI
+  maximums* button; a rule above the CHI ceiling for its care type is refused. **Fail open:** no rule = no share (old
+  behaviour). Emergency is always exempt.
+- **Care type of a visit** (`encounters.share_category`): Primary care / Specialist (referred) / Specialist (not referred),
+  chosen on the visit form for insured visits (default Specialist (referred)); ER visits exempt; IP admissions use the
+  contract's *Inpatient* rule if any; pharmacy bills of an OP visit use *Outpatient medicines*.
+- **Computed on every insurance bill** (`billing.recalc` → `contracts.apply_share`): share = % × bill net, capped by the
+  visit's maximum less the share already on the visit's other bills of the same care type → `bills.patient_share`.
+  The cashier collects it as a normal payment (`payments.payer` Patient / Insurer – remittances post Insurer); the bill
+  shows patient share due and insurer share. Claims claim only the insurer share (net − patient share − insurer
+  payments); the NPHIES claim lines carry `patientShare`.
+- **Not built:** annual out-of-pocket ceilings, separate ZATCA tax invoice for the patient share, plan-class tables
+  imported from insurers (entered by hand per contract).
+
+## ONC — Oncology — built (21 Dec, user: "After HP2 … build plan Oncology automatically (medicine protocols, oral chemo, chemotherapy sections ect... check online and build)")
 
 Checked online: CBAHI *National Standards for Oncology Centers* (licence to provide chemotherapy; CBAHI accreditation),
 CBAHI hospital standards MM.28 (hazardous drugs list per NIOSH, segregated storage, spill kits, SFDA waste rules) and
@@ -1806,7 +1827,11 @@ by other routes"), CTCAE v5 toxicity grading, RECIST 1.1 response. Recommended o
   hand–foot syndrome, infusion reaction); grade ≥ 3 suggests delay / reduction; RECIST response (CR / PR / SD / PD);
   follow-up schedule and survival status; treatment summary print.
 - **Hazardous drugs**: `drug_generics.hazardous` (NIOSH list) shown on orders, labels and the MAR (CBAHI MM.28).
-- **Not built**: radiotherapy planning (needs a treatment-planning system), electronic Saudi Cancer Registry submission.
+- **Not built**: radiotherapy planning (needs a treatment-planning system), electronic Saudi Cancer Registry submission,
+  day-care chair / bed booking (use appointments), limiting oral dispensing to the cycle's days at the pharmacy (the
+  order carries the days; the pharmacist dispenses), showing the hazardous flag on pharmacy labels and the MAR (the
+  order text says HAZARDOUS; chemotherapy is left off the MAR), a structured extravasation record (reaction text only),
+  survival tracking.
 
 ## HP2 — Histopathology reporting to Saudi / CAP practice — built (20–21 Dec, user: "Build HP2 after 23:01")
 

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Regimen library") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Regimen library") }}</h1><a class="btn ghost" href="{{ url_for('onc.index') }}">{{ tr("← Oncology") }}</a></div>
+<p class="muted small">{{ tr("Starter regimens to be reviewed by the oncology and pharmacy committee before use.") }}</p>
+{% for r in regs %}<section class="card {{ 'muted' if not r.active }}"><h2>{{ r.code }} · {{ tr(r.name) }}{% if not r.active %} <span class="badge">{{ tr("Inactive") }}</span>{% endif %}</h2>
+  <p class="small">{{ r.cancer_type or '' }} · {{ tr("every %(d)s days", d=r.cycle_days) }} × {{ r.cycles }} · {{ tr("Emetogenic risk") }}: {{ tr(r.emetogenic) if r.emetogenic else '—' }} · ANC ≥ {{ r.min_anc }} · {{ tr("platelets") }} ≥ {{ r.min_platelets }}</p>
+  <div class="table-wrap"><table><tbody>{% for d in drugs.get(r.id, []) %}<tr><td>{{ tr(d.role) }}</td><td>{{ d.generic_name }}</td><td>{{ d.dose|round(2) }} {{ d.basis }}</td><td>{{ d.route }}</td><td>{{ tr("day(s)") }} {{ d.days }}</td><td class="small">{{ d.frequency or '' }}{% if d.infusion_min %} · {{ d.infusion_min }} min{% endif %}{% if d.diluent %} · {{ d.diluent }}{% endif %}{% if d.max_dose %} · {{ tr("maximum %(n)s mg", n=d.max_dose) }}{% endif %}{% if d.cumulative_limit %} · {{ tr("lifetime limit %(n)s", n=d.cumulative_limit) }}{% endif %}{% if d.vesicant %} · {{ tr("Vesicant") }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('oncology', 'edit') %}<details><summary class="small">{{ tr("Add drug") }}</summary><form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="drug"><input type="hidden" name="regimen_id" value="{{ r.id }}">
+    <div class="fld"><label>{{ tr("Role") }}</label><select name="role">{% for x in roles %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Drug (generic)") }}</label><input name="generic_name" maxlength="100" required></div>
+    <div class="fld"><label>{{ tr("Dose") }}</label><input type="number" step="0.01" name="dose" required></div>
+    <div class="fld"><label>{{ tr("Basis") }}</label><select name="basis">{% for x in bases %}<option value="{{ x }}">{{ x }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Route") }}</label><select name="route">{% for x in routes %}<option value="{{ x }}">{{ x }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Days") }}</label><input name="days" maxlength="20" value="1"></div>
+    <div class="fld"><label>{{ tr("Frequency") }}</label><input name="frequency" maxlength="40" value="Once"></div>
+    <div class="fld"><label>{{ tr("Infusion (min)") }}</label><input type="number" name="infusion_min"></div>
+    <div class="fld span2"><label>{{ tr("Diluent") }}</label><input name="diluent" maxlength="150"></div>
+    <div class="fld"><label>{{ tr("Maximum dose") }}</label><input type="number" step="0.01" name="max_dose"></div>
+    <div class="fld"><label>{{ tr("Lifetime limit") }}</label><input type="number" step="0.1" name="cumulative_limit"></div>
+    <div class="fld"><label>{{ tr("Limit basis") }}</label><select name="cumulative_basis"><option value=""></option><option value="per m2">{{ tr("per m²") }}</option><option value="total">{{ tr("total") }}</option></select></div>
+    <div class="fld"><label class="check"><input type="checkbox" name="vesicant" value="1"> {{ tr("Vesicant") }}</label></div>
+    <div class="form-actions"><button class="btn small">{{ tr("Add drug") }}</button></div></form></details>
+  <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="active"><input type="hidden" name="regimen_id" value="{{ r.id }}"><button class="btn small ghost">{{ tr("Deactivate") if r.active else tr("Activate") }}</button></form>{% endif %}
+</section>{% endfor %}
+{% if can('oncology', 'edit') %}<section class="card"><h2>{{ tr("New regimen") }}</h2><form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="regimen">
+  <div class="fld"><label>{{ tr("Code") }}</label><input name="code" maxlength="20" required></div><div class="fld span2"><label>{{ tr("Name") }}</label><input name="name" maxlength="150" required></div>
+  <div class="fld"><label>{{ tr("Cancer type") }}</label><input name="cancer_type" maxlength="100"></div><div class="fld"><label>{{ tr("Cycle length (days)") }}</label><input type="number" name="cycle_days" min="1" required></div>
+  <div class="fld"><label>{{ tr("Cycles") }}</label><input type="number" name="cycles" min="1" required></div><div class="fld"><label>{{ tr("Emetogenic risk") }}</label><select name="emetogenic">{% for x in emeto %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>ANC ≥</label><input type="number" step="0.1" name="min_anc" value="1.5"></div><div class="fld"><label>{{ tr("Platelets ≥") }}</label><input type="number" name="min_platelets" value="100"></div>
+  <div class="fld"><label>CrCl ≥</label><input type="number" name="min_crcl"></div><div class="fld"><label>{{ tr("Bilirubin ≤ (µmol/L)") }}</label><input type="number" name="max_bilirubin" value="30"></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Add regimen") }}</button></div></form></section>{% endif %}
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Order cycle") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr(p.regimen_name) }} · {{ tr("Cycle %(n)s", n=next_no) }}</h1><p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ tr("every %(d)s days", d=reg.cycle_days) }} · {{ tr("Emetogenic risk") }}: {{ tr(reg.emetogenic) if reg.emetogenic else '—' }}</p></div>
+  <a class="btn ghost" href="{{ url_for('onc.view', eid=e.id) }}">{{ tr("← Episode") }}</a></div>
+<section class="card"><h2>{{ tr("Regimen") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Drug") }}</th><th>{{ tr("Role") }}</th><th>{{ tr("Dose") }}</th><th>{{ tr("Route") }}</th><th>{{ tr("Days") }}</th><th>{{ tr("Notes") }}</th></tr></thead>
+  <tbody>{% for d in drugs %}<tr><td>{{ d.generic_name }}</td><td>{{ tr(d.role) }}</td><td>{{ d.dose|round(2) }} {{ d.basis }}</td><td>{{ d.route }}</td><td>{{ d.days }}{% if d.frequency %} · {{ d.frequency }}{% endif %}</td>
+    <td class="small">{% if d.max_dose %}{{ tr("maximum %(n)s mg", n=d.max_dose) }} {% endif %}{% if d.cumulative_limit %}{{ tr("lifetime limit %(n)s", n=d.cumulative_limit) }} {% endif %}{% if d.vesicant %}<span class="badge allergy">{{ tr("Vesicant") }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="muted small">{{ tr("Ready-to-treat criteria") }}: ANC ≥ {{ reg.min_anc }} · {{ tr("platelets") }} ≥ {{ reg.min_platelets }}{% if reg.min_crcl %} · CrCl ≥ {{ reg.min_crcl }}{% endif %}{% if reg.max_bilirubin %} · {{ tr("bilirubin") }} ≤ {{ reg.max_bilirubin }} µmol/L{% endif %} · {{ tr("labs within 72 hours") }}</p>
+</section>
+<form method="post" class="card fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fld span3"><label>{{ tr("Visit / admission") }} <span class="req">*</span></label><select name="encounter_id" required><option value=""></option>{% for x in encs %}<option value="{{ x.id }}">{{ x.encounter_no }} · {{ x.encounter_type }} · {{ x.doctor_name or '' }}</option>{% endfor %}</select>
+    {% if not encs %}<p class="error small">{{ tr("The patient has no open visit: open a day-care visit at the front office or admit the patient.") }}</p>{% endif %}</div>
+  <div class="fld"><label>{{ tr("Height (cm)") }} <span class="req">*</span></label><input type="number" step="0.1" name="height_cm" value="{{ last.height_cm if last and last.height_cm else '' }}" required></div>
+  <div class="fld"><label>{{ tr("Weight today (kg)") }} <span class="req">*</span></label><input type="number" step="0.1" name="weight_kg" required></div>
+  <div class="fld"><label>{{ tr("Labs taken") }} <span class="req">*</span></label><input type="datetime-local" name="lab_date" max="{{ now }}" required></div>
+  <div class="fld"><label>ANC (×10⁹/L)</label><input type="number" step="0.01" name="anc"></div>
+  <div class="fld"><label>{{ tr("Platelets (×10⁹/L)") }}</label><input type="number" step="1" name="platelets"></div>
+  <div class="fld"><label>{{ tr("Bilirubin (µmol/L)") }}</label><input type="number" step="0.1" name="bilirubin"></div>
+  <div class="fld"><label>{{ tr("Creatinine (µmol/L)") }}</label><input type="number" step="1" name="scr"></div>
+  <div class="fld"><label>{{ tr("Dose %") }}</label><input type="number" name="dose_pct" min="25" max="100" value="100"></div>
+  <div class="fld span2"><label>{{ tr("Reason for dose modification") }}</label><input name="mod_reason" maxlength="300"></div>
+  <div class="fld span3"><label>{{ tr("Reason to treat although not ready / past the cumulative limit") }}</label><input name="override_reason" maxlength="300"></div>
+  <div class="fld"><label class="check"><input type="checkbox" name="cum_override" value="1"> {{ tr("Cumulative override") }}</label></div>
+  <div class="fld span2"><label>{{ tr("Allergy override reason") }}</label><input name="allergy_reason" maxlength="300"></div>
+  <div class="fld span2"><label>{{ tr("Interaction override reason") }}</label><input name="interaction_reason" maxlength="300"></div>
+  <div class="fld span2"><label class="check"><input type="checkbox" name="consent" value="1"> {{ tr("Chemotherapy consent signed") }}</label></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Calculate and order") }}</button></div>
+</form>
+{% endblock %}
