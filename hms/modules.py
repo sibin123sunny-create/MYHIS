@@ -398,6 +398,8 @@ MODULES = {
              "actions": ["view", "create", "edit", "cancel", "print"]},
             {"key": "pharmacy_verify", "label": "Medication Verification", "endpoint": "clinpharm.index",
              "blueprints": ["clinpharm"], "actions": ["view", "verify", "edit"]},
+            {"key": "controlled_drugs", "label": "Controlled Drugs", "endpoint": "controlled.index",
+             "blueprints": ["controlled"], "actions": ["view", "create"]},
         ],
     },
     "inventory": {

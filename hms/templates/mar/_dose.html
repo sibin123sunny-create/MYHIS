@@ -38,6 +38,8 @@
   {% if at %}<label class="grow">{{ tr("Reason (held / refused / missed)") }} <input name="reason" maxlength="300"></label>{% endif %}
   {% if allergy %}<label class="grow mar-allergy">⚠ {{ tr("Allergy:") }} {{ allergy|join('; ') }} – {{ tr("reason to give anyway") }}
     <input name="allergy_reason" maxlength="300"></label>{% endif %}
+  {% if double_check_needed(m) %}<label class="grow mar-allergy">⚠ {{ tr("High-alert / controlled – independent double-check by") }}
+    <select name="double_check_by"><option value=""></option>{% for u in double_check_users() %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select></label>{% endif %}
   {% if m.verify_status != 'Verified' and rx_verification_required() %}<label class="grow mar-allergy">⚠ {{ tr("Waiting for pharmacist verification – reason to give it now") }}
     <input name="unverified_reason" maxlength="300"></label>{% endif %}
   <div class="mar-form-scan small muted" data-mar-form-status></div>

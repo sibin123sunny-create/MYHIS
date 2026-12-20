@@ -1076,6 +1076,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/pharmacy/verification/own-medicines/<int:iid>/dispose` | `clinpharm.pom_dispose` | pharmacy_verify (verify) | Returned to patient (receiver) or Destroyed (witness = another user); stops the continued order (CP2). |
 | GET, POST | `/emr/own-medicines/admission/<int:aid>` | `pom.admission` | emr_patients (view; POST consult) | The admission's own medicines (admission reconciliation): the doctor records drug, strength, form, dose, quantity, expiry, condition and Continue / Hold / Stop (CP2). |
 | POST | `/emr/own-medicines/item/<int:iid>/decision` | `pom.decide` | emr_patients (consult) | Change the decision before the pharmacist's check (CP2). |
+| GET | `/pharmacy/controlled/` | `controlled.index` | controlled_drugs (view) | Controlled-drug register of a store and item read from `stock_moves` (running balance vs stock on hand), recent counts and wastage (CP3). |
+| POST | `/pharmacy/controlled/wastage` | `controlled.wastage` | controlled_drugs (create) | Witnessed wastage of an issued controlled medicine (amount, reason, optional patient MRN, witness = another user) (CP3). |
+| POST | `/pharmacy/controlled/count` | `controlled.count` | controlled_drugs (create) | Shift count signed by a witness; a difference from the stock on hand needs a note (CP3). |
 | POST | `/pharmacy/medication/<int:mid>/not-dispensed` | `pharmacy.not_dispensed` | pharmacy_op | Not dispensed |
 | POST | `/pharmacy/medication/<int:mid>/pending` | `pharmacy.to_pending` | pharmacy_op | To pending |
 | GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |

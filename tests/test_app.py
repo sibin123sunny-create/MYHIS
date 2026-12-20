@@ -15686,3 +15686,85 @@ def test_cp2_patients_own_medicines_reconciliation_and_disposal(client, app):
         wid = get_db().execute("SELECT id FROM users WHERE username = 'pom_witness'").fetchone()[0]
     assert "Destroyed." in dsp(ins, disposition="Destroyed", witness_id=wid)
     assert "Returned to patient" in client.get("/pharmacy/verification/own-medicines?tab=Returned or destroyed").get_data(as_text=True)
+
+
+def test_cp3_controlled_drugs_witness_register_count_wastage(client, app):
+    """CP3: a controlled medicine needs a witness to be dispensed; the register (from the stock ledger) shows the moves
+    and balance; a shift count that differs needs a note; wastage needs a witness; a high-alert / controlled MAR dose
+    needs an independent double-check by another user."""
+    login(client)
+    make_user(client, app, "cd_witness", privs=["pharmacy_op:view"])
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
+        dolo = db.execute("SELECT id FROM drug_items WHERE brand_name = 'Dolo 500 Tablet'").fetchone()[0]
+        ph = db.execute("SELECT id FROM inv_stores WHERE pharmacy_panel = 'OP'").fetchone()[0]
+        nil = db.execute("SELECT id FROM tax_groups WHERE name LIKE 'Nil%'").fetchone()[0]
+        wid = db.execute("SELECT id FROM users WHERE username = 'cd_witness'").fetchone()[0]
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=medications")
+    client.post(f"/master/drugs/generics/{para}", data={"_csrf": t, "name": "Paracetamol", "drug_class": "Analgesic",
+                                                        "active": "1", "controlled": "Narcotic"})
+    client.post("/stock/entries/new", data={"_csrf": t, "store_id": ph, "item_id": [dolo], "batch_no": ["CD1"],
+                                            "expiry_date": ["2031-06-30"], "qty": ["40"], "cost": ["0.5"],
+                                            "sale_price": ["0.8"], "tax_group_id": [nil]})
+    client.post(f"/emr/patient/{pid}/medications", data={"_csrf": t, "eid": eid, "route": "Oral", "frequency": "TDS (three times daily)",
+                                                         "duration": "5 days", "dose": "1 tablet", "generic_id": para,
+                                                         "dose_id": d500, "item_id": dolo})
+    with app.app_context():
+        mid = get_db().execute("SELECT id FROM medications WHERE patient_id = ? ORDER BY id DESC", (pid,)).fetchone()[0]
+    disp = f"/pharmacy/encounter/{eid}"
+    assert "Controlled medicine" in client.get(disp).get_data(as_text=True)
+    form = {"_csrf": t, "med_id": mid, f"item_{mid}": dolo, f"qty_{mid}": "15"}
+    r = client.post(disp, data=form, follow_redirects=True).get_data(as_text=True)
+    assert "Dolo 500 Tablet is a controlled medicine: Choose the witness (another user)." in r
+    client.post(disp, data={**form, f"cd_witness_{mid}": wid})
+    with app.app_context():
+        line = get_db().execute("SELECT cd_witness_id FROM bill_items WHERE medication_id = ?", (mid,)).fetchone()
+        assert line["cd_witness_id"] == wid
+    reg = client.get(f"/pharmacy/controlled/?store_id={ph}&item_id={dolo}").get_data(as_text=True)
+    assert "Balance in the ledger" in reg and "<strong>25</strong>" in reg and "Ledger and stock differ" not in reg
+    r = client.post("/pharmacy/controlled/count", data={"_csrf": t, "store_id": ph, "item_id": dolo, "shift": "Morning",
+                                                        "counted": "24", "witness_id": wid}, follow_redirects=True)
+    assert "The count (24) differs from the stock on hand (25): enter a note." in r.get_data(as_text=True)
+    r = client.post("/pharmacy/controlled/count", data={"_csrf": t, "store_id": ph, "item_id": dolo, "shift": "Morning",
+                                                        "counted": "25"}, follow_redirects=True)
+    assert "Choose the witness (another user)." in r.get_data(as_text=True)
+    r = client.post("/pharmacy/controlled/count", data={"_csrf": t, "store_id": ph, "item_id": dolo, "shift": "Morning",
+                                                        "counted": "25", "witness_id": wid}, follow_redirects=True)
+    assert "Count recorded: it matches the stock on hand." in r.get_data(as_text=True)
+    r = client.post("/pharmacy/controlled/wastage", data={"_csrf": t, "item_id": dolo, "amount": "half tablet",
+                                                          "reason": "Part dose not used", "witness_id": wid},
+                    follow_redirects=True)
+    assert "Wastage recorded with the witness." in r.get_data(as_text=True)
+
+
+def test_cp3_mar_high_alert_double_check(client, app):
+    """CP3 on the MAR: a high-alert / controlled dose needs an independent double-check by another user."""
+    login(client)
+    make_user(client, app, "cd_witness", privs=["pharmacy_op:view"])
+    _p, ipe, a = admit_for_test(client, app)
+    with app.app_context():
+        db = get_db()
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        wid = db.execute("SELECT id FROM users WHERE username = 'cd_witness'").fetchone()[0]
+        db.execute("UPDATE drug_generics SET high_alert = 1 WHERE id = ?", (para,))
+        db.commit()
+    with app.app_context():
+        db = get_db()
+        m2 = db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, generic_id, created_at)
+                           VALUES (?, ?, 'Paracetamol 500 MG', '1 tab', 'Oral', 'SOS (as needed)', ?, ?)""",
+                        (_p, ipe, para, f"{date.today()} 00:05:00")).lastrowid
+        db.commit()
+    mt = token(client, f"/nursing/mar/{a['id']}")
+    assert "independent double-check by" in client.get(f"/nursing/mar/{a['id']}").get_data(as_text=True)
+    hm = (datetime.now() - timedelta(minutes=2)).strftime("%H:%M")
+    rec = lambda **kw: client.post(f"/nursing/mar/{a['id']}/record", data={"_csrf": mt, "medication_id": m2,
+                                   "day": str(date.today()), "status": "Given", "given_time": hm, **kw},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "is a high-alert or controlled medicine – independent double-check: Choose the witness (another user)." in rec()
+    assert ": given." in rec(double_check_by=wid)
+    with app.app_context():
+        assert get_db().execute("SELECT double_check_by FROM med_administrations WHERE medication_id = ?", (m2,)).fetchone()[0] == wid

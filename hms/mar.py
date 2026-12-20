@@ -524,6 +524,27 @@ def scan_check(aid):
     })
 
 
+def needs_double_check(db, m):
+    """CP3: a high-alert or controlled medicine needs an independent double-check by a second person when given."""
+    if not m["generic_id"]:
+        return False
+    r = db.execute("SELECT high_alert, controlled FROM drug_generics WHERE id = ?", (m["generic_id"],)).fetchone()
+    return bool(r and (r["high_alert"] or r["controlled"]))
+
+
+@bp.app_context_processor
+def _double_check_helpers():
+    def double_check_needed(m):
+        return needs_double_check(get_db(), m) if "generic_id" in m.keys() else False
+
+    def double_check_users():
+        if "_dc_users" not in g:
+            g._dc_users = get_db().execute("""SELECT id, full_name FROM users WHERE active = 1 AND username IS NOT NULL
+                                              AND id != ? ORDER BY full_name""", (g.user["id"],)).fetchall()
+        return g._dc_users
+    return {"double_check_needed": double_check_needed, "double_check_users": double_check_users}
+
+
 @bp.route("/<int:aid>/record", methods=("POST",))
 @requires("nursing_mar", "create")
 def record(aid):
@@ -587,7 +608,14 @@ def record(aid):
                 raise RuleError(f"{m['drug']} matches the patient's allergy ({'; '.join(describe(x) for x in found)}): "
                                 "enter the reason to give it anyway.", back=back)
             allergy_note = f"{'; '.join(describe(x) for x in found)} – given because: {why[:300]}"
-    unverified_reason = None
+    unverified_reason, double_check = None, None
+    if status == "Given" and needs_double_check(db, m):  # CP3: independent double-check by a second person
+        from .controlled import witness_problem
+        double_check = f.get("double_check_by", type=int)
+        problem = witness_problem(db, double_check)
+        if problem:
+            raise RuleError(f"{m['drug']} is a high-alert or controlled medicine – independent double-check: {problem}",
+                            back=back)
     if status == "Given":  # CP1: pharmacist verification
         from .clinpharm import required
         if m["verify_status"] == "Rejected":
@@ -649,6 +677,8 @@ def record(aid):
                       barcode_warnings,
                       override_reason if barcode_warnings else None,
                       g.user["id"], fmt(now_))).lastrowid
+    if double_check:
+        db.execute("UPDATE med_administrations SET double_check_by = ? WHERE id = ?", (double_check, xid))
     if unverified_reason:
         db.execute("UPDATE med_administrations SET unverified_reason = ? WHERE id = ?", (unverified_reason, xid))
         audit("mar_unverified", "med_administration", xid)

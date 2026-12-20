@@ -4287,3 +4287,30 @@ CREATE TABLE IF NOT EXISTS pom_items (
 );
 CREATE INDEX IF NOT EXISTS ix_pom_items_admission_id ON pom_items(admission_id);
 CREATE INDEX IF NOT EXISTS ix_pom_items_patient_id ON pom_items(patient_id);
+
+-- CP3 controlled drugs: witnessed wastage of an issued part dose and two-signature shift counts (the register itself is
+-- read from stock_moves)
+CREATE TABLE IF NOT EXISTS cd_wastage (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id      INTEGER NOT NULL REFERENCES drug_items(id),
+    patient_id   INTEGER REFERENCES patients(id),
+    amount       TEXT    NOT NULL,
+    reason       TEXT    NOT NULL,
+    note         TEXT,
+    witness_id   INTEGER NOT NULL REFERENCES users(id),
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_cd_wastage_patient_id ON cd_wastage(patient_id);
+CREATE TABLE IF NOT EXISTS cd_counts (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    store_id     INTEGER NOT NULL REFERENCES inv_stores(id),
+    item_id      INTEGER NOT NULL REFERENCES drug_items(id),
+    shift        TEXT    NOT NULL,
+    counted      REAL    NOT NULL,
+    system_qty   REAL    NOT NULL,
+    note         TEXT,
+    counted_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    counted_by   INTEGER REFERENCES users(id),
+    witness_id   INTEGER NOT NULL REFERENCES users(id)
+);

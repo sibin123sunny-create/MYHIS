@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Controlled Drugs") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Controlled Drugs") }}</h1></div>
+<p class="muted small">{{ tr("The register is read from the stock ledger of each store; wastage and shift counts are signed by a witness.") }}</p>
+<form class="toolbar" method="get">
+  <label>{{ tr("Store") }} <select name="store_id">{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store_id }}>{{ s.name }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Medicine") }} <select name="item_id">{% for i in items %}<option value="{{ i.id }}" {{ 'selected' if i.id == item_id }}>{{ i.brand_name }} · {{ tr(i.controlled) }}</option>{% else %}<option value="">{{ tr("No controlled medicine in the Generic Master") }}</option>{% endfor %}</select></label>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+<section class="card">
+  <h2>{{ tr("Register") }}</h2>
+  <p>{{ tr("Balance in the ledger") }}: <strong>{{ '%g'|format(ledger) }}</strong> · {{ tr("Stock on hand") }}: <strong>{{ '%g'|format(hand) }}</strong>
+    {% if (ledger - hand)|abs > 0.0005 %} <span class="badge allergy">{{ tr("Ledger and stock differ") }}</span>{% endif %}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Movement") }}</th><th>{{ tr("Reference") }}</th><th>{{ tr("In") }}</th><th>{{ tr("Out") }}</th><th>{{ tr("Balance") }}</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>{% for r in rows %}{% set m = r.m %}<tr><td class="nowrap">{{ m.at|nice_date }} {{ m.at[11:16]|time12 }}</td><td>{{ tr(m.kind) }}</td><td>{{ m.ref_no or '' }}{% if m.note %} <span class="muted small">{{ m.note }}</span>{% endif %}</td>
+      <td>{{ '%g'|format(m.qty) if m.qty > 0 else '' }}</td><td>{{ '%g'|format(-m.qty) if m.qty < 0 else '' }}</td><td>{{ '%g'|format(r.balance) }}</td><td>{{ m.user_name or '' }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No movements.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% if can('controlled_drugs', 'create') and items %}
+<section class="card">
+  <h2>{{ tr("Shift count") }}</h2>
+  <form method="post" action="{{ url_for('controlled.count') }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="store_id" value="{{ store_id }}"><input type="hidden" name="item_id" value="{{ item_id }}">
+    <select name="shift" aria-label="{{ tr('Shift') }}">{% for s in shifts %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select>
+    <input type="number" step="any" min="0" name="counted" required placeholder="{{ tr('Quantity counted') }}" aria-label="{{ tr('Quantity counted') }}">
+    <select name="witness_id" aria-label="{{ tr('Witness') }}"><option value="">{{ tr("Witness") }}</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select>
+    <input name="note" maxlength="300" placeholder="{{ tr('Note (required when it differs)') }}" aria-label="{{ tr('Note') }}">
+    <button class="btn small">{{ tr("Save count") }}</button>
+  </form>
+  <h2>{{ tr("Wastage") }}</h2>
+  <form method="post" action="{{ url_for('controlled.wastage') }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="item_id" value="{{ item_id }}">
+    <input name="amount" maxlength="40" required placeholder="{{ tr('Amount (e.g. 8 mg)') }}" aria-label="{{ tr('Amount') }}">
+    <select name="reason" aria-label="{{ tr('Reason') }}">{% for r in reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select>
+    <input name="mrn" maxlength="20" placeholder="{{ tr('Patient MRN') }}" aria-label="{{ tr('Patient MRN') }}">
+    <select name="witness_id" aria-label="{{ tr('Witness') }}"><option value="">{{ tr("Witness") }}</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select>
+    <input name="note" maxlength="300" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}">
+    <button class="btn small">{{ tr("Record wastage") }}</button>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>{{ tr("Recent counts") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Store") }}</th><th>{{ tr("Medicine") }}</th><th>{{ tr("Shift") }}</th><th>{{ tr("Counted") }}</th><th>{{ tr("Stock on hand") }}</th><th>{{ tr("Note") }}</th><th>{{ tr("By / witness") }}</th></tr></thead>
+    <tbody>{% for c in counts %}<tr><td class="nowrap">{{ c.counted_at|nice_date }} {{ c.counted_at[11:16]|time12 }}</td><td>{{ c.store }}</td><td>{{ c.brand_name }}</td><td>{{ tr(c.shift) }}</td>
+      <td>{{ '%g'|format(c.counted) }}{% if (c.counted - c.system_qty)|abs > 0.0005 %} <span class="badge allergy">{{ '%+g'|format(c.counted - c.system_qty) }}</span>{% endif %}</td><td>{{ '%g'|format(c.system_qty) }}</td><td>{{ c.note or '' }}</td><td>{{ c.by_name or '' }} / {{ c.witness_name or '' }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">{{ tr("No counts recorded.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <h2>{{ tr("Recent wastage") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Medicine") }}</th><th>{{ tr("Amount") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("By / witness") }}</th></tr></thead>
+    <tbody>{% for w in waste %}<tr><td class="nowrap">{{ w.recorded_at|nice_date }}</td><td>{{ w.brand_name }}</td><td>{{ w.amount }}</td><td>{{ tr(w.reason) }}{% if w.note %} · {{ w.note }}{% endif %}</td><td>{{ w.patient_name or '—' }}</td><td>{{ w.by_name or '' }} / {{ w.witness_name or '' }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No wastage recorded.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

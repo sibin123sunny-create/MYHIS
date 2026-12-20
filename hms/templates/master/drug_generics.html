@@ -15,7 +15,7 @@
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == gid }}">
-          <td><strong>{{ r.name }}</strong>{% if r.high_alert %} <span class="badge allergy">{{ tr("High-alert") }}</span>{% endif %}{% if r.lasa %} <span class="badge note-pending">LASA</span>{% endif %}</td>
+          <td><strong>{{ r.name }}</strong>{% if r.high_alert %} <span class="badge allergy">{{ tr("High-alert") }}</span>{% endif %}{% if r.lasa %} <span class="badge note-pending">LASA</span>{% endif %}{% if r.controlled %} <span class="badge allergy">{{ tr(r.controlled) }}</span>{% endif %}</td>
           <td>{{ r.drug_class or '' }}</td>
           <td class="mono">{{ r.code or '' }}</td>
           <td><a href="{{ url_for('drugs.doses', generic_id=r.id) }}">{{ r.dose_count }}</a></td>
@@ -40,6 +40,7 @@
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active (can be prescribed)") }}</label>
     <label class="check"><input type="checkbox" name="high_alert" value="1" {{ 'checked' if current.high_alert }}> {{ tr("High-alert medicine (insulin, heparin, opioids, concentrated electrolytes, chemotherapy …)") }}</label>
     <label class="check"><input type="checkbox" name="lasa" value="1" {{ 'checked' if current.lasa }}> {{ tr("Look-alike / sound-alike (LASA)") }}</label>
+    <label>{{ tr("Controlled class (SFDA)") }} <select name="controlled"><option value="">{{ tr("Not controlled") }}</option>{% for c in ['Narcotic', 'Psychotropic', 'Controlled'] %}<option value="{{ c }}" {{ 'selected' if current.controlled == c }}>{{ tr(c) }}</option>{% endfor %}</select></label>
     <div class="form-actions">
       {% if gid %}<a class="btn ghost" href="{{ url_for('drugs.generics', q=q or None) }}">{{ tr("Cancel") }}</a>{% endif %}
       <button class="btn primary">{{ tr('Save') if gid else tr('Add generic') }}</button>

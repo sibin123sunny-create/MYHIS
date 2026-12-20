@@ -289,6 +289,9 @@ EXTRA_COLUMNS = [
     ("compliance_settings", "require_rx_verification", "INTEGER NOT NULL DEFAULT 0"),
     ("med_administrations", "unverified_reason", "TEXT"),  # CP1: given before pharmacist verification
     ("medications", "supply", "TEXT"),  # CP2: NULL = pharmacy, 'Patient''s own'
+    ("drug_generics", "controlled", "TEXT"),  # CP3: Narcotic / Psychotropic / Controlled (SFDA schedules)
+    ("med_administrations", "double_check_by", "INTEGER REFERENCES users(id)"),  # CP3: second nurse (high-alert)
+    ("bill_items", "cd_witness_id", "INTEGER REFERENCES users(id)"),  # CP3: witness when a controlled drug is issued
     # Infection control (plan phase 54b): the bed was left by a patient in isolation
     ("bed_cleaning", "terminal", "INTEGER NOT NULL DEFAULT 0"),
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
@@ -564,6 +567,7 @@ def migrate():
     had_labour = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_labours'").fetchone() is not None
     had_postnatal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_postnatal_visits'").fetchone() is not None
     had_verify = "verify_status" in {r["name"] for r in db.execute("PRAGMA table_info(medications)")}
+    had_cd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cd_counts'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -931,6 +935,11 @@ def migrate():
         for action in ("view", "verify"):
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
+                          WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+    if had_users and not had_cd:  # the pharmacists keep the controlled drugs register (CP3)
+        for action in ("view", "create"):
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'controlled_drugs', ? FROM user_privileges
                           WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
     if had_users and not had_postnatal:  # the labour ward team follows mother and baby after delivery (M4)
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

@@ -217,6 +217,7 @@ def dispense(eid):
 def dispense_page(e, panel):
     """Dispense a visit's prescribed medicines. OP: one pharmacy invoice; IP: lines on the running IP account."""
     from .clinpharm import dispense_problem
+    from .controlled import is_controlled, witness_problem
     db = get_db()
     eid = e["id"]
     menu = PANEL_MENU[panel]
@@ -243,7 +244,7 @@ def dispense_page(e, panel):
     if request.method == "POST":
         require(menu, "create")
         chosen = {int(x) for x in request.form.getlist("med_id") if x.isdigit()}
-        lines, errors = [], []
+        lines, errors, cd_w = [], [], {}
         for m in pending:
             if m["id"] not in chosen:
                 continue
@@ -262,6 +263,11 @@ def dispense_page(e, panel):
                 errors.append(f"Enter the quantity for {m['drug']}.")
             else:
                 found = matches(db, e["patient_id"], generic_of_item(db, item["id"]), allergies=allergies)
+                if is_controlled(db, item_id=item["id"]):  # CP3: a second person witnesses a controlled drug's issue
+                    cd_w[m["id"]] = request.form.get(f"cd_witness_{m['id']}", type=int)
+                    problem = witness_problem(db, cd_w[m["id"]])
+                    if problem:
+                        errors.append(f"{item['brand_name']} is a controlled medicine: {problem}")
                 why = request.form.get(f"allergy_reason_{m['id']}", "").strip()
                 if found and not why:
                     errors.append(f"Allergy alert – {item['brand_name']} matches: " + "; ".join(describe(a) for a in found) +
@@ -299,11 +305,15 @@ def dispense_page(e, panel):
         for m, item, qty, found, why in lines:
             if found:
                 record_overrides(db, e["patient_id"], found, "Dispense", item["brand_name"], why, m["id"], bid)
-            if not issue_line(db, bid, bill_no, store["id"], item, qty, f"{item['brand_name']} ({item['dose_label']})",
-                              e["mrn"], m["id"]):
+            line_id = issue_line(db, bid, bill_no, store["id"], item, qty, f"{item['brand_name']} ({item['dose_label']})",
+                                 e["mrn"], m["id"])
+            if not line_id:
                 db.rollback()   # stock changed since it was checked
                 flash(f"{item['brand_name']}: not enough stock any more; check the quantities again.", "error")
                 return back(eid, panel)
+            if cd_w.get(m["id"]):
+                db.execute("UPDATE bill_items SET cd_witness_id = ? WHERE id = ?", (cd_w[m["id"]], line_id))
+                audit("cd_issue", "bill_item", line_id)
             db.execute("UPDATE medications SET dispense_status = 'Dispensed', dispense_note = NULL, bill_id = ? "
                        "WHERE id = ?", (bid, m["id"]))
         recalc(db, bid)
@@ -332,6 +342,9 @@ def dispense_page(e, panel):
                            stores=stores, allergies=allergies, alerts=alerts, allergy_nka=allergy_check(db, e["patient_id"]),
                            prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]),
                            verify={m["id"]: dispense_problem(db, m) for m in pending},
+                           cd_meds={m["id"] for m in pending if m["generic_id"] and is_controlled(db, generic_id=m["generic_id"])},
+                           cd_users=db.execute("""SELECT id, full_name FROM users WHERE active = 1 AND username IS NOT NULL
+                                                  AND id != ? ORDER BY full_name""", (g.user["id"],)).fetchall(),
                            rx_overrides=interactions.overrides(db, med_ids=[m["id"] for m in pending]))
 
 
