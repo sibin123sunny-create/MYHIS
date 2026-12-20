@@ -238,6 +238,8 @@ MODULES = {
         "menu": [
             {"key": "finance_recon", "label": "Card & Bank Reconciliation", "endpoint": "recon.index", "blueprints": ["recon"],
              "actions": ["view", "create", "approve"]},
+            {"key": "petty_cash", "label": "Petty Cash", "endpoint": "pettycash.index", "blueprints": ["pettycash"],
+             "actions": ["view", "create", "approve"]},
         ],
     },
     "oncology": {

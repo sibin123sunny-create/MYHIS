@@ -1768,6 +1768,29 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## GL — Finance & General Ledger (21 Dec, automatic building)
+
+Checked online: SOCPA-endorsed IFRS (full IFRS for listed / public-interest entities; IFRS for SMEs the default for
+private entities since 2018, Sharia / zakat disclosures added); a Saudi chart of accounts uses Assets 1xxx, Liabilities
+2xxx, Equity 3xxx, Revenue 4xxx, Expenses 5xxx with VAT output / input / settlement accounts kept apart; books in Arabic
+double entry; the ZATCA VAT return has 16 boxes (1 standard-rated sales, 2 private healthcare / education to citizens –
+the state bears the VAT, 3 zero-rated domestic sales such as qualifying medicines, 4 exports, 5 exempt, 6 total; 7–12
+purchases; 13 VAT due, 14 corrections, 15 credit carried forward, 16 net). Recommended options, in parts:
+- **GL1 Ledger core**: chart of accounts (hospital starter chart, Arabic names, account type, parent, postable,
+  active), cost centres (seeded from departments), fiscal periods (monthly, Open / Closed – posting refused in a closed
+  period), manual journal vouchers (JV…: lines debit / credit with account, cost centre, narration; balanced; Draft →
+  Posted by a different user (approve); posted entries never edited – reversed by a reversing entry), account ledger
+  with running balance, trial balance for a date range. New menus in Finance.
+- **GL2 Automatic postings** from the documents already in the system, idempotent (`gl_postings` source + id): bills
+  (revenue by category, VAT output, receivable by payer), payments / refunds / advances / company and insurer receipts
+  (cash / card / bank), discounts and write-offs, supplier invoices and payments (payables, input VAT), stock issues
+  (cost of goods), petty cash replenishment; a posting rules screen maps categories to accounts.
+- **GL3 Close**: bank reconciliation of ledger bank accounts against the FA4 deposits / settlements, receivables
+  ageing from the ledger, period close checklist and lock.
+- **GL4 Statements**: income statement (by cost centre), balance sheet, cash summary, and the VAT return figures by box
+  (from the bills' VAT categories – citizen healthcare in box 2 – and supplier invoices' input VAT); zakat base worksheet
+  left to the accountant.
+
 ## FA — Finance front-end before the General Ledger (21 Dec, user: "Continue building (don't stop) automatically plan next phases, check how existing systems are working based on Saudi Market and standards")
 
 Checked online: a Saudi hospital's patient billing & payments policy (Al-Sobh Hospital: refunds authorised by the
@@ -1787,7 +1810,7 @@ the final 388 – not built: e-invoicing completion is phase 49). Recommended op
   receipts against the statement.
 - **FA4 Card and bank reconciliation (built 21 Dec)**: mada / card terminal settlement batches matched to card payments of the shifts;
   cash hand-over → bank deposit slip.
-- **FA5 Petty cash**: imprest float per custodian, vouchers with receipts, replenishment.
+- **FA5 Petty cash (built 21 Dec)**: imprest float per custodian, vouchers with receipts, replenishment.
 - Then **Finance & General Ledger** in parts (chart of accounts, cost centres, periods, journals; automatic postings;
   receivables / bank reconciliation / close; statements and VAT return).
 

@@ -668,6 +668,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/billing/corporate/<int:cid>` | `corporate.view` | corporate_accounts (view; edit / create to change) | Account: ageing, edit (limit, days, hold), bills not on a statement, issue a statement (CST…), record a payment allocated oldest first (payer Company). |
 | GET | `/billing/corporate/statement/<int:sid>` | `corporate.statement` | corporate_accounts (view) | Statement of account print (audited). |
 | GET, POST | `/finance/reconciliation/` | `recon.index` | finance_recon (view; create to record; approve for bank accounts / credited) | Card terminal settlements (bank amount + fee vs system card takings of the day; variance note) and bank deposits of received cashier shifts (DEP…), confirmed credited with the bank reference (FA4). |
+| GET, POST | `/finance/petty-cash/` | `pettycash.index` | petty_cash (view; approve to set up a fund) | Petty cash funds (custodian, imprest, single-voucher limit, cash in hand) and replenishment claims waiting (FA5). |
+| GET, POST | `/finance/petty-cash/<int:fid>` | `pettycash.view` | petty_cash (view: custodian or approve; create for vouchers; approve to decide / pay) | A fund: vouchers (PCV…, receipt number required, above the limit approved by another person), replenishment claim (PCR…) paid or returned by finance (not the custodian), cash counts with difference note. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

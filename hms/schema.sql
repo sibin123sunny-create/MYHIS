@@ -5319,3 +5319,58 @@ CREATE TABLE IF NOT EXISTS bank_deposits (
     created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by       INTEGER REFERENCES users(id)
 );
+
+-- FA5 petty cash: imprest funds, vouchers, replenishment claims, cash counts
+CREATE TABLE IF NOT EXISTS petty_funds (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT    NOT NULL,
+    custodian_id   INTEGER NOT NULL REFERENCES users(id),
+    imprest        REAL    NOT NULL,
+    voucher_limit  REAL,
+    active         INTEGER NOT NULL DEFAULT 1,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS petty_replenishments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_no    TEXT    NOT NULL UNIQUE,
+    fund_id     INTEGER NOT NULL REFERENCES petty_funds(id),
+    amount      REAL    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'Submitted',
+    note        TEXT,
+    mode        TEXT,
+    reference   TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id),
+    paid_at     TEXT,
+    paid_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_petty_replenishments_fund_id ON petty_replenishments(fund_id);
+CREATE TABLE IF NOT EXISTS petty_vouchers (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    voucher_no        TEXT    NOT NULL UNIQUE,
+    fund_id           INTEGER NOT NULL REFERENCES petty_funds(id),
+    payee             TEXT    NOT NULL,
+    category          TEXT    NOT NULL,
+    amount            REAL    NOT NULL,
+    vat               REAL    NOT NULL DEFAULT 0,
+    receipt_ref       TEXT,
+    description       TEXT,
+    status            TEXT    NOT NULL,
+    replenishment_id  INTEGER REFERENCES petty_replenishments(id),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by        INTEGER REFERENCES users(id),
+    approved_by       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_petty_vouchers_fund_id ON petty_vouchers(fund_id);
+CREATE TABLE IF NOT EXISTS petty_counts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    fund_id     INTEGER NOT NULL REFERENCES petty_funds(id),
+    expected    REAL    NOT NULL,
+    counted     REAL    NOT NULL,
+    difference  REAL    NOT NULL,
+    note        TEXT,
+    counted_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    counted_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_petty_counts_fund_id ON petty_counts(fund_id);

@@ -5060,3 +5060,4 @@ No development commits on 12 and 13 Dec.
 - **FA2:** outpatient advances (deposits on account) with receipts, applied to bills, returned to the balance when a bill is cancelled, refunds of the unused balance with supervisor approval above the limit; counted once in the cashier shift.
 - **FA3:** corporate credit accounts – company on Corporate visits with credit limit / hold check, statements, payments allocated oldest first, ageing, statement print.
 - **FA4 (Finance module):** card terminal settlement against the day's card takings, bank deposits of received cashier shifts confirmed credited, bank accounts with IBAN check.
+- **FA5:** petty cash funds per custodian with vouchers (receipt number, single-voucher limit approval), replenishment claims paid by finance, cash counts.

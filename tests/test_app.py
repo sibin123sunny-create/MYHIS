@@ -17226,3 +17226,46 @@ def test_fa4_card_settlement_and_bank_deposit(client, app):
     assert round(dep["amount"], 2) == round(net - half, 2)
     assert "Enter the bank statement reference." in post(what="credit", id=dep["id"])
     assert "credited by the bank" in post(what="credit", id=dep["id"], bank_ref="STMT-77")
+
+
+def test_fa5_petty_cash_vouchers_limit_replenish_count(client, app):
+    """FA5: finance sets up a fund; the custodian records vouchers (receipt number required, not more than the cash in
+    hand); above the single-voucher limit another person approves; the replenishment claim is paid by finance (not the
+    custodian) and the fund is back to its imprest; a cash count difference needs a note."""
+    login(client)
+    make_user(client, app, "custodian1", privs=["petty_cash:view", "petty_cash:create"])
+    with app.app_context():
+        uid = get_db().execute("SELECT id FROM users WHERE username = 'custodian1'").fetchone()[0]
+    t = token(client, "/finance/petty-cash/")
+    r = client.post("/finance/petty-cash/", data={"_csrf": t, "name": "Admin office", "custodian_id": uid, "imprest": "1000",
+                                                  "voucher_limit": "300"}, follow_redirects=True).get_data(as_text=True)
+    assert "Petty cash fund Admin office set up." in r
+    with app.app_context():
+        fid = get_db().execute("SELECT id FROM petty_funds").fetchone()[0]
+    relogin(client, "custodian1")
+    url = f"/finance/petty-cash/{fid}"
+    t = token(client, url)
+    post = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Enter the receipt" in post(what="voucher", payee="Taxi", category="Transport", amount="50")
+    assert "Voucher PCV" in post(what="voucher", payee="Taxi", category="Transport", amount="50", receipt_ref="R-1")
+    assert "needs finance approval" in post(what="voucher", payee="Stationery shop", category="Office supplies", amount="400", vat="52.17", receipt_ref="INV-9")
+    assert "Only 550.00 is left" in post(what="voucher", payee="Big", category="Other", amount="600", receipt_ref="X")
+    with app.app_context():
+        big = get_db().execute("SELECT id FROM petty_vouchers WHERE amount = 400").fetchone()[0]
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    assert "Voucher approved." in post(what="approve_voucher", id=big)
+    relogin(client, "custodian1")
+    t = token(client, url)
+    assert "explain the difference" in post(what="count", counted="500")
+    assert "Cash count recorded." in post(what="count", counted="550")
+    assert "submitted to finance" in post(what="claim")
+    with app.app_context():
+        claim = get_db().execute("SELECT * FROM petty_replenishments").fetchone()
+    assert claim["amount"] == 450
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    assert "back to its imprest" in post(what="replenish", id=claim["id"], mode="Cash")
+    with app.app_context():
+        from hms.pettycash import cash_in_hand
+        assert cash_in_hand(get_db(), fid) == 1000

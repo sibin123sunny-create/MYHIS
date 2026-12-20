@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ fund.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ fund.name }}</h1><p class="muted">{{ tr("Custodian") }} {{ fund.custodian_name }} · {{ tr("Imprest") }} {{ '%.2f'|format(fund.imprest) }} · {{ tr("Cash in hand") }} <strong>{{ '%.2f'|format(cash) }}</strong>{% if fund.voucher_limit is not none %} · {{ tr("Single voucher limit") }} {{ '%.2f'|format(fund.voucher_limit) }}{% endif %}</p></div>
+  <a class="btn ghost" href="{{ url_for('pettycash.index') }}">{{ tr("← Petty Cash") }}</a></div>
+{% if custodian and can('petty_cash', 'create') %}<section class="card"><h2>{{ tr("New voucher") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="voucher">
+  <input name="payee" maxlength="100" required placeholder="{{ tr('Payee') }}" aria-label="{{ tr('Payee') }}">
+  <select name="category" aria-label="{{ tr('Category') }}">{% for c in categories %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select>
+  <input type="number" name="amount" step="0.01" min="0.01" required placeholder="{{ tr('Amount') }}" aria-label="{{ tr('Amount') }}">
+  <input type="number" name="vat" step="0.01" min="0" placeholder="{{ tr('VAT on the receipt') }}" aria-label="{{ tr('VAT on the receipt') }}">
+  <input name="receipt_ref" maxlength="60" required placeholder="{{ tr('Receipt / invoice number') }}" aria-label="{{ tr('Receipt / invoice number') }}">
+  <input name="description" maxlength="300" class="grow" placeholder="{{ tr('Description') }}" aria-label="{{ tr('Description') }}"><button class="btn small primary">{{ tr("Record") }}</button></form>
+  <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="claim"><button class="btn small">{{ tr("Claim replenishment") }}</button></form></section>{% endif %}
+<section class="card"><h2>{{ tr("Vouchers") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Voucher") }}</th><th>{{ tr("Payee") }}</th><th>{{ tr("Category") }}</th><th class="right">{{ tr("Amount") }}</th><th class="right">VAT</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for v in vouchers %}<tr><td class="mono">{{ v.voucher_no }}<div class="muted small">{{ v.created_at[:10] }}</div></td><td>{{ v.payee }}<div class="muted small">{{ v.receipt_ref or '' }}{% if v.description %} · {{ v.description }}{% endif %}</div></td><td>{{ tr(v.category) }}</td><td class="right">{{ '%.2f'|format(v.amount) }}</td><td class="right">{{ '%.2f'|format(v.vat) }}</td>
+  <td>{{ tr(v.status) }}{% if v.status == 'Pending approval' and can('petty_cash', 'approve') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve_voucher"><input type="hidden" name="id" value="{{ v.id }}"><button class="btn small">{{ tr("Approve") }}</button></form>
+    <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject_voucher"><input type="hidden" name="id" value="{{ v.id }}"><button class="btn small ghost">{{ tr("Reject") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Replenishment claims") }}</h2>
+  {% for c in claims %}<div class="inline-row small"><span class="mono">{{ c.claim_no }}</span> · {{ '%.2f'|format(c.amount) }} · {{ tr(c.status) }}{% if c.note %} · {{ c.note }}{% endif %}
+    {% if c.status == 'Submitted' and can('petty_cash', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="replenish"><input type="hidden" name="id" value="{{ c.id }}">
+      <select name="mode" aria-label="{{ tr('Mode') }}">{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select><input name="reference" maxlength="60" placeholder="{{ tr('Reference') }}" aria-label="{{ tr('Reference') }}"><button class="btn small primary">{{ tr("Pay replenishment") }}</button></form>
+    <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="return_claim"><input type="hidden" name="id" value="{{ c.id }}"><input name="note" maxlength="300" placeholder="{{ tr('What to correct') }}" aria-label="{{ tr('What to correct') }}"><button class="btn small">{{ tr("Return") }}</button></form>{% endif %}</div>
+  {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+</section>
+<section class="card"><h2>{{ tr("Cash counts") }}</h2>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="count"><input type="number" name="counted" step="0.01" min="0" required placeholder="{{ tr('Cash counted') }}" aria-label="{{ tr('Cash counted') }}"><input name="note" maxlength="300" placeholder="{{ tr('Note (required if the cash differs)') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Record count") }}</button></form>
+  {% for c in counts %}<p class="small">{{ c.counted_at[:16] }} · {{ tr("expected") }} {{ '%.2f'|format(c.expected) }} · {{ tr("counted") }} {{ '%.2f'|format(c.counted) }} · {{ tr("difference") }} {{ '%.2f'|format(c.difference) }}{% if c.note %} · {{ c.note }}{% endif %} · {{ c.by_name or '' }}</p>{% endfor %}
+</section>
+{% endblock %}

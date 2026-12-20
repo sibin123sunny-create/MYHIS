@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Petty Cash") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Petty Cash") }}</h1></div>
+{% if claims %}<section class="card"><h2>{{ tr("Replenishment claims waiting") }}</h2>{% for c in claims %}<p class="small"><a href="{{ url_for('pettycash.view', fid=c.fund_id) }}">{{ c.claim_no }} · {{ c.fund }}</a> · {{ '%.2f'|format(c.amount) }}</p>{% endfor %}</section>{% endif %}
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Fund") }}</th><th>{{ tr("Custodian") }}</th><th class="right">{{ tr("Imprest") }}</th><th class="right">{{ tr("Cash in hand") }}</th></tr></thead>
+<tbody>{% for x in funds %}<tr><td><a href="{{ url_for('pettycash.view', fid=x.f.id) }}">{{ x.f.name }}</a>{% if not x.f.active %} <span class="muted small">{{ tr("Inactive") }}</span>{% endif %}</td><td>{{ x.f.custodian_name }}</td><td class="right">{{ '%.2f'|format(x.f.imprest) }}</td><td class="right">{{ '%.2f'|format(x.cash) }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can('petty_cash', 'approve') %}<section class="card"><h2>{{ tr("New fund") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input name="name" maxlength="100" required placeholder="{{ tr('Fund name') }}" aria-label="{{ tr('Fund name') }}">
+  <select name="custodian_id" aria-label="{{ tr('Custodian') }}">{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select>
+  <input type="number" name="imprest" step="0.01" min="1" required placeholder="{{ tr('Imprest') }}" aria-label="{{ tr('Imprest') }}">
+  <input type="number" name="voucher_limit" step="0.01" min="0" placeholder="{{ tr('Single voucher limit') }}" aria-label="{{ tr('Single voucher limit') }}"><button class="btn small primary">{{ tr("Set up") }}</button></form></section>{% endif %}
+{% endblock %}
