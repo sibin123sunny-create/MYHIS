@@ -5426,3 +5426,25 @@ CREATE TABLE IF NOT EXISTS gl_lines (
 );
 CREATE INDEX IF NOT EXISTS ix_gl_lines_journal_id ON gl_lines(journal_id);
 CREATE INDEX IF NOT EXISTS ix_gl_lines_account_id ON gl_lines(account_id);
+
+-- GL2 automatic postings: rules, per-document state (fingerprint of what was last posted), exceptions
+CREATE TABLE IF NOT EXISTS gl_posting_rules (
+    rule_key    TEXT PRIMARY KEY,
+    account_id  INTEGER NOT NULL REFERENCES gl_accounts(id)
+);
+CREATE TABLE IF NOT EXISTS gl_doc_state (
+    source       TEXT    NOT NULL,
+    source_id    INTEGER NOT NULL,
+    fingerprint  TEXT    NOT NULL,
+    PRIMARY KEY (source, source_id)
+);
+CREATE TABLE IF NOT EXISTS gl_exceptions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    source     TEXT    NOT NULL,
+    source_id  INTEGER NOT NULL,
+    label      TEXT,
+    problem    TEXT    NOT NULL,
+    seen_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_gl_exceptions_source ON gl_exceptions(source, source_id);
+CREATE INDEX IF NOT EXISTS ix_gl_journals_source ON gl_journals(source, source_id);

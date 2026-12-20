@@ -56,6 +56,11 @@ def _job_downtime(db):
     return os.path.basename(path)
 
 
+def _job_gl_post(db):
+    from .gl_post import job
+    return job(db)
+
+
 def _job_hl7(db):
     from . import hl7
     if not hl7.channels():
@@ -72,6 +77,7 @@ JOBS = {
     "dr_bundle": ("Recovery bundle and off-site copies", lambda: int(_interval_hours() * 60), _job_dr_bundle),
     "downtime_export": ("Downtime sheet", lambda: 60, _job_downtime),
     "hl7_send": ("HL7 messages to the integration engine", lambda: 1, _job_hl7),
+    "gl_post": ("Ledger postings of new and changed documents", lambda: 60, _job_gl_post),
 }
 RUNS_KEPT_DAYS = 90
 

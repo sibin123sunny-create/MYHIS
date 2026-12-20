@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ tr("Ledger postings") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Ledger postings") }}</h1><a class="btn ghost" href="{{ url_for('gl.journals') }}">{{ tr("← Journal Vouchers") }}</a></div>
+<p class="muted small">{{ tr("Bills, payments, advances, deposits, card settlements, petty cash and supplier invoices are posted to the ledger by this sweep (also hourly by the job worker). Only new and changed documents are posted; a change posts the difference.") }}</p>
+{% if can('gl_journals', 'approve') %}<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="sweep"><button class="btn primary">{{ tr("Post pending documents") }}</button></form>{% endif %}
+<section class="card"><h2>{{ tr("Automatic journals so far") }}</h2><p class="small">{% for s, n in counts.items() %}{{ tr(s) }}: {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>
+<section class="card"><h2>{{ tr("Needs attention") }}</h2>{% for e in exceptions %}<p class="small">{{ tr(e.source) }} {{ e.label }} · {{ msg(e.problem) }} · {{ e.seen_at[:16] }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+<section class="card"><h2>{{ tr("Posting rules") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Rule") }}</th><th>{{ tr("Account") }}</th></tr></thead><tbody>
+{% for r in rules %}<tr><td class="mono">{{ r.rule_key }}</td><td>{% if can('gl_journals', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="rule"><input type="hidden" name="rule_key" value="{{ r.rule_key }}">
+  <select name="account_id" aria-label="{{ tr('Account') }}">{% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == r.account_id }}>{{ a.code }} {{ acc_name(a) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Save") }}</button></form>{% else %}{{ r.code }} {{ r.name }}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

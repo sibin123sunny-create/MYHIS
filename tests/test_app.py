@@ -11684,8 +11684,8 @@ def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_pat
     with app.app_context():
         db = get_db()
         assert {r["key"]: r["every_minutes"] for r in db.execute("SELECT * FROM scheduled_jobs")} == \
-            {"dr_bundle": 60, "downtime_export": 60, "hl7_send": 1}
-        db.execute("UPDATE scheduled_jobs SET active = 0 WHERE key = 'hl7_send'")
+            {"dr_bundle": 60, "downtime_export": 60, "hl7_send": 1, "gl_post": 60}
+        db.execute("UPDATE scheduled_jobs SET active = 0 WHERE key IN ('hl7_send', 'gl_post')")
         db.commit()
         db.execute("UPDATE scheduled_jobs SET lease_until = ? WHERE key = 'downtime_export'",
                    (jobs.now_str(now + timedelta(minutes=5)),))  # another worker holds it
@@ -11727,7 +11727,7 @@ def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_pat
                                           "every_downtime_export": "60", "every_hl7_send": "1"})
     with app.app_context():
         rows = {r["key"]: (r["every_minutes"], r["active"]) for r in get_db().execute("SELECT * FROM scheduled_jobs")}
-    assert rows == {"dr_bundle": (30, 1), "downtime_export": (60, 0), "hl7_send": (1, 0)}
+    assert rows == {"dr_bundle": (30, 1), "downtime_export": (60, 0), "hl7_send": (1, 0), "gl_post": (60, 0)}
     assert "every 0.5 h" in client.get("/admin/recovery/").get_data(as_text=True)
     r = client.post("/admin/jobs/downtime_export/run", data={"_csrf": t}, follow_redirects=True)
     assert "Downtime sheet: downtime-" in r.get_data(as_text=True)
@@ -17280,10 +17280,10 @@ def test_gl1_chart_journal_post_reverse_periods_trial_balance(client, app):
         db = get_db()
         acc = {r["code"]: r["id"] for r in db.execute("SELECT code, id FROM gl_accounts")}
         assert {"1110", "1150", "2200", "4100", "5300"} <= set(acc)
-        assert db.execute("SELECT COUNT(*) FROM gl_periods").fetchone()[0] == 12
+        assert db.execute("SELECT COUNT(*) FROM gl_periods").fetchone()[0] == 24  # this year and next
         from hms.gl import seed_gl
         seed_gl(db)  # seeding again adds nothing
-        assert db.execute("SELECT COUNT(*) FROM gl_periods").fetchone()[0] == 12
+        assert db.execute("SELECT COUNT(*) FROM gl_periods").fetchone()[0] == 24  # this year and next
     make_user(client, app, "acct1", privs=["gl_journals:view", "gl_journals:create", "gl_reports:view"])
     relogin(client, "acct1")
     t = token(client, "/finance/ledger/journals")
@@ -17336,3 +17336,105 @@ def test_fa2_advance_rows_get_no_receipt_numbers(client, app):
     with app.app_context():
         rows = get_db().execute("SELECT receipt_no FROM payments WHERE bill_id = ? AND mode = 'Advance'", (bid,)).fetchall()
     assert len(rows) == 2 and all(r["receipt_no"] is None for r in rows)
+
+
+def test_gl2_sweep_posts_bills_payments_changes_and_reversals(client, app):
+    """GL2: the sweep posts a bill (receivable = net, revenue, discount) and its payment (cash / receivable); running it
+    again posts nothing; a discount added later posts only the difference; a cancelled bill posts its reversal; an
+    unknown payment mode is listed as an exception, not an error; the trial balance stays balanced."""
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+    t = token(client, "/finance/ledger/postings")
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "10", "mode": "Cash"})
+    sweep = lambda: client.post("/finance/ledger/postings", data={"_csrf": t, "what": "sweep"}, follow_redirects=True).get_data(as_text=True)
+    assert "documents need attention" in sweep()
+
+    def bal(code):
+        with app.app_context():
+            return round(get_db().execute("""SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM gl_lines l JOIN gl_accounts a ON a.id = l.account_id
+                                             JOIN gl_journals j ON j.id = l.journal_id WHERE a.code = ? AND j.status IN ('Posted', 'Reversed')""",
+                                          (code,)).fetchone()[0], 2)
+
+    def total():
+        with app.app_context():
+            return round(get_db().execute("SELECT COALESCE(SUM(debit - credit), 0) FROM gl_lines").fetchone()[0], 2)
+
+    def due():  # what patients owe on all live bills
+        with app.app_context():
+            return round(get_db().execute("SELECT COALESCE(SUM(net - paid), 0) FROM bills WHERE status != 'Cancelled'").fetchone()[0], 2)
+
+    def cash():
+        with app.app_context():
+            return round(get_db().execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE mode = 'Cash'").fetchone()[0], 2)
+
+    with app.app_context():
+        n1 = get_db().execute("SELECT COUNT(*) FROM gl_journals").fetchone()[0]
+    assert bal("1210") == due() and bal("1110") == cash() and total() == 0
+    sweep()
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM gl_journals").fetchone()[0] == n1
+    client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "5", "discount_reason": "Staff"})
+    sweep()
+    assert bal("4900") == 5 and bal("1210") == due() and total() == 0
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE payments SET mode = 'Barter' WHERE bill_id = ?", (bid,))
+        db.commit()
+    sweep()
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM gl_exceptions WHERE source = 'payment'").fetchone()[0] == 1
+        db.execute("UPDATE payments SET mode = 'Cash' WHERE bill_id = ?", (bid,))
+        db.commit()
+    tb = token(client, f"/billing/{bid}")
+    client.post(f"/billing/{bid}/cancel", data={"_csrf": tb, "reason": "Patient left", "refund_mode": "Cash"})
+    sweep()
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM gl_exceptions").fetchone()[0] == 0, [dict(r) for r in get_db().execute("SELECT * FROM gl_exceptions")]
+    assert bal("1210") == due() and bal("1110") == cash() and bal("4900") == 0 and total() == 0
+    assert "Posting rules" in client.get("/finance/ledger/postings").get_data(as_text=True)
+    # an automatic journal can't be reversed by hand; a rule's account can't be deactivated
+    with app.app_context():
+        db = get_db()
+        auto = db.execute("SELECT id FROM gl_journals WHERE source = 'bill' AND status = 'Posted' LIMIT 1").fetchone()[0]
+        card = db.execute("SELECT id FROM gl_accounts WHERE code = '1130'").fetchone()[0]
+    r = client.post(f"/finance/ledger/journal/{auto}", data={"_csrf": t, "what": "reverse", "reason": "x"}, follow_redirects=True).get_data(as_text=True)
+    assert "An automatic journal follows its document" in r
+    r = client.post("/finance/ledger/accounts", data={"_csrf": t, "what": "toggle", "id": card}, follow_redirects=True).get_data(as_text=True)
+    assert "A posting rule uses this account" in r
+    # any error on one document is an exception; the others still post
+    eid2, pid2, orders2 = order_and_bill(client, app, ["L003"], aid=2)
+    bill_orders(client, pid2, [orders2["L003"]])
+    with app.app_context():
+        db = get_db()
+        bid2 = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders2["L003"]["id"],)).fetchone()[0]
+        db.execute("UPDATE gl_accounts SET active = 0 WHERE id = ?", (card,))
+        db.commit()
+    client.post(f"/billing/{bid2}/pay", data={"_csrf": t, "amount": "7", "mode": "Card"})
+    sweep()
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM gl_exceptions WHERE source = 'payment'").fetchone()[0] == 1
+        assert db.execute("SELECT 1 FROM gl_journals WHERE source = 'bill' AND source_id = ?", (bid2,)).fetchone()
+        db.execute("UPDATE gl_accounts SET active = 1 WHERE id = ?", (card,))
+        db.commit()
+    # a change in a closed period posts into the next open period, naming the date
+    period = date.today().isoformat()[:7]
+    client.post("/finance/ledger/periods", data={"_csrf": t, "period": period})
+    client.post(f"/billing/{bid2}/discount", data={"_csrf": t, "discount": "2", "discount_reason": "Staff"})
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bills SET bill_at = ? WHERE id = ?", (date.today().isoformat() + " 08:00", bid2))
+        db.execute("DELETE FROM gl_doc_state WHERE source = 'bill' AND source_id = ?", (bid2,))
+        db.commit()
+    sweep()
+    with app.app_context():
+        j = get_db().execute("SELECT * FROM gl_journals WHERE source = 'bill' AND source_id = ? ORDER BY id DESC LIMIT 1", (bid2,)).fetchone()
+        assert j["entry_date"][:7] > period and "dated" in j["narration"]
+        assert get_db().execute("SELECT COUNT(*) FROM gl_exceptions").fetchone()[0] == 0
+    client.post("/finance/ledger/periods", data={"_csrf": t, "period": period})

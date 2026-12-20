@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 355 tables, 33 domains |
+| Size today | 358 tables, 33 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,15 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Automatic ledger postings (GL2)
+
+`gl_posting_rules` (rule key PK → account; seeded: revenue by line kind, discount, VAT output / input, receivable by
+payer, cash account per payment mode, advances, bank, card transit / fees, petty cash, inventory, payables),
+`gl_doc_state` (source + source_id PK, fingerprint of the document when last swept), `gl_exceptions` (documents left
+unposted and why). Automatic journals are `gl_journals` with `source` / `source_id` (bill, payment, advance, deposit,
+card_settlement, petty_fund, petty_claim, supplier_invoice, supplier_payment), posted at once; a change posts the
+difference from what was posted for the document.
 
 #### General ledger core (GL1)
 

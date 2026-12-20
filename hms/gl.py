@@ -79,6 +79,9 @@ def seed_gl(db):
     for d in db.execute("SELECT id, name FROM departments WHERE id NOT IN (SELECT department_id FROM gl_cost_centres WHERE department_id IS NOT NULL)").fetchall():
         db.execute("INSERT OR IGNORE INTO gl_cost_centres (code, name, department_id) VALUES (?, ?, ?)", (f"CC{d['id']:03d}", d["name"], d["id"]))
     ensure_periods(db, date.today().year)
+    ensure_periods(db, date.today().year + 1)  # December: an open period after a year-end close
+    from .gl_post import seed_rules
+    seed_rules(db)
 
 
 def ensure_periods(db, year):
@@ -182,6 +185,8 @@ def accounts():
                 abort(404)
             if a["active"] and abs(db.execute("SELECT COALESCE(SUM(debit - credit), 0) FROM gl_lines WHERE account_id = ?", (a["id"],)).fetchone()[0]) > 0.004:
                 raise RuleError("An account with a balance can't be deactivated.", back=back)
+            if a["active"] and db.execute("SELECT 1 FROM gl_posting_rules WHERE account_id = ?", (a["id"],)).fetchone():
+                raise RuleError("A posting rule uses this account: point the rule to another account first.", back=back)
             db.execute("UPDATE gl_accounts SET active = 1 - active WHERE id = ?", (a["id"],))
         elif f.get("what") == "cost_centre":
             code, name = (f.get("code") or "").strip()[:20], (f.get("name") or "").strip()[:100]
@@ -277,6 +282,9 @@ def journal(jid):
                 abort(403)
             if j["status"] != "Posted":
                 raise RuleError("Only a posted journal can be reversed.", back=back)
+            from .gl_post import SOURCES
+            if j["source"] in SOURCES:
+                raise RuleError("An automatic journal follows its document: correct the document and the next posting run posts the difference.", back=back)
             reason = (request.form.get("reason") or "").strip()[:200]
             if not reason:
                 raise RuleError("Enter the reason for the reversal.", back=back)
@@ -296,7 +304,8 @@ def journal(jid):
         return redirect(back)
     lines = db.execute("""SELECT l.*, a.code, a.name, c.code AS cc FROM gl_lines l JOIN gl_accounts a ON a.id = l.account_id
                           LEFT JOIN gl_cost_centres c ON c.id = l.cost_centre_id WHERE l.journal_id = ? ORDER BY l.id""", (jid,)).fetchall()
-    return render_template("finance/gl_journal.html", j=j, lines=lines, today_iso=date.today().isoformat())
+    from .gl_post import SOURCES
+    return render_template("finance/gl_journal.html", j=j, lines=lines, today_iso=date.today().isoformat(), automatic=j["source"] in SOURCES)
 
 
 @bp.route("/ledger/<int:aid>")
@@ -357,3 +366,34 @@ def periods():
         return redirect(url_for("gl.periods"))
     db.commit()
     return render_template("finance/gl_periods.html", rows=db.execute("SELECT * FROM gl_periods ORDER BY period DESC LIMIT 36").fetchall())
+
+
+@bp.route("/postings", methods=("GET", "POST"))
+@requires("gl_journals", "view")
+def postings():
+    """GL2: posting rules (rule → account), Post pending documents, exceptions."""
+    from .gl_post import SOURCES, sweep
+    db = get_db()
+    if request.method == "POST":
+        if not can("gl_journals", "approve"):
+            abort(403)
+        f = request.form
+        if f.get("what") == "rule":
+            acc = db.execute("SELECT id FROM gl_accounts WHERE id = ? AND postable = 1 AND active = 1", (f.get("account_id", type=int),)).fetchone()
+            key = f.get("rule_key") or ""
+            if acc is None or not db.execute("SELECT 1 FROM gl_posting_rules WHERE rule_key = ?", (key,)).fetchone():
+                raise RuleError("Choose an active posting account.", back=url_for("gl.postings"))
+            db.execute("UPDATE gl_posting_rules SET account_id = ? WHERE rule_key = ?", (acc["id"], key))
+            audit("update", "gl_posting_rule", None, key)
+            flash("Posting rule saved: documents posted from now on use it.", "success")
+        else:
+            r = sweep(db, g.user["id"])
+            flash(f"Posted {r['posted']} journals; {r['exceptions']} documents need attention.", "success")
+        db.commit()
+        return redirect(url_for("gl.postings"))
+    rules = db.execute("""SELECT r.rule_key, r.account_id, a.code, a.name FROM gl_posting_rules r JOIN gl_accounts a ON a.id = r.account_id
+                          ORDER BY r.rule_key""").fetchall()
+    pending = {s: db.execute("SELECT COUNT(*) FROM gl_journals WHERE source = ?", (s,)).fetchone()[0] for s in SOURCES}
+    return render_template("finance/gl_postings.html", rules=rules, counts=pending,
+                           exceptions=db.execute("SELECT * FROM gl_exceptions ORDER BY id DESC LIMIT 200").fetchall(),
+                           accounts=db.execute("SELECT * FROM gl_accounts WHERE postable = 1 AND active = 1 ORDER BY code").fetchall())

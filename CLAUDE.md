@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **54**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **55**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~31 min, 344 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~31 min, 345 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -171,6 +171,14 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Automatic ledger postings (GL2, 21 Dec):** `gl_post.py`: `sweep(db, user_id)` (route `gl.postings` *Post pending
+  documents*, gl_journals:approve; worker job `gl_post`, hourly) – per source document a *target* (account → net debit)
+  from its current state, minus what is already posted for `source` / `source_id` → a delta journal posted at once
+  (re-run posts nothing, a change posts the difference, a cancelled bill its reversal); only documents whose fingerprint
+  changed (`gl_doc_state`); closed period → first open period after it (narration names the date); unmapped rule →
+  `gl_exceptions` (state forgotten so it is looked at again), never an error – each document in `SAVEPOINT gl_doc`, any exception caught; automatic journals can't be reversed by hand (correct the document); a rule's account can't be deactivated; next year's periods always exist. Bill target: receivable by payer
+  (patient share / insurer / company) = net, revenue by line kind excl. VAT (`einvoice.line_category` when e-invoicing is
+  on), discount contra revenue, VAT output. Rules editable on the page (`gl_posting_rules`, seeded by `seed_gl`).
 - **General ledger core (GL1, 21 Dec):** `gl.py` (blueprint `gl` /finance/ledger; Finance menus `gl_journals` view /
   create / approve, `gl_reports` view, `gl_accounts` view / edit – by endpoints, group *General Ledger*, granted by
   hand): `seed_gl` (at migrate: starter chart with Arabic names when empty, cost centres from departments, this year's

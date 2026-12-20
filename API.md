@@ -676,6 +676,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/finance/ledger/ledger/<int:aid>` | `gl.ledger` | gl_reports (view) | Account ledger for a period with opening and running balance (posted entries). |
 | GET | `/finance/ledger/trial-balance` | `gl.trial_balance` | gl_reports (view) | Trial balance for a period: opening, debits, credits, closing debit / credit balances. |
 | GET, POST | `/finance/ledger/periods` | `gl.periods` | gl_journals (view; approve to close / reopen) | Monthly fiscal periods: close (no drafts left) / reopen. |
+| GET, POST | `/finance/ledger/postings` | `gl.postings` | gl_journals (view; approve to run / change rules) | Automatic postings (GL2): run *Post pending documents* (sweep), posting rules (rule → account), documents needing attention. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

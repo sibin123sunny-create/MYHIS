@@ -241,7 +241,7 @@ MODULES = {
             {"key": "petty_cash", "label": "Petty Cash", "endpoint": "pettycash.index", "blueprints": ["pettycash"],
              "actions": ["view", "create", "approve"]},
             {"key": "gl_journals", "label": "Journal Vouchers", "endpoint": "gl.journals", "group": "General Ledger",
-             "endpoints": ["gl.journals", "gl.journal", "gl.periods"], "actions": ["view", "create", "approve"]},
+             "endpoints": ["gl.journals", "gl.journal", "gl.periods", "gl.postings"], "actions": ["view", "create", "approve"]},
             {"key": "gl_reports", "label": "Trial Balance", "endpoint": "gl.trial_balance", "group": "General Ledger",
              "endpoints": ["gl.trial_balance", "gl.ledger"], "actions": ["view"]},
             {"key": "gl_accounts", "label": "Chart of Accounts", "endpoint": "gl.accounts", "group": "General Ledger",
