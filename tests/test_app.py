@@ -15917,3 +15917,106 @@ def test_cp5_stewardship_approval_review_and_adr(client, app):
         rid = get_db().execute("SELECT id FROM adr_reports").fetchone()[0]
     client.post(f"/pharmacy/adr/{rid}/sent", data={"_csrf": t, "sfda_reference": "SV-2026-0001"})
     assert "SV-2026-0001" in client.get("/pharmacy/adr/").get_data(as_text=True)
+
+
+def test_hp_histopathology_case_to_signed_out_report(client, app):
+    """HP: a billed biopsy is accessioned (S case), parts, gross and blocks (routine H&E), special stain, frozen section,
+    bench steps, sign-out only by a pathologist and only when ready, the report lands in the EMR result, the lab result
+    entry refuses the order, an amended report keeps the reason, loans and archive; a cytology case needs the category."""
+    login(client)
+    make_user(client, app, "path_tech", privs=["histopathology:view", "histopathology:create"])
+    eid, pid, orders = order_and_bill(client, app, ["L015", "CY01"])
+    bio, pap = orders["L015"], orders["CY01"]
+    bill_orders(client, pid, [bio, pap])
+    idx = client.get("/service/pathology/").get_data(as_text=True)
+    assert "Biopsy – small specimen" in idx and "Cervical cytology (Pap smear)" in idx
+    t = token(client, f"/service/pathology/accession/{bio['id']}")
+    r = client.post(f"/service/pathology/accession/{bio['id']}", data={"_csrf": t, "site": "Skin, left forearm",
+                                                                       "fixative": "10% neutral buffered formalin",
+                                                                       "clinical_history": "Pigmented lesion"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "received." in r
+    with app.app_context():
+        c = get_db().execute("SELECT * FROM path_cases WHERE order_id = ?", (bio["id"],)).fetchone()
+    cid = c["id"]
+    assert c["case_no"].startswith("S") and c["kind"] == "Surgical"
+    url = f"/service/pathology/{cid}"
+    post = lambda path, **kw: client.post(url + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Part B added." in post("/specimen", site="Skin, margin")
+    with app.app_context():
+        parts = get_db().execute("SELECT id, part FROM path_specimens WHERE case_id = ? ORDER BY part", (cid,)).fetchall()
+    assert "Enter the number of blocks cut from each part." in post("/gross", gross_description="Ellipse 12 x 6 mm",
+                                                                    **{f"blocks_{parts[0]['id']}": "0", f"blocks_{parts[1]['id']}": "0"})
+    r = post("/gross", gross_description="Ellipse 12 x 6 x 3 mm with a 4 mm pigmented lesion",
+             **{f"blocks_{parts[0]['id']}": "2", f"blocks_{parts[1]['id']}": "1"})
+    assert "Blocks cut: 3." in r
+    with app.app_context():
+        db = get_db()
+        blocks = [b["block_no"] for b in db.execute("""SELECT b.block_no FROM path_blocks b JOIN path_specimens s ON s.id = b.specimen_id
+                                                       WHERE s.case_id = ? ORDER BY b.id""", (cid,))]
+        assert blocks == ["A1", "A2", "B1"]
+        assert db.execute("SELECT COUNT(*) FROM path_slides WHERE case_id = ? AND stain = 'H&E'", (cid,)).fetchone()[0] == 3
+        a1 = db.execute("""SELECT b.id FROM path_blocks b JOIN path_specimens s ON s.id = b.specimen_id
+                           WHERE s.case_id = ? AND b.block_no = 'A1'""", (cid,)).fetchone()[0]
+    assert "Slide A1-2 (Ki-67) requested." in post("/slide", kind="Immunohistochemistry", stain="Ki-67", block_id=a1)
+    post("/frozen", specimen_id=parts[0]["id"])
+    with app.app_context():
+        fid = get_db().execute("SELECT id FROM path_frozen WHERE case_id = ?", (cid,)).fetchone()[0]
+    assert "The case must be Processing first." in post("/step/slides")
+    post("/step/processing")
+    post("/step/slides")
+    post("/slide", kind="Special stain", stain="PAS", block_id=a1)  # requested after slides ready
+    # sign-out: pathologist only, slides and frozen section must be complete
+    relogin(client, "path_tech")
+    t2 = token(client, url)
+    r = client.post(url + "/report", data={"_csrf": t2, "diagnosis": "Compound naevus", "action": "sign_out"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Only a pathologist (sign-out privilege) can sign out the report." in r
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    r = post("/report", microscopic="Nests of naevus cells at the junction and in the dermis", diagnosis="Compound naevus",
+             syn_0="Skin", syn_4="Clear", action="sign_out")
+    assert "Some requested slides are not ready yet." in r and "A frozen section is not reported yet." in r
+    with app.app_context():
+        pas = get_db().execute("SELECT id FROM path_slides WHERE case_id = ? AND stain = 'PAS'", (cid,)).fetchone()[0]
+    post(f"/slide/{pas}/ready")
+    assert "Enter the frozen section diagnosis" in post("/frozen", frozen_id=fid, diagnosis="Benign melanocytic lesion")
+    post("/frozen", frozen_id=fid, diagnosis="Benign melanocytic lesion", called_to="Dr Surgeon (OT 2)")
+    r = post("/report", microscopic="Nests of naevus cells", diagnosis="Compound naevus, completely excised", syn_4="Clear",
+             action="sign_out")
+    assert "signed out: the report is on the patient&#39;s chart." in r
+    with app.app_context():
+        db = get_db()
+        res = db.execute("SELECT * FROM diag_results WHERE order_id = ?", (bio["id"],)).fetchone()
+        assert res["status"] == "Authorised" and res["impression"] == "Compound naevus, completely excised"
+        assert "Frozen section" in res["findings"] and "Margins: Clear" in res["findings"]
+        assert db.execute("SELECT work_status FROM service_orders WHERE id = ?", (bio["id"],)).fetchone()[0] == "Authorised"
+    lt = token(client, "/patients/new")
+    r = client.post(f"/lab/result/{bio['id']}", data={"_csrf": lt, "findings": "x", "action": "save"}, follow_redirects=True)
+    assert "This specimen is reported in Histopathology &amp; Cytology." in r.get_data(as_text=True)
+    assert "The case is signed out: add an addendum or amended report instead." in post("/report", diagnosis="x")
+    assert "Enter the reason for amending the report." in post("/addendum", kind="Amended report", text="Junctional naevus")
+    post("/addendum", kind="Amended report", text="Junctional naevus, completely excised", reason="Review of levels")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT impression FROM diag_results WHERE order_id = ?", (bio["id"],)).fetchone()[0] == "Junctional naevus, completely excised"
+        assert "AMENDED REPORT" in db.execute("SELECT findings FROM diag_results WHERE order_id = ?", (bio["id"],)).fetchone()[0]
+    assert "Loan recorded." in post("/loan", item="Slides A1-1, A1-2", lent_to="KFSH second opinion", reason="Second opinion")
+    assert "Archive locations saved." in post("/archive", **{f"block_loc_{a1}": "Cabinet 3 / Drawer 2"})
+    printed = client.get(url + "/print").get_data(as_text=True)
+    assert "Histopathology report" in printed and "Junctional naevus" in printed and "Amended report" in printed
+    # cytology: no blocks; adequacy and category required
+    t = token(client, f"/service/pathology/accession/{pap['id']}")
+    client.post(f"/service/pathology/accession/{pap['id']}", data={"_csrf": t, "site": "Cervix", "fixative": "CytoLyt / liquid-based"})
+    with app.app_context():
+        cy = get_db().execute("SELECT * FROM path_cases WHERE order_id = ?", (pap["id"],)).fetchone()
+    assert cy["case_no"].startswith("C") and cy["kind"] == "Cytology"
+    cu = f"/service/pathology/{cy['id']}"
+    cpost = lambda path, **kw: client.post(cu + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    cpost("/slide", kind="Cytology", stain="Pap")
+    cpost("/step/processing")
+    cpost("/step/slides")
+    assert "Enter the specimen adequacy and the cytology category." in cpost("/report", diagnosis="Negative", action="sign_out")
+    r = cpost("/report", diagnosis="Negative for intraepithelial lesion or malignancy", adequacy="Satisfactory for evaluation",
+              category="NILM – negative for intraepithelial lesion or malignancy", action="sign_out")
+    assert "signed out" in r

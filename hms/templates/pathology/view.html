@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ c.case_no }}{% endblock %}
+{% block content %}
+{% set locked = c.status == 'Reported' %}
+<div class="head">
+  <div><h1><span class="mono">{{ c.case_no }}</span> <span class="badge">{{ tr(c.status) }}</span></h1>
+    <p class="muted">{{ c.patient_name }} <span class="mono">{{ c.mrn }}</span>{% if c.date_of_birth %} · {{ age(c.date_of_birth) }} {{ tr("yrs") }}{% endif %}{% if c.gender %} · {{ tr(c.gender) }}{% endif %} · {{ tr(c.kind) }} · {{ c.service_name }} · {{ c.doctor_name }}{% if tat is not none %} · {{ tr("Turnaround (h)") }} {{ tat }}{% endif %}</p></div>
+  <div class="actions">{% if locked and can('histopathology', 'print') %}<a class="btn ghost" href="{{ url_for('pathology.print_report', cid=c.id) }}" target="_blank">{{ tr("Print report") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('pathology.index', tab='Open') }}">{{ tr("← Cases") }}</a></div>
+</div>
+<section class="card"><dl class="kv">
+  <dt>{{ tr("Received") }}</dt><dd>{{ c.received_at|nice_date }} {{ c.received_at[11:16]|time12 }} · {{ c.received_by_name or '' }}</dd>
+  {% if c.clinical_history %}<dt>{{ tr("Clinical history") }}</dt><dd>{{ c.clinical_history }}</dd>{% endif %}
+  {% if ot %}<dt>{{ tr("From the operation") }}</dt><dd>{{ ot.request_no }}{% if ot.specimens %} · {{ ot.specimens }}{% endif %}</dd>{% endif %}
+</dl></section>
+<section class="card" id="specimens">
+  <h2>{{ tr("Specimens") }}</h2>
+  {% for x in parts %}<p><strong>{{ x.s.part }}.</strong> {{ x.s.site }}{% if x.s.description %} – {{ x.s.description }}{% endif %}{% if x.s.fixative %} · {{ tr(x.s.fixative) }}{% endif %}{% if x.fixation_h is not none and not locked %} · {{ tr("in fixative %(h)s h", h=x.fixation_h) }}{% endif %}
+    {% if x.blocks %}<span class="muted small"> · {{ tr("Blocks") }}: {% for b in x.blocks %}{{ b.block_no }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</p>{% endfor %}
+  {% if not locked and can('histopathology', 'create') %}
+  <form method="post" action="{{ url_for('pathology.add_specimen', cid=c.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="site" maxlength="150" required placeholder="{{ tr('Site') }}" aria-label="{{ tr('Site') }}">
+    <input name="description" maxlength="300" placeholder="{{ tr('Description') }}" aria-label="{{ tr('Description') }}">
+    <select name="fixative" aria-label="{{ tr('Fixative') }}"><option value=""></option>{% for x in fixatives %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+    <input type="datetime-local" name="fixation_start" max="{{ now }}" aria-label="{{ tr('Fixation start') }}"><button class="btn small">{{ tr("Add part") }}</button></form>{% endif %}
+</section>
+<section class="card" id="gross">
+  <h2>{{ tr("Gross description") }}</h2>
+  {% if c.gross_description %}<p>{{ c.gross_description }}</p><p class="muted small">{{ c.grossed_by_name or '' }} {{ c.grossed_at|nice_date if c.grossed_at else '' }}</p>{% endif %}
+  {% if not locked and can('histopathology', 'create') %}
+  <form method="post" action="{{ url_for('pathology.gross', cid=c.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <textarea name="gross_description" rows="3" maxlength="4000" required aria-label="{{ tr('Gross description') }}">{{ c.gross_description or '' }}</textarea>
+    <div class="inline-row">{% for x in parts %}<label class="small">{{ tr("New blocks from part %(p)s", p=x.s.part) }} <input type="number" name="blocks_{{ x.s.id }}" min="0" max="50" value="{{ 0 if x.blocks or c.kind == 'Cytology' else 1 }}" style="width:5em"></label>{% endfor %}
+      <button class="btn small">{{ tr("Save gross") }}</button></div>
+  </form>
+  <div class="inline-row">
+    <form method="post" action="{{ url_for('pathology.bench_step', cid=c.id, step='processing') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Processing started") }}</button></form>
+    <form method="post" action="{{ url_for('pathology.bench_step', cid=c.id, step='slides') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Slides ready") }}</button></form>
+  </div>{% endif %}
+</section>
+<section class="card" id="slides">
+  <h2>{{ tr("Slides") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Slide") }}</th><th>{{ tr("Block") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Stain") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>{% for s in slides %}<tr><td class="mono">{{ s.slide_no }}</td><td>{{ s.block_no or '—' }}</td><td>{{ tr(s.kind) }}</td><td>{{ tr(s.stain) }}</td><td>{{ tr(s.status) }}</td>
+      <td>{% if s.status == 'Requested' and can('histopathology', 'create') %}<form method="post" action="{{ url_for('pathology.slide_ready', cid=c.id, sid=s.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Ready") }}</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No slides yet.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('histopathology', 'create') %}
+  <form method="post" action="{{ url_for('pathology.add_slide', cid=c.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="block_id" aria-label="{{ tr('Block') }}"><option value="">{{ tr("No block (cytology)") }}</option>{% for x in parts %}{% for b in x.blocks %}<option value="{{ b.id }}">{{ b.block_no }}</option>{% endfor %}{% endfor %}</select>
+    <select name="kind" aria-label="{{ tr('Kind') }}">{% for k in slide_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select>
+    <select name="stain" aria-label="{{ tr('Stain') }}">{% for s in stains %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select>
+    <button class="btn small">{{ tr("Request slide") }}</button></form>{% endif %}
+</section>
+<section class="card" id="frozen">
+  <h2>{{ tr("Frozen section") }}</h2>
+  {% for f in frozen %}<div class="small"><strong>{{ tr("Received") }} {{ f.received_at[11:16]|time12 }}</strong>{% if f.part %} · {{ tr("part") }} {{ f.part }}{% endif %}
+    {% if f.reported_at %} · {{ f.diagnosis }} · {{ tr("given to") }} {{ f.called_to }} · {{ f.by_name or '' }} {{ f.reported_at[11:16]|time12 }}
+    {% elif can('histopathology', 'create') %}<form method="post" action="{{ url_for('pathology.frozen', cid=c.id) }}" class="inline-row">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="frozen_id" value="{{ f.id }}">
+      <input name="diagnosis" maxlength="1000" required placeholder="{{ tr('Intra-operative diagnosis') }}" aria-label="{{ tr('Diagnosis') }}">
+      <input name="called_to" maxlength="100" required placeholder="{{ tr('Given to (surgeon)') }}" aria-label="{{ tr('Given to (surgeon)') }}"><button class="btn small">{{ tr("Report") }}</button></form>{% endif %}</div>{% endfor %}
+  {% if not locked and can('histopathology', 'create') %}<form method="post" action="{{ url_for('pathology.frozen', cid=c.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><select name="specimen_id" aria-label="{{ tr('Part') }}">{% for x in parts %}<option value="{{ x.s.id }}">{{ x.s.part }}. {{ x.s.site }}</option>{% endfor %}</select>
+    <button class="btn small">{{ tr("Frozen section received") }}</button></form>{% endif %}
+</section>
+<section class="card" id="report">
+  <h2>{{ tr("Report") }}</h2>
+  {% if locked %}
+    {% if c.microscopic %}<p><strong>{{ tr("Microscopy") }}:</strong> {{ c.microscopic }}</p>{% endif %}
+    {% if c.adequacy %}<p><strong>{{ tr("Specimen adequacy") }}:</strong> {{ tr(c.adequacy) }}</p>{% endif %}
+    {% if c.category %}<p><strong>{{ tr("Category") }}:</strong> {{ tr(c.category) }}</p>{% endif %}
+    {% for k, v in synoptic.items() %}<p class="small"><strong>{{ tr(k) }}:</strong> {{ v }}</p>{% endfor %}
+    <p><strong>{{ tr("Diagnosis") }}:</strong> {{ c.diagnosis }}</p>
+    <p class="muted small">{{ tr("Signed out") }} {{ c.signed_out_at|nice_date }} {{ c.signed_out_at[11:16]|time12 }} · {{ c.signed_out_by_name or '' }}</p>
+  {% elif can('histopathology', 'create') %}
+  <form method="post" action="{{ url_for('pathology.report', cid=c.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>{{ tr("Microscopy") }}<textarea name="microscopic" rows="3" maxlength="8000">{{ c.microscopic or '' }}</textarea></label>
+    {% if c.kind == 'Cytology' %}<div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Specimen adequacy") }}</label><select name="adequacy"><option value=""></option>{% for a in adequacy %}<option value="{{ a }}" {{ 'selected' if c.adequacy == a }}>{{ tr(a) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Category (Bethesda)") }}</label><select name="category"><option value=""></option>{% for a in categories %}<option value="{{ a }}" {{ 'selected' if c.category == a }}>{{ tr(a) }}</option>{% endfor %}</select></div></div>
+    {% else %}<details {{ 'open' if synoptic }}><summary class="small">{{ tr("Synoptic cancer report") }}</summary><div class="fgrid">
+      {% for k in fields %}<div class="fld"><label>{{ tr(k) }}</label><input name="syn_{{ loop.index0 }}" maxlength="200" value="{{ synoptic.get(k, '') }}"></div>{% endfor %}</div></details>{% endif %}
+    <label>{{ tr("Diagnosis") }}<textarea name="diagnosis" rows="2" maxlength="2000">{{ c.diagnosis or '' }}</textarea></label>
+    <div class="form-actions"><button class="btn" name="action" value="save">{{ tr("Save draft") }}</button>
+      {% if can('histopathology', 'authorise') %}<button class="btn primary" name="action" value="sign_out">{{ tr("Sign out") }}</button>{% endif %}</div>
+  </form>{% endif %}
+</section>
+{% if locked %}<section class="card" id="addenda">
+  <h2>{{ tr("Addenda and amended reports") }}</h2>
+  {% for a in addenda %}<p class="small"><strong>{{ tr(a.kind) }}</strong> {{ a.created_at|nice_date }} · {{ a.by_name or '' }}: {{ a.text }}{% if a.reason %} <span class="muted">({{ a.reason }})</span>{% endif %}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('histopathology', 'authorise') %}<form method="post" action="{{ url_for('pathology.addendum', cid=c.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><select name="kind" aria-label="{{ tr('Kind') }}">{% for k in addendum_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select>
+    <input name="text" maxlength="4000" required class="grow" placeholder="{{ tr('Text (an amended report replaces the diagnosis)') }}" aria-label="{{ tr('Text') }}">
+    <input name="reason" maxlength="300" placeholder="{{ tr('Reason (required to amend)') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
+</section>{% endif %}
+<section class="card" id="archive">
+  <h2>{{ tr("Archive and loans") }}</h2>
+  {% if can('histopathology', 'create') and (parts or slides) %}
+  <form method="post" action="{{ url_for('pathology.archive', cid=c.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% for x in parts %}{% for b in x.blocks %}<label class="small">{{ tr("Block") }} {{ b.block_no }} <input name="block_loc_{{ b.id }}" value="{{ b.location or '' }}" maxlength="60" size="10"></label>{% endfor %}{% endfor %}
+    {% for s in slides %}<label class="small">{{ tr("Slide") }} {{ s.slide_no }} <input name="slide_loc_{{ s.id }}" value="{{ s.location or '' }}" maxlength="60" size="10"></label>{% endfor %}
+    <button class="btn small">{{ tr("Save locations") }}</button></form>{% endif %}
+  {% for l in loans %}<p class="small">{{ l.item }} → {{ l.lent_to }} · {{ l.lent_at|nice_date }}{% if l.reason %} · {{ l.reason }}{% endif %}
+    {% if l.returned_at %} · {{ tr("returned") }} {{ l.returned_at|nice_date }}{% elif can('histopathology', 'create') %}<form method="post" action="{{ url_for('pathology.loan', cid=c.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="loan_id" value="{{ l.id }}"><button class="btn small">{{ tr("Returned") }}</button></form>{% endif %}</p>{% endfor %}
+  {% if can('histopathology', 'create') %}<form method="post" action="{{ url_for('pathology.loan', cid=c.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="item" maxlength="150" required placeholder="{{ tr('Blocks / slides lent') }}" aria-label="{{ tr('Item') }}">
+    <input name="lent_to" maxlength="150" required placeholder="{{ tr('Lent to') }}" aria-label="{{ tr('Lent to') }}"><input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}">
+    <button class="btn small">{{ tr("Record loan") }}</button></form>{% endif %}
+</section>
+{% endblock %}

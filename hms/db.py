@@ -571,6 +571,7 @@ def migrate():
     had_verify = "verify_status" in {r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     had_cd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cd_counts'").fetchone() is not None
     had_cmp = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cmp_orders'").fetchone() is not None
+    had_path = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'path_cases'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -673,6 +674,8 @@ def migrate():
                       WHERE p.menu = 'form_templates'""")
     from .services import seed_services
     seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
+    from .pathology import seed_pathology
+    seed_pathology(db)  # HP: Cytology sub-category and starter pathology services when their codes are free
     from .ot_tariff import seed as seed_ot
     seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
     from .ot_pac import seed as seed_ot_consents
@@ -939,6 +942,11 @@ def migrate():
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
                           WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+    if had_users and not had_path:  # the lab result entry team works the histopathology bench (HP)
+        for action in ("view", "create"):
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'histopathology', ? FROM user_privileges
+                          WHERE menu = 'lab_results' AND action = 'view'""", (action,))
     if had_users and not had_cmp:  # the pharmacists compound IV admixtures and TPN (CP4)
         for action in ("view", "create", "verify", "release"):
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

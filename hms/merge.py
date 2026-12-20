@@ -69,6 +69,7 @@ MOVE = [
     ("cmp_orders", "patient_id", "compounding orders"),
     ("pca_orders", "patient_id", "PCA orders"),
     ("adr_reports", "patient_id", "ADR reports"),
+    ("path_cases", "patient_id", "pathology cases"),
     ("nb_referrals", "patient_id", "newborn referrals"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.

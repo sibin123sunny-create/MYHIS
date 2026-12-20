@@ -4404,3 +4404,99 @@ CREATE TABLE IF NOT EXISTS adr_reports (
     reported_by     INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_adr_reports_patient_id ON adr_reports(patient_id);
+
+-- HP histopathology and cytology: a case per billed pathology order, its specimens (parts), blocks and slides,
+-- frozen sections, addenda after sign-out and block / slide loans; the signed-out report goes to diag_results
+CREATE TABLE IF NOT EXISTS path_cases (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_no           TEXT    NOT NULL UNIQUE,
+    kind              TEXT    NOT NULL,
+    order_id          INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    ot_case_id        INTEGER REFERENCES ot_cases(id),
+    clinical_history  TEXT,
+    status            TEXT    NOT NULL DEFAULT 'Received',
+    received_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by       INTEGER REFERENCES users(id),
+    gross_description TEXT,
+    grossed_at TEXT, grossed_by INTEGER REFERENCES users(id),
+    processing_at TEXT, slides_ready_at TEXT,
+    microscopic       TEXT,
+    diagnosis         TEXT,
+    synoptic          TEXT,
+    adequacy          TEXT,
+    category          TEXT,
+    signed_out_at     TEXT,
+    signed_out_by     INTEGER REFERENCES users(id),
+    result_id         INTEGER REFERENCES diag_results(id)
+);
+CREATE INDEX IF NOT EXISTS ix_path_cases_patient_id ON path_cases(patient_id);
+CREATE TABLE IF NOT EXISTS path_specimens (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id        INTEGER NOT NULL REFERENCES path_cases(id),
+    part           TEXT    NOT NULL,
+    site           TEXT    NOT NULL,
+    description    TEXT,
+    container      TEXT,
+    fixative       TEXT,
+    fixation_start TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_path_specimens_case_id ON path_specimens(case_id);
+CREATE TABLE IF NOT EXISTS path_blocks (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    specimen_id  INTEGER NOT NULL REFERENCES path_specimens(id),
+    block_no     TEXT    NOT NULL,
+    description  TEXT,
+    location     TEXT,
+    created_by   INTEGER REFERENCES users(id),
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_path_blocks_specimen_id ON path_blocks(specimen_id);
+CREATE TABLE IF NOT EXISTS path_slides (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id       INTEGER NOT NULL REFERENCES path_cases(id),
+    block_id      INTEGER REFERENCES path_blocks(id),
+    slide_no      TEXT    NOT NULL,
+    kind          TEXT    NOT NULL,
+    stain         TEXT    NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Requested',
+    location      TEXT,
+    requested_by  INTEGER REFERENCES users(id),
+    requested_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ready_by      INTEGER REFERENCES users(id),
+    ready_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_path_slides_case_id ON path_slides(case_id);
+CREATE TABLE IF NOT EXISTS path_frozen (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id       INTEGER NOT NULL REFERENCES path_cases(id),
+    specimen_id   INTEGER REFERENCES path_specimens(id),
+    received_at   TEXT    NOT NULL,
+    diagnosis     TEXT,
+    reported_at   TEXT,
+    reported_by   INTEGER REFERENCES users(id),
+    called_to     TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_path_frozen_case_id ON path_frozen(case_id);
+CREATE TABLE IF NOT EXISTS path_addenda (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id     INTEGER NOT NULL REFERENCES path_cases(id),
+    kind        TEXT    NOT NULL,
+    text        TEXT    NOT NULL,
+    reason      TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_path_addenda_case_id ON path_addenda(case_id);
+CREATE TABLE IF NOT EXISTS path_loans (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id      INTEGER NOT NULL REFERENCES path_cases(id),
+    item         TEXT    NOT NULL,
+    lent_to      TEXT    NOT NULL,
+    reason       TEXT,
+    lent_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    lent_by      INTEGER REFERENCES users(id),
+    returned_at  TEXT,
+    returned_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_path_loans_case_id ON path_loans(case_id);

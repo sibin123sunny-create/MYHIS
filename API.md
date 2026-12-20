@@ -1194,6 +1194,20 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/lab/sample/<int:sid>/reject` | `lab.reject` | lab_acceptance | Reject |
 | GET | `/lab/samples` | `lab.sample_log` | lab_samplelog | Sample log |
 | GET | `/lab/samples/<int:sid>` | `lab.sample_view` | lab_samplelog | Sample view |
+| GET | `/service/pathology/` | `pathology.index` | histopathology (view) | Orders to accession (billed Histopathology / Cytology services without a case), open cases by status with turnaround, blocks / slides on loan. (HP) |
+| GET, POST | `/service/pathology/accession/<int:oid>` | `pathology.accession` | histopathology (create) | Receive the specimen: case number (S… surgical / C… cytology), part A (site, container, fixative, fixation start), clinical history, OT case link. (HP) |
+| GET | `/service/pathology/<int:cid>` | `pathology.view` | histopathology (view) | Case: specimens, gross and blocks, bench steps, slides, frozen sections, report, addenda, archive and loans. (HP) |
+| POST | `/service/pathology/<int:cid>/specimen` | `pathology.add_specimen` | histopathology (create) | Add a part (B, C …). (HP) |
+| POST | `/service/pathology/<int:cid>/gross` | `pathology.gross` | histopathology (create) | Gross description and the blocks cut per part (routine H&E slide per new block). (HP) |
+| POST | `/service/pathology/<int:cid>/step/<step>` | `pathology.bench_step` | histopathology (create) | processing (Grossed → Processing; cytology from Received) / slides (Processing → Slides ready, requested slides ready). (HP) |
+| POST | `/service/pathology/<int:cid>/slide` | `pathology.add_slide` | histopathology (create) | Request a slide: special stain, IHC, recut (on a block) or a cytology smear. (HP) |
+| POST | `/service/pathology/<int:cid>/slide/<int:sid>/ready` | `pathology.slide_ready` | histopathology (create) | Mark a requested slide ready. (HP) |
+| POST | `/service/pathology/<int:cid>/archive` | `pathology.archive` | histopathology (create) | Archive locations of the blocks and slides. (HP) |
+| POST | `/service/pathology/<int:cid>/frozen` | `pathology.frozen` | histopathology (create) | Frozen section received / reported (diagnosis, given to; minutes taken). (HP) |
+| POST | `/service/pathology/<int:cid>/report` | `pathology.report` | histopathology (create; sign-out authorise) | Save the report draft (microscopy, diagnosis, synoptic fields, cytology adequacy / Bethesda category); `action=sign_out` writes the authorised one-level `diag_results` (EMR). (HP) |
+| POST | `/service/pathology/<int:cid>/addendum` | `pathology.addendum` | histopathology (authorise) | After sign-out: addendum or amended report (reason required; previous diagnosis kept); the EMR result is updated. (HP) |
+| POST | `/service/pathology/<int:cid>/loan` | `pathology.loan` | histopathology (create) | Lend blocks / slides or record their return. (HP) |
+| GET | `/service/pathology/<int:cid>/print` | `pathology.print_report` | histopathology (print) | Signed-out histopathology / cytology report with addenda (audited). (HP) |
 | GET | `/radiology/` | `radiology.worklist` | rad_worklist | Worklist |
 | GET | `/radiology/authorise` | `radiology.authorise` | rad_authorise | Authorise |
 | GET,POST | `/radiology/authorise/<int:rid>` | `radiology.authorise_result` | rad_authorise | Authorise result |

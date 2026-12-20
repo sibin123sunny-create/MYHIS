@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Histopathology & Cytology") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Histopathology & Cytology") }}</h1>
+  <form class="toolbar" method="get"><input type="hidden" name="tab" value="{{ tab if tab != 'To accession' else 'Open' }}"><input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Case no., MRN or name') }}" aria-label="{{ tr('Search') }}"><button class="btn">{{ tr("Search") }}</button></form></div>
+<nav class="tabs">{% for t in ['To accession', 'Open'] + statuses %}<a href="{{ url_for('pathology.index', tab=t) }}" class="{{ 'on' if t == tab }}">{{ tr(t) }}</a>{% endfor %}</nav>
+<div class="card"><div class="table-wrap"><table>
+{% if tab == 'To accession' %}
+  <thead><tr><th>{{ tr("Ordered") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Doctor") }}</th><th></th></tr></thead>
+  <tbody>{% for o in rows %}<tr><td class="nowrap">{{ o.ordered_at|nice_date }}</td><td>{{ o.patient_name }} <span class="mono muted small">{{ o.mrn }}</span></td>
+    <td>{{ o.service_name }} <span class="muted small">· {{ tr(o.subcategory) }}</span></td><td>{{ o.doctor_name }}</td>
+    <td>{% if can('histopathology', 'create') %}<a class="btn small" href="{{ url_for('pathology.accession', oid=o.id) }}">{{ tr("Receive") }}</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("No pathology orders waiting.") }}</td></tr>{% endfor %}</tbody>
+{% else %}
+  <thead><tr><th>{{ tr("Case") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Received") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Turnaround (h)") }}</th></tr></thead>
+  <tbody>{% for x in cases %}{% set c = x.c %}<tr><td><a href="{{ url_for('pathology.view', cid=c.id) }}" class="mono">{{ c.case_no }}</a> <span class="muted small">{{ tr(c.kind) }}</span></td>
+    <td>{{ c.patient_name }} <span class="mono muted small">{{ c.mrn }}</span></td><td>{{ c.service_name }}</td><td class="nowrap">{{ c.received_at|nice_date }}</td>
+    <td>{{ tr(c.status) }}</td><td>{{ x.tat if x.tat is not none else '—' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No cases.") }}</td></tr>{% endfor %}</tbody>
+{% endif %}
+</table></div></div>
+{% if loans %}<section class="card"><h2>{{ tr("Blocks and slides on loan") }}</h2>
+  {% for l in loans %}<p class="small"><a href="{{ url_for('pathology.view', cid=l.case_id) }}#archive" class="mono">{{ l.case_no }}</a> · {{ l.item }} → {{ l.lent_to }} · {{ l.lent_at|nice_date }}</p>{% endfor %}</section>{% endif %}
+{% endblock %}

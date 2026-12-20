@@ -1,0 +1,18 @@
+{% extends "print_base.html" %}
+{% block title %}{{ c.case_no }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Histopathology report") if c.kind == 'Surgical' else tr("Cytology report") }}</h1>
+<p><strong>{{ c.patient_name }}</strong> · {{ c.mrn }}{% if c.date_of_birth %} · {{ age(c.date_of_birth) }} {{ tr("yrs") }}{% endif %} · {{ tr("Case") }} {{ c.case_no }} · {{ c.doctor_name }}</p>
+<p>{{ tr("Received") }} {{ c.received_at|nice_date }} · {{ tr("Signed out") }} {{ c.signed_out_at|nice_date }}</p>
+{% if c.clinical_history %}<p><strong>{{ tr("Clinical history") }}:</strong> {{ c.clinical_history }}</p>{% endif %}
+<p><strong>{{ tr("Specimens") }}:</strong> {% for x in parts %}{{ x.s.part }}. {{ x.s.site }}{% if x.s.description %} – {{ x.s.description }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+{% if c.gross_description %}<p><strong>{{ tr("Gross description") }}:</strong> {{ c.gross_description }}</p>{% endif %}
+{% for f in frozen %}<p><strong>{{ tr("Frozen section") }}:</strong> {{ f.diagnosis }}</p>{% endfor %}
+{% if c.microscopic %}<p><strong>{{ tr("Microscopy") }}:</strong> {{ c.microscopic }}</p>{% endif %}
+{% if c.adequacy %}<p><strong>{{ tr("Specimen adequacy") }}:</strong> {{ tr(c.adequacy) }}</p>{% endif %}
+{% if c.category %}<p><strong>{{ tr("Category") }}:</strong> {{ tr(c.category) }}</p>{% endif %}
+{% if synoptic %}<table>{% for k, v in synoptic %}<tr><td>{{ tr(k) }}</td><td>{{ v }}</td></tr>{% endfor %}</table>{% endif %}
+<h2>{{ tr("Diagnosis") }}</h2><p>{{ c.diagnosis }}</p>
+{% for a in addenda %}<p><strong>{{ tr(a.kind) }}</strong> ({{ a.created_at|nice_date }}, {{ a.by_name }}): {{ a.text }}{% if a.reason %} – {{ a.reason }}{% endif %}</p>{% endfor %}
+<p class="sign">{{ tr("Pathologist") }}: {{ c.signed_out_by_name or '' }}</p>
+{% endblock %}

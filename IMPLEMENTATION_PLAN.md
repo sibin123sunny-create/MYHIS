@@ -1768,6 +1768,30 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## HP — Histopathology and cytology (20 Dec, user: "build histopathology and cytology") — built
+
+Until now a biopsy was an ordinary lab service with a free-text report. Recommended options taken (CAP / ADASP practice,
+CBAHI laboratory standards: specimen identification, block / slide traceability, report sign-out by a pathologist,
+amended reports kept, retention):
+- **Which orders:** billed lab services whose sub-category is *Histopathology* or *Cytology* (a *Cytology* sub-category
+  and starter services – large biopsy, Pap smear, FNA, body fluid – are added at upgrade when their codes are free).
+  New menu *Histopathology & Cytology* (`histopathology` view / create / authorise / print, in Service Management →
+  Laboratory; view + create granted on upgrade to Result Entry holders, authorise = pathologist sign-out by hand). The
+  ordinary lab result entry refuses these orders once a case exists ("reported in Histopathology & Cytology").
+- **HP1 Accessioning and bench.** `path_cases` (case number S26-000001 surgical / C26-000001 cytology, from the order;
+  clinical history; optional link to the OT case whose specimen it is), `path_specimens` (parts A, B …: site,
+  description, container, fixative, fixation start – formalin time is shown), `path_blocks` (A1, A2 … per part, with the
+  archive location), `path_slides` (routine H&E, special stain, immunohistochemistry, recut, Pap / Giemsa for cytology;
+  Requested → Ready). Status Received → Grossed (gross description) → Processing → Slides ready → Reported. Frozen
+  section (`path_frozen`: requested / reported with the intra-operative diagnosis and the minutes taken).
+- **HP2 Reporting, sign-out, addenda, archive.** Microscopy, final diagnosis, synoptic cancer fields (site, histologic
+  type, grade, size, margins, lymphovascular invasion, nodes, pT / pN, as key–value lines), cytology adequacy and
+  category (Bethesda for cervical cytology: NILM, ASC-US, LSIL, ASC-H, HSIL, SCC, AGC; thyroid Bethesda I–VI). Sign-out by
+  a pathologist (`histopathology:authorise`) writes the report into the order's `diag_results` (Authorised, one level) so the EMR, critical-result and
+  report paths work unchanged. After sign-out only addenda / amended reports (`path_addenda`, reason required; the EMR
+  report is updated with the addendum appended). Block / slide loans (`path_loans`) and turnaround (received → signed
+  out, working days not counted separately) on the list.
+
 ## CP — Clinical pharmacy (20 Dec, user: "Start clinical pharmacy") — built (CP1–CP5)
 
 User asked for: pharmacist verification, a patient's-own-medication (POM) workflow (doctor records on admission,

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Receive specimen") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Receive specimen") }}</h1><p class="muted">{{ o.patient_name }} <span class="mono">{{ o.mrn }}</span> · {{ o.service_name }} · {{ o.order_no }} · {{ o.doctor_name }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('pathology.index') }}">{{ tr("Cancel") }}</a></div></div>
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld span2"><label>{{ tr("Site (part A)") }}<b class="star">*</b></label><input name="site" maxlength="150" required></div>
+    <div class="fld span2"><label>{{ tr("Description") }}</label><input name="description" maxlength="300"></div>
+    <div class="fld"><label>{{ tr("Container") }}</label><input name="container" maxlength="60"></div>
+    <div class="fld"><label>{{ tr("Fixative") }}</label><select name="fixative"><option value=""></option>{% for x in fixatives %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Fixation start") }}</label><input type="datetime-local" name="fixation_start" max="{{ now }}"></div>
+    {% if ot_cases %}<div class="fld span2"><label>{{ tr("From the operation") }}</label><select name="ot_case_id"><option value=""></option>{% for x in ot_cases %}<option value="{{ x.id }}">{{ x.request_no }} {{ x.scheduled_start|nice_date if x.scheduled_start else '' }}{% if x.specimens %} · {{ x.specimens }}{% endif %}</option>{% endfor %}</select></div>{% endif %}
+    <div class="fld span4"><label>{{ tr("Clinical history") }}</label><input name="clinical_history" maxlength="1000"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Receive and number the case") }}</button></div>
+</form>
+{% endblock %}

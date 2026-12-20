@@ -363,6 +363,8 @@ MODULES = {
              "endpoints": ["lab.results", "lab.entry", "lab.reject_accepted"], "actions": ["view", "create"]},
             {"key": "lab_authorise", "label": "Result Authorisation", "group": "Laboratory", "endpoint": "lab.authorise",
              "endpoints": ["lab.authorise", "lab.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "histopathology", "label": "Histopathology & Cytology", "group": "Laboratory",
+             "endpoint": "pathology.index", "blueprints": ["pathology"], "actions": ["view", "create", "authorise", "print"]},
             {"key": "lab_donor_tests", "label": "Donor Tests", "group": "Laboratory", "endpoint": "bblab.index",
              "blueprints": ["bblab"], "actions": ["view", "edit", "authorise"]},
             {"key": "lab_crossmatch", "label": "Cross-match", "group": "Laboratory", "endpoint": "bbxlab.index",

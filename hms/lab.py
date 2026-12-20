@@ -388,6 +388,9 @@ def entry(oid):
     editable = o["work_status"] == "Accepted"
     if request.method == "POST":
         require("lab_results", "create")
+        if db.execute("SELECT 1 FROM path_cases WHERE order_id = ?", (oid,)).fetchone():
+            flash("This specimen is reported in Histopathology & Cytology.", "error")
+            return redirect(request.url)
         if not editable:
             flash("This result is already submitted.", "error")
             return redirect(request.url)
