@@ -14636,12 +14636,13 @@ def test_anc_pregnancy_and_visits_workflow(client, app):
     assert "Antenatal record" in printed and "ultrasound and bloods" in printed
     ct = token(client, f"/obstetrics/pregnancy/{pid}")
     r = client.post(f"/obstetrics/pregnancy/{pid}/close",
-                    data={"_csrf": ct, "closed_reason": "Delivered"}, follow_redirects=True)
+                    data={"_csrf": ct, "outcome": "Transferred care", "closed_reason": "Delivered elsewhere"},
+                    follow_redirects=True)
     assert "Pregnancy episode closed." in r.get_data(as_text=True)
     with app.app_context():
         db = get_db()
         p = db.execute("SELECT * FROM ob_pregnancies WHERE id = ?", (pid,)).fetchone()
-        assert p["status"] == "Closed" and p["closed_reason"] == "Delivered"
+        assert p["status"] == "Closed" and p["closed_reason"] == "Delivered elsewhere" and p["outcome"] == "Transferred care"
         actions = [(r["action"], r["entity"]) for r in db.execute(
             "SELECT action, entity FROM audit_log WHERE entity IN ('ob_pregnancy', 'ob_anc_visit') ORDER BY id")]
     assert ("create", "ob_pregnancy") in actions and ("create", "ob_anc_visit") in actions
@@ -14942,3 +14943,87 @@ def test_m3_delivery_babies_registration_and_neonatal_death(client, app):
     # the newborn's record follows a merge
     from hms.merge import MOVE
     assert ("ob_babies", "baby_patient_id", "newborn records") in MOVE
+
+
+def test_m3_early_pregnancy_loss_and_mtp_committee_rules(client, app):
+    """M3-3: a pregnancy closes with a structured early-loss outcome; an MTP follows Saudi Art. 22 – the indication must
+    fit the gestation, a medical committee (3+ members, director) decided by someone other than the requester, both
+    consents, and performing closes the pregnancy as Termination (MTP)."""
+    from hms.obstetrics import mtp_problem
+    assert mtp_problem("Other legitimate reason (first 40 days)", 40) is None
+    assert "40 days" in mtp_problem("Other legitimate reason (first 40 days)", 41)
+    assert mtp_problem("Serious threat to the mother's health", 120) is None
+    assert "only to save the mother's life" in mtp_problem("Serious threat to the mother's health", 121)
+    assert mtp_problem("To save the mother's life", 200) is None
+    login(client)
+    t = token(client, "/obstetrics/")
+    # early loss: missed miscarriage at 9 weeks, closed with its management
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": (date.today() - timedelta(days=63)).isoformat()})
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1").fetchone()[0]
+    r = client.post(f"/obstetrics/pregnancy/{pid}/close", data={"_csrf": t, "outcome": "Termination (MTP)"},
+                    follow_redirects=True)
+    assert "Choose how the pregnancy ended." in r.get_data(as_text=True)  # termination only through an MTP
+    client.post(f"/obstetrics/pregnancy/{pid}/close", data={"_csrf": t, "outcome": "Missed miscarriage",
+                                                           "management": "Surgical (evacuation)"})
+    with app.app_context():
+        p = get_db().execute("SELECT * FROM ob_pregnancies WHERE id = ?", (pid,)).fetchone()
+        assert (p["status"], p["outcome"], p["end_gest_weeks"], p["management"]) == (
+            "Closed", "Missed miscarriage", 9, "Surgical (evacuation)")
+    # MTP at 100 days
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": (date.today() - timedelta(days=100)).isoformat()})
+    with app.app_context():
+        pid2 = get_db().execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1 AND status = 'Active'").fetchone()[0]
+    r = client.post(f"/obstetrics/pregnancy/{pid2}/mtp", data={"_csrf": t, "indication": "Other legitimate reason (first 40 days)",
+                                                               "clinical_summary": "x"}, follow_redirects=True)
+    assert "After the first 40 days a termination needs a threat to the mother&#39;s health or life." in r.get_data(as_text=True)
+    r = client.post(f"/obstetrics/pregnancy/{pid2}/mtp", data={"_csrf": t, "indication": "Serious threat to the mother's health",
+                                                               "clinical_summary": "Severe cardiac disease, NYHA IV"},
+                    follow_redirects=True)
+    assert "MTP request sent to the medical committee." in r.get_data(as_text=True)
+    with app.app_context():
+        m = get_db().execute("SELECT * FROM ob_mtp_requests WHERE pregnancy_id = ?", (pid2,)).fetchone()
+        assert (m["status"], m["gest_days"]) == ("Requested", 100)
+        mid = m["id"]
+    decision = {"_csrf": t, "decision": "Approved", "decision_date": date.today().isoformat(), "director": "Dr Director",
+                "member_name": ["Dr A", "Dr B", "Dr C", ""], "member_specialty": ["Obstetrics", "Cardiology", "Internal medicine", ""]}
+    # the requester can't record the decision (and needs anc:approve)
+    r = client.post(f"/obstetrics/mtp/{mid}/decide", data=decision, follow_redirects=True)
+    assert "must be recorded by someone other than the requester" in r.get_data(as_text=True)
+    make_user(client, app, "ancboard", privs=("anc:view", "anc:edit", "anc:approve"))
+    relogin(client, "ancboard")
+    t2 = token(client, f"/obstetrics/pregnancy/{pid2}")
+    r = client.post(f"/obstetrics/mtp/{mid}/decide", data={**decision, "_csrf": t2, "member_name": ["Dr A", "Dr B", "", ""]},
+                    follow_redirects=True)
+    assert "Name at least three committee members with their specialty." in r.get_data(as_text=True)
+    r = client.post(f"/obstetrics/mtp/{mid}/decide", data={**decision, "_csrf": t2}, follow_redirects=True)
+    assert "Committee decision recorded: approved." in r.get_data(as_text=True)
+    # performing needs both consents
+    r = client.post(f"/obstetrics/mtp/{mid}/perform", data={"_csrf": t2, "method": "Medical"}, follow_redirects=True)
+    assert "Record the woman&#39;s and the husband&#39;s / guardian&#39;s consent first." in r.get_data(as_text=True)
+    r = client.post(f"/obstetrics/mtp/{mid}/consent", data={"_csrf": t2, "guardian_name": "Husband", "guardian_relation": "Husband"},
+                    follow_redirects=True)
+    assert "Confirm the woman&#39;s informed consent." in r.get_data(as_text=True)
+    client.post(f"/obstetrics/mtp/{mid}/consent", data={"_csrf": t2, "woman_consent": "1", "guardian_name": "Ali",
+                                                       "guardian_relation": "Husband"})
+    r = client.post(f"/obstetrics/mtp/{mid}/perform", data={"_csrf": t2, "method": "Medical"}, follow_redirects=True)
+    assert "Termination recorded; the pregnancy episode is closed." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        p = db.execute("SELECT * FROM ob_pregnancies WHERE id = ?", (pid2,)).fetchone()
+        assert (p["status"], p["outcome"], p["end_gest_weeks"]) == ("Closed", "Termination (MTP)", 14)
+        assert db.execute("SELECT status FROM ob_mtp_requests WHERE id = ?", (mid,)).fetchone()[0] == "Performed"
+    report = client.get(f"/obstetrics/mtp/{mid}/print")
+    assert report.status_code == 403  # ancboard has no print
+    relogin(client, "admin", "admin-pass-123")
+    report = client.get(f"/obstetrics/mtp/{mid}/print").get_data(as_text=True)
+    assert "MTP committee report" in report and "Dr Director" in report and "Cardiology" in report
+    # a request past 120 days for health (not life) is refused at the request
+    client.post("/obstetrics/patient/1/new", data={"_csrf": token(client, "/obstetrics/"),
+                                                   "lmp_date": (date.today() - timedelta(days=130)).isoformat()})
+    with app.app_context():
+        pid3 = get_db().execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1 AND status = 'Active'").fetchone()[0]
+    r = client.post(f"/obstetrics/pregnancy/{pid3}/mtp", data={"_csrf": token(client, "/obstetrics/"),
+                                                               "indication": "Serious threat to the mother's health",
+                                                               "clinical_summary": "x"}, follow_redirects=True)
+    assert "only to save the mother&#39;s life" in r.get_data(as_text=True)

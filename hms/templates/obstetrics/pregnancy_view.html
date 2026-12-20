@@ -24,14 +24,22 @@
     <dt>{{ tr("Gravida / Para / Abortus / Living") }}</dt>
     <dd>{{ p.gravida if p.gravida is not none else '—' }} / {{ p.para if p.para is not none else '—' }} / {{ p.abortus if p.abortus is not none else '—' }} / {{ p.living if p.living is not none else '—' }}</dd>
     <dt>{{ tr("Notes") }}</dt><dd class="pre">{{ p.notes or '—' }}</dd>
-    {% if p.status == 'Closed' %}<dt>{{ tr("Closed reason") }}</dt><dd>{{ p.closed_reason or '—' }}</dd>{% endif %}
+    {% if p.status == 'Closed' %}
+    {% if p.outcome %}<dt>{{ tr("Outcome") }}</dt><dd>{{ tr(p.outcome) }}{% if p.outcome_date %} · {{ p.outcome_date|nice_date }}{% endif %}{% if p.end_gest_weeks is not none %} · {{ p.end_gest_weeks }}{{ tr("w") }}{% endif %}{% if p.management %} · {{ tr(p.management) }}{% endif %}</dd>{% endif %}
+    <dt>{{ tr("Closed reason") }}</dt><dd>{{ p.closed_reason or '—' }}</dd>
+    {% if p.outcome == 'Molar pregnancy' %}<dt></dt><dd class="flash error">{{ tr("Molar pregnancy: follow up serum hCG until it is normal.") }}</dd>{% endif %}
+    {% endif %}
   </dl>
   {% if can('anc', 'edit') and p.status == 'Active' %}
   <details class="cancel-box">
     <summary class="small">{{ tr("Close pregnancy episode") }}</summary>
     <form method="post" action="{{ url_for('obstetrics.pregnancy_close', pid=p.id) }}" data-confirm="{{ tr('Close this pregnancy episode?') }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>{{ tr("Outcome") }} <select name="outcome" required><option value=""></option>{% for x in close_outcomes %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Date") }} <input type="date" name="outcome_date" max="{{ today() }}"></label>
+      <label>{{ tr("Management") }} <select name="management"><option value=""></option>{% for x in management %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></label>
       <label>{{ tr("Reason") }} <input name="closed_reason" maxlength="500"></label>
+      <p class="muted small">{{ tr("A delivery closes the episode from Labour & Delivery; a termination only through an approved MTP request.") }}</p>
       <button class="btn danger small">{{ tr("Close episode") }}</button>
     </form>
   </details>
@@ -66,6 +74,72 @@
   </details>
   {% endif %}
 </section>
+{% if mtps or (p.status == 'Active' and can('anc', 'edit')) %}
+<section class="card" id="mtp">
+  <h2>{{ tr("Medical termination of pregnancy (MTP)") }}</h2>
+  <p class="muted small">{{ tr("Saudi law (Art. 22): first 40 days – a legitimate reason; up to 120 days – a serious threat to the mother's health; after 120 days – only to save her life. Every request is decided by the hospital's medical committee.") }}</p>
+  {% for m in mtps %}
+  <div class="match">
+    <strong>{{ tr(m.status) }}</strong> · {{ tr(m.indication) }} · {{ tr("%(n)s days", n=m.gest_days) }} · {{ tr("Requested by %(who)s", who=m.requested_by_name or '—') }}
+    <p class="pre small">{{ m.clinical_summary }}</p>
+    {% if m.decided_at %}<p class="small">{{ tr("Committee") }}: {% for x in m.members %}{{ x.name }} ({{ x.specialty }}){{ ', ' if not loop.last }}{% endfor %} · {{ m.decision_date|nice_date }} · {{ tr("Authenticated by %(who)s", who=m.director) }}{% if m.decision_note %} · {{ m.decision_note }}{% endif %}</p>{% endif %}
+    {% if m.guardian_consent_at %}<p class="small">{{ tr("Consents: the woman and %(name)s (%(relation)s)", name=m.guardian_name, relation=m.guardian_relation) }}</p>{% endif %}
+    {% if m.performed_at %}<p class="small">{{ tr("Performed %(when)s", when=m.performed_at|nice_date) }} · {{ tr(m.method) }}{% if m.performed_note %} · {{ m.performed_note }}{% endif %}</p>{% endif %}
+    {% if m.cancel_reason %}<p class="small">{{ m.cancel_reason }}</p>{% endif %}
+    <div class="toolbar">
+      {% if can('anc', 'print') and m.decided_at %}<a class="btn small ghost" href="{{ url_for('obstetrics.mtp_print', mid=m.id) }}" target="_blank">{{ tr("Committee report") }}</a>{% endif %}
+    </div>
+    {% if m.status == 'Requested' and can('anc', 'approve') %}
+    <details><summary class="small">{{ tr("Record the committee's decision") }}</summary>
+      <form method="post" action="{{ url_for('obstetrics.mtp_decide', mid=m.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        {% for i in range(4) %}<div class="inline-row"><input name="member_name" maxlength="100" placeholder="{{ tr('Committee member') }}" aria-label="{{ tr('Committee member') }}"> <input name="member_specialty" maxlength="100" placeholder="{{ tr('Specialty') }}" aria-label="{{ tr('Specialty') }}"></div>{% endfor %}
+        <label>{{ tr("Decision date") }} <input type="date" name="decision_date" max="{{ today() }}" required></label>
+        <label>{{ tr("Authenticated by (hospital director or designee)") }} <input name="director" maxlength="100" required></label>
+        <label>{{ tr("Decision") }} <select name="decision"><option value="Approved">{{ tr("Approve") }}</option><option value="Rejected">{{ tr("Reject") }}</option></select></label>
+        <label>{{ tr("Note") }} <input name="decision_note" maxlength="1000"></label>
+        <button class="btn primary small">{{ tr("Save decision") }}</button>
+      </form></details>
+    {% endif %}
+    {% if m.status == 'Approved' and can('anc', 'edit') and not m.guardian_consent_at %}
+    <form method="post" action="{{ url_for('obstetrics.mtp_consent', mid=m.id) }}" class="inline-row">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label class="check"><input type="checkbox" name="woman_consent" value="1"> {{ tr("The woman gave informed consent") }}</label>
+      <input name="guardian_name" maxlength="100" placeholder="{{ tr('Husband / guardian') }}" aria-label="{{ tr('Husband / guardian') }}">
+      <input name="guardian_relation" maxlength="50" placeholder="{{ tr('Relation') }}" aria-label="{{ tr('Relation') }}">
+      <button class="btn small">{{ tr("Record consents") }}</button>
+    </form>
+    {% endif %}
+    {% if m.status == 'Approved' and can('anc', 'edit') and m.guardian_consent_at %}
+    <form method="post" action="{{ url_for('obstetrics.mtp_perform', mid=m.id) }}" class="inline-row" data-confirm="{{ tr('Record the termination and close the pregnancy?') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <select name="method" aria-label="{{ tr('Method') }}"><option value=""></option>{% for x in mtp_methods %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+      <input name="performed_note" maxlength="500" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}">
+      <button class="btn danger small">{{ tr("Record termination") }}</button>
+    </form>
+    {% endif %}
+    {% if m.status in ('Requested', 'Approved') and can('anc', 'edit') %}
+    <details><summary class="small">{{ tr("Cancel request") }}</summary>
+      <form method="post" action="{{ url_for('obstetrics.mtp_cancel', mid=m.id) }}" class="inline-row">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input name="cancel_reason" maxlength="300" required aria-label="{{ tr('Reason') }}" placeholder="{{ tr('Reason') }}">
+        <button class="btn small">{{ tr("Cancel request") }}</button>
+      </form></details>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if p.status == 'Active' and can('anc', 'edit') and not (mtps and mtps[0].status in ('Requested', 'Approved')) %}
+  <details><summary class="small">{{ tr("Request MTP") }}</summary>
+    <form method="post" action="{{ url_for('obstetrics.mtp_request', pid=p.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>{{ tr("Gestation (days)") }} <input type="number" name="gest_days" min="0" max="300" value="{{ gest_days if gest_days is not none else '' }}"></label>
+      <label>{{ tr("Indication") }} <select name="indication" required><option value=""></option>{% for x in mtp_indications %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></label>
+      <label>{{ tr("Clinical summary for the committee") }} <textarea name="clinical_summary" rows="3" maxlength="2000" required></textarea></label>
+      <button class="btn small primary">{{ tr("Send to the committee") }}</button>
+    </form></details>
+  {% endif %}
+</section>
+{% endif %}
 <section class="card" id="investigations">
   <h2>{{ tr("Antenatal investigations") }}{% if weeks is not none %} <span class="muted small">· {{ tr("%(n)s weeks today", n=weeks) }}</span>{% endif %}</h2>
   <form method="post" action="{{ url_for('obstetrics.order_tests', pid=p.id) }}">

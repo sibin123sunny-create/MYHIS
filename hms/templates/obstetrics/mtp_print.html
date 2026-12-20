@@ -1,0 +1,19 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("MTP committee report") }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("MTP committee report") }}</h1>
+<p>{{ pt.full_name }} · {{ pt.mrn }}{% if pt.date_of_birth %} · {{ age(pt.date_of_birth) }} {{ tr("yrs") }}{% endif %}</p>
+<dl class="kv">
+  <dt>{{ tr("Gestation (days)") }}</dt><dd>{{ m.gest_days }}</dd>
+  <dt>{{ tr("Indication") }}</dt><dd>{{ tr(m.indication) }}</dd>
+  <dt>{{ tr("Clinical summary for the committee") }}</dt><dd class="pre">{{ m.clinical_summary }}</dd>
+  <dt>{{ tr("Decision") }}</dt><dd>{{ tr(m.status) }}{% if m.decision_note %} · {{ m.decision_note }}{% endif %}</dd>
+  <dt>{{ tr("Decision date") }}</dt><dd>{{ m.decision_date|nice_date if m.decision_date else '—' }}</dd>
+</dl>
+<table>
+  <thead><tr><th>{{ tr("Committee member") }}</th><th>{{ tr("Specialty") }}</th><th>{{ tr("Signature") }}</th></tr></thead>
+  <tbody>{% for x in members %}<tr><td>{{ x.name }}</td><td>{{ x.specialty }}</td><td>&nbsp;</td></tr>{% endfor %}</tbody>
+</table>
+<p>{{ tr("Authenticated by (hospital director or designee)") }}: {{ m.director or '—' }} ______________________</p>
+<p class="small">{{ tr("Law of Practicing Healthcare Professions, Article 22. The woman and her husband or guardian are informed of the decision.") }}</p>
+{% endblock %}

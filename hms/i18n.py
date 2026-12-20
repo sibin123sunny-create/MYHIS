@@ -345,7 +345,8 @@ def variable_texts():
                 | set(_cssd_nc.NC_KINDS) | set(_cssd_nc.NOTICE_KINDS) | {"Open", "Closed"}
                 | set(_fu) | set(_fu_int) | set(_use) | set(_act)
                 | set(_ob.RISK_LEVEL) | set(_ob.RISK_LEVELS) | {x + ' risk' for x in _ob.RISK_LEVELS}
-                | set(_ob.DERIVED_FLAGS) | set(_ob.TEST_STATUSES)
+                | set(_ob.DERIVED_FLAGS) | set(_ob.TEST_STATUSES) | set(_ob.OUTCOMES) | set(_ob.MANAGEMENT)
+                | set(_ob.MTP_STATUSES) | set(_ob.MTP_METHODS) | set(_ob.MTP_LIMIT)
                 | set(_lab.STATUSES) | set(_lab.MEMBRANES) | set(_lab.LIQUOR) | set(_lab.URINE) | set(_lab.ALERTS)
                 | set(_lab.MODES) | set(_lab.PRESENTATIONS) | set(_lab.PLACENTA) | set(_lab.THIRD_STAGE)
                 | set(_lab.PERINEUM) | set(_lab.OUTCOMES) | set(_lab.RESUSCITATION) | set(_lab.APGAR_PARTS)

@@ -55,7 +55,7 @@ ACTION_HELP = {
     "authorise": "authorise blood bank test results entered by another lab user (Donor Tests, Cross-match)",
     "issue": "issue reserved blood to the ward (Blood Requests); issue sterile packs and record their use (CSSD)",
     "approve": "approve or reject purchase requests, purchase orders, goods receipts, purchase returns and supplier invoices; "
-               "issue store requests from the main store",
+               "issue store requests from the main store; record the medical committee's MTP decision (ANC)",
 }
 
 MODULES = {
@@ -192,7 +192,7 @@ MODULES = {
         "icon": "🤰",
         "menu": [
             {"key": "anc", "label": "ANC (Antenatal)", "endpoint": "obstetrics.index", "blueprints": ["obstetrics"],
-             "actions": ["view", "create", "edit", "print"]},
+             "actions": ["view", "create", "edit", "approve", "print"]},
             {"key": "labour", "label": "Labour & Delivery", "endpoint": "labour.index", "blueprints": ["labour"],
              "actions": ["view", "create", "edit", "print"]},
         ],

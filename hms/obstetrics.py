@@ -280,6 +280,9 @@ def pregnancy_view(pid):
     return render_template("obstetrics/pregnancy_view.html", p=p, pt=pt, visits=visits,
                            risk=risk_summary(db, p, pt["date_of_birth"]), risk_factors=RISK_FACTORS,
                            overdue=overdue_since(visits[0] if visits else None, p), tests=tests, weeks=weeks,
+                           close_outcomes=CLOSE_OUTCOMES, management=MANAGEMENT, mtps=mtp_requests(db, pid),
+                           mtp_indications=[i for i, _l in MTP_INDICATIONS], mtp_methods=MTP_METHODS,
+                           gest_days=gest_days_now(p) if p["status"] == "Active" else None,
                            labour_open=(db.execute("SELECT id FROM ob_labours WHERE pregnancy_id = ? AND status = 'In labour'",
                                                    (pid,)).fetchone() or [None])[0],
                            visits_open=open_visits(db, p["patient_id"])
@@ -320,13 +323,33 @@ def pregnancy_close(pid):
     if p["status"] != "Active":
         flash("This pregnancy episode is already closed.", "error")
         return redirect(url_for("obstetrics.pregnancy_view", pid=pid))
-    reason = (request.form.get("closed_reason") or "").strip()[:500] or None
+    f = request.form
+    reason = (f.get("closed_reason") or "").strip()[:500] or None
+    outcome, management = f.get("outcome"), f.get("management") or None
+    errors = []
+    if outcome not in CLOSE_OUTCOMES:
+        errors.append("Choose how the pregnancy ended.")
+    if management and management not in MANAGEMENT:
+        errors.append("Choose a value from the list.")
+    end_date = (f.get("outcome_date") or "").strip()
+    try:
+        end_date = date.fromisoformat(end_date).isoformat() if end_date else date.today().isoformat()
+        if end_date > date.today().isoformat():
+            errors.append("The date the pregnancy ended can't be in the future.")
+    except ValueError:
+        errors.append("Enter a valid date.")
+    if outcome in ("Transferred care", "Other") and not reason:
+        errors.append("Enter the reason.")
+    if errors:
+        _flash_errors(errors)
+        return redirect(url_for("obstetrics.pregnancy_view", pid=pid))
+    weeks = gest_weeks_now(p, date.fromisoformat(end_date))
     db.execute(
-        """UPDATE ob_pregnancies SET status='Closed', closed_reason=?, closed_at=datetime('now','localtime'),
-                                     closed_by=? WHERE id=?""",
-        (reason, g.user["id"], pid),
+        """UPDATE ob_pregnancies SET status='Closed', closed_reason=?, outcome=?, outcome_date=?, end_gest_weeks=?,
+                                     management=?, closed_at=datetime('now','localtime'), closed_by=? WHERE id=?""",
+        (reason, outcome, end_date, weeks, management, g.user["id"], pid),
     )
-    audit("close", "ob_pregnancy", pid)
+    audit("close", "ob_pregnancy", pid, outcome)
     db.commit()
     flash("Pregnancy episode closed.", "success")
     return redirect(url_for("obstetrics.pregnancy_view", pid=pid))
@@ -744,3 +767,264 @@ def test_schedule():
                              JOIN service_categories c ON c.id = v.category_id
                              WHERE v.active = 1 AND c.name != 'Surgery' ORDER BY c.name, v.name""").fetchall()
     return render_template("obstetrics/test_schedule.html", tests=tests, services=services)
+
+
+# ---------------------------------------------------------------- M3-3: early pregnancy loss and MTP
+
+# How a pregnancy episode closes by hand. "Delivered" comes from a delivery (M3-2); "Termination (MTP)" only from a
+# performed, committee-approved MTP request.
+CLOSE_OUTCOMES = ["Complete miscarriage", "Incomplete miscarriage", "Missed miscarriage", "Ectopic pregnancy",
+                  "Molar pregnancy", "Transferred care", "Other"]
+OUTCOMES = CLOSE_OUTCOMES + ["Delivered", "Termination (MTP)"]
+MANAGEMENT = ["Expectant", "Medical", "Surgical (evacuation)", "Surgical (laparoscopy / laparotomy)"]
+MTP_STATUSES = ["Requested", "Approved", "Rejected", "Performed", "Cancelled"]
+MTP_METHODS = ["Medical", "Surgical"]
+# Indications and the gestation (days) up to which each may be approved (MOH, Law of Practicing Healthcare
+# Professions, Art. 22 and implementing regulation 22-1): first 40 days – a legitimate reason; up to 120 days – a
+# serious threat to the mother's health; after 120 days – only to save the mother's life.
+MTP_INDICATIONS = [
+    ("To save the mother's life", None),
+    ("Serious threat to the mother's health", 120),
+    ("Other legitimate reason (first 40 days)", 40),
+]
+MTP_LIMIT = dict(MTP_INDICATIONS)
+COMMITTEE_MIN = 3
+
+
+def mtp_problem(indication, gest_days):
+    """Why an MTP with this indication can't be approved / performed at this gestation (None when it can)."""
+    if indication not in MTP_LIMIT:
+        return "Choose the indication."
+    if gest_days is None:
+        return "Enter the gestation in days."
+    limit = MTP_LIMIT[indication]
+    if limit is not None and gest_days > limit:
+        return ("After 120 days a termination is allowed only to save the mother's life." if limit == 120 else
+                "After the first 40 days a termination needs a threat to the mother's health or life.")
+    return None
+
+
+def gest_days_now(p, today=None):
+    """Days of gestation today (from the LMP, else the EDD), or None."""
+    today = today or date.today()
+    try:
+        start = (date.fromisoformat(p["lmp_date"]) if p["lmp_date"] else
+                 date.fromisoformat(p["edd_date"]) - timedelta(days=280) if p["edd_date"] else None)
+    except ValueError:
+        return None
+    return (today - start).days if start and start <= today else None
+
+
+def _mtp(db, mid):
+    m = db.execute("""SELECT m.*, ru.full_name AS requested_by_name, du.full_name AS decided_by_name,
+                             pu.full_name AS performed_by_name
+                      FROM ob_mtp_requests m LEFT JOIN users ru ON ru.id = m.requested_by
+                      LEFT JOIN users du ON du.id = m.decided_by LEFT JOIN users pu ON pu.id = m.performed_by
+                      WHERE m.id = ?""", (mid,)).fetchone()
+    if m is None:
+        abort(404)
+    return m
+
+
+def mtp_requests(db, pid):
+    import json
+    out = []
+    for m in db.execute("SELECT id FROM ob_mtp_requests WHERE pregnancy_id = ? ORDER BY id DESC", (pid,)):
+        r = dict(_mtp(db, m["id"]))
+        r["members"] = json.loads(r["committee"] or "[]")
+        out.append(r)
+    return out
+
+
+def _mtp_back(pid):
+    return redirect(url_for("obstetrics.pregnancy_view", pid=pid) + "#mtp")
+
+
+@bp.route("/pregnancy/<int:pid>/mtp", methods=("POST",))
+@requires("anc", "edit")
+def mtp_request(pid):
+    """Ask the medical committee for a termination (one open request per pregnancy)."""
+    db = get_db()
+    p = _pregnancy(db, pid)
+    f = request.form
+    errors = []
+    if p["status"] != "Active":
+        errors.append("This pregnancy episode is closed.")
+    elif db.execute("SELECT 1 FROM ob_mtp_requests WHERE pregnancy_id = ? AND status IN ('Requested', 'Approved')",
+                    (pid,)).fetchone():
+        errors.append("This pregnancy already has an open MTP request.")
+    days = f.get("gest_days", "").strip()
+    days = int(days) if days.isdigit() else gest_days_now(p)
+    indication = f.get("indication")
+    summary = (f.get("clinical_summary") or "").strip()[:2000]
+    if not errors:
+        msg = mtp_problem(indication, days)
+        if msg:
+            errors.append(msg)
+        elif not summary:
+            errors.append("Enter the clinical summary for the committee.")
+        elif days > 300:
+            errors.append("Enter the gestation in days.")
+    if errors:
+        _flash_errors(errors)
+        return _mtp_back(pid)
+    mid = db.execute("""INSERT INTO ob_mtp_requests (pregnancy_id, gest_days, indication, clinical_summary, requested_by)
+                        VALUES (?, ?, ?, ?, ?)""", (pid, days, indication, summary, g.user["id"])).lastrowid
+    audit("create", "ob_mtp_request", mid)
+    db.commit()
+    flash("MTP request sent to the medical committee.", "success")
+    return _mtp_back(pid)
+
+
+@bp.route("/mtp/<int:mid>/decide", methods=("POST",))
+@requires("anc", "approve")
+def mtp_decide(mid):
+    """Record the medical committee's decision: at least three members, the decision date and the director (or
+    designee) who authenticated it. The person recording it can't be the one who asked."""
+    import json
+    db = get_db()
+    m = _mtp(db, mid)
+    f = request.form
+    decision = f.get("decision")
+    members = [{"name": " ".join((n or "").split())[:100], "specialty": " ".join((s or "").split())[:100]}
+               for n, s in zip(f.getlist("member_name"), f.getlist("member_specialty"))]
+    members = [x for x in members if x["name"]]
+    director = " ".join((f.get("director") or "").split())[:100]
+    note = (f.get("decision_note") or "").strip()[:1000]
+    decided = (f.get("decision_date") or "").strip()
+    errors = []
+    if m["status"] != "Requested":
+        errors.append("This request has already been decided.")
+    elif m["requested_by"] == g.user["id"]:
+        errors.append("The committee's decision must be recorded by someone other than the requester.")
+    elif decision not in ("Approved", "Rejected"):
+        errors.append("Choose approve or reject.")
+    else:
+        if len(members) < COMMITTEE_MIN or any(not x["specialty"] for x in members):
+            errors.append("Name at least three committee members with their specialty.")
+        if not director:
+            errors.append("Enter the hospital director (or designee) who authenticated the decision.")
+        try:
+            if not decided or date.fromisoformat(decided) > date.today():
+                raise ValueError
+        except ValueError:
+            errors.append("Enter the committee's decision date (not in the future).")
+        if decision == "Rejected" and not note:
+            errors.append("Enter the reason for rejecting.")
+        if decision == "Approved":
+            msg = mtp_problem(m["indication"], m["gest_days"])
+            if msg:
+                errors.append(msg)
+    if errors:
+        _flash_errors(errors)
+        return _mtp_back(m["pregnancy_id"])
+    db.execute("""UPDATE ob_mtp_requests SET status = ?, committee = ?, decision_date = ?, director = ?, decision_note = ?,
+                  decided_at = datetime('now', 'localtime'), decided_by = ? WHERE id = ?""",
+               (decision, json.dumps(members), decided, director, note or None, g.user["id"], mid))
+    audit("decide", "ob_mtp_request", mid, decision)
+    db.commit()
+    flash("Committee decision recorded: approved." if decision == "Approved" else
+          "Committee decision recorded: rejected.", "success")
+    return _mtp_back(m["pregnancy_id"])
+
+
+@bp.route("/mtp/<int:mid>/consent", methods=("POST",))
+@requires("anc", "edit")
+def mtp_consent(mid):
+    """Record the woman's consent and her husband's / guardian's (both needed before the termination)."""
+    db = get_db()
+    m = _mtp(db, mid)
+    f = request.form
+    name = " ".join((f.get("guardian_name") or "").split())[:100]
+    relation = " ".join((f.get("guardian_relation") or "").split())[:50]
+    errors = []
+    if m["status"] != "Approved":
+        errors.append("Consents are recorded after the committee approves.")
+    elif not f.get("woman_consent"):
+        errors.append("Confirm the woman's informed consent.")
+    elif not name or not relation:
+        errors.append("Enter the husband's or guardian's name and relation.")
+    if errors:
+        _flash_errors(errors)
+        return _mtp_back(m["pregnancy_id"])
+    db.execute("""UPDATE ob_mtp_requests SET woman_consent_at = datetime('now', 'localtime'), guardian_name = ?,
+                  guardian_relation = ?, guardian_consent_at = datetime('now', 'localtime'), consent_by = ? WHERE id = ?""",
+               (name, relation, g.user["id"], mid))
+    audit("consent", "ob_mtp_request", mid)
+    db.commit()
+    flash("Consents recorded.", "success")
+    return _mtp_back(m["pregnancy_id"])
+
+
+@bp.route("/mtp/<int:mid>/perform", methods=("POST",))
+@requires("anc", "edit")
+def mtp_perform(mid):
+    """Record the termination: approved, both consents in place and the gestation still within the approved band.
+    The pregnancy closes with the outcome 'Termination (MTP)'."""
+    db = get_db()
+    m = _mtp(db, mid)
+    p = _pregnancy(db, m["pregnancy_id"])
+    method = request.form.get("method")
+    note = (request.form.get("performed_note") or "").strip()[:500] or None
+    days = m["gest_days"] + (date.today() - date.fromisoformat(m["requested_at"][:10])).days
+    errors = []
+    if m["status"] != "Approved":
+        errors.append("Only an approved request can be performed.")
+    elif not m["woman_consent_at"] or not m["guardian_consent_at"]:
+        errors.append("Record the woman's and the husband's / guardian's consent first.")
+    elif method not in MTP_METHODS:
+        errors.append("Choose the method.")
+    else:
+        msg = mtp_problem(m["indication"], days)
+        if msg:
+            errors.append(msg + " Ask the committee again.")
+    if p["status"] != "Active":
+        errors.append("This pregnancy episode is closed.")
+    if errors:
+        _flash_errors(errors)
+        return _mtp_back(m["pregnancy_id"])
+    db.execute("""UPDATE ob_mtp_requests SET status = 'Performed', method = ?, performed_note = ?,
+                  performed_at = datetime('now', 'localtime'), performed_by = ? WHERE id = ?""",
+               (method, note, g.user["id"], mid))
+    db.execute("""UPDATE ob_pregnancies SET status = 'Closed', outcome = 'Termination (MTP)', closed_reason = ?,
+                  outcome_date = date('now', 'localtime'), end_gest_weeks = ?, management = ?,
+                  closed_at = datetime('now', 'localtime'), closed_by = ? WHERE id = ?""",
+               (m["indication"], days // 7, "Medical" if method == "Medical" else "Surgical (evacuation)",
+                g.user["id"], p["id"]))
+    audit("perform", "ob_mtp_request", mid)
+    audit("close", "ob_pregnancy", p["id"], "Termination (MTP)")
+    db.commit()
+    flash("Termination recorded; the pregnancy episode is closed.", "success")
+    return _mtp_back(m["pregnancy_id"])
+
+
+@bp.route("/mtp/<int:mid>/cancel", methods=("POST",))
+@requires("anc", "edit")
+def mtp_cancel(mid):
+    db = get_db()
+    m = _mtp(db, mid)
+    reason = (request.form.get("cancel_reason") or "").strip()[:300]
+    if m["status"] not in ("Requested", "Approved"):
+        flash("This request can no longer be cancelled.", "error")
+    elif not reason:
+        flash("Enter the reason.", "error")
+    else:
+        db.execute("UPDATE ob_mtp_requests SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, mid))
+        audit("cancel", "ob_mtp_request", mid)
+        db.commit()
+        flash("MTP request cancelled.", "success")
+    return _mtp_back(m["pregnancy_id"])
+
+
+@bp.route("/mtp/<int:mid>/print")
+@requires("anc", "print")
+def mtp_print(mid):
+    """The medical committee report with signature lines (audited)."""
+    import json
+    db = get_db()
+    m = _mtp(db, mid)
+    p = _pregnancy(db, m["pregnancy_id"])
+    pt = _patient(db, p["patient_id"])
+    audit("print", "ob_mtp_request", mid)
+    db.commit()
+    return render_template("obstetrics/mtp_print.html", m=m, p=p, pt=pt, members=json.loads(m["committee"] or "[]"))

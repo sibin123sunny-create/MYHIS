@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **25**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **26**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -87,7 +87,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 307 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 308 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -147,8 +147,15 @@ The module list further down is the full target roadmap; this section records wh
   (`next_mrn`, audit, HL7 A28, "Baby of <mother>", `ob_babies.baby_patient_id` in `merge.MOVE`), a stillbirth none;
   `baby_death` records a later neonatal death (≤ 28 days; `death_kind` early < 7 days / late); flags computed
   (`delivery_flags` PPH ≥ 500 / ≥ 1000 mL caesarean, `baby_flags` APGAR5 < 7, < 2500 g, ≥ 4000 g); prints
-  `print_record` and the bilingual `birth_notification` (the hospital's, not the national form). Postpartum, the baby's
-  wristband / admission (NICU) and MTP remain.
+  `print_record` and the bilingual `birth_notification` (the hospital's, not the national form). **M3-3:** closing an
+  episode needs a structured `outcome` (`obstetrics.CLOSE_OUTCOMES`: miscarriage complete / incomplete / missed, ectopic,
+  molar – hCG reminder –, transferred care, other) with date, `end_gest_weeks`, `management`; *Delivered* only from a
+  delivery, *Termination (MTP)* only from `mtp_perform`. MTP (`ob_mtp_requests`, Saudi Art. 22 –
+  `obstetrics.MTP_INDICATIONS` / `mtp_problem`: ≤ 40 days legitimate reason, ≤ 120 days serious threat to the mother's
+  health, later only to save her life): request (anc:edit) → committee decision (new action **`anc:approve`**, granted by
+  hand; ≥ 3 members with specialty, decision date, director / designee; not the requester) → both consents (woman +
+  husband / guardian) → perform (gestation re-checked) closes the pregnancy; committee report print `mtp_print`.
+  Postpartum and the baby's wristband / admission (NICU) remain.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg
@@ -749,7 +756,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` (and `privacy_consents:export`, `anc:approve`).
 
 ---
 

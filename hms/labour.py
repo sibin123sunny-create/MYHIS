@@ -452,6 +452,14 @@ def _baby_form(f, i, delivered_at, now, errors):
             "apgar10": totals.get("10"), "notes": (f.get(k("notes")) or "").strip()[:500] or None}
 
 
+def _gest_weeks_at(lb, when):
+    from .obstetrics import gest_weeks_now
+    try:
+        return gest_weeks_now(lb, date.fromisoformat(when[:10]))
+    except ValueError:
+        return None
+
+
 def register_baby(db, mother, baby):
     """A live-born (or later died) baby's patient record, created like an ER quick registration (MRN, audit, HL7)."""
     from .db import next_mrn
@@ -532,9 +540,10 @@ def delivery(lid):
             audit("create", "ob_baby", bid)
         db.execute("""UPDATE ob_labours SET status = 'Delivered', ended_at = datetime('now', 'localtime'), ended_by = ?
                       WHERE id = ?""", (g.user["id"], lid))
-        db.execute("""UPDATE ob_pregnancies SET status = 'Closed', closed_reason = 'Delivered',
-                      closed_at = datetime('now', 'localtime'), closed_by = ? WHERE id = ? AND status = 'Active'""",
-                   (g.user["id"], lb["pregnancy_id"]))
+        db.execute("""UPDATE ob_pregnancies SET status = 'Closed', closed_reason = 'Delivered', outcome = 'Delivered',
+                      outcome_date = ?, end_gest_weeks = ?, closed_at = datetime('now', 'localtime'), closed_by = ?
+                      WHERE id = ? AND status = 'Active'""",
+                   (at[:10], _gest_weeks_at(lb, at), g.user["id"], lb["pregnancy_id"]))
         audit("close", "ob_pregnancy", lb["pregnancy_id"], "Delivered")
         db.commit()
         flash("Delivery recorded." if not registered else "Delivery recorded; 1 baby registered." if registered == 1

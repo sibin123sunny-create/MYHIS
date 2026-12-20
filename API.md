@@ -686,13 +686,19 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/obstetrics/patient/<int:patient_id>/new` | `obstetrics.new_pregnancy` | anc | Start an episode (create): LMP, EDD (280 days from LMP when blank), gravida / para / abortus / living, notes. One active episode per patient. |
 | GET | `/obstetrics/pregnancy/<int:pid>` | `obstetrics.pregnancy_view` | anc | Episode details and antenatal visits. |
 | GET,POST | `/obstetrics/pregnancy/<int:pid>/edit` | `obstetrics.pregnancy_edit` | anc | Edit episode dates, obstetric history and notes (edit). |
-| POST | `/obstetrics/pregnancy/<int:pid>/close` | `obstetrics.pregnancy_close` | anc | Close an active episode with a reason (edit). |
+| POST | `/obstetrics/pregnancy/<int:pid>/close` | `obstetrics.pregnancy_close` | anc | Close an active episode (edit) with a structured outcome – miscarriage (complete / incomplete / missed), ectopic, molar, transferred care, other –, date, management and reason (M3-3). |
 | GET,POST | `/obstetrics/pregnancy/<int:pid>/visit/new` | `obstetrics.visit_new` | anc | Record an ANC visit (create): date, gestational age (derived from LMP when blank), weight, BP, fundal height, fetal heart, complaints, plan, next visit. |
 | GET,POST | `/obstetrics/visit/<int:vid>/edit` | `obstetrics.visit_edit` | anc | Edit an ANC visit of an active episode (edit). |
 | GET | `/obstetrics/pregnancy/<int:pid>/print` | `obstetrics.pregnancy_print` | anc | Printable antenatal record with its visits (print, audited). |
 | POST | `/obstetrics/pregnancy/<int:pid>/risk` | `obstetrics.risk_save` | anc (edit) | Record a risk assessment (ticked factors, other, note); the latest counts, earlier ones kept (M2). |
 | POST | `/obstetrics/pregnancy/<int:pid>/investigations` | `obstetrics.order_tests` | anc (create) + emr_patients (consult) | Order the ticked antenatal tests on the patient's open visit through the EMR order engine; linked in `ob_investigations` (M2). |
 | GET, POST | `/obstetrics/test-schedule` | `obstetrics.test_schedule` | anc (view; edit to save) | Antenatal test schedule: name, gestational window, mapped Service Master service, active (M2). |
+| POST | `/obstetrics/pregnancy/<int:pid>/mtp` | `obstetrics.mtp_request` | anc (edit) | Ask the medical committee for an MTP: gestation (days), indication allowed at that gestation (Art. 22), clinical summary; one open request (M3-3). |
+| POST | `/obstetrics/mtp/<int:mid>/decide` | `obstetrics.mtp_decide` | anc (approve) | Record the committee decision (≥ 3 members with specialty, decision date, director / designee; not the requester); approval re-checks the gestation rule (M3-3). |
+| POST | `/obstetrics/mtp/<int:mid>/consent` | `obstetrics.mtp_consent` | anc (edit) | Record the woman's and the husband's / guardian's consent after approval (M3-3). |
+| POST | `/obstetrics/mtp/<int:mid>/perform` | `obstetrics.mtp_perform` | anc (edit) | Record the termination (method); needs approval, both consents and the gestation still in the approved band; closes the pregnancy 'Termination (MTP)' (M3-3). |
+| POST | `/obstetrics/mtp/<int:mid>/cancel` | `obstetrics.mtp_cancel` | anc (edit) | Cancel an open MTP request with a reason (M3-3). |
+| GET | `/obstetrics/mtp/<int:mid>/print` | `obstetrics.mtp_print` | anc (print) | Medical committee report with signature lines (audited) (M3-3). |
 | GET | `/obstetrics/labour/` | `labour.index` | labour | Labour board by status (In labour / Delivered / Transferred / Cancelled): latest dilatation, last observation, Labour Care Guide alerts (M3-1). |
 | GET, POST | `/obstetrics/labour/start` | `labour.start` | labour (create) | Find the mother; start labour on her active pregnancy (onset, membranes, rupture time, companion); links her current admission or open ER visit (M3-1). |
 | GET | `/obstetrics/labour/<int:lid>` | `labour.view` | labour | Labour: details, cervicograph (SVG), Labour Care Guide observations with alerts, entry form (M3-1). |

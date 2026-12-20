@@ -38,7 +38,7 @@
         <td>{% if p.weeks is not none %}{{ p.weeks }}{{ tr("w") }}{% else %}—{% endif %}</td>
         <td>{{ risk_badge(p.risk) if p.status == 'Active' else '—' }}</td>
         <td class="nowrap">{% if p.overdue %}<span class="badge allergy">{{ tr("Missed %(date)s", date=p.overdue|nice_date) }}</span>{% else %}—{% endif %}</td>
-        <td><span class="badge {{ 's-completed' if p.status == 'Active' else 's-cancelled' }}">{{ tr(p.status) }}</span></td>
+        <td><span class="badge {{ 's-completed' if p.status == 'Active' else 's-cancelled' }}">{{ tr(p.status) }}</span>{% if p.outcome %} <span class="muted small">{{ tr(p.outcome) }}</span>{% endif %}</td>
       </tr>
     {% else %}
       <tr><td colspan="9" class="muted">{{ tr('No pregnancy episodes match.') if q else tr('No pregnancy episodes yet.') }}</td></tr>

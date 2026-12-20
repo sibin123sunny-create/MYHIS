@@ -3997,3 +3997,33 @@ CREATE TABLE IF NOT EXISTS ob_babies (
 );
 CREATE INDEX IF NOT EXISTS ix_ob_babies_delivery_id ON ob_babies(delivery_id);
 CREATE INDEX IF NOT EXISTS ix_ob_babies_baby_patient_id ON ob_babies(baby_patient_id);
+
+-- M3-3 MTP: a termination request decided by the hospital's medical committee (Saudi Art. 22), consents, performance
+CREATE TABLE IF NOT EXISTS ob_mtp_requests (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    pregnancy_id       INTEGER NOT NULL REFERENCES ob_pregnancies(id),
+    status             TEXT    NOT NULL DEFAULT 'Requested'
+                       CHECK (status IN ('Requested', 'Approved', 'Rejected', 'Performed', 'Cancelled')),
+    gest_days          INTEGER NOT NULL,              -- at the request (from LMP / EDD or ultrasound)
+    indication         TEXT    NOT NULL,
+    clinical_summary   TEXT    NOT NULL,
+    requested_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    requested_by       INTEGER REFERENCES users(id),
+    committee          TEXT,                          -- JSON [{"name", "specialty"}] (3 or more)
+    decision_date      TEXT,
+    director           TEXT,                          -- hospital director (or designee) who authenticated it
+    decision_note      TEXT,
+    decided_at         TEXT,
+    decided_by         INTEGER REFERENCES users(id),
+    woman_consent_at   TEXT,
+    guardian_name      TEXT,
+    guardian_relation  TEXT,
+    guardian_consent_at TEXT,
+    consent_by         INTEGER REFERENCES users(id),
+    method             TEXT,
+    performed_at       TEXT,
+    performed_by       INTEGER REFERENCES users(id),
+    performed_note     TEXT,
+    cancel_reason      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ob_mtp_requests_pregnancy_id ON ob_mtp_requests(pregnancy_id);

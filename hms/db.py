@@ -46,6 +46,10 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("ob_pregnancies", "outcome", "TEXT"),          # M3-3 structured outcome (Delivered / miscarriage / … / Termination)
+    ("ob_pregnancies", "outcome_date", "TEXT"),
+    ("ob_pregnancies", "end_gest_weeks", "INTEGER"),
+    ("ob_pregnancies", "management", "TEXT"),
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("insurance_preauths", "nphies_msg_id", "INTEGER REFERENCES nphies_messages(id)"),
