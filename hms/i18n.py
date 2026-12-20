@@ -366,6 +366,9 @@ def variable_texts():
                 | set(_prot.AMR_DECISIONS) | set(_prot.REVIEW_DECISIONS) | set(_prot.SERIOUSNESS) | set(_prot.OUTCOMES) | set(_prot.ACTIONS_TAKEN) | set(_prot.CAUSALITY)
                 | set(_path.SUBCATEGORIES) | set(_path.KINDS) | set(_path.STATUSES) | set(_path.FIXATIVES) | set(_path.SLIDE_KINDS) | set(_path.STAINS)
                 | set(_path.SYNOPTIC_FIELDS) | set(_path.ADEQUACY) | set(_path.CATEGORIES) | set(_path.ADDENDUM_KINDS) | {'To accession', 'Open', 'Requested', 'Ready'}
+                | set(_path.CASE_TYPES) | set(_path.CONCORDANCE) | set(_path.REVIEW_DECISIONS) | set(_path.IMAGE_KINDS) | set(_path.BOARD_STATUSES)
+                | {t[1] for t in _path.TEMPLATES} | {f[0] for t in _path.TEMPLATES for f in t[2]}
+                | {a for t in _path.TEMPLATES for f in t[2] for a in (f[2] or '').split('|') if a}
                 | set(_mb.SPECIMENS) | set(_mb.STATUSES) | set(_mb.SIGNIFICANCE) | set(_mb.MARKERS) | set(_mb.METHODS) | set(_mb.GRAMS) | {'To receive', 'Incubation due'} | set(_mb.REPORT_KINDS) | set(_mb.BOTTLE_TYPES) | set(_mb.BOTTLE_STATUSES) | set(_mb.READINGS) | set(_mb.GROUPS)
                 | set(_mo.PLACES) | set(_mo.MANNERS) | set(_mo.PREGNANCY) | set(_mo.AUTOPSY) | set(_mo.RELEASE_TO) | set(_mo.STATUSES) | set(_mo.BODY_STATUSES) | set(_mo.SOURCES.values()) | {'To register', 'Certificate due', 'In mortuary', 'Released', 'All', 'Not certified'}
                 | set(_mr.KINDS.values()) | set(_mr.REQUESTERS) | set(_mr.ITEMS) | set(_mr.DELIVERY) | set(_mr.ROI_STATUSES) | set(_mr.QUERY_STATUSES) | {'To code', 'Coded', 'Open', 'Closed'}

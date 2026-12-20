@@ -7,7 +7,7 @@ The pathologist's sign-out (`histopathology:authorise`) writes the report into t
 authorised one-level result, so the EMR, report printing and critical-result paths work unchanged; after sign-out only
 addenda or amended reports (reason kept) change it. Blocks and slides keep an archive location and loans are recorded.
 """
-from datetime import datetime
+from datetime import date, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -34,6 +34,49 @@ THYROID = ["I – Nondiagnostic", "II – Benign", "III – Atypia of undetermin
 CATEGORIES = CERVICAL + THYROID + ["Negative for malignant cells", "Atypical cells", "Suspicious for malignancy",
                                    "Positive for malignant cells"]
 ADDENDUM_KINDS = ["Addendum", "Amended report"]
+# HP2 – CAP-style organ templates: (code, name, [(element, Required / Conditional / Optional, "answer|answer" or "")])
+REQ = ["Required", "Conditional", "Optional"]
+CANNOT = "Cannot be determined"
+LVI = "Not identified|Present|" + CANNOT
+TEMPLATES = [
+    ("GEN", "General / other", [(f, "Optional", "") for f in SYNOPTIC_FIELDS]),
+    ("BRE", "Breast – invasive carcinoma", [("Procedure", "Required", ""), ("Laterality", "Required", "Left|Right"),
+        ("Histologic type", "Required", ""), ("Histologic grade (Nottingham)", "Required", "1|2|3|" + CANNOT),
+        ("Tumour size (mm)", "Required", ""), ("Margins", "Required", ""), ("Lymphovascular invasion", "Required", LVI),
+        ("Lymph nodes (positive / examined)", "Conditional", ""), ("ER", "Required", "Positive|Negative|Pending"),
+        ("PR", "Required", "Positive|Negative|Pending"), ("HER2", "Required", "0|1+|2+ (equivocal)|3+|Pending"),
+        ("Ki-67 (%)", "Optional", ""), ("pT", "Required", ""), ("pN", "Conditional", "")]),
+    ("COL", "Colon and rectum – resection", [("Procedure", "Required", ""), ("Tumour site", "Required", ""),
+        ("Histologic type", "Required", ""), ("Histologic grade", "Required", "Low grade|High grade|" + CANNOT),
+        ("Tumour size (mm)", "Required", ""), ("Margins", "Required", ""), ("Lymphovascular invasion", "Required", LVI),
+        ("Perineural invasion", "Required", LVI), ("Lymph nodes (positive / examined)", "Conditional", ""),
+        ("Mismatch repair (MMR)", "Optional", "Proficient|Deficient|Pending"), ("pT", "Required", ""), ("pN", "Conditional", "")]),
+    ("PRO", "Prostate – needle biopsy / prostatectomy", [("Procedure", "Required", ""), ("Histologic type", "Required", ""),
+        ("Gleason score", "Required", ""), ("Grade group", "Required", "1|2|3|4|5"), ("Pattern 4 (%)", "Optional", ""),
+        ("Extraprostatic extension", "Conditional", LVI), ("Seminal vesicle invasion", "Conditional", LVI),
+        ("Margins", "Conditional", ""), ("pT", "Conditional", "")]),
+    ("LUN", "Lung – resection", [("Procedure", "Required", ""), ("Laterality", "Required", "Left|Right"),
+        ("Histologic type", "Required", ""), ("Tumour size (mm)", "Required", ""), ("Visceral pleural invasion", "Required", LVI),
+        ("Margins", "Required", ""), ("Lymphovascular invasion", "Required", LVI), ("Lymph nodes (positive / examined)", "Conditional", ""),
+        ("PD-L1", "Optional", ""), ("EGFR / ALK", "Optional", ""), ("pT", "Required", ""), ("pN", "Conditional", "")]),
+    ("THY", "Thyroid – resection", [("Procedure", "Required", ""), ("Histologic type", "Required", ""),
+        ("Tumour size (mm)", "Required", ""), ("Extrathyroidal extension", "Required", LVI), ("Margins", "Required", ""),
+        ("Vascular invasion", "Required", LVI), ("Lymph nodes (positive / examined)", "Conditional", ""), ("pT", "Required", ""),
+        ("pN", "Conditional", "")]),
+    ("END", "Endometrium – hysterectomy", [("Procedure", "Required", ""), ("Histologic type", "Required", ""),
+        ("FIGO grade", "Required", "1|2|3|" + CANNOT), ("Myometrial invasion", "Required", ""),
+        ("Cervical stromal involvement", "Required", LVI), ("Lymphovascular space invasion", "Required", LVI),
+        ("Margins", "Required", ""), ("Lymph nodes (positive / examined)", "Conditional", ""), ("FIGO stage", "Required", "")])]
+CASE_TYPES = ["Biopsy", "Resection", "Cytology"]
+SEED_TAT = [("Biopsy", 2), ("Resection", 3), ("Cytology", 2)]   # working days (CAP: ≥ 90 % of routine cases within 2 days)
+CONCORDANCE = ["Concordant", "Discordant", "Deferred"]
+REVIEW_DECISIONS = ["Agree", "Disagree"]
+IMAGE_KINDS = ["Gross", "Microscopy"]
+IMAGE_EXT = {"jpg", "jpeg", "png", "webp"}
+BOARD_STATUSES = ["To discuss", "Discussed"]
+import re as _re
+TOPO_RE = _re.compile(r"^C\d{2}\.\d$")           # ICD-O-3 topography, e.g. C50.4
+MORPH_RE = _re.compile(r"^\d{4}/[0-3]$")          # ICD-O-3 morphology with behaviour, e.g. 8500/3
 SEED = [("HP02", "Biopsy – large / resection specimen", "Histopathology", 3500),
         ("CY01", "Cervical cytology (Pap smear)", "Cytology", 300),
         ("CY02", "Fine needle aspiration cytology", "Cytology", 800),
@@ -42,7 +85,14 @@ SEED = [("HP02", "Biopsy – large / resection specimen", "Histopathology", 3500
 
 def seed_pathology(db):
     """Add the Cytology sub-category under Laboratory and the starter pathology services when their codes are free
-    (existing databases too)."""
+    (existing databases too); HP2 organ templates and turnaround targets while empty."""
+    if not db.execute("SELECT 1 FROM path_templates LIMIT 1").fetchone():
+        for code, name, fields in TEMPLATES:
+            tid = db.execute("INSERT INTO path_templates (code, name) VALUES (?, ?)", (code, name)).lastrowid
+            db.executemany("INSERT INTO path_template_fields (template_id, label, requirement, answers, sort_order) VALUES (?, ?, ?, ?, ?)",
+                           [(tid, lab, req, ans or None, i) for i, (lab, req, ans) in enumerate(fields)])
+    if not db.execute("SELECT 1 FROM path_tat_targets LIMIT 1").fetchone():
+        db.executemany("INSERT INTO path_tat_targets (case_type, days) VALUES (?, ?)", SEED_TAT)
     cat = db.execute("SELECT id FROM service_categories WHERE name = 'Laboratory'").fetchone()
     if cat is None:
         return
@@ -56,7 +106,7 @@ def seed_pathology(db):
                       VALUES (?, ?, ?, ?, ?)""", (code, name, cat["id"], subs[sub], price))
 
 
-ORDERS_SQL = """SELECT o.*, sc.name AS subcategory, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth,
+ORDERS_SQL = """SELECT o.*, v.code AS svc_code, sc.name AS subcategory, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth,
                        e.encounter_no, d.full_name AS doctor_name
                 FROM service_orders o JOIN services v ON v.id = o.service_id
                 JOIN service_subcategories sc ON sc.id = v.subcategory_id JOIN patients p ON p.id = o.patient_id
@@ -97,6 +147,48 @@ def fixation_hours(s, now=None):
         return None
 
 
+def working_days(start, end):
+    """Working days between two timestamps (Saudi weekend: Friday and Saturday not counted)."""
+    from datetime import timedelta
+    try:
+        d0 = datetime.strptime(start[:10], "%Y-%m-%d").date()
+        d1 = datetime.strptime(end[:10], "%Y-%m-%d").date() if isinstance(end, str) else end
+    except (TypeError, ValueError):
+        return None
+    n, d = 0, d0
+    while d < d1:
+        d += timedelta(days=1)
+        if d.weekday() not in (4, 5):
+            n += 1
+    return n
+
+
+def tat_target(db, case_type):
+    r = db.execute("SELECT days FROM path_tat_targets WHERE case_type = ?", (case_type or "Biopsy",)).fetchone()
+    return r["days"] if r else 2
+
+
+def tat_of(db, c):
+    """(working days so far / at sign-out, target, overdue?)"""
+    end = c["signed_out_at"] or datetime.now().date()
+    wd = working_days(c["received_at"], end)
+    t = tat_target(db, c["case_type"])
+    return wd, t, (wd is not None and wd > t)
+
+
+def template_fields(db, template_id):
+    return db.execute("SELECT * FROM path_template_fields WHERE template_id = ? ORDER BY sort_order, id", (template_id,)).fetchall()
+
+
+def synoptic_problems(db, c):
+    """Required elements of the case's template not answered ('Cannot be determined' is an answer)."""
+    if not c["template_id"]:
+        return []
+    have = dict(line.split(": ", 1) for line in (c["synoptic"] or "").splitlines() if ": " in line)
+    return [f"Synoptic report: enter {f['label']} (or Cannot be determined)."
+            for f in template_fields(db, c["template_id"]) if f["requirement"] == "Required" and not have.get(f["label"])]
+
+
 def parts_of(db, cid):
     rows = []
     for s in db.execute("SELECT * FROM path_specimens WHERE case_id = ? ORDER BY part", (cid,)).fetchall():
@@ -124,6 +216,14 @@ def report_text(db, c):
         lines.append("Category: " + c["category"])
     if c["synoptic"]:
         lines.append("Synoptic report:\n" + c["synoptic"])
+    if c["icdo_topography"] or c["icdo_morphology"]:
+        lines.append(f"ICD-O-3: {c['icdo_topography'] or '—'} / {c['icdo_morphology'] or '—'}")
+    rv = db.execute("""SELECT r.*, u.full_name FROM path_reviews r LEFT JOIN users u ON u.id = r.reviewed_by
+                       WHERE r.case_id = ? ORDER BY r.id DESC LIMIT 1""", (c["id"],)).fetchone()
+    if rv:
+        lines.append(f"Second review: {rv['decision']} ({rv['full_name'] or ''})")
+    if c["frozen_concordance"]:
+        lines.append(f"Frozen section / final diagnosis: {c['frozen_concordance']}")
     for f in db.execute("SELECT * FROM path_frozen WHERE case_id = ? AND reported_at IS NOT NULL ORDER BY id", (c["id"],)):
         lines.append(f"Frozen section ({f['reported_at'][:16]}): {f['diagnosis']}")
     return "\n\n".join(lines)
@@ -179,10 +279,12 @@ def accession(oid):
         ot = f.get("ot_case_id", type=int)
         if ot and not any(x["id"] == ot for x in ot_cases):
             ot = None
+        ctype = "Cytology" if kind == "Cytology" else ("Resection" if f.get("case_type") == "Resection" or o["svc_code"] == "HP02" else "Biopsy")
+        gen = db.execute("SELECT id FROM path_templates WHERE code = 'GEN'").fetchone()
         cid = db.execute("""INSERT INTO path_cases (case_no, kind, order_id, patient_id, ot_case_id, clinical_history,
-                                received_by) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                                received_by, case_type, template_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                          (no, kind, oid, o["patient_id"], ot, (f.get("clinical_history") or "").strip()[:1000] or None,
-                          g.user["id"])).lastrowid
+                          g.user["id"], ctype, gen["id"] if gen and kind == "Surgical" else None)).lastrowid
         db.execute("""INSERT INTO path_specimens (case_id, part, site, description, container, fixative, fixation_start)
                       VALUES (?, 'A', ?, ?, ?, ?, ?)""",
                    (cid, site, (f.get("description") or "").strip()[:300] or None,
@@ -211,10 +313,20 @@ def view(cid):
                             WHERE a.case_id = ? ORDER BY a.id""", (cid,)).fetchall()
     loans = db.execute("SELECT * FROM path_loans WHERE case_id = ? ORDER BY id DESC", (cid,)).fetchall()
     synoptic = dict(line.split(": ", 1) for line in (c["synoptic"] or "").splitlines() if ": " in line)
+    reviews = db.execute("""SELECT r.*, u.full_name AS by_name FROM path_reviews r LEFT JOIN users u ON u.id = r.reviewed_by
+                            WHERE r.case_id = ? ORDER BY r.id DESC""", (cid,)).fetchall()
+    calls = db.execute("""SELECT k.*, u.full_name AS by_name FROM path_calls k LEFT JOIN users u ON u.id = k.called_by
+                          WHERE k.case_id = ? ORDER BY k.id DESC""", (cid,)).fetchall()
+    images = db.execute("SELECT * FROM path_images WHERE case_id = ? ORDER BY id", (cid,)).fetchall()
+    templates = db.execute("SELECT * FROM path_templates WHERE active = 1 ORDER BY code = 'GEN' DESC, name").fetchall()
+    tfields = template_fields(db, c["template_id"]) if c["template_id"] else []
     ot = db.execute("""SELECT c.specimens, r.request_no FROM ot_cases c JOIN ot_requests r ON r.id = c.request_id
                        WHERE c.id = ?""", (c["ot_case_id"],)).fetchone() if c["ot_case_id"] else None
     return render_template("pathology/view.html", c=c, parts=parts_of(db, cid), slides=slides, frozen=frozen,
                            addenda=addenda, loans=loans, synoptic=synoptic, ot=ot, tat=turnaround_hours(c),
+                           reviews=reviews, calls=calls, images=images, templates=templates, tfields=tfields,
+                           tat_wd=tat_of(db, c), concordance=CONCORDANCE, review_decisions=REVIEW_DECISIONS, image_kinds=IMAGE_KINDS,
+                           cannot=CANNOT,
                            fixatives=FIXATIVES, slide_kinds=SLIDE_KINDS, stains=STAINS, fields=SYNOPTIC_FIELDS,
                            adequacy=ADEQUACY, categories=CATEGORIES, addendum_kinds=ADDENDUM_KINDS,
                            now=datetime.now().strftime("%Y-%m-%dT%H:%M"))
@@ -445,13 +557,21 @@ def report(cid):
     if _locked(c):
         flash("The case is signed out: add an addendum or amended report instead.", "error")
         return redirect(url_for("pathology.view", cid=cid))
-    synoptic = "\n".join(f"{k}: {(f.get('syn_' + str(i)) or '').strip()[:200]}" for i, k in enumerate(SYNOPTIC_FIELDS)
+    tpl = db.execute("SELECT * FROM path_templates WHERE id = ? AND active = 1", (f.get("template_id", type=int),)).fetchone()
+    tid = tpl["id"] if tpl else c["template_id"]
+    fields = template_fields(db, tid) if tid else []
+    labels = [x["label"] for x in fields] if fields else SYNOPTIC_FIELDS
+    synoptic = "\n".join(f"{k}: {(f.get('syn_' + str(i)) or '').strip()[:200]}" for i, k in enumerate(labels)
                          if (f.get('syn_' + str(i)) or "").strip()) or None
     adequacy = f.get("adequacy") if f.get("adequacy") in ADEQUACY else None
     category = f.get("category") if f.get("category") in CATEGORIES else None
-    db.execute("""UPDATE path_cases SET microscopic = ?, diagnosis = ?, synoptic = ?, adequacy = ?, category = ?
-                  WHERE id = ?""", ((f.get("microscopic") or "").strip()[:8000] or None,
-                                    (f.get("diagnosis") or "").strip()[:2000] or None, synoptic, adequacy, category, cid))
+    topo = (f.get("icdo_topography") or "").strip().upper()[:6] or None
+    morph = (f.get("icdo_morphology") or "").strip()[:6] or None
+    db.execute("""UPDATE path_cases SET microscopic = ?, diagnosis = ?, synoptic = ?, adequacy = ?, category = ?, template_id = ?,
+                  malignant = ?, unexpected = ?, icdo_topography = ?, icdo_morphology = ?, frozen_concordance = ? WHERE id = ?""",
+               ((f.get("microscopic") or "").strip()[:8000] or None, (f.get("diagnosis") or "").strip()[:2000] or None, synoptic,
+                adequacy, category, tid, 1 if f.get("malignant") else 0, 1 if f.get("unexpected") else 0, topo, morph,
+                f.get("frozen_concordance") if f.get("frozen_concordance") in CONCORDANCE else None, cid))
     audit("update", "path_case", cid)
     if f.get("action") != "sign_out":
         db.commit()
@@ -473,6 +593,21 @@ def report(cid):
         errors.append("Some requested slides are not ready yet.")
     if db.execute("SELECT 1 FROM path_frozen WHERE case_id = ? AND reported_at IS NULL", (cid,)).fetchone():
         errors.append("A frozen section is not reported yet.")
+    elif db.execute("SELECT 1 FROM path_frozen WHERE case_id = ?", (cid,)).fetchone() and not c["frozen_concordance"]:
+        errors.append("Record whether the frozen section agrees with the final diagnosis.")
+    errors += synoptic_problems(db, c)
+    if c["malignant"]:
+        if not (c["icdo_topography"] and TOPO_RE.match(c["icdo_topography"])):
+            errors.append("A malignant case needs the ICD-O-3 topography (e.g. C50.4).")
+        if not (c["icdo_morphology"] and MORPH_RE.match(c["icdo_morphology"]) and c["icdo_morphology"][-1] in "23"):
+            errors.append("A malignant case needs the ICD-O-3 morphology with behaviour /2 or /3 (e.g. 8500/3).")
+        rv = db.execute("SELECT * FROM path_reviews WHERE case_id = ? ORDER BY id DESC LIMIT 1", (cid,)).fetchone()
+        if rv is None or rv["decision"] != "Agree":
+            errors.append("A malignant diagnosis needs a second pathologist's review (Agree) before sign-out.")
+        elif rv["reviewed_by"] == g.user["id"]:
+            errors.append("The second review must be by another pathologist than the one signing out.")
+    if c["unexpected"] and not db.execute("SELECT 1 FROM path_calls WHERE case_id = ? AND read_back = 1", (cid,)).fetchone():
+        errors.append("An unexpected finding must be called to the clinician (with read-back) before sign-out.")
     if errors:
         db.commit()
         for m in errors:
@@ -481,6 +616,9 @@ def report(cid):
     rid = _write_result(db, c)
     db.execute("""UPDATE path_cases SET status = 'Reported', signed_out_by = ?, signed_out_at = datetime('now', 'localtime'),
                   result_id = ? WHERE id = ?""", (g.user["id"], rid, cid))
+    if c["malignant"]:  # Saudi Cancer Registry case log (mandatory notification) and tumour board list
+        db.execute("""INSERT OR IGNORE INTO path_cancer_cases (case_id, patient_id, topography, morphology, diagnosis_date)
+                      VALUES (?, ?, ?, ?, date('now', 'localtime'))""", (cid, c["patient_id"], c["icdo_topography"], c["icdo_morphology"]))
     audit("sign_out", "path_case", cid)
     db.commit()
     flash(f"Case {c['case_no']} signed out: the report is on the patient's chart.", "success")
@@ -588,7 +726,153 @@ def print_report(cid):
                             WHERE a.case_id = ? ORDER BY a.id""", (cid,)).fetchall()
     audit("print", "path_case", cid)
     db.commit()
-    return render_template("pathology/print.html", c=c, parts=parts_of(db, cid), addenda=addenda,
+    return render_template("pathology/print.html", images=db.execute("SELECT * FROM path_images WHERE case_id = ? ORDER BY id", (cid,)).fetchall(), c=c, parts=parts_of(db, cid), addenda=addenda,
                            synoptic=[line.split(": ", 1) for line in (c["synoptic"] or "").splitlines() if ": " in line],
                            frozen=db.execute("SELECT * FROM path_frozen WHERE case_id = ? AND reported_at IS NOT NULL",
                                              (cid,)).fetchall())
+
+
+# ---------------- HP2: second review, critical calls, images, cancer log / tumour board, turnaround ----------------
+
+@bp.route("/<int:cid>/review", methods=("POST",))
+@requires("histopathology", "authorise")
+def review(cid):
+    """Second pathologist's review (intradepartmental consultation): Agree / Disagree with a note."""
+    db = get_db()
+    c = _case(db, cid)
+    decision, note = request.form.get("decision"), (request.form.get("note") or "").strip()[:500]
+    if _locked(c):
+        flash("The case is signed out.", "error")
+    elif decision not in REVIEW_DECISIONS:
+        flash("Choose agree or disagree.", "error")
+    elif decision == "Disagree" and not note:
+        flash("Enter the reason for disagreeing.", "error")
+    else:
+        db.execute("INSERT INTO path_reviews (case_id, decision, note, reviewed_by) VALUES (?, ?, ?, ?)", (cid, decision, note or None, g.user["id"]))
+        audit("review", "path_case", cid, decision)
+        db.commit()
+        flash(f"Second review recorded: {decision}.", "success")
+    return redirect(url_for("pathology.view", cid=cid) + "#review")
+
+
+@bp.route("/<int:cid>/call", methods=("POST",))
+@requires("histopathology", "create")
+def call(cid):
+    """Critical / unexpected finding called to the clinician (read-back required)."""
+    db = get_db()
+    _case(db, cid)
+    f = request.form
+    to, what = (f.get("called_to") or "").strip()[:100], (f.get("result") or "").strip()[:300]
+    if not to or not what:
+        flash("Enter who was called and what was reported.", "error")
+    elif not f.get("read_back"):
+        flash("The result must be read back by the receiver: tick read back.", "error")
+    else:
+        db.execute("INSERT INTO path_calls (case_id, called_to, result, read_back, called_by) VALUES (?, ?, ?, 1, ?)", (cid, to, what, g.user["id"]))
+        audit("critical_call", "path_case", cid, to)
+        db.commit()
+        flash("Call logged.", "success")
+    return redirect(url_for("pathology.view", cid=cid) + "#calls")
+
+
+@bp.route("/<int:cid>/image", methods=("POST",))
+@requires("histopathology", "create")
+def add_image(cid):
+    import os, secrets
+    from flask import current_app
+    db = get_db()
+    _case(db, cid)
+    kind = request.form.get("kind")
+    up = request.files.get("file")
+    ext = up.filename.rsplit(".", 1)[-1].lower() if up and up.filename and "." in up.filename else ""
+    if kind not in IMAGE_KINDS:
+        flash("Choose gross or microscopy.", "error")
+    elif ext not in IMAGE_EXT:
+        flash("Choose a JPG, PNG or WEBP image.", "error")
+    else:
+        name = f"path-{cid}-{secrets.token_hex(8)}.{ext}"
+        up.save(os.path.join(current_app.config["UPLOAD_DIR"], name))
+        iid = db.execute("INSERT INTO path_images (case_id, kind, file, caption, uploaded_by) VALUES (?, ?, ?, ?, ?)",
+                         (cid, kind, name, (request.form.get("caption") or "").strip()[:200] or None, g.user["id"])).lastrowid
+        audit("upload", "path_image", iid)
+        db.commit()
+        flash("Image added.", "success")
+    return redirect(url_for("pathology.view", cid=cid) + "#images")
+
+
+@bp.route("/image/<int:iid>")
+@requires("histopathology", "view")
+def image(iid):
+    import os
+    from flask import current_app, send_from_directory
+    im = get_db().execute("SELECT * FROM path_images WHERE id = ?", (iid,)).fetchone()
+    if im is None:
+        abort(404)
+    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(im["file"]))
+
+
+@bp.route("/cancer", methods=("GET", "POST"))
+@requires("histopathology", "view")
+def cancer():
+    """Cancer case log (Saudi Cancer Registry notification, mandatory since the MOH decree of 1992) and tumour board."""
+    import csv, io as _io
+    from flask import Response
+    db = get_db()
+    if request.method == "POST":
+        if not can("histopathology", "create"):
+            abort(403)
+        f = request.form
+        kid = f.get("id", type=int)
+        if f.get("what") == "notify":
+            ref = (f.get("registry_ref") or "").strip()[:60]
+            db.execute("""UPDATE path_cancer_cases SET notified_at = datetime('now', 'localtime'), notified_by = ?, registry_ref = ?
+                          WHERE id = ? AND notified_at IS NULL""", (g.user["id"], ref or None, kid))
+            audit("registry_notify", "path_cancer_case", kid)
+            flash("Notification recorded.", "success")
+        elif f.get("what") == "board":
+            decision = (f.get("decision") or "").strip()[:1000]
+            if not decision:
+                flash("Enter the tumour board decision.", "error")
+                return redirect(url_for("pathology.cancer"))
+            db.execute("""UPDATE path_cancer_cases SET board_status = 'Discussed', board_date = ?, board_decision = ?, board_by = ?
+                          WHERE id = ?""", ((f.get("board_date") or "")[:10] or date.today().isoformat(), decision, g.user["id"], kid))
+            audit("tumour_board", "path_cancer_case", kid)
+            flash("Tumour board decision recorded.", "success")
+        else:
+            abort(400)
+        db.commit()
+        return redirect(url_for("pathology.cancer"))
+    rows = db.execute("""SELECT k.*, c.case_no, c.diagnosis, p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth
+                         FROM path_cancer_cases k JOIN path_cases c ON c.id = k.case_id JOIN patients p ON p.id = k.patient_id
+                         WHERE p.deleted = 0 ORDER BY k.id DESC LIMIT 500""").fetchall()
+    if request.args.get("format") == "csv":
+        buf = _io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["Case", "MRN", "Patient", "Sex", "Date of birth", "Diagnosis date", "Topography", "Morphology", "Diagnosis",
+                    "Notified", "Registry ref"])
+        for r in rows:
+            w.writerow([r["case_no"], r["mrn"], r["patient_name"], r["gender"] or "", r["date_of_birth"] or "", r["diagnosis_date"],
+                        r["topography"], r["morphology"], r["diagnosis"], r["notified_at"] or "", r["registry_ref"] or ""])
+        audit("export", "path_cancer_log", None)
+        db.commit()
+        return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=cancer-cases.csv"})
+    return render_template("pathology/cancer.html", rows=rows, today_iso=date.today().isoformat())
+
+
+@bp.route("/turnaround")
+@requires("histopathology", "view")
+def turnaround():
+    """Turnaround in working days against the targets: overdue open cases and the % signed out within target per month."""
+    db = get_db()
+    open_rows = [{"c": c, "tat": tat_of(db, c)} for c in db.execute(f"{CASE_SQL} AND c.status != 'Reported' ORDER BY c.id").fetchall()]
+    months = {}
+    for c in db.execute(f"{CASE_SQL} AND c.status = 'Reported' AND c.signed_out_at >= date('now', 'localtime', '-365 days')").fetchall():
+        wd, t, late = tat_of(db, c)
+        m = months.setdefault(c["signed_out_at"][:7], {"n": 0, "ok": 0})
+        m["n"] += 1
+        m["ok"] += 0 if late else 1
+    for m in months.values():
+        m["pct"] = round(100 * m["ok"] / m["n"]) if m["n"] else None
+    return render_template("pathology/turnaround.html", overdue=[x for x in open_rows if x["tat"][2]],
+                           months=sorted(months.items(), reverse=True),
+                           targets=db.execute("SELECT * FROM path_tat_targets ORDER BY case_type").fetchall())

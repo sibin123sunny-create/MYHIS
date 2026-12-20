@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Cancer cases & tumour board") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Cancer cases & tumour board") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('pathology.cancer', format='csv') }}">{{ tr("Export CSV") }}</a>
+    <a class="btn ghost" href="{{ url_for('pathology.index', tab='Open') }}">{{ tr("← Cases") }}</a></div></div>
+<p class="muted small">{{ tr("Every new cancer diagnosis must be notified to the Saudi Cancer Registry (ICD-O-3 topography and morphology). Malignant cases are listed here at sign-out.") }}</p>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Case") }}</th><th>{{ tr("Patient") }}</th><th>ICD-O-3</th><th>{{ tr("Diagnosis") }}</th><th>{{ tr("Registry") }}</th><th>{{ tr("Tumour board") }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td><a class="mono" href="{{ url_for('pathology.view', cid=r.case_id) }}">{{ r.case_no }}</a><div class="muted small">{{ r.diagnosis_date|nice_date }}</div></td>
+    <td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td><td class="mono">{{ r.topography }} / {{ r.morphology }}</td><td class="small">{{ r.diagnosis }}</td>
+    <td>{% if r.notified_at %}{{ tr("Notified") }} {{ r.notified_at|nice_date }}{% if r.registry_ref %} · {{ r.registry_ref }}{% endif %}
+      {% elif can('histopathology', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="notify"><input type="hidden" name="id" value="{{ r.id }}">
+        <input name="registry_ref" maxlength="60" size="10" placeholder="{{ tr('Reference') }}" aria-label="{{ tr('Reference') }}"><button class="btn small">{{ tr("Mark notified") }}</button></form>{% else %}<span class="badge allergy">{{ tr("Not notified") }}</span>{% endif %}</td>
+    <td>{% if r.board_status == 'Discussed' %}{{ tr("Discussed") }} {{ r.board_date|nice_date }}<div class="small">{{ r.board_decision }}</div>
+      {% elif can('histopathology', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="board"><input type="hidden" name="id" value="{{ r.id }}">
+        <input type="date" name="board_date" value="{{ today_iso }}" aria-label="{{ tr('Date') }}"><input name="decision" maxlength="1000" class="grow" placeholder="{{ tr('Decision (e.g. surgery then adjuvant chemotherapy)') }}" aria-label="{{ tr('Decision') }}"><button class="btn small">{{ tr("Record") }}</button></form>{% else %}{{ tr("To discuss") }}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

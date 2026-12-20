@@ -2,6 +2,8 @@
 {% block title %}{{ tr("Histopathology & Cytology") }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ tr("Histopathology & Cytology") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('pathology.cancer') }}">{{ tr("Cancer cases & tumour board") }}</a>
+    <a class="btn ghost" href="{{ url_for('pathology.turnaround') }}">{{ tr("Turnaround") }}</a></div>
   <form class="toolbar" method="get"><input type="hidden" name="tab" value="{{ tab if tab != 'To accession' else 'Open' }}"><input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Case no., MRN or name') }}" aria-label="{{ tr('Search') }}"><button class="btn">{{ tr("Search") }}</button></form></div>
 <nav class="tabs">{% for t in ['To accession', 'Open'] + statuses %}<a href="{{ url_for('pathology.index', tab=t) }}" class="{{ 'on' if t == tab }}">{{ tr(t) }}</a>{% endfor %}</nav>
 <div class="card"><div class="table-wrap"><table>

@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **44**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **45**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~26 min, 333 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~26 min, 334 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -167,6 +167,13 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Histopathology HP2 (20 Dec):** organ synoptic templates (`path_templates` / `path_template_fields`, seeded GEN,
+  breast with ER / PR / HER2 / Ki-67, colorectal, prostate, lung, thyroid, endometrium; `synoptic_problems` blocks
+  sign-out on an empty Required element); malignant cases need ICD-O-3 topography / morphology (/2 or /3) and a
+  different pathologist's *Agree* (`path_reviews`); an *unexpected* finding needs a read-back call (`path_calls`); a frozen
+  section needs `frozen_concordance`; sign-out of a malignant case writes `path_cancer_cases` (Saudi Cancer Registry
+  notification, tumour board decision, CSV `pathology.cancer`); working-day turnaround against `path_tat_targets`
+  (`tat_of`, `pathology.turnaround`); `path_images` on the case and print.
 - **Microbiology MB2 (20 Dec):** `micro.report(kind)` interim (no growth so far, refused once there is an isolate) /
   preliminary (a positive blood / CSF needs a read-back call in `micro_calls` first) / final (no-growth final only after
   `micro_incubation` hours or the entered no-growth hours; after `micro.amend` the final is *Amended*); each is a

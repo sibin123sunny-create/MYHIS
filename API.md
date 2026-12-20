@@ -1211,6 +1211,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/service/pathology/<int:cid>/addendum` | `pathology.addendum` | histopathology (authorise) | After sign-out: addendum or amended report (reason required; previous diagnosis kept); the EMR result is updated. (HP) |
 | POST | `/service/pathology/<int:cid>/loan` | `pathology.loan` | histopathology (create) | Lend blocks / slides or record their return. (HP) |
 | GET | `/service/pathology/<int:cid>/print` | `pathology.print_report` | histopathology (print) | Signed-out histopathology / cytology report with addenda (audited). (HP) |
+| POST | `/service/pathology/<int:cid>/review` | `pathology.review` | histopathology (authorise) | Second pathologist's review: Agree / Disagree with a note; a malignant case needs Agree by another pathologist before sign-out (HP2). |
+| POST | `/service/pathology/<int:cid>/call` | `pathology.call` | histopathology (create) | Critical / unexpected finding call with read-back; required before sign-out of an unexpected finding (HP2). |
+| POST | `/service/pathology/<int:cid>/image` | `pathology.add_image` | histopathology (create) | Gross / microscopy photo (JPG, PNG, WEBP) on the case and the printed report (HP2). |
+| GET | `/service/pathology/image/<int:iid>` | `pathology.image` | histopathology (view) | Serve a case image (HP2). |
+| GET, POST | `/service/pathology/cancer` | `pathology.cancer` | histopathology (view; create to record) | Cancer case log (Saudi Cancer Registry notification, ICD-O-3) and tumour board decisions; ?format=csv export (audited) (HP2). |
+| GET | `/service/pathology/turnaround` | `pathology.turnaround` | histopathology (view) | Working-day turnaround against the targets: overdue open cases and % within target per month (HP2). |
 | GET | `/service/microbiology/` | `micro.index` | microbiology (view) | Culture orders to receive (billed Microbiology services without a case) and cases by status. (MB) |
 | GET, POST | `/service/microbiology/receive/<int:oid>` | `micro.receive` | microbiology (create) | Receive the specimen (type, source): MB case number. (MB) |
 | GET | `/service/microbiology/<int:cid>` | `micro.view` | microbiology (view) | Case: Gram stain, culture, isolates with susceptibility, report buttons. (MB) |

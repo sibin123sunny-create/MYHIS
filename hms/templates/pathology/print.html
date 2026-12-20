@@ -13,6 +13,7 @@
 {% if c.category %}<p><strong>{{ tr("Category") }}:</strong> {{ tr(c.category) }}</p>{% endif %}
 {% if synoptic %}<table>{% for k, v in synoptic %}<tr><td>{{ tr(k) }}</td><td>{{ v }}</td></tr>{% endfor %}</table>{% endif %}
 <h2>{{ tr("Diagnosis") }}</h2><p>{{ c.diagnosis }}</p>
+{% for im in images %}<figure><img src="{{ url_for('pathology.image', iid=im.id) }}" alt="{{ tr(im.kind) }}" width="220"><figcaption class="small">{{ tr(im.kind) }}{% if im.caption %} · {{ im.caption }}{% endif %}</figcaption></figure>{% endfor %}
 {% for a in addenda %}<p><strong>{{ tr(a.kind) }}</strong> ({{ a.created_at|nice_date }}, {{ a.by_name }}): {{ a.text }}{% if a.reason %} – {{ a.reason }}{% endif %}</p>{% endfor %}
 <p class="sign">{{ tr("Pathologist") }}: {{ c.signed_out_by_name or '' }}</p>
 {% endblock %}

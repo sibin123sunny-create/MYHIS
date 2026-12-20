@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Turnaround") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Turnaround") }}</h1><a class="btn ghost" href="{{ url_for('pathology.index', tab='Open') }}">{{ tr("← Cases") }}</a></div>
+<p class="muted small">{{ tr("Targets in working days (Friday and Saturday not counted):") }} {% for t in targets %}{{ tr(t.case_type) }} {{ t.days }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<section class="card"><h2>{{ tr("Overdue cases") }}</h2>
+  {% for x in overdue %}<p class="small"><a class="mono" href="{{ url_for('pathology.view', cid=x.c.id) }}">{{ x.c.case_no }}</a> · {{ x.c.patient_name }} · {{ tr(x.c.case_type or 'Biopsy') }} · {{ tr("%(a)s of %(b)s working days", a=x.tat[0], b=x.tat[1]) }} · {{ tr(x.c.status) }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+</section>
+<section class="card"><h2>{{ tr("Signed out within target") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Month") }}</th><th>{{ tr("Cases") }}</th><th>{{ tr("Within target") }}</th><th>%</th></tr></thead>
+  <tbody>{% for m, v in months %}<tr><td>{{ m }}</td><td>{{ v.n }}</td><td>{{ v.ok }}</td><td>{{ v.pct }}{% if v.pct is not none and v.pct < 90 %} <span class="badge allergy">{{ tr("below 90%") }}</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

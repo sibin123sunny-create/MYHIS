@@ -53,6 +53,13 @@ EXTRA_COLUMNS = [
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("micro_cases", "amend_reason", "TEXT"),
+    ("path_cases", "case_type", "TEXT"),  # HP2: Biopsy / Resection / Cytology (turnaround target)
+    ("path_cases", "template_id", "INTEGER REFERENCES path_templates(id)"),  # HP2: organ synoptic template
+    ("path_cases", "malignant", "INTEGER NOT NULL DEFAULT 0"),
+    ("path_cases", "unexpected", "INTEGER NOT NULL DEFAULT 0"),
+    ("path_cases", "icdo_topography", "TEXT"),
+    ("path_cases", "icdo_morphology", "TEXT"),
+    ("path_cases", "frozen_concordance", "TEXT"),
     ("micro_organisms", "group_name", "TEXT"),  # MB2: Enterobacterales, Pseudomonas, … (panel + cascade)
     ("micro_antibiotics", "generic_id", "INTEGER REFERENCES drug_generics(id)"),  # MB2: link to pharmacy (bug–drug mismatch)
     ("micro_ast", "forced", "INTEGER NOT NULL DEFAULT 0"),  # MB2: reported despite a cascade rule  # MB2: reason while a final report is reopened for amendment

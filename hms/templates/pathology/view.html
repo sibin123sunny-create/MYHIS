@@ -4,7 +4,7 @@
 {% set locked = c.status == 'Reported' %}
 <div class="head">
   <div><h1><span class="mono">{{ c.case_no }}</span> <span class="badge">{{ tr(c.status) }}</span></h1>
-    <p class="muted">{{ c.patient_name }} <span class="mono">{{ c.mrn }}</span>{% if c.date_of_birth %} · {{ age(c.date_of_birth) }} {{ tr("yrs") }}{% endif %}{% if c.gender %} · {{ tr(c.gender) }}{% endif %} · {{ tr(c.kind) }} · {{ c.service_name }} · {{ c.doctor_name }}{% if tat is not none %} · {{ tr("Turnaround (h)") }} {{ tat }}{% endif %}</p></div>
+    <p class="muted">{{ c.patient_name }} <span class="mono">{{ c.mrn }}</span>{% if c.date_of_birth %} · {{ age(c.date_of_birth) }} {{ tr("yrs") }}{% endif %}{% if c.gender %} · {{ tr(c.gender) }}{% endif %} · {{ tr(c.kind) }} · {{ c.service_name }} · {{ c.doctor_name }}{% if tat is not none %} · {{ tr("Turnaround (h)") }} {{ tat }}{% endif %}{% if tat_wd[0] is not none %} · {{ tr("%(a)s of %(b)s working days", a=tat_wd[0], b=tat_wd[1]) }}{% if tat_wd[2] %} <span class="badge allergy">{{ tr("Overdue") }}</span>{% endif %}{% endif %}{% if c.malignant %} <span class="badge allergy">{{ tr("Malignant") }}</span>{% endif %}</p></div>
   <div class="actions">{% if locked and can('histopathology', 'print') %}<a class="btn ghost" href="{{ url_for('pathology.print_report', cid=c.id) }}" target="_blank">{{ tr("Print report") }}</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('pathology.index', tab='Open') }}">{{ tr("← Cases") }}</a></div>
 </div>
@@ -73,6 +73,8 @@
     {% if c.category %}<p><strong>{{ tr("Category") }}:</strong> {{ tr(c.category) }}</p>{% endif %}
     {% for k, v in synoptic.items() %}<p class="small"><strong>{{ tr(k) }}:</strong> {{ v }}</p>{% endfor %}
     <p><strong>{{ tr("Diagnosis") }}:</strong> {{ c.diagnosis }}</p>
+    {% if c.icdo_topography %}<p class="small">ICD-O-3: <span class="mono">{{ c.icdo_topography }} / {{ c.icdo_morphology }}</span></p>{% endif %}
+    {% if c.frozen_concordance %}<p class="small">{{ tr("Frozen section / final diagnosis") }}: {{ tr(c.frozen_concordance) }}</p>{% endif %}
     <p class="muted small">{{ tr("Signed out") }} {{ c.signed_out_at|nice_date }} {{ c.signed_out_at[11:16]|time12 }} · {{ c.signed_out_by_name or '' }}</p>
   {% elif can('histopathology', 'create') %}
   <form method="post" action="{{ url_for('pathology.report', cid=c.id) }}">
@@ -81,12 +83,43 @@
     {% if c.kind == 'Cytology' %}<div class="fgrid">
       <div class="fld span2"><label>{{ tr("Specimen adequacy") }}</label><select name="adequacy"><option value=""></option>{% for a in adequacy %}<option value="{{ a }}" {{ 'selected' if c.adequacy == a }}>{{ tr(a) }}</option>{% endfor %}</select></div>
       <div class="fld span2"><label>{{ tr("Category (Bethesda)") }}</label><select name="category"><option value=""></option>{% for a in categories %}<option value="{{ a }}" {{ 'selected' if c.category == a }}>{{ tr(a) }}</option>{% endfor %}</select></div></div>
-    {% else %}<details {{ 'open' if synoptic }}><summary class="small">{{ tr("Synoptic cancer report") }}</summary><div class="fgrid">
-      {% for k in fields %}<div class="fld"><label>{{ tr(k) }}</label><input name="syn_{{ loop.index0 }}" maxlength="200" value="{{ synoptic.get(k, '') }}"></div>{% endfor %}</div></details>{% endif %}
+    {% else %}<details {{ 'open' if synoptic or c.malignant }}><summary class="small">{{ tr("Synoptic cancer report") }}</summary>
+      <div class="inline-row"><label class="small">{{ tr("Template") }} <select name="template_id">{% for t in templates %}<option value="{{ t.id }}" {{ 'selected' if c.template_id == t.id }}>{{ tr(t.name) }}</option>{% endfor %}</select></label>
+        <span class="muted small">{{ tr("Choose the organ template and save the draft to show its elements.") }}</span></div>
+      <div class="fgrid">
+      {% if tfields %}{% for x in tfields %}{% set opts = (x.answers or '').split('|') if x.answers else [] %}<div class="fld"><label>{{ tr(x.label) }}{% if x.requirement == 'Required' %} <span class="req">*</span>{% elif x.requirement == 'Conditional' %} <span class="muted small">({{ tr("if applicable") }})</span>{% endif %}</label>
+        {% if opts %}<select name="syn_{{ loop.index0 }}"><option value=""></option>{% for o in opts %}<option value="{{ o }}" {{ 'selected' if synoptic.get(x.label) == o }}>{{ tr(o) }}</option>{% endfor %}</select>
+        {% else %}<input name="syn_{{ loop.index0 }}" maxlength="200" value="{{ synoptic.get(x.label, '') }}" placeholder="{{ tr(cannot) if x.requirement == 'Required' else '' }}">{% endif %}</div>{% endfor %}
+      {% else %}{% for k in fields %}<div class="fld"><label>{{ tr(k) }}</label><input name="syn_{{ loop.index0 }}" maxlength="200" value="{{ synoptic.get(k, '') }}"></div>{% endfor %}{% endif %}</div></details>{% endif %}
     <label>{{ tr("Diagnosis") }}<textarea name="diagnosis" rows="2" maxlength="2000">{{ c.diagnosis or '' }}</textarea></label>
+    <div class="fgrid">
+      <div class="fld"><label class="check"><input type="checkbox" name="malignant" value="1" {{ 'checked' if c.malignant }}> {{ tr("Malignant (cancer registry, second review)") }}</label></div>
+      <div class="fld"><label>{{ tr("ICD-O-3 topography") }}</label><input name="icdo_topography" maxlength="6" placeholder="C50.4" value="{{ c.icdo_topography or '' }}"></div>
+      <div class="fld"><label>{{ tr("ICD-O-3 morphology") }}</label><input name="icdo_morphology" maxlength="6" placeholder="8500/3" value="{{ c.icdo_morphology or '' }}"></div>
+      <div class="fld"><label class="check"><input type="checkbox" name="unexpected" value="1" {{ 'checked' if c.unexpected }}> {{ tr("Unexpected / critical finding (call the clinician)") }}</label></div>
+      {% if frozen %}<div class="fld"><label>{{ tr("Frozen section / final diagnosis") }}</label><select name="frozen_concordance"><option value=""></option>{% for x in concordance %}<option value="{{ x }}" {{ 'selected' if c.frozen_concordance == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>{% endif %}
+    </div>
     <div class="form-actions"><button class="btn" name="action" value="save">{{ tr("Save draft") }}</button>
       {% if can('histopathology', 'authorise') %}<button class="btn primary" name="action" value="sign_out">{{ tr("Sign out") }}</button>{% endif %}</div>
   </form>{% endif %}
+</section>
+<section class="card" id="review"><h2>{{ tr("Second pathologist review") }}</h2>
+  {% for r in reviews %}<p class="small"><strong>{{ tr(r.decision) }}</strong> · {{ r.by_name or '' }} · {{ r.reviewed_at[:16] }}{% if r.note %} · {{ r.note }}{% endif %}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if not locked and can('histopathology', 'authorise') %}<form method="post" action="{{ url_for('pathology.review', cid=c.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="decision" aria-label="{{ tr('Decision') }}">{% for d in review_decisions %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select>
+    <input name="note" maxlength="500" class="grow" placeholder="{{ tr('Note (required to disagree)') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Record review") }}</button></form>{% endif %}
+</section>
+<section class="card" id="calls"><h2>{{ tr("Critical result calls") }}</h2>
+  {% for k in calls %}<p class="small">{{ k.called_at[5:16] }} · {{ tr("to") }} {{ k.called_to }} · {{ k.result }} · {{ tr("read back") }} · {{ k.by_name or '' }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('histopathology', 'create') %}<form method="post" action="{{ url_for('pathology.call', cid=c.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="called_to" maxlength="100" required placeholder="{{ tr('Clinician called') }}" aria-label="{{ tr('Clinician called') }}"><input name="result" maxlength="300" required class="grow" placeholder="{{ tr('Result given') }}" aria-label="{{ tr('Result given') }}">
+    <label class="check small"><input type="checkbox" name="read_back" value="1"> {{ tr("Read back") }}</label><button class="btn small">{{ tr("Log call") }}</button></form>{% endif %}
+</section>
+<section class="card" id="images"><h2>{{ tr("Images") }}</h2>
+  <div class="inline-row">{% for im in images %}<figure class="small"><a href="{{ url_for('pathology.image', iid=im.id) }}" target="_blank"><img src="{{ url_for('pathology.image', iid=im.id) }}" alt="{{ tr(im.kind) }}" width="160"></a><figcaption>{{ tr(im.kind) }}{% if im.caption %} · {{ im.caption }}{% endif %}</figcaption></figure>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</div>
+  {% if can('histopathology', 'create') %}<form method="post" action="{{ url_for('pathology.add_image', cid=c.id) }}" enctype="multipart/form-data" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="kind" aria-label="{{ tr('Kind') }}">{% for k in image_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select>
+    <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp" required aria-label="{{ tr('Image') }}"><input name="caption" maxlength="200" placeholder="{{ tr('Caption') }}" aria-label="{{ tr('Caption') }}"><button class="btn small">{{ tr("Add image") }}</button></form>{% endif %}
 </section>
 {% if locked %}<section class="card" id="addenda">
   <h2>{{ tr("Addenda and amended reports") }}</h2>

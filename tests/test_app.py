@@ -15984,6 +15984,9 @@ def test_hp_histopathology_case_to_signed_out_report(client, app):
     post("/frozen", frozen_id=fid, diagnosis="Benign melanocytic lesion", called_to="Dr Surgeon (OT 2)")
     r = post("/report", microscopic="Nests of naevus cells", diagnosis="Compound naevus, completely excised", syn_4="Clear",
              action="sign_out")
+    assert "Record whether the frozen section agrees with the final diagnosis." in r  # HP2
+    r = post("/report", microscopic="Nests of naevus cells", diagnosis="Compound naevus, completely excised", syn_4="Clear",
+             frozen_concordance="Concordant", action="sign_out")
     assert "signed out: the report is on the patient&#39;s chart." in r
     with app.app_context():
         db = get_db()
@@ -16677,3 +16680,74 @@ def test_mb2_reports_over_days_panels_cascade_and_mismatch(client, app):
         case_no = db.execute("SELECT case_no FROM micro_cases WHERE id = ?", (cid,)).fetchone()[0]
         db.commit()
     assert case_no in client.get("/service/microbiology/?tab=Incubation+due").get_data(as_text=True)
+
+
+def test_hp2_templates_icdo_second_review_cancer_log_turnaround(client, app):
+    """HP2: breast template's required elements block sign-out, malignant needs ICD-O-3 and another pathologist's Agree,
+    an unexpected finding needs a read-back call, sign-out writes the cancer log (registry notification, tumour board,
+    CSV), working-day turnaround with overdue list, images on the case."""
+    login(client)
+    make_user(client, app, "path2", privs=["histopathology:view", "histopathology:create", "histopathology:authorise"])
+    eid, pid, orders = order_and_bill(client, app, ["L015"])
+    bio = orders["L015"]
+    bill_orders(client, pid, [bio])
+    t = token(client, f"/service/pathology/accession/{bio['id']}")
+    client.post(f"/service/pathology/accession/{bio['id']}", data={"_csrf": t, "site": "Breast, left", "fixative": "10% neutral buffered formalin"})
+    with app.app_context():
+        db = get_db()
+        cid = db.execute("SELECT id FROM path_cases WHERE order_id = ?", (bio["id"],)).fetchone()[0]
+        bre = db.execute("SELECT id FROM path_templates WHERE code = 'BRE'").fetchone()[0]
+        db.execute("UPDATE path_cases SET status = 'Slides ready', received_at = datetime('now', 'localtime', '-14 days') WHERE id = ?", (cid,))
+        db.commit()
+    url = f"/service/pathology/{cid}"
+    post = lambda path, **kw: client.post(url + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    post("/report", template_id=bre, diagnosis="Invasive carcinoma of no special type", action="save")
+    page = client.get(url).get_data(as_text=True)
+    assert "HER2" in page and "Overdue" in page
+    assert "Overdue cases" in client.get("/service/pathology/turnaround").get_data(as_text=True)
+    with app.app_context():
+        fields = [f["label"] for f in get_db().execute("SELECT label FROM path_template_fields WHERE template_id = ? ORDER BY sort_order, id", (bre,))]
+    syn = {f"syn_{i}": "x" for i in range(len(fields))}
+    syn[f"syn_{fields.index('ER')}"] = ""
+    r = post("/report", template_id=bre, diagnosis="Invasive carcinoma of no special type", malignant="1", unexpected="1",
+             icdo_topography="C50", icdo_morphology="8500/1", action="sign_out", **syn)
+    assert "Synoptic report: enter ER" in r and "ICD-O-3 topography" in r and "behaviour /2 or /3" in r
+    assert "second pathologist&#39;s review" in r and "must be called to the clinician" in r
+    syn[f"syn_{fields.index('ER')}"] = "Positive"
+    # second review by the signing pathologist doesn't count; by path2 (Agree) does
+    post("/review", decision="Agree")
+    post("/call", called_to="Dr Surgeon", result="Unexpected invasive carcinoma", read_back="1")
+    r = post("/report", template_id=bre, diagnosis="Invasive carcinoma of no special type", malignant="1", unexpected="1",
+             icdo_topography="C50.4", icdo_morphology="8500/3", action="sign_out", **syn)
+    assert "another pathologist than the one signing out" in r
+    relogin(client, "path2")
+    t = token(client, url)
+    assert "Enter the reason for disagreeing." in post("/review", decision="Disagree")
+    assert "Second review recorded: Agree." in post("/review", decision="Agree", note="Agree, grade 2")
+    import io as _io
+    r = client.post(url + "/image", data={"_csrf": t, "kind": "Gross", "caption": "Cut surface",
+                                          "file": (_io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "gross.png")},
+                    content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "Image added." in r
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    r = post("/report", template_id=bre, diagnosis="Invasive carcinoma of no special type", malignant="1", unexpected="1",
+             icdo_topography="C50.4", icdo_morphology="8500/3", action="sign_out", **syn)
+    assert "signed out: the report is on the patient&#39;s chart." in r
+    with app.app_context():
+        db = get_db()
+        res = db.execute("SELECT findings FROM diag_results WHERE order_id = ?", (bio["id"],)).fetchone()[0]
+        k = db.execute("SELECT * FROM path_cancer_cases WHERE case_id = ?", (cid,)).fetchone()
+    assert "ICD-O-3: C50.4 / 8500/3" in res and "ER: Positive" in res and "Second review: Agree" in res
+    assert k["topography"] == "C50.4" and k["board_status"] == "To discuss"
+    log = client.get("/service/pathology/cancer").get_data(as_text=True)
+    assert "Mark notified" in log
+    client.post("/service/pathology/cancer", data={"_csrf": t, "what": "notify", "id": k["id"], "registry_ref": "SCR-1"})
+    assert "Enter the tumour board decision." in client.post("/service/pathology/cancer", data={"_csrf": t, "what": "board", "id": k["id"]},
+                                                              follow_redirects=True).get_data(as_text=True)
+    client.post("/service/pathology/cancer", data={"_csrf": t, "what": "board", "id": k["id"], "decision": "Surgery then adjuvant chemotherapy"})
+    csv_ = client.get("/service/pathology/cancer?format=csv").get_data(as_text=True)
+    assert "C50.4" in csv_ and "SCR-1" in csv_
+    with app.app_context():
+        k = get_db().execute("SELECT * FROM path_cancer_cases WHERE case_id = ?", (cid,)).fetchone()
+    assert k["board_status"] == "Discussed" and k["notified_at"]

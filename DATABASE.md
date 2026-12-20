@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 314 tables, 31 domains |
+| Size today | 321 tables, 31 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,18 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Histopathology to Saudi / CAP practice (HP2)
+
+`path_templates` (`code` UNIQUE, `name`, `active`; seeded GEN, BRE, COL, PRO, LUN, THY, END) + `path_template_fields`
+(`label`, `requirement` Required / Conditional / Optional, `answers` "a|b|c" or free text, `sort_order`) – a Required
+element empty blocks sign-out ("Cannot be determined" is an answer). `path_cases` gains `case_type` (Biopsy / Resection
+/ Cytology), `template_id`, `malignant`, `unexpected`, `icdo_topography` (C00.0), `icdo_morphology` (8500/3),
+`frozen_concordance`. `path_tat_targets` (`case_type` PK, `days` working days; Friday / Saturday not counted).
+`path_reviews` (second pathologist: Agree / Disagree, note), `path_calls` (critical / unexpected findings, read-back),
+`path_images` (Gross / Microscopy file + caption), `path_cancer_cases` (one per malignant signed-out case: topography,
+morphology, diagnosis date, registry notification + reference, tumour board status / date / decision; `patient_id` in
+`merge.MOVE`).
 
 #### Microbiology over days, panels and cascade (MB2)
 

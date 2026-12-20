@@ -1768,7 +1768,47 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
-## HP2 — Histopathology reporting to Saudi / CAP practice (20 Dec, user asked to check and plan; not built yet)
+## ONC — Oncology (21 Dec, user: "After HP2 … build plan Oncology automatically (medicine protocols, oral chemo, chemotherapy sections ect... check online and build)")
+
+Checked online: CBAHI *National Standards for Oncology Centers* (licence to provide chemotherapy; CBAHI accreditation),
+CBAHI hospital standards MM.28 (hazardous drugs list per NIOSH, segregated storage, spill kits, SFDA waste rules) and
+MM.31.7 (independent double check before dispensing high-alert medicines), ASCO–ONS Antineoplastic Therapy
+Administration Safety Standards (2016/2024: regimen-based orders, height / weight / BSA, organ-function labs before each
+cycle, cumulative-dose tracking for drugs with cumulative toxicity, independent verification at order, preparation and
+administration – the fourth verification at the bedside by two licensed staff with two patient identifiers; oral
+chemotherapy education and adherence), ISMP (vincristine never intrathecal – minibag + "for IV use only, fatal if given
+by other routes"), CTCAE v5 toxicity grading, RECIST 1.1 response. Recommended options (all from the Saudi / CBAHI angle):
+- **ONC1 Oncology episode and staging** (`onc_episodes`): one per cancer (link to the HP2 cancer case / ICD-O-3 when
+  there is one), primary site, histology, TNM (AJCC 8th clinical / pathological) and stage group, ECOG, intent
+  (Curative / Adjuvant / Neoadjuvant / Palliative), MDT (tumour board) decision, status (Active / Surveillance /
+  Completed / Deceased). Menu *Oncology* (new module), granted by hand.
+- **ONC2 Regimen library** (`onc_regimens` + `onc_regimen_drugs`): code, name, cancer type, cycle length, cycles,
+  emetogenic risk, pre-treatment criteria (ANC, platelets, creatinine clearance, bilirubin), and per drug: generic, dose
+  and basis (mg/m², mg/kg, AUC – Calvert, flat), route (IV / PO / SC / IM / IT), cycle days, infusion minutes, diluent,
+  maximum single dose (vincristine 2 mg), lifetime cumulative limit (doxorubicin 450 mg/m², epirubicin 900 mg/m²,
+  bleomycin 400 units), supportive / premedication lines; seeded common regimens (AC, paclitaxel weekly, FOLFOX,
+  CAPOX with oral capecitabine, carboplatin–paclitaxel, R-CHOP, imatinib oral, capecitabine oral); editable, versioned
+  by an Active flag.
+- **ONC3 Treatment plan and cycle orders**: assign a regimen to an episode; each cycle is ordered on the patient's open
+  visit or admission with height / weight → BSA (Mosteller), CrCl (Cockcroft–Gault) → carboplatin dose by Calvert, doses
+  rounded, dose modification % with a reason, single-dose cap, cumulative-dose check (refused past the limit unless
+  overridden with a reason by the oncologist); *ready to treat* gate: labs within 72 h meeting the regimen's criteria
+  (else delay or override with reason), weight within 7 days, chemotherapy consent signed. Each drug becomes a
+  medication order (pharmacist verification / dispensing / billing through the existing pharmacy) flagged hazardous.
+  Pharmacist's **independent double check**: the pharmacist re-enters BSA and dose; more than 5 % apart is refused.
+- **ONC4 Administration (day care / ward)**: per drug line, two nurses (second one another user) confirm two patient
+  identifiers, drug, dose, route, rate, expiry (fourth verification); vesicant extravasation check; intrathecal lines
+  need a separate confirmation and vinca alkaloids can never be IT; reactions recorded. Chair / bed booking for day care.
+- **ONC5 Oral chemotherapy**: dispensing limited to the cycle's days, patient education checklist (handling, missed
+  dose, side effects, safe disposal), adherence check at each visit (doses missed, reason), hazardous handling label.
+- **ONC6 Toxicity, response and follow-up**: CTCAE v5 grade 1–5 for common adverse events (neutropenia, febrile
+  neutropenia, anaemia, thrombocytopenia, nausea, vomiting, diarrhoea, mucositis, peripheral neuropathy, fatigue,
+  hand–foot syndrome, infusion reaction); grade ≥ 3 suggests delay / reduction; RECIST response (CR / PR / SD / PD);
+  follow-up schedule and survival status; treatment summary print.
+- **Hazardous drugs**: `drug_generics.hazardous` (NIOSH list) shown on orders, labels and the MAR (CBAHI MM.28).
+- **Not built**: radiotherapy planning (needs a treatment-planning system), electronic Saudi Cancer Registry submission.
+
+## HP2 — Histopathology reporting to Saudi / CAP practice — built (20–21 Dec, user: "Build HP2 after 23:01")
 
 Checked online: Saudi Cancer Registry (MOH decree 1992 – notification of every cancer diagnosis is mandatory for all
 hospitals, clinics and laboratories; registrars find cases mainly from pathology reports; ICD-O-3 topography /

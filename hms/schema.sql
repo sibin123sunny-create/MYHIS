@@ -4903,3 +4903,69 @@ CREATE TABLE IF NOT EXISTS micro_cascade (
     trigger_id     INTEGER NOT NULL REFERENCES micro_antibiotics(id),
     UNIQUE (group_name, antibiotic_id)
 );
+
+-- HP2 histopathology to Saudi / CAP practice: organ templates, second review, calls, images, cancer log, TAT targets
+CREATE TABLE IF NOT EXISTS path_templates (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    code    TEXT    NOT NULL UNIQUE,
+    name    TEXT    NOT NULL,
+    active  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS path_template_fields (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id  INTEGER NOT NULL REFERENCES path_templates(id),
+    label        TEXT    NOT NULL,
+    requirement  TEXT    NOT NULL DEFAULT 'Required',
+    answers      TEXT,
+    sort_order   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_path_template_fields_template_id ON path_template_fields(template_id);
+CREATE TABLE IF NOT EXISTS path_tat_targets (
+    case_type  TEXT    PRIMARY KEY,
+    days       INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS path_reviews (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id      INTEGER NOT NULL REFERENCES path_cases(id),
+    decision     TEXT    NOT NULL,
+    note         TEXT,
+    reviewed_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    reviewed_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_path_reviews_case_id ON path_reviews(case_id);
+CREATE TABLE IF NOT EXISTS path_calls (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id    INTEGER NOT NULL REFERENCES path_cases(id),
+    called_to  TEXT    NOT NULL,
+    result     TEXT    NOT NULL,
+    read_back  INTEGER NOT NULL DEFAULT 0,
+    called_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    called_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_path_calls_case_id ON path_calls(case_id);
+CREATE TABLE IF NOT EXISTS path_images (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id      INTEGER NOT NULL REFERENCES path_cases(id),
+    kind         TEXT    NOT NULL,
+    file         TEXT    NOT NULL,
+    caption      TEXT,
+    uploaded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    uploaded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_path_images_case_id ON path_images(case_id);
+CREATE TABLE IF NOT EXISTS path_cancer_cases (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id         INTEGER NOT NULL UNIQUE REFERENCES path_cases(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    topography      TEXT,
+    morphology      TEXT,
+    diagnosis_date  TEXT    NOT NULL,
+    notified_at     TEXT,
+    notified_by     INTEGER REFERENCES users(id),
+    registry_ref    TEXT,
+    board_status    TEXT    NOT NULL DEFAULT 'To discuss',
+    board_date      TEXT,
+    board_decision  TEXT,
+    board_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_path_cancer_cases_patient_id ON path_cancer_cases(patient_id);
