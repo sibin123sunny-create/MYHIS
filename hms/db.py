@@ -288,6 +288,7 @@ EXTRA_COLUMNS = [
     ("drug_generics", "lasa", "INTEGER NOT NULL DEFAULT 0"),
     ("compliance_settings", "require_rx_verification", "INTEGER NOT NULL DEFAULT 0"),
     ("med_administrations", "unverified_reason", "TEXT"),  # CP1: given before pharmacist verification
+    ("medications", "supply", "TEXT"),  # CP2: NULL = pharmacy, 'Patient''s own'
     # Infection control (plan phase 54b): the bed was left by a patient in isolation
     ("bed_cleaning", "terminal", "INTEGER NOT NULL DEFAULT 0"),
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves

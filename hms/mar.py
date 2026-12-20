@@ -665,7 +665,7 @@ def record(aid):
     msg = f"{m['drug']} {at:%H:%M}: {status.lower()}."
     if barcode_warnings:
         flash(msg + " Barcode warning overridden and logged.", "warning")
-    elif status == "Given" and m["dispense_status"] != "Dispensed":
+    elif status == "Given" and m["dispense_status"] != "Dispensed" and m["supply"] != "Patient's own":
         flash(msg + " Note: the IP pharmacy has not issued this medicine yet.", "warning")
     else:
         flash(msg, "success")

@@ -238,3 +238,105 @@ def _helpers():
 
 VERIFY_BADGE = {None: "note-pending", "Verified": "note-verified", "Clarification needed": "note-pending",
                 "Rejected": "allergy"}
+
+
+# ---------------------------------------------------------------- CP2: patient's own medicines (pharmacist side)
+
+POM_TABS = ["Waiting", "Held", "Returned or destroyed"]
+
+
+@bp.route("/own-medicines")
+@requires("pharmacy_verify", "view")
+def pom():
+    """Patient's own medicines: waiting for the pharmacist's check, held by the hospital, or returned / destroyed."""
+    from .pom import CONDITIONS, DISPOSITIONS, ITEM_SQL, PHARM_STATUSES
+    db = get_db()
+    tab = request.args.get("tab") if request.args.get("tab") in POM_TABS else "Waiting"
+    where = {"Waiting": "i.pharm_status IS NULL AND i.disposition IS NULL",
+             "Held": "i.pharm_status IS NOT NULL AND i.disposition IS NULL",
+             "Returned or destroyed": "i.disposition IS NOT NULL"}[tab]
+    rows = db.execute(f"{ITEM_SQL} WHERE {where} AND p.deleted = 0 ORDER BY i.id DESC LIMIT 300").fetchall()
+    witnesses = db.execute("""SELECT id, full_name FROM users WHERE active = 1 AND id != ? AND username IS NOT NULL
+                              ORDER BY full_name""", (g.user["id"],)).fetchall()
+    return render_template("clinpharm/pom.html", rows=rows, tab=tab, tabs=POM_TABS, statuses=PHARM_STATUSES,
+                           dispositions=DISPOSITIONS, conditions=CONDITIONS, witnesses=witnesses)
+
+
+@bp.route("/own-medicines/<int:iid>/verify", methods=("POST",))
+@requires("pharmacy_verify", "verify")
+def pom_verify(iid):
+    """Check a patient's own medicine: identity matches the label, in date, fit to use, counted, stored (bag / locker).
+    Verified (a continued one goes on the MAR as the patient's supply) or rejected (note: the pharmacy supplies it)."""
+    from .pom import verify_item
+    db = get_db()
+    i = db.execute("SELECT * FROM pom_items WHERE id = ?", (iid,)).fetchone()
+    if i is None:
+        abort(404)
+    f = request.form
+    status = f.get("status")
+    note = (f.get("note") or "").strip()[:300] or None
+    storage = (f.get("storage") or "").strip()[:100] or None
+    errors = []
+    if i["pharm_status"]:
+        errors.append("This medicine has already been checked.")
+    if status not in ("Verified", "Rejected"):
+        errors.append("Choose the decision.")
+    elif status == "Verified" and not f.get("checks"):
+        errors.append("Confirm the checks: identity matches the label, in date, fit to use, counted.")
+    elif status == "Verified" and not storage:
+        errors.append("Enter where it is stored (bag or locker number).")
+    elif status == "Rejected" and not note:
+        errors.append("Enter why it is rejected.")
+    if status == "Verified" and i["expiry_date"] and i["expiry_date"] < datetime.now().strftime("%Y-%m-%d"):
+        errors.append("The medicine is expired: reject it.")
+    if errors:
+        for m in errors:
+            flash(m, "error")
+        return redirect(url_for("clinpharm.pom"))
+    mid = verify_item(db, i, status, note, storage)
+    db.commit()
+    if mid:
+        flash(f"{i['drug']} verified: on the MAR as the patient's own supply.", "success")
+    else:
+        flash(f"Own medicine {i['drug']} – pharmacist check: {status}.", "success")
+    return redirect(url_for("clinpharm.pom"))
+
+
+@bp.route("/own-medicines/<int:iid>/dispose", methods=("POST",))
+@requires("pharmacy_verify", "verify")
+def pom_dispose(iid):
+    """At discharge (or when no longer needed): returned to the patient (who received it) or destroyed with a witness
+    who is another user; a continued medicine's order is stopped."""
+    db = get_db()
+    i = db.execute("SELECT * FROM pom_items WHERE id = ?", (iid,)).fetchone()
+    if i is None:
+        abort(404)
+    f = request.form
+    disposition = f.get("disposition")
+    note = (f.get("note") or "").strip()[:300]
+    witness = f.get("witness_id", type=int)
+    errors = []
+    if i["disposition"]:
+        errors.append("This medicine has already been returned or destroyed.")
+    if disposition not in ("Returned to patient", "Destroyed"):
+        errors.append("Choose what happened to the medicine.")
+    elif disposition == "Returned to patient" and not note:
+        errors.append("Enter who received it.")
+    elif disposition == "Destroyed" and (not witness or witness == g.user["id"] or not db.execute(
+            "SELECT 1 FROM users WHERE id = ? AND active = 1", (witness,)).fetchone()):
+        errors.append("Choose the witness (another user).")
+    if errors:
+        for m in errors:
+            flash(m, "error")
+        return redirect(url_for("clinpharm.pom", tab="Held"))
+    db.execute("""UPDATE pom_items SET disposition = ?, disposed_note = ?, witness_id = ?, disposed_by = ?,
+                  disposed_at = datetime('now', 'localtime') WHERE id = ?""",
+               (disposition, note or None, witness if disposition == "Destroyed" else None, g.user["id"], iid))
+    if i["medication_id"]:
+        db.execute("""UPDATE medications SET status = 'Stopped', stop_reason = ?, stopped_at = datetime('now', 'localtime'),
+                      stopped_by = ? WHERE id = ? AND status = 'Active'""",
+                   (f"Patient's own supply {disposition.lower()}", g.user["id"], i["medication_id"]))
+    audit("dispose", "pom_item", iid, disposition)
+    db.commit()
+    flash(f"Own medicine {i['drug']}: {disposition}.", "success")
+    return redirect(url_for("clinpharm.pom", tab="Held"))

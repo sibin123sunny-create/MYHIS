@@ -54,7 +54,7 @@
 {% for r in rows %}{% set m = r.med %}{% set allergy = allergy_meds.get(m.id) %}{% set dlist = dispensed.get(m.id, []) %}
 <section class="card mar-med {{ 'mar-stopped' if not r.active }}">
   <div class="mar-drug">
-    <div><strong>{{ m.drug }}</strong> {{ m.dose or '' }} · {{ m.route or '—' }} · {{ m.frequency or 'no frequency' }}
+    <div><strong>{{ m.drug }}</strong>{% if m.supply %} <span class="badge note-pending">{{ tr(m.supply) }}</span>{% endif %} {{ m.dose or '' }} · {{ m.route or '—' }} · {{ m.frequency or 'no frequency' }}
       <span class="badge">{{ r.kind }}</span>
       {% if m.status == 'Stopped' %}<span class="badge s-cancelled">{{ tr("Stopped") }} {{ m.stopped_at|nice_date }} {{ m.stopped_at[11:16]|time12 }}</span>
       {% elif not r.active %}<span class="badge s-cancelled">{{ tr("Course ended") }}</span>{% endif %}

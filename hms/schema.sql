@@ -4252,3 +4252,38 @@ CREATE TABLE IF NOT EXISTS pharm_interventions (
 );
 CREATE INDEX IF NOT EXISTS ix_pharm_interventions_medication_id ON pharm_interventions(medication_id);
 CREATE INDEX IF NOT EXISTS ix_pharm_interventions_patient_id ON pharm_interventions(patient_id);
+
+-- CP2 patient's own medicines (POM): recorded by the doctor on admission (= admission reconciliation), verified by the
+-- pharmacist; a continued, verified medicine becomes an IP medication with supply 'Patient''s own'
+CREATE TABLE IF NOT EXISTS pom_items (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id    INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    drug            TEXT    NOT NULL,
+    generic_id      INTEGER REFERENCES drug_generics(id),
+    strength        TEXT,
+    form            TEXT,
+    dose            TEXT,
+    route           TEXT,
+    frequency       TEXT,
+    qty             REAL,
+    expiry_date     TEXT,
+    condition       TEXT,
+    decision        TEXT    NOT NULL,
+    decision_note   TEXT,
+    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by     INTEGER REFERENCES users(id),
+    pharm_status    TEXT,
+    pharm_note      TEXT,
+    storage         TEXT,
+    verified_at     TEXT,
+    verified_by     INTEGER REFERENCES users(id),
+    medication_id   INTEGER REFERENCES medications(id),
+    disposition     TEXT,
+    disposed_note   TEXT,
+    witness_id      INTEGER REFERENCES users(id),
+    disposed_at     TEXT,
+    disposed_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_pom_items_admission_id ON pom_items(admission_id);
+CREATE INDEX IF NOT EXISTS ix_pom_items_patient_id ON pom_items(patient_id);

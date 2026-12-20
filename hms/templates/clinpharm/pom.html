@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Patient's own medicines") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Patient's own medicines") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.index') }}">{{ tr("← Verification queue") }}</a></div>
+</div>
+<nav class="tabs">{% for t in tabs %}<a href="{{ url_for('clinpharm.pom', tab=t) }}" class="{{ 'on' if t == tab }}">{{ tr(t) }}</a>{% endfor %}</nav>
+{% for i in rows %}
+<section class="card">
+  <p><strong>{{ i.drug }}</strong> {{ i.strength or '' }} {{ i.form or '' }} · {{ i.patient_name }} <span class="mono muted small">{{ i.mrn }}</span>
+    · {{ tr(i.decision) }}{% if i.dose or i.frequency %} · {{ [i.dose, i.route, i.frequency]|select|join(' · ') }}{% endif %}
+    · {{ tr("Quantity") }} {{ i.qty if i.qty is not none else '—' }} · {{ tr("Expiry") }} {{ i.expiry_date|nice_date if i.expiry_date else '—' }}{% if i.condition %} · {{ tr(i.condition) }}{% endif %}
+    <span class="muted small">· {{ i.recorded_by_name or '' }} {{ i.recorded_at|nice_date }}</span></p>
+  {% if i.pharm_status %}<p class="small">{{ tr(i.pharm_status) }}{% if i.pharm_note %} · {{ i.pharm_note }}{% endif %}{% if i.storage %} · {{ tr("Stored") }}: {{ i.storage }}{% endif %} · {{ i.verified_by_name or '' }}</p>{% endif %}
+  {% if i.disposition %}<p class="small">{{ tr(i.disposition) }} · {{ i.disposed_at|nice_date }}{% if i.disposed_note %} · {{ i.disposed_note }}{% endif %}{% if i.witness_name %} · {{ tr("Witness") }}: {{ i.witness_name }}{% endif %}</p>{% endif %}
+  {% if can('pharmacy_verify', 'verify') and tab == 'Waiting' %}
+  <form method="post" action="{{ url_for('clinpharm.pom_verify', iid=i.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="status" aria-label="{{ tr('Decision') }}">{% for s in statuses %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select>
+    <label class="check small"><input type="checkbox" name="checks" value="1"> {{ tr("Identity matches the label, in date, fit to use, counted") }}</label>
+    <input name="storage" maxlength="100" placeholder="{{ tr('Bag / locker no.') }}" aria-label="{{ tr('Bag / locker no.') }}">
+    <input name="note" maxlength="300" placeholder="{{ tr('Note (required to reject)') }}" aria-label="{{ tr('Note') }}">
+    <button class="btn small">{{ tr("Save") }}</button>
+  </form>
+  {% elif can('pharmacy_verify', 'verify') and tab == 'Held' %}
+  <form method="post" action="{{ url_for('clinpharm.pom_dispose', iid=i.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="disposition" aria-label="{{ tr('Disposition') }}">{% for d in dispositions %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select>
+    <input name="note" maxlength="300" placeholder="{{ tr('Received by (when returned)') }}" aria-label="{{ tr('Note') }}">
+    <select name="witness_id" aria-label="{{ tr('Witness') }}"><option value="">{{ tr("Witness (when destroyed)") }}</option>{% for w in witnesses %}<option value="{{ w.id }}">{{ w.full_name }}</option>{% endfor %}</select>
+    <button class="btn small">{{ tr("Save") }}</button>
+  </form>
+  {% endif %}
+</section>
+{% else %}<p class="card muted">{{ tr("Nothing here.") }}</p>{% endfor %}
+{% endblock %}

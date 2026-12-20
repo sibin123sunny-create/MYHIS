@@ -1071,6 +1071,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/pharmacy/verification/<int:mid>` | `clinpharm.verify` | pharmacy_verify (view; POST verify) | Review a medicine order (allergies, overrides on record, other active medicines, weight, latest creatinine); Verified / Clarification needed / Rejected (note unless verified) with an optional intervention; *Save & next* (CP1). |
 | POST | `/pharmacy/verification/intervention/<int:iid>/response` | `clinpharm.response` | pharmacy_verify (verify) | Record the prescriber's response (Accepted / Declined) to an intervention (CP1). |
 | GET | `/pharmacy/verification/interventions` | `clinpharm.interventions` | pharmacy_verify (view) | Interventions in a period by type with the acceptance rate (CP1). |
+| GET | `/pharmacy/verification/own-medicines` | `clinpharm.pom` | pharmacy_verify (view) | Patient's own medicines: Waiting / Held / Returned or destroyed (CP2). |
+| POST | `/pharmacy/verification/own-medicines/<int:iid>/verify` | `clinpharm.pom_verify` | pharmacy_verify (verify) | Pharmacist check: Verified (checks ticked, storage, not expired; a continued medicine becomes an IP medication supplied by the patient) or Rejected (note) (CP2). |
+| POST | `/pharmacy/verification/own-medicines/<int:iid>/dispose` | `clinpharm.pom_dispose` | pharmacy_verify (verify) | Returned to patient (receiver) or Destroyed (witness = another user); stops the continued order (CP2). |
+| GET, POST | `/emr/own-medicines/admission/<int:aid>` | `pom.admission` | emr_patients (view; POST consult) | The admission's own medicines (admission reconciliation): the doctor records drug, strength, form, dose, quantity, expiry, condition and Continue / Hold / Stop (CP2). |
+| POST | `/emr/own-medicines/item/<int:iid>/decision` | `pom.decide` | emr_patients (consult) | Change the decision before the pharmacist's check (CP2). |
 | POST | `/pharmacy/medication/<int:mid>/not-dispensed` | `pharmacy.not_dispensed` | pharmacy_op | Not dispensed |
 | POST | `/pharmacy/medication/<int:mid>/pending` | `pharmacy.to_pending` | pharmacy_op | To pending |
 | GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |

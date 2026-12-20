@@ -54,8 +54,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Last full suite: section 32 (ICU I1 + I2).
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 3 clinical pharmacy):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Last full suite: section 33 (CP1); CP2 pushed on the faster checks (section 34).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (316 tests)
+tests/test_app.py     every test (319 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -1842,3 +1842,31 @@ Don't start these until the user says so.
 
 ### Next Steps
 - CP2 patient's own medication and admission reconciliation, then CP3–CP5 (when the user continues).
+
+## 34 · Session Handover — 2026-12-20 (Claude Code → next agent): CP2 patient's own medicines
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `bfeb619` (CP1).
+  User: "Continue without me… find answers online if there are any questions" – CP2–CP5 built in order.
+
+### What Changed
+- New `hms/pom.py` (blueprint `pom`: `admission`, `decide`, `verify_item`), templates `pom/admission.html`,
+  `clinpharm/pom.html`; `hms/clinpharm.py` `pom`, `pom_verify`, `pom_dispose`; `hms/schema.sql` `pom_items`;
+  `hms/db.py` `medications.supply`; `hms/modules.py` `pom` on `emr_patients`; `hms/mar.py` + `mar/patient.html`
+  (supply badge, no "not issued" warning); `ip/_chart_panel.html` link; `merge.py`, `i18n.py`, `__init__.py`, Arabic,
+  `API.md` +5 routes; test `test_cp2_patients_own_medicines_reconciliation_and_disposal`.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `TypeError: 'NoneType' object is not subscriptable` reading the witness user. *Why:* `make_user` privileges
+  are `"menu:action"` strings; a tuple of pairs created no login. *Fix:* `privs=["pharmacy_verify:view"]`.
+
+### Key Decisions & Constraints
+- POM continued medicines are IP medications with `dispense_status` NULL (the pharmacy panels never list them) and
+  `verify_status` Verified (the pharmacist's check is the verification). Disposal is the pharmacist's; a destroyed
+  medicine needs another user as witness (CBAHI medication disposal).
+
+### Current System State
+- **Faster checks (module + pharmacy / MAR / verbal / order sets + app-wide): 70 passed (5 min 13 s).** Pushed to `main`.
+
+### Next Steps
+- CP3 controlled drugs and high-alert double-check, CP4 IV admixture / TPN, CP5 PCA, stewardship, ADR.

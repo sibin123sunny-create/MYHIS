@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Patient's own medicines") }} · {{ a.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Patient's own medicines") }}</h1>
+    <p class="muted">{{ a.patient_name }} <span class="mono">{{ a.mrn }}</span> · {{ a.encounter_no }} · {{ tr("Admission medication reconciliation: record every medicine the patient brought or takes at home, with your decision.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">{{ tr("← Chart") }}</a></div>
+</div>
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Medicine") }}</th><th>{{ tr("Dose") }}</th><th>{{ tr("Quantity") }}</th><th>{{ tr("Expiry") }}</th><th>{{ tr("Decision") }}</th><th>{{ tr("Pharmacist") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>{% for i in items %}<tr>
+      <td><strong>{{ i.drug }}</strong> {{ i.strength or '' }} {{ i.form or '' }}{% if i.condition %}<div class="small muted">{{ tr(i.condition) }}</div>{% endif %}</td>
+      <td>{{ [i.dose, i.route, i.frequency]|select|join(' · ') or '—' }}</td>
+      <td>{{ i.qty if i.qty is not none else '—' }}</td><td>{{ i.expiry_date|nice_date if i.expiry_date else '—' }}</td>
+      <td>{{ tr(i.decision) }}{% if i.decision_note %}<div class="small muted">{{ i.decision_note }}</div>{% endif %}
+        {% if can_write and not i.pharm_status %}<form method="post" action="{{ url_for('pom.decide', iid=i.id) }}" class="inline-row">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><select name="decision" aria-label="{{ tr('Decision') }}">{% for d in decisions %}<option value="{{ d }}" {{ 'selected' if d == i.decision }}>{{ tr(d) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Change") }}</button></form>{% endif %}</td>
+      <td>{% if i.pharm_status %}<span class="badge {{ 'note-verified' if i.pharm_status == 'Verified' else 'allergy' }}">{{ tr(i.pharm_status) }}</span>{% if i.pharm_note %}<div class="small">{{ i.pharm_note }}</div>{% endif %}{% if i.storage %}<div class="small muted">{{ tr("Stored") }}: {{ i.storage }}</div>{% endif %}{% else %}<span class="badge note-pending">{{ tr("Waiting for the pharmacist") }}</span>{% endif %}</td>
+      <td>{% if i.disposition %}{{ tr(i.disposition) }} {{ i.disposed_at|nice_date }}{% elif i.medication_id %}{{ tr("On the MAR (patient's own supply)") }}{% else %}—{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="7" class="muted">{{ tr("No own medicines recorded.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% if can_write %}
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Add a medicine") }}</h2>
+  <div class="fgrid">
+    <div class="fld span2"><label>{{ tr("Medicine") }}<b class="star">*</b></label><input name="drug" maxlength="150" required></div>
+    <div class="fld"><label>{{ tr("Strength") }}</label><input name="strength" maxlength="60"></div>
+    <div class="fld"><label>{{ tr("Form") }}</label><input name="form" maxlength="60"></div>
+    <div class="fld"><label>{{ tr("Dose") }}</label><input name="dose" maxlength="60"></div>
+    <div class="fld"><label>{{ tr("Route") }}</label><input name="route" maxlength="40"></div>
+    <div class="fld"><label>{{ tr("Frequency") }}</label><input name="frequency" maxlength="60"></div>
+    <div class="fld"><label>{{ tr("Quantity brought") }}</label><input type="number" step="any" name="qty" min="0" max="10000"></div>
+    <div class="fld"><label>{{ tr("Expiry") }}</label><input type="date" name="expiry_date"></div>
+    <div class="fld"><label>{{ tr("Condition") }}</label><select name="condition"><option value=""></option>{% for c in conditions %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Decision") }}<b class="star">*</b></label><select name="decision" required>{% for d in decisions %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select></div>
+    <div class="fld span3"><label>{{ tr("Note") }}</label><input name="decision_note" maxlength="300"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

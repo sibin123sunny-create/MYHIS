@@ -15626,3 +15626,63 @@ def test_cp1_mar_unverified_reason_and_rejected_block(client, app):
         db = get_db()
         assert db.execute("SELECT unverified_reason FROM med_administrations WHERE medication_id = ?", (w,)).fetchone()[0] == "Vomiting, STAT dose"
         assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'mar_unverified'").fetchone()[0] == 1
+
+
+def test_cp2_patients_own_medicines_reconciliation_and_disposal(client, app):
+    """CP2: the doctor records the patient's own medicines with a decision; the pharmacist verifies (checks + storage) or
+    rejects; a continued, verified one is on the MAR as the patient's supply (not for the pharmacy panel); at discharge
+    returned (receiver) or destroyed (another user as witness), stopping the order."""
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    t = token(client, f"/emr/own-medicines/admission/{a['id']}")
+    url = f"/emr/own-medicines/admission/{a['id']}"
+    r = client.post(url, data={"_csrf": t, "drug": "Amlodipine", "decision": "Continue"}, follow_redirects=True)
+    assert "Enter the dose and frequency of a medicine to continue." in r.get_data(as_text=True)
+    client.post(url, data={"_csrf": t, "drug": "Amlodipine", "strength": "5 MG", "form": "Tablet", "dose": "5 mg",
+                           "route": "Oral", "frequency": "OD (once daily)", "qty": "20", "expiry_date": "2030-01-31",
+                           "condition": "Good", "decision": "Continue"})
+    client.post(url, data={"_csrf": t, "drug": "Old insulin pen", "qty": "1", "expiry_date": "2020-01-31",
+                           "condition": "Expired", "decision": "Stop", "decision_note": "Switch to hospital insulin"})
+    with app.app_context():
+        items = get_db().execute("SELECT * FROM pom_items WHERE admission_id = ? ORDER BY id", (a["id"],)).fetchall()
+    aml, ins = items[0]["id"], items[1]["id"]
+    page = client.get(url).get_data(as_text=True)
+    assert "Waiting for the pharmacist" in page and "Amlodipine" in page
+    assert "Amlodipine" in client.get("/pharmacy/verification/own-medicines").get_data(as_text=True)
+    r = client.post(f"/pharmacy/verification/own-medicines/{aml}/verify", data={"_csrf": t, "status": "Verified",
+                                                                                "storage": "Bag 12"}, follow_redirects=True)
+    assert "Confirm the checks" in r.get_data(as_text=True)
+    r = client.post(f"/pharmacy/verification/own-medicines/{aml}/verify", data={"_csrf": t, "status": "Verified",
+                                                                                "checks": "1", "storage": "Bag 12"},
+                    follow_redirects=True)
+    assert "verified: on the MAR as the patient&#39;s own supply." in r.get_data(as_text=True)
+    r = client.post(f"/pharmacy/verification/own-medicines/{ins}/verify", data={"_csrf": t, "status": "Rejected"},
+                    follow_redirects=True)
+    assert "Enter why it is rejected." in r.get_data(as_text=True)
+    client.post(f"/pharmacy/verification/own-medicines/{ins}/verify", data={"_csrf": t, "status": "Rejected",
+                                                                            "note": "Expired – kept for destruction"})
+    with app.app_context():
+        db = get_db()
+        mid = db.execute("SELECT medication_id FROM pom_items WHERE id = ?", (aml,)).fetchone()[0]
+        m = db.execute("SELECT * FROM medications WHERE id = ?", (mid,)).fetchone()
+        assert (m["supply"], m["encounter_id"], m["dispense_status"], m["verify_status"]) == ("Patient's own", ipe, None, "Verified")
+        assert db.execute("SELECT medication_id FROM pom_items WHERE id = ?", (ins,)).fetchone()[0] is None
+    r = client.post(url.replace("/admission/" + str(a["id"]), f"/item/{aml}/decision"), data={"_csrf": t, "decision": "Hold"},
+                    follow_redirects=True)
+    assert "The pharmacist has already checked this medicine" in r.get_data(as_text=True)
+    mar = client.get(f"/nursing/mar/{a['id']}").get_data(as_text=True)
+    assert "Amlodipine 5 MG Tablet" in mar and "Patient&#39;s own" in mar
+    assert "Amlodipine" not in client.get(f"/pharmacy/ip/admission/{ipe}").get_data(as_text=True)
+    # discharge: returned to the patient / destroyed with a witness
+    dsp = lambda iid, **kw: client.post(f"/pharmacy/verification/own-medicines/{iid}/dispose", data={"_csrf": t, **kw},
+                                        follow_redirects=True).get_data(as_text=True)
+    assert "Enter who received it." in dsp(aml, disposition="Returned to patient")
+    assert "Own medicine Amlodipine: Returned to patient." in dsp(aml, disposition="Returned to patient", note="Patient's son")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM medications WHERE id = ?", (mid,)).fetchone()[0] == "Stopped"
+    assert "Choose the witness (another user)." in dsp(ins, disposition="Destroyed")
+    make_user(client, app, "pom_witness", privs=["pharmacy_verify:view"])
+    with app.app_context():
+        wid = get_db().execute("SELECT id FROM users WHERE username = 'pom_witness'").fetchone()[0]
+    assert "Destroyed." in dsp(ins, disposition="Destroyed", witness_id=wid)
+    assert "Returned to patient" in client.get("/pharmacy/verification/own-medicines?tab=Returned or destroyed").get_data(as_text=True)
