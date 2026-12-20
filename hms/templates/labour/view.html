@@ -51,7 +51,9 @@
               <button class="btn danger small">{{ tr("Save") }}</button>
             </form></details>{% endif %}</td>
         <td>{% if b.baby_patient_id %}{% if can('patients', 'view') %}<a href="{{ url_for('patients.view', pid=b.baby_patient_id) }}">{{ b.baby_name }}</a>{% else %}{{ b.baby_name }}{% endif %} <span class="mono small">{{ b.baby_mrn }}</span>{% else %}—{% endif %}</td>
-        <td>{% if can('labour', 'print') and b.outcome != 'Stillbirth' %}<a class="btn small" href="{{ url_for('labour.birth_notification', lid=lb.id, bid=b.id) }}" target="_blank">{{ tr("Birth notification") }}</a>{% endif %}</td>
+        <td>{% if can('labour', 'print') and b.baby_patient_id %}<a class="btn small" href="{{ url_for('labour.baby_band', lid=lb.id, bid=b.id) }}" target="_blank">{{ tr("Newborn band") }}</a>
+          <a class="btn small" href="{{ url_for('labour.birth_notification', lid=lb.id, bid=b.id) }}" target="_blank">{{ tr("Birth notification") }}</a>{% endif %}
+          {% if x.cradle %}<div class="small">{{ tr("Rooming in: cradle at %(bed)s", bed=(x.cradle.ward or '') ~ ' ' ~ (x.cradle.bed_no or '')) }}</div>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

@@ -54,8 +54,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **311 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Full-suite result in section 29 (closes the NICU group).
+- **312 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Last full suite in section 29; rooming-in pushed on the extended checks (section 30).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (311 tests)
+tests/test_app.py     every test (312 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -1686,3 +1686,37 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Development pauses. Next options: ICU, mortuary, or Arabic for master data. NICU menu is granted by hand.
+
+## 30 · Session Handover — 2026-12-20 (Claude Code → next agent): Rooming-in cradle and newborn band
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `0c2d211`.
+
+### Session History & Objective
+- User asked "Baby details can be entered without admission?" (yes – delivery, newborn checks, death, birth
+  notification; only NICU needs an admission; gap: the band needed an admission). Then: "add the newborn wristband;
+  temporary admission (automatically) in a cradle bed (no admission fee or bed charges), same room and bed as the
+  mother …; deleted when the mother is discharged …; NICU / admission → normal ADT flow".
+
+### What Changed
+- `hms/schema.sql`: `ob_rooming_in`. `hms/labour.py`: cradle row at delivery for each live birth of an admitted
+  mother; `CRADLE_SQL`, `active_cradles`, `cradles_of` (context processor), `cradle_of_baby`; route `baby_band`;
+  view passes each baby's cradle. `hms/postnatal.py`: cradle per baby.
+- Templates: `labour/baby_band.html` (new); `labour/view.html` (band button, rooming-in location); `postnatal/view.html`;
+  `ip/beds.html` and `ip/nursing_list.html` (👶 cradle line). 4 Arabic entries; `API.md` +1 route; test
+  `test_rooming_in_cradle_and_newborn_band`.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* the test's Nursing IP check found no cradle. *Why:* the Nursing IP list shows a nursing station only when
+  one is chosen (`station_id`). *Fix:* the test passes the mother's station. Then `IndexError: No item with that key` –
+  `admit_for_test` returns the raw `admissions` row, which has no `station_id`; the test reads it from
+  `current_admission`.
+
+### Key Decisions & Constraints
+- Not an ADT admission (advisor review): avoids a doubled bed on the bed board, census / occupancy changes, blocking
+  the normal admission, an extra encounter / bill / HL7 A01 and the gender rule. Active state is computed, so no
+  discharge / transfer / cancel hooks are needed. Nurses' newborn entries stay in Postnatal newborn checks (the Nursing
+  vitals page needs an encounter) – offered to the user as a follow-up if they want vitals / MAR for the baby.
+
+### Current System State
+- **Extended checks (module + ADT / nursing / census / billing / pharmacy + app-wide): 70 passed (4 min 54 s).** Pushed to `main`.

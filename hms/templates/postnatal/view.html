@@ -66,6 +66,8 @@
 <section class="card" id="baby{{ b.id }}">
   <h2>{{ tr("Baby %(n)s", n=b.birth_order) }} · {{ tr(b.sex) }}{% if b.baby_name %} · {{ b.baby_name }} <span class="mono small">{{ b.baby_mrn }}</span>{% endif %} <span class="muted small">{{ tr(b.outcome) }}</span></h2>
   {% if b.outcome != 'Stillbirth' %}
+  {% if x.cradle %}<p class="small">👶 {{ tr("Rooming in: cradle at %(bed)s", bed=(x.cradle.ward or '') ~ ' ' ~ (x.cradle.bed_no or '')) }}</p>{% endif %}
+  {% if b.baby_patient_id and can('labour', 'print') %}<p><a class="btn small ghost" href="{{ url_for('labour.baby_band', lid=d.labour_id, bid=b.id) }}" target="_blank">{{ tr("Newborn band") }}</a></p>{% endif %}
   <p class="small">{{ tr("Birth weight (g)") }}: {{ b.weight_g if b.weight_g is not none else '—' }} ·
     {{ tr("Metabolic screen") }}: {{ tr(x.screen.metabolic_screen) if x.screen.metabolic_screen else tr("Not done") }} ·
     {{ tr("Hearing screen") }}: {{ tr(x.screen.hearing_screen) if x.screen.hearing_screen else tr("Not done") }} ·

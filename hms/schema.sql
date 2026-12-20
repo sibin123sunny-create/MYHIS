@@ -4142,3 +4142,15 @@ CREATE TABLE IF NOT EXISTS nicu_screens (
     recorded_by  INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_nicu_screens_episode_id ON nicu_screens(episode_id);
+
+-- Rooming-in cradle: a live-born baby shown with the mother's bed for nurses (no admission, bed or charge of its own);
+-- active while the mother's admission is current and the baby has no admission of its own (computed).
+CREATE TABLE IF NOT EXISTS ob_rooming_in (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    baby_id              INTEGER NOT NULL REFERENCES ob_babies(id),
+    mother_admission_id  INTEGER NOT NULL REFERENCES admissions(id),
+    created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by           INTEGER REFERENCES users(id),
+    UNIQUE (baby_id, mother_admission_id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_rooming_in_mother_admission_id ON ob_rooming_in(mother_admission_id);

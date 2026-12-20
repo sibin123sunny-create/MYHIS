@@ -235,7 +235,8 @@ def view(lid):
     d, babies = _delivery(db, lid)
     return render_template("labour/view.html", lb=lb, rows=rows, prog=prog, d=d,
                            d_flags=delivery_flags(d) if d else [],
-                           babies=[{"b": b, "flags": baby_flags(b), "death": death_kind(b)} for b in babies],
+                           babies=[{"b": b, "flags": baby_flags(b), "death": death_kind(b),
+                                    "cradle": cradle_of_baby(db, b["id"])} for b in babies],
                            chart=cervicograph_svg(entries, prog["active_at"]), liquor=LIQUOR, moulding=MOULDING,
                            urine=URINE, end_reasons=END_REASONS, now=datetime.now().strftime("%Y-%m-%dT%H:%M"))
 
@@ -526,6 +527,8 @@ def delivery(lid):
                           (f.get("notes") or "").strip()[:1000] or None, g.user["id"])).lastrowid
         audit("create", "ob_delivery", did)
         mother = db.execute("SELECT * FROM patients WHERE id = ?", (lb["patient_id"],)).fetchone()
+        from .ipd import current_admission
+        mother_adm = current_admission(db, lb["patient_id"])
         registered = 0
         for b in babies:
             baby_pid = register_baby(db, mother, b) if b["outcome"] != "Stillbirth" else None
@@ -538,6 +541,10 @@ def delivery(lid):
                               b["apgar_json"], b["apgar1"], b["apgar5"], b["apgar10"], b["resuscitation"], b["outcome"],
                               b["stillbirth_type"], b["notes"], baby_pid)).lastrowid
             audit("create", "ob_baby", bid)
+            if baby_pid and mother_adm is not None:  # rooming-in: the baby's cradle beside the mother's bed
+                rid = db.execute("""INSERT INTO ob_rooming_in (baby_id, mother_admission_id, created_by)
+                                    VALUES (?, ?, ?)""", (bid, mother_adm["id"], g.user["id"])).lastrowid
+                audit("create", "ob_rooming_in", rid)
         db.execute("""UPDATE ob_labours SET status = 'Delivered', ended_at = datetime('now', 'localtime'), ended_by = ?
                       WHERE id = ?""", (g.user["id"], lid))
         db.execute("""UPDATE ob_pregnancies SET status = 'Closed', closed_reason = 'Delivered', outcome = 'Delivered',
@@ -628,3 +635,65 @@ def baby_death(lid, bid):
     db.commit()
     flash("Neonatal death recorded.", "success")
     return back
+
+
+# ---------------------------------------------------------------- rooming-in cradle and the newborn wristband
+
+CRADLE_SQL = """SELECT r.id AS cradle_id, r.mother_admission_id, b.id AS baby_id, b.birth_order, b.sex, b.born_at,
+                       b.delivery_id, d.labour_id, p.id AS baby_patient_id, p.full_name AS baby_name, p.mrn AS baby_mrn
+                FROM ob_rooming_in r JOIN ob_babies b ON b.id = r.baby_id JOIN ob_deliveries d ON d.id = b.delivery_id
+                JOIN patients p ON p.id = b.baby_patient_id JOIN admissions ma ON ma.id = r.mother_admission_id
+                WHERE ma.status IN ('Admitted', 'Discharge advised') AND b.outcome = 'Live birth' AND p.deleted = 0
+                  AND NOT EXISTS (SELECT 1 FROM admissions ba WHERE ba.patient_id = p.id
+                                  AND ba.status IN ('Admitted', 'Discharge advised'))"""
+
+
+def active_cradles():
+    """{mother admission id: [cradle rows]} for the request. A cradle is shown while the mother's admission is current,
+    the baby is alive and has no admission of its own (then the normal ADT / NICU flow takes over)."""
+    if "_cradles" not in g:
+        out = {}
+        for r in get_db().execute(CRADLE_SQL + " ORDER BY b.birth_order"):
+            out.setdefault(r["mother_admission_id"], []).append(r)
+        g._cradles = out
+    return g._cradles
+
+
+def cradles_of(admission_id):
+    return active_cradles().get(admission_id, []) if admission_id else []
+
+
+def cradle_of_baby(db, baby_id):
+    """The baby's active cradle with the mother's bed (ADT location), or None."""
+    from .ipd import get_admission
+    r = db.execute(CRADLE_SQL + " AND b.id = ?", (baby_id,)).fetchone()
+    if r is None:
+        return None
+    a = get_admission(r["mother_admission_id"])
+    return {"cradle": r, "ward": a["ward"], "bed_no": a["bed_no"], "station": a["station"],
+            "mother_admission_id": a["id"]}
+
+
+@bp.app_context_processor
+def _cradle_helpers():
+    return {"cradles_of": cradles_of}
+
+
+@bp.route("/<int:lid>/baby/<int:bid>/band")
+@requires("labour", "print")
+def baby_band(lid, bid):
+    """The newborn identification band from the delivery (no admission needed): the baby's MRN as a barcode, date and
+    time of birth, sex, and the mother's name and MRN (two identifiers and the mother link). Infant size, audited."""
+    from .barcode import code128_svg
+    db = get_db()
+    lb = _labour(db, lid)
+    d, babies = _delivery(db, lid)
+    b = next((x for x in babies if x["id"] == bid), None)
+    if d is None or b is None or not b["baby_patient_id"]:
+        abort(404)
+    mother = db.execute("SELECT * FROM patients WHERE id = ?", (lb["patient_id"],)).fetchone()
+    copies = max(1, min(request.args.get("copies", 2, type=int), 4))
+    audit("print_band", "ob_baby", bid)
+    db.commit()
+    return render_template("labour/baby_band.html", b=b, mother=mother, copies=copies,
+                           barcode=code128_svg(b["baby_mrn"], height=26, module=0.8))

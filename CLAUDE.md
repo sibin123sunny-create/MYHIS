@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **29**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **30**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~21 min, 311 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~21 min, 312 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -178,6 +178,12 @@ The module list further down is the full target roadmap; this section records wh
   `corrected_age`, `weight_svg`, `regained_day`), `nicu_screens` with `screening_due` (ROP: born < 32 weeks or < 1500 g,
   later of 4 weeks of age and 31 weeks corrected; cranial ultrasound: born < 32 weeks, days 3–7 and 36 weeks
   corrected; hearing before discharge; finding required unless Normal); discharge summary print `nicu.summary`.
+- **Rooming-in cradle and newborn band (20 Dec):** registering a live birth of an admitted mother writes `ob_rooming_in`
+  (no ADT admission – see the plan entry for why). `labour.CRADLE_SQL` / `active_cradles` / Jinja `cradles_of(admission
+  id)` (one query per request): active while her admission is current, the baby alive and not admitted itself; 👶 line
+  under the mother on `ip/beds.html` and `ip/nursing_list.html`; `cradle_of_baby` gives the location on the labour /
+  postnatal pages. A normal ADT admission of the baby ends it automatically. `labour.baby_band` prints the newborn band
+  (labour:print, `print_band` audited) without an admission.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg

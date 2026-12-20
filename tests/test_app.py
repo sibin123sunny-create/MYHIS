@@ -15202,3 +15202,80 @@ def test_nicu_growth_screening_due_and_discharge_summary(client, app):
     assert "NICU discharge summary" in summary and "Grade I IVH" in summary and "Extreme prematurity" in summary
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print' AND entity = 'nicu_episode'").fetchone()[0] == 1
+
+
+def test_rooming_in_cradle_and_newborn_band(client, app):
+    """A live birth of an admitted mother gets a rooming-in cradle shown with her bed (no admission, bed, census or bill
+    of its own); a stillbirth none; the newborn band prints from the delivery; a normal ADT admission of the baby or the
+    mother's discharge ends the cradle."""
+    from hms.ipd import BED_SQL, bed_state, current_admission, gender_problem
+    login(client)
+    with app.app_context():
+        get_db().execute("UPDATE patients SET gender = 'Female' WHERE id = 1")
+        get_db().commit()
+    _pid, _ipeid, madm = admit_for_test(client, app)
+    t = token(client, "/obstetrics/labour/start")
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": (date.today() - timedelta(days=275)).isoformat()})
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1").fetchone()[0]
+        bills_before = db.execute("SELECT COUNT(*) FROM bills").fetchone()[0]
+        adm_before = db.execute("SELECT COUNT(*) FROM admissions").fetchone()[0]
+        mother_mrn = db.execute("SELECT mrn FROM patients WHERE id = 1").fetchone()[0]
+    client.post("/obstetrics/labour/start", data={"_csrf": t, "pregnancy_id": pid})
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM ob_labours WHERE pregnancy_id = ?", (pid,)).fetchone()[0]
+    apg = {f"apgar5_{j}_1": "2" for j in range(5)}
+    client.post(f"/obstetrics/labour/{lid}/delivery?babies=2", data={
+        "_csrf": t, "delivered_at": (datetime.now() - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M"),
+        "mode": "Spontaneous vaginal", "sex_1": "Male", "outcome_1": "Live birth", "weight_g_1": "3100", **apg,
+        "sex_2": "Female", "outcome_2": "Stillbirth", "stillbirth_type_2": "Fresh"})
+    with app.app_context():
+        db = get_db()
+        live = db.execute("SELECT * FROM ob_babies WHERE outcome = 'Live birth'").fetchone()
+        baby = db.execute("SELECT * FROM patients WHERE id = ?", (live["baby_patient_id"],)).fetchone()
+        assert db.execute("SELECT COUNT(*) FROM ob_rooming_in").fetchone()[0] == 1  # the stillbirth gets none
+        assert db.execute("SELECT COUNT(*) FROM admissions").fetchone()[0] == adm_before  # no admission of its own
+        assert db.execute("SELECT COUNT(*) FROM bills").fetchone()[0] == bills_before  # no account / charges
+        assert current_admission(db, baby["id"]) is None
+        station = current_admission(db, 1)["station_id"]
+        occupied = [b for b in db.execute(BED_SQL) if bed_state(b) == "Occupied"]
+        assert len(occupied) == 1 and occupied[0]["admission_id"] == madm["id"]  # the mother's bed, once
+    beds = client.get("/adt/beds").get_data(as_text=True)
+    assert beds.count(f'/adt/admission/{madm["id"]}"') == 1 and "Cradle" in beds and baby["mrn"] in beds
+    nursing = client.get(f"/nursing/?view=ip&station_id={station}").get_data(as_text=True)
+    assert "Cradle" in nursing and baby["full_name"] in nursing
+    labour_page = client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
+    assert "Rooming in: cradle at" in labour_page and f"/obstetrics/labour/{lid}/baby/{live['id']}/band" in labour_page
+    band = client.get(f"/obstetrics/labour/{lid}/baby/{live['id']}/band").get_data(as_text=True)
+    assert baby["mrn"] in band and mother_mrn in band and "Mother:" in band and "152mm 19mm" in band
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_band' AND entity = 'ob_baby'").fetchone()[0] == 1
+    # a normal ADT admission of the baby (e.g. for NICU) ends the cradle; NICU then starts on that admission
+    with app.app_context():
+        db = get_db()
+        bed = next(b for b in db.execute(BED_SQL) if bed_state(b) == "Available" and not gender_problem(db, b, "Male"))
+        doctor = db.execute("SELECT doctor_id FROM encounters WHERE id = ?", (madm["encounter_id"],)).fetchone()[0]
+    at = token(client, f"/adt/admit?pid={baby['id']}")
+    client.post("/adt/admit", data={"_csrf": at, "pid": baby["id"], "doctor_id": doctor, "admission_type": "Emergency",
+                                    "reason": "Respiratory distress", "payer_type": "Self pay", "bed_id": bed["id"],
+                                    "deposit": "0", "mode": "Cash"})
+    with app.app_context():
+        assert current_admission(get_db(), baby["id"]) is not None
+    assert "Cradle" not in client.get("/adt/beds").get_data(as_text=True)
+    r = client.post("/nicu/admit", data={"_csrf": t, "patient_id": baby["id"], "reason": "Respiratory distress"},
+                    follow_redirects=True)
+    assert "NICU episode started." in r.get_data(as_text=True)
+    # the mother's discharge also ends a cradle (computed from her admission)
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM nicu_episodes")
+        db.execute("UPDATE admissions SET status = 'Cancelled' WHERE patient_id = ?", (baby["id"],))
+        db.commit()
+    assert "Cradle" in client.get("/adt/beds").get_data(as_text=True)  # baby back with the mother
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE admissions SET status = 'Discharged' WHERE id = ?", (madm["id"],))
+        db.commit()
+    assert "Cradle" not in client.get(f"/nursing/?view=ip&station_id={station}").get_data(as_text=True)
+    assert "Cradle" not in client.get("/adt/beds").get_data(as_text=True)

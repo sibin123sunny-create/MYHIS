@@ -1768,6 +1768,34 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## Rooming-in cradle and newborn band (20 Dec, user request)
+
+The user asked for a temporary automatic admission of each newborn in a cradle bed at the mother's bed (no fee or bed
+charge, shown for nurses' data entry, removed at the mother's discharge, normal ADT / NICU when needed). **Built as a
+rooming-in record, not an ADT admission** (decision recorded per the standing instruction): a second open stay on the
+mother's bed would show her bed twice on the bed board and inflate the census / occupancy (several hard-coded stay
+filters), an admission would block the normal ADT / NICU admission ("already admitted"), create an IP encounter, bill
+and HL7 A01, and refuse a male newborn in a female unit. `ob_rooming_in` (baby, mother's admission) is created when a
+live birth is registered and the mother is admitted; **active is computed**: the mother's admission is current, the
+baby is alive and has no admission of its own – so it follows the mother's transfers, disappears at her discharge /
+cancellation, and a normal ADT admission of the baby takes over (NICU then starts on it). Shown as a 👶 cradle line under
+the mother on the bed board and the Nursing IP list (link to the newborn check); never counted in beds, census,
+occupancy or charges. Nurses' newborn entries are the Postnatal newborn checks (no encounter needed). The **newborn
+band** prints from the delivery (`labour.baby_band`): baby MRN barcode, birth date / time, sex, mother's name and MRN
+(CBAHI two identifiers + mother link), infant 152 × 19 mm, 1–4 copies, audited.
+
+## Newborn OPD referral (20 Dec, user: "Create a OPD Referral to Neonatal or Pediatrics. Billing will be OPD basis") — in progress
+
+- The user confirmed the newborn needs **no admission**; nurses and doctors need the baby's file, documentation and basic
+  services (ABO grouping, vaccinations) with billing. From the baby's row (labour page) or cradle line, *Refer to
+  Neonatal / Pediatrics* opens a normal **OPD visit** for the baby: doctors of a department whose name contains
+  Neonat / Pediatr / Paediatr are offered first (all doctors with an OP encounter type when none exists); the doctor's
+  OP encounter type and fee; payer Self pay or the baby's insurance; referral source *Doctor*, referred by the user;
+  the reason becomes the visit's *Reason for visit*. It goes through `encounters.read_form` + `create_encounter`
+  (licence check, token, consultation bill, HL7 A04) – **billing on OPD basis**: the consultation and every service the
+  doctor orders (lab ABO grouping, vaccines, …) are billed at the front office like any OPD visit. The visit gives the
+  EMR chart, nursing vitals, orders and medications. Needs `labour:create`; one open referral visit at a time.
+
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the

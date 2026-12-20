@@ -139,7 +139,8 @@ def _babies(db, did):
         rows = [{"c": c, "flags": baby_flags(c, b["weight_g"])} for c in checks]
         last = {k: next((c[k] for c in reversed(checks) if c[k] and c[k] != "Not done"), None)
                 for k in ("metabolic_screen", "hearing_screen", "cchd_screen")}
-        out.append({"b": b, "checks": rows, "screen": last,
+        from .labour import cradle_of_baby
+        out.append({"b": b, "checks": rows, "screen": last, "cradle": cradle_of_baby(db, b["id"]),
                     "bcg": any(c["bcg"] for c in checks), "hepb": any(c["hepb"] for c in checks),
                     "open": b["outcome"] == "Live birth"})
     return out

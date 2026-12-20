@@ -708,6 +708,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/obstetrics/labour/<int:lid>/baby/<int:bid>/death` | `labour.baby_death` | labour (edit) | Record a live-born baby's death within 28 days (time, cause; early ≤ 7 days / late) (M3-2). |
 | GET | `/obstetrics/labour/<int:lid>/print` | `labour.print_record` | labour (print) | Labour record print: observations, cervicograph, delivery and babies (audited) (M3-2). |
 | GET | `/obstetrics/labour/<int:lid>/baby/<int:bid>/notification` | `labour.birth_notification` | labour (print) | Bilingual hospital birth notification for one baby (audited) (M3-2). |
+| GET | `/obstetrics/labour/<int:lid>/baby/<int:bid>/band` | `labour.baby_band` | labour (print) | Newborn identification band from the delivery (no admission): baby MRN barcode, birth date / time, sex, mother's name and MRN; infant 152 × 19 mm, 1–4 copies (audited). |
 | GET | `/obstetrics/postnatal/` | `postnatal.index` | postnatal | Mothers delivered in the last 49 days: next WHO contact (due / missed), danger signs at the last visit (M4). |
 | GET | `/obstetrics/postnatal/delivery/<int:did>` | `postnatal.view` | postnatal | Postnatal page of a delivery: WHO contacts, mother's visits, each baby's checks, screening and vaccines (M4). |
 | POST | `/obstetrics/postnatal/delivery/<int:did>/visit` | `postnatal.add_visit` | postnatal (create) | Record a mother's postnatal visit (vitals, uterus, lochia, wound, breastfeeding, EPDS, contraception, next visit) (M4). |

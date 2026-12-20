@@ -21,6 +21,7 @@
         <div class="bed-pt">{% if can('adt_inpatients') %}<a href="{{ url_for('adt.view', aid=b.admission_id) }}">{{ b.occ_patient }}</a>{% else %}{{ b.occ_patient }}{% endif %}</div>
         {% if isolations_of(b.occ_patient_id) %}<div>{% for iso in isolations_of(b.occ_patient_id) %} <span class="badge iso" title="{{ iso.kind }} isolation: {{ iso.reason }}">{{ ISO_ICON[iso.kind] }} {{ iso.kind }}</span>{% endfor %}</div>{% endif %}
         <div class="small">{{ b.occ_ip_no }}{% if b.occ_status == 'Discharge advised' %} · <strong>{{ tr("discharge advised") }}</strong>{% endif %}</div>
+        {% for c in cradles_of(b.admission_id) %}<div class="small cradle">👶 {{ tr("Cradle") }}: {{ c.baby_name }} <span class="mono">{{ c.baby_mrn }}</span></div>{% endfor %}
         {% if b.occ_type == 'Held' %}<div><span class="badge tr-hold" title="{{ tr('Kept for the patient during a Hold transfer: charged') }}">{{ tr("🔒 Held") }}</span></div>
         {% elif b.occ_type == 'Temporary' %}<div><span class="badge tr-temporary" title="{{ tr('OT / procedure: the patient keeps their own bed') }}">{{ tr("🏥 Temporary") }}</span></div>{% endif %}
       {% elif st == 'Cleaning' %}

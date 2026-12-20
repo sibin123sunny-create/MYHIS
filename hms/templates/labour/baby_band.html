@@ -1,0 +1,41 @@
+<!doctype html>
+{{- pin_lang("en") }}
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <title>Newborn band · {{ b.baby_name }} · Ḥayāh</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  <style>
+    /* infant band 152 × 19 mm, one band per page for band printers (same size as the ADT infant band) */
+    @page { size: 152mm 19mm; margin: 0; }
+    body { background: #fff; color: #000; margin: 0; }
+    .noprint { margin: 12px; display: flex; gap: 8px; align-items: center; }
+    .band { box-sizing: border-box; width: 152mm; height: 19mm; display: flex; align-items: center; gap: 3mm;
+            padding: 1.5mm 4mm 1.5mm 18mm; font-family: Arial, Helvetica, sans-serif; line-height: 1.15; overflow: hidden;
+            border: 1px dashed #999; margin: 0 12px 12px; page-break-after: always; break-after: page; }
+    .band .who { flex: 1; min-width: 0; }
+    .band .name { font-size: 10pt; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .band .line { font-size: 6.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .band .mono { font-family: "Courier New", monospace; font-weight: 700; }
+    .band .code { display: flex; flex-direction: column; align-items: center; }
+    .band .code .mono { font-size: 6pt; }
+    @media print { .noprint { display: none; } .band { border: 0; margin: 0; } }
+  </style>
+</head>
+<body data-autoprint>
+  <div class="noprint"><button class="btn primary" type="button" data-print>Print</button><button class="btn ghost" type="button" data-close>Close</button>
+    <span class="muted small">Newborn band · {{ copies }} cop{{ 'ies' if copies > 1 else 'y' }} (wrist and ankle) · set the printer to 152 × 19 mm, no margins.</span></div>
+  {% for n in range(copies) %}
+  <div class="band">
+    <div class="who">
+      <div class="name">{{ b.baby_name }}</div>
+      <div class="line"><span class="mono">{{ b.baby_mrn }}</span> · {{ b.sex }} · Born {{ b.born_at|nice_date('en') }} {{ b.born_at[11:16] }} · Baby {{ b.birth_order }}</div>
+      <div class="line">Mother: {{ mother.full_name }} · <span class="mono">{{ mother.mrn }}</span></div>
+    </div>
+    <div class="code">{{ barcode|safe }}<span class="mono">{{ b.baby_mrn }}</span></div>
+  </div>
+  {% endfor %}
+</body>
+</html>
