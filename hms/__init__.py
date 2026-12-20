@@ -166,6 +166,7 @@ def create_app(test_config=None):
     from .ot import for_patient as surgery_requests_for
     from .blood_bank.requests import for_patient as blood_requests_for
     from .insurance import claims_for_bill, preauths_for
+    from .contracts import share_figures
     from .db import get_db
     app.jinja_env.globals.update(csrf_token=csrf_token, safe_path=safe_path, age=age, today=lambda: date.today().isoformat(),
                                  STATUS_CLASS=STATUS_CLASS, visit_editable=encounters_editable,
@@ -176,6 +177,7 @@ def create_app(test_config=None):
                                  er_unacknowledged=er_unacknowledged, surgery_requests_for=surgery_requests_for, blood_requests_for=blood_requests_for,
                                  preauths_for=lambda **kw: preauths_for(get_db(), **kw),
                                  claims_for_bill=lambda bid: claims_for_bill(get_db(), bid),
+                                 bill_share=lambda b: share_figures(get_db(), b),
                                  soon_date=lambda days=30: (date.today() + timedelta(days=days)).isoformat())
     app.jinja_env.filters["nice_date"] = nice_date
 

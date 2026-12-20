@@ -9430,7 +9430,7 @@ def test_nphies_setup_payers_fhir_validation_and_mock_transport(client, app):
     client.post("/emr/ot/request/new", data={
         "_csrf": t_ot, "eid": enc["id"], "service_id": [s001["id"]], "side": ["N/A"], "primary": "0",
         "diagnosis": "K35.8 Acute appendicitis", "surgeon_id": doc["id"], "urgency": "Elective",
-        "planned_date": "2026-12-20", "planned_minutes": "60", "anaesthesia_type_id": ga, "theatre_id": ot1,
+        "planned_date": (date.today() + timedelta(days=1)).isoformat(), "planned_minutes": "60", "anaesthesia_type_id": ga, "theatre_id": ot1,
     })
     with app.app_context():
         ot_id = get_db().execute("SELECT id FROM ot_requests WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()[0]
@@ -16881,3 +16881,66 @@ def test_onc_regimen_cycle_double_check_administration_oral(client, app):
     assert "Response recorded." in post(f"/oncology/{ep}/response", response="Partial response (PR)", method="CT")
     assert "Oncology treatment summary" in client.get(f"/oncology/{ep}/print").get_data(as_text=True)
     assert "Regimen library" in client.get("/oncology/regimens").get_data(as_text=True)
+
+
+def test_ps_patient_share_chi_ceilings_cap_per_visit_and_claims(client, app):
+    """PS: share rules refuse more than the CHI ceiling; Fill CHI maximums; an insured OP bill gets % of net capped per
+    visit across the visit's bills of the same care type; pharmacy bills use the medicines rule; ER is exempt; the
+    visit's type of care changes the rule; the cashier collects the share and the claim claims only the insurer share;
+    no contract rule = no share."""
+    from hms import contracts as pc
+    from hms.billing import recalc
+    from hms.insurance import claimable_bills
+    login(client)
+    cid = _pc_contract(app, "Bupa", "All medicines", action="Not covered", op=0, ip=0, er=0)
+    url = f"/master/payer-contracts/{cid}"
+    t = token(client, url)
+    post = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "the CHI unified policy allows at most 10 %" in post(what="share", care_type="Specialist visit (referred)", pct="15", max_amount="75")
+    assert "enter a maximum per visit of at most SAR 75" in post(what="share", care_type="Specialist visit (referred)", pct="10", max_amount="100")
+    post(what="chi_shares")
+    page = client.get(url).get_data(as_text=True)
+    assert "Specialist visit (not referred)" in page and "500.00" in page
+    eid, pid, ins = _pc_insured_visit(client, app, company="Bupa")
+    with app.app_context():
+        db = get_db()
+        def bill(no, amount, bill_type="Services"):
+            bid = db.execute("""INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, insurance_id, created_by, bill_type)
+                                VALUES (?, ?, ?, 'Insurance', ?, 1, ?)""", (no, pid, eid, ins, bill_type)).lastrowid
+            db.execute("INSERT INTO bill_items (bill_id, service, description, qty, rate, amount) VALUES (?, 'service', 'Test', 1, ?, ?)",
+                       (bid, amount, amount))
+            recalc(db, bid)
+            return bid
+        b1, b2, ph = bill("PS-1", 500), bill("PS-2", 400), bill("PS-3", 200, "Pharmacy")
+        share = lambda bid: db.execute("SELECT patient_share FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+        assert share(b1) == 50 and share(b2) == 25 and share(ph) == 30   # 10 % → cap 75 across the visit; medicines 20 % cap 30
+        db.execute("UPDATE encounters SET share_category = 'Primary care visit' WHERE id = ?", (eid,))
+        recalc(db, b2)
+        recalc(db, b1)
+        assert share(b2) == 20 and share(b1) == 5        # primary care: 5 % up to SAR 25 for the whole visit
+        db.execute("UPDATE encounters SET share_category = NULL WHERE id = ?", (eid,))
+        for b in (b1, b2):
+            db.execute("UPDATE bills SET patient_share = 0, share_care = NULL WHERE id = ?", (b,))
+        recalc(db, b1)
+        recalc(db, b2)
+        db.commit()
+        assert share(b1) == 50 and share(b2) == 25
+    r = client.get(f"/billing/{b1}").get_data(as_text=True)
+    assert "Patient share due" in r and "50.00" in r
+    t = token(client, f"/billing/{b1}")
+    client.post(f"/billing/{b1}/pay", data={"_csrf": t, "amount": "50", "mode": "Cash"})
+    with app.app_context():
+        db = get_db()
+        rows = {r["id"]: r for r in claimable_bills(db, pid)}
+        assert round(rows[b1]["ins_due"], 2) == 450 and round(rows[b2]["ins_due"], 2) == 375
+        fig = pc.share_figures(db, db.execute("SELECT * FROM bills WHERE id = ?", (b1,)).fetchone())
+        assert fig["pat_due"] == 0 and fig["ins_due"] == 450
+        # ER is exempt; no contract rule = no share
+        db.execute("UPDATE encounters SET encounter_type = 'ER' WHERE id = ?", (eid,))
+        recalc(db, b2)
+        assert db.execute("SELECT patient_share FROM bills WHERE id = ?", (b2,)).fetchone()[0] == 0
+        db.execute("UPDATE encounters SET encounter_type = 'OP' WHERE id = ?", (eid,))
+        db.execute("DELETE FROM payer_contract_shares WHERE contract_id = ?", (cid,))
+        recalc(db, b2)
+        assert db.execute("SELECT patient_share FROM bills WHERE id = ?", (b2,)).fetchone()[0] == 0
+        assert pc.share_problem("Outpatient medicines", 20, 30) is None and pc.share_problem("Inpatient", 30, None) is None

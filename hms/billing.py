@@ -76,6 +76,9 @@ def recalc(db, bid):
         status = "Partly paid" if paid > 0 else "Unpaid"
     db.execute("UPDATE bills SET gross = ?, net = ?, paid = ?, status = ? WHERE id = ?",
                (round(gross, 2), net, round(paid, 2), status, bid))
+    if b["payer_type"] == "Insurance" or b["patient_share"]:
+        from .contracts import apply_share
+        apply_share(db, bid)  # PS: the patient's co-payment (fail open: no contract rule = no share)
 
 
 def create_for_encounter(db, eid):

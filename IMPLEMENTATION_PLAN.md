@@ -1768,7 +1768,33 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
-## PS — Patient share (deductible / co-payment) (21 Dec, user: "Start patient share after oncology push")
+## BC / CS — Line cancellation and refund, cashier shifts and hand-over to finance (21 Dec, user: "Yes, build line-level cancellation and refund"; "submit the collection to cashier or finance workflow (with collection and refund details)"; "Authorized user can change the payment method"; "Check other possibilities before building Finance & General Ledger")
+
+- **BC Line cancellation** (`bill_cancel.py`): one line of an outpatient Services / Consultation / Pharmacy bill is
+  cancelled with a reason from the `bill_cancel_reason` list (Ordered in error, Patient declined, Duplicate, Service not
+  available, Not done – sample / procedure, Price correction, Other – note); the line is removed (kept in
+  `bill_line_cancellations`), the excess paid is refunded (negative payment, refund mode), the order is cancelled or the
+  medicine's stock returns to its batches, the patient share is recalculated; an issued ZATCA invoice is credited (381)
+  and the remaining lines reissued (388). Refused when work started, the bill is on an active claim, it's the only line
+  or a consultation fee. **Approval:** above `compliance_settings.refund_approval_limit` (default SAR 500) or on a bill of
+  an earlier day → a supervisor (`billing:approve`, new action) or the request waits (Pending → approved / rejected with
+  a reason; not by the requester). Billing → *Cancellations & refunds*: pending requests, report by period (line and
+  whole-bill cancellations, refunds, reasons; CSV).
+- **CS Cashier shifts** (`cashier.py`, menu `cashier_shifts` view / create / edit / approve in Front Office, granted on
+  upgrade: view + create to `billing:create` holders, edit / approve by hand): open (float) → payments and refunds of the
+  cashier stamped `payments.shift_id` (in `billing.recalc`) → close: totals per mode (collected, refunded, net), cash
+  counted vs expected (float + cash net; variance needs a note) → *Submitted* → finance receives (not the cashier) or
+  returns with a reason; shift report (Z-report) print. `compliance_settings.require_cashier_shift` (off by default)
+  refuses collecting without an open shift.
+- **Payment-method change** (`cashier.change_mode`, `cashier_shifts:edit`): cash ↔ card etc. with a reason, kept in
+  `payment_mode_changes`; refused once finance received the shift, and for insurer remittances.
+- **Other possibilities reviewed before the General Ledger** (to plan after BC / CS): payment receipt numbers (a receipt
+  per payment, printable); discount approval limits per user role (today any `billing:edit` user discounts);
+  patient advances / deposits on account for OP (IP deposits exist) with refunds of unused balance; corporate credit
+  accounts (company billing with credit limits and monthly statements); card terminal (mada) settlement and bank deposit
+  reconciliation of the cashier hand-over; petty cash. Then Finance & GL posts these documents.
+
+## PS — Patient share (deductible / co-payment) — built (21 Dec, user: "Start patient share after oncology push")
 
 Checked online: CHI unified policy *Health Benefits Schedule* – co-payment by type of care: primary-care clinic visit
 0–5 % up to SAR 25; specialist visit with a referral from primary care or ER 0–10 % up to SAR 75; specialist without a

@@ -105,7 +105,7 @@
     <thead><tr><th><input type="checkbox" data-check-all aria-label="{{ tr('Select all') }}"></th><th>{{ tr("Bill") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Visit / Doctor") }}</th><th>{{ tr("Policy") }}</th><th class="right">{{ tr("Net") }}</th><th class="right">{{ tr("Paid") }}</th><th class="right">{{ tr("Balance") }}</th><th class="right">{{ tr("Claimed") }}</th></tr></thead>
     <tbody>
     {% for b in bills %}
-      {% set rem = b.net - b.paid %}
+      {% set rem = b.ins_due if b.ins_due is defined and b.ins_due is not none else b.net - b.paid %}
       {% set tick = (not preselect_bills) or (b.id in preselect_bills) %}
       <tr>
         <td><input type="checkbox" name="bill_id" value="{{ b.id }}" {{ 'checked' if tick }}></td>

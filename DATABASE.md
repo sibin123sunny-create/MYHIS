@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 332 tables, 32 domains |
+| Size today | 333 tables, 32 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,13 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Patient share (PS)
+
+`payer_contract_shares` (`contract_id` + `care_type` UNIQUE: Primary care visit / Specialist visit (referred) /
+Specialist visit (not referred) / Outpatient medicines / Inpatient; `pct`, `max_amount` per visit – CHI ceilings checked
+on save). `bills.patient_share` / `share_care` (set by `contracts.apply_share` from `billing.recalc`), `payments.payer`
+(Patient / Insurer – remittances), `encounters.share_category`.
 
 #### Oncology (ONC)
 

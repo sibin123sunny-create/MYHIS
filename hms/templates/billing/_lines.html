@@ -13,5 +13,9 @@
     <tr class="strong"><td colspan="4" class="right">{{ L('Net payable') }}</td><td class="right">{{ '%.2f'|format(b.net) }}</td></tr>
     <tr><td colspan="4" class="right">{{ L('Paid') }}</td><td class="right">{{ '%.2f'|format(b.paid) }}</td></tr>
     {% if b.status != 'Cancelled' %}<tr class="strong"><td colspan="4" class="right">{{ L('Balance') }}</td><td class="right">{{ '%.2f'|format(b.net - b.paid) }}</td></tr>{% endif %}
+    {% if b.patient_share %}{% set sh = bill_share(b) %}
+    <tr><td colspan="4" class="right">{{ L('Patient share (co-payment)') }}</td><td class="right">{{ '%.2f'|format(sh.share) }}</td></tr>
+    <tr><td colspan="4" class="right">{{ L('Insurer share') }}</td><td class="right">{{ '%.2f'|format(sh.ins_share) }}</td></tr>
+    {% if b.status != 'Cancelled' %}<tr class="strong"><td colspan="4" class="right">{{ L('Patient share due') }}</td><td class="right">{{ '%.2f'|format(sh.pat_due) }}</td></tr>{% endif %}{% endif %}
   </tfoot>
 </table>

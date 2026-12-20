@@ -5135,3 +5135,13 @@ CREATE TABLE IF NOT EXISTS onc_responses (
     recorded_by  INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_onc_responses_episode_id ON onc_responses(episode_id);
+
+-- PS patient share (deductible / co-payment) per payer contract and type of care
+CREATE TABLE IF NOT EXISTS payer_contract_shares (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_id  INTEGER NOT NULL REFERENCES payer_contracts(id),
+    care_type    TEXT    NOT NULL,
+    pct          REAL    NOT NULL,
+    max_amount   REAL,
+    UNIQUE (contract_id, care_type)
+);

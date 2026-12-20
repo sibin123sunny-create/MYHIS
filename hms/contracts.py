@@ -179,6 +179,23 @@ def view(cid):
             db.execute("UPDATE payer_contracts SET active = 1 - active WHERE id = ?", (cid,))
         elif what == "delete_rule":
             db.execute("DELETE FROM payer_contract_rules WHERE id = ? AND contract_id = ?", (f.get("rule_id", type=int), cid))
+        elif what == "share":  # PS: patient share per type of care, within the CHI ceilings
+            care = f.get("care_type")
+            pct, cap = f.get("pct", type=float), f.get("max_amount", type=float)
+            prob = share_problem(care, pct, cap)
+            if prob:
+                flash(prob, "error")
+                return redirect(url_for("contracts.view", cid=cid) + "#shares")
+            db.execute("""INSERT INTO payer_contract_shares (contract_id, care_type, pct, max_amount) VALUES (?, ?, ?, ?)
+                          ON CONFLICT (contract_id, care_type) DO UPDATE SET pct = excluded.pct, max_amount = excluded.max_amount""",
+                       (cid, care, pct, cap))
+        elif what == "chi_shares":
+            for care, (mp, mc) in CHI_SHARE.items():
+                db.execute("""INSERT INTO payer_contract_shares (contract_id, care_type, pct, max_amount) VALUES (?, ?, ?, ?)
+                              ON CONFLICT (contract_id, care_type) DO UPDATE SET pct = excluded.pct, max_amount = excluded.max_amount""",
+                           (cid, care, mp, mc))
+        elif what == "delete_share":
+            db.execute("DELETE FROM payer_contract_shares WHERE id = ? AND contract_id = ?", (f.get("share_id", type=int), cid))
         elif what == "rule":
             scope, action = f.get("scope"), f.get("action")
             sid = f.get("scope_id", type=int)
@@ -210,7 +227,9 @@ def view(cid):
         return redirect(url_for("contracts.view", cid=cid))
     rules = [{"r": r, "label": _scope_label(db, r)} for r in
              db.execute("SELECT * FROM payer_contract_rules WHERE contract_id = ? ORDER BY scope, id", (cid,)).fetchall()]
-    return render_template("contracts/view.html", c=c, rules=rules, scopes=SCOPES, actions=ACTIONS,
+    shares = db.execute("SELECT * FROM payer_contract_shares WHERE contract_id = ? ORDER BY care_type", (cid,)).fetchall()
+    return render_template("contracts/view.html", c=c, rules=rules, scopes=SCOPES, actions=ACTIONS, shares=shares,
+                           share_types=SHARE_TYPES, chi_share=CHI_SHARE,
                            categories=db.execute("SELECT id, name FROM service_categories ORDER BY name").fetchall(),
                            subcategories=db.execute("""SELECT s.id, c.name || ' – ' || s.name AS name FROM service_subcategories s
                                                        JOIN service_categories c ON c.id = s.category_id ORDER BY name""").fetchall(),
@@ -472,3 +491,77 @@ def desk():
                          WHERE m.approval_status = 'Required' ORDER BY m.id DESC LIMIT 200""").fetchall()
     return render_template("contracts/desk.html", waiting=waiting, held=held, notify_adm=notify_adm, meds=meds,
                            deemed_minutes=DEEMED_MINUTES, minutes_since=minutes_since)
+
+
+# ---------------- PS: patient share (deductible / co-payment) ----------------
+
+# CHI unified policy, Health Benefits Schedule: (maximum %, maximum SAR per visit); emergency carries no co-payment
+CHI_SHARE = {"Primary care visit": (5, 25), "Specialist visit (referred)": (10, 75), "Specialist visit (not referred)": (50, 500),
+             "Outpatient medicines": (20, 30)}
+SHARE_TYPES = list(CHI_SHARE) + ["Inpatient"]
+VISIT_CATEGORIES = ["Primary care visit", "Specialist visit (referred)", "Specialist visit (not referred)"]
+DEFAULT_CATEGORY = "Specialist visit (referred)"
+
+
+def share_problem(care_type, pct, cap):
+    """Why a share rule can't be saved (None when it can): CHI ceilings for the outpatient care types."""
+    if care_type not in SHARE_TYPES:
+        return "Choose the type of care."
+    if pct is None or not 0 <= pct <= 100:
+        return "Enter the patient's share as a percentage from 0 to 100."
+    if cap is not None and cap < 0:
+        return "The maximum per visit can't be negative."
+    if care_type in CHI_SHARE:
+        mp, mc = CHI_SHARE[care_type]
+        if pct > mp:
+            return f"{care_type}: the CHI unified policy allows at most {mp} %."
+        if cap is None or cap > mc:
+            return f"{care_type}: enter a maximum per visit of at most SAR {mc} (CHI unified policy)."
+    return None
+
+
+def bill_care_type(db, b, e):
+    """The care type whose share applies to an insurance bill (None: no share – emergency, no visit, not insured)."""
+    if b["payer_type"] != "Insurance" or not e:
+        return None
+    if e["encounter_type"] == "ER":
+        return None            # CHI: emergency treatment carries no co-payment
+    if e["encounter_type"] == "IP":
+        return "Inpatient"
+    if b["bill_type"] == "Pharmacy":
+        return "Outpatient medicines"
+    return (e["share_category"] if "share_category" in e.keys() else None) or DEFAULT_CATEGORY
+
+
+def apply_share(db, bid):
+    """Patient share of an insurance bill: % of the net, capped by the visit's maximum less the share already on the
+    visit's other bills of the same care type. Fail open: no contract / rule = no share."""
+    b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+    if b is None:
+        return
+    share, care = 0.0, None
+    if b["status"] != "Cancelled" and b["payer_type"] == "Insurance" and b["encounter_id"]:
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (b["encounter_id"],)).fetchone()
+        care = bill_care_type(db, b, e)
+        c = contract_for_encounter(db, e) if care else None
+        r = db.execute("SELECT * FROM payer_contract_shares WHERE contract_id = ? AND care_type = ?",
+                       (c["id"], care)).fetchone() if c else None
+        if r and r["pct"]:
+            share = round((b["net"] or 0) * r["pct"] / 100, 2)
+            if r["max_amount"] is not None:
+                other = db.execute("""SELECT COALESCE(SUM(patient_share), 0) FROM bills WHERE encounter_id = ? AND id != ?
+                                      AND share_care = ? AND status != 'Cancelled'""", (b["encounter_id"], bid, care)).fetchone()[0]
+                share = min(share, max(round(r["max_amount"] - other, 2), 0))
+            share = max(min(share, b["net"] or 0), 0)
+    if abs((b["patient_share"] or 0) - share) > 0.004 or (b["share_care"] or None) != (care if share else None):
+        db.execute("UPDATE bills SET patient_share = ?, share_care = ? WHERE id = ?", (share, care if share else None, bid))
+
+
+def share_figures(db, b):
+    """(patient share, patient paid, patient due, insurer share, insurer paid, insurer due) of a bill."""
+    share = b["patient_share"] or 0
+    ins_paid = db.execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ? AND payer = 'Insurer'", (b["id"],)).fetchone()[0]
+    pat_paid = round((b["paid"] or 0) - ins_paid, 2)
+    ins_share = round((b["net"] or 0) - share, 2)
+    return {"share": share, "pat_paid": pat_paid, "pat_due": max(round(share - pat_paid, 2), 0), "ins_share": ins_share,
+            "ins_paid": round(ins_paid, 2), "ins_due": max(round(ins_share - ins_paid - max(pat_paid - share, 0), 2), 0)}

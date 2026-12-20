@@ -53,6 +53,10 @@ EXTRA_COLUMNS = [
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("micro_cases", "amend_reason", "TEXT"),
+    ("bills", "patient_share", "REAL NOT NULL DEFAULT 0"),  # PS: the patient's co-payment on an insurance bill
+    ("bills", "share_care", "TEXT"),  # PS: care type whose rule set it (cap per visit)
+    ("payments", "payer", "TEXT NOT NULL DEFAULT 'Patient'"),  # PS: Patient / Insurer (remittances)
+    ("encounters", "share_category", "TEXT"),  # PS: Primary care / Specialist (referred / not referred)
     ("drug_generics", "hazardous", "INTEGER"),  # ONC: NIOSH hazardous drug (CBAHI MM.28); NULL = not set
     ("path_cases", "case_type", "TEXT"),  # HP2: Biopsy / Resection / Cytology (turnaround target)
     ("path_cases", "template_id", "INTEGER REFERENCES path_templates(id)"),  # HP2: organ synoptic template

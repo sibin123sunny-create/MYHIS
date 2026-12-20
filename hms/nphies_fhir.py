@@ -311,6 +311,9 @@ def build_claim_bundle(db, settings, payer_row, patient, policy, items, diagnose
             entry["diagnosisSequence"] = [1]
         if enc:
             entry["encounter"] = [{"reference": f"Encounter/{enc['id']}"}]
+        if it.get("patient_share"):  # PS: the patient's co-payment on this line (NPHIES extension-patientShare)
+            entry["extension"] = [{"url": "http://nphies.sa/fhir/ksa/nphies-fs/StructureDefinition/extension-patientShare",
+                                   "valueMoney": {"value": it["patient_share"], "currency": currency}}]
         item_entries.append(entry)
 
     ins_obj = {"sequence": 1, "focal": True, "coverage": {"reference": f"Coverage/{cov['id']}"}}

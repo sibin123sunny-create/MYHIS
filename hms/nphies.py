@@ -407,12 +407,13 @@ def build_for_claim(db, cid):
     items = []
     if bill_ids:
         for bi in db.execute(
-                f"""SELECT bi.*, b.bill_at FROM bill_items bi JOIN bills b ON b.id = bi.bill_id
+                f"""SELECT bi.*, b.bill_at, b.patient_share, b.gross FROM bill_items bi JOIN bills b ON b.id = bi.bill_id
                     WHERE bi.bill_id IN ({marks}) ORDER BY bi.id""", bill_ids).fetchall():
+            share = round((bi["patient_share"] or 0) * (bi["amount"] or 0) / bi["gross"], 2) if bi["gross"] else 0
             items.append({
                 "description": bi["description"], "qty": bi["qty"], "rate": bi["rate"], "amount": bi["amount"],
                 "code_system": bi["code_system"], "item_code": bi["item_code"],
-                "service_date": (bi["bill_at"] or "")[:10],
+                "service_date": (bi["bill_at"] or "")[:10], "patient_share": share,
             })
     bid, bundle = build_claim_bundle(
         db, st, payer, pat, pol, items, dxs, use="claim",

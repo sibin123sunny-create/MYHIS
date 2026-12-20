@@ -199,6 +199,8 @@ def read_form(f, db, patient_id, fixed_doctor=None):
     elif data["payer_type"] not in lk["payer_type"]:
         errors.append("Choose a valid payer.")
     if data["payer_type"] == "Insurance":
+        from .contracts import VISIT_CATEGORIES, DEFAULT_CATEGORY
+        data["_share_category"] = f.get("share_category") if f.get("share_category") in VISIT_CATEGORIES else DEFAULT_CATEGORY
         pol = next((i for i in patient_insurance(db, patient_id) if i["id"] == data["insurance_id"]), None)
         if pol is None:
             errors.append("Choose the patient's insurance (add it on the patient record if it's missing).")
@@ -225,7 +227,12 @@ def form_page(form, patient, appt, editing=False, e=None):
         doctors=doctors_list(), types=TYPES, doctor_types=offered(db), lookups=lookups(),
         insurances=patient_insurance(db, patient["id"]) if patient else [],
         suggestions=suggested_visit_types(db, patient["id"]) if patient else {},
-        follow_up_days=FOLLOW_UP_DAYS)
+        follow_up_days=FOLLOW_UP_DAYS, share_categories=_share_cats()[0], default_share=_share_cats()[1])
+
+
+def _share_cats():
+    from .contracts import VISIT_CATEGORIES, DEFAULT_CATEGORY
+    return VISIT_CATEGORIES, DEFAULT_CATEGORY
 
 
 @bp.route("/new", methods=("GET", "POST"))
@@ -265,6 +272,7 @@ def create():
         data, errors = read_form(request.form, db, pid, fixed_doctor=appt["doctor_id"] if appt else None)
         couple = data.pop("_couple", False)
         elig_reason = data.pop("_elig_reason", None)
+        share_cat = data.pop("_share_category", None)
         if couple and not errors:
             from .ivf import couple_visit_error
             msg = couple_visit_error(db, pid)
@@ -291,6 +299,11 @@ def create():
             if elig_reason:
                 db.execute("UPDATE encounters SET eligibility_override = ? WHERE id = ?", (elig_reason, eid))
                 audit("eligibility_override", "encounter", eid, elig_reason)
+            if share_cat:  # PS: type of care for the patient share
+                from .billing import recalc
+                db.execute("UPDATE encounters SET share_category = ? WHERE id = ?", (share_cat, eid))
+                for r in db.execute("SELECT id FROM bills WHERE encounter_id = ? AND status != 'Cancelled'", (eid,)).fetchall():
+                    recalc(db, r["id"])
             db.commit()
             q = """SELECT e.encounter_no, e.token_no, p.full_name, b.bill_no, b.net FROM encounters e
                    JOIN patients p ON p.id = e.patient_id
@@ -379,6 +392,9 @@ def edit(eid):
                           "it (both partners) and open a new encounter." if e["couple_id"] else
                           "not a couple visit: cancel it and open a new couple-visit encounter."))
         data.pop("_couple", None)
+        share_cat = data.pop("_share_category", None)
+        if share_cat:
+            data["share_category"] = share_cat
         if errors:
             for msg in errors:
                 flash(msg, "error")

@@ -524,7 +524,7 @@ def get_claim(cid):
 def claimable_bills(db, pid, insurance_id=None):
     """Non-cancelled Insurance bills of the patient with unpaid balance, not on an active claim (and finalised if IP)."""
     rows = db.execute(
-        """SELECT b.*, e.encounter_no, e.encounter_at, e.doctor_id, d.full_name AS doctor_name,
+        """SELECT b.*, (b.net - b.paid - MAX(COALESCE(b.patient_share, 0) - (b.paid - (SELECT COALESCE(SUM(py.amount), 0) FROM payments py WHERE py.bill_id = b.id AND py.payer = 'Insurer')), 0)) AS ins_due, e.encounter_no, e.encounter_at, e.doctor_id, d.full_name AS doctor_name,
                   i.ins_company, i.ins_policy_number,
                   a.id AS admission_id, a.final_at AS ip_final_at
            FROM bills b
@@ -533,7 +533,7 @@ def claimable_bills(db, pid, insurance_id=None):
            LEFT JOIN patient_insurance i ON i.id = b.insurance_id
            LEFT JOIN admissions a ON a.bill_id = b.id
            WHERE b.patient_id = ? AND b.status != 'Cancelled' AND b.payer_type = 'Insurance'
-             AND (b.net - b.paid) > 0.005
+             AND (b.net - b.paid - MAX(COALESCE(b.patient_share, 0) - (b.paid - (SELECT COALESCE(SUM(py.amount), 0) FROM payments py WHERE py.bill_id = b.id AND py.payer = 'Insurer')), 0)) > 0.005
              AND NOT EXISTS (
                  SELECT 1 FROM insurance_claim_bills cb JOIN insurance_claims cl ON cl.id = cb.claim_id
                  WHERE cb.bill_id = b.id AND cl.status IN ('Draft', 'Submitted', 'Partly settled')
@@ -641,11 +641,11 @@ def new():
             params = [f"%{q}%"] * 3
         patients = db.execute(
             f"""SELECT p.id, p.full_name, p.mrn, p.phone, COUNT(b.id) AS bill_count,
-                       COALESCE(SUM(b.net - b.paid), 0) AS due_total, MAX(b.bill_at) AS last_at
+                       COALESCE(SUM((b.net - b.paid - MAX(COALESCE(b.patient_share, 0) - (b.paid - (SELECT COALESCE(SUM(py.amount), 0) FROM payments py WHERE py.bill_id = b.id AND py.payer = 'Insurer')), 0))), 0) AS due_total, MAX(b.bill_at) AS last_at
                 FROM patients p JOIN bills b ON b.patient_id = p.id
                 LEFT JOIN admissions a ON a.bill_id = b.id
                 WHERE p.deleted = 0 AND b.status != 'Cancelled' AND b.payer_type = 'Insurance'
-                  AND (b.net - b.paid) > 0.005
+                  AND (b.net - b.paid - MAX(COALESCE(b.patient_share, 0) - (b.paid - (SELECT COALESCE(SUM(py.amount), 0) FROM payments py WHERE py.bill_id = b.id AND py.payer = 'Insurer')), 0)) > 0.005
                   AND (b.bill_type != 'IP' OR a.final_at IS NOT NULL)
                   AND NOT EXISTS (
                       SELECT 1 FROM insurance_claim_bills cb JOIN insurance_claims cl ON cl.id = cb.claim_id
@@ -714,7 +714,8 @@ def new():
             existing = active_claim_for_bill(db, bid)
             if existing:
                 raise RuleError(f"{b['bill_no']} is already on active claim {existing['claim_no']}.", back=back)
-            rem = round(b["net"] - b["paid"], 2)
+            from .contracts import share_figures
+            rem = share_figures(db, b)["ins_due"]  # PS: only the insurer's share is claimed
             if rem <= 0.005:
                 raise RuleError(f"{b['bill_no']} has no remaining balance to claim.", back=back)
             raw_amt = (f.get(f"claimed_{bid}") or "").strip()
@@ -847,7 +848,7 @@ def apply_remittance(db, cid, rem_no, rec_on, mode, is_final, notes, parsed):
         if pamt > 0:
             ref = f"Claim {c['claim_no']} ({rem_no})"[:100]
             pay_id = db.execute(
-                "INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO payments (bill_id, amount, mode, reference, received_by, payer) VALUES (?, ?, ?, ?, ?, 'Insurer')",
                 (cb["bill_id"], pamt, mode, ref, g.user["id"] if g.get("user") else None)).lastrowid
             recalc_bill(db, cb["bill_id"])
             audit("payment", "bill", cb["bill_id"])

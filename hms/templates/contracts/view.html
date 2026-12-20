@@ -23,4 +23,16 @@
     <div class="form-actions"><button class="btn">{{ tr("Add rule") }}</button></div></form>
   <p class="muted small">{{ tr("Choose the item that matches 'Applies to' (a category, a sub-category or a service); leave it empty for every medicine or an inpatient admission. ER care is never held: an approval rule there means the insurer is notified.") }}</p>{% endif %}
 </section>
+<section class="card" id="shares"><h2>{{ tr("Patient share (deductible / co-payment)") }}</h2>
+  <p class="muted small">{{ tr("CHI unified policy ceilings: primary care 5 % up to SAR 25; specialist with referral 10 % up to SAR 75; specialist without referral 50 % up to SAR 500; outpatient medicines 20 % up to SAR 30 per visit. Emergency carries no co-payment.") }}</p>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Type of care") }}</th><th class="right">%</th><th class="right">{{ tr("Maximum per visit (SAR)") }}</th><th></th></tr></thead>
+  <tbody>{% for s in shares %}<tr><td>{{ tr(s.care_type) }}</td><td class="right">{{ s.pct|round(1) }}</td><td class="right">{{ '%.2f'|format(s.max_amount) if s.max_amount is not none else '—' }}</td>
+    <td>{% if can('payer_contracts', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="delete_share"><input type="hidden" name="share_id" value="{{ s.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ tr("No patient share: the insurer is billed in full.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('payer_contracts', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="share">
+    <select name="care_type" aria-label="{{ tr('Type of care') }}">{% for x in share_types %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+    <input type="number" name="pct" step="0.1" min="0" max="100" placeholder="%" aria-label="%" required>
+    <input type="number" name="max_amount" step="0.01" min="0" placeholder="{{ tr('Maximum per visit (SAR)') }}" aria-label="{{ tr('Maximum per visit (SAR)') }}"><button class="btn small">{{ tr("Save") }}</button></form>
+  <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="chi_shares"><button class="btn small ghost">{{ tr("Fill CHI maximums") }}</button></form>{% endif %}
+</section>
 {% endblock %}

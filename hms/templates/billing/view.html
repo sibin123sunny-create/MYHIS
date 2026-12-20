@@ -64,7 +64,8 @@
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <h3>{{ tr("Collect payment") }}</h3>
       <div class="fgrid">
-        <div class="fld"><label>{{ tr("Amount") }}</label><input type="number" name="amount" step="0.01" min="0.01" max="{{ balance }}" value="{{ '%.2f'|format(balance) }}" required></div>
+        {% set pay_default = bill_share(b).pat_due if b.payer_type == 'Insurance' and b.patient_share else balance %}
+        <div class="fld"><label>{{ tr("Amount") }}</label><input type="number" name="amount" step="0.01" min="0.01" max="{{ balance }}" value="{{ '%.2f'|format(pay_default if pay_default > 0 else balance) }}" required></div>
         <div class="fld"><label>{{ tr("Mode") }}</label><select name="mode" required>{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select></div>
         <div class="fld"><label>{{ tr("Reference") }}</label><input name="reference" maxlength="100" placeholder="{{ tr('Card / UPI ref.') }}"></div>
       </div>

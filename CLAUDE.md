@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **46**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **47**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~27 min, 335 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~28 min, 336 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -208,7 +208,13 @@ The module list further down is the full target roadmap; this section records wh
   commit (NPHIES `check_eligibility` wrapped, else `local_eligibility`); visit form shows it, Ineligible → Self pay default,
   Insurance needs `eligibility_override`. ADT admit: `admission_problem` (planned + *Inpatient admission* rule needs an
   approved pre-auth without items), `after_admission` links it or drafts the emergency notification (`admissions.preauth_id`).
-  Rehab holds insured OP lines only when `approval_needed`. Not built: patient share (deductible / co-pay).
+  Rehab holds insured OP lines only when `approval_needed`. **Patient share (PS, 21 Dec):** `payer_contract_shares`
+  per care type (`contracts.SHARE_TYPES`; CHI ceilings in `CHI_SHARE` checked by `share_problem`, *Fill CHI maximums*);
+  `billing.recalc` → `apply_share` sets `bills.patient_share` (% of net, capped per visit across bills of the same
+  `share_care`; ER exempt; IP = Inpatient rule; Pharmacy bill = Outpatient medicines; OP = `encounters.share_category`
+  from the visit form, default Specialist (referred)); fail open. `payments.payer` (remittances post Insurer);
+  `share_figures` / Jinja `bill_share(b)` (bill lines, cashier default = patient due); claims claim the insurer share only
+  (`ins_due` in `insurance.claimable_bills`); NPHIES claim items carry `extension-patientShare`.
 - **Rehabilitation (RH, 20 Dec)** (`rehab.py`, blueprint `rehab` /rehab, module *Rehabilitation*, menu `rehab` view /
   create / edit / print, granted by hand; doctor `rehabdoc` /emr/rehab on `emr_patients`, chart bar *Refer to
   rehabilitation*): referral lines = service × units per session × sessions, ordered as qty = units × sessions
