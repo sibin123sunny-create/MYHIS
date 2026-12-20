@@ -188,12 +188,14 @@ MODULES = {
     },
     "obstetrics": {
         "title": "Obstetrics",
-        "desc": "Antenatal care, labour and delivery",
+        "desc": "Antenatal care, labour and delivery, postnatal care",
         "icon": "🤰",
         "menu": [
             {"key": "anc", "label": "ANC (Antenatal)", "endpoint": "obstetrics.index", "blueprints": ["obstetrics"],
              "actions": ["view", "create", "edit", "approve", "print"]},
             {"key": "labour", "label": "Labour & Delivery", "endpoint": "labour.index", "blueprints": ["labour"],
+             "actions": ["view", "create", "edit", "print"]},
+            {"key": "postnatal", "label": "Postnatal Care", "endpoint": "postnatal.index", "blueprints": ["postnatal"],
              "actions": ["view", "create", "edit", "print"]},
         ],
     },

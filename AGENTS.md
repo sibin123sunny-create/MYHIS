@@ -227,8 +227,9 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-  The user wants the **full** suite (308 tests, about 14–21 minutes) before every push, not a `-k` subset; a re-run
-  may be skipped only when `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
+  Testing (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks
+  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (309 tests, about 21 minutes) once before a group of
+  parts is pushed or once a day.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.
 - Every new route must keep the two access tests green: anonymous → redirect to login; user without privileges

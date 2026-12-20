@@ -553,6 +553,7 @@ def migrate():
         r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     had_anc = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_pregnancies'").fetchone() is not None
     had_labour = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_labours'").fetchone() is not None
+    had_postnatal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_postnatal_visits'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -912,6 +913,10 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'labour', action FROM user_privileges
                       WHERE menu = 'anc' AND action IN ('view', 'create', 'edit', 'print')""")
+    if had_users and not had_postnatal:  # the labour ward team follows mother and baby after delivery (M4)
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'postnatal', action FROM user_privileges
+                      WHERE menu = 'labour' AND action IN ('view', 'create', 'edit', 'print')""")
     if had_users and not had_insurance:
         # whoever handles Billing or IP Billing gets Pre-authorisation and Claims
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

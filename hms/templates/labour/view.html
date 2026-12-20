@@ -10,6 +10,7 @@
   </div>
   <div class="actions">
     {% if lb.status == 'In labour' and can('labour', 'create') %}<a class="btn primary" href="{{ url_for('labour.delivery', lid=lb.id) }}">{{ tr("Record delivery") }}</a>{% endif %}
+    {% if d and can('postnatal', 'view') %}<a class="btn" href="{{ url_for('postnatal.view', did=d.id) }}">{{ tr("Postnatal Care") }}</a>{% endif %}
     {% if can('labour', 'print') %}<a class="btn ghost" href="{{ url_for('labour.print_record', lid=lb.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('labour.index') }}">{{ tr("← Labour & Delivery") }}</a>
   </div>

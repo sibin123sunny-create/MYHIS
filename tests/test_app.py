@@ -15027,3 +15027,59 @@ def test_m3_early_pregnancy_loss_and_mtp_committee_rules(client, app):
                                                                "indication": "Serious threat to the mother's health",
                                                                "clinical_summary": "x"}, follow_redirects=True)
     assert "only to save the mother&#39;s life" in r.get_data(as_text=True)
+
+
+def test_m4_postnatal_contacts_visits_and_newborn_checks(client, app):
+    """M4: after a delivery, the WHO contacts are tracked from the mother's visits, danger signs are flagged for mother
+    and baby, newborn screening and birth vaccines are recorded, and a stillborn baby gets no checks."""
+    from hms.postnatal import contacts
+    login(client)
+    t = token(client, "/obstetrics/labour/start")
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": (date.today() - timedelta(days=280)).isoformat()})
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1").fetchone()[0]
+    client.post("/obstetrics/labour/start", data={"_csrf": t, "pregnancy_id": pid})
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM ob_labours WHERE pregnancy_id = ?", (pid,)).fetchone()[0]
+    born = (datetime.now() - timedelta(days=4)).strftime("%Y-%m-%dT%H:%M")
+    apg = lambda i: {f"apgar5_{j}_{i}": "2" for j in range(5)}
+    client.post(f"/obstetrics/labour/{lid}/delivery?babies=2", data={
+        "_csrf": t, "delivered_at": born, "mode": "Spontaneous vaginal",
+        "sex_1": "Female", "outcome_1": "Live birth", "weight_g_1": "3200", **apg(1),
+        "sex_2": "Male", "outcome_2": "Stillbirth", "stillbirth_type_2": "Fresh"})
+    with app.app_context():
+        db = get_db()
+        did = db.execute("SELECT id FROM ob_deliveries WHERE labour_id = ?", (lid,)).fetchone()[0]
+        live, still = [r[0] for r in db.execute("SELECT id FROM ob_babies WHERE delivery_id = ? ORDER BY birth_order", (did,))]
+    assert f"/obstetrics/postnatal/delivery/{did}" in client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
+    # day 4, no visit yet: the 24-hour and day-3 contacts are missed, days 7–14 upcoming
+    page = client.get("/obstetrics/postnatal/").get_data(as_text=True)
+    assert f"/obstetrics/postnatal/delivery/{did}" in page and "Within 24 hours" in page and "2 missed" in page
+    at = lambda days_ago: (datetime.now() - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(f"/obstetrics/postnatal/delivery/{did}/visit", data={"_csrf": t, "visit_at": at(5)}, follow_redirects=True)
+    assert "The time can&#39;t be before the delivery." in r.get_data(as_text=True)
+    r = client.post(f"/obstetrics/postnatal/delivery/{did}/visit",
+                    data={"_csrf": t, "visit_at": at(3.5), "bp_systolic": "150", "bp_diastolic": "95", "lochia": "Offensive",
+                          "epds": "14", "breastfeeding": "Exclusive"}, follow_redirects=True)
+    assert "Check the danger signs." in r.get_data(as_text=True)
+    page = client.get(f"/obstetrics/postnatal/delivery/{did}").get_data(as_text=True)
+    assert "BP 140/90 or more" in page and "Heavy or offensive lochia" in page
+    assert "EPDS 13 or more (probable depression)" in page
+    with app.app_context():
+        visits = get_db().execute("SELECT * FROM ob_postnatal_visits WHERE delivery_id = ?", (did,)).fetchall()
+    statuses = [c["status"] for c in contacts(born.replace("T", " ") + ":00", visits)]
+    assert statuses == ["Done", "Missed", "Upcoming", "Upcoming"]
+    # newborn check: weight down 12 % → flagged; screening and vaccines recorded
+    r = client.post(f"/obstetrics/postnatal/delivery/{did}/baby/{live}/check",
+                    data={"_csrf": t, "check_at": at(1), "weight_g": "2800", "jaundice": "Significant",
+                          "metabolic_screen": "Sample taken", "hearing_screen": "Pass", "bcg": "1", "hepb": "1"},
+                    follow_redirects=True)
+    assert "Check the danger signs." in r.get_data(as_text=True)
+    page = client.get(f"/obstetrics/postnatal/delivery/{did}").get_data(as_text=True)
+    assert "Weight loss more than 10 %" in page and "Significant jaundice" in page and "Sample taken" in page
+    assert f'action="/obstetrics/postnatal/delivery/{did}/baby/{still}/check"' not in page
+    r = client.post(f"/obstetrics/postnatal/delivery/{did}/baby/{still}/check", data={"_csrf": t, "check_at": at(1)},
+                    follow_redirects=True)
+    assert "Checks are recorded only for a live-born baby who has not died." in r.get_data(as_text=True)
+    printed = client.get(f"/obstetrics/postnatal/delivery/{did}/print").get_data(as_text=True)
+    assert "Postnatal record" in printed and "Significant jaundice" in printed

@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **26**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **27**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 This is **Ḥayāh**, a hospital management system (Flask + SQLite) in `hms/`. It was built with Claude Code, so some
 documents are named for Claude, but they apply to every agent working on this repository.
@@ -59,9 +59,9 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 308; they take about 14–21 minutes, and all must pass. The user
-  wants the **full** suite before every push; skip a re-run only if `hms/`, `tests/`, `requirements.txt` are unchanged
-  since the last passing run.
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 309; they take about 21 minutes, and all must pass. Testing rule
+  (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4
+  minutes) before its push; the full suite once before a group of parts is pushed or once a day.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic
   entry in `hms/translations/ar.json` (`flask --app hms i18n-missing` must print nothing; form validation `errors.append("…")` / `problems.append("…")` texts are checked too); keep English output
   identical (plurals as two keys); a translated `<option>` needs `value="English"`; never compare against or post a

@@ -1,0 +1,24 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Postnatal record") }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Postnatal record") }}</h1>
+<p>{{ d.patient_name }} · {{ d.mrn }} · {{ tr("Delivered at") }} {{ d.delivered_at|nice_date }} · {{ tr(d.mode) }}</p>
+<p>{% for c in contacts %}{{ tr(c.label) }}: {{ tr(c.status) }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+<h2>{{ tr("Mother's postnatal visits") }}</h2>
+<table>
+  <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Temp") }}</th><th>{{ tr("Lochia") }}</th><th>{{ tr("Breastfeeding") }}</th><th>{{ tr("EPDS") }}</th><th>{{ tr("Danger signs") }}</th></tr></thead>
+  <tbody>{% for x in visits %}{% set v = x.v %}<tr><td>{{ v.visit_at|nice_date }}</td><td>{% if v.bp_systolic is not none %}{{ v.bp_systolic }}/{{ v.bp_diastolic }}{% else %}—{% endif %}</td>
+    <td>{{ v.temperature if v.temperature is not none else '—' }}</td><td>{{ tr(v.lochia) if v.lochia else '—' }}</td><td>{{ tr(v.breastfeeding) if v.breastfeeding else '—' }}</td>
+    <td>{{ v.epds if v.epds is not none else '—' }}</td><td>{% for fl in x.flags %}{{ tr(fl) }}{{ '; ' if not loop.last }}{% endfor %}</td></tr>
+  {% else %}<tr><td colspan="7">{{ tr("No postnatal visits recorded.") }}</td></tr>{% endfor %}</tbody>
+</table>
+{% for x in babies %}{% set b = x.b %}{% if b.outcome != 'Stillbirth' %}
+<h2>{{ tr("Baby %(n)s", n=b.birth_order) }} · {{ b.baby_name or '' }} {{ b.baby_mrn or '' }}</h2>
+<p>{{ tr("Metabolic screen") }}: {{ tr(x.screen.metabolic_screen) if x.screen.metabolic_screen else tr("Not done") }} · {{ tr("Hearing screen") }}: {{ tr(x.screen.hearing_screen) if x.screen.hearing_screen else tr("Not done") }} · {{ tr("Pulse oximetry (CCHD)") }}: {{ tr(x.screen.cchd_screen) if x.screen.cchd_screen else tr("Not done") }} · {{ tr("BCG") }}: {{ tr("Given") if x.bcg else tr("Not given") }} · {{ tr("Hepatitis B") }}: {{ tr("Given") if x.hepb else tr("Not given") }}</p>
+<table>
+  <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Weight (g)") }}</th><th>{{ tr("Feeding") }}</th><th>{{ tr("Jaundice") }}</th><th>{{ tr("Danger signs") }}</th></tr></thead>
+  <tbody>{% for y in x.checks %}{% set c = y.c %}<tr><td>{{ c.check_at|nice_date }}</td><td>{{ c.weight_g if c.weight_g is not none else '—' }}</td><td>{{ tr(c.feeding) if c.feeding else '—' }}</td><td>{{ tr(c.jaundice) if c.jaundice else '—' }}</td><td>{% for fl in y.flags %}{{ tr(fl) }}{{ '; ' if not loop.last }}{% endfor %}</td></tr>
+  {% else %}<tr><td colspan="5">{{ tr("No newborn checks recorded.") }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}{% endfor %}
+{% endblock %}

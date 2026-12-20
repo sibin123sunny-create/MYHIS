@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Postnatal Care") }} · {{ d.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Postnatal Care") }}</h1>
+    <p class="muted">{{ d.patient_name }} <span class="mono">{{ d.mrn }}</span> · {{ tr("Delivered at") }} {{ d.delivered_at|nice_date }} {{ d.delivered_at[11:16]|time12 }} · {{ tr(d.mode) }}
+      {% if can('labour', 'view') %}· <a href="{{ url_for('labour.view', lid=d.labour_id) }}">{{ tr("Labour record") }}</a>{% endif %}</p></div>
+  <div class="actions">
+    {% if can('postnatal', 'print') %}<a class="btn ghost" href="{{ url_for('postnatal.print_record', did=d.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('postnatal.index') }}">{{ tr("← Postnatal Care") }}</a>
+  </div>
+</div>
+<section class="card">
+  <h2>{{ tr("WHO postnatal contacts") }}</h2>
+  <div class="toolbar">{% for c in contacts %}<span class="badge {{ {'Done': 'note-verified', 'Missed': 'allergy', 'Due now': 'note-pending'}.get(c.status, 'enc-closed') }}">{{ tr(c.label) }} · {{ tr(c.status) }}</span> {% endfor %}</div>
+</section>
+<section class="card" id="mother">
+  <h2>{{ tr("Mother's postnatal visits") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Pulse") }}</th><th>{{ tr("Temp") }}</th><th>{{ tr("Uterus") }}</th><th>{{ tr("Lochia") }}</th><th>{{ tr("Wound") }}</th><th>{{ tr("Breastfeeding") }}</th><th>{{ tr("EPDS") }}</th><th>{{ tr("Contraception") }}</th><th>{{ tr("Danger signs") }}</th></tr></thead>
+    <tbody>
+    {% for x in visits %}{% set v = x.v %}
+      <tr>
+        <td class="nowrap">{{ v.visit_at|nice_date }} {{ v.visit_at[11:16]|time12 }}</td>
+        <td>{% if v.bp_systolic is not none %}{{ v.bp_systolic }}/{{ v.bp_diastolic }}{% else %}—{% endif %}</td>
+        <td>{{ v.pulse if v.pulse is not none else '—' }}</td>
+        <td>{{ v.temperature if v.temperature is not none else '—' }}</td>
+        <td>{{ tr(v.uterus) if v.uterus else '—' }}</td>
+        <td>{{ tr(v.lochia) if v.lochia else '—' }}</td>
+        <td>{{ tr(v.wound) if v.wound else '—' }}</td>
+        <td>{{ tr(v.breastfeeding) if v.breastfeeding else '—' }}{% if v.breast_problem %} · {{ v.breast_problem }}{% endif %}</td>
+        <td>{{ v.epds if v.epds is not none else '—' }}</td>
+        <td>{{ v.contraception or '—' }}</td>
+        <td>{% for fl in x.flags %}<span class="badge allergy">{{ tr(fl) }}</span> {% else %}—{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="11" class="muted">{{ tr("No postnatal visits recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if can('postnatal', 'create') %}
+  <details><summary class="small">{{ tr("Record postnatal visit") }}</summary>
+  <form method="post" action="{{ url_for('postnatal.add_visit', did=d.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Date and time") }}</label><input type="datetime-local" name="visit_at" value="{{ now }}" max="{{ now }}" required></div>
+      <div class="fld"><label>{{ tr("Systolic BP") }}</label><input type="number" name="bp_systolic" min="40" max="300"></div>
+      <div class="fld"><label>{{ tr("Diastolic BP") }}</label><input type="number" name="bp_diastolic" min="20" max="200"></div>
+      <div class="fld"><label>{{ tr("Pulse") }}</label><input type="number" name="pulse" min="20" max="250"></div>
+      <div class="fld"><label>{{ tr("Temperature (°C)") }}</label><input type="number" name="temperature" step="0.1" min="30" max="45"></div>
+      <div class="fld"><label>{{ tr("Uterus") }}</label><select name="uterus"><option value=""></option>{% for x in lists.uterus %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Lochia") }}</label><select name="lochia"><option value=""></option>{% for x in lists.lochia %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Wound / perineum") }}</label><select name="wound"><option value=""></option>{% for x in lists.wound %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Breastfeeding") }}</label><select name="breastfeeding"><option value=""></option>{% for x in lists.breastfeeding %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Breast problem") }}</label><input name="breast_problem" maxlength="200"></div>
+      <div class="fld"><label>{{ tr("EPDS score (0–30)") }}</label><input type="number" name="epds" min="0" max="30"></div>
+      <div class="fld"><label>{{ tr("Contraception") }}</label><input name="contraception" maxlength="200"></div>
+      <div class="fld"><label>{{ tr("Next visit") }}</label><input type="date" name="next_visit_date" min="{{ today() }}"></div>
+      <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="1000"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save visit") }}</button></div>
+  </form></details>
+  {% endif %}
+</section>
+{% for x in babies %}{% set b = x.b %}
+<section class="card" id="baby{{ b.id }}">
+  <h2>{{ tr("Baby %(n)s", n=b.birth_order) }} · {{ tr(b.sex) }}{% if b.baby_name %} · {{ b.baby_name }} <span class="mono small">{{ b.baby_mrn }}</span>{% endif %} <span class="muted small">{{ tr(b.outcome) }}</span></h2>
+  {% if b.outcome != 'Stillbirth' %}
+  <p class="small">{{ tr("Birth weight (g)") }}: {{ b.weight_g if b.weight_g is not none else '—' }} ·
+    {{ tr("Metabolic screen") }}: {{ tr(x.screen.metabolic_screen) if x.screen.metabolic_screen else tr("Not done") }} ·
+    {{ tr("Hearing screen") }}: {{ tr(x.screen.hearing_screen) if x.screen.hearing_screen else tr("Not done") }} ·
+    {{ tr("Pulse oximetry (CCHD)") }}: {{ tr(x.screen.cchd_screen) if x.screen.cchd_screen else tr("Not done") }} ·
+    {{ tr("BCG") }}: {{ tr("Given") if x.bcg else tr("Not given") }} · {{ tr("Hepatitis B") }}: {{ tr("Given") if x.hepb else tr("Not given") }}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Weight (g)") }}</th><th>{{ tr("Temp") }}</th><th>{{ tr("Feeding") }}</th><th>{{ tr("Jaundice") }}</th><th>{{ tr("Cord") }}</th><th>{{ tr("Danger signs") }}</th></tr></thead>
+    <tbody>
+    {% for y in x.checks %}{% set c = y.c %}
+      <tr><td class="nowrap">{{ c.check_at|nice_date }} {{ c.check_at[11:16]|time12 }}</td><td>{{ c.weight_g if c.weight_g is not none else '—' }}</td>
+        <td>{{ c.temperature if c.temperature is not none else '—' }}</td><td>{{ tr(c.feeding) if c.feeding else '—' }}</td>
+        <td>{{ tr(c.jaundice) if c.jaundice else '—' }}</td><td>{{ tr(c.cord) if c.cord else '—' }}</td>
+        <td>{% for fl in y.flags %}<span class="badge allergy">{{ tr(fl) }}</span> {% else %}—{% endfor %}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No newborn checks recorded.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if x.open and can('postnatal', 'create') %}
+  <details><summary class="small">{{ tr("Record newborn check") }}</summary>
+  <form method="post" action="{{ url_for('postnatal.add_check', did=d.id, bid=b.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Date and time") }}</label><input type="datetime-local" name="check_at" value="{{ now }}" max="{{ now }}" required></div>
+      <div class="fld"><label>{{ tr("Weight (g)") }}</label><input type="number" name="weight_g" min="200" max="9000"></div>
+      <div class="fld"><label>{{ tr("Temperature (°C)") }}</label><input type="number" name="temperature" step="0.1" min="30" max="45"></div>
+      <div class="fld"><label>{{ tr("Feeding") }}</label><select name="feeding"><option value=""></option>{% for v in lists.feeding %}<option value="{{ v }}">{{ tr(v) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Jaundice") }}</label><select name="jaundice"><option value=""></option>{% for v in lists.jaundice %}<option value="{{ v }}">{{ tr(v) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Cord") }}</label><select name="cord"><option value=""></option>{% for v in lists.cord %}<option value="{{ v }}">{{ tr(v) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Metabolic screen") }}</label><select name="metabolic_screen"><option value=""></option>{% for v in lists.metabolic %}<option value="{{ v }}">{{ tr(v) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Hearing screen") }}</label><select name="hearing_screen"><option value=""></option>{% for v in lists.hearing %}<option value="{{ v }}">{{ tr(v) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Pulse oximetry (CCHD)") }}</label><select name="cchd_screen"><option value=""></option>{% for v in lists.cchd %}<option value="{{ v }}">{{ tr(v) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label class="check"><input type="checkbox" name="bcg" value="1"> {{ tr("BCG given") }}</label></div>
+      <div class="fld"><label class="check"><input type="checkbox" name="hepb" value="1"> {{ tr("Hepatitis B given") }}</label></div>
+      <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="1000"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save check") }}</button></div>
+  </form></details>
+  {% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

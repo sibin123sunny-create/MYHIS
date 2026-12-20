@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob, labour as _lab
+    from . import obstetrics as _ob, labour as _lab, postnatal as _pn
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -351,6 +351,9 @@ def variable_texts():
                 | set(_lab.MODES) | set(_lab.PRESENTATIONS) | set(_lab.PLACENTA) | set(_lab.THIRD_STAGE)
                 | set(_lab.PERINEUM) | set(_lab.OUTCOMES) | set(_lab.RESUSCITATION) | set(_lab.APGAR_PARTS)
                 | set(_lab.FLAGS) | set(_lab.STILLBIRTH_TYPES) | set(_lab.DEATH_KINDS)
+                | {c[0] for c in _pn.CONTACTS} | set(_pn.CONTACT_STATUSES) | set(_pn.UTERUS) | set(_pn.LOCHIA)
+                | set(_pn.WOUND) | set(_pn.BREASTFEEDING) | set(_pn.FEEDING) | set(_pn.JAUNDICE) | set(_pn.CORD)
+                | set(_pn.METABOLIC) | set(_pn.HEARING) | set(_pn.CCHD) | set(_pn.MOTHER_FLAGS) | set(_pn.BABY_FLAGS)
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
@@ -389,7 +392,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour")
+                    "obstetrics", "labour", "postnatal")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

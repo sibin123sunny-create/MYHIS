@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Postnatal Care") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Postnatal Care") }}</h1>
+  <p class="muted">{{ tr("Mothers delivered in the last 7 weeks, with the next WHO postnatal contact.") }}</p></div></div>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Mother") }}</th><th>{{ tr("Delivered at") }}</th><th>{{ tr("Mode of delivery") }}</th><th>{{ tr("Next contact") }}</th><th>{{ tr("Danger signs") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('postnatal.view', did=r.d.id) }}">{{ r.d.patient_name }}</a> <span class="mono muted small">{{ r.d.mrn }}</span></td>
+        <td class="nowrap">{{ r.d.delivered_at|nice_date }}</td>
+        <td>{{ tr(r.d.mode) }}</td>
+        <td>{% if r.next %}<span class="badge {{ {'Missed': 'allergy', 'Due now': 'note-pending'}.get(r.next.status, 'enc-closed') }}">{{ tr(r.next.label) }} · {{ tr(r.next.status) }}</span>{% else %}{{ tr("All contacts done") }}{% endif %}
+          {% if r.missed %} <span class="muted small">{{ tr("1 missed") if r.missed == 1 else tr("%(n)s missed", n=r.missed) }}</span>{% endif %}</td>
+        <td>{% for fl in r.flags %}<span class="badge allergy">{{ tr(fl) }}</span> {% else %}—{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("No deliveries in the last 7 weeks.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

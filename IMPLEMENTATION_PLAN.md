@@ -94,6 +94,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | M1 | Obstetrics / ANC OPD: pregnancy episodes, ANC visits, antenatal record print | Front Office (patients), 17 |
 | M2 | Maternity: risk assessment, antenatal test schedule and ordering, overdue visits | M1, EMR orders |
 | M3 | Maternity: labour & partograph (M3-1), delivery, babies, birth registration (M3-2) | M2, ADT, patients |
+| M4 | Postnatal care: mother's visits on the WHO contact schedule, newborn checks, screening, birth vaccines | M3 |
 
 ---
 
@@ -1720,6 +1721,30 @@ Built in two pushed parts (each with its full suite, handover section and push):
   recorded, and the gestation at performance still fits the approved band. Performing closes the pregnancy
   (`outcome = 'Termination (MTP)'`, method Medical / Surgical). A printable committee report with signature lines.
 
+## M4 — Postnatal care (20 Dec, user: "Start M4 postnatal care") — built
+
+**Goal:** after a delivery, the mother and each live-born baby are followed through the postnatal period (42 days),
+with the contacts that are due or missed and the danger signs flagged.
+
+- **Menu `postnatal`** (*Postnatal Care*, view / create / edit / print in the Obstetrics module; granted on upgrade to
+  `labour` holders, `had_postnatal`), `hms/postnatal.py` (blueprint `postnatal`, /obstetrics/postnatal).
+- **Contact schedule (WHO 2022 postnatal-care recommendations, chosen per the standing instruction):** at least four
+  contacts – within 24 hours, day 3 (48–72 h), days 7–14 and 6 weeks; each shows Done / Due now / Missed / Upcoming from
+  the mother's visits (computed). The list shows mothers delivered within the last 49 days with the next contact due
+  or missed.
+- **Mother's visit** (`ob_postnatal_visits`, per delivery): BP, pulse, temperature, uterus, lochia, wound / perineum,
+  breastfeeding (exclusive / mixed / formula) and breast problems, Edinburgh Postnatal Depression Scale score (0–30),
+  contraception counselled / method, notes, next visit. **Danger signs (computed):** BP ≥ 140 / 90, temperature
+  ≥ 38.0 °C, pulse ≥ 120, heavy or offensive lochia, uterus not involuting / tender, infected wound or breakdown,
+  EPDS ≥ 13 (probable depression; 10–12 possible – noted).
+- **Newborn check** (`ob_newborn_checks`, per live-born baby that has not died): weight (change from birth weight;
+  loss > 10 % flagged), temperature (< 35.5 or ≥ 37.5 °C flagged), feeding, jaundice (significant flagged), cord
+  (red / discharging flagged), Saudi newborn screening – metabolic / endocrine heel-prick (sample, normal, abnormal –
+  abnormal flagged), hearing (refer flagged), critical congenital heart disease pulse oximetry (fail flagged) –, and the
+  birth vaccines (BCG, hepatitis B) ticked when given.
+- **Print:** the postnatal record (mother's visits, each baby's checks, screening and vaccines), audited.
+- **Merge:** both tables hang off the delivery / baby (not in `merge.MOVE`).
+
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
@@ -2231,7 +2256,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). M3 labour & delivery built (20 Dec). M3-3 early pregnancy loss / MTP built (20 Dec). Next, when the user asks: M4 postnatal, NICU or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). M3 labour & delivery built (20 Dec). M3-3 early pregnancy loss / MTP built (20 Dec). M4 postnatal care built (20 Dec). Next, when the user asks: NICU or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

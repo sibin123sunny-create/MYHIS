@@ -708,6 +708,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/obstetrics/labour/<int:lid>/baby/<int:bid>/death` | `labour.baby_death` | labour (edit) | Record a live-born baby's death within 28 days (time, cause; early ≤ 7 days / late) (M3-2). |
 | GET | `/obstetrics/labour/<int:lid>/print` | `labour.print_record` | labour (print) | Labour record print: observations, cervicograph, delivery and babies (audited) (M3-2). |
 | GET | `/obstetrics/labour/<int:lid>/baby/<int:bid>/notification` | `labour.birth_notification` | labour (print) | Bilingual hospital birth notification for one baby (audited) (M3-2). |
+| GET | `/obstetrics/postnatal/` | `postnatal.index` | postnatal | Mothers delivered in the last 49 days: next WHO contact (due / missed), danger signs at the last visit (M4). |
+| GET | `/obstetrics/postnatal/delivery/<int:did>` | `postnatal.view` | postnatal | Postnatal page of a delivery: WHO contacts, mother's visits, each baby's checks, screening and vaccines (M4). |
+| POST | `/obstetrics/postnatal/delivery/<int:did>/visit` | `postnatal.add_visit` | postnatal (create) | Record a mother's postnatal visit (vitals, uterus, lochia, wound, breastfeeding, EPDS, contraception, next visit) (M4). |
+| POST | `/obstetrics/postnatal/delivery/<int:did>/baby/<int:bid>/check` | `postnatal.add_check` | postnatal (create) | Record a newborn check (weight, temperature, feeding, jaundice, cord, metabolic / hearing / CCHD screening, BCG / hepatitis B) (M4). |
+| GET | `/obstetrics/postnatal/delivery/<int:did>/print` | `postnatal.print_record` | postnatal (print) | Postnatal record print (audited) (M4). |
 
 #### Purchase & Inventory
 

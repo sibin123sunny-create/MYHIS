@@ -4027,3 +4027,45 @@ CREATE TABLE IF NOT EXISTS ob_mtp_requests (
     cancel_reason      TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ob_mtp_requests_pregnancy_id ON ob_mtp_requests(pregnancy_id);
+
+-- M4 postnatal care: the mother's postnatal visits (per delivery) and the newborn checks (per baby)
+CREATE TABLE IF NOT EXISTS ob_postnatal_visits (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    delivery_id      INTEGER NOT NULL REFERENCES ob_deliveries(id),
+    visit_at         TEXT    NOT NULL,
+    bp_systolic      INTEGER,
+    bp_diastolic     INTEGER,
+    pulse            INTEGER,
+    temperature      REAL,
+    uterus           TEXT,
+    lochia           TEXT,
+    wound            TEXT,
+    breastfeeding    TEXT,
+    breast_problem   TEXT,
+    epds             INTEGER,
+    contraception    TEXT,
+    notes            TEXT,
+    next_visit_date  TEXT,
+    recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_postnatal_visits_delivery_id ON ob_postnatal_visits(delivery_id);
+CREATE TABLE IF NOT EXISTS ob_newborn_checks (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    baby_id          INTEGER NOT NULL REFERENCES ob_babies(id),
+    check_at         TEXT    NOT NULL,
+    weight_g         INTEGER,
+    temperature      REAL,
+    feeding          TEXT,
+    jaundice         TEXT,
+    cord             TEXT,
+    metabolic_screen TEXT,
+    hearing_screen   TEXT,
+    cchd_screen      TEXT,
+    bcg              INTEGER NOT NULL DEFAULT 0,
+    hepb             INTEGER NOT NULL DEFAULT 0,
+    notes            TEXT,
+    recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_newborn_checks_baby_id ON ob_newborn_checks(baby_id);
