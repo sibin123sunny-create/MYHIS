@@ -670,6 +670,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/finance/reconciliation/` | `recon.index` | finance_recon (view; create to record; approve for bank accounts / credited) | Card terminal settlements (bank amount + fee vs system card takings of the day; variance note) and bank deposits of received cashier shifts (DEP…), confirmed credited with the bank reference (FA4). |
 | GET, POST | `/finance/petty-cash/` | `pettycash.index` | petty_cash (view; approve to set up a fund) | Petty cash funds (custodian, imprest, single-voucher limit, cash in hand) and replenishment claims waiting (FA5). |
 | GET, POST | `/finance/petty-cash/<int:fid>` | `pettycash.view` | petty_cash (view: custodian or approve; create for vouchers; approve to decide / pay) | A fund: vouchers (PCV…, receipt number required, above the limit approved by another person), replenishment claim (PCR…) paid or returned by finance (not the custodian), cash counts with difference note. |
+| GET, POST | `/finance/ledger/accounts` | `gl.accounts` | gl_accounts (view; edit to add / deactivate) | Chart of accounts (starter hospital chart with Arabic names; headings and posting accounts) and cost centres (GL1). |
+| GET, POST | `/finance/ledger/journals` | `gl.journals` | gl_journals (view; create to save a draft) | Journal vouchers list by status; new balanced voucher (JV…) saved as a draft. |
+| GET, POST | `/finance/ledger/journal/<int:jid>` | `gl.journal` | gl_journals (view; approve to post / reverse; author or approver to cancel a draft) | Voucher: post (another user, open period), cancel a draft, reverse a posted voucher by a new posted voucher. |
+| GET | `/finance/ledger/ledger/<int:aid>` | `gl.ledger` | gl_reports (view) | Account ledger for a period with opening and running balance (posted entries). |
+| GET | `/finance/ledger/trial-balance` | `gl.trial_balance` | gl_reports (view) | Trial balance for a period: opening, debits, credits, closing debit / credit balances. |
+| GET, POST | `/finance/ledger/periods` | `gl.periods` | gl_journals (view; approve to close / reopen) | Monthly fiscal periods: close (no drafts left) / reopen. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

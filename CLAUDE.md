@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **53**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **54**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~30 min, 342 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~31 min, 344 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -171,6 +171,14 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **General ledger core (GL1, 21 Dec):** `gl.py` (blueprint `gl` /finance/ledger; Finance menus `gl_journals` view /
+  create / approve, `gl_reports` view, `gl_accounts` view / edit – by endpoints, group *General Ledger*, granted by
+  hand): `seed_gl` (at migrate: starter chart with Arabic names when empty, cost centres from departments, this year's
+  periods – `gl_periods.period` PK so re-seeding adds nothing); `create_journal(db, day, narration, lines, source,
+  source_id, post, user_id)` (balanced, postable active accounts, open period via `period_problem`); Draft → Posted by
+  another user (approve), Draft → Cancelled (no hard delete), Posted → reversed by a new posted journal; ledger,
+  trial balance (`balances`), periods close / reopen (no drafts left). GL2 postings must be a sweep, not hooks in
+  recalc (see the plan). `receipts.number_payments` skips mode `Advance` rows (internal transfers).
 - **Petty cash (FA5, 21 Dec):** `pettycash.py` (blueprint `pettycash` /finance/petty-cash, menu `petty_cash` view /
   create / approve in Finance, granted by hand): funds (approve) per custodian with imprest and single-voucher limit;
   custodian's vouchers (PCV…, receipt number, not above cash in hand; above the limit Pending until another person
@@ -978,7 +986,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
 
 ---
 

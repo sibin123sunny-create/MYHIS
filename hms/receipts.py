@@ -31,7 +31,7 @@ def _next(db, prefix):
 def number_payments(db, bid):
     """billing.recalc: give the bill's new patient payments their receipt / refund voucher numbers."""
     for p in db.execute("""SELECT id, amount FROM payments WHERE bill_id = ? AND receipt_no IS NULL AND payer = 'Patient'
-                           AND amount != 0 ORDER BY id""", (bid,)).fetchall():
+                           AND amount != 0 AND mode != 'Advance' ORDER BY id""", (bid,)).fetchall():
         db.execute("UPDATE payments SET receipt_no = ? WHERE id = ?", (_next(db, "RCT" if p["amount"] > 0 else "RFV"), p["id"]))
 
 

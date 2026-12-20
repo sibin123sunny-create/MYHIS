@@ -1776,12 +1776,12 @@ private entities since 2018, Sharia / zakat disclosures added); a Saudi chart of
 double entry; the ZATCA VAT return has 16 boxes (1 standard-rated sales, 2 private healthcare / education to citizens –
 the state bears the VAT, 3 zero-rated domestic sales such as qualifying medicines, 4 exports, 5 exempt, 6 total; 7–12
 purchases; 13 VAT due, 14 corrections, 15 credit carried forward, 16 net). Recommended options, in parts:
-- **GL1 Ledger core**: chart of accounts (hospital starter chart, Arabic names, account type, parent, postable,
+- **GL1 Ledger core (built 21 Dec)**: chart of accounts (hospital starter chart, Arabic names, account type, parent, postable,
   active), cost centres (seeded from departments), fiscal periods (monthly, Open / Closed – posting refused in a closed
   period), manual journal vouchers (JV…: lines debit / credit with account, cost centre, narration; balanced; Draft →
   Posted by a different user (approve); posted entries never edited – reversed by a reversing entry), account ledger
   with running balance, trial balance for a date range. New menus in Finance.
-- **GL2 Automatic postings** from the documents already in the system, idempotent (`gl_postings` source + id): bills
+- **GL2 Automatic postings** – a **sweep, never inline hooks** (a ledger setup problem must never block a cashier, a dispense or `billing.recalc`; fail open like every finance part): a *Post pending documents* action on a Finance page plus a `jobs.JOBS` worker job; idempotent on `gl_postings(source, source_id)` UNIQUE; a document dated in a closed period posts to the first open period with a note naming the original date; an unmapped category leaves the document unposted on an exceptions list (no error). From the documents already in the system: bills
   (revenue by category, VAT output, receivable by payer), payments / refunds / advances / company and insurer receipts
   (cash / card / bank), discounts and write-offs, supplier invoices and payments (payables, input VAT), stock issues
   (cost of goods), petty cash replenishment; a posting rules screen maps categories to accounts.

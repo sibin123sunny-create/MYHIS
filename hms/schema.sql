@@ -5374,3 +5374,55 @@ CREATE TABLE IF NOT EXISTS petty_counts (
     counted_by  INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_petty_counts_fund_id ON petty_counts(fund_id);
+
+-- GL1 general ledger core: chart of accounts, cost centres, fiscal periods, journal vouchers
+CREATE TABLE IF NOT EXISTS gl_accounts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    code       TEXT    NOT NULL UNIQUE,
+    name       TEXT    NOT NULL,
+    name_ar    TEXT,
+    type       TEXT    NOT NULL,
+    parent_id  INTEGER REFERENCES gl_accounts(id),
+    postable   INTEGER NOT NULL DEFAULT 1,
+    active     INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS gl_cost_centres (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    code           TEXT    NOT NULL UNIQUE,
+    name           TEXT    NOT NULL,
+    department_id  INTEGER REFERENCES departments(id),
+    active         INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS gl_periods (
+    period      TEXT PRIMARY KEY,
+    status      TEXT NOT NULL DEFAULT 'Open',
+    changed_by  INTEGER REFERENCES users(id),
+    changed_at  TEXT
+);
+CREATE TABLE IF NOT EXISTS gl_journals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    voucher_no      TEXT    NOT NULL UNIQUE,
+    entry_date      TEXT    NOT NULL,
+    narration       TEXT    NOT NULL,
+    total           REAL    NOT NULL,
+    source          TEXT,
+    source_id       INTEGER,
+    status          TEXT    NOT NULL DEFAULT 'Draft',
+    reversed_by_id  INTEGER REFERENCES gl_journals(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id),
+    posted_by       INTEGER REFERENCES users(id),
+    posted_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_gl_journals_entry_date ON gl_journals(entry_date);
+CREATE TABLE IF NOT EXISTS gl_lines (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    journal_id      INTEGER NOT NULL REFERENCES gl_journals(id),
+    account_id      INTEGER NOT NULL REFERENCES gl_accounts(id),
+    debit           REAL    NOT NULL DEFAULT 0,
+    credit          REAL    NOT NULL DEFAULT 0,
+    cost_centre_id  INTEGER REFERENCES gl_cost_centres(id),
+    memo            TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_gl_lines_journal_id ON gl_lines(journal_id);
+CREATE INDEX IF NOT EXISTS ix_gl_lines_account_id ON gl_lines(account_id);

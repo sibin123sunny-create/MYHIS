@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ tr("Trial Balance") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Trial Balance") }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
+<form class="toolbar" method="get"><label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ frm }}"></label><label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ to }}"></label><button class="btn small">{{ tr("Show") }}</button></form>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Account") }}</th><th class="right">{{ tr("Opening") }}</th><th class="right">{{ tr("Debit") }}</th><th class="right">{{ tr("Credit") }}</th><th class="right">{{ tr("Debit balance") }}</th><th class="right">{{ tr("Credit balance") }}</th></tr></thead>
+<tbody>{% for x in rows %}<tr><td><a href="{{ url_for('gl.ledger', aid=x.a.id, **{'from': frm, 'to': to}) }}"><span class="mono">{{ x.a.code }}</span> {{ acc_name(x.a) }}</a></td><td class="right">{{ '%.2f'|format(x.opening) }}</td><td class="right">{{ '%.2f'|format(x.dr) }}</td><td class="right">{{ '%.2f'|format(x.cr) }}</td>
+  <td class="right">{{ '%.2f'|format(x.closing) if x.closing > 0 else '' }}</td><td class="right">{{ '%.2f'|format(-x.closing) if x.closing < 0 else '' }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("No posted entries in the period.") }}</td></tr>{% endfor %}
+<tr class="strong"><td colspan="2">{{ tr("Total") }}</td><td class="right">{{ '%.2f'|format(tot.dr) }}</td><td class="right">{{ '%.2f'|format(tot.cr) }}</td><td class="right">{{ '%.2f'|format(tot.debit_bal) }}</td><td class="right">{{ '%.2f'|format(tot.credit_bal) }}</td></tr></tbody></table></div></div>
+{% endblock %}

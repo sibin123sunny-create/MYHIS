@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 350 tables, 33 domains |
+| Size today | 355 tables, 33 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,15 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### General ledger core (GL1)
+
+`gl_accounts` (code UNIQUE, name, Arabic name, type Asset / Liability / Equity / Revenue / Expense, parent, postable –
+headings 0 –, active; starter hospital chart seeded when empty), `gl_cost_centres` (code UNIQUE, name, department –
+seeded from departments), `gl_periods` (period `YYYY-MM` PK, Open / Closed), `gl_journals` (JV + year + 6 digits,
+entry date, narration, total, source / source_id for automatic postings (GL2), status Draft / Posted / Reversed /
+Cancelled, reversed_by_id, created / posted by), `gl_lines` (journal, account, debit, credit, cost centre, memo).
+Reports read Posted and Reversed journals (a reversal is its own posted journal).
 
 #### Petty cash (FA5)
 

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ a.code }} {{ acc_name(a) }}{% endblock %}
+{% block content %}
+<div class="head"><h1><span class="mono">{{ a.code }}</span> {{ acc_name(a) }}</h1><a class="btn ghost" href="{{ url_for('gl.trial_balance', **{'from': frm, 'to': to}) }}">{{ tr("Trial Balance") }}</a></div>
+<form class="toolbar" method="get"><label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ frm }}"></label><label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ to }}"></label><button class="btn small">{{ tr("Show") }}</button></form>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Voucher") }}</th><th>{{ tr("Narration") }}</th><th class="right">{{ tr("Debit") }}</th><th class="right">{{ tr("Credit") }}</th><th class="right">{{ tr("Balance") }}</th></tr></thead>
+<tbody><tr><td colspan="5">{{ tr("Opening balance") }}</td><td class="right">{{ '%.2f'|format(opening) }}</td></tr>
+{% for x in rows %}<tr><td>{{ x.r.entry_date }}</td><td><a class="mono" href="{{ url_for('gl.journal', jid=x.r.jid) }}">{{ x.r.voucher_no }}</a></td><td>{{ x.r.narration }}{% if x.r.memo %} · {{ x.r.memo }}{% endif %}</td><td class="right">{{ '%.2f'|format(x.r.debit) if x.r.debit else '' }}</td><td class="right">{{ '%.2f'|format(x.r.credit) if x.r.credit else '' }}</td><td class="right">{{ '%.2f'|format(x.bal) }}</td></tr>{% endfor %}
+</tbody></table></div><p class="muted small">{{ tr("Balance shown as debit minus credit.") }}</p></div>
+{% endblock %}

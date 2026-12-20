@@ -1,0 +1,1 @@
+{# account name in the user's language (Arabic chart names when set) #}{% macro acc_name(a) %}{{ a.name_ar if lang() == 'ar' and a.name_ar else a.name }}{% endmacro %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ j.voucher_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ j.voucher_no }} <span class="muted">{{ tr(j.status) }}</span></h1><p class="muted">{{ j.entry_date }} · {{ j.narration }} · {{ tr("by") }} {{ j.by_name or '' }}{% if j.posted_by_name %} · {{ tr("posted by") }} {{ j.posted_by_name }} {{ (j.posted_at or '')[:16] }}{% endif %}</p></div>
+  <a class="btn ghost" href="{{ url_for('gl.journals') }}">{{ tr("← Journal Vouchers") }}</a></div>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Account") }}</th><th class="right">{{ tr("Debit") }}</th><th class="right">{{ tr("Credit") }}</th><th>{{ tr("Cost centre") }}</th><th>{{ tr("Memo") }}</th></tr></thead>
+<tbody>{% for l in lines %}<tr><td><a href="{{ url_for('gl.ledger', aid=l.account_id) }}">{{ l.code }} {{ l.name }}</a></td><td class="right">{{ '%.2f'|format(l.debit) if l.debit else '' }}</td><td class="right">{{ '%.2f'|format(l.credit) if l.credit else '' }}</td><td>{{ l.cc or '' }}</td><td>{{ l.memo or '' }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total") }}</td><td class="right">{{ '%.2f'|format(j.total) }}</td><td class="right">{{ '%.2f'|format(j.total) }}</td><td colspan="2"></td></tr></tbody></table></div></div>
+<div class="actions">
+{% if j.status == 'Draft' and can('gl_journals', 'approve') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="post"><button class="btn primary">{{ tr("Post") }}</button></form>{% endif %}
+{% if j.status == 'Draft' %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="cancel"><button class="btn ghost" data-confirm="{{ tr('Cancel this draft journal?') }}">{{ tr("Cancel draft") }}</button></form>{% endif %}
+{% if j.status == 'Posted' and can('gl_journals', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reverse"><input type="date" name="entry_date" value="{{ today_iso }}" aria-label="{{ tr('Date') }}"><input name="reason" maxlength="200" required placeholder="{{ tr('Reason for the reversal') }}" aria-label="{{ tr('Reason for the reversal') }}"><button class="btn danger">{{ tr("Reverse") }}</button></form>{% endif %}
+</div>
+{% endblock %}

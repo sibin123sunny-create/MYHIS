@@ -1106,6 +1106,8 @@ def migrate():
     seed_anc_tests(db)  # M2 antenatal test schedule (when empty; services mapped by the hospital)
     from .cssd import seed as seed_cssd
     seed_cssd(db)  # CSSD sub-store + items, packaging, machines, starter sets (phase 59a, when empty)
+    from .gl import seed_gl
+    seed_gl(db)  # GL1: starter chart of accounts, cost centres from departments, this year's periods
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p

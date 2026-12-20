@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ tr("Chart of Accounts") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Chart of Accounts") }}</h1><a class="btn ghost" href="{{ url_for('gl.trial_balance') }}">{{ tr("Trial Balance") }}</a></div>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Account") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for a in rows %}<tr><td class="mono">{{ a.code }}</td>
+  <td>{% if a.postable %}<a href="{{ url_for('gl.ledger', aid=a.id) }}">{{ acc_name(a) }}</a>{% else %}<strong>{{ acc_name(a) }}</strong>{% endif %}</td>
+  <td>{{ tr(a.type) }}{% if not a.postable %} · <span class="muted small">{{ tr("heading") }}</span>{% endif %}</td>
+  <td>{{ tr("Active") if a.active else tr("Inactive") }}{% if can('gl_accounts', 'edit') and a.postable %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="toggle"><input type="hidden" name="id" value="{{ a.id }}"><button class="btn small ghost">{{ tr("Deactivate") if a.active else tr("Activate") }}</button></form>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div></div>
+{% if can('gl_accounts', 'edit') %}<section class="card"><h2>{{ tr("New account") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="account">
+  <input name="code" maxlength="20" required placeholder="{{ tr('Code') }}" aria-label="{{ tr('Code') }}"><input name="name" maxlength="150" required placeholder="{{ tr('Name') }}" aria-label="{{ tr('Name') }}">
+  <input name="name_ar" maxlength="150" dir="rtl" placeholder="{{ tr('Arabic name') }}" aria-label="{{ tr('Arabic name') }}">
+  <select name="type" aria-label="{{ tr('Type') }}">{% for t in types %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select>
+  <select name="parent_id" aria-label="{{ tr('Parent') }}"><option value="">{{ tr("No parent") }}</option>{% for a in rows if not a.postable %}<option value="{{ a.id }}">{{ a.code }} {{ acc_name(a) }}</option>{% endfor %}</select>
+  <label class="check small"><input type="checkbox" name="heading" value="1"> {{ tr("Heading (no postings)") }}</label><button class="btn small primary">{{ tr("Add") }}</button></form></section>{% endif %}
+<section class="card"><h2>{{ tr("Cost centres") }}</h2>{% for c in centres %}<span class="badge">{{ c.code }} · {{ c.name }}</span> {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('gl_accounts', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="cost_centre"><input name="code" maxlength="20" required placeholder="{{ tr('Code') }}" aria-label="{{ tr('Code') }}"><input name="name" maxlength="100" required placeholder="{{ tr('Name') }}" aria-label="{{ tr('Name') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}</section>
+{% endblock %}

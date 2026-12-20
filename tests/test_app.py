@@ -17269,3 +17269,70 @@ def test_fa5_petty_cash_vouchers_limit_replenish_count(client, app):
     with app.app_context():
         from hms.pettycash import cash_in_hand
         assert cash_in_hand(get_db(), fid) == 1000
+
+
+def test_gl1_chart_journal_post_reverse_periods_trial_balance(client, app):
+    """GL1: starter chart and periods; a balanced journal is saved as a draft and posted by another user; unbalanced /
+    heading lines are refused; a posted journal is reversed by a new voucher; a closed period refuses entries;
+    ledger and trial balance balance."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        acc = {r["code"]: r["id"] for r in db.execute("SELECT code, id FROM gl_accounts")}
+        assert {"1110", "1150", "2200", "4100", "5300"} <= set(acc)
+        assert db.execute("SELECT COUNT(*) FROM gl_periods").fetchone()[0] == 12
+        from hms.gl import seed_gl
+        seed_gl(db)  # seeding again adds nothing
+        assert db.execute("SELECT COUNT(*) FROM gl_periods").fetchone()[0] == 12
+    make_user(client, app, "acct1", privs=["gl_journals:view", "gl_journals:create", "gl_reports:view"])
+    relogin(client, "acct1")
+    t = token(client, "/finance/ledger/journals")
+    today = date.today().isoformat()
+    jv = lambda **kw: client.post("/finance/ledger/journals", data={"_csrf": t, "entry_date": today, "narration": "Opening cash", **kw},
+                                  follow_redirects=True).get_data(as_text=True)
+    assert "doesn&#39;t balance" in jv(account_1=acc["1110"], debit_1="1000", account_2=acc["3100"], credit_2="900")
+    assert "not a heading" in jv(account_1=acc["1100"], debit_1="1000", account_2=acc["3100"], credit_2="1000")
+    assert "saved as a draft" in jv(account_1=acc["1110"], debit_1="1000", account_2=acc["3100"], credit_2="1000")
+    with app.app_context():
+        jid = get_db().execute("SELECT id FROM gl_journals").fetchone()[0]
+    r = client.post(f"/finance/ledger/journal/{jid}", data={"_csrf": t, "what": "post"})
+    assert r.status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/finance/ledger/journals")
+    assert "Journal posted." in client.post(f"/finance/ledger/journal/{jid}", data={"_csrf": t, "what": "post"}, follow_redirects=True).get_data(as_text=True)
+    tb = client.get("/finance/ledger/trial-balance").get_data(as_text=True)
+    assert "1,000.00" in tb or "1000.00" in tb
+    assert "Opening balance" in client.get(f"/finance/ledger/ledger/{acc['1110']}").get_data(as_text=True)
+    assert "Enter the reason" in client.post(f"/finance/ledger/journal/{jid}", data={"_csrf": t, "what": "reverse"}, follow_redirects=True).get_data(as_text=True)
+    assert "reversed by a new posted voucher" in client.post(f"/finance/ledger/journal/{jid}", data={"_csrf": t, "what": "reverse", "reason": "Wrong account", "entry_date": today},
+                                                             follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        from hms.gl import balances
+        b = {x["a"]["code"]: x["closing"] for x in balances(get_db(), today, today)}
+        assert b["1110"] == 0 and b["3100"] == 0
+    period = today[:7]
+    assert f"Period {period} closed." in client.post("/finance/ledger/periods", data={"_csrf": t, "period": period}, follow_redirects=True).get_data(as_text=True)
+    r = client.post("/finance/ledger/journals", data={"_csrf": t, "entry_date": today, "narration": "Late", "account_1": acc["1110"], "debit_1": "5",
+                                                      "account_2": acc["3100"], "credit_2": "5"}, follow_redirects=True).get_data(as_text=True)
+    assert "is closed" in r
+    client.post("/finance/ledger/periods", data={"_csrf": t, "period": period})
+    assert "Chart of Accounts" in client.get("/finance/ledger/accounts").get_data(as_text=True)
+
+
+def test_fa2_advance_rows_get_no_receipt_numbers(client, app):
+    """An advance applied to a bill (mode Advance) is an internal transfer: no RCT / RFV number (the ADV receipt is the
+    patient's document)."""
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    with app.app_context():
+        bid = get_db().execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+    url = f"/billing/advances/patient/{pid}"
+    t = token(client, url)
+    client.post(url, data={"_csrf": t, "what": "deposit", "amount": "500", "mode": "Cash"})
+    client.post(url, data={"_csrf": t, "what": "apply", "bill_id": bid})
+    tb = token(client, f"/billing/{bid}")
+    client.post(f"/billing/{bid}/cancel", data={"_csrf": tb, "reason": "Left", "refund_mode": "Cash"})
+    with app.app_context():
+        rows = get_db().execute("SELECT receipt_no FROM payments WHERE bill_id = ? AND mode = 'Advance'", (bid,)).fetchall()
+    assert len(rows) == 2 and all(r["receipt_no"] is None for r in rows)

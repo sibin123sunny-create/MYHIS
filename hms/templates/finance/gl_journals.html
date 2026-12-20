@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ tr("Journal Vouchers") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Journal Vouchers") }}</h1><a class="btn ghost" href="{{ url_for('gl.periods') }}">{{ tr("Fiscal periods") }}</a></div>
+<form class="toolbar" method="get"><select name="status" data-autosubmit aria-label="{{ tr('Status') }}"><option value="">{{ tr("All") }}</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ tr(s) }}</option>{% endfor %}</select></form>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Voucher") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Narration") }}</th><th class="right">{{ tr("Amount") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for j in rows %}<tr><td><a class="mono" href="{{ url_for('gl.journal', jid=j.id) }}">{{ j.voucher_no }}</a></td><td>{{ j.entry_date }}</td><td>{{ j.narration }}<div class="muted small">{{ j.by_name or '' }}{% if j.source %} · {{ j.source }}{% endif %}</div></td><td class="right">{{ '%.2f'|format(j.total) }}</td><td>{{ tr(j.status) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can('gl_journals', 'create') %}<section class="card"><h2>{{ tr("New journal voucher") }}</h2><form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="inline-row"><input type="date" name="entry_date" value="{{ today_iso }}" aria-label="{{ tr('Date') }}"><input name="narration" maxlength="300" required class="grow" placeholder="{{ tr('Narration') }}" aria-label="{{ tr('Narration') }}"></div>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Account") }}</th><th>{{ tr("Debit") }}</th><th>{{ tr("Credit") }}</th><th>{{ tr("Cost centre") }}</th><th>{{ tr("Memo") }}</th></tr></thead><tbody>
+  {% for i in range(1, 7) %}<tr><td><select name="account_{{ i }}" aria-label="{{ tr('Account') }}"><option value=""></option>{% for a in accounts %}<option value="{{ a.id }}">{{ a.code }} {{ acc_name(a) }}</option>{% endfor %}</select></td>
+    <td><input type="number" step="0.01" min="0" name="debit_{{ i }}" aria-label="{{ tr('Debit') }}"></td><td><input type="number" step="0.01" min="0" name="credit_{{ i }}" aria-label="{{ tr('Credit') }}"></td>
+    <td><select name="cc_{{ i }}" aria-label="{{ tr('Cost centre') }}"><option value=""></option>{% for c in centres %}<option value="{{ c.id }}">{{ c.code }} {{ c.name }}</option>{% endfor %}</select></td><td><input name="memo_{{ i }}" maxlength="200" aria-label="{{ tr('Memo') }}"></td></tr>{% endfor %}
+  </tbody></table></div><div class="form-actions"><button class="btn primary">{{ tr("Save draft") }}</button></div></form></section>{% endif %}
+{% endblock %}
