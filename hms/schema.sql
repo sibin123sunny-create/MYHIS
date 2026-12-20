@@ -5197,3 +5197,12 @@ CREATE TABLE IF NOT EXISTS payment_mode_changes (
     changed_by  INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_payment_mode_changes_payment_id ON payment_mode_changes(payment_id);
+
+-- FA1 discount authority per user
+CREATE TABLE IF NOT EXISTS discount_authority (
+    user_id     INTEGER PRIMARY KEY REFERENCES users(id),
+    max_pct     REAL,
+    max_amount  REAL,
+    set_by      INTEGER REFERENCES users(id),
+    set_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);

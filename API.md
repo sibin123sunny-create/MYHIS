@@ -658,6 +658,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/billing/cashier/` | `cashier.index` | cashier_shifts (view; create to open / submit; approve to receive / return) | Cashier shift: open with a float, totals per mode, close with cash counted (variance note) and submit; finance receives or returns (CS). |
 | GET | `/billing/cashier/<int:sid>` | `cashier.view` | cashier_shifts (view; own shift or approve) | Shift report (Z-report): totals per mode, payments and refunds, method changes; ?print=1 (audited). |
 | POST | `/billing/cashier/payment/<int:pid>/mode` | `cashier.change_mode` | cashier_shifts (edit) | Change a payment's method with a reason (not after finance received its shift, not an insurer remittance). |
+| GET | `/billing/receipts/<int:pid>` | `receipts.receipt` | billing (view) | Payment receipt (RCT…) or refund voucher (RFV…) print, bilingual; a reprint is marked COPY (audited) (FA1). |
+| GET, POST | `/billing/receipts/discount-authority` | `receipts.authority` | billing (approve) | Discount authority per user (maximum % / amount per bill), authority required switch, cash refund limit (FA1). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

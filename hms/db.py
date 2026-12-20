@@ -53,6 +53,11 @@ EXTRA_COLUMNS = [
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("micro_cases", "amend_reason", "TEXT"),
+    ("payments", "receipt_no", "TEXT"),  # FA1: RCT… receipt / RFV… refund voucher number
+    ("payments", "print_count", "INTEGER NOT NULL DEFAULT 0"),  # FA1: reprints marked COPY
+    ("bills", "discount_reason", "TEXT"),  # FA1: why the discount was given
+    ("compliance_settings", "discount_authority_required", "INTEGER NOT NULL DEFAULT 0"),  # FA1
+    ("compliance_settings", "cash_refund_limit", "REAL"),  # FA1: refunds above it not in cash (default 5000)
     ("payments", "shift_id", "INTEGER REFERENCES cashier_shifts(id)"),  # CS: the cashier shift that took / refunded it
     ("compliance_settings", "refund_approval_limit", "REAL"),  # BC: line cancellations above it need a supervisor
     ("compliance_settings", "require_cashier_shift", "INTEGER NOT NULL DEFAULT 0"),  # CS: collect only with an open shift

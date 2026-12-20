@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 336 tables, 32 domains |
+| Size today | 337 tables, 32 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,12 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Receipts and discount authority (FA1)
+
+`payments.receipt_no` (RCT + year + 6 digits for a payment, RFV… for a refund; set in `billing.recalc`),
+`payments.print_count` (reprints marked COPY). `discount_authority` (`user_id` PK, `max_pct`, `max_amount`, set by / at).
+`bills.discount_reason`; `compliance_settings.discount_authority_required`, `cash_refund_limit` (default 5000).
 
 #### Line cancellation and cashier shifts (BC / CS)
 

@@ -82,6 +82,8 @@ def recalc(db, bid):
         if sh:
             db.execute("""UPDATE payments SET shift_id = ? WHERE bill_id = ? AND shift_id IS NULL AND received_by = ?
                           AND payer = 'Patient'""", (sh["id"], bid, g.user["id"]))
+    from .receipts import number_payments
+    number_payments(db, bid)  # FA1: receipt (RCT…) / refund voucher (RFV…) numbers
     if b["payer_type"] == "Insurance" or b["patient_share"]:
         from .contracts import apply_share
         apply_share(db, bid)  # PS: the patient's co-payment (fail open: no contract rule = no share)
@@ -361,6 +363,7 @@ def pay_bill(b, back):
 
 
 def discount_bill(b, back):
+    from .receipts import discount_problem
     bid = b["id"]
     value = request.form.get("discount", type=finite_float)
     if b["status"] == "Cancelled":
@@ -369,9 +372,14 @@ def discount_bill(b, back):
         flash("The discount must be between 0 and the bill total.", "error")
     elif b["gross"] - value < b["paid"] - 0.005:
         flash("The discount would make the bill less than what's already paid.", "error")
+    elif value > (b["discount"] or 0) + 0.004 and not request.form.get("discount_reason", "").strip():
+        flash("Enter the reason for the discount.", "error")
+    elif discount_problem(get_db(), b, value):
+        flash(discount_problem(get_db(), b, value), "error")
     else:
         db = get_db()
-        db.execute("UPDATE bills SET discount = ? WHERE id = ?", (round(value, 2), bid))
+        db.execute("UPDATE bills SET discount = ?, discount_reason = COALESCE(?, discount_reason) WHERE id = ?",
+                   (round(value, 2), request.form.get("discount_reason", "").strip()[:200] or None, bid))
         recalc(db, bid)
         audit("discount", "bill", bid)
         db.commit()
@@ -381,6 +389,7 @@ def discount_bill(b, back):
 
 def cancel_bill_view(b, back):
     from .fields import lookups
+    from .receipts import refund_mode_problem
     reason = request.form.get("reason", "").strip()[:200]
     mode = request.form.get("refund_mode") or None
     if b["status"] == "Cancelled":
@@ -391,6 +400,8 @@ def cancel_bill_view(b, back):
         flash("Give a reason for cancelling the bill.", "error")
     elif b["paid"] > 0 and mode not in lookups()["payment_mode"]:
         flash("Choose how the money is refunded.", "error")
+    elif b["paid"] > 0 and refund_mode_problem(get_db(), b["paid"], mode):
+        flash(refund_mode_problem(get_db(), b["paid"], mode), "error")
     elif started_services(get_db(), "o.bill_id = ?", b["id"]):
         flash(started_message(started_services(get_db(), "o.bill_id = ?", b["id"])), "error")
     else:

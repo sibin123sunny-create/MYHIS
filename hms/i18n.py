@@ -417,7 +417,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier")
+                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier", "receipts")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

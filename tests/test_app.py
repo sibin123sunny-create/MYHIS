@@ -1024,12 +1024,12 @@ def test_bill_payment_discount_and_print(client, app):
     t = token(client, f"/billing/{bid}")
     r = client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "500", "mode": "Cash"}, follow_redirects=True)
     assert "more than the balance" in r.get_data(as_text=True)
-    client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "50"})
+    client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "50", "discount_reason": "Test"})
     assert bill_of(app, eid)["net"] == 250
     client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "100", "mode": "UPI", "reference": "U1"})
     b = bill_of(app, eid)
     assert b["status"] == "Partly paid" and b["paid"] == 100
-    r = client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "250"}, follow_redirects=True)
+    r = client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "250", "discount_reason": "Test"}, follow_redirects=True)
     assert "less than what" in r.get_data(as_text=True)
     client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "150", "mode": "Cash"})
     assert bill_of(app, eid)["status"] == "Paid"
@@ -4314,11 +4314,11 @@ def test_bill_amounts_reject_bad_numbers_and_keep_totals_consistent(client, app)
     for bad in ("nan", "inf", "-5", "abc", ""):
         r = client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": bad, "mode": "Cash"}, follow_redirects=True)
         assert r.status_code == 200
-        client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": bad})
+        client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": bad, "discount_reason": "Test"})
     b = bill_of(app, eid)
     assert b["paid"] == 0 and b["discount"] == 0 and b["status"] == "Unpaid"
     client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": "120.50", "mode": "Cash"})
-    client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "20"})
+    client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": "20", "discount_reason": "Test"})
     assert_bill_invariants(app)
 
 
@@ -9111,7 +9111,7 @@ def test_einvoice_issue_chain_qr_lock_and_credit_note(client, app):
     assert (qr[1], qr[2], qr[4], qr[6]) == ("Hayah Hospital", "300000000000003", f"{b['net']:.2f}", inv["hash"])
     # the bill is fixed: no discount; a payment still posts
     t2 = token(client, f"/billing/{bid}")
-    assert "has a tax invoice" in client.post(f"/billing/{bid}/discount", data={"_csrf": t2, "discount": "10"},
+    assert "has a tax invoice" in client.post(f"/billing/{bid}/discount", data={"_csrf": t2, "discount": "10", "discount_reason": "Test"},
                                               follow_redirects=True).get_data(as_text=True)
     client.post(f"/billing/{bid}/pay", data={"_csrf": t2, "amount": f"{b['net']:.2f}", "mode": "Cash"})
     with app.app_context():
@@ -9189,7 +9189,7 @@ def test_einvoice_vat_categories_citizen_medicine_and_discount(client, app):
         recalc(db, bid2)
         db.commit()
     t2 = token(client, f"/billing/{bid2}")
-    client.post(f"/billing/{bid2}/discount", data={"_csrf": t2, "discount": "40"})
+    client.post(f"/billing/{bid2}/discount", data={"_csrf": t2, "discount": "40", "discount_reason": "Test"})
     zat_issue(client, bid2)
     with app.app_context():
         db = get_db()
@@ -17029,3 +17029,51 @@ def test_bc_line_cancel_refund_approval_cashier_shift_mode_change(client, app):
                                                        follow_redirects=True).get_data(as_text=True)
     assert "can&#39;t be changed" in client.post(f"/billing/cashier/payment/{pay['id']}/mode",
         data={"_csrf": t, "mode": "Cash", "reason": "Back"}, follow_redirects=True).get_data(as_text=True)
+
+
+def test_fa1_receipts_refund_vouchers_discount_authority(client, app):
+    """FA1: payments get RCT receipt numbers, refunds RFV voucher numbers; the receipt prints and a reprint says COPY;
+    a discount needs a reason and stays within the user's authority (supervisor unlimited); a large refund can't be cash."""
+    login(client)
+    make_user(client, app, "cash2", privs=["billing:view", "billing:create", "billing:edit", "billing:cancel"])
+    eid, pid, orders = order_and_bill(client, app, ["L001", "L003"])
+    bill_orders(client, pid, [orders["L001"], orders["L003"]])
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+        gross = db.execute("SELECT gross FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+        uid = db.execute("SELECT id FROM users WHERE username = 'cash2'").fetchone()[0]
+        db.execute("INSERT INTO discount_authority (user_id, max_pct, max_amount) VALUES (?, 10, NULL)", (uid,))
+        db.commit()
+    relogin(client, "cash2")
+    t = token(client, f"/billing/{bid}")
+    d = lambda v, reason="Staff family": client.post(f"/billing/{bid}/discount", data={"_csrf": t, "discount": v, "discount_reason": reason},
+                                                      follow_redirects=True).get_data(as_text=True)
+    assert "Enter the reason for the discount." in d(str(round(gross * 0.05, 2)), "")
+    assert "your authority is up to 10 %" in d(str(round(gross * 0.5, 2)))
+    assert "Discount applied." in d(str(round(gross * 0.05, 2)))
+    with app.app_context():
+        net = get_db().execute("SELECT net FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(net), "mode": "Cash"})
+    with app.app_context():
+        db = get_db()
+        pay = db.execute("SELECT * FROM payments WHERE bill_id = ?", (bid,)).fetchone()
+        db.execute("UPDATE compliance_settings SET cash_refund_limit = 1 WHERE id = 1")
+        db.commit()
+    assert pay["receipt_no"].startswith(f"RCT{date.today().year}-")
+    r1 = client.get(f"/billing/receipts/{pay['id']}").get_data(as_text=True)
+    assert pay["receipt_no"] in r1 and "COPY" not in r1
+    assert "COPY" in client.get(f"/billing/receipts/{pay['id']}").get_data(as_text=True)
+    with app.app_context():
+        item = get_db().execute("SELECT id FROM bill_items WHERE bill_id = ? AND order_id = ?", (bid, orders["L001"]["id"])).fetchone()[0]
+    r = client.post(f"/billing/cancellations/bill/{bid}/line", data={"_csrf": t, "item_id": item, "reason": "Duplicate",
+                                                                    "refund_mode": "Cash"}, follow_redirects=True).get_data(as_text=True)
+    assert "can&#39;t be paid in cash" in r
+    client.post(f"/billing/cancellations/bill/{bid}/line", data={"_csrf": t, "item_id": item, "reason": "Duplicate",
+                                                                 "refund_mode": "Bank transfer" if "Bank transfer" in r else "Card"})
+    with app.app_context():
+        ref = get_db().execute("SELECT * FROM payments WHERE bill_id = ? AND amount < 0", (bid,)).fetchone()
+    assert ref is not None and ref["receipt_no"].startswith("RFV")
+    assert "Refund voucher" in client.get(f"/billing/receipts/{ref['id']}").get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    assert "Discount authority" in client.get("/billing/receipts/discount-authority").get_data(as_text=True)

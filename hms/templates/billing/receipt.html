@@ -1,0 +1,16 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}
+{% block title %}{{ p.receipt_no }}{% endblock %}
+{% block sheet %}
+<h1>{{ bi("Payment receipt") if p.amount > 0 else bi("Refund voucher") }}{% if copy %} · {{ bi("COPY") }}{% endif %}</h1>
+<p class="mono"><strong>{{ p.receipt_no }}</strong> · {{ p.paid_at[:16] }}</p>
+<table>
+  <tr><th>{{ bi("Patient") }}</th><td>{{ p.patient_name }} <span class="mono">{{ p.mrn }}</span></td></tr>
+  <tr><th>{{ bi("Bill") }}</th><td class="mono">{{ p.bill_no }}</td></tr>
+  <tr><th>{{ bi("Amount") }}</th><td><strong>{{ '%.2f'|format(p.amount|abs) }}</strong> SAR</td></tr>
+  <tr><th>{{ bi("Payment method") }}</th><td>{{ p.mode }}{% if p.reference %} · {{ p.reference }}{% endif %}</td></tr>
+  <tr><th>{{ bi("Bill total") }}</th><td>{{ '%.2f'|format(p.net) }} · {{ bi("Paid") }} {{ '%.2f'|format(p.paid) }} · {{ bi("Balance") }} {{ '%.2f'|format(p.net - p.paid) }}</td></tr>
+  <tr><th>{{ bi("Received by") }}</th><td>{{ p.received_by_name or '' }}</td></tr>
+</table>
+<p class="sign">{{ bi("Signature") }}: ______________________</p>
+{% endblock %}

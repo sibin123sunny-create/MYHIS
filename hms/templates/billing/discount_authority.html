@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Discount authority") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Discount authority") }}</h1><a class="btn ghost" href="{{ url_for('billing.index') }}">{{ tr("← Bills") }}</a></div>
+<section class="card"><h2>{{ tr("Settings") }}</h2>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="settings">
+    <label class="check small"><input type="checkbox" name="required" value="1" {{ 'checked' if st.required }}> {{ tr("Users without an authority can't give discounts") }}</label>
+    <label class="small">{{ tr("Largest refund in cash") }} <input type="number" name="cash_refund_limit" step="0.01" min="0" value="{{ st.cash_refund_limit }}"></label>
+    <button class="btn small">{{ tr("Save") }}</button></form>
+  <p class="muted small">{{ tr("Supervisors (Billing → approve) have no limit. Larger refunds are paid by cheque or bank transfer.") }}</p>
+</section>
+<section class="card"><h2>{{ tr("Users") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("User") }}</th><th class="right">{{ tr("Maximum %") }}</th><th class="right">{{ tr("Maximum per bill") }}</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.full_name }} <span class="muted small">{{ r.username }}</span></td><td class="right">{{ r.max_pct if r.max_pct is not none else '—' }}</td><td class="right">{{ '%.2f'|format(r.max_amount) if r.max_amount is not none else '—' }}</td>
+    <td><form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="remove"><input type="hidden" name="user_id" value="{{ r.user_id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="user">
+    <select name="user_id" aria-label="{{ tr('User') }}">{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.username }})</option>{% endfor %}</select>
+    <input type="number" name="max_pct" step="0.1" min="0" max="100" placeholder="{{ tr('Maximum %') }}" aria-label="{{ tr('Maximum %') }}">
+    <input type="number" name="max_amount" step="0.01" min="0" placeholder="{{ tr('Maximum per bill') }}" aria-label="{{ tr('Maximum per bill') }}"><button class="btn small">{{ tr("Save") }}</button></form>
+</section>
+{% endblock %}

@@ -1775,7 +1775,7 @@ finance manager, original deposit receipt required and stamped at refund, refund
 transfer, not cash; cash patient admitted on an advance, company letter within 48 h converts to charge and the advance is
 refunded), ZATCA e-invoicing guideline (an advance against a taxable supply needs a prepayment invoice 386, adjusted in
 the final 388 – not built: e-invoicing completion is phase 49). Recommended options, built in parts:
-- **FA1 Receipts and discount authority.** Every patient payment gets a receipt number (`RCT` + year + sequence) and
+- **FA1 Receipts and discount authority (built 21 Dec).** Every patient payment gets a receipt number (`RCT` + year + sequence) and
   every refund a refund voucher (`RFV…`), printable (bilingual patient print, reprint marked COPY, audited). Discount
   authority per user (`discount_authority`: maximum % and maximum SAR per bill; `billing:approve` unlimited); a user
   without a row keeps today's behaviour (fail open) unless `compliance_settings.discount_authority_required` is on;

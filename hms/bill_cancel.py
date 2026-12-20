@@ -93,6 +93,10 @@ def execute(db, req, approver_id=None):
     recalc(db, b["id"])
     b = db.execute("SELECT * FROM bills WHERE id = ?", (b["id"],)).fetchone()
     refund = round(max((b["paid"] or 0) - (b["net"] or 0), 0), 2)
+    from .receipts import refund_mode_problem
+    prob = refund_mode_problem(db, refund, req["refund_mode"] or "Cash") if refund > 0.004 else None
+    if prob:
+        raise RuleError(prob)
     if refund > 0.004:
         db.execute("""INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)""",
                    (b["id"], -refund, req["refund_mode"] or "Cash", f"Refund – line cancelled ({it['description'][:60]})", g.user["id"]))

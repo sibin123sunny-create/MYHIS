@@ -38,6 +38,7 @@
       <form method="post" action="{{ url_for(ep ~ '.discount', bid=b.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="number" name="discount" step="0.01" min="0" max="{{ b.gross }}" value="{{ b.discount }}">
+        <input name="discount_reason" maxlength="200" placeholder="{{ tr('Reason for the discount') }}" value="{{ b.discount_reason or '' }}" aria-label="{{ tr('Reason for the discount') }}">
         <button class="btn small">{{ tr("Apply discount") }}</button>
       </form>
     </details>
@@ -66,7 +67,7 @@
             <form method="post" action="{{ url_for('cashier.change_mode', pid=p.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
               <select name="mode" aria-label="{{ tr('Mode') }}">{% for m in modes %}<option {{ 'selected' if m == p.mode }}>{{ m }}</option>{% endfor %}</select>
               <input name="reference" maxlength="100" placeholder="{{ tr('Reference') }}" aria-label="{{ tr('Reference') }}"><input name="reason" maxlength="300" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Change") }}</button></form></details>{% endif %}</td><td>{{ p.reference or '' }}</td>
-          <td class="right{{ ' danger-text' if p.amount < 0 }}">{{ '%.2f'|format(p.amount) }}</td></tr>
+          <td class="right{{ ' danger-text' if p.amount < 0 }}">{{ '%.2f'|format(p.amount) }}{% if p.receipt_no %}<div class="small"><a class="mono" href="{{ url_for('receipts.receipt', pid=p.id) }}" target="_blank">{{ p.receipt_no }}</a></div>{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table>
