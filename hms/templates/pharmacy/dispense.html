@@ -28,8 +28,9 @@
     {% for m in pending %}
       {% set opts = brands.get(m.id, []) %}
       <tr data-med="{{ m.id }}">
-        <td>{% if opts %}<input type="checkbox" name="med_id" value="{{ m.id }}" checked aria-label="Bill {{ m.drug }}">{% endif %}</td>
-        <td><strong>{{ m.drug }}</strong>
+        <td>{% if opts and not verify[m.id] %}<input type="checkbox" name="med_id" value="{{ m.id }}" checked aria-label="Bill {{ m.drug }}">{% endif %}</td>
+        <td><strong>{{ m.drug }}</strong> <span class="badge {{ VERIFY_BADGE.get(m.verify_status, '') }}">{{ tr(m.verify_status) if m.verify_status else tr("Waiting for verification") }}</span>
+          {% if verify[m.id] %}<div class="small warn">{{ msg(verify[m.id]) }}{% if can('pharmacy_verify', 'verify') %} · <a href="{{ url_for('clinpharm.verify', mid=m.id) }}">{{ tr("Verify") }}</a>{% endif %}</div>{% endif %}
           <div class="muted small">{{ [m.dose, m.route, m.frequency, m.duration]|select|join(' · ') }}{% if m.instructions %} · {{ m.instructions }}{% endif %}</div>
           <div class="muted small">{{ m.prescriber or '' }} · {{ m.created_at|nice_date }}</div>
           {% if alerts.get(m.id) %}

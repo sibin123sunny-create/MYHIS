@@ -396,6 +396,8 @@ MODULES = {
              "actions": ["view", "create", "edit", "cancel", "print"]},
             {"key": "pharmacy_ip", "label": "Inpatient Panel", "endpoint": "ippharmacy.index", "blueprints": ["ippharmacy"],
              "actions": ["view", "create", "edit", "cancel", "print"]},
+            {"key": "pharmacy_verify", "label": "Medication Verification", "endpoint": "clinpharm.index",
+             "blueprints": ["clinpharm"], "actions": ["view", "verify", "edit"]},
         ],
     },
     "inventory": {

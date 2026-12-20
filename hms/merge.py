@@ -63,6 +63,7 @@ MOVE = [
     ("ob_babies", "baby_patient_id", "newborn records"),
     ("nicu_episodes", "patient_id", "NICU episodes"),
     ("icu_episodes", "patient_id", "ICU episodes"),
+    ("pharm_interventions", "patient_id", "pharmacist interventions"),
     ("nb_referrals", "patient_id", "newborn referrals"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.

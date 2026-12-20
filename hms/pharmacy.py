@@ -216,6 +216,7 @@ def dispense(eid):
 
 def dispense_page(e, panel):
     """Dispense a visit's prescribed medicines. OP: one pharmacy invoice; IP: lines on the running IP account."""
+    from .clinpharm import dispense_problem
     db = get_db()
     eid = e["id"]
     menu = PANEL_MENU[panel]
@@ -245,6 +246,10 @@ def dispense_page(e, panel):
         lines, errors = [], []
         for m in pending:
             if m["id"] not in chosen:
+                continue
+            why = dispense_problem(db, m)
+            if why:
+                errors.append(why)
                 continue
             opts = {b["id"]: b for b in brands.get(m["id"], [])}
             item = opts.get(request.form.get(f"item_{m['id']}", type=int))
@@ -326,6 +331,7 @@ def dispense_page(e, panel):
                            bills=bills, billable=any(brands.values()), stock=stock, store=store, prices=prices,
                            stores=stores, allergies=allergies, alerts=alerts, allergy_nka=allergy_check(db, e["patient_id"]),
                            prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]),
+                           verify={m["id"]: dispense_problem(db, m) for m in pending},
                            rx_overrides=interactions.overrides(db, med_ids=[m["id"] for m in pending]))
 
 

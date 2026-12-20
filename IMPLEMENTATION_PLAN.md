@@ -1768,6 +1768,45 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## CP — Clinical pharmacy (20 Dec, user: "Start clinical pharmacy")
+
+User asked for: pharmacist verification, a patient's-own-medication (POM) workflow (doctor records on admission,
+pharmacist verifies), IV preparation and verification, TPN preparation, protocols such as PCA, and anything else that
+belongs. Saudi basis: CBAHI MM standards (pharmacist review of every inpatient order before the first dose except
+emergencies, high-alert / LASA safeguards, independent double-check, controlled-drug accountability, medication
+reconciliation), SFDA controlled-substance rules and Saudi Vigilance (ADR), MOH antimicrobial stewardship.
+Recommended options taken:
+- **CP1 Pharmacist verification and interventions.** `medications.verify_status` (NULL = waiting, Verified,
+  Clarification needed, Rejected) + by / at / note – a new column, so the many `dispense_status` filters don't change;
+  medicines ordered before CP1 are marked Verified at upgrade. Queue *Medication Verification* (menu `pharmacy_verify`
+  view / verify / edit, view + verify granted on upgrade to Inpatient Panel holders): inpatient orders first, waiting
+  time, STAT flagged, allergies / interaction overrides already on record, active medicines, weight and the latest
+  creatinine shown as information (no dose engine). Verify / ask for clarification / reject with a note and an optional
+  **intervention** (`pharm_interventions`: type, recommendation, prescriber response, outcome). **Gate behind a setting**
+  (`compliance_settings.require_rx_verification`, off by default – the hospital switches it on): when on, the OP / IP
+  panels dispense only verified lines; a rejected line is never dispensed; the MAR records a dose of an unverified
+  medicine only with a reason (emergency / STAT first dose, retrospective review – not a hard block), logged. The EMR
+  medication list shows the verification state. High-alert and LASA flags on the Generic Master (`drug_generics.high_alert`,
+  `lasa`), shown on verification, dispensing, the MAR and the EMR list.
+- **CP2 Patient's own medication and admission reconciliation.** On the IP chart the doctor records each medicine the
+  patient brought (drug, strength, form, quantity, expiry, condition) with a decision Continue / Hold / Stop (= admission
+  medication reconciliation). The pharmacist verifies (identity, in date, fit to use, counted, storage bag / locker) or
+  rejects (pharmacy supplies instead). *Continue* + verified creates an IP medication with supply *Patient's own*: on the
+  MAR, never dispensed or charged. At discharge: returned to the patient or destroyed (witness). New tables in
+  `merge.MOVE`.
+- **CP3 Controlled drugs and high-alert double-check.** Controlled class on the Generic Master (Narcotic / Psychotropic
+  / Controlled); register derived from the `stock_moves` ledger (no parallel balance); witnessed wastage, two-signature
+  shift counts with discrepancy notes, a witness pharmacist at dispensing. MAR: a high-alert dose needs an independent
+  double-check by a second nurse (the transfusion second-nurse pattern).
+- **CP4 IV admixture and TPN.** Compounding queue: order → verified → prepared (ingredient lots issued from stock) →
+  checked by another pharmacist → released, with a label and beyond-use date. TPN order (weight, fluid, amino acid,
+  dextrose, lipid, electrolytes) with computed kcal, glucose infusion rate, osmolarity (peripheral > 900 mOsm/L flagged)
+  and calcium-phosphate warning – tested against hand-worked examples. Ingredients charged to the IP account as now.
+- **CP5 Protocols and stewardship.** PCA order (drug, concentration, bolus, lockout, basal, 1 h / 4 h limit) and nursing
+  PCA monitoring (pain, sedation, RR, SpO2, attempts vs delivered, cumulative dose, alerts). Insulin / heparin infusions
+  as order-set protocol templates, not a titration engine. Antimicrobial stewardship: restricted antibiotics need
+  approval, 72-hour review flag. ADR report (Saudi Vigilance fields) from the patient's chart.
+
 ## I — Adult ICU (20 Dec, user: "Start ICU") — built (I1 + I2)
 
 Built like NICU: the bed, IP account and wristband stay in ADT; an ICU episode is the clinical layer on the patient's

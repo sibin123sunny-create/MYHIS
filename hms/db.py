@@ -280,6 +280,14 @@ EXTRA_COLUMNS = [
     # Order sets (plan phase 53b): the set an order / prescription was placed from
     ("service_orders", "order_set_id", "INTEGER REFERENCES order_sets(id)"),
     ("medications", "order_set_id", "INTEGER REFERENCES order_sets(id)"),
+    ("medications", "verify_status", "TEXT"),  # CP1: NULL waiting, Verified, Clarification needed, Rejected
+    ("medications", "verified_by", "INTEGER REFERENCES users(id)"),
+    ("medications", "verified_at", "TEXT"),
+    ("medications", "verify_note", "TEXT"),
+    ("drug_generics", "high_alert", "INTEGER NOT NULL DEFAULT 0"),
+    ("drug_generics", "lasa", "INTEGER NOT NULL DEFAULT 0"),
+    ("compliance_settings", "require_rx_verification", "INTEGER NOT NULL DEFAULT 0"),
+    ("med_administrations", "unverified_reason", "TEXT"),  # CP1: given before pharmacist verification
     # Infection control (plan phase 54b): the bed was left by a patient in isolation
     ("bed_cleaning", "terminal", "INTEGER NOT NULL DEFAULT 0"),
     # store hierarchy (a sub-store is supplied by a main store) and the pharmacy panel a store serves
@@ -554,6 +562,7 @@ def migrate():
     had_anc = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_pregnancies'").fetchone() is not None
     had_labour = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_labours'").fetchone() is not None
     had_postnatal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_postnatal_visits'").fetchone() is not None
+    had_verify = "verify_status" in {r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -913,6 +922,15 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'labour', action FROM user_privileges
                       WHERE menu = 'anc' AND action IN ('view', 'create', 'edit', 'print')""")
+    if not had_verify:  # CP1: medicines ordered before pharmacist verification count as verified
+        db.execute("""UPDATE medications SET verify_status = 'Verified',
+                      verify_note = 'Ordered before pharmacist verification was introduced'
+                      WHERE dispense_status IS NOT NULL AND verify_status IS NULL""")
+    if had_users and not had_verify:  # the inpatient pharmacists verify medicine orders (CP1)
+        for action in ("view", "verify"):
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
+                          WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
     if had_users and not had_postnatal:  # the labour ward team follows mother and baby after delivery (M4)
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'postnatal', action FROM user_privileges

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Pharmacist interventions") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Pharmacist interventions") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.index') }}">{{ tr("← Verification queue") }}</a></div>
+</div>
+<form class="toolbar" method="get">
+  <label>{{ tr("From") }} <input type="date" name="from" value="{{ d_from }}"></label>
+  <label>{{ tr("To") }} <input type="date" name="to" value="{{ d_to }}"></label>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+<section class="card">
+  <p>{{ tr("Interventions") }}: <strong>{{ rows|length }}</strong>{% if rate is not none %} · {{ tr("Accepted by the prescriber") }}: <strong>{{ rate }} %</strong>{% endif %}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Type") }}</th><th>{{ tr("Total") }}</th><th>{{ tr("Accepted") }}</th><th>{{ tr("Declined") }}</th><th>{{ tr("Pending") }}</th></tr></thead>
+    <tbody>{% for k, v in by_kind.items() %}<tr><td>{{ tr(k) }}</td><td>{{ v.total }}</td><td>{{ v.Accepted }}</td><td>{{ v.Declined }}</td><td>{{ v.Pending }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">{{ tr("No interventions in this period.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Medicine") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Recommendation") }}</th><th>{{ tr("Response") }}</th><th>{{ tr("Pharmacist") }}</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td class="nowrap">{{ r.created_at|nice_date }}</td><td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td><td>{{ r.drug }}</td><td>{{ tr(r.kind) }}</td><td>{{ r.recommendation }}</td><td>{{ tr(r.response) }}</td><td>{{ r.by_name or '' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

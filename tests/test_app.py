@@ -15525,3 +15525,104 @@ def test_icu_apache_sofa_and_summary(client, app):
     assert "ICU discharge summary" in summary and "APACHE II: 42" in summary and "Highest SOFA" in summary
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print' AND entity = 'icu_episode'").fetchone()[0] == 1
+
+
+def test_cp1_pharmacist_verification_gate_and_interventions(client, app):
+    """CP1: the verification queue; with verification required, an unverified or rejected line can't be dispensed, the
+    MAR needs a reason for an unverified dose and refuses a rejected one; interventions with the prescriber's response;
+    high-alert / LASA flags on the Generic Master."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+        para = db.execute("SELECT id FROM drug_generics WHERE name = 'Paracetamol'").fetchone()[0]
+        d500 = db.execute("SELECT id FROM drug_doses WHERE generic_id = ? AND strength = '500 MG'", (para,)).fetchone()[0]
+        adol = db.execute("SELECT id FROM drug_items WHERE brand_name = 'Adol 500 Tablet'").fetchone()[0]
+    t = token(client, f"/emr/patient/{pid}?eid={eid}&tab=medications")
+    # Generic Master: flag Paracetamol high-alert / LASA (for the test)
+    client.post(f"/master/drugs/generics/{para}", data={"_csrf": t, "name": "Paracetamol", "drug_class": "Analgesic / antipyretic", "active": "1",
+                               "high_alert": "1", "lasa": "1"})
+    with app.app_context():
+        g_ = get_db().execute("SELECT high_alert, lasa FROM drug_generics WHERE id = ?", (para,)).fetchone()
+        assert (g_["high_alert"], g_["lasa"]) == (1, 1)
+    url = f"/emr/patient/{pid}/medications"
+    base = {"_csrf": t, "eid": eid, "route": "Oral", "frequency": "TDS (three times daily)", "duration": "5 days",
+            "dose": "1 tablet", "generic_id": para, "dose_id": d500, "item_id": adol}
+    client.post(url, data=base)
+    with app.app_context():
+        m1 = get_db().execute("SELECT * FROM medications WHERE patient_id = ? ORDER BY id DESC", (pid,)).fetchone()
+        assert m1["verify_status"] is None and m1["dispense_status"] == "Pending"
+    queue = client.get("/pharmacy/verification/").get_data(as_text=True)
+    assert "Paracetamol" in queue and "High-alert" in queue and "LASA" in queue and "Not required yet" in queue
+    # not required yet: the panel still dispenses (badge shown)
+    disp = f"/pharmacy/encounter/{eid}"
+    page = client.get(disp).get_data(as_text=True)
+    assert "Waiting for verification" in page and f'name="med_id" value="{m1["id"]}"' in page
+    client.post("/pharmacy/verification/", data={"_csrf": t, "require_rx_verification": "1"})
+    page = client.get(disp).get_data(as_text=True)
+    assert "is waiting for pharmacist verification." in page and f'name="med_id" value="{m1["id"]}"' not in page
+    r = client.post(disp, data={"_csrf": t, "med_id": m1["id"], f"item_{m1['id']}": adol, f"qty_{m1['id']}": "15"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "is waiting for pharmacist verification." in r
+    vurl = f"/pharmacy/verification/{m1['id']}"
+    review = client.get(vurl).get_data(as_text=True)
+    assert "Pharmacist decision" in review and "Latest creatinine" in review
+    r = client.post(vurl, data={"_csrf": t, "decision": "Clarification needed", "note": ""}, follow_redirects=True)
+    assert "Enter a note for the prescriber." in r.get_data(as_text=True)
+    r = client.post(vurl, data={"_csrf": t, "decision": "Clarification needed", "note": "Confirm the dose for 45 kg",
+                                "intervention": "Dose adjustment", "recommendation": ""}, follow_redirects=True)
+    assert "Enter the recommendation of the intervention." in r.get_data(as_text=True)
+    client.post(vurl, data={"_csrf": t, "decision": "Clarification needed", "note": "Confirm the dose for 45 kg",
+                            "intervention": "Dose adjustment", "recommendation": "500 mg every 6 h, max 2 g/day"})
+    chart = client.get(f"/emr/patient/{pid}?eid={eid}&tab=medications").get_data(as_text=True)
+    assert "Clarification needed" in chart and "Confirm the dose for 45 kg" in chart
+    with app.app_context():
+        iv = get_db().execute("SELECT * FROM pharm_interventions").fetchone()
+        assert iv["kind"] == "Dose adjustment" and iv["response"] == "Pending"
+    client.post(f"/pharmacy/verification/intervention/{iv['id']}/response", data={"_csrf": t, "response": "Accepted"})
+    client.post(vurl, data={"_csrf": t, "decision": "Verified"})
+    rep = client.get("/pharmacy/verification/interventions").get_data(as_text=True)
+    assert "Dose adjustment" in rep and "100 %" in rep
+    page = client.get(disp).get_data(as_text=True)
+    assert f'name="med_id" value="{m1["id"]}"' in page  # verified: can be dispensed
+    # a rejected line is never dispensed
+    client.post(url, data=dict(base, dose="2 tablets"))
+    with app.app_context():
+        m2 = get_db().execute("SELECT id FROM medications WHERE patient_id = ? ORDER BY id DESC", (pid,)).fetchone()[0]
+    client.post(f"/pharmacy/verification/{m2}", data={"_csrf": t, "decision": "Rejected", "note": "Duplicate of the first order"})
+    r = client.post(disp, data={"_csrf": t, "med_id": m2, f"item_{m2}": adol, f"qty_{m2}": "10"}, follow_redirects=True)
+    assert "was rejected by the pharmacist: Duplicate of the first order." in r.get_data(as_text=True)
+
+
+def test_cp1_mar_unverified_reason_and_rejected_block(client, app):
+    """CP1 on the MAR: with verification required, an inpatient order waiting for verification needs a reason (logged);
+    a rejected one can't be given."""
+    login(client)
+    _p, ipe, a = admit_for_test(client, app)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE compliance_settings SET require_rx_verification = 1 WHERE id = 1")
+        ins = lambda **kw: db.execute(f"INSERT INTO medications ({', '.join(kw)}) VALUES ({', '.join('?' * len(kw))})",
+                                      list(kw.values())).lastrowid
+        start = f"{date.today()} 00:05:00"
+        w = ins(patient_id=_p, encounter_id=ipe, drug="Ondansetron 4 MG", dose="4 mg", route="IV",
+                frequency="SOS (as needed)", dispense_status="Pending", created_at=start)
+        rj = ins(patient_id=_p, encounter_id=ipe, drug="Morphine 2 MG", dose="2 mg", route="IV",
+                 frequency="SOS (as needed)", dispense_status="Pending", created_at=start, verify_status="Rejected",
+                 verify_note="Wrong patient")
+        db.commit()
+    mt = token(client, f"/nursing/mar/{a['id']}")
+    rec = lambda **kw: client.post(f"/nursing/mar/{a['id']}/record", data={"_csrf": mt, **kw},
+                                   follow_redirects=True).get_data(as_text=True)
+    hm = (datetime.now() - timedelta(minutes=2)).strftime("%H:%M")
+    assert "is waiting for pharmacist verification: enter the reason" in rec(medication_id=w, day=str(date.today()),
+                                                                            status="Given", given_time=hm)
+    r = rec(medication_id=w, day=str(date.today()), status="Given", given_time=hm, unverified_reason="Vomiting, STAT dose")
+    assert ": given." in r
+    assert "was rejected by the pharmacist: it can&#39;t be given." in rec(medication_id=rj, day=str(date.today()),
+                                                                         status="Given", given_time=hm)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT unverified_reason FROM med_administrations WHERE medication_id = ?", (w,)).fetchone()[0] == "Vomiting, STAT dose"
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'mar_unverified'").fetchone()[0] == 1

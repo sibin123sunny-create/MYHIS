@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Medication Verification") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Medication Verification") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.interventions') }}">{{ tr("Interventions") }}</a></div>
+</div>
+<p class="small">{% if required %}<span class="badge note-verified">{{ tr("Required before dispensing") }}</span> {{ tr("The pharmacy panels dispense only verified medicines; the MAR asks for a reason before an unverified dose.") }}
+  {% else %}<span class="badge note-pending">{{ tr("Not required yet") }}</span> {{ tr("Orders are reviewed here, but dispensing doesn't wait for verification until the hospital switches it on.") }}{% endif %}</p>
+{% if can('pharmacy_verify', 'edit') %}
+<form method="post" class="inline-row small">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <label class="check"><input type="checkbox" name="require_rx_verification" value="1" {{ 'checked' if required }}> {{ tr("Require pharmacist verification before dispensing") }}</label>
+  <button class="btn small">{{ tr("Save") }}</button>
+</form>
+{% endif %}
+<nav class="tabs">{% for t in tabs %}<a href="{{ url_for('clinpharm.index', tab=t) }}" class="{{ 'on' if t == tab }}">{{ tr(t) }}{% if counts.get(t) %} <span class="count">{{ counts[t] }}</span>{% endif %}</a>{% endfor %}</nav>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Ordered") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Medicine") }}</th><th>{{ tr("Prescriber") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set m = r.m %}
+      <tr>
+        <td class="nowrap">{{ m.created_at|nice_date }} {{ m.created_at[11:16]|time12 }}{% if tab == 'Waiting' and r.wait is not none %}<div class="small {{ 'warn' if r.overdue else 'muted' }}">{{ tr("%(n)s min waiting", n=r.wait) }}</div>{% endif %}</td>
+        <td>{{ m.patient_name }} <span class="mono muted small">{{ m.mrn }}</span></td>
+        <td>{{ m.encounter_no }} · {{ m.encounter_type }}</td>
+        <td><strong>{{ m.drug }}</strong> {{ m.dose or '' }} {{ m.route or '' }} {{ m.frequency or '' }}
+          {% if r.stat %}<span class="badge allergy">STAT</span>{% endif %}{% if m.high_alert %} <span class="badge allergy">{{ tr("High-alert") }}</span>{% endif %}{% if m.lasa %} <span class="badge note-pending">LASA</span>{% endif %}</td>
+        <td>{{ m.doctor_name }}</td>
+        <td>{% if m.verify_status %}{{ tr(m.verify_status) }}{% if m.verify_note %}<div class="small muted">{{ m.verify_note }}</div>{% endif %}{% else %}{{ tr("Waiting") }}{% endif %}</td>
+        <td><a class="btn small" href="{{ url_for('clinpharm.verify', mid=m.id) }}">{{ tr("Review") }}</a></td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No medicine orders here.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

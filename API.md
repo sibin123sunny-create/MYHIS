@@ -1067,6 +1067,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/pharmacy/ip/patient/<int:pid>` | `ippharmacy.issue` | pharmacy_ip | Issue |
 | GET | `/pharmacy/ip/patient/<int:pid>/allergies` | `ippharmacy.allergies` | pharmacy_ip | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |
 | GET,POST | `/pharmacy/ip/store` | `ippharmacy.store` | pharmacy_ip | Store |
+| GET, POST | `/pharmacy/verification/` | `clinpharm.index` | pharmacy_verify (view; POST edit) | Medication verification queue (Waiting – IP first, minutes waiting, STAT / high-alert / LASA –, Clarification needed, Rejected, Verified today); POST switches `require_rx_verification` (CP1). |
+| GET, POST | `/pharmacy/verification/<int:mid>` | `clinpharm.verify` | pharmacy_verify (view; POST verify) | Review a medicine order (allergies, overrides on record, other active medicines, weight, latest creatinine); Verified / Clarification needed / Rejected (note unless verified) with an optional intervention; *Save & next* (CP1). |
+| POST | `/pharmacy/verification/intervention/<int:iid>/response` | `clinpharm.response` | pharmacy_verify (verify) | Record the prescriber's response (Accepted / Declined) to an intervention (CP1). |
+| GET | `/pharmacy/verification/interventions` | `clinpharm.interventions` | pharmacy_verify (view) | Interventions in a period by type with the acceptance rate (CP1). |
 | POST | `/pharmacy/medication/<int:mid>/not-dispensed` | `pharmacy.not_dispensed` | pharmacy_op | Not dispensed |
 | POST | `/pharmacy/medication/<int:mid>/pending` | `pharmacy.to_pending` | pharmacy_op | To pending |
 | GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |

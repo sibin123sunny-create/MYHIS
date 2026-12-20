@@ -4235,3 +4235,20 @@ CREATE TABLE IF NOT EXISTS icu_sofa (
     UNIQUE (episode_id, day)
 );
 CREATE INDEX IF NOT EXISTS ix_icu_sofa_episode_id ON icu_sofa(episode_id);
+
+-- CP1 clinical pharmacy: pharmacist interventions recorded while verifying a medicine order
+CREATE TABLE IF NOT EXISTS pharm_interventions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    medication_id   INTEGER NOT NULL REFERENCES medications(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    kind            TEXT    NOT NULL,
+    recommendation  TEXT    NOT NULL,
+    response        TEXT    NOT NULL DEFAULT 'Pending',
+    response_note   TEXT,
+    responded_at    TEXT,
+    responded_by    INTEGER REFERENCES users(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_pharm_interventions_medication_id ON pharm_interventions(medication_id);
+CREATE INDEX IF NOT EXISTS ix_pharm_interventions_patient_id ON pharm_interventions(patient_id);

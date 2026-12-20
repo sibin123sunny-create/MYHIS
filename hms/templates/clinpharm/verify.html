@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Verify") }} · {{ m.drug }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ m.drug }} {% if stat %}<span class="badge allergy">STAT</span>{% endif %}{% if m.high_alert %} <span class="badge allergy">{{ tr("High-alert") }}</span>{% endif %}{% if m.lasa %} <span class="badge note-pending">LASA</span>{% endif %}</h1>
+    <p class="muted">{{ m.patient_name }} <span class="mono">{{ m.mrn }}</span>{% if m.date_of_birth %} · {{ age(m.date_of_birth) }} {{ tr("yrs") }}{% endif %}{% if m.gender %} · {{ tr(m.gender) }}{% endif %} · {{ m.encounter_no }} ({{ m.encounter_type }}) · {{ m.doctor_name }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('clinpharm.index') }}">{{ tr("← Verification queue") }}</a></div>
+</div>
+{% if allergies %}<p class="flash error">{{ tr("Allergies") }}: {% for a in allergies %}{{ a.allergen }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if found %}<p class="flash error">{{ tr("Allergy alert") }}: {{ found|join('; ') }}{% if allergy_override %} – {{ tr("prescriber's reason") }}: {{ allergy_override }}{% endif %}</p>{% endif %}
+{% for o in rx_overrides %}<p class="flash warning">{{ tr("Interaction / duplicate alert") }}: {{ tr(o.kind) }} – {{ o.with_drug }}: {{ o.detail }} – {{ tr("prescriber's reason") }}: {{ o.reason }}</p>{% endfor %}
+<section class="card">
+  <dl class="kv">
+    <dt>{{ tr("Order") }}</dt><dd>{{ m.drug }} · {{ m.dose or '—' }} · {{ m.route or '—' }} · {{ m.frequency or '—' }}{% if m.duration %} · {{ m.duration }}{% endif %}</dd>
+    {% if m.instructions %}<dt>{{ tr("Instructions") }}</dt><dd>{{ m.instructions }}</dd>{% endif %}
+    <dt>{{ tr("Ordered") }}</dt><dd>{{ m.created_at|nice_date }} {{ m.created_at[11:16]|time12 }}{% if m.ordered_by_name %} · {{ m.ordered_by_name }}{% endif %}{% if wait is not none and not m.verify_status %} · {{ tr("%(n)s min waiting", n=wait) }}{% endif %}</dd>
+    <dt>{{ tr("Weight") }}</dt><dd>{% if weight %}{{ weight.v }} kg <span class="muted small">({{ weight.recorded_at|nice_date }})</span>{% else %}—{% endif %}</dd>
+    <dt>{{ tr("Latest creatinine") }}</dt><dd>{% if creatinine %}{{ creatinine.value }} {{ creatinine.unit or '' }}{% if creatinine.flag %} <span class="badge allergy">{{ creatinine.flag }}</span>{% endif %} <span class="muted small">({{ creatinine.authorised_at|nice_date if creatinine.authorised_at else '' }})</span>{% else %}—{% endif %}</dd>
+    {% if m.verify_status %}<dt>{{ tr("Decision") }}</dt><dd>{{ tr(m.verify_status) }}{% if m.verified_by_name %} · {{ m.verified_by_name }}{% endif %}{% if m.verified_at %} · {{ m.verified_at|nice_date }}{% endif %}{% if m.verify_note %} · {{ m.verify_note }}{% endif %}</dd>{% endif %}
+  </dl>
+</section>
+<section class="card">
+  <h2>{{ tr("Other active medicines") }}</h2>
+  {% for a in active %}<p class="small">{{ a.drug }} {{ a.dose or '' }} {{ a.route or '' }} {{ a.frequency or '' }}{% if a.high_alert %} <span class="badge allergy">{{ tr("High-alert") }}</span>{% endif %} <span class="muted">· {{ a.encounter_no }}</span></p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+</section>
+{% if interventions %}<section class="card">
+  <h2>{{ tr("Interventions") }}</h2>
+  {% for i in interventions %}<div class="small">{{ tr(i.kind) }}: {{ i.recommendation }} · <strong>{{ tr(i.response) }}</strong>{% if i.response_note %} · {{ i.response_note }}{% endif %} <span class="muted">· {{ i.by_name or '' }}</span>
+    {% if i.response == 'Pending' and can('pharmacy_verify', 'verify') %}<form method="post" action="{{ url_for('clinpharm.response', iid=i.id) }}" class="inline-row">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.path }}">
+      <select name="response" aria-label="{{ tr('Prescriber response') }}"><option value="Accepted">{{ tr("Accepted") }}</option><option value="Declined">{{ tr("Declined") }}</option></select>
+      <input name="response_note" maxlength="300" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}</div>{% endfor %}
+</section>{% endif %}
+{% if can('pharmacy_verify', 'verify') and m.status == 'Active' %}
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Pharmacist decision") }}</h2>
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Decision") }}<b class="star">*</b></label><select name="decision" required>{% for d in decisions %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select></div>
+    <div class="fld span3"><label>{{ tr("Note for the prescriber (required unless verified)") }}</label><input name="note" maxlength="500"></div>
+    <div class="fld"><label>{{ tr("Intervention") }}</label><select name="intervention"><option value=""></option>{% for k in kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select></div>
+    <div class="fld span3"><label>{{ tr("Recommendation") }}</label><input name="recommendation" maxlength="500"></div>
+  </div>
+  <div class="form-actions"><button class="btn" name="then" value="queue">{{ tr("Save") }}</button><button class="btn primary" name="then" value="next">{{ tr("Save & next") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

@@ -269,7 +269,8 @@
         <td>{{ [m.route, m.frequency]|select|join(' · ') or '—' }}</td>
         <td>{{ m.duration or '—' }}</td>
         <td class="nowrap">{{ m.start_date|nice_date }}<div class="muted small">{{ m.encounter_no or tr('Home medication') }}{% if m.by_name %} · {{ m.by_name }}{% endif %}</div></td>
-        <td>{% if m.status == 'Active' %}<span class="badge s-completed">{{ tr("Active") }}</span>{% else %}<span class="badge">{{ tr("Stopped") }}</span><div class="muted small">{{ m.stopped_at|nice_date }}{% if m.stop_reason %} · {{ m.stop_reason }}{% endif %}</div>{% endif %}{% if m.dispense_status %}<div class="muted small">{{ tr("Pharmacy:") }} {{ m.dispense_status|lower }}{% if m.dispense_note %} ({{ m.dispense_note }}){% endif %}</div>{% endif %}</td>
+        <td>{% if m.status == 'Active' %}<span class="badge s-completed">{{ tr("Active") }}</span>{% else %}<span class="badge">{{ tr("Stopped") }}</span><div class="muted small">{{ m.stopped_at|nice_date }}{% if m.stop_reason %} · {{ m.stop_reason }}{% endif %}</div>{% endif %}{% if m.dispense_status %}<div class="muted small">{{ tr("Pharmacy:") }} {{ m.dispense_status|lower }}{% if m.dispense_note %} ({{ m.dispense_note }}){% endif %}</div>
+          <div class="small"><span class="badge {{ VERIFY_BADGE.get(m.verify_status, '') }}">{{ tr(m.verify_status) if m.verify_status else tr("Waiting for verification") }}</span>{% if m.verify_note and m.verify_status != 'Verified' %} {{ m.verify_note }}{% endif %}</div>{% endif %}</td>
         <td class="nowrap">
           {% if can_write %}
           {% if m.status == 'Active' %}

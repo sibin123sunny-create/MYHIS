@@ -1802,3 +1802,43 @@ Don't start these until the user says so.
 ### Next Steps
 - Development pauses. Options: mortuary, Arabic for master data; ICU follow-ups (VAP / CLABSI bundles, sedation
   holidays, infection-control device-day rates in the KPIs).
+
+## 33 · Session Handover — 2026-12-20 (Claude Code → next agent): Clinical pharmacy CP1 – verification
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `dcc5058` (ICU).
+
+### Session History & Objective
+- User: "Start clinical pharmacy" with POM (doctor records on admission, pharmacist verifies), IV preparation and
+  verification, TPN, protocols such as PCA, and anything else. Plan *CP — Clinical pharmacy* (CP1–CP5) written; CP1
+  (pharmacist verification) built first because the rest passes through it.
+
+### What Changed
+- New `hms/clinpharm.py` (queue, review / decision, intervention response, interventions report, setting, Jinja
+  helpers), templates `clinpharm/index.html`, `verify.html`, `interventions.html`. `hms/db.py`: columns
+  `medications.verify_status` / `verified_by` / `verified_at` / `verify_note`, `drug_generics.high_alert` / `lasa`,
+  `compliance_settings.require_rx_verification`, `med_administrations.unverified_reason`; upgrade marks older orders
+  Verified and grants `pharmacy_verify` view / verify to Inpatient Panel holders. `hms/schema.sql`: `pharm_interventions`.
+  `hms/modules.py`: menu `pharmacy_verify`. `hms/pharmacy.py`: dispense gate (`dispense_problem`) + badge in
+  `pharmacy/dispense.html`. `hms/mar.py` + `mar/_dose.html`: unverified reason / rejected block. `hms/drugs.py` +
+  `master/drug_generics.html`: high-alert / LASA. `emr/chart.html`: verification badge. `merge.py`, `i18n.py`,
+  `__init__.py`, ~70 Arabic entries, `API.md` +4 routes, tests `test_cp1_pharmacist_verification_gate_and_interventions`,
+  `test_cp1_mar_unverified_reason_and_rejected_block`.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `AttributeError: 'NoneType' object has no attribute 'group'` in `token()` from `admit_for_test`. *Why:*
+  `admit_for_test` checks patient 1 in again, but patient 1 already had an open OP visit in the same test, so the page
+  had no form. *Fix:* the MAR part is a separate test.
+- *Design:* the dispense check was first a `(ok, why)` helper whose message the Arabic check can't read; renamed
+  `dispense_problem` returning the message (read by `MESSAGE_RETURNS`).
+
+### Key Decisions & Constraints
+- A new column instead of new `dispense_status` values (many filters read that column). Verification gated by a setting
+  (off by default) so the hospital decides when it starts; the MAR is never hard-blocked except for Rejected (emergency /
+  STAT first doses with a reason, as CBAHI allows).
+
+### Current System State
+- **Full suite: 318 passed (22 min 43 s).** Pushed to `main`.
+
+### Next Steps
+- CP2 patient's own medication and admission reconciliation, then CP3–CP5 (when the user continues).

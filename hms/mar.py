@@ -587,6 +587,17 @@ def record(aid):
                 raise RuleError(f"{m['drug']} matches the patient's allergy ({'; '.join(describe(x) for x in found)}): "
                                 "enter the reason to give it anyway.", back=back)
             allergy_note = f"{'; '.join(describe(x) for x in found)} – given because: {why[:300]}"
+    unverified_reason = None
+    if status == "Given":  # CP1: pharmacist verification
+        from .clinpharm import required
+        if m["verify_status"] == "Rejected":
+            raise RuleError(f"{m['drug']} was rejected by the pharmacist: it can't be given. Ask the prescriber.", back=back)
+        if required(db) and m["verify_status"] != "Verified":
+            why = f.get("unverified_reason", "").strip()
+            if not why:
+                raise RuleError(f"{m['drug']} is waiting for pharmacist verification: enter the reason to give it now "
+                                "(emergency or STAT first dose).", back=back)
+            unverified_reason = why[:300]
     if db.execute("SELECT 1 FROM med_administrations WHERE medication_id = ? AND scheduled_at = ? AND deleted = 0",
                   (m["id"], fmt(at))).fetchone():
         raise RuleError(f"The {at:%H:%M} dose of {m['drug']} is already recorded.", back=back)
@@ -638,6 +649,9 @@ def record(aid):
                       barcode_warnings,
                       override_reason if barcode_warnings else None,
                       g.user["id"], fmt(now_))).lastrowid
+    if unverified_reason:
+        db.execute("UPDATE med_administrations SET unverified_reason = ? WHERE id = ?", (unverified_reason, xid))
+        audit("mar_unverified", "med_administration", xid)
     if fr:
         outcome = "Overridden" if barcode_warnings else "Verified"
         _log_scan(db, aid, a["patient_id"], "Record", outcome, medication_id=m["id"],

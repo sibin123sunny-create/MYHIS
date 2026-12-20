@@ -4,34 +4,58 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ---
 
+## Build status (20 Dec 2026)
+
+Overall about **52 %** of this catalogue is built (estimate: share of each module's listed screens that exist; each module's
+**Status** line gives its figure and main gaps). Commit `dcc5058`, 316 tests passing.
+
+| Section | Built |
+|---|---|
+| 1. Core Patient & Clinical Operations | ≈ 87% |
+| 2. Critical Care & Specialty Clinical Modules | ≈ 47% |
+| 3. Diagnostics, Pharmacy & Clinical Support | ≈ 49% |
+| 4. Revenue Cycle, Supply Chain & Enterprise ERP | ≈ 36% |
+| 5. Governance, Patient Engagement & Platform Core | ≈ 54% |
+
+Not started: Oncology, Dialysis, Rehabilitation, Home Healthcare & Telemedicine, Dietary, Mortuary, Biomedical & Assets,
+Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding, live CHI / NPHIES, national platforms
+(Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN), LIS / PACS vendor interfaces.
+
+---
+
 ## 1. Core Patient & Clinical Operations
 
 ### Module – Front Office & Patient Access
 
+* **Status (20 Dec 2026):** ~85% built – gaps: SMS / WhatsApp reminders; Yaqeen / Nafath (national agreements); ZATCA stamping (phase 49).
 * **Screens:** Dashboard; Patient Registration (MRN, duplicate check, National ID / Iqama / Passport, insurance, photo, documents); Appointment Scheduling & Queue Management (token display, SMS/WhatsApp reminders); Merge Records; Encounter / Visit Registration; OP Billing & Cashier; Lab/Radiology Report Printing.
 * **Flows:** Appointment / Walk-in → ID & eligibility check → Registration (MRN) → Encounter + Token → Consultation Bill → Post-doctor (*Doctor completed*) → Bill services / Print Rx / Book follow-up / Admit.
 * **Saudi Alignment:** Two-identifier verification (**CBAHI ESR PC.26**); **Yaqeen** / **Nafath** identity verification; **ZATCA Phase 2** Simplified (B2C) vs. Standard (B2B) invoicing and Saudi vs. non-Saudi VAT rules.
 
 ### Module – Nursing & Ward Management
 
+* **Status (20 Dec 2026):** ~85% built – gaps: PEWS, structured care plans, dedicated Braden / VTE screens (configurable templates today).
 * **Screens:** Vitals & Early Warning Score (NEWS2 / PEWS); Nurse Intake (allergies, social/personal history); Scored Assessments (Morse fall, Braden pressure ulcer, VTE/DVT, pain); Nursing Care Plans & Notes; My Patients, Assignment & Shift Handover (SBAR); Medication Administration Record (MAR) with barcode scanning (BCMA); Intake / Output; Blood Transfusion bedside check; Verbal Orders; Ward Indents; Pre-op Checklist; Downtime View.
 * **Flows:** OPD: Call token → vitals → allergies → history → doctor. IPD: Bed arrival → admission orders → vitals / MAR / I&O → care plan → SBAR shift handover.
 * **Saudi Alignment:** **CBAHI ESR** (VTE screening, High-Alert independent double-check, LASA alerts); **HIMSS EMRAM Stage 6–7** closed-loop BCMA & blood administration.
 
 ### Module – EMR (Doctor Workbench)
 
+* **Status (20 Dec 2026):** ~85% built – gaps: Sick leave & medical reports, renal / dose alerts, SeHE / Sehhaty.
 * **Screens:** Worklist & Queue; Longitudinal Patient Chart (problems, allergies, vitals, visits, reports); Consultation (chief complaints, HPI, ROS, exam, specialty templates); CPOE & Order Sets; Clinical Decision Support (drug-drug, drug-allergy, duplicate therapy, renal/dose alerts); Admission / Surgery / Blood / Referral Requests; Verbal Order Verification; Critical Results; Discharge Summary; Sick Leave & Medical Reports.
 * **Flows:** Call patient → review history/vitals → document notes → code diagnosis → place orders & Rx → follow-up or admission → complete EMR.
 * **Saudi Alignment:** **ICD-10-AM** & **ACHI / SBS V3.0** (**NHIC / CHI**); **Sehhaty** / **SeHE** HIE indicators; **MOH** e-sick leave (SeHa platform); privilege-linked ordering (**CBAHI MS.7**).
 
 ### Module – Emergency (ER)
 
+* **Status (20 Dec 2026):** ~90% built – gaps: MLC police notification (national platform).
 * **Screens:** ER Tracking Board (triage acuity, wait times, bays); Quick / Unknown Patient Registration & Later Identification; 5-Level Triage (CTAS); Trauma & Medico-Legal (MLC) Flags; Code Blue / Resuscitation Log; Observation Bay; Disposition (discharge, admit, transfer, LAMA, absconded, deceased).
 * **Flows:** Arrival → Quick Reg → CTAS Triage → Resuscitation / Doctor → Diagnostics / Meds → Disposition or Admission (ER charges roll into IP account).
 * **Saudi Alignment:** **CHI SBS V3.0** emergency encounter coding; **MOH** trauma/MLC police notification; **CBAHI** triage & resuscitation documentation.
 
 ### Module – ADT (Admission, Discharge, Transfer) & Day Care
 
+* **Status (20 Dec 2026):** ~90% built – gaps: Dedicated day-care / short-stay workflow.
 * **Screens:** ADT Dashboard; Admission Requests; Bed Board (real-time status, isolation tags, gender/class rules); Inpatient Admission (wristband, admission slip, consent); Transfers (permanent, temporary, bed hold); Day Care / Short-Stay Unit; Discharge Clearance & Daily Census.
 * **Flows:** Admission request → Bed allocation → Arrival → Transfers/Stay → Discharge advised → Summary verified → Final bill & clearance → Discharge → Bed to Housekeeping.
 * **Saudi Alignment:** **CBAHI** isolation bed tagging & 2-identifier barcode wristbands; **HIMSS** real-time bed/census tracking.
@@ -42,55 +66,64 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ### Module – Operation Theatre (OT) & Anaesthesia
 
+* **Status (20 Dec 2026):** ~90% built – gaps: Equipment clash checks.
 * **Screens:** Surgery Requests & Cost Estimates; Pre-Anaesthesia Checkup (PAC – ASA grade, airway, consents); OT Scheduling (room, surgeon, anaesthetist, equipment clash checks); Theatre Case Record (WHO Surgical Safety Checklist, site marking, Time-Out); **Anaesthesia Record** (intra-op vitals/gas/drug charting, ventilator parameters, fluids, Aldrete recovery score); Operation Notes; Implant & Sterile Pack Tracking; OT Charges & Reports.
 * **Flows:** Surgery request → PAC & consents → Schedule → Ward pre-op checklist → Time-Out → Anaesthesia & Surgery → PACU Recovery → Transfer to ward/ICU → Charge capture.
 * **Saudi Alignment:** **CBAHI ESR** (WHO checklist, site marking, anaesthesia credentialing); **SFDA** implant UDI/lot/serial traceability.
 
 ### Module – Critical Care (ICU / CCU / PICU)
 
+* **Status (20 Dec 2026):** ~60% built – gaps: Infusion calculator, CLABSI / VAP / CAUTI bundle checklists, device integration, CCU / PICU specifics.
 * **Screens:** ICU Flowsheet (high-frequency vitals, haemodynamics, ventilator settings, arterial blood gases); Infusion & Titration Calculator; Scoring Systems (APACHE II, SOFA, GCS, RASS); Central Line / Foley / Ventilator Bundle Checklists (CLABSI, CAUTI, VAP); Medical Device Integration (monitors, vents, pumps).
 * **Flows:** Admission/Transfer → Device hookup → Hourly flowsheet & titration → Daily ICU rounds & bundle compliance → Step-down transfer.
 * **Saudi Alignment:** **CBAHI IPC** device-associated infection bundles; **HIMSS EMRAM** automated medical device data integration.
 
 ### Module – Maternity (OB-GYN) & NICU
 
-* **Built (M1, 17 Dec):** Antenatal Care OPD – pregnancy episodes (`ob_pregnancies`) with LMP / EDD, obstetric history and notes, ANC visits (`ob_anc_visits`) with gestational age, weight, BP, fundal height, fetal heart, plan and next visit, and the auditable antenatal record print. High-risk pregnancy stratification, labour and NICU remain future screens below.
+* **Status (20 Dec 2026):** ~85% built – gaps: CTG link, expressed breast milk barcode tracking, MOH Raqeem birth notification.
+* **Built (17–20 Dec):** ANC with risk assessment, test schedule and overdue visits; labour & partograph (WHO LCG), delivery, newborn MRN and band, birth notification, neonatal death; early pregnancy loss and MTP (Saudi Art. 22); postnatal contacts (WHO 2022); rooming-in cradle; newborn referral billed to the baby (mother's insurance for 30 days); NICU flowsheet, growth, ROP / cranial ultrasound / hearing screening and discharge summary.
 * **Screens:** Antenatal Clinic (ANC) & High-Risk Pregnancy; Labour & Delivery (Partograph, CTG link, delivery summary, Apgar); Postnatal Care; Newborn Registration (auto-linked to mother MRN); **NICU** (incubator/vent flowsheet, growth charts, bilirubin/phototherapy, expressed breast milk – EBM barcode tracking).
 * **Flows:** ANC → Labour admission → Partograph → Delivery → Newborn MRN & wristband → Postnatal / NICU → Birth notification & discharge.
 * **Saudi Alignment:** **MOH Raqeem** electronic birth notification; **HIMSS EMRAM** closed-loop breast milk barcode verification; **CBAHI** maternal/newborn safety.
 
 ### Module – IVF & Fertility Management
 
+* **Status (20 Dec 2026):** ~95% built.
 * **Screens:** Couples Registry; Treatment Cycles (IVF, ICSI, FET, IUI); Follicular & Stimulation Monitoring; Egg Retrieval & Andrology; Embryology Lab & Cryo-Storage Tank Mapping; Consent Forms; Stage-Wise Packages.
 * **Flows:** Couple → Cycle → Stimulation → Retrieval → Insemination/Culture → Transfer/Freezing → Outcome (mandatory dual-witness at every lab step).
 * **Saudi Alignment:** **MOH** Saudi Fertilization & Embryology Law (married-couple ID verification, donor-workflow disable toggle for KSA, dual-witness audit).
 
 ### Module – Oncology & Chemotherapy
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Tumour Board & Cancer Staging (TNM); Regimen & Protocol Builder (BSA/AUC dose calculation); Chemotherapy Day-Care Scheduling; Compounding / IV Admixture Pharmacy Queue; Toxicity & Extravasation Tracking; Radiation Therapy Coordination.
 * **Flows:** Staging → Tumour board → Protocol order → Pharmacist/Nurse double-verification → IV admixture → Day-care infusion → Toxicity follow-up.
 * **Saudi Alignment:** **MOH** Saudi Cancer Registry reporting; **CBAHI** cytotoxic high-alert double-checks & safe handling.
 
 ### Module – Dialysis (Nephrology)
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Haemodialysis Chair Scheduling; Pre/Intra/Post-Dialysis Flowsheet (dry weight, ultrafiltration, BP, access site); Dialyser & Consumable Tracking; Vascular Access History; Monthly Lab Trending (Kt/V).
 * **Flows:** Schedule → Pre-dialysis weight/access check → Machine setup → Hourly intra-dialysis monitoring → Post-dialysis check & billing.
 * **Saudi Alignment:** **CBAHI** infection control (serology isolation chairs for Hep B/C) & water quality QC logs.
 
 ### Module – Rehabilitation & Physiotherapy
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Rehab Referral & Initial Evaluation; Goal-Oriented Treatment Plans; Session Scheduling & Attendance; Modality & Exercise Documentation (PT, OT, Speech); Functional Independence Measures (FIM).
 * **Flows:** Referral → Assessment → Plan & NPHIES pre-auth → Multi-session treatment → Progress review → Discharge.
 * **Saudi Alignment:** **CHI / NPHIES** session-based pre-authorisation & medical necessity tracking.
 
 ### Module – Dental
 
+* **Status (20 Dec 2026):** ~95% built.
 * **Screens:** Interactive Odontogram (adult/paediatric); Periodontal Charting; Multi-Visit Treatment Plans & Cost Estimates; Dental Lab Prescriptions & Case Tracking; Dental X-ray / Intraoral Image Viewer.
 * **Flows:** Exam & odontogram → Treatment plan → Pre-auth → Procedure / Dental lab case → Fitting & billing.
 * **Saudi Alignment:** **CHI / NPHIES** dental tooth-number & surface-level SBS V3.0 coding.
 
 ### Module – Home Healthcare & Telemedicine
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Home Care Enrolment & Care Plan; Mobile Nurse/Doctor Visit Routing & GPS Check-in; Remote Patient Monitoring (RPM); Video Teleconsultation; e-Prescription & Courier Pharmacy Dispatch.
 * **Flows:** Referral/Booking → Video consult or Home visit → Vitals & notes → e-Rx / Lab collection → Follow-up.
 * **Saudi Alignment:** **MOH** Telehealth regulations; **Wasfaty** e-prescribing; **SDAIA PDPL** remote consent & encrypted video.
@@ -101,53 +134,62 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ### Module – Laboratory (LIS)
 
+* **Status (20 Dec 2026):** ~60% built – gaps: Analyzer interface, microbiology / antibiogram, histopathology, delta checks, external labs.
 * **Screens:** Order Worklist; Sample Collection & Barcode Labels; Dispatch, Acceptance & Rejection Statistics; Analyzer Interface (bidirectional ASTM/HL7); Result Entry & Delta Checks; Multi-Level Authorisation (1–3 levels); Critical Value Escalation; Microbiology (cultures, antibiogram); Histopathology; External / Referral Lab Tracking.
 * **Flows:** Billed order → Collection → Dispatch → Acceptance → Testing (analyzer) → Result entry → Authorisation → EMR chart (critical alert).
 * **Saudi Alignment:** **LOINC** & **SBS V3.0** mapping (**NHIC / CHI**); **CBAHI** critical value read-back TAT; **MOH HESN** notifiable pathogen alerts.
 
 ### Module – Radiology (RIS) & PACS Integration
 
+* **Status (20 Dec 2026):** ~60% built – gaps: DICOM worklist / viewer, dose log, peer review.
 * **Screens:** Modality Worklist (MWL); Appointment & Prep Instructions; Technologist Tracking (arrived, started, completed, contrast/radiation dose); Radiologist Reporting (structured templates, voice dictation, PACS DICOM viewer launch); Peer Review & Authorisation.
 * **Flows:** Order → Schedule → Arrival → Scan & dose log → PACS image → Report → Authorisation → EMR.
 * **Saudi Alignment:** **CBAHI** radiation safety & contrast reaction logs; **NHIC** imaging coding & **SeHE** report sharing.
 
 ### Module – Cardiology & Non-Invasive Diagnostics
 
+* **Status (20 Dec 2026):** ~70% built – gaps: Device waveform capture.
 * **Screens:** ECG, Echo, TMT, Holter, Cath Lab Worklists; Device Waveform/PDF Attachment; Structured Reporting & Authorisation.
 * **Flows:** Order → Acknowledge → Procedure → Report → Authorisation → EMR.
 
 ### Module – Pharmacy & Clinical Pharmacy
 
+* **Status (20 Dec 2026):** ~50% built – gaps: Pharmacist verification queue, IV admixture / TPN, narcotics register, SFDA RSD reporting.
 * **Screens:** Outpatient Dispensing & e-Rx Queue; Inpatient Unit-Dose Dispensing & Ward Stock; IV Admixture / TPN Compounding; Clinical Pharmacist Intervention (order verification, antimicrobial stewardship, reconciliation); Narcotics & Controlled Drugs Register; Returns & Expiry Management.
 * **Flows:** EMR order → Pharmacist clinical verification → Dispense / Compound → Barcode label → Patient / Ward MAR → Returns.
 * **Saudi Alignment:** **SFDA RSD (DTTS)** 2D GS1 DataMatrix scanning & 24h API reporting; **MOH Wasfaty** & Raqeeb (controlled drugs); **CBAHI** LASA & High-Alert flags.
 
 ### Module – Blood Bank
 
+* **Status (20 Dec 2026):** ~95% built – gaps: Cold-chain logs.
 * **Screens:** Donor Registry, e-Questionnaire, Exam & Deferrals; Collection (ISBT 128); Component Separation; Infectious Disease & NAT Testing; Dual-Person Release; Inventory & Cold-Chain Logs; Cross-Match, Issue, Return & Haemovigilance Reactions.
 * **Flows:** Donor → Screen → Collect → Process & NAT test → Release → Stock → Patient Cross-match → Issue → Bedside check → Transfusion.
 * **Saudi Alignment:** **CBAHI ESR LB.51** mandatory NAT testing & haemovigilance; **HIMSS** closed-loop bedside scanning.
 
 ### Module – CSSD (Central Sterile Supply)
 
+* **Status (20 Dec 2026):** 100% built.
 * **Screens:** Dirty Receipt, Wash, Inspect, Pack; Sterilizer Loads (chemical/biological indicators, Bowie-Dick daily QC); Release & Sterile Store Bins; OT Reservations & Ward Issues; Vendor Loaner Sets; Instrument Repairs; Non-Conformances & Biological Indicator Recalls.
 * **Flows:** Dirty → Wash → Pack → Sterilize → Release → Issue → Patient use → Return dirty (Recall loop on positive BI).
 * **Saudi Alignment:** **CBAHI IPC** full load-to-patient traceability & recall escalation.
 
 ### Module – Dietary & Kitchen
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Diet Orders (linked to EMR/allergies); Nutritional Screening & Dietitian Assessment; Meal Tray Cards (barcode/allergen warnings); Kitchen Production Sheet; Tray Delivery & Intake Tracking.
 * **Flows:** Admission → Diet order → Dietitian review → Kitchen production → Bedside tray delivery → Intake chart.
 * **Saudi Alignment:** **CBAHI** nutritional screening within 24h of admission & therapeutic diet safety.
 
 ### Module – Mortuary
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Death Notification & Certification; Body Receipt & Fridge Slot Allocation; Autopsy / Medico-Legal Hold; Police / Family Release & Clearance.
 * **Flows:** Death declared → Certification → Body transfer & fridge tag → Clearance → Release.
 * **Saudi Alignment:** **MOH Raqeem** electronic death notification & **ICD-10-AM** cause-of-death coding.
 
 ### Module – Medical Records (HIM / MRD)
 
+* **Status (20 Dec 2026):** ~10% built – gaps: Chart deficiencies, coding workbench, release of information (only retention exists).
 * **Screens:** Chart Deficiency & Completion Tracking; Clinical Coding Workbench (ICD-10-AM / ACHI / DRG) & Coder-to-Doctor Queries; Release of Information (ROI) & Medico-Legal Requests; Archiving, Retention & Destruction.
 * **Flows:** Discharge → Deficiency check → Clinical coding & query resolution → Final lock → ROI / Retention.
 * **Saudi Alignment:** **CHI / NPHIES** coder-query audit trail; **SDAIA PDPL** & **MOH** record retention rules.
@@ -158,48 +200,56 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ### Module – OP & IP Billing
 
+* **Status (20 Dec 2026):** ~70% built – gaps: Co-pay / deductible split, discount approvals, cashier shift close, GL posting, ZATCA Fatoora.
 * **Screens:** Price Lists, Tariffs & Package Master; OP Invoicing; IP Running Account, Interim Bills, Deposits & Final Clearance; Co-pay / Deductible Splits; Discounts & Approval Workflows; Credit / Debit Notes & Refunds; Cashier Shift Reconciliation.
 * **Flows:** Charge capture → Tariff/Package calculation → Payer/Patient split → Invoice generation → Payment / Clearance → GL Posting.
 * **Saudi Alignment:** **ZATCA Phase 2 (Fatoora)** UBL 2.1 XML / PDF/A-3, cryptographic stamp, QR code, B2B Clearance, B2C 24h Reporting, and Credit/Debit Notes only (no silent edits).
 
 ### Module – Insurance & Claims (RCM)
 
+* **Status (20 Dec 2026):** ~75% built – gaps: Claim-scrubbing rules, batch submission, live CHI (built against the simulator).
 * **Screens:** NPHIES Eligibility; Pre-Authorisation & Clinical Attachments; Claim Scrubbing (SBS V3.0 / ICD-10-AM rules); Batch Submission; Remittance (ERA) & Auto-Posting; Denial Management, Appeals & Resubmission; Ageing & Reconciliation.
 * **Flows:** Eligibility → Pre-auth → Service & Coding → Scrubbing → Claim submission → Remittance → Denial appeal / Reconciliation.
 * **Saudi Alignment:** **CHI / NPHIES** & **SBS V3.0** 4-layer audit control (clinical evidence, coding, chargemaster versioning, technical validation).
 
 ### Module – Purchase & Inventory (Materials Management)
 
+* **Status (20 Dec 2026):** ~90% built – gaps: SFDA RSD scanning at goods receipt.
 * **Screens:** Purchase Requisitions (PR); RFQ & Vendor Quotations; Purchase Orders (PO) & Multi-Level Approvals; Goods Receipt Note (GRN) & Quality Check; Consignment Stock; Inter-Store Indents & Transfers; Stock Adjustments, Physical Count & Expiry Alerts; Vendor Master & Evaluation.
 * **Flows:** Indent/PR → Approval → RFQ → PO → GRN → Main Store → Sub-Store/Ward → Consumption → Supplier Invoice.
 * **Saudi Alignment:** **SFDA RSD** GLN & 2D GS1 DataMatrix scanning at GRN, Transfer, and Return.
 
 ### Module – Finance & General Ledger (Accounting)
 
+* **Status (20 Dec 2026):** ~10% built – gaps: Only supplier invoices and payments exist.
 * **Screens:** Chart of Accounts & Cost Centers; Automated Sub-Ledger Posting (Billing, Pharmacy, Inventory, Payroll); Accounts Receivable (AR) & Accounts Payable (AP); Bank Reconciliation; Fixed Assets & Depreciation; Budgeting; Financial Statements (P&L, Balance Sheet, Cash Flow); VAT Return Filing.
 * **Flows:** Operational transactions → Auto-journal entries → AP/AR settlement → Bank rec → Period close → Financial & VAT reports.
 * **Saudi Alignment:** **ZATCA** VAT return reconciliation & **SOCPA / IFRS** Saudi accounting standards.
 
 ### Module – HR, Payroll & Clinical Credentialing
 
+* **Status (20 Dec 2026):** ~15% built – gaps: Only employees and licences; no payroll, rosters, leave, WPS / GOSI.
 * **Screens:** Employee Master (National ID, Iqama, Passport, Contract, Bank IBAN); **Clinical Credentialing** (SCFHS licence, BLS/ACLS, delineated privileges, expiry alerts); Attendance, Biometrics & Shift Rostering (ward/ER/OT); Leave & End-of-Service Benefits (EOSB); Payroll Processing, Allowances & Deductions; Recruitment & Performance Appraisals.
 * **Flows:** Onboarding & Credentialing → Roster & Attendance → Monthly Payroll Run → Bank / WPS Transfer → Payslips & GL Posting.
 * **Saudi Alignment:** **MHRSD** compliance—**Mudad / WPS** salary file upload (before the 10th of the month, 90% compliance threshold, SAMA-licensed bank transfers only), **Qiwa** contract-salary sync, **GOSI** social insurance calculations, **Muqeem** Iqama tracking, and **CBAHI ESR HR.5 / MS.7** SCFHS licence enforcement.
 
 ### Module – Biomedical & Asset Management
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Medical Equipment Registry (serial, warranty, AMC/CMC, UDI); Preventive Maintenance (PM) & Calibration Schedules; Breakdown Tickets & Repair Logs; Equipment Utilization & Condemnation.
 * **Flows:** Asset receipt → Tagging → Scheduled PM/Calibration → Breakdown ticket → Repair/Vendor escalation → Closure.
 * **Saudi Alignment:** **CBAHI FMS** biomedical PM/calibration compliance; **SFDA** medical device recall & safety alerts.
 
 ### Module – Housekeeping, Laundry & Facility Management (FMS)
 
+* **Status (20 Dec 2026):** ~25% built – gaps: Only bed cleaning; no laundry, maintenance or waste.
 * **Screens:** Bed Turnaround & Terminal Isolation Cleaning; Laundry & Linen Inventory (dirty collection, wash, sterile/clean issue); Facility Maintenance Work Orders (HVAC, medical gases, power); Hazardous / Biomedical Waste Tracking.
 * **Flows:** Discharge/Ticket → Task assignment → Execution & sign-off → Bed/Asset ready.
 * **Saudi Alignment:** **CBAHI FMS & IPC** (isolation terminal cleaning, medical gas/fire safety logs, MOH biomedical waste manifest).
 
 ### Module – Ambulance & Fleet Management
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Dispatch & Emergency Requests; Ambulance Equipment & Medication Checklists; Trip Logs, Paramedic Handover & Billing; Vehicle Maintenance.
 * **Flows:** Request → Dispatch → Pick-up & en-route vitals → ER handover → Trip billing.
 
@@ -209,28 +259,33 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ### Module – Quality, Patient Safety & Infection Control
 
+* **Status (20 Dec 2026):** ~70% built – gaps: Hand hygiene, antibiogram, accreditation checklists, ADR reporting.
 * **Screens:** Occurrence Variance Reporting (OVR – anonymous, medication errors, near misses); Root Cause Analysis (RCA) & CAPA; Sentinel Events; Infection Control Surveillance (HAI, isolation, hand hygiene, antibiogram); Accreditation Checklists & Quality KPIs.
 * **Flows:** Incident reported → Triage & Investigation → RCA & CAPA → Closure & Trend analysis.
 * **Saudi Alignment:** **CBAHI ESR** (OVR/RCA, sentinel events, IPC); **MOH HESN** & **SFDA Saudi Vigilance** (ADR reporting); **HIMSS Stage 7** outcomes governance.
 
 ### Module – Privacy & Data Governance (PDPL)
 
+* **Status (20 Dec 2026):** ~75% built – gaps: 72-hour breach notification register.
 * **Screens:** Privacy Notices & Granular Consents; Data Subject Access Requests (DSAR); Data Retention & Disposal Rules; **72-Hour Breach Notification** Register & Assessment.
 * **Flows:** Consent capture → Access/DSAR request → Verification & fulfilment; Breach detected → Risk assessment → 72h **SDAIA DGP** & patient notification.
 * **Saudi Alignment:** Full **SDAIA PDPL** compliance for sensitive health data.
 
 ### Module – Patient Portal & Mobile Apps
 
+* **Status (20 Dec 2026):** 0% built – gaps: Not started.
 * **Screens:** Appointment Booking & Telehealth; Lab/Radiology Results & Discharge Summaries; Medication Lists & Refills; Online Bill Payment; Patient Education & Patient-Reported Outcomes (PROs) / Satisfaction Surveys; Doctor & Nurse Mobile Apps.
 * **Flows:** Nafath/OTP login → View records / Book / Pay / Submit PROs → Sync with EMR.
 * **Saudi Alignment:** **HIMSS EMRAM Stage 6–7** patient engagement & PROs; **Sehhaty** ecosystem alignment; **Nafath** authentication.
 
 ### Module – Reports, MIS & Business Intelligence (BI)
 
+* **Status (20 Dec 2026):** ~45% built – gaps: Custom report builder, MOH monthly returns, denial analytics.
 * **Screens:** Executive Dashboards (Occupancy, ALOS, ARPOB, Revenue, Collections); Clinical Outcomes & Safety KPIs; ER & OPD Wait Times; NPHIES Denial Analytics; Inventory & Expiry Reports; Custom Report Builder.
 * **Saudi Alignment:** **MOH** monthly statistical returns; **HIMSS Stage 7** 12-month trended clinical & operational analytics.
 
 ### Module – Master Setup, User Management, Security & Interoperability
 
+* **Status (20 Dec 2026):** ~80% built – gaps: SNOMED CT, full FHIR API, SIEM export.
 * **Screens:** Facility, Department, Clinic & Bed Masters; Clinical Code Sets (ICD-10-AM, ACHI, SBS V3.0, LOINC, SNOMED CT, SDC, GTIN/GLN); Bilingual EN/AR RTL UI & Patient Documents; Role-Based Access Control (RBAC) & MFA; Immutable Audit Trail & SIEM Export; Backup, Standby & Disaster Recovery; Integration Engine (**HL7 v2, FHIR R4, DICOM, REST APIs**).
 * **Saudi Alignment:** **NCA (ECC / CCC / DCC)** KSA data residency, encryption at rest/in transit, SIEM, MFA, and DR; **NHIC / SeHE** & **NPHIES** FHIR interoperability.
