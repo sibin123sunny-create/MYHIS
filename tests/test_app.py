@@ -15768,3 +15768,58 @@ def test_cp3_mar_high_alert_double_check(client, app):
     assert ": given." in rec(double_check_by=wid)
     with app.app_context():
         assert get_db().execute("SELECT double_check_by FROM med_administrations WHERE medication_id = ?", (m2,)).fetchone()[0] == wid
+
+
+def test_cp4_tpn_figures_and_compounding_steps(client, app):
+    """CP4: TPN figures (worked example), peripheral osmolarity warning, verify needs a note with warnings, prepare needs
+    the lots, release by another pharmacist, label; IV admixture rate from volume and time."""
+    from hms.compounding import tpn_figures, iv_figures
+    o = {"weight_kg": 70, "fluid_ml_kg": 30, "aa_g_kg": 1.5, "dextrose_g_kg": 4, "lipid_g_kg": 1, "na_mmol_kg": 1,
+         "k_mmol_kg": 1, "ca_mmol_kg": 0.1, "mg_mmol_kg": 0.1, "po4_mmol_kg": 0.3, "infusion_hours": 24, "route": "Peripheral"}
+    f = tpn_figures(o)
+    assert (f["volume_ml"], f["rate_ml_h"], f["kcal"], f["kcal_kg"], f["gir"], f["osmolarity"], f["ca_po4"]) == \
+        (2100, 87.5, 2072, 29.6, 2.78, 1327, 67)
+    assert len(f["warnings"]) == 1 and "peripheral line" in f["warnings"][0]
+    assert tpn_figures(dict(o, route="Central"))["warnings"] == []
+    assert "risk of precipitation" in tpn_figures(dict(o, route="Central", ca_mmol_kg=1, po4_mmol_kg=1.5))["warnings"][0]
+    assert iv_figures({"rate_ml_h": None, "final_volume_ml": 250, "infusion_hours": 2})["rate_ml_h"] == 125
+    login(client)
+    make_user(client, app, "cmp_checker", privs=["pharmacy_compounding:view", "pharmacy_compounding:create",
+                                                 "pharmacy_compounding:release"])
+    _p, ipe, a = admit_for_test(client, app)
+    t = token(client, f"/emr/tpn/admission/{a['id']}")
+    r = client.post(f"/emr/tpn/admission/{a['id']}", data={"_csrf": t, **{k: str(v) for k, v in o.items()}},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "TPN ordered: the pharmacy verifies and compounds it." in r and "above 900 for a peripheral line." in r
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM cmp_orders WHERE kind = 'TPN'").fetchone()[0]
+    step = lambda **kw: client.post(f"/pharmacy/compounding/{cid}/step", data={"_csrf": t, **kw},
+                                    follow_redirects=True).get_data(as_text=True)
+    assert "enter the pharmacist&#39;s note to verify it anyway." in step(action="verify")
+    step(action="verify", note="Central line being placed today; doctor informed")
+    assert "Enter the ingredients used with their lot numbers." in step(action="prepare")
+    step(action="prepare", note="AA 10% lot A1; Dextrose 50% lot D2; Lipid 20% lot L3")
+    assert "Another pharmacist must check and release what you prepared." in step(action="release")
+    assert "The label is printed once the order is released." in client.get(f"/pharmacy/compounding/{cid}/label",
+                                                                           follow_redirects=True).get_data(as_text=True)
+    relogin(client, "cmp_checker")
+    t2 = token(client, f"/pharmacy/compounding/{cid}")
+    client.post(f"/pharmacy/compounding/{cid}/step", data={"_csrf": t2, "action": "release"})
+    with app.app_context():
+        row = get_db().execute("SELECT * FROM cmp_orders WHERE id = ?", (cid,)).fetchone()
+        assert row["status"] == "Released" and row["expires_at"] and row["checked_by"] != row["prepared_by"]
+    label = client.get(f"/pharmacy/compounding/{cid}/label").get_data(as_text=True)
+    assert "2100 mL" in label and "Use before" in label
+    # IV admixture for an IP IV medication
+    with app.app_context():
+        db = get_db()
+        mid = db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, dispense_status)
+                            VALUES (?, ?, 'Vancomycin 1 G', '1 g', 'IV', 'BD (twice daily)', 'Pending')""", (_p, ipe)).lastrowid
+        db.commit()
+    assert "Vancomycin 1 G" in client.get("/pharmacy/compounding/").get_data(as_text=True)
+    client.post("/pharmacy/compounding/iv", data={"_csrf": t2, "medication_id": mid, "diluent": "Sodium chloride 0.9%",
+                                                  "final_volume_ml": "250", "infusion_hours": "2", "bud_hours": "24"})
+    with app.app_context():
+        iv = get_db().execute("SELECT * FROM cmp_orders WHERE kind = 'IV admixture'").fetchone()
+        assert iv["drug_dose"] == "Vancomycin 1 G 1 g" and iv["status"] == "Requested"
+    assert "125.0 mL/h" in client.get(f"/pharmacy/compounding/{iv['id']}").get_data(as_text=True)

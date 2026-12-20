@@ -1,0 +1,10 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr(o.kind) }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr(o.kind) }}</h1>
+<p><strong>{{ o.patient_name }}</strong> · {{ o.mrn }} · {{ o.encounter_no }}</p>
+{% if o.kind == 'TPN' %}<p>{{ tpn.volume_ml }} mL · {{ tpn.rate_ml_h }} mL/h · {{ tpn.kcal }} kcal · {{ tr(o.route) if o.route else '' }}</p>
+{% else %}<p>{{ o.drug_dose }} {{ tr("in") }} {{ o.final_volume_ml }} mL {{ tr(o.diluent) if o.diluent else '' }}{% if iv.rate_ml_h %} · {{ iv.rate_ml_h }} mL/h{% endif %}</p>{% endif %}
+<p>{{ tr("Prepared") }}: {{ o.prepared_at|nice_date }} {{ o.prepared_at[11:16]|time12 }} · {{ o.prepared_by_name }} · {{ tr("Checked") }}: {{ o.checked_by_name }}</p>
+<p><strong>{{ tr("Use before") }}: {{ o.expires_at|nice_date }} {{ o.expires_at[11:16]|time12 }}</strong></p>
+{% endblock %}

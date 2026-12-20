@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ tr(o.kind) }} · {{ o.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr(o.kind) }} <span class="badge">{{ tr(o.status) }}</span></h1>
+    <p class="muted">{{ o.patient_name }} <span class="mono">{{ o.mrn }}</span> · {{ o.encounter_no }}</p></div>
+  <div class="actions">{% if o.status == 'Released' %}<a class="btn ghost" href="{{ url_for('compound.label', cid=o.id) }}" target="_blank">{{ tr("Label") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('compound.index') }}">{{ tr("← Compounding") }}</a></div>
+</div>
+<section class="card">
+  {% if o.kind == 'TPN' %}
+  <p>{{ tr("Weight") }} {{ o.weight_kg }} kg · {{ tr("Fluid") }} {{ o.fluid_ml_kg }} mL/kg · AA {{ o.aa_g_kg or 0 }} · {{ tr("Dextrose") }} {{ o.dextrose_g_kg or 0 }} · {{ tr("Lipid") }} {{ o.lipid_g_kg or 0 }} g/kg
+    · Na {{ o.na_mmol_kg or 0 }} · K {{ o.k_mmol_kg or 0 }} · Ca {{ o.ca_mmol_kg or 0 }} · Mg {{ o.mg_mmol_kg or 0 }} · PO4 {{ o.po4_mmol_kg or 0 }} mmol/kg
+    · {{ tr(o.route) if o.route else '' }} · {{ o.infusion_hours }} h{% if o.trace_elements %} · {{ tr("Trace elements") }}{% endif %}{% if o.vitamins %} · {{ tr("Vitamins") }}{% endif %}</p>
+  {% else %}
+  <p>{{ o.drug_dose }} {{ tr("in") }} {{ o.final_volume_ml }} mL {{ tr(o.diluent) if o.diluent else '' }}{% if o.infusion_hours %} · {{ o.infusion_hours }} h{% endif %} · {{ tr("Stability (hours)") }} {{ o.bud_hours }}</p>
+  {% endif %}
+  {% include "compounding/_figures.html" %}
+  <dl class="kv">
+    <dt>{{ tr("Requested") }}</dt><dd>{{ o.requested_at|nice_date }} · {{ o.requested_by_name or '' }}{% if o.note %} · {{ o.note }}{% endif %}</dd>
+    {% if o.verified_at %}<dt>{{ tr("Verified") }}</dt><dd>{{ o.verified_at|nice_date }} · {{ o.verified_by_name }}{% if o.verify_note %} · {{ o.verify_note }}{% endif %}</dd>{% endif %}
+    {% if o.prepared_at %}<dt>{{ tr("Prepared") }}</dt><dd>{{ o.prepared_at|nice_date }} · {{ o.prepared_by_name }} · {{ o.prep_note }}</dd>{% endif %}
+    {% if o.checked_at %}<dt>{{ tr("Checked and released") }}</dt><dd>{{ o.checked_at|nice_date }} · {{ o.checked_by_name }} · {{ tr("Use before") }} {{ o.expires_at|nice_date }} {{ o.expires_at[11:16]|time12 }}</dd>{% endif %}
+    {% if o.cancel_reason %}<dt>{{ tr("Cancelled") }}</dt><dd>{{ o.cancel_reason }}</dd>{% endif %}
+  </dl>
+</section>
+{% if can('pharmacy_compounding', 'create') and o.status not in ('Released', 'Cancelled') %}
+<form method="post" action="{{ url_for('compound.step', cid=o.id) }}" class="card inline-row">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input name="note" maxlength="500" class="grow" placeholder="{{ tr('Note / ingredients and lot numbers / reason') }}" aria-label="{{ tr('Note') }}">
+  {% if o.status == 'Requested' and can('pharmacy_compounding', 'verify') %}<button class="btn primary" name="action" value="verify">{{ tr("Verify") }}</button>{% endif %}
+  {% if o.status == 'Verified' %}<button class="btn primary" name="action" value="prepare">{{ tr("Prepared") }}</button>{% endif %}
+  {% if o.status == 'Prepared' and can('pharmacy_compounding', 'release') %}<button class="btn primary" name="action" value="release">{{ tr("Check and release") }}</button>{% endif %}
+  <button class="btn danger" name="action" value="cancel">{{ tr("Cancel order") }}</button>
+</form>
+{% endif %}
+{% endblock %}

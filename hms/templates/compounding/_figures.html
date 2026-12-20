@@ -1,0 +1,8 @@
+{# computed TPN / IV figures (tpn or iv set) #}
+{% if tpn %}
+<p class="small">{{ tr("Volume") }} {{ tpn.volume_ml }} mL · {{ tpn.rate_ml_h }} mL/h · {{ tr("Amino acids") }} {{ tpn.aa_g }} g · {{ tr("Dextrose") }} {{ tpn.dextrose_g }} g · {{ tr("Lipid") }} {{ tpn.lipid_g }} g
+  · {{ tpn.kcal }} kcal ({{ tpn.kcal_kg }} kcal/kg) · GIR {{ tpn.gir }} mg/kg/min · {{ tr("Osmolarity") }} {{ tpn.osmolarity }} mOsm/L · Ca × PO4 {{ tpn.ca_po4 }}</p>
+{% for w in tpn.warnings %}<p class="flash warning">{{ msg(w) }}</p>{% endfor %}
+{% elif iv %}
+<p class="small">{{ tr("Rate") }}: {{ iv.rate_ml_h if iv.rate_ml_h is not none else '—' }} mL/h</p>
+{% endif %}

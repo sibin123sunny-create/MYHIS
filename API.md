@@ -1079,6 +1079,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/pharmacy/controlled/` | `controlled.index` | controlled_drugs (view) | Controlled-drug register of a store and item read from `stock_moves` (running balance vs stock on hand), recent counts and wastage (CP3). |
 | POST | `/pharmacy/controlled/wastage` | `controlled.wastage` | controlled_drugs (create) | Witnessed wastage of an issued controlled medicine (amount, reason, optional patient MRN, witness = another user) (CP3). |
 | POST | `/pharmacy/controlled/count` | `controlled.count` | controlled_drugs (create) | Shift count signed by a witness; a difference from the stock on hand needs a note (CP3). |
+| GET | `/pharmacy/compounding/` | `compound.index` | pharmacy_compounding (view) | Compounding orders (open or by status) and the new IV admixture form (CP4). |
+| POST | `/pharmacy/compounding/iv` | `compound.iv_new` | pharmacy_compounding (create) | IV admixture for an admitted patient's active IV medication (diluent, final volume, rate / time, stability hours) (CP4). |
+| GET | `/pharmacy/compounding/<int:cid>` | `compound.view` | pharmacy_compounding (view) | Order with computed TPN / IV figures and the steps (CP4). |
+| POST | `/pharmacy/compounding/<int:cid>/step` | `compound.step` | pharmacy_compounding (create; verify / release actions) | verify (note required with warnings) → prepare (ingredients and lots) → release (checked by another person; beyond-use date) / cancel (reason) (CP4). |
+| GET | `/pharmacy/compounding/<int:cid>/label` | `compound.label` | pharmacy_compounding (view) | Label of a released preparation (audited) (CP4). |
+| GET, POST | `/emr/tpn/admission/<int:aid>` | `tpndoc.order` | emr_patients (view; POST consult) | The doctor's TPN order per kg (weight, fluid, macronutrients, electrolytes, line, hours) with computed figures and warnings (CP4). |
 | POST | `/pharmacy/medication/<int:mid>/not-dispensed` | `pharmacy.not_dispensed` | pharmacy_op | Not dispensed |
 | POST | `/pharmacy/medication/<int:mid>/pending` | `pharmacy.to_pending` | pharmacy_op | To pending |
 | GET | `/pharmacy/patient/<int:pid>/allergies` | `pharmacy.allergies` | pharmacy_op | The patient's allergies, read-only, for the pharmacists (each panel has its own URL and privilege). |

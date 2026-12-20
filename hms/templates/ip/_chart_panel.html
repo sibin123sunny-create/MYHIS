@@ -9,7 +9,8 @@
   {% if t %}<span>{{ trq.status(t, url_for('ipemr.cancel_transfer_emr', tid=t.id), can_write) }}</span>{% endif %}
   {% if can_write and a.status in ('Admitted', 'Discharge advised') and not a.final_at and not (t and t.status == 'Requested') %}
   {{ trq.form(url_for('ipemr.transfer_request_emr', aid=a.id)) }}{% endif %}
-  {% if can('emr_patients', 'view') %}<a class="btn small ghost" href="{{ url_for('pom.admission', aid=a.id) }}">💊 {{ tr("Patient's own medicines") }}</a>{% endif %}
+  {% if can('emr_patients', 'view') %}<a class="btn small ghost" href="{{ url_for('pom.admission', aid=a.id) }}">💊 {{ tr("Patient's own medicines") }}</a>
+  <a class="btn small ghost" href="{{ url_for('tpndoc.order', aid=a.id) }}">🧪 TPN</a>{% endif %}
   {% if dsummary %}<a class="btn small{{ ' primary' if dsummary.status == 'Draft' and can_write }}" href="{{ url_for('ipemr.summary', aid=a.id) }}">{{ tr("📄 Discharge summary ·") }} {{ dsummary.status }}</a>
   {% elif can_write and a.status in ('Admitted', 'Discharge advised') %}<a class="btn small ghost" href="{{ url_for('ipemr.summary', aid=a.id) }}">{{ tr("📄 Discharge summary") }}</a>{% endif %}
   {% if can_write and a.status == 'Admitted' %}

@@ -286,7 +286,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -400,6 +400,8 @@ MODULES = {
              "blueprints": ["clinpharm"], "actions": ["view", "verify", "edit"]},
             {"key": "controlled_drugs", "label": "Controlled Drugs", "endpoint": "controlled.index",
              "blueprints": ["controlled"], "actions": ["view", "create"]},
+            {"key": "pharmacy_compounding", "label": "IV & TPN Compounding", "endpoint": "compound.index",
+             "blueprints": ["compound"], "actions": ["view", "create", "verify", "release"]},
         ],
     },
     "inventory": {

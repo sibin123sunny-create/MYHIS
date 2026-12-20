@@ -1768,7 +1768,7 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
-## CP — Clinical pharmacy (20 Dec, user: "Start clinical pharmacy") — CP1–CP3 built
+## CP — Clinical pharmacy (20 Dec, user: "Start clinical pharmacy") — CP1–CP4 built
 
 User asked for: pharmacist verification, a patient's-own-medication (POM) workflow (doctor records on admission,
 pharmacist verifies), IV preparation and verification, TPN preparation, protocols such as PCA, and anything else that

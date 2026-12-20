@@ -4314,3 +4314,29 @@ CREATE TABLE IF NOT EXISTS cd_counts (
     counted_by   INTEGER REFERENCES users(id),
     witness_id   INTEGER NOT NULL REFERENCES users(id)
 );
+
+-- CP4 compounding: IV admixture (for an IP IV medication) and TPN (the doctor's order per kg); figures are computed
+CREATE TABLE IF NOT EXISTS cmp_orders (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT    NOT NULL,
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id    INTEGER NOT NULL REFERENCES encounters(id),
+    medication_id   INTEGER REFERENCES medications(id),
+    status          TEXT    NOT NULL DEFAULT 'Requested',
+    drug_dose       TEXT, diluent TEXT, final_volume_ml REAL, rate_ml_h REAL,
+    weight_kg REAL, fluid_ml_kg REAL, aa_g_kg REAL, dextrose_g_kg REAL, lipid_g_kg REAL, na_mmol_kg REAL,
+    k_mmol_kg REAL, ca_mmol_kg REAL, mg_mmol_kg REAL, po4_mmol_kg REAL, trace_elements INTEGER NOT NULL DEFAULT 0,
+    vitamins INTEGER NOT NULL DEFAULT 0, route TEXT,
+    infusion_hours  REAL,
+    bud_hours       REAL,
+    note            TEXT,
+    requested_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    requested_by    INTEGER REFERENCES users(id),
+    verified_at TEXT, verified_by INTEGER REFERENCES users(id), verify_note TEXT,
+    prepared_at TEXT, prepared_by INTEGER REFERENCES users(id), prep_note TEXT,
+    checked_at TEXT, checked_by INTEGER REFERENCES users(id),
+    expires_at      TEXT,
+    cancel_reason   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_cmp_orders_patient_id ON cmp_orders(patient_id);
+CREATE INDEX IF NOT EXISTS ix_cmp_orders_encounter_id ON cmp_orders(encounter_id);

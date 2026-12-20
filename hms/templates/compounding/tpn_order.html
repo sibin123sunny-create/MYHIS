@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}TPN · {{ a.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>TPN</h1><p class="muted">{{ a.patient_name }} <span class="mono">{{ a.mrn }}</span> · {{ a.encounter_no }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('emr.chart', pid=a.patient_id, eid=a.encounter_id) }}">{{ tr("← Chart") }}</a></div>
+</div>
+{% for r in rows %}{% set o = r.o %}{% set tpn = r.tpn %}<section class="card">
+  <p><strong>{{ o.requested_at|nice_date }}</strong> · {{ tr(o.status) }} · {{ o.requested_by_name or '' }}</p>
+  {% include "compounding/_figures.html" %}
+</section>{% endfor %}
+{% if can_write %}
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("New TPN order") }}</h2>
+  <div class="fgrid">
+    {% for k, lo, hi, label in fields %}<div class="fld"><label>{{ tr(label) }}</label><input type="number" step="any" name="{{ k }}" min="{{ lo }}" max="{{ hi }}"{% if k == 'infusion_hours' %} value="24"{% endif %}></div>{% endfor %}
+    <div class="fld"><label>{{ tr("Line") }}<b class="star">*</b></label><select name="route" required>{% for x in routes %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label class="check"><input type="checkbox" name="trace_elements" value="1" checked> {{ tr("Trace elements") }}</label></div>
+    <div class="fld"><label class="check"><input type="checkbox" name="vitamins" value="1" checked> {{ tr("Vitamins") }}</label></div>
+    <div class="fld span3"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Order TPN") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

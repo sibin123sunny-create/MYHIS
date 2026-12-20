@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **35**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **36**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~21 min, 321 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~21 min, 322 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -190,6 +190,13 @@ The module list further down is the full target roadmap; this section records wh
   Dispensing a controlled item needs `cd_witness_<mid>` (stored `bill_items.cd_witness_id`, audit `cd_issue`); MAR
   *Given* of a high-alert or controlled medicine needs `double_check_by` (`mar.needs_double_check`, Jinja
   `double_check_needed` / `double_check_users`).
+  **CP4** compounding (`compounding.py`, blueprint `compound` /pharmacy/compounding, menu `pharmacy_compounding` view /
+  create / verify / release – granted on upgrade to Inpatient Panel holders; doctor side `tpndoc` /emr/tpn on
+  `emr_patients`, link *TPN* on the IP chart bar): `cmp_orders` IV admixture (for an IP IV medication) / TPN (per kg)
+  Requested → Verified (note required with TPN warnings) → Prepared (ingredients + lots) → Released (checked by another
+  person, `expires_at` from `bud_hours`) / Cancelled; label print. `tpn_figures` computes volume, rate, kcal (4 / 3.4 /
+  10 per g), GIR, osmolarity (dextrose g × 5 + AA g × 10 + cation mEq × 2 per L; peripheral > 900 flagged) and the
+  Ca (mEq/L) × PO4 (mmol/L) > 200 screen.
 - **Adult ICU (I1, 20 Dec)** (`icu.py`, blueprint `icu` /icu, module *Critical Care*, menu `icu` view / create / edit /
   print, granted by hand): `icu_episodes` on the patient's current ADT admission (one Active; source, reason, weight;
   ended Transferred to ward / Discharged / Transferred to another hospital / Died – devices still in are removed);

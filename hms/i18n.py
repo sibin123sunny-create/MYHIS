@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd
+    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -361,6 +361,7 @@ def variable_texts():
                 | set(_cp.DECISIONS) | set(_cp.INTERVENTIONS) | set(_cp.RESPONSES) | set(_cp.QUEUE_TABS) | set(_cp.POM_TABS)
                 | set(_pom.DECISIONS) | set(_pom.CONDITIONS) | set(_pom.PHARM_STATUSES) | set(_pom.DISPOSITIONS) | {_pom.SUPPLY}
                 | set(_cd.CLASSES) | set(_cd.WASTE_REASONS) | set(_cd.SHIFTS)
+                | set(_cmp.KINDS) | set(_cmp.STATUSES) | set(_cmp.DILUENTS) | set(_cmp.ROUTES) | {x[3] for x in _cmp.TPN_FIELDS}
                 | set(_icu.CHRONIC) | {x[3] for x in _icu.APACHE_FIELDS} | {x[3] for x in _icu.SOFA_FIELDS}
                 | {'Respiration', 'Coagulation', 'Liver', 'Cardiovascular', 'Central nervous system', 'Renal'}
                 | {'First ROP eye exam', 'Cranial ultrasound (days 3–7)', 'Cranial ultrasound (36 weeks corrected)', 'Hearing screen before discharge'}
@@ -402,7 +403,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled")
+                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

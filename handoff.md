@@ -54,8 +54,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 5 clinical pharmacy):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Last full suite: section 33 (CP1); CP2 / CP3 pushed on the faster checks (sections 34–35).
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 6 clinical pharmacy):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Last full suite: section 33 (CP1); CP2–CP4 pushed on the faster checks (sections 34–36).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (321 tests)
+tests/test_app.py     every test (322 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -1900,3 +1900,31 @@ Don't start these until the user says so.
 
 ### Next Steps
 - CP4 IV admixture and TPN, CP5 PCA, stewardship, ADR.
+
+## 36 · Session Handover — 2026-12-20 (Claude Code → next agent): CP4 IV admixture and TPN compounding
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `82e34f3` (CP3).
+
+### What Changed
+- New `hms/compounding.py` (blueprints `compound` and `tpndoc`; `tpn_figures`, `iv_figures`, steps, label), templates
+  `compounding/index.html`, `view.html`, `label.html`, `tpn_order.html`, `_figures.html`; `hms/schema.sql` `cmp_orders`;
+  `hms/modules.py` menu `pharmacy_compounding` (actions view / create / verify / release – existing action names, no new
+  one) and `tpndoc` on `emr_patients`; `hms/db.py` grant to Inpatient Panel holders; `ip/_chart_panel.html` TPN link;
+  `merge.py`, `i18n.py`, `__init__.py`, Arabic, `API.md` +6 routes; test `test_cp4_tpn_figures_and_compounding_steps`.
+
+### Errors Encountered & Root Cause Analysis
+- None: the test passed on the first run. (Design: a new `check` action was avoided – `verify` / `release` already exist
+  in `modules.ACTIONS` with their help text.)
+
+### Key Decisions & Constraints
+- Formulas checked online: osmolarity = dextrose g/L × 5 + amino acid g/L × 10 + cation mEq/L × 2, peripheral limit
+  900 mOsm/L; Ca (mEq/L) × PO4 (mmol/L) > 200 as a screen (pharmacist confirms with the product's curve). Ingredients
+  are still issued and charged through the IP panel; compounding has no separate fee.
+
+### Current System State
+- **Faster checks (module + pharmacy / MAR + app-wide): 64 passed (4 min 35 s).** Pushed to `main`.
+
+### Next Steps
+- CP5: PCA order and monitoring, antimicrobial stewardship (restricted antibiotics, 72 h review), ADR reports; then the
+  full suite closes the clinical-pharmacy group.

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("IV & TPN Compounding") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("IV & TPN Compounding") }}</h1></div>
+<nav class="tabs"><a href="{{ url_for('compound.index') }}" class="{{ 'on' if not status }}">{{ tr("Open") }}</a>{% for s in statuses %}<a href="{{ url_for('compound.index', status=s) }}" class="{{ 'on' if s == status }}">{{ tr(s) }}</a>{% endfor %}</nav>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Requested") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Order") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}{% set o = r.o %}<tr>
+      <td class="nowrap">{{ o.requested_at|nice_date }} {{ o.requested_at[11:16]|time12 }}</td><td>{{ tr(o.kind) }}</td>
+      <td>{{ o.patient_name }} <span class="mono muted small">{{ o.mrn }}</span></td>
+      <td>{% if o.kind == 'TPN' %}{{ r.tpn.volume_ml if r.tpn else '' }} mL · {{ r.tpn.kcal if r.tpn else '' }} kcal{% if r.tpn and r.tpn.warnings %} <span class="badge allergy">{{ r.tpn.warnings|length }}</span>{% endif %}{% else %}{{ o.drug_dose }} {{ tr("in") }} {{ o.final_volume_ml }} mL {{ tr(o.diluent) if o.diluent else '' }}{% endif %}</td>
+      <td>{{ tr(o.status) }}</td><td><a class="btn small" href="{{ url_for('compound.view', cid=o.id) }}">{{ tr("Open") }}</a></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No compounding orders.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% if can('pharmacy_compounding', 'create') %}
+<section class="card">
+  <h2>{{ tr("New IV admixture") }}</h2>
+  <form method="post" action="{{ url_for('compound.iv_new') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("IV medication of an inpatient") }}<b class="star">*</b></label><select name="medication_id" required><option value=""></option>{% for m in iv_meds %}<option value="{{ m.id }}">{{ m.patient_name }} ({{ m.mrn }}) · {{ m.drug }} {{ m.dose or '' }} {{ m.frequency or '' }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Diluent") }}<b class="star">*</b></label><select name="diluent" required>{% for d in diluents %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Final volume (mL)") }}<b class="star">*</b></label><input type="number" step="any" name="final_volume_ml" min="1" max="5000" required></div>
+      <div class="fld"><label>{{ tr("Rate (mL/h)") }}</label><input type="number" step="any" name="rate_ml_h" min="0.1" max="1000"></div>
+      <div class="fld"><label>{{ tr("Infusion time (hours)") }}</label><input type="number" step="any" name="infusion_hours" min="0.1" max="72"></div>
+      <div class="fld"><label>{{ tr("Stability (hours)") }}<b class="star">*</b></label><input type="number" step="any" name="bud_hours" min="1" max="720" required></div>
+      <div class="fld span3"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Request") }}</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

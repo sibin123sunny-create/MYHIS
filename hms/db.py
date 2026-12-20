@@ -568,6 +568,7 @@ def migrate():
     had_postnatal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_postnatal_visits'").fetchone() is not None
     had_verify = "verify_status" in {r["name"] for r in db.execute("PRAGMA table_info(medications)")}
     had_cd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cd_counts'").fetchone() is not None
+    had_cmp = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cmp_orders'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -935,6 +936,11 @@ def migrate():
         for action in ("view", "verify"):
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
+                          WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+    if had_users and not had_cmp:  # the pharmacists compound IV admixtures and TPN (CP4)
+        for action in ("view", "create", "verify", "release"):
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'pharmacy_compounding', ? FROM user_privileges
                           WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
     if had_users and not had_cd:  # the pharmacists keep the controlled drugs register (CP3)
         for action in ("view", "create"):
