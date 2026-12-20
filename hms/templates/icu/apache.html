@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}APACHE II · {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>APACHE II</h1><p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ tr("Worst values of the first 24 hours (prefilled from the flowsheet); enter the laboratory values.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('icu.view', iid=e.id) }}#scores">{{ tr("Cancel") }}</a></div>
+</div>
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    {% for k, lo, hi, label, dec in fields %}<div class="fld"><label>{{ tr(label) }}</label><input type="number" name="{{ k }}" min="{{ lo }}" max="{{ hi }}" step="{{ 'any' if dec else '1' }}" value="{{ form[k] if form[k] is not none else '' }}"></div>{% endfor %}
+    <div class="fld"><label class="check"><input type="checkbox" name="acute_renal_failure" value="1" {{ 'checked' if form['acute_renal_failure'] }}> {{ tr("Acute renal failure (creatinine points doubled)") }}</label></div>
+    <div class="fld span2"><label>{{ tr("Chronic health (severe organ insufficiency or immunocompromised)") }}<b class="star">*</b></label>
+      <select name="chronic_health" required>{% for c in chronic %}<option value="{{ c }}" {{ 'selected' if form['chronic_health'] == c }}>{{ tr(c) }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endblock %}

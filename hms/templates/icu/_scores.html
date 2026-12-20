@@ -1,0 +1,19 @@
+{# I2: APACHE II and daily SOFA on the ICU episode page #}
+{% if scores_built %}
+<section class="card" id="scores">
+  <h2>{{ tr("Severity scores") }}</h2>
+  <p>{% if apache_score %}<strong>APACHE II: {{ apache_score[0] }}</strong>{% if apache_score[2] %} <span class="muted small">({{ tr("missing values count as normal") }})</span>{% endif %}{% else %}<span class="muted">{{ tr("APACHE II not recorded yet.") }}</span>{% endif %}
+    {% if can('icu', 'create') %}<a class="btn small" href="{{ url_for('icu.apache', iid=e.id) }}">{{ tr("Edit APACHE II") if apache else tr("Record APACHE II") }}</a>{% endif %}
+    · {{ tr("Ventilator days") }}: {{ vent_days }}{% for k, n in device_totals.items() %} · {{ tr(k) }}: {{ n }} {{ tr("days") }}{% endfor %}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Day") }}</th><th>SOFA</th><th>{{ tr("Change") }}</th>{% for k in ['Respiration', 'Coagulation', 'Liver', 'Cardiovascular', 'Central nervous system', 'Renal'] %}<th>{{ tr(k) }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for x in sofa %}<tr>
+      <td class="nowrap">{% if can('icu', 'create') %}<a href="{{ url_for('icu.sofa', iid=e.id, day=x.s.day) }}">{{ x.s.day|nice_date }}</a>{% else %}{{ x.s.day|nice_date }}{% endif %}</td>
+      <td><strong>{{ x.total }}</strong></td>
+      <td>{% if x.delta is not none %}<span class="{{ 'warn' if x.delta >= 2 else '' }}">{{ '%+d'|format(x.delta) }}</span>{% else %}—{% endif %}</td>
+      {% for k in ['Respiration', 'Coagulation', 'Liver', 'Cardiovascular', 'Central nervous system', 'Renal'] %}<td>{{ x.parts[k] if x.parts[k] is not none else '—' }}</td>{% endfor %}</tr>
+    {% else %}<tr><td colspan="9" class="muted">{{ tr("No SOFA recorded.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if e.status == 'Active' and can('icu', 'create') %}<p><a class="btn small" href="{{ url_for('icu.sofa', iid=e.id, day=today_iso) }}">{{ tr("Today's SOFA") }}</a></p>{% endif %}
+</section>
+{% endif %}

@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 262 tables, 23 domains |
+| Size today | 267 tables, 24 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -56,6 +56,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
 | Obstetrics (ANC) | ob_pregnancies (one episode per pregnancy: LMP / EDD, gravida / para / abortus / living, notes, status Active / Closed, close reason / at / by), ob_anc_visits (visit date, gestational age weeks / days derived from LMP when omitted, weight, BP, fundal height, fetal heart, complaints, plan, next visit, recorded / updated by / at); M2: ob_risk_assessments (ticked risk factors JSON, other, note; latest counts), ob_anc_tests (antenatal test schedule: name, mapped service, from / to week, active), ob_investigations (pregnancy × test × service order, gestational week); M3-1: ob_labours (labour episode per pregnancy: status, onset, membranes, admission / ER visit), ob_partograph_entries (Labour Care Guide observations); M3-2: ob_deliveries (one per labour), ob_babies (per baby: APGAR, outcome, stillbirth type, neonatal death, baby's patient record); M3-3: ob_pregnancies.outcome / outcome_date / end_gest_weeks / management, ob_mtp_requests (MTP committee workflow); M4: ob_postnatal_visits (mother, per delivery), ob_newborn_checks (per baby); ob_rooming_in (baby × mother's admission: the cradle shown with her bed, active computed); nb_referrals (newborn referral visit, dependent policy, insurance account) | `obstetrics.py`, `labour.py` | Antenatal Care (`anc`), Labour & Delivery (`labour`) |
 | Neonatal ICU | nicu_episodes (clinical episode on the baby's ADT admission: reason, birth gestation / weight, status Active / Discharged / Transferred / Died), nicu_obs (flowsheet: vitals, glucose, respiratory support, feeds, fluids, urine, bilirubin, phototherapy), nicu_growth (weight / length / head), nicu_screens (ROP, cranial ultrasound, hearing results) | `nicu.py` | NICU (`nicu`) |
+| Adult ICU | icu_episodes (clinical episode on the ADT admission: source, reason, weight, outcome), icu_obs (flowsheet: vitals, GCS, RASS, CPOT, ventilation, ABG, vasopressor, glucose, in / out), icu_devices (invasive devices, insertion / removal), icu_apache (APACHE II inputs, one per episode), icu_sofa (daily SOFA inputs) | `icu.py` | ICU (`icu`) |
 | Patients | patients (+ merged_into_id, merged_at, merged_by, merge_reason), patient_documents (Saudi National ID / Iqama / Border Number / GCC ID numbers stored normalised, unique across patients by `identity.check_documents`; no index, old data may hold duplicates), patient_insurance, patient_photos, patient_merges (keep_id, dup_id, keep_mrn, dup_mrn, reason, moved JSON of row ids per table.column, merged_at / by) | `patients.py`, `fields.py`, `merge.py` | Front Office |
 | Operation theatre | ot_tariff (one row: assistant / multiple / bilateral / emergency / ASA III+ %, recovery rate, room_applies, emergency_applies), ot_theatres (theatre_type, first_hour_rate, extra_30_rate), ot_anaesthesia_types (basis Fixed / Percent, value), ot_requests (request_no SRQ…, patient, encounter, surgeon, assistant, urgency, planned date / minutes, diagnosis, planned anaesthesia, theatre, room category, blood / implants / equipment, status Requested → PAC done → Scheduled → In OT → Recovery → Completed / Postponed / Cancelled, estimate_total, estimate_json = lines + tariff values used), ot_request_procedures (service, code / name copied, side, is_primary), ot_requests.asa; ot_pac (pre-anaesthesia check-ups, history kept: anaesthetist, decision Fit / Fit with high risk / Deferred / Unfit + reason, ASA 1–6 + E, comorbidities, history, current medicines, airway (Mallampati, mouth opening, neck, dentition), vitals, investigations, planned anaesthesia, NPO, premedication), ot_consent_templates (kind surgery / anaesthesia / blood, title, body with placeholders, body_ar (Arabic text, same placeholders), version), ot_consents (request, kind, text copied (+ body_ar), status Pending / Signed / Withdrawn, signer + relation, witness, doctor, signed_on, withdraw reason); ot_anaesthesia_types.consent_needed; booking on ot_requests (theatre_id, scheduled_start / end, anaesthetist_id, scrub_nurse, team_note, schedule_override, scheduled_by / at, postpone_reason); ot_preop (one per request: the eight ward checks, vitals, note, checked_by / at, sent_at / by); ot_cases (one per request: sign_in / time_out / sign_out JSON + by, in_room_at, incision_at, surgery_end_at, out_of_room_at, anaesthesia given + airway, agents, start / end, fluids, blood, blood loss, urine; operation note findings, details, complications, implants, specimens, drains; recovery in / out, destination), ot_case_procedures (procedures done: service, code / name, side), ot_case_vitals (phase Intra-op / Recovery, at, BP, pulse, SpO2, EtCO2, pain, Aldrete, note); ot_charges (one per request: bill, total, computed_total, lines JSON with bill_item_id, tariff snapshot, adjust_reason, posted_at / by), ot_charge_items (implants / consumables issued: bill_item_id, item, store, qty, note); ot_implant_uses (59c-3 implant register: request, case, patient, item, description, GTIN, lot, serial, expiry, SFDA MDNR, qty, site, raw UDI, loaner, charge line, removed_at / reason); services.surgery_grade / surgery_minutes, ip_bed_categories.surgery_pct | `ot.py`, `ot_tariff.py` | Operation Theatre, EMR, Master |
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
@@ -5768,3 +5769,37 @@ weight was regained are computed.
 `id` PK, `episode_id` → nicu_episodes, `kind` (ROP eye exam / Cranial ultrasound / Hearing), `done_on`, `result`
 (Normal / Abnormal / Refer; finding required unless Normal), `finding`, `follow_up`, `recorded_at` / `recorded_by`.
 Index `(episode_id)`. Due windows (`nicu.screening_due`) are computed from birth gestation / weight.
+
+#### `icu_episodes` (I1)
+
+`id` PK, `patient_id` → patients (in `merge.MOVE`), `admission_id` → admissions (the current ADT admission when
+started), `source` (Emergency / Ward / Operation theatre / Other hospital), `reason`, `weight_kg` (urine-output rate),
+`status` (Active / Transferred to ward / Discharged / Transferred to another hospital / Died; one Active per patient),
+`started_at` / `started_by`, `ended_at` / `ended_by`, `end_note`. Index `(patient_id)`.
+
+#### `icu_obs` (I1)
+
+`id` PK, `episode_id` → icu_episodes, `observed_at` (in order, not in the future), vitals (`temperature`, `heart_rate`,
+`resp_rate`, `sbp`, `dbp`, `map` – from BP when blank –, `spo2`), `gcs_e` / `gcs_v` / `gcs_m`, `rass`, `cpot`,
+`resp_support`, `vent_mode`, `fio2`, `peep`, `tidal_ml`, `vent_rate`, `plateau`, ABG (`ph`, `pao2`, `paco2`, `hco3`,
+`lactate`), `vasopressor` + `vaso_dose` (µg/kg/min), `glucose`, `intake_ml`, `urine_ml`, `note`, `recorded_at` /
+`recorded_by`. Index `(episode_id)`. GCS total, P/F ratio and alerts (`icu.obs_alerts`) are computed, never stored.
+
+#### `icu_devices` (I1)
+
+`id` PK, `episode_id` → icu_episodes, `kind` (central line, arterial line, ETT, tracheostomy, urinary / dialysis
+catheter, PICC, NG tube), `site`, `inserted_at`, `removed_at` (set for devices still in when the episode ends), `note`,
+`recorded_by`, `removed_by`. Index `(episode_id)`. Device days (`icu.device_days`) are computed.
+
+#### `icu_apache` (I2)
+
+`id` PK, `episode_id` → icu_episodes (UNIQUE), worst first-24-h values `temperature`, `map`, `heart_rate`, `resp_rate`,
+`fio2`, `pao2`, `paco2`, `ph`, `sodium`, `potassium`, `creatinine` (µmol/L), `acute_renal_failure`, `hematocrit`, `wbc`,
+`gcs`, `age`, `chronic_health` (None / Elective postoperative / Non-operative or emergency postoperative),
+`recorded_at` / `recorded_by`. The score (`icu.apache_score`) is computed.
+
+#### `icu_sofa` (I2)
+
+`id` PK, `episode_id` → icu_episodes, `day` (UNIQUE with the episode), `pf_ratio`, `ventilated`, `platelets`,
+`bilirubin`, `map`, `dopamine` / `dobutamine` / `adrenaline` / `noradrenaline` (µg/kg/min), `gcs`, `creatinine`,
+`urine_ml` (the day), `recorded_at` / `recorded_by`. Index `(episode_id)`. Score and change (`icu.sofa_score`) computed.

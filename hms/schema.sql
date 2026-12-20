@@ -4170,3 +4170,68 @@ CREATE TABLE IF NOT EXISTS nb_referrals (
     created_by           INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_nb_referrals_patient_id ON nb_referrals(patient_id);
+
+-- I1 adult ICU: the clinical episode on the patient's ADT admission, the flowsheet and invasive devices
+CREATE TABLE IF NOT EXISTS icu_episodes (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    admission_id  INTEGER NOT NULL REFERENCES admissions(id),
+    source        TEXT    NOT NULL,
+    reason        TEXT    NOT NULL,
+    weight_kg     REAL,
+    status        TEXT    NOT NULL DEFAULT 'Active',
+    started_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    started_by    INTEGER REFERENCES users(id),
+    ended_at      TEXT,
+    ended_by      INTEGER REFERENCES users(id),
+    end_note      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_icu_episodes_patient_id ON icu_episodes(patient_id);
+CREATE TABLE IF NOT EXISTS icu_obs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id    INTEGER NOT NULL REFERENCES icu_episodes(id),
+    observed_at   TEXT    NOT NULL,
+    temperature   REAL, heart_rate INTEGER, resp_rate INTEGER, sbp INTEGER, dbp INTEGER, map INTEGER, spo2 INTEGER,
+    gcs_e INTEGER, gcs_v INTEGER, gcs_m INTEGER, rass INTEGER, cpot INTEGER,
+    resp_support TEXT, vent_mode TEXT, fio2 INTEGER, peep REAL, tidal_ml INTEGER, vent_rate INTEGER, plateau REAL,
+    ph REAL, pao2 REAL, paco2 REAL, hco3 REAL, lactate REAL,
+    vasopressor TEXT, vaso_dose REAL, glucose REAL, intake_ml REAL, urine_ml REAL,
+    note          TEXT,
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_icu_obs_episode_id ON icu_obs(episode_id);
+CREATE TABLE IF NOT EXISTS icu_devices (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id    INTEGER NOT NULL REFERENCES icu_episodes(id),
+    kind          TEXT    NOT NULL,
+    site          TEXT,
+    inserted_at   TEXT    NOT NULL,
+    removed_at    TEXT,
+    note          TEXT,
+    recorded_by   INTEGER REFERENCES users(id),
+    removed_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_icu_devices_episode_id ON icu_devices(episode_id);
+
+-- I2 adult ICU scores: APACHE II on admission (worst values of the first 24 h) and daily SOFA; scores are computed
+CREATE TABLE IF NOT EXISTS icu_apache (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id    INTEGER NOT NULL UNIQUE REFERENCES icu_episodes(id),
+    temperature REAL, map INTEGER, heart_rate INTEGER, resp_rate INTEGER, fio2 INTEGER, pao2 REAL, paco2 REAL, ph REAL,
+    sodium REAL, potassium REAL, creatinine REAL, acute_renal_failure INTEGER NOT NULL DEFAULT 0, hematocrit REAL,
+    wbc REAL, gcs INTEGER, age INTEGER, chronic_health TEXT NOT NULL DEFAULT 'None',
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by   INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS icu_sofa (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id    INTEGER NOT NULL REFERENCES icu_episodes(id),
+    day           TEXT    NOT NULL,
+    pf_ratio INTEGER, ventilated INTEGER NOT NULL DEFAULT 0, platelets REAL, bilirubin REAL, map INTEGER,
+    dopamine REAL, dobutamine REAL, adrenaline REAL, noradrenaline REAL, gcs INTEGER, creatinine REAL, urine_ml REAL,
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by   INTEGER REFERENCES users(id),
+    UNIQUE (episode_id, day)
+);
+CREATE INDEX IF NOT EXISTS ix_icu_sofa_episode_id ON icu_sofa(episode_id);

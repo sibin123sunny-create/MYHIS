@@ -228,7 +228,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
   Testing (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks
-  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (314 tests, about 21 minutes) once before a group of
+  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (316 tests, about 21 minutes) once before a group of
   parts is pushed or once a day.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

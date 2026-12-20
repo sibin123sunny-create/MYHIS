@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu
+    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -356,6 +356,10 @@ def variable_texts():
                 | set(_pn.METABOLIC) | set(_pn.HEARING) | set(_pn.CCHD) | set(_pn.MOTHER_FLAGS) | set(_pn.BABY_FLAGS)
                 | set(_nicu.STATUSES) | set(_nicu.SUPPORT) | set(_nicu.FEEDS) | set(_nicu.ALERTS)
                 | set(_nicu.SCREEN_KINDS) | set(_nicu.SCREEN_RESULTS) | set(_nicu.DUE_STATUSES)
+                | set(_icu.STATUSES) | set(_icu.SOURCES) | set(_icu.SUPPORT) | set(_icu.VENT_MODES)
+                | set(_icu.VASOPRESSORS) | set(_icu.DEVICES) | set(_icu.ALERTS)
+                | set(_icu.CHRONIC) | {x[3] for x in _icu.APACHE_FIELDS} | {x[3] for x in _icu.SOFA_FIELDS}
+                | {'Respiration', 'Coagulation', 'Liver', 'Cardiovascular', 'Central nervous system', 'Renal'}
                 | {'First ROP eye exam', 'Cranial ultrasound (days 3–7)', 'Cranial ultrasound (36 weeks corrected)', 'Hearing screen before discharge'}
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
@@ -395,7 +399,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour", "postnatal", "nicu")
+                    "obstetrics", "labour", "postnatal", "nicu", "icu")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

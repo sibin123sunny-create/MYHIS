@@ -54,8 +54,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Last full suite: section 31 (newborn referral).
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Last full suite: section 32 (ICU I1 + I2).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (314 tests)
+tests/test_app.py     every test (316 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -1760,3 +1760,45 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Development pauses. Options: ICU, mortuary, Arabic for master data; NPHIES newborn claim fields later.
+
+## 32 · Session Handover — 2026-12-20 (Claude Code → next agent): ICU – episode, flowsheet, devices, scores
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `067cc3d`.
+
+### Session History & Objective
+- User: "Start ICU". Plan entry *I — Adult ICU* in `IMPLEMENTATION_PLAN.md` (I1 episode / flowsheet / devices; I2 APACHE
+  II, daily SOFA, discharge summary). Built like NICU on the ADT admission.
+
+### What Changed
+- New `hms/icu.py` (blueprint `icu` /icu: index, admit, view, add_obs, add_device, remove_device, end), templates
+  `icu/index.html`, `icu/admit.html`, `icu/view.html` (includes the I2 `icu/_scores.html` if present).
+  `hms/schema.sql`: `icu_episodes`, `icu_obs`, `icu_devices`. `hms/modules.py`: module `critical_care`, menu `icu`.
+  `hms/merge.py`: `icu_episodes.patient_id`. `hms/__init__.py`: registered. `hms/i18n.py`: `icu` in `MESSAGE_MODULES`,
+  lists in `variable_texts()`. ~100 Arabic entries; `API.md` +7 routes; test
+  `test_icu_episode_flowsheet_alerts_and_devices`.
+
+- **I2:** `icu.py` APACHE II (`APACHE_BANDS`, `apache_oxygenation`, `apache_score`, `apache_prefill`, route `apache`),
+  SOFA (`sofa_score`, `sofa_prefill`, route `sofa`), `ventilator_days`, `scores_context`, route `summary`; tables
+  `icu_apache`, `icu_sofa`; templates `icu/_scores.html`, `icu/apache.html`, `icu/sofa.html`, `icu/summary.html`; test
+  `test_icu_apache_sofa_and_summary` (worked examples APACHE II 42, SOFA 16).
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `TypeError: 'str' object is not callable` at `print_base.html:29` on the summary. *Why:* `scores_context`
+  passed a variable named `today` (a date string), hiding the Jinja `today()` helper. *Fix:* renamed to `today_iso`.
+- *Process:* I2 files were edited while the I1 faster checks ran, so that run's Arabic coverage failure was expected and
+  the run doesn't count; I1 and I2 were pushed together after one full suite.
+
+### Key Decisions & Constraints
+- APACHE II without predicted mortality (needs the diagnostic category weights); missing values count 0 and are flagged.
+  SOFA: respiration 3–4 only when ventilated; urine < 500 / < 200 mL a day raises renal to 3 / 4.
+- Alert ranges: Surviving Sepsis 2021 (MAP 65, lactate 2), Berlin ARDS P/F bands, lung-protective plateau ≤ 30,
+  NICE-SUGAR glucose ceiling 10 mmol/L, KDIGO urine < 0.5 mL/kg/h (over the interval since the previous entry, needs
+  the weight). Device days count the insertion day as day 1.
+
+### Current System State
+- **Full suite (closes the ICU group): 316 passed (22 min 6 s).** Pushed to `main`.
+
+### Next Steps
+- Development pauses. Options: mortuary, Arabic for master data; ICU follow-ups (VAP / CLABSI bundles, sedation
+  holidays, infection-control device-day rates in the KPIs).

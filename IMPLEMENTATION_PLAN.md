@@ -1768,6 +1768,29 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## I — Adult ICU (20 Dec, user: "Start ICU") — built (I1 + I2)
+
+Built like NICU: the bed, IP account and wristband stay in ADT; an ICU episode is the clinical layer on the patient's
+current admission. New module *Critical Care*, menu `icu` view / create / edit / print, granted by hand. Choices (Saudi
+setting – MOH / CBAHI critical-care standards ask for regular documented assessment, a severity score on admission,
+daily review and device-associated infection surveillance; recommended options taken):
+- **I1 Episode, flowsheet, devices.** `icu_episodes` (one Active per patient, on the current admission; source ER /
+  Ward / OT / Other hospital; weight for urine-output rates; ended Transferred to ward / Discharged / Died / Transferred
+  to another hospital with a note). Flowsheet `icu_obs`: vitals (MAP computed from SBP / DBP when blank), GCS
+  (E / V / M), RASS, CPOT pain, respiratory support (Room air … Invasive ventilation) with mode, FiO2, PEEP, tidal volume,
+  set rate, plateau pressure; ABG (pH, PaO2, PaCO2, HCO3, lactate; P/F ratio computed), vasopressors (drug + dose
+  µg/kg/min), glucose, intake and urine per entry. Alerts computed, never stored (Surviving Sepsis 2021 / ARDS / NICE-SUGAR
+  ranges): MAP < 65, HR < 40 or > 130, RR > 30, SpO2 < 90, temperature < 36 or > 38.3, GCS fall ≥ 2 from the previous
+  entry, RASS ≥ +2 or ≤ −4, lactate > 2, P/F < 300 (< 100 severe), plateau > 30, glucose < 4 or > 10, urine < 0.5 mL/kg/h
+  (from the previous entry's interval and the weight). Devices `icu_devices` (central line, arterial line, endotracheal
+  tube, tracheostomy, urinary catheter, dialysis catheter, PICC, nasogastric tube; site, inserted / removed): device days
+  computed – the denominators infection control uses for CLABSI / VAP / CAUTI rates.
+- **I2 Scores and summary.** APACHE II on admission (`icu_apache`: worst values of the first 24 h entered by the doctor,
+  prefilled from the flowsheet; age and chronic-health points; score computed – no predicted mortality, which needs the
+  diagnostic category weights) and daily SOFA (`icu_sofa`, one per day: P/F with ventilation, platelets, bilirubin, MAP /
+  vasopressors, GCS, creatinine / urine output; score and change from the previous day computed). ICU discharge summary
+  print (course, ventilator / device days, scores, outcome).
+
 ## Rooming-in cradle and newborn band (20 Dec, user request)
 
 The user asked for a temporary automatic admission of each newborn in a cradle bed at the mother's bed (no fee or bed

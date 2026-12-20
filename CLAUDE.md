@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **31**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **32**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~21 min, 314 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~21 min, 316 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -167,6 +167,17 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Adult ICU (I1, 20 Dec)** (`icu.py`, blueprint `icu` /icu, module *Critical Care*, menu `icu` view / create / edit /
+  print, granted by hand): `icu_episodes` on the patient's current ADT admission (one Active; source, reason, weight;
+  ended Transferred to ward / Discharged / Transferred to another hospital / Died – devices still in are removed);
+  flowsheet `icu_obs` (vitals, MAP from BP, GCS E/V/M, RASS, CPOT, support + ventilator settings, ABG, vasopressor dose,
+  glucose, in / out) with `icu.obs_alerts(o, prev, weight)` – MAP < 65, HR < 40 / > 130, RR > 30, SpO2 < 90, T < 36 /
+  > 38.3, GCS fall ≥ 2, RASS ≥ +2 / ≤ −4, lactate > 2, P/F < 300 / < 100, plateau > 30, glucose < 4 / > 10, urine
+  < 0.5 mL/kg/h – computed; `icu_devices` with `device_days` (CLABSI / VAP / CAUTI denominators). **I2:** `icu_apache`
+  (worst first-24-h values prefilled by `apache_prefill`, labs / chronic health by hand; `apache_score` – A–a gradient
+  when FiO2 ≥ 50 %, creatinine µmol/L doubled with acute renal failure) and `icu_sofa` per day (`sofa_prefill` from the
+  day's flowsheet; `sofa_score`, change from the previous day), `ventilator_days`; discharge summary print `icu.summary`.
+  Don't pass a template variable named `today` (it hides the `today()` helper used by `print_base.html`).
 - **Neonatal ICU (N1, 20 Dec)** (`nicu.py`, blueprint `nicu` /nicu, module *Neonatal ICU*, menu `nicu` view / create /
   edit / print, granted by hand): `nicu_episodes` is the clinical layer on the baby's **ADT admission** (bed, IP account
   and the infant wristband `adt.patient_band?size=infant` stay in ADT; no admission → link to `adt.admit?pid=`); one
@@ -791,7 +802,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu` (and `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu` (and `privacy_consents:export`, `anc:approve`).
 
 ---
 

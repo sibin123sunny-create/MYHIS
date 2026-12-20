@@ -723,6 +723,16 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/nicu/<int:nid>/growth` | `nicu.add_growth` | nicu (create) | Record weight / length / head circumference (date not before birth, not in the future) (N2). |
 | POST | `/nicu/<int:nid>/screen` | `nicu.add_screen` | nicu (create) | Record a screening result (ROP eye exam, cranial ultrasound, hearing; finding required when abnormal / refer) (N2). |
 | GET | `/nicu/<int:nid>/summary` | `nicu.summary` | nicu (print) | NICU discharge summary: birth details, course from the flowsheet, growth chart, screening, outcome (audited) (N2). |
+| GET | `/icu/` | `icu.index` | icu (view) | ICU episodes by status (bed, support, devices, last entry, alerts) (I1). |
+| GET, POST | `/icu/admit` | `icu.admit` | icu (create) | Start an ICU episode on the patient's current ADT admission (reason, source, weight); one active per patient (I1). |
+| GET | `/icu/<int:iid>` | `icu.view` | icu (view) | ICU episode: flowsheet with computed alerts, devices with device days (I1). |
+| POST | `/icu/<int:iid>/obs` | `icu.add_obs` | icu (create) | Flowsheet entry (vitals, GCS, RASS, CPOT, ventilation, ABG, vasopressor, glucose, in / out); MAP from BP when blank (I1). |
+| POST | `/icu/<int:iid>/device` | `icu.add_device` | icu (create) | Record an invasive device (kind, site, insertion time) (I1). |
+| POST | `/icu/<int:iid>/device/<int:did>/remove` | `icu.remove_device` | icu (create) | Record a device's removal (not before insertion) (I1). |
+| POST | `/icu/<int:iid>/end` | `icu.end` | icu (edit) | End the episode (outcome + note); devices still in are removed at the end (I1). |
+| GET, POST | `/icu/<int:iid>/apache` | `icu.apache` | icu (create) | APACHE II on admission: worst values of the first 24 h prefilled from the flowsheet, labs and chronic health entered; score computed; one per episode, editable (I2). |
+| GET, POST | `/icu/<int:iid>/sofa` | `icu.sofa` | icu (create) | Daily SOFA (`?day=`, a day of the stay): prefilled from that day's flowsheet, labs entered; score and change from the previous day computed (I2). |
+| GET | `/icu/<int:iid>/summary` | `icu.summary` | icu (print) | ICU discharge summary: reason, outcome, APACHE II / SOFA, course, ventilator and device days (audited) (I2). |
 
 #### Purchase & Inventory
 

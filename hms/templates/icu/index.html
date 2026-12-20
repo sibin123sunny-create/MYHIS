@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("ICU") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("ICU") }}</h1>
+  <div class="actions">{% if can('icu', 'create') %}<a class="btn primary" href="{{ url_for('icu.admit') }}">{{ tr("Start ICU episode") }}</a>{% endif %}</div>
+</div>
+<nav class="tabs">{% for s in statuses %}<a href="{{ url_for('icu.index', status=s) }}" class="{{ 'on' if s == status }}">{{ tr(s) }}</a>{% endfor %}</nav>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Bed") }}</th><th>{{ tr("Reason for ICU admission") }}</th><th>{{ tr("Respiratory support") }}</th><th>{{ tr("Devices") }}</th><th>{{ tr("Last observation") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('icu.view', iid=r.e.id) }}">{{ r.e.patient_name }}</a> <span class="mono muted small">{{ r.e.mrn }}</span></td>
+        <td>{{ (r.bed.ward ~ ' ' ~ r.bed.bed_no) if r.bed else '—' }}</td>
+        <td>{{ r.e.reason }}</td>
+        <td>{{ tr(r.last.o.resp_support) if r.last and r.last.o.resp_support else '—' }}{% if r.ventilated %} <span class="badge note-pending">{{ tr("Ventilated") }}</span>{% endif %}</td>
+        <td>{{ r.devices|length }}</td>
+        <td class="nowrap">{% if r.last %}{{ r.last.o.observed_at[11:16]|time12 }}{% else %}—{% endif %}</td>
+        <td>{% if r.last and r.last.alerts %}<span class="badge allergy">{{ r.last.alerts|length }}</span>{% else %}—{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">{{ tr("No ICU episodes to show.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

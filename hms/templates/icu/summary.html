@@ -1,0 +1,23 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("ICU discharge summary") }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("ICU discharge summary") }}</h1>
+<p>{{ e.patient_name }} · {{ e.mrn }} · {{ tr(e.gender) if e.gender else '' }}{% if e.date_of_birth %} · {{ age(e.date_of_birth) }} {{ tr("yrs") }}{% endif %}</p>
+<dl class="kv">
+  <dt>{{ tr("Reason for ICU admission") }}</dt><dd>{{ e.reason }}</dd>
+  <dt>{{ tr("Admitted from") }}</dt><dd>{{ tr(e.source) }}</dd>
+  <dt>{{ tr("Started") }}</dt><dd>{{ e.started_at|nice_date }}</dd>
+  <dt>{{ tr("Outcome") }}</dt><dd>{{ tr(e.status) }}{% if e.ended_at %} · {{ e.ended_at|nice_date }}{% endif %}{% if e.end_note %} · {{ e.end_note }}{% endif %}</dd>
+</dl>
+<h2>{{ tr("Severity scores") }}</h2>
+<p>APACHE II: {{ apache_score[0] if apache_score else '—' }}{% if sofa %} · {{ tr("First SOFA") }}: {{ sofa[0].total }} · {{ tr("Highest SOFA") }}: {{ sofa|map(attribute='total')|max }} · {{ tr("Last SOFA") }}: {{ sofa[-1].total }}{% endif %}</p>
+<h2>{{ tr("Course") }}</h2>
+<p>{{ tr("Highest respiratory support") }}: {{ tr(course.max_support) if course.max_support else '—' }} · {{ tr("Ventilator days") }}: {{ vent_days }}
+  {% if course.vasopressors %} · {{ tr("Vasopressor") }}: {% for v in course.vasopressors %}{{ tr(v) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+  {% if course.max_lactate is not none %} · {{ tr("Highest lactate") }}: {{ course.max_lactate }}{% endif %} · {{ tr("Flowsheet entries") }}: {{ course.entries }}</p>
+<h2>{{ tr("Devices") }}</h2>
+<table><thead><tr><th>{{ tr("Device") }}</th><th>{{ tr("Site") }}</th><th>{{ tr("Inserted") }}</th><th>{{ tr("Removed") }}</th><th>{{ tr("Device days") }}</th></tr></thead>
+  <tbody>{% for x in devices %}<tr><td>{{ tr(x.d.kind) }}</td><td>{{ x.d.site or '—' }}</td><td>{{ x.d.inserted_at|nice_date }}</td><td>{{ x.d.removed_at|nice_date if x.d.removed_at else '—' }}</td><td>{{ x.days }}</td></tr>
+  {% else %}<tr><td colspan="5">—</td></tr>{% endfor %}</tbody></table>
+<p class="sign">{{ tr("Intensivist") }}: ______________________</p>
+{% endblock %}

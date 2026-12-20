@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Start ICU episode") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Start ICU episode") }}</h1>
+    <p class="muted">{{ tr("The patient is admitted (or transferred to the ICU bed) in ADT first; the ICU episode adds the critical-care record.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('icu.index') }}">{{ tr("← ICU") }}</a></div>
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Patient name or MRN') }}" aria-label="{{ tr('Find the patient') }}" autofocus>
+  <button class="btn">{{ tr("Search") }}</button>
+</form>
+{% if q %}<div class="card">
+  {% for x in found %}
+  <div class="match">
+    <strong>{{ x.p.full_name }}</strong> <span class="mono muted small">{{ x.p.mrn }}</span>
+    {% if x.active %}· <a href="{{ url_for('icu.view', iid=x.active.id) }}">{{ tr("Active ICU episode") }}</a>
+    {% elif not x.admission %}· <span class="muted">{{ tr("Not admitted") }}</span>
+      {% if can('adt_requests', 'create') %}<a class="btn small" href="{{ url_for('adt.admit', pid=x.p.id) }}">{{ tr("Admit in ADT") }}</a>{% endif %}
+    {% else %}· {{ x.admission.ward }} {{ x.admission.bed_no }}
+      <form method="post" class="fgrid">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="patient_id" value="{{ x.p.id }}">
+        <input type="hidden" name="q" value="{{ q }}">
+        <div class="fld span2"><label>{{ tr("Reason for ICU admission") }}<b class="star">*</b></label><input name="reason" maxlength="300" required></div>
+        <div class="fld"><label>{{ tr("Admitted from") }}<b class="star">*</b></label><select name="source" required><option value=""></option>{% for s in sources %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>{{ tr("Weight (kg)") }}</label><input type="number" step="0.1" name="weight_kg" min="20" max="300"></div>
+        <div class="form-actions"><button class="btn primary">{{ tr("Start ICU episode") }}</button></div>
+      </form>
+    {% endif %}
+  </div>
+  {% else %}<p class="muted">{{ tr("No patient matches.") }}</p>{% endfor %}
+</div>{% endif %}
+{% endblock %}

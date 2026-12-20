@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}SOFA · {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>SOFA · {{ day|nice_date }}</h1><p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ tr("Worst values of the day (prefilled from the flowsheet); enter the laboratory values.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('icu.view', iid=e.id) }}#scores">{{ tr("Cancel") }}</a></div>
+</div>
+<form method="post" class="card">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="day" value="{{ day }}">
+  <div class="fgrid">
+    {% for k, lo, hi, label, dec in fields %}<div class="fld"><label>{{ tr(label) }}</label><input type="number" name="{{ k }}" min="{{ lo }}" max="{{ hi }}" step="{{ 'any' if dec else '1' }}" value="{{ form[k] if form[k] is not none else '' }}"></div>{% endfor %}
+    <div class="fld"><label class="check"><input type="checkbox" name="ventilated" value="1" {{ 'checked' if form['ventilated'] }}> {{ tr("On mechanical ventilation") }}</label></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endblock %}

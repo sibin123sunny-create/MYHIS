@@ -199,6 +199,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
+    "critical_care": {
+        "title": "Critical Care",
+        "desc": "Adult ICU episodes, flowsheet, devices and scores",
+        "icon": "🫀",
+        "menu": [
+            {"key": "icu", "label": "ICU", "endpoint": "icu.index", "blueprints": ["icu"],
+             "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "neonatal": {
         "title": "Neonatal ICU",
         "desc": "NICU episodes, flowsheet and neonatal alerts",

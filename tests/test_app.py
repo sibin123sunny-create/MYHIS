@@ -15403,3 +15403,125 @@ def test_newborn_referral_cash_baby_billed_like_opd(client, app):
         assert db.execute("SELECT COUNT(*) FROM bills WHERE encounter_id = ?", (e["id"],)).fetchone()[0] == 0
     labour_page = client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
     assert "Waiting for payment at the front office:" in labour_page and "Bill at the front office" in labour_page
+
+
+def test_icu_episode_flowsheet_alerts_and_devices(client, app):
+    """I1: an ICU episode on the patient's ADT admission (refused without one), flowsheet alerts (MAP, P/F, lactate, GCS
+    fall, urine output per kg), devices with device days, and ending the episode removes devices still in."""
+    from hms.icu import device_days
+    login(client)
+    t = token(client, "/icu/admit")
+    with app.app_context():
+        other = get_db().execute("SELECT id FROM patients WHERE id != 1 ORDER BY id LIMIT 1").fetchone()[0]
+    r = client.post("/icu/admit", data={"_csrf": t, "patient_id": other, "reason": "Septic shock", "source": "Emergency"},
+                    follow_redirects=True)
+    assert "Admit the patient in ADT first" in r.get_data(as_text=True)
+    _pid, _eid, adm = admit_for_test(client, app)
+    r = client.post("/icu/admit", data={"_csrf": t, "patient_id": 1, "reason": "", "source": "Emergency"}, follow_redirects=True)
+    assert "Enter the reason for ICU admission." in r.get_data(as_text=True)
+    r = client.post("/icu/admit", data={"_csrf": t, "patient_id": 1, "reason": "Septic shock", "source": "Emergency",
+                                        "weight_kg": "80"}, follow_redirects=True)
+    assert "ICU episode started." in r.get_data(as_text=True)
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM icu_episodes WHERE patient_id = 1").fetchone()[0]
+    r = client.post("/icu/admit", data={"_csrf": t, "patient_id": 1, "reason": "Again", "source": "Ward"}, follow_redirects=True)
+    assert "This patient already has an active ICU episode." in r.get_data(as_text=True)
+    t0 = datetime.now() - timedelta(hours=3)
+    at = lambda h: (t0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    client.post(f"/icu/{iid}/obs", data={"_csrf": t, "observed_at": at(0), "heart_rate": "110", "sbp": "120", "dbp": "70",
+                                         "gcs_e": "4", "gcs_v": "5", "gcs_m": "6", "urine_ml": "0"})
+    r = client.post(f"/icu/{iid}/obs", data={"_csrf": t, "observed_at": at(2), "sbp": "80", "dbp": "50", "gcs_e": "3",
+                                             "gcs_v": "4", "gcs_m": "5", "resp_support": "Invasive ventilation",
+                                             "fio2": "60", "pao2": "90", "lactate": "4.2", "plateau": "32", "urine_ml": "40",
+                                             "vasopressor": "Noradrenaline", "vaso_dose": "0.2"}, follow_redirects=True)
+    page = r.get_data(as_text=True)
+    assert "Observation recorded. Check the flagged values." in page
+    for a in ("MAP below 65 mmHg", "P/F ratio below 300 (ARDS range)", "Lactate above 2 mmol/L", "GCS fell by 2 or more",
+              "Plateau pressure above 30 cmH2O", "Urine output below 0.5 mL/kg/h"):
+        assert a in page, a
+    with app.app_context():
+        o = get_db().execute("SELECT map FROM icu_obs WHERE episode_id = ? ORDER BY id DESC", (iid,)).fetchone()
+        assert o["map"] == 60  # (80 + 2 × 50) / 3
+    r = client.post(f"/icu/{iid}/obs", data={"_csrf": t, "observed_at": at(1), "heart_rate": "100"}, follow_redirects=True)
+    assert "The observation time can&#39;t be before the last observation." in r.get_data(as_text=True)
+    r = client.post(f"/icu/{iid}/obs", data={"_csrf": t, "observed_at": at(2.5), "vaso_dose": "0.1"}, follow_redirects=True)
+    assert "Choose the vasopressor for the dose." in r.get_data(as_text=True)
+    # devices
+    client.post(f"/icu/{iid}/device", data={"_csrf": t, "kind": "Central venous catheter", "site": "Right IJ",
+                                            "inserted_at": at(0)})
+    client.post(f"/icu/{iid}/device", data={"_csrf": t, "kind": "Endotracheal tube", "inserted_at": at(1)})
+    with app.app_context():
+        devs = get_db().execute("SELECT * FROM icu_devices WHERE episode_id = ? ORDER BY id", (iid,)).fetchall()
+    r = client.post(f"/icu/{iid}/device/{devs[0]['id']}/remove", data={"_csrf": t, "removed_at": (t0 - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")},
+                    follow_redirects=True)
+    assert "The removal time can&#39;t be before the insertion." in r.get_data(as_text=True)
+    client.post(f"/icu/{iid}/device/{devs[0]['id']}/remove", data={"_csrf": t, "removed_at": at(2)})
+    assert device_days({"inserted_at": "2026-01-01 08:00:00", "removed_at": "2026-01-03 10:00:00"}) == 3
+    page = client.get(f"/icu/{iid}").get_data(as_text=True)
+    assert "Right IJ" in page and "In place" in page
+    listing = client.get("/icu/").get_data(as_text=True)
+    assert "Septic shock" in listing and "Ventilated" in listing
+    r = client.post(f"/icu/{iid}/end", data={"_csrf": t, "status": "Transferred to ward", "end_note": "Stable off pressors"},
+                    follow_redirects=True)
+    assert "ICU episode ended." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM icu_devices WHERE episode_id = ? AND removed_at IS NULL", (iid,)).fetchone()[0] == 0
+        assert db.execute("SELECT status FROM icu_episodes WHERE id = ?", (iid,)).fetchone()[0] == "Transferred to ward"
+
+
+def test_icu_apache_sofa_and_summary(client, app):
+    """I2: APACHE II and SOFA point tables (worked examples), SOFA prefilled from the day's flowsheet, the change from the
+    previous day, ventilator days and the audited discharge summary."""
+    from hms.icu import apache_score, sofa_score
+    a = {"temperature": 39.5, "map": 60, "heart_rate": 145, "resp_rate": 36, "fio2": 60, "pao2": 70, "paco2": 40,
+         "ph": 7.20, "sodium": 140, "potassium": 3.2, "creatinine": 200, "acute_renal_failure": 1, "hematocrit": 28,
+         "wbc": 22, "gcs": 10, "age": 70, "chronic_health": "Non-operative or emergency postoperative"}
+    total, parts, missing = apache_score(a)
+    assert total == 42 and parts["oxygenation"] == 2 and parts["creatinine"] == 6 and not missing
+    low = dict(a, fio2=40, pao2=58)  # FiO2 < 50 %: PaO2 points (55–60 → 3)
+    assert apache_score(low)[1]["oxygenation"] == 3
+    s = {"pf_ratio": 150, "ventilated": 1, "platelets": 80, "bilirubin": 40, "map": 60, "dopamine": None,
+         "dobutamine": None, "adrenaline": None, "noradrenaline": 0.2, "gcs": 10, "creatinine": 200, "urine_ml": 400}
+    total, parts = sofa_score(s)
+    assert total == 16 and parts["Respiration"] == 3 and parts["Cardiovascular"] == 4 and parts["Renal"] == 3
+    assert sofa_score(dict(s, ventilated=0))[1]["Respiration"] == 2  # without ventilation at most 2
+    login(client)
+    admit_for_test(client, app)
+    t = token(client, "/icu/admit")
+    client.post("/icu/admit", data={"_csrf": t, "patient_id": 1, "reason": "Pneumonia, respiratory failure",
+                                    "source": "Ward", "weight_kg": "70"})
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM icu_episodes WHERE patient_id = 1").fetchone()[0]
+    now = datetime.now()
+    client.post(f"/icu/{iid}/obs", data={"_csrf": t, "observed_at": (now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M"),
+                                         "map": "60", "heart_rate": "145", "resp_support": "Invasive ventilation",
+                                         "fio2": "60", "pao2": "90", "paco2": "40", "gcs_e": "3", "gcs_v": "3", "gcs_m": "4",
+                                         "vasopressor": "Noradrenaline", "vaso_dose": "0.2", "urine_ml": "400"})
+    form = client.get(f"/icu/{iid}/sofa").get_data(as_text=True)
+    assert 'name="pf_ratio" min="10" max="700" step="1" value="150"' in form
+    assert 'name="noradrenaline" min="0" max="5" step="any" value="0.2"' in form and 'name="gcs" min="3" max="15" step="1" value="10"' in form
+    apache_form = client.get(f"/icu/{iid}/apache").get_data(as_text=True)
+    assert 'name="heart_rate" min="0" max="300" step="1" value="145"' in apache_form
+    r = client.post(f"/icu/{iid}/apache", data={"_csrf": t, **{k: str(v) for k, v in a.items() if k != "acute_renal_failure"},
+                                                "acute_renal_failure": "1"}, follow_redirects=True)
+    assert "APACHE II saved: 42." in r.get_data(as_text=True)
+    yday = (date.today() - timedelta(days=1)).isoformat()
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE icu_episodes SET started_at = ? WHERE id = ?", (yday + " 08:00:00", iid))
+        db.commit()
+    client.post(f"/icu/{iid}/sofa", data={"_csrf": t, "day": yday, "pf_ratio": "250", "platelets": "160", "bilirubin": "15",
+                                          "map": "72", "gcs": "15", "creatinine": "90"})
+    r = client.post(f"/icu/{iid}/sofa", data={"_csrf": t, "day": date.today().isoformat(),
+                                              **{k: str(v) for k, v in s.items() if v is not None and k != "ventilated"},
+                                              "ventilated": "1"}, follow_redirects=True)
+    page = r.get_data(as_text=True)
+    assert "SOFA saved: 16." in page and "+14" in page and "APACHE II: 42" in page and "Ventilator days" in page
+    r = client.post(f"/icu/{iid}/sofa", data={"_csrf": t, "day": (date.today() + timedelta(days=1)).isoformat()},
+                    follow_redirects=True)
+    assert "Choose a day of the ICU stay." in r.get_data(as_text=True)
+    summary = client.get(f"/icu/{iid}/summary").get_data(as_text=True)
+    assert "ICU discharge summary" in summary and "APACHE II: 42" in summary and "Highest SOFA" in summary
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print' AND entity = 'icu_episode'").fetchone()[0] == 1
