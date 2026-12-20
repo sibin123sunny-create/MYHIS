@@ -199,6 +199,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
+    "medical_records": {
+        "title": "Medical Records",
+        "desc": "Chart deficiencies, coding and coder queries, release of information",
+        "icon": "🗂️",
+        "menu": [
+            {"key": "medical_records", "label": "Medical Records", "endpoint": "mr.index", "blueprints": ["mr"],
+             "actions": ["view", "create", "edit", "approve", "release"]},
+        ],
+    },
     "mortuary": {
         "title": "Mortuary",
         "desc": "Death records, cause-of-death certificates, fridge slots and body release",
@@ -295,7 +304,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},

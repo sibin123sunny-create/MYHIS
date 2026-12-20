@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ e.encounter_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Coding") }} · {{ e.encounter_no }}</h1><p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ e.encounter_type }} · {{ e.doctor_name }}{% if c %} · {{ tr("Coded") }} {{ c.coded_at|nice_date }} {{ c.coded_by_name or '' }}{% endif %}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('mr.coding') }}">{{ tr("← Coding") }}</a></div></div>
+<section class="card"><h2>{{ tr("Doctor's diagnoses") }}</h2>
+  {% for d in dx %}<p class="small"><span class="mono">{{ d.code }}</span> {{ d.description }} · {{ tr(d.dx_type) }} · {{ tr(d.certainty) }}</p>{% else %}<p class="muted small">{{ tr("No diagnosis recorded.") }}</p>{% endfor %}
+  {% if summary %}<p class="small"><strong>{{ tr("Discharge summary") }}:</strong> {{ summary.diagnoses or '' }}{% if summary.procedures %} · {{ summary.procedures }}{% endif %}</p>{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Queries to the doctor") }}</h2>
+  {% for q in queries %}<div class="small"><strong>{{ tr(q.status) }}</strong> · {{ q.asked_at|nice_date }} · {{ q.question }}{% if q.answer %}<br>↳ {{ q.answer }} <span class="muted">({{ q.answered_by_name }})</span>{% endif %}
+    {% if q.status == 'Answered' and can('medical_records', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="close_query"><input type="hidden" name="query_id" value="{{ q.id }}"><button class="btn small">{{ tr("Close") }}</button></form>{% endif %}</div>
+  {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('medical_records', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="query">
+    <input name="question" maxlength="1000" class="grow" required placeholder="{{ tr('Question for the doctor') }}" aria-label="{{ tr('Question for the doctor') }}"><button class="btn small">{{ tr("Send query") }}</button></form>{% endif %}
+</section>
+{% if can('medical_records', 'edit') %}<section class="card"><h2>{{ tr("Coded abstract") }}</h2>
+  <form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="code">
+    <div class="fld"><label>{{ tr("Principal diagnosis (ICD-10)") }}<b class="star">*</b></label><input name="principal" maxlength="10" required value="{{ c.principal if c else (dx[0].code if dx else '') }}"></div>
+    <div class="fld span3"><label>{{ tr("Secondary diagnoses (codes, comma separated)") }}</label><input name="secondary" maxlength="300" value="{{ c.secondary if c and c.secondary else '' }}"></div>
+    <div class="fld span2"><label>{{ tr("Procedures") }}</label><input name="procedures" maxlength="300" value="{{ c.procedures if c and c.procedures else '' }}"></div>
+    <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="500" value="{{ c.note if c and c.note else '' }}"></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save as coded") }}</button></div></form></section>{% endif %}
+{% endblock %}

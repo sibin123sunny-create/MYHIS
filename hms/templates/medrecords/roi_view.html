@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ r.request_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1><span class="mono">{{ r.request_no }}</span> <span class="badge">{{ tr(r.status) }}</span>{% if overdue %} <span class="badge allergy">{{ tr("Overdue") }}</span>{% endif %}</h1>
+  <p class="muted">{{ r.patient_name }} <span class="mono">{{ r.mrn }}</span>{% if r.patient_status == 'Deceased' %} · {{ tr("Deceased") }}{% endif %} · {{ tr("Due") }} {{ r.due_date|nice_date }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('mr.roi') }}">{{ tr("← Requests") }}</a></div></div>
+<section class="card"><dl class="kv">
+  <dt>{{ tr("Requester") }}</dt><dd>{{ r.requester_name }} · {{ tr(r.requester_type) }}{% if r.relation %} · {{ r.relation }}{% endif %}{% if r.requester_id_no %} · {{ tr("ID") }} {{ r.requester_id_no }}{% endif %}</dd>
+  <dt>{{ tr("Purpose") }}</dt><dd>{{ r.purpose }}</dd>
+  <dt>{{ tr("Requested") }}</dt><dd>{% for i in r['items'].split('|') %}{{ tr(i) }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+  <dt>{{ tr("Authorisation / order reference") }}</dt><dd>{{ r.authorisation_ref or '—' }}</dd>
+  {% if r.decided_at %}<dt>{{ tr("Decision") }}</dt><dd>{{ tr(r.status if r.status != 'Released' else 'Approved') }} {{ r.decided_at|nice_date }}{% if r.decision_note %} · {{ r.decision_note }}{% endif %}</dd>{% endif %}
+  {% if r.released_at %}<dt>{{ tr("Released") }}</dt><dd>{{ r.released_at|nice_date }} · {{ tr(r.delivery) }}{% if r.pages %} · {{ r.pages }} {{ tr("pages") }}{% endif %}</dd>{% endif %}
+</dl></section>
+{% if r.status == 'Received' %}
+  {% for m in problems %}<p class="warn small">{{ msg(m) }}</p>{% endfor %}
+  {% if can('medical_records', 'create') %}<form method="post" class="inline-row card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="authorisation">
+    <input name="authorisation_ref" maxlength="100" value="{{ r.authorisation_ref or '' }}" placeholder="{{ tr('Authorisation / order reference') }}" aria-label="{{ tr('Authorisation / order reference') }}">
+    <input name="relation" maxlength="60" value="{{ r.relation or '' }}" placeholder="{{ tr('Relation') }}" aria-label="{{ tr('Relation') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}
+  {% if can('medical_records', 'approve') %}<div class="inline-row card">
+    <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve"><button class="btn primary">{{ tr("Approve") }}</button></form>
+    <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject"><input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn danger">{{ tr("Reject") }}</button></form></div>{% endif %}
+{% elif r.status == 'Approved' and can('medical_records', 'release') %}
+  <form method="post" class="inline-row card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="release">
+    <select name="delivery" aria-label="{{ tr('Delivery') }}">{% for d in delivery %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select>
+    <input type="number" name="pages" min="1" max="5000" placeholder="{{ tr('Pages') }}" aria-label="{{ tr('Pages') }}"><button class="btn primary">{{ tr("Record release") }}</button></form>
+{% endif %}
+{% endblock %}

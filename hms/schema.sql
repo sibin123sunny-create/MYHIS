@@ -4632,3 +4632,60 @@ CREATE TABLE IF NOT EXISTS mort_bodies (
     destination        TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_mort_bodies_slot_in ON mort_bodies(slot_id) WHERE status = 'In mortuary';
+
+-- MR medical records: the coder's abstract per visit, coder queries to the doctor, release-of-information requests
+CREATE TABLE IF NOT EXISTS mr_coding (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id  INTEGER NOT NULL UNIQUE REFERENCES encounters(id),
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    principal     TEXT    NOT NULL,
+    secondary     TEXT,
+    procedures    TEXT,
+    note          TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Coded',
+    coded_by      INTEGER REFERENCES users(id),
+    coded_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_mr_coding_patient_id ON mr_coding(patient_id);
+CREATE TABLE IF NOT EXISTS mr_queries (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id  INTEGER NOT NULL REFERENCES encounters(id),
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    doctor_id     INTEGER REFERENCES doctors(id),
+    question      TEXT    NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Open',
+    asked_by      INTEGER REFERENCES users(id),
+    asked_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    answer        TEXT,
+    answered_by   INTEGER REFERENCES users(id),
+    answered_at   TEXT,
+    closed_by     INTEGER REFERENCES users(id),
+    closed_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_mr_queries_encounter_id ON mr_queries(encounter_id);
+CREATE INDEX IF NOT EXISTS ix_mr_queries_patient_id ON mr_queries(patient_id);
+CREATE INDEX IF NOT EXISTS ix_mr_queries_doctor ON mr_queries(doctor_id, status);
+CREATE TABLE IF NOT EXISTS mr_roi_requests (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_no         TEXT    NOT NULL UNIQUE,
+    patient_id         INTEGER NOT NULL REFERENCES patients(id),
+    requester_type     TEXT    NOT NULL,
+    requester_name     TEXT    NOT NULL,
+    requester_id_no    TEXT,
+    relation           TEXT,
+    purpose            TEXT    NOT NULL,
+    items              TEXT    NOT NULL,
+    authorisation_ref  TEXT,
+    status             TEXT    NOT NULL DEFAULT 'Received',
+    received_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by        INTEGER REFERENCES users(id),
+    due_date           TEXT    NOT NULL,
+    decided_by         INTEGER REFERENCES users(id),
+    decided_at         TEXT,
+    decision_note      TEXT,
+    delivery           TEXT,
+    pages              INTEGER,
+    released_by        INTEGER REFERENCES users(id),
+    released_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_mr_roi_requests_patient_id ON mr_roi_requests(patient_id);

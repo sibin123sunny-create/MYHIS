@@ -1,0 +1,7 @@
+<div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Since") }}</th><th>{{ tr("Days") }}</th><th>{{ tr("Missing") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Reference") }}</th>{% if show_doctor %}<th>{{ tr("Doctor") }}</th>{% endif %}</tr></thead>
+  <tbody>{% for x in rows %}{% set r = x.r %}<tr><td class="nowrap">{{ r.at|nice_date if r.at else '—' }}</td>
+    <td>{{ x.days }}{% if x.delinquent %} <span class="badge allergy">{{ tr("Delinquent") }}</span>{% endif %}</td>
+    <td><a href="{{ mr_link(r) }}">{{ tr(MR_KINDS[r.kind]) }}</a></td><td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td><td>{{ r.ref or '' }}</td>
+    {% if show_doctor %}<td>{{ r.doctor_name or '—' }}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("No incomplete records.") }}</td></tr>{% endfor %}</tbody></table></div>

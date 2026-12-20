@@ -9,7 +9,8 @@
     <p class="muted">{{ day|nice_date }}{% if counts.waiting_open %} · {{ counts.waiting_open }} {{ tr("in clinic") }}{% endif %}{% if counts.seen %} · {{ counts.seen }} {{ tr("seen") }}{% endif %}</p>
   </div>
   <div class="actions">
-    {% if can('encounters') %}<a class="btn" href="{{ url_for('encounters.token_display') }}" target="_blank">{{ tr("Token display screen") }}</a>{% endif %}
+{% if g.user.doctor_id %}<a class="btn ghost" href="{{ url_for('mrdoc.mine') }}">{{ tr("My incomplete records") }}</a>{% endif %}
+        {% if can('encounters') %}<a class="btn" href="{{ url_for('encounters.token_display') }}" target="_blank">{{ tr("Token display screen") }}</a>{% endif %}
   </div>
 </div>
 

@@ -72,6 +72,9 @@ MOVE = [
     ("path_cases", "patient_id", "pathology cases"),
     ("micro_cases", "patient_id", "microbiology cases"),
     ("mort_deaths", "patient_id", "death records"),
+    ("mr_coding", "patient_id", "coding abstracts"),
+    ("mr_queries", "patient_id", "coder queries"),
+    ("mr_roi_requests", "patient_id", "release-of-information requests"),
     ("nb_referrals", "patient_id", "newborn referrals"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.

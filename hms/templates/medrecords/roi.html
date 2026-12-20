@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Release of information") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Release of information") }}</h1></div>
+{% include "medrecords/_nav.html" %}
+<nav class="tabs">{% for t in ['Open', 'Closed'] %}<a href="{{ url_for('mr.roi', show=t) }}" class="{{ 'on' if t == show }}">{{ tr(t) }}</a>{% endfor %}</nav>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Request") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Requester") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td><a class="mono" href="{{ url_for('mr.roi_view', rid=r.id) }}">{{ r.request_no }}</a></td><td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td>
+    <td>{{ r.requester_name }} <span class="muted small">{{ tr(r.requester_type) }}</span></td>
+    <td class="nowrap">{{ r.due_date|nice_date }}{% if r.status in ('Received', 'Approved') and r.due_date < today_iso %} <span class="badge allergy">{{ tr("Overdue") }}</span>{% endif %}</td><td>{{ tr(r.status) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can('medical_records', 'create') %}<section class="card"><h2>{{ tr("New request") }}</h2>
+  <form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><label>{{ tr("Patient MRN") }}<b class="star">*</b></label><input name="mrn" required maxlength="20"></div>
+    <div class="fld"><label>{{ tr("Requester") }}<b class="star">*</b></label><select name="requester_type" required>{% for x in requesters %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld span2"><label>{{ tr("Requester's name") }}<b class="star">*</b></label><input name="requester_name" required maxlength="150"></div>
+    <div class="fld"><label>{{ tr("ID number") }}</label><input name="requester_id_no" maxlength="40"></div>
+    <div class="fld"><label>{{ tr("Relation") }}</label><input name="relation" maxlength="60"></div>
+    <div class="fld span2"><label>{{ tr("Authorisation / order reference") }}</label><input name="authorisation_ref" maxlength="100"></div>
+    <div class="fld span4"><label>{{ tr("Purpose") }}<b class="star">*</b></label><input name="purpose" required maxlength="300"></div>
+    <div class="fld span4">{% for i in items %}<label class="check small"><input type="checkbox" name="items" value="{{ i }}"> {{ tr(i) }}</label> {% endfor %}</div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Receive request") }}</button></div></form></section>{% endif %}
+{% endblock %}

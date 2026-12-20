@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("My incomplete records") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("My incomplete records") }}</h1></div>
+{% if not has_doctor %}<p class="muted">{{ tr("Your login is not linked to a doctor.") }}</p>{% else %}
+<section class="card"><h2>{{ tr("Queries from medical records") }}</h2>
+  {% for q in queries %}<div class="small"><strong>{{ q.encounter_no }}</strong> · {{ q.patient_name }} <span class="mono muted">{{ q.mrn }}</span> · {{ q.question }}
+    {% if can('emr_patients', 'consult') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="query_id" value="{{ q.id }}">
+      <input name="answer" maxlength="1000" class="grow" required placeholder="{{ tr('Your answer') }}" aria-label="{{ tr('Your answer') }}"><button class="btn small">{{ tr("Answer") }}</button></form>{% endif %}</div>
+  {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+<section class="card"><h2>{{ tr("Incomplete records") }}</h2><p class="muted small">{{ tr("A record still incomplete after %(n)s days is delinquent.", n=delinquent_days) }}</p>
+  {% set show_doctor = false %}{% include "medrecords/_deficiencies.html" %}</section>
+{% endif %}
+{% endblock %}

@@ -1231,6 +1231,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/mortuary/<int:did>/tag` | `mortuary.tag` | mortuary (print) | Body identification tag with the tag number as Code 128 (audited). (MO) |
 | GET, POST | `/mortuary/slots` | `mortuary.slots` | mortuary (view; POST edit) | Fridge slots: add, activate / deactivate (not while occupied). (MO) |
 | GET | `/mortuary/report` | `mortuary.report` | mortuary (view) | Deaths in a period by place, manner and underlying cause; `format=csv` (audited). (MO) |
+| GET | `/records/` | `mr.index` | medical_records (view) | Chart deficiencies (computed: visit without diagnosis, note pending verification, summary not verified, discharged without diagnosis, verbal order, death not certified) by doctor; delinquent after 30 days; `doctor_id` filter. (MR) |
+| GET | `/records/coding` | `mr.coding` | medical_records (view) | Coding queue: closed OP / ER visits and discharged admissions of the last 90 days, to code / coded. (MR) |
+| GET, POST | `/records/coding/<int:eid>` | `mr.code_visit` | medical_records (view; POST edit) | Coded abstract (principal + secondary ICD-10 checked, procedures, note; refused with an open query), query to the doctor, close an answered query. (MR) |
+| GET, POST | `/records/roi` | `mr.roi` | medical_records (view; POST create) | Release-of-information requests (open / closed, overdue) and a new request (requester, purpose, items, authorisation / order reference; due in 30 days). (MR) |
+| GET, POST | `/records/roi/<int:rid>` | `mr.roi_view` | medical_records (view; POST create / approve / release) | Request: authorisation reference, approve (third party needs the authorisation; deceased → next of kin) / reject with a reason, record the release (delivery, pages). (MR) |
+| GET, POST | `/emr/my-records/` | `mrdoc.mine` | emr_patients (view; POST consult) | The signed-in doctor's incomplete records and the coders' queries to answer. (MR) |
 | GET | `/radiology/` | `radiology.worklist` | rad_worklist | Worklist |
 | GET | `/radiology/authorise` | `radiology.authorise` | rad_authorise | Authorise |
 | GET,POST | `/radiology/authorise/<int:rid>` | `radiology.authorise_result` | rad_authorise | Authorise result |

@@ -16207,3 +16207,71 @@ def test_mo_mortuary_death_certificate_body_release(client, app):
     assert "Deaths in the period" in rep and d["death_no"] in rep
     csv_r = client.get("/mortuary/report?from=2000-01-01&to=2100-01-01&format=csv")
     assert csv_r.mimetype == "text/csv" and "I21.9" in csv_r.get_data(as_text=True)
+
+
+def test_mr_medical_records_deficiencies_coding_roi(client, app):
+    """MR: a visit closed without a diagnosis is a deficiency (the doctor sees it), the coder's codes are checked, a query
+    blocks coding until the doctor answers and the coder closes it; release of information needs the authorisation for a
+    third party, a court order reference, approval, then the release."""
+    login(client)
+    make_user(client, app, "mr_doc", privs=["emr_patients:view", "emr_patients:consult"])
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        db.execute("UPDATE encounters SET status = 'Closed', closed_at = datetime('now', 'localtime', '-40 days') WHERE id = ?", (eid,))
+        db.execute("UPDATE users SET doctor_id = ? WHERE username = 'mr_doc'", (e["doctor_id"],))
+        for code, desc in (("J18.9", "Pneumonia, unspecified"), ("I10", "Essential hypertension")):
+            db.execute("INSERT OR IGNORE INTO icd10_codes (code, description) VALUES (?, ?)", (code, desc))
+        mrn = db.execute("SELECT mrn FROM patients WHERE id = ?", (e["patient_id"],)).fetchone()[0]
+        db.commit()
+    page = client.get("/records/").get_data(as_text=True)
+    assert "Visit closed without a diagnosis" in page and "Delinquent" in page and e["encounter_no"] in page
+    t = token(client, f"/records/coding/{eid}")
+    assert e["encounter_no"] in client.get("/records/coding").get_data(as_text=True)
+    post = lambda **kw: client.post(f"/records/coding/{eid}", data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Enter one principal diagnosis code from the ICD-10 list." in post(action="code", principal="ZZZ.9")
+    assert "Query sent to the doctor." in post(action="query", question="Pneumonia or bronchitis? No diagnosis was recorded.")
+    assert "Close the open queries before coding the visit." in post(action="code", principal="J18.9")
+    # the doctor answers from his own list
+    relogin(client, "mr_doc")
+    mine = client.get("/emr/my-records/").get_data(as_text=True)
+    assert "Pneumonia or bronchitis?" in mine and "Visit closed without a diagnosis" in mine
+    with app.app_context():
+        qid = get_db().execute("SELECT id FROM mr_queries WHERE encounter_id = ?", (eid,)).fetchone()[0]
+    t2 = token(client, "/emr/my-records/")
+    r = client.post("/emr/my-records/", data={"_csrf": t2, "query_id": qid, "answer": "Community-acquired pneumonia"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Answer sent to the coder." in r
+    assert client.get("/records/").status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, f"/records/coding/{eid}")
+    assert "Query closed." in post(action="close_query", query_id=qid)
+    assert "Not in the ICD-10 list: Q99.X." in post(action="code", principal="J18.9", secondary="I10, Q99.X")
+    assert "coded." in post(action="code", principal="J18.9", secondary="I10, J18.9")
+    with app.app_context():
+        c = get_db().execute("SELECT * FROM mr_coding WHERE encounter_id = ?", (eid,)).fetchone()
+    assert c["principal"] == "J18.9" and c["secondary"] == "I10"
+    assert e["encounter_no"] in client.get("/records/coding?show=Coded").get_data(as_text=True)
+    # release of information
+    t = token(client, "/records/roi")
+    r = client.post("/records/roi", data={"_csrf": t, "mrn": mrn, "requester_type": "Court / police", "requester_name": "Riyadh court",
+                                         "purpose": "Case 12", "items": "Full record copy"}, follow_redirects=True).get_data(as_text=True)
+    assert "Enter the court / police order reference." in r
+    r = client.post("/records/roi", data={"_csrf": t, "mrn": mrn, "requester_type": "Insurer", "requester_name": "Bupa Arabia",
+                                         "purpose": "Claim review", "items": ["Discharge summary", "Laboratory results"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "received." in r
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM mr_roi_requests").fetchone()[0]
+    url = f"/records/roi/{rid}"
+    rpost = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "A third party needs the patient&#39;s signed authorisation: enter its reference." in rpost(what="approve")
+    assert "The request must be approved first." in rpost(what="release", delivery="Email (encrypted)")
+    rpost(what="authorisation", authorisation_ref="Signed form 2026-551")
+    assert "Request approved." in rpost(what="approve")
+    assert "Choose how the copies are delivered." in rpost(what="release", delivery="Fax")
+    assert "Release recorded." in rpost(what="release", delivery="Email (encrypted)", pages="12")
+    with app.app_context():
+        r = get_db().execute("SELECT * FROM mr_roi_requests WHERE id = ?", (rid,)).fetchone()
+    assert r["status"] == "Released" and r["pages"] == 12

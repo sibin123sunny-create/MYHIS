@@ -1768,6 +1768,29 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## MR — Medical records (20 Dec, user: "Start Medical records") — built
+
+Recommended options taken (CBAHI medical records chapter: records completed within a set time after discharge,
+abbreviation / signature rules, release of information with authorisation; AHIMA / Joint Commission record-completion
+practice – a chart incomplete 30 days after discharge is *delinquent*; Saudi PDPL – a data subject's access request
+answered within 30 days, disclosure to a third party needs consent or a legal basis):
+- **Module *Medical Records*** (menu `medical_records` view / edit / create / approve / release, granted by hand; the
+  doctor side `mrdoc` /emr/my-records on `emr_patients`).
+- **Chart deficiencies (computed, nothing stored):** closed OP / ER visit without a diagnosis; note pending
+  verification; admission with discharge advised and no verified discharge summary; discharged admission without a
+  diagnosis on its visit; verbal order not verified; registered death not certified. Grouped by the responsible
+  doctor, age in days, *delinquent* after 30 days. Doctors see their own list (users.doctor_id) and the coders'
+  queries addressed to them.
+- **Coding:** queue of discharged admissions and closed OP / ER visits (last 90 days) not yet coded. The coder records
+  the coded abstract (`mr_coding`: principal and secondary ICD-10 codes checked against the code master – the
+  clinician's diagnoses stay untouched –, procedures, note) or sends a query to the doctor (`mr_queries`: Open →
+  Answered by the doctor → Closed by the coder); a visit with an open query can't be marked coded.
+- **Release of information** (`mr_roi_requests`): requester (patient, guardian / next of kin, insurer, court / police,
+  another hospital, other), purpose, items, the patient's signed authorisation reference (not needed for the patient
+  himself or a court / police order – the order reference instead), due 30 days after receipt; Received → Approved /
+  Rejected (reason) → Released (delivery, pages); a deceased patient's records go to the next of kin with proof of
+  relation. Overdue requests flagged.
+
 ## MO — Mortuary (20 Dec, user: "Start Mortuary") — built
 
 Until now a death was noted separately in the ER disposition (the only place that marked the patient Deceased), the IP

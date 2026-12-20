@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **40**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **41**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -91,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~25 min, 327 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~25 min, 328 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -167,6 +167,16 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Medical records (MR, 20 Dec)** (`medrecords.py`, blueprint `mr` /records, module *Medical Records*, menu
+  `medical_records` view / create / edit / approve / release, granted by hand; doctor side `mrdoc` /emr/my-records on
+  `emr_patients`, link *My incomplete records* on the EMR patient list for logins with a doctor): chart deficiencies
+  computed (`DEFICIENCY_SQL`: closed OP / ER visit without diagnosis, note pending verification, discharge advised
+  without verified summary, discharged admission without diagnosis, verbal order pending, death not certified), per
+  doctor, delinquent after 30 days; coding queue (closed / discharged, last 90 days) with the coder's abstract
+  (`mr_coding`, ICD-10 checked, clinician's diagnoses untouched) and queries (`mr_queries` Open → Answered by the doctor
+  → Closed; coding refused while one is open); release of information (`mr_roi_requests`, due 30 days – PDPL; a third
+  party needs the authorisation reference, court / police the order reference, a deceased patient's records go to the
+  next of kin; approve → release with delivery and pages).
 - **Mortuary (MO, 20 Dec)** (`mortuary.py`, blueprint `mortuary` /mortuary, module *Mortuary*, menu `mortuary`
   view / create / edit / verify / release / print, granted by hand): one `mort_deaths` per patient; *Deaths to register*
   is computed (`PENDING_SQL`: ER disposition Deceased, IP `discharge_type = 'Death'`, neonatal death, ICU / NICU Died,
@@ -865,7 +875,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
 
 ---
 

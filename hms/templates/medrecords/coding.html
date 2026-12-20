@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Coding") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Coding") }}</h1></div>
+{% include "medrecords/_nav.html" %}
+<p class="muted small">{{ tr("Closed visits and discharged admissions of the last %(n)s days.", n=days) }}</p>
+<nav class="tabs">{% for t in ['To code', 'Coded'] %}<a href="{{ url_for('mr.coding', show=t) }}" class="{{ 'on' if t == show }}">{{ tr(t) }}</a>{% endfor %}</nav>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Closed / discharged") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Queries") }}</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="nowrap">{{ r.at|nice_date if r.at else '—' }}</td><td>{{ r.encounter_no }} <span class="muted small">{{ r.encounter_type }}</span></td>
+    <td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td><td>{{ r.doctor_name }}</td><td>{{ r.open_queries or '' }}</td>
+    <td><a class="btn small" href="{{ url_for('mr.code_visit', eid=r.encounter_id) }}">{{ tr("Open") }}</a></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("Nothing to code.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

@@ -1,0 +1,3 @@
+<nav class="tabs"><a href="{{ url_for('mr.index') }}" class="{{ 'on' if request.endpoint == 'mr.index' }}">{{ tr("Chart deficiencies") }}</a>
+  <a href="{{ url_for('mr.coding') }}" class="{{ 'on' if request.endpoint in ('mr.coding', 'mr.code_visit') }}">{{ tr("Coding") }}</a>
+  <a href="{{ url_for('mr.roi') }}" class="{{ 'on' if request.endpoint in ('mr.roi', 'mr.roi_view') }}">{{ tr("Release of information") }}</a></nav>
