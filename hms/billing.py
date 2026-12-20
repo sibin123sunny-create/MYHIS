@@ -136,10 +136,16 @@ def cancel(db, b, reason, refund_mode=None):
     credit note first (ZATCA)."""
     from .einvoice import credit_on_cancel
     credit_on_cancel(db, b, reason)
-    if b["paid"] > 0:
+    adv = db.execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ? AND mode = 'Advance'", (b["id"],)).fetchone()[0]
+    if adv > 0.004:  # FA2: the part paid from the patient's advance goes back to the advance balance
+        pay = db.execute("""INSERT INTO payments (bill_id, amount, mode, reference, received_by)
+                            VALUES (?, ?, 'Advance', 'Returned to the patient advance', ?)""", (b["id"], -adv, g.user["id"])).lastrowid
+        db.execute("INSERT INTO advance_allocations (patient_id, bill_id, payment_id, amount, created_by) VALUES (?, ?, ?, ?, ?)",
+                   (b["patient_id"], b["id"], pay, -adv, g.user["id"]))
+    if b["paid"] - adv > 0.004:
         db.execute("""INSERT INTO payments (bill_id, amount, mode, reference, received_by)
                       VALUES (?, ?, ?, 'Refund on cancellation', ?)""",
-                   (b["id"], -b["paid"], refund_mode or "Cash", g.user["id"]))
+                   (b["id"], -(b["paid"] - adv), refund_mode or "Cash", g.user["id"]))
     db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, b["id"]))
     recalc(db, b["id"])
     audit("cancel", "bill", b["id"])

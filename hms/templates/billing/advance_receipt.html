@@ -1,0 +1,16 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}
+{% block title %}{{ a.adv_no }}{% endblock %}
+{% block sheet %}
+<h1>{{ bi("Advance receipt") if a.amount > 0 else bi("Advance refund voucher") }}{% if copy %} · {{ bi("COPY") }}{% endif %}</h1>
+<p class="mono"><strong>{{ a.adv_no }}</strong> · {{ a.created_at[:16] }}</p>
+<table>
+  <tr><th>{{ bi("Patient") }}</th><td>{{ a.patient_name }} <span class="mono">{{ a.mrn }}</span></td></tr>
+  <tr><th>{{ bi("Amount") }}</th><td><strong>{{ '%.2f'|format(a.amount|abs) }}</strong> SAR</td></tr>
+  <tr><th>{{ bi("Payment method") }}</th><td>{{ a.mode }}{% if a.reference %} · {{ a.reference }}{% endif %}</td></tr>
+  <tr><th>{{ bi("Advance balance") }}</th><td>{{ '%.2f'|format(bal) }}</td></tr>
+  <tr><th>{{ bi("Received by") }}</th><td>{{ a.by_name or '' }}</td></tr>
+</table>
+<p class="small">{{ bi("Keep this receipt: it is needed for any refund of the unused balance.") }}</p>
+<p class="sign">{{ bi("Signature") }}: ______________________</p>
+{% endblock %}

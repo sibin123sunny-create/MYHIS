@@ -660,6 +660,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/billing/cashier/payment/<int:pid>/mode` | `cashier.change_mode` | cashier_shifts (edit) | Change a payment's method with a reason (not after finance received its shift, not an insurer remittance). |
 | GET | `/billing/receipts/<int:pid>` | `receipts.receipt` | billing (view) | Payment receipt (RCT…) or refund voucher (RFV…) print, bilingual; a reprint is marked COPY (audited) (FA1). |
 | GET, POST | `/billing/receipts/discount-authority` | `receipts.authority` | billing (approve) | Discount authority per user (maximum % / amount per bill), authority required switch, cash refund limit (FA1). |
+| GET | `/billing/advances/` | `advances.index` | billing (view) | Patient advances: open by MRN, patients with a balance, refunds waiting for approval (FA2). |
+| GET, POST | `/billing/advances/patient/<int:pid>` | `advances.patient` | billing (view; create to receive, edit to apply, cancel to refund) | A patient's advances: receive (ADV…), apply to unpaid bills (payment mode Advance), refund the unused balance (approval above the limit). |
+| POST | `/billing/advances/refund/<int:aid>` | `advances.decide` | billing (approve) | Approve (not the requester) or reject a pending advance refund. |
+| GET | `/billing/advances/receipt/<int:aid>` | `advances.receipt` | billing (view) | Advance receipt / refund voucher print, bilingual, COPY on reprint (audited). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

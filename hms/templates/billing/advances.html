@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Patient advances") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Patient advances") }}</h1><a class="btn ghost" href="{{ url_for('billing.index') }}">{{ tr("← Bills") }}</a></div>
+<form class="toolbar" method="get"><input name="mrn" value="{{ mrn }}" placeholder="{{ tr('MRN') }}" aria-label="{{ tr('MRN') }}" required><button class="btn">{{ tr("Open") }}</button></form>
+{% if pending %}<section class="card"><h2>{{ tr("Refunds waiting for approval") }}</h2>
+  {% for a in pending %}<div class="inline-row small"><a href="{{ url_for('advances.patient', pid=a.patient_id) }}">{{ a.full_name }} <span class="mono">{{ a.mrn }}</span></a> · {{ '%.2f'|format(-a.amount) }} · {{ a.mode }} · {{ a.note or '' }} · {{ a.by_name or '' }}
+    {% if can('billing', 'approve') %}<form method="post" action="{{ url_for('advances.decide', aid=a.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="approve"><button class="btn small primary">{{ tr("Approve") }}</button></form>
+    <form method="post" action="{{ url_for('advances.decide', aid=a.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="reject"><input name="reject_reason" maxlength="200" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small">{{ tr("Reject") }}</button></form>{% endif %}</div>{% endfor %}
+</section>{% endif %}
+<section class="card"><h2>{{ tr("Patients with an advance balance") }}</h2>
+  {% for h in holders %}<p class="small"><a href="{{ url_for('advances.patient', pid=h.id) }}">{{ h.full_name }} <span class="mono">{{ h.mrn }}</span></a> · {{ '%.2f'|format(h.bal) }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+</section>
+{% endblock %}

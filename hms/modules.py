@@ -77,7 +77,7 @@ MODULES = {
             {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",
              "blueprints": ["encounters"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
-            {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing", "billcancel", "receipts"],
+            {"key": "billing", "label": "Billing", "endpoint": "billing.index", "blueprints": ["billing", "billcancel", "receipts", "advances"],
              "actions": ["view", "create", "edit", "cancel", "approve", "print"]},
             {"key": "cashier_shifts", "label": "Cashier Shift", "endpoint": "cashier.index", "blueprints": ["cashier"],
              "actions": ["view", "create", "edit", "approve"]},

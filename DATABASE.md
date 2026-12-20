@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 337 tables, 32 domains |
+| Size today | 339 tables, 32 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,13 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Patient advances (FA2)
+
+`patient_advances` (`adv_no` UNIQUE ADV + year + 6 digits, patient, amount – negative for a refund –, mode, reference,
+note, status Done / Pending / Rejected, `shift_id`, print count, approved by / at). `advance_allocations` (patient, bill,
+payment – mode *Advance* –, amount; negative when a cancelled bill returns it to the balance). Balance = Done advances −
+allocations.
 
 #### Receipts and discount authority (FA1)
 

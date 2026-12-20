@@ -92,15 +92,15 @@ def authority():
         f = request.form
         back = url_for("receipts.authority")
         if f.get("what") == "settings":
-            lim = finite_float(f.get("cash_refund_limit") or "")
+            lim = f.get("cash_refund_limit", type=finite_float)
             if lim is None or lim < 0:
                 raise RuleError("Enter the cash refund limit (0 or more).", back=back)
             db.execute("UPDATE compliance_settings SET discount_authority_required = ?, cash_refund_limit = ? WHERE id = 1",
                        (1 if f.get("required") else 0, lim))
         elif f.get("what") == "user":
             u = db.execute("SELECT id FROM users WHERE id = ? AND active = 1", (f.get("user_id", type=int),)).fetchone()
-            pct = finite_float(f.get("max_pct") or "") if f.get("max_pct") else None
-            amt = finite_float(f.get("max_amount") or "") if f.get("max_amount") else None
+            pct = f.get("max_pct", type=finite_float) if f.get("max_pct") else None
+            amt = f.get("max_amount", type=finite_float) if f.get("max_amount") else None
             if u is None:
                 raise RuleError("Choose the user.", back=back)
             if pct is None and amt is None:

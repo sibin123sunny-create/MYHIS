@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Patient advances") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ p.full_name }} <span class="mono muted">{{ p.mrn }}</span></h1><p>{{ tr("Advance balance") }}: <strong>{{ '%.2f'|format(bal) }}</strong></p></div>
+  <a class="btn ghost" href="{{ url_for('advances.index') }}">{{ tr("← Patient advances") }}</a></div>
+{% if can('billing', 'create') %}<section class="card"><h2>{{ tr("Receive an advance") }}</h2>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="deposit">
+    <input type="number" name="amount" step="0.01" min="0.01" required placeholder="{{ tr('Amount') }}" aria-label="{{ tr('Amount') }}">
+    <select name="mode" aria-label="{{ tr('Mode') }}">{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select>
+    <input name="reference" maxlength="100" placeholder="{{ tr('Reference') }}" aria-label="{{ tr('Reference') }}"><input name="note" maxlength="200" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn primary">{{ tr("Receive") }}</button></form>
+</section>{% endif %}
+{% if can('billing', 'edit') and bills and bal > 0 %}<section class="card"><h2>{{ tr("Apply to a bill") }}</h2>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="apply">
+    <select name="bill_id" aria-label="{{ tr('Bill') }}">{% for b in bills %}<option value="{{ b.id }}">{{ b.bill_no }} · {{ tr("due") }} {{ '%.2f'|format(b.net - b.paid) }}</option>{% endfor %}</select>
+    <input type="number" name="amount" step="0.01" min="0.01" placeholder="{{ tr('Amount (blank: what is due)') }}" aria-label="{{ tr('Amount') }}"><button class="btn">{{ tr("Apply") }}</button></form>
+</section>{% endif %}
+{% if can('billing', 'cancel') and bal > 0 %}<section class="card"><h2>{{ tr("Refund the unused balance") }}</h2>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="refund">
+    <input type="number" name="amount" step="0.01" min="0.01" max="{{ bal }}" value="{{ '%.2f'|format(bal) }}" aria-label="{{ tr('Amount') }}">
+    <select name="mode" aria-label="{{ tr('Refund by') }}">{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select>
+    <input name="reference" maxlength="100" placeholder="{{ tr('Reference') }}" aria-label="{{ tr('Reference') }}"><input name="note" maxlength="200" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn danger">{{ tr("Refund") }}</button></form>
+</section>{% endif %}
+<section class="card"><h2>{{ tr("Advances and refunds") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Number") }}</th><th>{{ tr("When") }}</th><th class="right">{{ tr("Amount") }}</th><th>{{ tr("Mode") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+  <tbody>{% for a in rows %}<tr><td class="mono">{{ a.adv_no }}</td><td>{{ a.created_at[:16] }} · {{ a.by_name or '' }}</td><td class="right">{{ '%.2f'|format(a.amount) }}</td><td>{{ a.mode }}{% if a.note %} <span class="muted small">{{ a.note }}</span>{% endif %}</td><td>{{ tr(a.status) }}</td>
+    <td>{% if a.status == 'Done' %}<a href="{{ url_for('advances.receipt', aid=a.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if allocs %}<h3>{{ tr("Applied to bills") }}</h3>{% for x in allocs %}<p class="small">{{ x.created_at[:16] }} · <a class="mono" href="{{ url_for('billing.view', bid=x.bill_id) }}">{{ x.bill_no }}</a> · {{ '%.2f'|format(x.amount) }}</p>{% endfor %}{% endif %}
+</section>
+{% endblock %}

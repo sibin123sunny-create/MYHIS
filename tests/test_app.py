@@ -17077,3 +17077,54 @@ def test_fa1_receipts_refund_vouchers_discount_authority(client, app):
     assert "Refund voucher" in client.get(f"/billing/receipts/{ref['id']}").get_data(as_text=True)
     relogin(client, "admin", "admin-pass-123")
     assert "Discount authority" in client.get("/billing/receipts/discount-authority").get_data(as_text=True)
+
+
+def test_fa2_patient_advance_apply_cancel_refund_approval(client, app):
+    """FA2: an advance is received (ADV receipt, on the cashier's shift), applied to an unpaid bill (payment mode Advance,
+    bill paid), cancelling that bill returns the money to the advance balance, the unused balance is refunded – above the
+    limit a cashier's refund waits for a supervisor (not the requester)."""
+    login(client)
+    make_user(client, app, "cash3", privs=["billing:view", "billing:create", "billing:edit", "billing:cancel",
+                                           "cashier_shifts:view", "cashier_shifts:create"])
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+        net = db.execute("SELECT net FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+    relogin(client, "cash3")
+    t = token(client, "/billing/cashier/")
+    client.post("/billing/cashier/", data={"_csrf": t, "what": "open", "opening_float": "0"})
+    url = f"/billing/advances/patient/{pid}"
+    post = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "received." in post(what="deposit", amount="1000", mode="Cash")
+    assert "applied to" in post(what="apply", bill_id=bid)
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+        adv = db.execute("SELECT * FROM patient_advances WHERE patient_id = ?", (pid,)).fetchone()
+        from hms.advances import balance
+        from hms.cashier import totals
+        assert b["status"] == "Paid" and adv["adv_no"].startswith("ADV") and adv["shift_id"]
+        assert balance(db, pid) == round(1000 - net, 2)
+        t2 = totals(db, adv["shift_id"])
+        assert t2["collected"] == 1000  # the advance counts once; its application to the bill doesn't
+    assert "Advance receipt" in client.get(f"/billing/advances/receipt/{adv['id']}").get_data(as_text=True)
+    # cancel the bill: the advance part returns to the balance
+    tb = token(client, f"/billing/{bid}")
+    client.post(f"/billing/{bid}/cancel", data={"_csrf": tb, "reason": "Patient left", "refund_mode": "Cash"})
+    with app.app_context():
+        assert balance(get_db(), pid) == 1000
+    # refund 1000 > approval limit 500: waits for a supervisor
+    assert "Enter the reason for the refund." in post(what="refund", amount="1000", mode="Card")
+    assert "needs a supervisor" in post(what="refund", amount="1000", mode="Card", note="Treatment abroad")
+    with app.app_context():
+        req = get_db().execute("SELECT id FROM patient_advances WHERE status = 'Pending'").fetchone()[0]
+        assert balance(get_db(), pid) == 1000
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/billing/advances/")
+    assert "Refunds waiting for approval" in client.get("/billing/advances/").get_data(as_text=True)
+    assert "Refund approved." in client.post(f"/billing/advances/refund/{req}", data={"_csrf": t, "decision": "approve"},
+                                             follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert balance(get_db(), pid) == 0

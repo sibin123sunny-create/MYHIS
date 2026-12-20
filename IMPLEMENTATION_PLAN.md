@@ -1781,7 +1781,7 @@ the final 388 – not built: e-invoicing completion is phase 49). Recommended op
   without a row keeps today's behaviour (fail open) unless `compliance_settings.discount_authority_required` is on;
   discounts above the authority are refused with the limit named; every discount needs a reason (`bills.discount_reason`).
   Refunds above `compliance_settings.cash_refund_limit` (default SAR 5,000) can't be paid in cash.
-- **FA2 Patient advances (deposits on account)** for outpatients: deposit receipt, applied to bills (allocation), unused
+- **FA2 Patient advances (deposits on account) (built 21 Dec)** for outpatients: deposit receipt, applied to bills (allocation), unused
   balance refunded with approval; IP deposits stay on the IP account.
 - **FA3 Corporate credit accounts**: companies (not insurers) billed on credit with a credit limit, monthly statement,
   receipts against the statement.

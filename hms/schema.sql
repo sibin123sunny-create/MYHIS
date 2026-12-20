@@ -5206,3 +5206,33 @@ CREATE TABLE IF NOT EXISTS discount_authority (
     set_by      INTEGER REFERENCES users(id),
     set_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+
+-- FA2 patient advances (deposits on account) and their application to bills
+CREATE TABLE IF NOT EXISTS patient_advances (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    adv_no       TEXT    NOT NULL UNIQUE,
+    patient_id   INTEGER NOT NULL REFERENCES patients(id),
+    amount       REAL    NOT NULL,
+    mode         TEXT,
+    reference    TEXT,
+    note         TEXT,
+    status       TEXT    NOT NULL DEFAULT 'Done',
+    shift_id     INTEGER REFERENCES cashier_shifts(id),
+    print_count  INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by   INTEGER REFERENCES users(id),
+    approved_by  INTEGER REFERENCES users(id),
+    approved_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_patient_advances_patient_id ON patient_advances(patient_id);
+CREATE TABLE IF NOT EXISTS advance_allocations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    bill_id     INTEGER NOT NULL REFERENCES bills(id),
+    payment_id  INTEGER REFERENCES payments(id),
+    amount      REAL    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_advance_allocations_patient_id ON advance_allocations(patient_id);
+CREATE INDEX IF NOT EXISTS ix_advance_allocations_bill_id ON advance_allocations(bill_id);

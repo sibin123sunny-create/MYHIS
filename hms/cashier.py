@@ -52,7 +52,9 @@ def totals(db, sid):
     """Per payment mode: collections, refunds, net; and the overall figures."""
     rows = db.execute("""SELECT mode, COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0) AS collected,
                                 COALESCE(-SUM(CASE WHEN amount < 0 THEN amount END), 0) AS refunded, COUNT(*) AS n
-                         FROM payments WHERE shift_id = ? GROUP BY mode ORDER BY mode""", (sid,)).fetchall()
+                         FROM (SELECT mode, amount FROM payments WHERE shift_id = ? AND mode != 'Advance'
+                               UNION ALL SELECT mode, amount FROM patient_advances WHERE shift_id = ? AND status = 'Done')
+                         GROUP BY mode ORDER BY mode""", (sid, sid)).fetchall()
     modes = [{"mode": r["mode"], "collected": round(r["collected"], 2), "refunded": round(r["refunded"], 2),
               "net": round(r["collected"] - r["refunded"], 2), "n": r["n"]} for r in rows]
     cash = next((m["net"] for m in modes if (m["mode"] or "").lower() == "cash"), 0.0)
@@ -83,7 +85,7 @@ def index():
                 abort(403)
             if mine:
                 raise RuleError("You already have an open shift.", back=back)
-            fl = finite_float(f.get("opening_float") or "0")
+            fl = f.get("opening_float", type=finite_float)
             if fl is None or fl < 0:
                 raise RuleError("Enter the opening cash float (0 or more).", back=back)
             sid = db.execute("INSERT INTO cashier_shifts (user_id, opening_float) VALUES (?, ?)", (g.user["id"], fl)).lastrowid
@@ -94,7 +96,7 @@ def index():
                 abort(403)
             if mine is None:
                 raise RuleError("You have no open shift.", back=back)
-            counted = finite_float(f.get("cash_counted") or "")
+            counted = f.get("cash_counted", type=finite_float)
             if counted is None or counted < 0:
                 raise RuleError("Enter the cash counted in the drawer.", back=back)
             t = totals(db, mine["id"])
@@ -174,6 +176,8 @@ def change_mode(pid):
         raise RuleError("The payment already has this method.", back=back)
     if not reason:
         raise RuleError("Enter the reason for changing the payment method.", back=back)
+    if py["mode"] == "Advance":
+        raise RuleError("A payment from the patient's advance can't change method.", back=back)
     if py["payer"] == "Insurer":
         raise RuleError("An insurer's remittance is changed in Insurance → Reconciliation.", back=back)
     if py["shift_id"]:
