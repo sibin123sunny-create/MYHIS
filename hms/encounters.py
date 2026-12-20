@@ -158,7 +158,7 @@ def patient_search():
     return search()
 
 
-def read_form(f, db, patient_id, fixed_doctor=None):
+def read_form(f, db, patient_id, fixed_doctor=None, keep_corporate=None):
     """Encounter fields from the form. The encounter type (`encounter_type_id`) must be one the doctor sees; it sets
     OP / ER (`encounter_type`) and New / Follow-up (`visit_type`). Older clients may send encounter_type OP / ER and
     visit_type New / Follow-up instead: the doctor's first matching type is used."""
@@ -210,6 +210,14 @@ def read_form(f, db, patient_id, fixed_doctor=None):
                 errors.append("The insurance was found not eligible: choose Self pay, or enter the reason to bill the insurer anyway.")
     else:
         data["insurance_id"] = None
+    data["corporate_id"] = None
+    if data["payer_type"] == "Corporate":  # FA3: the company paying, within its credit limit
+        from .corporate import credit_problem
+        data["corporate_id"] = f.get("corporate_id", type=int)
+        if not data["corporate_id"]:
+            errors.append("Choose the company paying for the visit.")
+        elif data["corporate_id"] != keep_corporate and credit_problem(db, data["corporate_id"]):
+            errors.append(credit_problem(db, data["corporate_id"]))
     if data["referral_source"] and data["referral_source"] not in lk["referral_source"]:
         errors.append("Choose a valid referral source.")
     if fixed_doctor or doc is not None:
@@ -227,7 +235,8 @@ def form_page(form, patient, appt, editing=False, e=None):
         doctors=doctors_list(), types=TYPES, doctor_types=offered(db), lookups=lookups(),
         insurances=patient_insurance(db, patient["id"]) if patient else [],
         suggestions=suggested_visit_types(db, patient["id"]) if patient else {},
-        follow_up_days=FOLLOW_UP_DAYS, share_categories=_share_cats()[0], default_share=_share_cats()[1])
+        follow_up_days=FOLLOW_UP_DAYS, share_categories=_share_cats()[0], default_share=_share_cats()[1],
+        corporates=db.execute("SELECT id, code, name FROM corporate_accounts WHERE active = 1 ORDER BY name").fetchall())
 
 
 def _share_cats():
@@ -382,7 +391,7 @@ def edit(eid):
     if request.method == "POST":
         # The doctor of an appointment's encounter is the appointment's doctor.
         data, errors = read_form(request.form, db, e["patient_id"],
-                                 fixed_doctor=e["doctor_id"] if e["appointment_id"] else None)
+                                 fixed_doctor=e["doctor_id"] if e["appointment_id"] else None, keep_corporate=e["corporate_id"])
         if not errors and data["encounter_type"] != e["encounter_type"]:  # the number carries OP / ER
             errors.append(f"{e['encounter_no']} is an {TYPES[e['encounter_type']]} visit: choose a type that runs as "
                           f"{e['encounter_type']}, or cancel it and open a new encounter.")

@@ -1783,7 +1783,7 @@ the final 388 – not built: e-invoicing completion is phase 49). Recommended op
   Refunds above `compliance_settings.cash_refund_limit` (default SAR 5,000) can't be paid in cash.
 - **FA2 Patient advances (deposits on account) (built 21 Dec)** for outpatients: deposit receipt, applied to bills (allocation), unused
   balance refunded with approval; IP deposits stay on the IP account.
-- **FA3 Corporate credit accounts**: companies (not insurers) billed on credit with a credit limit, monthly statement,
+- **FA3 Corporate credit accounts (built 21 Dec)**: companies (not insurers) billed on credit with a credit limit, monthly statement,
   receipts against the statement.
 - **FA4 Card and bank reconciliation**: mada / card terminal settlement batches matched to card payments of the shifts;
   cash hand-over → bank deposit slip.

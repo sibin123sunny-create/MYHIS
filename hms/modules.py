@@ -81,6 +81,8 @@ MODULES = {
              "actions": ["view", "create", "edit", "cancel", "approve", "print"]},
             {"key": "cashier_shifts", "label": "Cashier Shift", "endpoint": "cashier.index", "blueprints": ["cashier"],
              "actions": ["view", "create", "edit", "approve"]},
+            {"key": "corporate_accounts", "label": "Corporate Accounts", "endpoint": "corporate.index", "blueprints": ["corporate"],
+             "actions": ["view", "create", "edit"]},
             {"key": "lab_reports", "label": "Lab Reports", "endpoint": "lab.reports",
              "endpoints": ["lab.reports", "lab.report_print"], "actions": ["view", "print"]},
         ],

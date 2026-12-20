@@ -53,6 +53,8 @@ EXTRA_COLUMNS = [
     # phase 51 (NPHIES transactions): live workflow state on preauths, claims, and denial codes
     ("insurance_preauths", "nphies_status", "TEXT"),
     ("micro_cases", "amend_reason", "TEXT"),
+    ("encounters", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: the company paying (payer Corporate)
+    ("bills", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: copied from the visit in recalc
     ("payments", "receipt_no", "TEXT"),  # FA1: RCT… receipt / RFV… refund voucher number
     ("payments", "print_count", "INTEGER NOT NULL DEFAULT 0"),  # FA1: reprints marked COPY
     ("bills", "discount_reason", "TEXT"),  # FA1: why the discount was given
@@ -606,6 +608,7 @@ def migrate():
     had_micro = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'micro_cases'").fetchone() is not None
     had_contracts = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'payer_contracts'").fetchone() is not None
     had_shifts = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cashier_shifts'").fetchone() is not None
+    had_corporate = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'corporate_accounts'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
         db.executescript(f.read().decode("utf8"))
@@ -988,6 +991,11 @@ def migrate():
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                           SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
                           WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+    if had_users and not had_corporate:  # the claims team (revenue cycle) runs the corporate accounts (FA3)
+        for action in ("view", "create", "edit"):
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'corporate_accounts', ? FROM user_privileges
+                          WHERE menu = 'ins_claims' AND action = 'view'""", (action,))
     if had_users and not had_shifts:  # cashiers (billing create) open and submit their shifts (CS)
         for action in ("view", "create"):
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

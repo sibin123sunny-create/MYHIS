@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ a.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ a.name }} <span class="mono muted">{{ a.code }}</span>{% if a.on_hold %} <span class="badge allergy">{{ tr("On hold") }}</span>{% endif %}</h1>
+  <p class="muted">{{ tr("Open balance") }} {{ '%.2f'|format(bal) }}{% if a.credit_limit is not none %} · {{ tr("Credit limit") }} {{ '%.2f'|format(a.credit_limit) }}{% endif %} · {{ tr("Credit days") }} {{ a.credit_days }}{% if a.vat_number %} · VAT {{ a.vat_number }}{% endif %}</p></div>
+  <a class="btn ghost" href="{{ url_for('corporate.index') }}">{{ tr("← Corporate accounts") }}</a></div>
+<section class="card"><h2>{{ tr("Ageing") }}</h2><p class="small">{% for k, v in ages.items() %}{{ tr(k) }} {{ tr("days") }}: {{ '%.2f'|format(v) }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>
+{% if can('corporate_accounts', 'edit') %}<section class="card"><details><summary class="small">{{ tr("Edit account") }}</summary><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="edit">
+  <label class="small">{{ tr("Credit limit") }} <input type="number" step="0.01" min="0" name="credit_limit" value="{{ a.credit_limit if a.credit_limit is not none else '' }}"></label>
+  <label class="small">{{ tr("Credit days") }} <input type="number" min="0" name="credit_days" value="{{ a.credit_days }}"></label>
+  <input name="contact" maxlength="200" value="{{ a.contact or '' }}" placeholder="{{ tr('Contact') }}" aria-label="{{ tr('Contact') }}">
+  <label class="check small"><input type="checkbox" name="on_hold" value="1" {{ 'checked' if a.on_hold }}> {{ tr("On hold") }}</label>
+  <label class="check small"><input type="checkbox" name="active" value="1" {{ 'checked' if a.active }}> {{ tr("Active") }}</label><button class="btn small">{{ tr("Save") }}</button></form></details></section>{% endif %}
+<section class="card"><h2>{{ tr("Bills not on a statement") }}</h2>
+  {% for b in unbilled %}<p class="small"><a class="mono" href="{{ url_for('billing.view', bid=b.id) }}">{{ b.bill_no }}</a> · {{ b.bill_at[:10] }} · {{ b.patient_name }} · {{ '%.2f'|format(b.net - b.paid) }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+  {% if can('corporate_accounts', 'create') and unbilled %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="statement">
+    <label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ first }}"></label><label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ today_iso }}"></label><button class="btn small primary">{{ tr("Issue statement") }}</button></form>{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Statements") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Statement") }}</th><th>{{ tr("Period") }}</th><th class="right">{{ tr("Total") }}</th><th class="right">{{ tr("Paid") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for s in statements %}<tr><td><a class="mono" href="{{ url_for('corporate.statement', sid=s.id) }}" target="_blank">{{ s.statement_no }}</a></td><td>{{ s.period_from }} – {{ s.period_to }}</td><td class="right">{{ '%.2f'|format(s.total) }}</td><td class="right">{{ '%.2f'|format(s.paid) }}</td><td>{{ s.due_date }}</td><td>{{ tr(s.status) }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('corporate_accounts', 'edit') and statements|selectattr('status', 'in', ['Issued', 'Partly paid'])|list %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="receipt">
+    <select name="statement_id" aria-label="{{ tr('Statement') }}">{% for s in statements if s.status in ('Issued', 'Partly paid') %}<option value="{{ s.id }}">{{ s.statement_no }} · {{ '%.2f'|format(s.total - s.paid) }}</option>{% endfor %}</select>
+    <input type="number" name="amount" step="0.01" min="0.01" required placeholder="{{ tr('Amount') }}" aria-label="{{ tr('Amount') }}">
+    <select name="mode" aria-label="{{ tr('Mode') }}">{% for m in modes %}<option>{{ m }}</option>{% endfor %}</select>
+    <input name="reference" maxlength="100" placeholder="{{ tr('Reference (cheque / transfer)') }}" aria-label="{{ tr('Reference') }}"><button class="btn small">{{ tr("Record payment") }}</button></form>{% endif %}
+</section>
+{% endblock %}

@@ -5236,3 +5236,50 @@ CREATE TABLE IF NOT EXISTS advance_allocations (
 );
 CREATE INDEX IF NOT EXISTS ix_advance_allocations_patient_id ON advance_allocations(patient_id);
 CREATE INDEX IF NOT EXISTS ix_advance_allocations_bill_id ON advance_allocations(bill_id);
+
+-- FA3 corporate credit accounts, statements and receipts
+CREATE TABLE IF NOT EXISTS corporate_accounts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    code          TEXT    NOT NULL UNIQUE,
+    name          TEXT    NOT NULL,
+    vat_number    TEXT,
+    cr_number     TEXT,
+    contact       TEXT,
+    credit_limit  REAL,
+    credit_days   INTEGER NOT NULL DEFAULT 30,
+    on_hold       INTEGER NOT NULL DEFAULT 0,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS corporate_statements (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    statement_no  TEXT    NOT NULL UNIQUE,
+    account_id    INTEGER NOT NULL REFERENCES corporate_accounts(id),
+    period_from   TEXT    NOT NULL,
+    period_to     TEXT    NOT NULL,
+    total         REAL    NOT NULL,
+    paid          REAL    NOT NULL DEFAULT 0,
+    due_date      TEXT    NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Issued',
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_corporate_statements_account_id ON corporate_statements(account_id);
+CREATE TABLE IF NOT EXISTS corporate_statement_bills (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    statement_id  INTEGER NOT NULL REFERENCES corporate_statements(id),
+    bill_id       INTEGER NOT NULL REFERENCES bills(id),
+    amount        REAL    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_corporate_statement_bills_statement_id ON corporate_statement_bills(statement_id);
+CREATE INDEX IF NOT EXISTS ix_corporate_statement_bills_bill_id ON corporate_statement_bills(bill_id);
+CREATE TABLE IF NOT EXISTS corporate_receipts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    statement_id  INTEGER NOT NULL REFERENCES corporate_statements(id),
+    amount        REAL    NOT NULL,
+    mode          TEXT,
+    reference     TEXT,
+    received_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_corporate_receipts_statement_id ON corporate_receipts(statement_id);

@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **50**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **51**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~30 min, 339 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~30 min, 340 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -171,6 +171,13 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Corporate credit (FA3, 21 Dec):** `corporate.py` (blueprint `corporate` /billing/corporate, menu
+  `corporate_accounts` view / create / edit in Front Office, granted on upgrade to `ins_claims` view holders): payer
+  Corporate on the visit form needs a company (`encounters.corporate_id`, `read_form(..., keep_corporate=)` skips the
+  credit check when an edit keeps the company) and `credit_problem` (inactive, on hold, open balance ≥ credit limit);
+  `billing.recalc` copies it to `bills.corporate_id`; statements (CST…, due after credit days) of unpaid bills not on
+  another statement; company payment allocated oldest first as `payer = 'Company'` payments (no receipt number, not on
+  shifts); ageing by due date; statement print.
 - **Patient advances (FA2, 21 Dec):** `advances.py` (blueprint `advances` /billing/advances on menu `billing`):
   deposits on account (ADV…, on the cashier's shift; billing:create), applied to unpaid non-IP bills as payments of mode
   `Advance` + `advance_allocations` (billing:edit), `billing.cancel` returns the Advance part to the balance (negative

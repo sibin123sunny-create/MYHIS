@@ -933,8 +933,11 @@ def test_completing_appointment_closes_encounter_and_edit(client, app):
     login(client)
     eid = int(check_in(client, 2, chief_complaint="Chest pain").headers["Location"].split("?")[0].rsplit("/", 1)[1])
     t = token(client, f"/encounters/{eid}/edit")
+    with app.app_context():  # FA3: a Corporate visit names the company
+        corp = get_db().execute("INSERT INTO corporate_accounts (code, name) VALUES ('CO1', 'Test Co')").lastrowid
+        get_db().commit()
     r = client.post(f"/encounters/{eid}/edit", data={"_csrf": t, **ENCOUNTER, "visit_type": "Follow-up",
-                                                    "payer_type": "Corporate", "referred_by": "Dr. Out"})
+                                                    "payer_type": "Corporate", "corporate_id": corp, "referred_by": "Dr. Out"})
     assert r.status_code == 302
     client.post("/appointments/2/status", data={"_csrf": t, "status": "Completed"})
     with app.app_context():
@@ -17128,3 +17131,55 @@ def test_fa2_patient_advance_apply_cancel_refund_approval(client, app):
                                              follow_redirects=True).get_data(as_text=True)
     with app.app_context():
         assert balance(get_db(), pid) == 0
+
+
+def test_fa3_corporate_visit_credit_limit_statement_payment(client, app):
+    """FA3: a corporate account; a Corporate visit needs the company and charges it (bill carries it); the credit limit
+    and hold refuse new visits; a statement groups the unpaid bills; the company's payment is allocated oldest first
+    (payer Company, no patient receipt number); ageing; statement print."""
+    login(client)
+    t = token(client, "/billing/corporate/")
+    r = client.post("/billing/corporate/", data={"_csrf": t, "code": "ARAMCO", "name": "Test Employer Co", "vat_number": "300000000000003",
+                                                 "credit_limit": "100000", "credit_days": "45"}, follow_redirects=True).get_data(as_text=True)
+    assert "Corporate account Test Employer Co added." in r
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM corporate_accounts WHERE code = 'ARAMCO'").fetchone()[0]
+    r = check_in(client, 1, payer_type="Corporate")
+    assert "Choose the company paying for the visit." in r.get_data(as_text=True)
+    eid = enc_id(check_in(client, 1, payer_type="Corporate", corporate_id=cid))
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,)).fetchone()
+        pid = b["patient_id"]
+        assert b["payer_type"] == "Corporate" and b["corporate_id"] == cid and b["net"] > 0
+        from hms.corporate import open_balance
+        assert open_balance(db, cid) == b["net"]
+        db.execute("UPDATE corporate_accounts SET credit_limit = ? WHERE id = ?", (b["net"], cid))
+        db.commit()
+    with app.app_context():
+        aid2 = get_db().execute("""INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, reason)
+                                   SELECT patient_id, doctor_id, date('now', 'localtime'), '23:30', 'Again' FROM appointments WHERE id = 1""").lastrowid
+        get_db().commit()
+    assert "has reached its credit limit" in check_in(client, aid2, payer_type="Corporate", corporate_id=cid).get_data(as_text=True)
+    url = f"/billing/corporate/{cid}"
+    t = token(client, url)
+    today = date.today().isoformat()
+    r = client.post(url, data={"_csrf": t, "what": "statement", "from": today, "to": today}, follow_redirects=True).get_data(as_text=True)
+    assert "Statement CST" in r and "issued: 1 bills" in r
+    assert "No unpaid corporate bills" in client.post(url, data={"_csrf": t, "what": "statement", "from": today, "to": today},
+                                                      follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        s = get_db().execute("SELECT * FROM corporate_statements WHERE account_id = ?", (cid,)).fetchone()
+    assert "more than the statement" in client.post(url, data={"_csrf": t, "what": "receipt", "statement_id": s["id"], "amount": str(s["total"] + 50),
+                                                               "mode": "Bank transfer"}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(url, data={"_csrf": t, "what": "receipt", "statement_id": s["id"], "amount": str(s["total"]), "mode": "Bank transfer",
+                               "reference": "TRF-1"}, follow_redirects=True).get_data(as_text=True)
+    assert "allocated to" in r
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE encounter_id = ?", (eid,)).fetchone()
+        py = db.execute("SELECT * FROM payments WHERE bill_id = ?", (b["id"],)).fetchone()
+        st = db.execute("SELECT status FROM corporate_statements WHERE id = ?", (s["id"],)).fetchone()[0]
+    assert b["status"] == "Paid" and py["payer"] == "Company" and py["receipt_no"] is None and st == "Paid"
+    assert "Statement of account" in client.get(f"/billing/corporate/statement/{s['id']}").get_data(as_text=True)
+    assert "Ageing" in client.get(url).get_data(as_text=True)

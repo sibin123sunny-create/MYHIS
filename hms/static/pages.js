@@ -126,6 +126,8 @@
   page('#payerSel', function (payer) {
     var ins = $('insuranceBox');
     if (ins) { var sync = function () { ins.hidden = payer.value !== 'Insurance'; }; payer.addEventListener('change', sync); sync(); }
+    var corp = $('corporateBox');
+    if (corp) { var csync = function () { corp.hidden = payer.value !== 'Corporate'; }; payer.addEventListener('change', csync); csync(); }
     var sugg = json('visit-suggestions', {}), types = json('doctor-types', {}), d = $('doctorSel'), et = $('encTypeSel');
     if (!d || !et) return;
     d.addEventListener('change', function () {

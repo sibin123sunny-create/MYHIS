@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 339 tables, 32 domains |
+| Size today | 343 tables, 32 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,14 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Corporate credit accounts (FA3)
+
+`corporate_accounts` (code UNIQUE, name, VAT, CR, contact, credit limit, credit days, on hold, active);
+`encounters.corporate_id` / `bills.corporate_id` (copied in `billing.recalc`). `corporate_statements` (CST + year + 5
+digits, account, period, total, paid, due date, status Issued / Partly paid / Paid / Cancelled) +
+`corporate_statement_bills` (bill, amount at issue); `corporate_receipts` (statement, amount, mode, reference) – each
+allocated to the statement's bills as payments with `payer = 'Company'`.
 
 #### Patient advances (FA2)
 

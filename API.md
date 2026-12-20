@@ -664,6 +664,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/billing/advances/patient/<int:pid>` | `advances.patient` | billing (view; create to receive, edit to apply, cancel to refund) | A patient's advances: receive (ADV…), apply to unpaid bills (payment mode Advance), refund the unused balance (approval above the limit). |
 | POST | `/billing/advances/refund/<int:aid>` | `advances.decide` | billing (approve) | Approve (not the requester) or reject a pending advance refund. |
 | GET | `/billing/advances/receipt/<int:aid>` | `advances.receipt` | billing (view) | Advance receipt / refund voucher print, bilingual, COPY on reprint (audited). |
+| GET, POST | `/billing/corporate/` | `corporate.index` | corporate_accounts (view; create to add) | Corporate credit accounts with open balance; add an account (code, VAT / CR, credit limit, credit days) (FA3). |
+| GET, POST | `/billing/corporate/<int:cid>` | `corporate.view` | corporate_accounts (view; edit / create to change) | Account: ageing, edit (limit, days, hold), bills not on a statement, issue a statement (CST…), record a payment allocated oldest first (payer Company). |
+| GET | `/billing/corporate/statement/<int:sid>` | `corporate.statement` | corporate_accounts (view) | Statement of account print (audited). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

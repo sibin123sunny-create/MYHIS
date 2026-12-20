@@ -82,6 +82,9 @@ def recalc(db, bid):
         if sh:
             db.execute("""UPDATE payments SET shift_id = ? WHERE bill_id = ? AND shift_id IS NULL AND received_by = ?
                           AND payer = 'Patient'""", (sh["id"], bid, g.user["id"]))
+    if b["payer_type"] == "Corporate" and not b["corporate_id"] and b["encounter_id"]:  # FA3: the visit's company
+        db.execute("UPDATE bills SET corporate_id = (SELECT corporate_id FROM encounters WHERE id = ?) WHERE id = ?",
+                   (b["encounter_id"], bid))
     from .receipts import number_payments
     number_payments(db, bid)  # FA1: receipt (RCT…) / refund voucher (RFV…) numbers
     if b["payer_type"] == "Insurance" or b["patient_share"]:
