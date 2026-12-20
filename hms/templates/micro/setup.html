@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Organisms and antibiotics") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Organisms and antibiotics") }}</h1><div class="actions"><a class="btn ghost" href="{{ url_for('micro.index') }}">{{ tr("← Microbiology") }}</a></div></div>
+<div class="list-form">
+<section class="card"><h2>{{ tr("Organisms") }}</h2>
+  {% for o in organisms %}<p class="small {{ 'muted' if not o.active }}">{{ o.name }} · {{ tr(o.gram) }}{% if can('microbiology', 'authorise') %}
+    <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="toggle"><input type="hidden" name="table" value="organism"><input type="hidden" name="id" value="{{ o.id }}"><button class="btn small ghost">{{ tr('Deactivate') if o.active else tr('Activate') }}</button></form>{% endif %}</p>{% endfor %}
+  {% if can('microbiology', 'authorise') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="organism">
+    <input name="name" maxlength="100" required placeholder="{{ tr('Organism') }}" aria-label="{{ tr('Organism') }}"><select name="gram" aria-label="Gram">{% for x in grams %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Antibiotics") }}</h2>
+  {% for b in antibiotics %}<p class="small {{ 'muted' if not b.active }}">{{ b.name }} · {{ b.drug_class or '' }}{% if can('microbiology', 'authorise') %}
+    <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="toggle"><input type="hidden" name="table" value="antibiotic"><input type="hidden" name="id" value="{{ b.id }}"><button class="btn small ghost">{{ tr('Deactivate') if b.active else tr('Activate') }}</button></form>{% endif %}</p>{% endfor %}
+  {% if can('microbiology', 'authorise') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="antibiotic">
+    <input name="name" maxlength="100" required placeholder="{{ tr('Antibiotic') }}" aria-label="{{ tr('Antibiotic') }}"><input name="drug_class" maxlength="60" placeholder="{{ tr('Class') }}" aria-label="{{ tr('Class') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
+</section>
+</div>
+{% endblock %}

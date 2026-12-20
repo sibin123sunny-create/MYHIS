@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Receive specimen") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Receive specimen") }}</h1><p class="muted">{{ o.patient_name }} <span class="mono">{{ o.mrn }}</span> · {{ o.service_name }} · {{ o.order_no }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('micro.index') }}">{{ tr("Cancel") }}</a></div></div>
+<form method="post" class="card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld span2"><label>{{ tr("Specimen") }}<b class="star">*</b></label><select name="specimen" required><option value=""></option>{% for s in specimens %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+    <div class="fld span2"><label>{{ tr("Source / site") }}</label><input name="source" maxlength="150"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Receive and number the case") }}</button></div>
+</form>
+{% endblock %}

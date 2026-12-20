@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Microbiology") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Microbiology") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('micro.antibiogram') }}">{{ tr("Antibiogram") }}</a> <a class="btn ghost" href="{{ url_for('micro.alerts') }}">{{ tr("Alert organisms") }}</a> <a class="btn ghost" href="{{ url_for('micro.setup') }}">{{ tr("Organisms and antibiotics") }}</a></div></div>
+<nav class="tabs">{% for t in ['To receive', 'Open'] + statuses %}<a href="{{ url_for('micro.index', tab=t) }}" class="{{ 'on' if t == tab }}">{{ tr(t) }}</a>{% endfor %}</nav>
+<div class="card"><div class="table-wrap"><table>
+{% if tab == 'To receive' %}
+  <thead><tr><th>{{ tr("Ordered") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Doctor") }}</th><th></th></tr></thead>
+  <tbody>{% for o in rows %}<tr><td class="nowrap">{{ o.ordered_at|nice_date }}</td><td>{{ o.patient_name }} <span class="mono muted small">{{ o.mrn }}</span></td><td>{{ o.service_name }}</td><td>{{ o.doctor_name }}</td>
+    <td>{% if can('microbiology', 'create') %}<a class="btn small" href="{{ url_for('micro.receive', oid=o.id) }}">{{ tr("Receive") }}</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("No culture orders waiting.") }}</td></tr>{% endfor %}</tbody>
+{% else %}
+  <thead><tr><th>{{ tr("Case") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Specimen") }}</th><th>{{ tr("Received") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for c in cases %}<tr><td><a class="mono" href="{{ url_for('micro.view', cid=c.id) }}">{{ c.case_no }}</a></td><td>{{ c.patient_name }} <span class="mono muted small">{{ c.mrn }}</span></td>
+    <td>{{ tr(c.specimen) }}</td><td class="nowrap">{{ c.received_at|nice_date }}</td><td>{{ tr(c.status) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("No cases.") }}</td></tr>{% endfor %}</tbody>
+{% endif %}
+</table></div></div>
+{% endblock %}

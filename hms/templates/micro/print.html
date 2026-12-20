@@ -1,0 +1,13 @@
+{% extends "print_base.html" %}
+{% block title %}{{ c.case_no }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Microbiology report") }} – {{ tr(c.status) }}</h1>
+<p><strong>{{ c.patient_name }}</strong> · {{ c.mrn }} · {{ c.case_no }} · {{ tr(c.specimen) }}{% if c.source %} ({{ c.source }}){% endif %} · {{ c.doctor_name }}</p>
+{% if c.gram_stain %}<p><strong>{{ tr("Gram stain") }}:</strong> {{ c.gram_stain }}</p>{% endif %}
+{% if not isolates and c.no_growth_hours %}<p><strong>{{ tr("Culture") }}:</strong> {{ tr("No growth after %(n)s hours.", n=c.no_growth_hours) }}</p>{% endif %}
+{% for x in isolates %}<h2>{{ x.i.organism }}{% if x.i.colony_count %} · {{ x.i.colony_count }}{% endif %}</h2>
+  {% if x.markers %}<p><strong>{{ tr("Alert") }}:</strong> {% for m in x.markers %}{{ tr(m) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <table>{% for a in x.ast if a.reported %}<tr><td>{{ a.antibiotic }}</td><td><strong>{{ a.result }}</strong></td><td>{{ a.value or '' }}</td></tr>{% endfor %}</table>{% endfor %}
+{% if c.comment %}<p>{{ c.comment }}</p>{% endif %}
+<p class="sign">{{ tr("Microbiologist") }}: {{ c.final_by_name or '' }}</p>
+{% endblock %}

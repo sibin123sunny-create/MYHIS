@@ -363,6 +363,8 @@ MODULES = {
              "endpoints": ["lab.results", "lab.entry", "lab.reject_accepted"], "actions": ["view", "create"]},
             {"key": "lab_authorise", "label": "Result Authorisation", "group": "Laboratory", "endpoint": "lab.authorise",
              "endpoints": ["lab.authorise", "lab.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "microbiology", "label": "Microbiology", "group": "Laboratory", "endpoint": "micro.index",
+             "blueprints": ["micro"], "actions": ["view", "create", "authorise", "print"]},
             {"key": "histopathology", "label": "Histopathology & Cytology", "group": "Laboratory",
              "endpoint": "pathology.index", "blueprints": ["pathology"], "actions": ["view", "create", "authorise", "print"]},
             {"key": "lab_donor_tests", "label": "Donor Tests", "group": "Laboratory", "endpoint": "bblab.index",
@@ -669,7 +671,8 @@ ORDER_LOOKUP_MENUS = ("emr_patients", "nursing_verbal")
 PICKER_MENUS = ORDER_LOOKUP_MENUS + ("order_sets",)
 SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.generic_doses", "allergies.check",
                     "dlab.print_order", "otdoc.view", "otdoc.print_estimate", "otdoc.print_consent",
-                    "bbreqdoc.view", "bbreqdoc.label", "bbreqdoc.cancel"}  # blood request: EMR or blood bank
+                    "bbreqdoc.view", "bbreqdoc.label", "bbreqdoc.cancel",  # blood request: EMR or blood bank
+                    "micro.antibiogram", "micro.alerts"}  # microbiology or infection control
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",

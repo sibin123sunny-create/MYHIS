@@ -16020,3 +16020,95 @@ def test_hp_histopathology_case_to_signed_out_report(client, app):
     r = cpost("/report", diagnosis="Negative for intraepithelial lesion or malignancy", adequacy="Satisfactory for evaluation",
               category="NILM – negative for intraepithelial lesion or malignancy", action="sign_out")
     assert "signed out" in r
+
+
+def test_mb_microbiology_culture_reports_and_antibiogram(client, app):
+    """MB: a billed culture is received, Gram stain, isolate with alert marker and susceptibility, preliminary report
+    (positive blood culture needs the clinician informed), final report into the EMR result with only reported
+    antibiotics, the lab entry refuses the order; alert organisms and the CLSI M39 antibiogram (first isolate per
+    patient per organism)."""
+    from hms.microbiology import antibiogram_data
+    login(client)
+    make_user(client, app, "micro_tech", privs=["microbiology:view", "microbiology:create"])
+    eid, pid, orders = order_and_bill(client, app, ["L014", "L013"])
+    bc, uc = orders["L014"], orders["L013"]
+    bill_orders(client, pid, [bc, uc])
+    assert "Blood Culture &amp; Sensitivity" in client.get("/service/microbiology/").get_data(as_text=True)
+    t = token(client, f"/service/microbiology/receive/{bc['id']}")
+    assert "Choose the specimen." in client.post(f"/service/microbiology/receive/{bc['id']}", data={"_csrf": t},
+                                                  follow_redirects=True).get_data(as_text=True)
+    client.post(f"/service/microbiology/receive/{bc['id']}", data={"_csrf": t, "specimen": "Blood", "source": "Peripheral, left arm"})
+    with app.app_context():
+        db = get_db()
+        cid = db.execute("SELECT id FROM micro_cases WHERE order_id = ?", (bc["id"],)).fetchone()[0]
+        org = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM micro_organisms")}
+        abx = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM micro_antibiotics")}
+    url = f"/service/microbiology/{cid}"
+    post = lambda path, **kw: client.post(url + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    post("/work", gram_stain="Gram-positive cocci in clusters")
+    r = post("/isolate", organism_id=org["Staphylococcus aureus"], significance="Significant", markers="MRSA")
+    assert "Isolate Staphylococcus aureus added." in r
+    assert "A positive blood or CSF culture is a critical result: enter the clinician informed." in post("/report/preliminary")
+    relogin(client, "micro_tech")
+    t2 = token(client, url)
+    assert client.post(url + "/report/preliminary", data={"_csrf": t2, "called_to": "Dr A"}).status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    assert "Preliminary report sent to the patient&#39;s chart." in post("/report/preliminary", called_to="Dr Ward 3 (phone)")
+    with app.app_context():
+        db = get_db()
+        res = db.execute("SELECT * FROM diag_results WHERE order_id = ?", (bc["id"],)).fetchone()
+        assert res["status"] == "Authorised" and "PRELIMINARY" in res["findings"] and "ALERT: MRSA" in res["findings"]
+        iid = db.execute("SELECT id FROM micro_isolates WHERE case_id = ?", (cid,)).fetchone()[0]
+    assert "Staphylococcus aureus: enter the susceptibility results." in post("/report/final")
+    r = post(f"/isolate/{iid}/ast", **{f"r_{abx['Vancomycin']}": "S", f"rep_{abx['Vancomycin']}": "1",
+                                       f"r_{abx['Oxacillin / cefoxitin screen']}": "R", f"rep_{abx['Oxacillin / cefoxitin screen']}": "1",
+                                       f"r_{abx['Linezolid']}": "S", f"m_{abx['Linezolid']}": "MIC", f"v_{abx['Linezolid']}": "2"})
+    assert "Susceptibility results saved: 3." in r
+    assert "Final report sent to the patient&#39;s chart." in post("/report/final")
+    with app.app_context():
+        db = get_db()
+        res = db.execute("SELECT * FROM diag_results WHERE order_id = ?", (bc["id"],)).fetchone()
+        assert "FINAL REPORT" in res["findings"] and "Vancomycin S" in res["findings"] and "Linezolid" not in res["findings"]
+        assert res["impression"] == "Staphylococcus aureus"
+    assert "The final report is already out." in post("/report/final")
+    lt = token(client, "/patients/new")
+    r = client.post(f"/lab/result/{bc['id']}", data={"_csrf": lt, "findings": "x", "action": "save"}, follow_redirects=True)
+    assert "This specimen is reported in Microbiology." in r.get_data(as_text=True)
+    printed = client.get(url + "/print").get_data(as_text=True)
+    assert "Microbiology report" in printed and "Vancomycin" in printed and "Linezolid" not in printed
+    alerts = client.get("/service/microbiology/alerts").get_data(as_text=True)
+    assert "Staphylococcus aureus" in alerts and "MRSA" in alerts
+    # urine culture: no growth needs the hours
+    t = token(client, f"/service/microbiology/receive/{uc['id']}")
+    client.post(f"/service/microbiology/receive/{uc['id']}", data={"_csrf": t, "specimen": "Urine (mid-stream)"})
+    with app.app_context():
+        ucid = get_db().execute("SELECT id FROM micro_cases WHERE order_id = ?", (uc["id"],)).fetchone()[0]
+    uurl = f"/service/microbiology/{ucid}"
+    upost = lambda path, **kw: client.post(uurl + path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Enter the isolates, or the hours of no growth, before the final report." in upost("/report/final")
+    upost("/work", no_growth_hours="48")
+    upost("/report/final")
+    with app.app_context():
+        assert "no growth after 48 hours" in get_db().execute("SELECT findings FROM diag_results WHERE order_id = ?",
+                                                               (uc["id"],)).fetchone()[0]
+    # antibiogram: a second S. aureus of the same patient is not counted (first isolate only)
+    with app.app_context():
+        db = get_db()
+        row = dict(db.execute("SELECT * FROM service_orders WHERE id = ?", (bc["id"],)).fetchone())
+        row.pop("id"); row["order_no"] = row["order_no"] + "B"
+        oid2 = db.execute(f"INSERT INTO service_orders ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                          list(row.values())).lastrowid
+        cid2 = db.execute("""INSERT INTO micro_cases (case_no, order_id, patient_id, specimen, status, final_at)
+                             VALUES ('MBX', ?, ?, 'Blood', 'Final', datetime('now', 'localtime', '+1 minute'))""", (oid2, pid)).lastrowid
+        i2 = db.execute("INSERT INTO micro_isolates (case_id, organism_id, significance) VALUES (?, ?, 'Significant')",
+                        (cid2, org["Staphylococcus aureus"])).lastrowid
+        db.execute("INSERT INTO micro_ast (isolate_id, antibiotic_id, result) VALUES (?, ?, 'R')", (i2, abx["Vancomycin"]))
+        db.commit()
+        orgs, abxs, cells, counts = antibiogram_data(db, "2000-01-01", "2100-01-01")
+    # the repeat isolate of the same patient and organism is not counted (CLSI M39 first isolate): still 1 isolate, 100 % S
+    assert counts == {"Staphylococcus aureus": 1} and cells[("Staphylococcus aureus", "Vancomycin")]["pct"] == 100
+    ab = client.get("/service/microbiology/antibiogram?from=2000-01-01&to=2100-01-01").get_data(as_text=True)
+    assert "Staphylococcus aureus" in ab and "100%" in ab
+    csv_r = client.get("/service/microbiology/antibiogram?from=2000-01-01&to=2100-01-01&format=csv")
+    assert csv_r.mimetype == "text/csv" and "Staphylococcus aureus,1" in csv_r.get_data(as_text=True)

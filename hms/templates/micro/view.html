@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ c.case_no }}{% endblock %}
+{% block content %}
+{% set open = c.status != 'Final' %}
+<div class="head">
+  <div><h1><span class="mono">{{ c.case_no }}</span> <span class="badge">{{ tr(c.status) }}</span></h1>
+    <p class="muted">{{ c.patient_name }} <span class="mono">{{ c.mrn }}</span> · {{ tr(c.specimen) }}{% if c.source %} ({{ c.source }}){% endif %} · {{ c.service_name }} · {{ c.encounter_type }} · {{ c.doctor_name }}</p></div>
+  <div class="actions">{% if c.status in ('Preliminary', 'Final') and can('microbiology', 'print') %}<a class="btn ghost" href="{{ url_for('micro.print_report', cid=c.id) }}" target="_blank">{{ tr("Print report") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('micro.index', tab='Open') }}">{{ tr("← Cases") }}</a></div>
+</div>
+<section class="card">
+  <p class="small">{{ tr("Received") }} {{ c.received_at|nice_date }} {{ c.received_at[11:16]|time12 }}{% if c.plated_at %} · {{ tr("Culture set up") }} {{ c.plated_at[11:16]|time12 }}{% endif %}{% if c.preliminary_at %} · {{ tr("Preliminary") }} {{ c.preliminary_at|nice_date }}{% if c.called_to %} · {{ tr("informed") }} {{ c.called_to }}{% endif %}{% endif %}{% if c.final_at %} · {{ tr("Final") }} {{ c.final_at|nice_date }} · {{ c.final_by_name or '' }}{% endif %}</p>
+  {% if open and can('microbiology', 'create') %}
+  <form method="post" action="{{ url_for('micro.work', cid=c.id) }}" class="fgrid">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld span2"><label>{{ tr("Gram stain") }}</label><input name="gram_stain" maxlength="500" value="{{ c.gram_stain or '' }}"></div>
+    <div class="fld"><label>{{ tr("No growth after (hours)") }}</label><input type="number" name="no_growth_hours" min="1" max="720" value="{{ c.no_growth_hours or '' }}"></div>
+    <div class="fld span3"><label>{{ tr("Comment") }}</label><input name="comment" maxlength="1000" value="{{ c.comment or '' }}"></div>
+    <div class="form-actions"><button class="btn small">{{ tr("Save") }}</button></div>
+  </form>
+  {% else %}{% if c.gram_stain %}<p>{{ tr("Gram stain") }}: {{ c.gram_stain }}</p>{% endif %}{% if c.no_growth_hours %}<p>{{ tr("No growth after (hours)") }}: {{ c.no_growth_hours }}</p>{% endif %}{% endif %}
+</section>
+<section class="card" id="isolates">
+  <h2>{{ tr("Isolates") }}</h2>
+  {% for x in isolates %}{% set i = x.i %}
+  <div class="card">
+    <p><strong>{{ i.organism }}</strong> <span class="muted small">{{ tr(i.gram) }}</span>{% if i.colony_count %} · {{ i.colony_count }}{% endif %} · {{ tr(i.significance) }}
+      {% for m in x.markers %} <span class="badge allergy">{{ tr(m) }}</span>{% endfor %}</p>
+    {% if open and can('microbiology', 'create') %}
+    <form method="post" action="{{ url_for('micro.ast', cid=c.id, iid=i.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% set done = {} %}{% for a in x.ast %}{% set _ = done.update({a.antibiotic_id: a}) %}{% endfor %}
+      <div class="table-wrap"><table><thead><tr><th>{{ tr("Antibiotic") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Method") }}</th><th>{{ tr("Zone (mm) / MIC") }}</th><th>{{ tr("Report to clinician") }}</th></tr></thead>
+        <tbody>{% for b in antibiotics %}{% set a = done.get(b.id) %}<tr><td>{{ b.name }} <span class="muted small">{{ b.drug_class or '' }}</span></td>
+          <td><select name="r_{{ b.id }}" aria-label="{{ b.name }}"><option value=""></option>{% for r in results %}<option value="{{ r }}" {{ 'selected' if a and a.result == r }}>{{ r }}</option>{% endfor %}</select></td>
+          <td><select name="m_{{ b.id }}" aria-label="{{ tr('Method') }}"><option value=""></option>{% for m in methods %}<option value="{{ m }}" {{ 'selected' if a and a.method == m }}>{{ tr(m) }}</option>{% endfor %}</select></td>
+          <td><input name="v_{{ b.id }}" maxlength="20" size="6" value="{{ a.value if a and a.value else '' }}" aria-label="{{ tr('Zone (mm) / MIC') }}"></td>
+          <td><input type="checkbox" name="rep_{{ b.id }}" value="1" {{ 'checked' if not a or a.reported }} aria-label="{{ tr('Report to clinician') }}"></td></tr>{% endfor %}</tbody></table></div>
+      <button class="btn small">{{ tr("Save susceptibility") }}</button>
+    </form>
+    {% else %}{% for a in x.ast %}<span class="small">{{ a.antibiotic }} <strong>{{ a.result }}</strong>{% if a.value %} ({{ a.value }}){% endif %}{% if not a.reported %} <span class="muted">({{ tr("not reported") }})</span>{% endif %}{% if not loop.last %} · {% endif %}</span>{% endfor %}{% endif %}
+  </div>
+  {% else %}<p class="muted small">{{ tr("No isolates.") }}</p>{% endfor %}
+  {% if open and can('microbiology', 'create') %}
+  <form method="post" action="{{ url_for('micro.add_isolate', cid=c.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="organism_id" required aria-label="{{ tr('Organism') }}"><option value="">{{ tr("Organism") }}</option>{% for o in organisms %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
+    <input name="colony_count" maxlength="60" placeholder="{{ tr('Colony count (e.g. >10^5 CFU/mL)') }}" aria-label="{{ tr('Colony count') }}">
+    <select name="significance" aria-label="{{ tr('Significance') }}">{% for s in significance %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select>
+    {% for m in markers %}<label class="check small"><input type="checkbox" name="markers" value="{{ m }}"> {{ tr(m) }}</label>{% endfor %}
+    <button class="btn small">{{ tr("Add isolate") }}</button></form>{% endif %}
+</section>
+{% if open and can('microbiology', 'authorise') %}
+<section class="card"><h2>{{ tr("Report") }}</h2>
+  <form method="post" action="{{ url_for('micro.report', cid=c.id, kind='preliminary') }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="called_to" maxlength="100" placeholder="{{ tr('Clinician informed (positive blood / CSF culture)') }}" aria-label="{{ tr('Clinician informed') }}">
+    <button class="btn">{{ tr("Preliminary report") }}</button></form>
+  <form method="post" action="{{ url_for('micro.report', cid=c.id, kind='final') }}" class="inline-row" data-confirm="{{ tr('Send the final report? The case can no longer be changed.') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Final report") }}</button></form>
+</section>{% endif %}
+{% endblock %}

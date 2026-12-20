@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Cumulative antibiogram") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Cumulative antibiogram") }}</h1></div>
+<p class="muted small">{{ tr("Percent susceptible (S / tested) of the first significant isolate per patient per organism in the period (CLSI M39). Organisms with fewer than %(n)s isolates are shown in grey: interpret with caution.", n=min_isolates) }}</p>
+<form class="toolbar" method="get">
+  <label>{{ tr("From") }} <input type="date" name="from" value="{{ d_from }}"></label><label>{{ tr("To") }} <input type="date" name="to" value="{{ d_to }}"></label>
+  <label>{{ tr("Setting") }} <select name="setting"><option value="">{{ tr("All") }}</option>{% for s in ['IP', 'OP', 'ER'] %}<option value="{{ s }}" {{ 'selected' if setting == s }}>{{ s }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Specimen") }} <select name="specimen"><option value="">{{ tr("All") }}</option>{% for s in specimens %}<option value="{{ s }}" {{ 'selected' if specimen == s }}>{{ tr(s) }}</option>{% endfor %}</select></label>
+  <button class="btn">{{ tr("Show") }}</button>
+  <a class="btn ghost" href="{{ url_for('micro.antibiogram', **{'from': d_from, 'to': d_to, 'setting': setting or '', 'specimen': specimen or '', 'format': 'csv'}) }}">CSV</a>
+</form>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Organism") }}</th><th>{{ tr("Isolates") }}</th>{% for b in antibiotics %}<th class="small">{{ b }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for o in organisms %}<tr class="{{ 'muted' if counts[o] < min_isolates }}"><td>{{ o }}</td><td>{{ counts[o] }}</td>
+    {% for b in antibiotics %}{% set x = cells.get((o, b)) %}<td>{% if x %}{{ x.pct }}%<span class="muted small"> ({{ x.tested }})</span>{% endif %}</td>{% endfor %}</tr>
+  {% else %}<tr><td colspan="2" class="muted">{{ tr("No final isolates in this period.") }}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Alert organisms") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Alert organisms") }}</h1></div>
+<p class="muted small">{{ tr("Isolates with a resistance or alert marker, for infection control (isolation, contact tracing).") }}</p>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Reported") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Case") }}</th><th>{{ tr("Specimen") }}</th><th>{{ tr("Organism") }}</th><th>{{ tr("Alert") }}</th><th>{{ tr("Setting") }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="nowrap">{{ (r.final_at or r.preliminary_at)|nice_date }}</td><td>{{ r.patient_name }} <span class="mono muted small">{{ r.mrn }}</span></td>
+    <td class="mono">{{ r.case_no }}</td><td>{{ tr(r.specimen) }}</td><td>{{ r.organism }}</td>
+    <td>{% for m in r.markers.split('|') %}<span class="badge allergy">{{ tr(m) }}</span> {% endfor %}</td><td>{{ r.encounter_type }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr("No alert organisms reported.") }}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

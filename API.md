@@ -1208,6 +1208,17 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/service/pathology/<int:cid>/addendum` | `pathology.addendum` | histopathology (authorise) | After sign-out: addendum or amended report (reason required; previous diagnosis kept); the EMR result is updated. (HP) |
 | POST | `/service/pathology/<int:cid>/loan` | `pathology.loan` | histopathology (create) | Lend blocks / slides or record their return. (HP) |
 | GET | `/service/pathology/<int:cid>/print` | `pathology.print_report` | histopathology (print) | Signed-out histopathology / cytology report with addenda (audited). (HP) |
+| GET | `/service/microbiology/` | `micro.index` | microbiology (view) | Culture orders to receive (billed Microbiology services without a case) and cases by status. (MB) |
+| GET, POST | `/service/microbiology/receive/<int:oid>` | `micro.receive` | microbiology (create) | Receive the specimen (type, source): MB case number. (MB) |
+| GET | `/service/microbiology/<int:cid>` | `micro.view` | microbiology (view) | Case: Gram stain, culture, isolates with susceptibility, report buttons. (MB) |
+| POST | `/service/microbiology/<int:cid>/work` | `micro.work` | microbiology (create) | Gram stain, no-growth hours, comment (Received → Incubating). (MB) |
+| POST | `/service/microbiology/<int:cid>/isolate` | `micro.add_isolate` | microbiology (create) | Add an isolate: organism, colony count, significance, alert markers. (MB) |
+| POST | `/service/microbiology/<int:cid>/isolate/<int:iid>/ast` | `micro.ast` | microbiology (create) | Susceptibility per antibiotic (S / I / R, method, zone / MIC, report to clinician). (MB) |
+| POST | `/service/microbiology/<int:cid>/report/<kind>` | `micro.report` | microbiology (authorise) | preliminary (positive blood / CSF needs the clinician informed) / final report into the order's authorised `diag_results` (EMR). (MB) |
+| GET, POST | `/service/microbiology/setup` | `micro.setup` | microbiology (view; POST authorise) | Organism and antibiotic lists: add, activate / deactivate. (MB) |
+| GET | `/service/microbiology/antibiogram` | `micro.antibiogram` | microbiology or infection_control (view; shared) | Cumulative antibiogram (CLSI M39 first isolate per patient per organism, % susceptible, < 30 isolates flagged; setting / specimen filters; `format=csv`, audited). (MB) |
+| GET | `/service/microbiology/alerts` | `micro.alerts` | microbiology or infection_control (view; shared) | Reported isolates with an alert marker (MRSA, VRE, ESBL, carbapenemase …). (MB) |
+| GET | `/service/microbiology/<int:cid>/print` | `micro.print_report` | microbiology (print) | Preliminary / final microbiology report (reported antibiotics only; audited). (MB) |
 | GET | `/radiology/` | `radiology.worklist` | rad_worklist | Worklist |
 | GET | `/radiology/authorise` | `radiology.authorise` | rad_authorise | Authorise |
 | GET,POST | `/radiology/authorise/<int:rid>` | `radiology.authorise_result` | rad_authorise | Authorise result |

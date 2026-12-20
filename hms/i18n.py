@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path
+    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path, microbiology as _mb
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -366,6 +366,7 @@ def variable_texts():
                 | set(_prot.AMR_DECISIONS) | set(_prot.REVIEW_DECISIONS) | set(_prot.SERIOUSNESS) | set(_prot.OUTCOMES) | set(_prot.ACTIONS_TAKEN) | set(_prot.CAUSALITY)
                 | set(_path.SUBCATEGORIES) | set(_path.KINDS) | set(_path.STATUSES) | set(_path.FIXATIVES) | set(_path.SLIDE_KINDS) | set(_path.STAINS)
                 | set(_path.SYNOPTIC_FIELDS) | set(_path.ADEQUACY) | set(_path.CATEGORIES) | set(_path.ADDENDUM_KINDS) | {'To accession', 'Open', 'Requested', 'Ready'}
+                | set(_mb.SPECIMENS) | set(_mb.STATUSES) | set(_mb.SIGNIFICANCE) | set(_mb.MARKERS) | set(_mb.METHODS) | set(_mb.GRAMS) | {'To receive'}
                 | set(_icu.CHRONIC) | {x[3] for x in _icu.APACHE_FIELDS} | {x[3] for x in _icu.SOFA_FIELDS}
                 | {'Respiration', 'Coagulation', 'Liver', 'Cardiovascular', 'Central nervous system', 'Renal'}
                 | {'First ROP eye exam', 'Cranial ultrasound (days 3–7)', 'Cranial ultrasound (36 weeks corrected)', 'Hearing screen before discharge'}
@@ -407,7 +408,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology")
+                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

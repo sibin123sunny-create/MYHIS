@@ -4500,3 +4500,62 @@ CREATE TABLE IF NOT EXISTS path_loans (
     returned_by  INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_path_loans_case_id ON path_loans(case_id);
+
+-- MB microbiology: organisms, antibiotics, a case per billed Microbiology order, isolates and susceptibility tests
+CREATE TABLE IF NOT EXISTS micro_organisms (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    gram    TEXT    NOT NULL DEFAULT 'Other',
+    active  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS micro_antibiotics (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    drug_class  TEXT,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS micro_cases (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_no          TEXT    NOT NULL UNIQUE,
+    order_id         INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    specimen         TEXT    NOT NULL,
+    source           TEXT,
+    status           TEXT    NOT NULL DEFAULT 'Received',
+    received_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    received_by      INTEGER REFERENCES users(id),
+    plated_at        TEXT,
+    gram_stain       TEXT,
+    no_growth_hours  INTEGER,
+    comment          TEXT,
+    preliminary_at   TEXT,
+    called_to        TEXT,
+    final_at         TEXT,
+    final_by         INTEGER REFERENCES users(id),
+    result_id        INTEGER REFERENCES diag_results(id)
+);
+CREATE INDEX IF NOT EXISTS ix_micro_cases_patient_id ON micro_cases(patient_id);
+CREATE TABLE IF NOT EXISTS micro_isolates (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id       INTEGER NOT NULL REFERENCES micro_cases(id),
+    organism_id   INTEGER NOT NULL REFERENCES micro_organisms(id),
+    colony_count  TEXT,
+    significance  TEXT    NOT NULL,
+    markers       TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_micro_isolates_case_id ON micro_isolates(case_id);
+CREATE TABLE IF NOT EXISTS micro_ast (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    isolate_id     INTEGER NOT NULL REFERENCES micro_isolates(id),
+    antibiotic_id  INTEGER NOT NULL REFERENCES micro_antibiotics(id),
+    method         TEXT,
+    value          TEXT,
+    result         TEXT    NOT NULL CHECK (result IN ('S', 'I', 'R')),
+    reported       INTEGER NOT NULL DEFAULT 1,
+    entered_by     INTEGER REFERENCES users(id),
+    UNIQUE (isolate_id, antibiotic_id)
+);
+CREATE INDEX IF NOT EXISTS ix_micro_ast_isolate_id ON micro_ast(isolate_id);

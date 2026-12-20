@@ -1768,6 +1768,30 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## MB — Microbiology and antibiogram (20 Dec, user: "Microbiology and Antibiogram (Lab)") — built
+
+Until now cultures (L013 urine, L014 blood) were ordinary lab tests with a text result. Recommended options taken
+(CLSI M39 for the cumulative antibiogram, CBAHI laboratory and infection-control standards, MOH HESN notifiable /
+alert organisms):
+- **Which orders:** billed lab services of the *Microbiology* sub-category (starter wound / sputum / stool culture added
+  when their codes are free). Menu *Microbiology* (`microbiology` view / create / authorise / print in Service
+  Management → Laboratory; view + create granted on upgrade to Result Entry holders, authorise by hand). The ordinary
+  result entry refuses an order that has a microbiology case.
+- **Case:** `micro_cases` (MB number, specimen and source, received, Gram stain, culture status Received → Incubating →
+  Preliminary → Final, no-growth hours); `micro_isolates` (organism from `micro_organisms`, colony count, significance,
+  resistance markers ESBL / MRSA / VRE / carbapenemase → *alert organism*); `micro_ast` (antibiotic from
+  `micro_antibiotics`, method disk / MIC, value, S / I / R entered by the microbiologist – CLSI / EUCAST breakpoint
+  tables are licensed, so no automatic interpretation; *report to clinician* tick for cascade / selective reporting).
+  Organism and antibiotic lists seeded and editable on the setup page.
+- **Reports:** a preliminary report (Gram stain, positive blood culture – the phone call to the clinician is recorded
+  as the critical communication) and the final report write the order's `diag_results` (Authorised, one level; the
+  final replaces the preliminary) so the EMR shows them; only antibiotics ticked *report* are shown to clinicians.
+- **Infection control:** final isolates with an alert marker are listed on an *Alert organisms* page (shared with the
+  Infection Control menu) for isolation follow-up.
+- **Cumulative antibiogram:** % susceptible per organism × antibiotic for a period, first isolate per patient per
+  organism (CLSI M39), optionally inpatients / outpatients or one specimen type; organisms with fewer than 30 isolates
+  flagged; CSV export; shared with Infection Control.
+
 ## HP — Histopathology and cytology (20 Dec, user: "build histopathology and cytology") — built
 
 Until now a biopsy was an ordinary lab service with a free-text report. Recommended options taken (CAP / ADASP practice,
