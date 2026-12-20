@@ -17482,3 +17482,30 @@ def test_gl3_stock_cost_consignment_bank_rec_close_checklist(client, app):
     assert "Bank reconciliation saved." in r
     page = client.get("/finance/ledger/periods").get_data(as_text=True)
     assert "Before closing" in page and "Bank reconciled to a statement" in page
+
+
+def test_gl4_income_statement_balance_sheet_vat_return(client, app):
+    """GL4: after the posting run the income statement shows the bills' revenue, the balance sheet balances (with the
+    profit not yet closed) and the VAT return lists the bills' sales; all three pages render in Arabic too."""
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    t = token(client, "/finance/ledger/postings")
+    client.post("/finance/ledger/postings", data={"_csrf": t, "what": "sweep"})
+    with app.app_context():
+        db = get_db()
+        net = round(db.execute("SELECT COALESCE(SUM(net), 0) FROM bills WHERE status != 'Cancelled'").fetchone()[0], 2)
+        from hms.gl_reports import balance_sheet, income_statement, vat_return, VAT_BOXES
+        today = date.today().isoformat()
+        inc = income_statement(db, today[:8] + "01", today)
+        assert inc["total_revenue"] == net and inc["profit"] == net
+        bs = balance_sheet(db, today)
+        assert bs["balanced"] and bs["profit"] == net
+        v = vat_return(db, today[:8] + "01", today)
+        sales = round(sum(v["boxes"][b][0] for b in VAT_BOXES[0:5]), 2)
+        assert v["boxes"][VAT_BOXES[5]][0] == sales and sales > 0
+    for url in ("/finance/statements/income", "/finance/statements/balance-sheet", "/finance/statements/vat-return"):
+        assert client.get(url).status_code == 200
+    t = token(client, "/patients/new")
+    client.post("/language", data={"_csrf": t, "language": "ar"})
+    assert "قائمة الدخل" in client.get("/finance/statements/income").get_data(as_text=True)

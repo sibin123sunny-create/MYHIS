@@ -678,6 +678,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/finance/ledger/periods` | `gl.periods` | gl_journals (view; approve to close / reopen) | Monthly fiscal periods: close (no drafts left) / reopen. |
 | GET, POST | `/finance/ledger/postings` | `gl.postings` | gl_journals (view; approve to run / change rules) | Automatic postings (GL2): run *Post pending documents* (sweep), posting rules (rule → account), documents needing attention. |
 | GET, POST | `/finance/ledger/bank-reconciliation` | `gl.bank_rec` | gl_journals (view; approve to save) | Bank reconciliation of a ledger cash / bank account: tick the lines on the statement, statement balance vs cleared balance (difference needs a note), history (GL3). |
+| GET | `/finance/statements/income` | `glreports.income` | gl_reports (view) | Income statement for a period, optionally one cost centre (GL4). |
+| GET | `/finance/statements/balance-sheet` | `glreports.balance` | gl_reports (view) | Balance sheet at a date with the profit not yet closed to retained earnings; balance check. |
+| GET | `/finance/statements/vat-return` | `glreports.vat` | gl_reports (view) | ZATCA VAT return boxes 1–13 for a period from the bills, supplier invoices and petty cash receipts, with the ledger VAT accounts as a check (audited view). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

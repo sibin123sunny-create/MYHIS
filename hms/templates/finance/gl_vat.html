@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("VAT return") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("VAT return") }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
+<p class="toolbar small"><a href="{{ url_for('gl.trial_balance') }}">{{ tr("Trial Balance") }}</a> · <a href="{{ url_for('glreports.income') }}">{{ tr("Income statement") }}</a> · <a href="{{ url_for('glreports.balance') }}">{{ tr("Balance sheet") }}</a> · <a href="{{ url_for('glreports.vat') }}">{{ tr("VAT return") }}</a></p><form class="toolbar" method="get"><label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ frm }}"></label><label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ to }}"></label><button class="btn small">{{ tr("Show") }}</button></form>
+{% if not r.enabled %}<p class="flash info">{{ tr("E-invoicing is off: prices are not split into VAT in the ledger; the boxes below use the e-invoice rules at %(rate)s %%.", rate=r.rate) }}</p>{% endif %}
+<div class="card"><div class="table-wrap"><table><thead><tr><th>#</th><th>{{ tr("Box") }}</th><th class="right">{{ tr("Amount (SAR)") }}</th><th class="right">{{ tr("VAT (SAR)") }}</th></tr></thead>
+<tbody>{% for b in boxes %}<tr{% if loop.index in (6, 12, 13) %} class="strong"{% endif %}><td>{{ loop.index }}</td><td>{{ tr(b) }}</td><td class="right">{{ '%.2f'|format(r.boxes[b][0]) if loop.index != 13 else '' }}</td><td class="right">{{ '%.2f'|format(r.boxes[b][1]) }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted small">{{ tr("From the bills (VAT categories of the e-invoice rules), approved supplier invoices and paid petty cash receipts of the period. Ledger check: VAT output %(o)s, VAT input %(i)s.", o='%.2f'|format(r.ledger_output), i='%.2f'|format(r.ledger_input)) }}</p>
+<p class="muted small">{{ tr("Box 2 shows private healthcare for citizens, whose VAT the state bears; corrections from previous periods (box 14) and the credit carried forward are entered on the ZATCA portal.") }}</p></div>
+{% endblock %}

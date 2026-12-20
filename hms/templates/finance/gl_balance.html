@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ tr("Balance sheet") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Balance sheet") }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
+<p class="toolbar small"><a href="{{ url_for('gl.trial_balance') }}">{{ tr("Trial Balance") }}</a> · <a href="{{ url_for('glreports.income') }}">{{ tr("Income statement") }}</a> · <a href="{{ url_for('glreports.balance') }}">{{ tr("Balance sheet") }}</a> · <a href="{{ url_for('glreports.vat') }}">{{ tr("VAT return") }}</a></p>
+<form class="toolbar" method="get"><label class="small">{{ tr("As at") }} <input type="date" name="at" value="{{ at }}"></label><button class="btn small">{{ tr("Show") }}</button></form>
+{% if not r.balanced %}<p class="flash error">{{ tr("Assets don't equal liabilities and equity: check the ledger.") }}</p>{% endif %}
+<div class="card"><div class="table-wrap"><table><tbody>
+<tr class="strong"><td colspan="2">{{ tr("Assets") }}</td></tr>
+{% for x in r.assets %}<tr><td><span class="mono">{{ x.a.code }}</span> {{ acc_name(x.a) }}</td><td class="right">{{ '%.2f'|format(x.amount) }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total assets") }}</td><td class="right">{{ '%.2f'|format(r.total_assets) }}</td></tr>
+<tr class="strong"><td colspan="2">{{ tr("Liabilities") }}</td></tr>
+{% for x in r.liabilities %}<tr><td><span class="mono">{{ x.a.code }}</span> {{ acc_name(x.a) }}</td><td class="right">{{ '%.2f'|format(x.amount) }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total liabilities") }}</td><td class="right">{{ '%.2f'|format(r.total_liabilities) }}</td></tr>
+<tr class="strong"><td colspan="2">{{ tr("Equity") }}</td></tr>
+{% for x in r.equity %}<tr><td><span class="mono">{{ x.a.code }}</span> {{ acc_name(x.a) }}</td><td class="right">{{ '%.2f'|format(x.amount) }}</td></tr>{% endfor %}
+<tr><td>{{ tr("Profit not yet closed to retained earnings") }}</td><td class="right">{{ '%.2f'|format(r.profit) }}</td></tr>
+<tr class="strong"><td>{{ tr("Total equity") }}</td><td class="right">{{ '%.2f'|format(r.total_equity) }}</td></tr>
+<tr class="strong"><td>{{ tr("Total liabilities and equity") }}</td><td class="right">{{ '%.2f'|format(r.total_liabilities + r.total_equity) }}</td></tr>
+</tbody></table></div></div>
+{% endblock %}

@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **56**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **57**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~31 min, 346 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~31 min, 347 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -171,6 +171,12 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Financial statements / VAT return (GL4, 21 Dec):** `gl_reports.py` (blueprint `glreports` /finance/statements on menu
+  `gl_reports` by endpoints): `income_statement(db, from, to, cc)`, `balance_sheet(db, at)` (profit not yet closed added to
+  equity, `balanced` flag), `vat_return(db, from, to)` – ZATCA boxes (`VAT_BOXES` 1–13) from bills by
+  `einvoice.line_category` (S → box 1, citizen healthcare VATEX-SA-HEA → box 2 with VAT the state bears, medicines → box
+  3), approved supplier invoices and paid petty vouchers (box 7 / 10), ledger 2200 / 1400 movement shown as a check.
+  **Finance & GL (GL1–GL4) complete.**
 - **Stock cost / bank reconciliation / close checklist (GL3, 21 Dec):** `gl_post` source `stock_day` (one journal per
   day: owned batches' consumption at cost excl. purchase VAT → `cogs`, adjustments → `stock_adjust` 5110, stock entries →
   `stock_opening`; GRN / returns / transfers left out; consignment invoices → `cogs`; petty top-ups → `petty_replenish`

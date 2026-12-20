@@ -1787,7 +1787,7 @@ purchases; 13 VAT due, 14 corrections, 15 credit carried forward, 16 net). Recom
   (cost of goods), petty cash replenishment; a posting rules screen maps categories to accounts.
 - **GL3 Close (built 21 Dec – stock cost of goods, consignment to cost, petty top-up from bank, bank reconciliation, close checklist; receivables ageing stays on the billing / corporate / claims screens)**: bank reconciliation of ledger bank accounts against the FA4 deposits / settlements, receivables
   ageing from the ledger, period close checklist and lock.
-- **GL4 Statements**: income statement (by cost centre), balance sheet, cash summary, and the VAT return figures by box
+- **GL4 Statements (built 21 Dec)**: income statement (by cost centre), balance sheet, cash summary, and the VAT return figures by box
   (from the bills' VAT categories – citizen healthcare in box 2 – and supplier invoices' input VAT); zakat base worksheet
   left to the accountant.
 

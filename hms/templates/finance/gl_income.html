@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "finance/_acc.html" import acc_name %}
+{% block title %}{{ tr("Income statement") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Income statement") }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
+<p class="toolbar small"><a href="{{ url_for('gl.trial_balance') }}">{{ tr("Trial Balance") }}</a> · <a href="{{ url_for('glreports.income') }}">{{ tr("Income statement") }}</a> · <a href="{{ url_for('glreports.balance') }}">{{ tr("Balance sheet") }}</a> · <a href="{{ url_for('glreports.vat') }}">{{ tr("VAT return") }}</a></p><form class="toolbar" method="get"><label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ frm }}"></label><label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ to }}"></label>
+  <select name="cc" aria-label="{{ tr('Cost centre') }}"><option value="">{{ tr("All cost centres") }}</option>{% for c in centres %}<option value="{{ c.id }}" {{ 'selected' if cc == c.id }}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select><button class="btn small">{{ tr("Show") }}</button></form>
+<div class="card"><div class="table-wrap"><table><tbody>
+<tr class="strong"><td colspan="2">{{ tr("Revenue") }}</td></tr>
+{% for x in r.revenue %}<tr><td><span class="mono">{{ x.a.code }}</span> {{ acc_name(x.a) }}</td><td class="right">{{ '%.2f'|format(x.amount) }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total revenue") }}</td><td class="right">{{ '%.2f'|format(r.total_revenue) }}</td></tr>
+<tr class="strong"><td colspan="2">{{ tr("Expenses") }}</td></tr>
+{% for x in r.expenses %}<tr><td><span class="mono">{{ x.a.code }}</span> {{ acc_name(x.a) }}</td><td class="right">{{ '%.2f'|format(x.amount) }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total expenses") }}</td><td class="right">{{ '%.2f'|format(r.total_expenses) }}</td></tr>
+<tr class="strong"><td>{{ tr("Profit for the period") if r.profit >= 0 else tr("Loss for the period") }}</td><td class="right">{{ '%.2f'|format(r.profit) }}</td></tr>
+</tbody></table></div><p class="muted small">{{ tr("Before zakat. Revenue is shown net of VAT; discounts and write-offs reduce revenue.") }}</p></div>
+{% endblock %}

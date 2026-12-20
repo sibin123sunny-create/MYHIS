@@ -3,6 +3,7 @@
 {% block title %}{{ tr("Trial Balance") }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ tr("Trial Balance") }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
+<p class="toolbar small"><a href="{{ url_for('gl.trial_balance') }}">{{ tr("Trial Balance") }}</a> · <a href="{{ url_for('glreports.income') }}">{{ tr("Income statement") }}</a> · <a href="{{ url_for('glreports.balance') }}">{{ tr("Balance sheet") }}</a> · <a href="{{ url_for('glreports.vat') }}">{{ tr("VAT return") }}</a></p>
 <form class="toolbar" method="get"><label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ frm }}"></label><label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ to }}"></label><button class="btn small">{{ tr("Show") }}</button></form>
 <div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Account") }}</th><th class="right">{{ tr("Opening") }}</th><th class="right">{{ tr("Debit") }}</th><th class="right">{{ tr("Credit") }}</th><th class="right">{{ tr("Debit balance") }}</th><th class="right">{{ tr("Credit balance") }}</th></tr></thead>
 <tbody>{% for x in rows %}<tr><td><a href="{{ url_for('gl.ledger', aid=x.a.id, **{'from': frm, 'to': to}) }}"><span class="mono">{{ x.a.code }}</span> {{ acc_name(x.a) }}</a></td><td class="right">{{ '%.2f'|format(x.opening) }}</td><td class="right">{{ '%.2f'|format(x.dr) }}</td><td class="right">{{ '%.2f'|format(x.cr) }}</td>
