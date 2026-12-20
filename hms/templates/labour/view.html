@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Labour") }} · {{ lb.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Labour") }} <span class="badge {{ 'note-pending' if lb.status == 'In labour' else 'enc-closed' }}">{{ tr(lb.status) }}</span></h1>
+    <p class="muted">{{ lb.patient_name }} <span class="mono">{{ lb.mrn }}</span> ·
+      <a href="{{ url_for('obstetrics.pregnancy_view', pid=lb.pregnancy_id) }}">{{ tr("Pregnancy") }} #{{ lb.pregnancy_id }}</a>
+      · {{ tr("Gravida / Para") }} {{ lb.gravida if lb.gravida is not none else '—' }} / {{ lb.para if lb.para is not none else '—' }}</p>
+  </div>
+  <div class="actions">
+    {% if lb.status == 'In labour' and can('labour', 'create') %}<a class="btn primary" href="{{ url_for('labour.delivery', lid=lb.id) }}">{{ tr("Record delivery") }}</a>{% endif %}
+    {% if can('labour', 'print') %}<a class="btn ghost" href="{{ url_for('labour.print_record', lid=lb.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('labour.index') }}">{{ tr("← Labour & Delivery") }}</a>
+  </div>
+</div>
+{% if prog.alert %}<p class="flash error">{{ msg(prog.alert) }}</p>{% endif %}
+<section class="card">
+  <dl class="kv">
+    <dt>{{ tr("Onset of labour") }}</dt><dd>{% if lb.onset_at %}{{ lb.onset_at|nice_date }} {{ lb.onset_at[11:16]|time12 }}{% else %}—{% endif %}</dd>
+    <dt>{{ tr("Membranes") }}</dt><dd>{{ tr(lb.membranes) }}{% if lb.rom_at %} · {{ lb.rom_at|nice_date }} {{ lb.rom_at[11:16]|time12 }}{% endif %}</dd>
+    <dt>{{ tr("Active first stage from") }}</dt><dd>{% if prog.active_at %}{{ prog.active_at.strftime('%H:%M')|time12 }}{% else %}{{ tr("Not yet (5 cm)") }}{% endif %}</dd>
+    <dt>{{ tr("Companion") }}</dt><dd>{{ lb.companion or '—' }}</dd>
+    <dt>{{ tr("Notes") }}</dt><dd class="pre">{{ lb.notes or '—' }}</dd>
+    {% if lb.end_reason %}<dt>{{ tr("Reason") }}</dt><dd>{{ lb.end_reason }}</dd>{% endif %}
+  </dl>
+</section>
+{% if d %}
+<section class="card" id="delivery">
+  <h2>{{ tr("Delivery") }}{% for fl in d_flags %} <span class="badge allergy">{{ tr(fl) }}</span>{% endfor %}</h2>
+  {% include "labour/_delivery.html" %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Baby") }}</th><th>{{ tr("Born at") }}</th><th>{{ tr("Sex") }}</th><th>{{ tr("Birth weight (g)") }}</th><th>{{ tr("APGAR 1 / 5 / 10") }}</th><th>{{ tr("Outcome") }}</th><th>{{ tr("Patient record") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for x in babies %}{% set b = x.b %}
+      <tr>
+        <td>{{ b.birth_order }}</td>
+        <td class="nowrap">{{ b.born_at[11:16]|time12 }}</td>
+        <td>{{ tr(b.sex) }}</td>
+        <td>{{ b.weight_g if b.weight_g is not none else '—' }}</td>
+        <td>{{ b.apgar1 if b.apgar1 is not none else '—' }} / {{ b.apgar5 if b.apgar5 is not none else '—' }} / {{ b.apgar10 if b.apgar10 is not none else '—' }}</td>
+        <td>{{ tr(b.outcome) }}{% if b.stillbirth_type %} · {{ tr(b.stillbirth_type) }}{% endif %}{% for fl in x.flags %} <span class="badge allergy">{{ tr(fl) }}</span>{% endfor %}
+          {% if x.death %}<div class="small">{{ tr(x.death) }} · {{ b.died_at|nice_date }} {{ b.died_at[11:16]|time12 }} · {{ b.death_cause }}</div>{% endif %}
+          {% if b.outcome == 'Live birth' and can('labour', 'edit') %}
+          <details><summary class="small">{{ tr("Record neonatal death") }}</summary>
+            <form method="post" action="{{ url_for('labour.baby_death', lid=lb.id, bid=b.id) }}" data-confirm="{{ tr("Record this baby's death?") }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <label>{{ tr("Time of death") }} <input type="datetime-local" name="died_at" required></label>
+              <label>{{ tr("Cause of death") }} <input name="death_cause" maxlength="300" required></label>
+              <button class="btn danger small">{{ tr("Save") }}</button>
+            </form></details>{% endif %}</td>
+        <td>{% if b.baby_patient_id %}{% if can('patients', 'view') %}<a href="{{ url_for('patients.view', pid=b.baby_patient_id) }}">{{ b.baby_name }}</a>{% else %}{{ b.baby_name }}{% endif %} <span class="mono small">{{ b.baby_mrn }}</span>{% else %}—{% endif %}</td>
+        <td>{% if can('labour', 'print') and b.outcome != 'Stillbirth' %}<a class="btn small" href="{{ url_for('labour.birth_notification', lid=lb.id, bid=b.id) }}" target="_blank">{{ tr("Birth notification") }}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% if chart %}<section class="card"><h2>{{ tr("Cervicograph") }}</h2>{{ chart|safe }}</section>{% endif %}
+<section class="card">
+  <h2>{{ tr("Labour Care Guide observations") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Dilatation") }}</th><th>{{ tr("Descent") }}</th><th>{{ tr("Contractions") }}</th><th>{{ tr("FHR") }}</th><th>{{ tr("Liquor") }}</th><th>{{ tr("Moulding") }}</th><th>{{ tr("Pulse") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Temp") }}</th><th>{{ tr("Urine") }}</th><th>{{ tr("Oxytocin / medicine") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set e = r.e %}
+      <tr>
+        <td class="nowrap">{{ e.observed_at[11:16]|time12 }}</td>
+        <td>{{ e.dilatation_cm if e.dilatation_cm is not none else '—' }}</td>
+        <td>{{ e.descent_fifths if e.descent_fifths is not none else '—' }}</td>
+        <td>{% if e.contractions_10min is not none %}{{ e.contractions_10min }}{% if e.contraction_seconds %} × {{ e.contraction_seconds }}s{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ e.fhr if e.fhr is not none else '—' }}</td>
+        <td>{{ tr(e.liquor) if e.liquor else '—' }}</td>
+        <td>{{ e.moulding or '—' }}</td>
+        <td>{{ e.pulse if e.pulse is not none else '—' }}</td>
+        <td>{% if e.bp_systolic is not none %}{{ e.bp_systolic }}/{{ e.bp_diastolic }}{% else %}—{% endif %}</td>
+        <td>{{ e.temperature if e.temperature is not none else '—' }}</td>
+        <td>{{ tr(e.urine) if e.urine else '—' }}</td>
+        <td>{{ e.oxytocin or '' }}{% if e.oxytocin and e.medicine %} · {% endif %}{{ e.medicine or '' }}{% if not e.oxytocin and not e.medicine %}—{% endif %}</td>
+        <td>{% for a in r.alerts %}<span class="badge allergy">{{ tr(a) }}</span> {% else %}—{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="13" class="muted">{{ tr("No observations recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% if lb.status == 'In labour' and can('labour', 'create') %}
+<section class="card" id="entry">
+  <h2>{{ tr("Record observation") }}</h2>
+  <form method="post" action="{{ url_for('labour.add_entry', lid=lb.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Time") }}</label><input type="datetime-local" name="observed_at" value="{{ now }}" max="{{ now }}" required></div>
+      <div class="fld"><label>{{ tr("Cervical dilatation (cm)") }}</label><input type="number" name="dilatation_cm" min="0" max="10"></div>
+      <div class="fld"><label>{{ tr("Descent (fifths palpable)") }}</label><input type="number" name="descent_fifths" min="0" max="5"></div>
+      <div class="fld"><label>{{ tr("Contractions in 10 minutes") }}</label><input type="number" name="contractions_10min" min="0" max="10"></div>
+      <div class="fld"><label>{{ tr("Contraction duration (seconds)") }}</label><input type="number" name="contraction_seconds" min="0" max="300"></div>
+      <div class="fld"><label>{{ tr("Fetal heart rate") }}</label><input type="number" name="fhr" min="40" max="240"></div>
+      <div class="fld"><label>{{ tr("Liquor") }}</label><select name="liquor"><option value=""></option>{% for x in liquor %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Moulding") }}</label><select name="moulding"><option value=""></option>{% for x in moulding %}<option value="{{ x }}">{{ x }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Maternal pulse") }}</label><input type="number" name="pulse" min="20" max="250"></div>
+      <div class="fld"><label>{{ tr("Systolic BP") }}</label><input type="number" name="bp_systolic" min="40" max="300"></div>
+      <div class="fld"><label>{{ tr("Diastolic BP") }}</label><input type="number" name="bp_diastolic" min="20" max="200"></div>
+      <div class="fld"><label>{{ tr("Temperature (°C)") }}</label><input type="number" name="temperature" step="0.1" min="30" max="45"></div>
+      <div class="fld"><label>{{ tr("Urine protein") }}</label><select name="urine"><option value=""></option>{% for x in urine %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Oxytocin") }}</label><input name="oxytocin" maxlength="100"></div>
+      <div class="fld span2"><label>{{ tr("Medicine") }}</label><input name="medicine" maxlength="200"></div>
+      <div class="fld span4"><label>{{ tr("Note") }}</label><input name="note" maxlength="500"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save observation") }}</button></div>
+  </form>
+</section>
+{% endif %}
+{% if lb.status == 'In labour' and can('labour', 'edit') %}
+<details class="card cancel-box">
+  <summary class="small">{{ tr("End labour without a delivery here") }}</summary>
+  <form method="post" action="{{ url_for('labour.end', lid=lb.id) }}" data-confirm="{{ tr('End this labour?') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>{{ tr("Outcome") }} <select name="status">{% for s in end_reasons %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Reason") }} <input name="end_reason" maxlength="300" required></label>
+    <button class="btn danger small">{{ tr("End labour") }}</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

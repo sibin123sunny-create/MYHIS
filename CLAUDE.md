@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **24**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **25**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -87,7 +87,7 @@ The module list further down is the full target roadmap; this section records wh
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 305 tests); only skip a re-run when
+- Testing rule (user, 15 Dec): run the **full** suite before every push (~14–21 min, 307 tests); only skip a re-run when
   `hms/`, `tests/` and `requirements.txt` are unchanged since the last passing run.
 
 ### Built so far
@@ -133,7 +133,22 @@ The module list further down is the full target roadmap; this section records wh
   the pregnancy page shows each test Not due yet / Due now / Window passed / Ordered / Result ready, and *Order ticked
   tests* places them on the patient's open, editable visit with `orders.place_services` (guards as `orders.place`,
   needs anc:create **and** emr_patients:consult) linked in `ob_investigations`; overdue visits (latest next-visit date
-  before today, computed) and High risk as list tabs. Delivery, labour and postpartum workflows remain future phases.
+  before today, computed) and High risk as list tabs. **M3-1 (20 Dec):** *Labour & Delivery* (`labour.py`, blueprint
+  `labour` /obstetrics/labour, menu `labour` view / create / edit / print in the Obstetrics module, granted on upgrade to
+  `anc` holders): `ob_labours` (one In labour per pregnancy; start from the mother's active pregnancy – links her current
+  admission or open ER visit –; end as Transferred / Cancelled with a reason; Delivered comes with M3-2) and
+  `ob_partograph_entries` (time in order, ranges checked). WHO Labour Care Guide (2020): active first stage from 5 cm,
+  `labour.PROGRESS_LIMIT_H` (5 cm 6 h … 9 cm 2 h), second stage 3 h nulliparous / 2 h parous, `entry_alerts` (FHR,
+  contractions, pulse, BP, temperature, liquor, moulding) – computed, never stored; server-side SVG cervicograph
+  (`cervicograph_svg`). Progress alerts are formatted English shown with `msg()` (pattern keys in `ar.json`). **M3-2:**
+  `labour.delivery` (`?babies=2` twins) writes `ob_deliveries` + `ob_babies` (APGAR from the five signs per minute,
+  5-min required for a live birth; outcome Live birth / Stillbirth with Fresh / Macerated), sets the labour Delivered and
+  closes the pregnancy (`closed_reason = 'Delivered'`); each live birth gets a patient record via `register_baby`
+  (`next_mrn`, audit, HL7 A28, "Baby of <mother>", `ob_babies.baby_patient_id` in `merge.MOVE`), a stillbirth none;
+  `baby_death` records a later neonatal death (≤ 28 days; `death_kind` early < 7 days / late); flags computed
+  (`delivery_flags` PPH ≥ 500 / ≥ 1000 mL caesarean, `baby_flags` APGAR5 < 7, < 2500 g, ≥ 4000 g); prints
+  `print_record` and the bilingual `birth_notification` (the hospital's, not the national form). Postpartum, the baby's
+  wristband / admission (NICU) and MTP remain.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg

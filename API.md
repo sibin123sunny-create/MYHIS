@@ -693,6 +693,15 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/obstetrics/pregnancy/<int:pid>/risk` | `obstetrics.risk_save` | anc (edit) | Record a risk assessment (ticked factors, other, note); the latest counts, earlier ones kept (M2). |
 | POST | `/obstetrics/pregnancy/<int:pid>/investigations` | `obstetrics.order_tests` | anc (create) + emr_patients (consult) | Order the ticked antenatal tests on the patient's open visit through the EMR order engine; linked in `ob_investigations` (M2). |
 | GET, POST | `/obstetrics/test-schedule` | `obstetrics.test_schedule` | anc (view; edit to save) | Antenatal test schedule: name, gestational window, mapped Service Master service, active (M2). |
+| GET | `/obstetrics/labour/` | `labour.index` | labour | Labour board by status (In labour / Delivered / Transferred / Cancelled): latest dilatation, last observation, Labour Care Guide alerts (M3-1). |
+| GET, POST | `/obstetrics/labour/start` | `labour.start` | labour (create) | Find the mother; start labour on her active pregnancy (onset, membranes, rupture time, companion); links her current admission or open ER visit (M3-1). |
+| GET | `/obstetrics/labour/<int:lid>` | `labour.view` | labour | Labour: details, cervicograph (SVG), Labour Care Guide observations with alerts, entry form (M3-1). |
+| POST | `/obstetrics/labour/<int:lid>/entry` | `labour.add_entry` | labour (create) | Record a partograph observation (time in order, not in the future; ranges checked) (M3-1). |
+| POST | `/obstetrics/labour/<int:lid>/end` | `labour.end` | labour (edit) | End a labour as Transferred or Cancelled with a reason (M3-1). |
+| GET, POST | `/obstetrics/labour/<int:lid>/delivery` | `labour.delivery` | labour (create) | Record the delivery (mode, indication, placenta, blood loss, perineum …) and its babies (`?babies=2` twins; sex, weight, APGAR components, outcome, stillbirth type); live births get a patient record; labour Delivered, pregnancy closed 'Delivered' (M3-2). |
+| POST | `/obstetrics/labour/<int:lid>/baby/<int:bid>/death` | `labour.baby_death` | labour (edit) | Record a live-born baby's death within 28 days (time, cause; early ≤ 7 days / late) (M3-2). |
+| GET | `/obstetrics/labour/<int:lid>/print` | `labour.print_record` | labour (print) | Labour record print: observations, cervicograph, delivery and babies (audited) (M3-2). |
+| GET | `/obstetrics/labour/<int:lid>/baby/<int:bid>/notification` | `labour.birth_notification` | labour (print) | Bilingual hospital birth notification for one baby (audited) (M3-2). |
 
 #### Purchase & Inventory
 

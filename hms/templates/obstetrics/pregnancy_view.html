@@ -11,6 +11,8 @@
   </div>
   <div class="actions">
     {% if can('anc', 'print') %}<a class="btn ghost" href="{{ url_for('obstetrics.pregnancy_print', pid=p.id) }}">{{ tr("Print") }}</a>{% endif %}
+    {% if labour_open and can('labour', 'view') %}<a class="btn" href="{{ url_for('labour.view', lid=labour_open) }}">{{ tr("Labour in progress") }}</a>
+    {% elif can('labour', 'create') and p.status == 'Active' %}<a class="btn" href="{{ url_for('labour.start', q=pt.mrn) }}">{{ tr("Start labour") }}</a>{% endif %}
     {% if can('anc', 'create') and p.status == 'Active' %}<a class="btn primary" href="{{ url_for('obstetrics.visit_new', pid=p.id) }}">{{ tr("Record ANC visit") }}</a>{% endif %}
     {% if can('anc', 'edit') %}<a class="btn" href="{{ url_for('obstetrics.pregnancy_edit', pid=p.id) }}">{{ tr("Edit") }}</a>{% endif %}
   </div>

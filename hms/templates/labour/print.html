@@ -1,0 +1,41 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Labour record") }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Labour record") }}</h1>
+<p>{{ lb.patient_name }} · {{ lb.mrn }} · {{ tr("Gravida / Para") }} {{ lb.gravida if lb.gravida is not none else '—' }} / {{ lb.para if lb.para is not none else '—' }} · {{ tr(lb.status) }}</p>
+<p>{{ tr("Onset of labour") }}: {% if lb.onset_at %}{{ lb.onset_at|nice_date }} {{ lb.onset_at[11:16]|time12 }}{% else %}—{% endif %} · {{ tr("Membranes") }}: {{ tr(lb.membranes) }}{% if lb.rom_at %} {{ lb.rom_at[11:16]|time12 }}{% endif %}</p>
+{% if chart %}{{ chart|safe }}{% endif %}
+<table>
+  <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Dilatation") }}</th><th>{{ tr("Descent") }}</th><th>{{ tr("Contractions") }}</th><th>{{ tr("FHR") }}</th><th>{{ tr("Liquor") }}</th><th>{{ tr("Pulse") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Temp") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set e = r.e %}
+    <tr>
+      <td>{{ e.observed_at|nice_date }} {{ e.observed_at[11:16]|time12 }}</td>
+      <td>{{ e.dilatation_cm if e.dilatation_cm is not none else '—' }}</td>
+      <td>{{ e.descent_fifths if e.descent_fifths is not none else '—' }}</td>
+      <td>{{ e.contractions_10min if e.contractions_10min is not none else '—' }}</td>
+      <td>{{ e.fhr if e.fhr is not none else '—' }}</td>
+      <td>{{ tr(e.liquor) if e.liquor else '—' }}</td>
+      <td>{{ e.pulse if e.pulse is not none else '—' }}</td>
+      <td>{% if e.bp_systolic is not none %}{{ e.bp_systolic }}/{{ e.bp_diastolic }}{% else %}—{% endif %}</td>
+      <td>{{ e.temperature if e.temperature is not none else '—' }}</td>
+      <td>{% for a in r.alerts %}{{ tr(a) }}{{ '; ' if not loop.last }}{% endfor %}</td>
+    </tr>
+  {% else %}<tr><td colspan="10">{{ tr("No observations recorded.") }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% if d %}
+<h2>{{ tr("Delivery") }}</h2>
+{% include "labour/_delivery.html" %}
+<table>
+  <thead><tr><th>{{ tr("Baby") }}</th><th>{{ tr("Sex") }}</th><th>{{ tr("Birth weight (g)") }}</th><th>{{ tr("APGAR 1 / 5 / 10") }}</th><th>{{ tr("Outcome") }}</th><th>{{ tr("MRN") }}</th></tr></thead>
+  <tbody>
+  {% for b in babies %}
+    <tr><td>{{ b.birth_order }}</td><td>{{ tr(b.sex) }}</td><td>{{ b.weight_g if b.weight_g is not none else '—' }}</td>
+      <td>{{ b.apgar1 if b.apgar1 is not none else '—' }} / {{ b.apgar5 if b.apgar5 is not none else '—' }} / {{ b.apgar10 if b.apgar10 is not none else '—' }}</td>
+      <td>{{ tr(b.outcome) }}{% if b.stillbirth_type %} ({{ tr(b.stillbirth_type) }}){% endif %}</td><td>{{ b.baby_mrn or '—' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

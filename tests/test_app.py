@@ -14793,3 +14793,152 @@ def test_m2_risk_assessment_investigations_and_overdue_visits(client, app):
                        data={"_csrf": nt, "encounter_id": eid, "test_id": ogtt}).status_code == 403
     assert client.post("/obstetrics/test-schedule", data={"_csrf": nt, "name": "X", "from_week": "1",
                                                          "to_week": "2"}).status_code == 403  # schedule needs anc:edit
+
+
+def test_m3_labour_partograph_alerts_and_end(client, app):
+    """M3-1: labour is started on the active pregnancy, partograph observations are checked and flagged by the WHO
+    Labour Care Guide limits, slow progress is detected, and a labour can be ended as transferred."""
+    from hms.labour import progress, entry_alerts
+    login(client)
+    t = token(client, "/obstetrics/labour/start")
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": (date.today() - timedelta(days=275)).isoformat(),
+                                                   "gravida": "1", "para": "0"})
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1").fetchone()[0]
+        mrn = db.execute("SELECT mrn FROM patients WHERE id = 1").fetchone()[0]
+    found = client.get(f"/obstetrics/labour/start?q={mrn}").get_data(as_text=True)
+    assert f'name="pregnancy_id" value="{pid}"' in found
+    future = (datetime.now() + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post("/obstetrics/labour/start", data={"_csrf": t, "pregnancy_id": pid, "onset_at": future}, follow_redirects=True)
+    assert "The onset time can&#39;t be in the future." in r.get_data(as_text=True)
+    onset = (datetime.now() - timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post("/obstetrics/labour/start", data={"_csrf": t, "pregnancy_id": pid, "onset_at": onset,
+                                                     "membranes": "Ruptured", "companion": "Husband"}, follow_redirects=True)
+    assert "Labour started." in r.get_data(as_text=True)
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM ob_labours WHERE pregnancy_id = ?", (pid,)).fetchone()[0]
+    again = client.post("/obstetrics/labour/start", data={"_csrf": t, "pregnancy_id": pid}, follow_redirects=True)
+    assert "This pregnancy already has a labour in progress." in again.get_data(as_text=True)
+    assert f"/obstetrics/labour/{lid}" in client.get(f"/obstetrics/pregnancy/{pid}").get_data(as_text=True)
+
+    def obs(hours_ago, **v):
+        at = (datetime.now() - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M")
+        return client.post(f"/obstetrics/labour/{lid}/entry", data={"_csrf": t, "observed_at": at, **v}, follow_redirects=True)
+    assert "Enter at least one observation." in obs(5).get_data(as_text=True)
+    assert "Cervical dilatation (cm): enter a whole number from 0 to 10." in obs(5, dilatation_cm="12").get_data(as_text=True)
+    assert "Observation recorded." in obs(4, dilatation_cm="7", fhr="140", contractions_10min="4", pulse="88",
+                                         bp_systolic="120", bp_diastolic="80").get_data(as_text=True)
+    assert "The observation time can&#39;t be before the last observation." in obs(5, dilatation_cm="7").get_data(as_text=True)
+    r = obs(1, dilatation_cm="7", fhr="170", liquor="Meconium (thick)")
+    assert "Check the flagged values." in r.get_data(as_text=True)
+    page = client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
+    # 7 cm unchanged for 3 h or more (Labour Care Guide limit 3 h) → progress alert; FHR 170 and thick meconium flagged
+    assert "No progress from 7 cm for 3 h or longer" in page and "Fetal heart rate below 110 or 160 and over" in page
+    assert "Meconium (thick) or blood-stained liquor" in page and '<svg class="cervicograph"' in page
+    board = client.get("/obstetrics/labour/").get_data(as_text=True)
+    assert f"/obstetrics/labour/{lid}" in board and "7 cm" in board
+    # the second-stage limit depends on parity
+    now = datetime.now()
+    lab = {"status": "In labour"}
+    second = [{"dilatation_cm": 10, "observed_at": (now - timedelta(hours=2, minutes=30)).isoformat(sep=" ")}]
+    assert progress(lab, second, 0, now)["alert"] is None
+    assert progress(lab, second, 2, now)["alert"] == "Second stage 2 h or longer"
+    assert entry_alerts({"fhr": 120, "contractions_10min": 3, "pulse": 80, "bp_systolic": 118, "bp_diastolic": 76,
+                         "temperature": 37.0, "liquor": "Clear", "moulding": "+"}) == []
+    # Arabic shows the alert through the pattern catalogue
+    with app.app_context():
+        get_db().execute("UPDATE users SET language = 'ar' WHERE username = 'admin'")
+        get_db().commit()
+    assert "لا تقدم من 7 سم لمدة 3 ساعة أو أكثر" in client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
+    with app.app_context():
+        get_db().execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        get_db().commit()
+    # ended as transferred: no more observations
+    r = client.post(f"/obstetrics/labour/{lid}/end", data={"_csrf": t, "status": "Transferred", "end_reason": ""},
+                    follow_redirects=True)
+    assert "Enter the reason." in r.get_data(as_text=True)
+    client.post(f"/obstetrics/labour/{lid}/end", data={"_csrf": t, "status": "Transferred", "end_reason": "To tertiary centre"})
+    assert "This labour is no longer in progress." in obs(0, dilatation_cm="8").get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM ob_labours WHERE id = ?", (lid,)).fetchone()[0] == "Transferred"
+
+
+def test_m3_delivery_babies_registration_and_neonatal_death(client, app):
+    """M3-2: recording a twin delivery closes the pregnancy, registers the live-born baby (MRN, mergeable) but not the
+    stillborn one, flags PPH / low APGAR / low weight, records a later neonatal death (early vs late) and prints."""
+    login(client)
+    t = token(client, "/obstetrics/labour/start")
+    client.post("/obstetrics/patient/1/new", data={"_csrf": t, "lmp_date": (date.today() - timedelta(days=266)).isoformat(),
+                                                   "gravida": "2", "para": "1"})
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM ob_pregnancies WHERE patient_id = 1").fetchone()[0]
+        mother = db.execute("SELECT * FROM patients WHERE id = 1").fetchone()
+        patients_before = db.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+    client.post("/obstetrics/labour/start", data={"_csrf": t, "pregnancy_id": pid})
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM ob_labours WHERE pregnancy_id = ?", (pid,)).fetchone()[0]
+    at = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    apgar = lambda i, m, vals: {f"apgar{m}_{j}_{i}": str(v) for j, v in enumerate(vals)}
+    base = {"_csrf": t, "delivered_at": at, "mode": "Emergency caesarean", "blood_loss_ml": "1100",
+            "placenta": "Complete", "delivered_by": "Dr Obs",
+            "sex_1": "Female", "outcome_1": "Live birth", "weight_g_1": "2300", **apgar(1, 1, [1, 1, 1, 1, 1]),
+            **apgar(1, 5, [1, 2, 1, 1, 1]),
+            "sex_2": "Male", "outcome_2": "Stillbirth", "weight_g_2": "1900"}
+    # missing indication for a caesarean, stillbirth without its type, an incomplete APGAR row
+    r = client.post(f"/obstetrics/labour/{lid}/delivery?babies=2", data={**base, **apgar(2, 1, [0, 0, 0, "", ""])},
+                    follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "Enter the indication for an instrumental or caesarean delivery." in html
+    assert "Baby 2: choose fresh or macerated for a stillbirth." in html
+    assert "Baby 2: score every APGAR sign at 1 minutes (0, 1 or 2)." in html
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM ob_deliveries").fetchone()[0] == 0
+    r = client.post(f"/obstetrics/labour/{lid}/delivery?babies=2",
+                    data={**base, "indication": "Fetal distress", "stillbirth_type_2": "Macerated"}, follow_redirects=True)
+    assert "Delivery recorded; 1 baby registered." in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM patients").fetchone()[0] == patients_before + 1  # stillbirth: none
+        babies = db.execute("SELECT * FROM ob_babies ORDER BY birth_order").fetchall()
+        assert [(b["outcome"], b["apgar1"], b["apgar5"], b["stillbirth_type"]) for b in babies] == [
+            ("Live birth", 5, 6, None), ("Stillbirth", None, None, "Macerated")]
+        baby = db.execute("SELECT * FROM patients WHERE id = ?", (babies[0]["baby_patient_id"],)).fetchone()
+        assert baby["full_name"] == f"Baby of {mother['full_name']}" and baby["gender"] == "Female"
+        assert baby["date_of_birth"] == at[:10] and baby["mrn"]
+        p = db.execute("SELECT * FROM ob_pregnancies WHERE id = ?", (pid,)).fetchone()
+        assert (p["status"], p["closed_reason"]) == ("Closed", "Delivered")
+        assert db.execute("SELECT status FROM ob_labours WHERE id = ?", (lid,)).fetchone()[0] == "Delivered"
+        bid = babies[0]["id"]
+    page = client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
+    assert "Postpartum haemorrhage" in page and "APGAR below 7 at 5 minutes" in page  # 1100 mL ≥ 1000 caesarean
+    assert "Low birth weight (below 2500 g)" in page and baby["mrn"] in page and "Macerated" in page
+    # no second delivery
+    r = client.get(f"/obstetrics/labour/{lid}/delivery", follow_redirects=True)
+    assert "This labour is no longer in progress." in r.get_data(as_text=True)
+    # a later neonatal death of the live-born baby (within 7 days → early)
+    death = (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(f"/obstetrics/labour/{lid}/baby/{bid}/death", data={"_csrf": t, "died_at": death, "death_cause": ""},
+                    follow_redirects=True)
+    assert "Enter the cause of death." in r.get_data(as_text=True)
+    early = (datetime.now() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(f"/obstetrics/labour/{lid}/baby/{bid}/death", data={"_csrf": t, "died_at": early, "death_cause": "x"},
+                    follow_redirects=True)
+    assert "The time of death can&#39;t be before the birth." in r.get_data(as_text=True)
+    client.post(f"/obstetrics/labour/{lid}/baby/{bid}/death", data={"_csrf": t, "died_at": death,
+                                                                     "death_cause": "Respiratory distress"})
+    page = client.get(f"/obstetrics/labour/{lid}").get_data(as_text=True)
+    assert "Early neonatal death (first 7 days)" in page and "Respiratory distress" in page
+    from hms.labour import death_kind
+    assert death_kind({"outcome": "Neonatal death", "born_at": "2026-01-01 08:00:00",
+                       "died_at": "2026-01-09 08:00:00"}) == "Late neonatal death (7–27 days)"
+    # prints (audited): labour record and the bilingual birth notification
+    assert "Labour record" in client.get(f"/obstetrics/labour/{lid}/print").get_data(as_text=True)
+    note = client.get(f"/obstetrics/labour/{lid}/baby/{bid}/notification").get_data(as_text=True)
+    assert "Birth notification" in note and "إشعار الولادة" in note and baby["mrn"] in note
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print_birth_notification'").fetchone()[0] == 1
+    # the newborn's record follows a merge
+    from hms.merge import MOVE
+    assert ("ob_babies", "baby_patient_id", "newborn records") in MOVE

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Record delivery") }} · {{ lb.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Record delivery") }}</h1>
+    <p class="muted">{{ lb.patient_name }} <span class="mono">{{ lb.mrn }}</span></p></div>
+  <div class="actions">
+    {% if count == 1 %}<a class="btn ghost" href="{{ url_for('labour.delivery', lid=lb.id, babies=2) }}">{{ tr("Twins") }}</a>
+    {% else %}<a class="btn ghost" href="{{ url_for('labour.delivery', lid=lb.id, babies=1) }}">{{ tr("Single baby") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('labour.view', lid=lb.id) }}">{{ tr("Cancel") }}</a>
+  </div>
+</div>
+<form method="post" action="{{ url_for('labour.delivery', lid=lb.id, babies=count) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <section class="card">
+    <h2>{{ tr("Delivery") }}</h2>
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Delivered at") }}<b class="star">*</b></label><input type="datetime-local" name="delivered_at" value="{{ f.get('delivered_at') or now }}" max="{{ now }}" required></div>
+      <div class="fld"><label>{{ tr("Mode of delivery") }}<b class="star">*</b></label><select name="mode" required><option value=""></option>{% for x in modes %}<option value="{{ x }}" {{ 'selected' if f.get('mode') == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Presentation") }}</label><select name="presentation"><option value=""></option>{% for x in presentations %}<option value="{{ x }}" {{ 'selected' if f.get('presentation') == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Indication (instrumental / caesarean)") }}</label><input name="indication" maxlength="300" value="{{ f.get('indication') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Placenta") }}</label><select name="placenta"><option value=""></option>{% for x in placentas %}<option value="{{ x }}" {{ 'selected' if f.get('placenta') == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Placenta delivered at") }}</label><input type="datetime-local" name="placenta_at" value="{{ f.get('placenta_at') or '' }}" max="{{ now }}"></div>
+      <div class="fld"><label>{{ tr("Third stage") }}</label><select name="third_stage"><option value=""></option>{% for x in third_stages %}<option value="{{ x }}" {{ 'selected' if f.get('third_stage') == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Blood loss (mL)") }}</label><input type="number" name="blood_loss_ml" min="0" max="10000" value="{{ f.get('blood_loss_ml') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Perineum") }}</label><select name="perineum"><option value=""></option>{% for x in perinea %}<option value="{{ x }}" {{ 'selected' if f.get('perineum') == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Complications") }}</label><input name="complications" maxlength="500" value="{{ f.get('complications') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Delivered by") }}</label><input name="delivered_by" maxlength="100" value="{{ f.get('delivered_by') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Assisted by") }}</label><input name="assisted_by" maxlength="100" value="{{ f.get('assisted_by') or '' }}"></div>
+      <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="1000" value="{{ f.get('notes') or '' }}"></div>
+    </div>
+  </section>
+  {% for i in range(1, count + 1) %}
+  <section class="card">
+    <h2>{{ tr("Baby %(n)s", n=i) }}</h2>
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Born at") }}</label><input type="datetime-local" name="born_at_{{ i }}" value="{{ f.get('born_at_' ~ i) or '' }}" max="{{ now }}"></div>
+      <div class="fld"><label>{{ tr("Sex") }}<b class="star">*</b></label><select name="sex_{{ i }}" required><option value=""></option>{% for x in sexes %}<option value="{{ x }}" {{ 'selected' if f.get('sex_' ~ i) == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Outcome") }}<b class="star">*</b></label><select name="outcome_{{ i }}" required><option value=""></option>{% for x in outcomes %}<option value="{{ x }}" {{ 'selected' if f.get('outcome_' ~ i) == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Stillbirth type") }}</label><select name="stillbirth_type_{{ i }}"><option value=""></option>{% for x in stillbirth_types %}<option value="{{ x }}" {{ 'selected' if f.get('stillbirth_type_' ~ i) == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Birth weight (g)") }}</label><input type="number" name="weight_g_{{ i }}" min="200" max="7000" value="{{ f.get('weight_g_' ~ i) or '' }}"></div>
+      <div class="fld"><label>{{ tr("Length (cm)") }}</label><input type="number" step="0.1" name="length_cm_{{ i }}" min="20" max="70" value="{{ f.get('length_cm_' ~ i) or '' }}"></div>
+      <div class="fld"><label>{{ tr("Head circumference (cm)") }}</label><input type="number" step="0.1" name="head_cm_{{ i }}" min="15" max="50" value="{{ f.get('head_cm_' ~ i) or '' }}"></div>
+      <div class="fld"><label>{{ tr("Resuscitation") }}</label><select name="resuscitation_{{ i }}">{% for x in resuscitations %}<option value="{{ x }}" {{ 'selected' if f.get('resuscitation_' ~ i) == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>{{ tr("APGAR") }}</th>{% for part in apgar_parts %}<th>{{ tr(part) }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for m in apgar_minutes %}
+        <tr><td>{{ tr("%(n)s min", n=m) }}</td>
+          {% for j in range(5) %}{% set key = 'apgar' ~ m ~ '_' ~ j ~ '_' ~ i %}
+          <td><select name="apgar{{ m }}_{{ j }}_{{ i }}" aria-label="{{ tr(apgar_parts[j]) }} {{ m }}"><option value=""></option>{% for v in ('0', '1', '2') %}<option value="{{ v }}" {{ 'selected' if f.get(key) == v }}>{{ v }}</option>{% endfor %}</select></td>
+          {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <label>{{ tr("Notes") }} <input name="notes_{{ i }}" maxlength="500" value="{{ f.get('notes_' ~ i) or '' }}"></label>
+  </section>
+  {% endfor %}
+  <p class="muted small">{{ tr("Saving closes the pregnancy as delivered; each baby born alive gets a patient record (MRN).") }}</p>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save delivery") }}</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Labour & Delivery") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Labour & Delivery") }}</h1>
+  <div class="actions">{% if can('labour', 'create') %}<a class="btn primary" href="{{ url_for('labour.start') }}">{{ tr("Start labour") }}</a>{% endif %}</div>
+</div>
+<nav class="tabs">
+  {% for s in statuses %}<a href="{{ url_for('labour.index', status=s) }}" class="{{ 'on' if s == status }}">{{ tr(s) }}</a>{% endfor %}
+</nav>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Started") }}</th><th>{{ tr("Dilatation") }}</th><th>{{ tr("Last observation") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+    <tbody>
+    {% for b in board %}
+      <tr>
+        <td><a href="{{ url_for('labour.view', lid=b.l.id) }}">{{ b.l.patient_name }}</a> <span class="mono muted small">{{ b.l.mrn }}</span></td>
+        <td class="nowrap">{{ b.l.started_at|nice_date }} {{ b.l.started_at[11:16]|time12 }}</td>
+        <td>{% if b.progress.last_cm is not none %}{{ b.progress.last_cm }} {{ tr("cm") }}{% else %}—{% endif %}</td>
+        <td class="nowrap">{% if b.last %}{{ b.last.observed_at[11:16]|time12 }}{% else %}—{% endif %}</td>
+        <td>{% if b.progress.alert %}<span class="badge allergy">{{ msg(b.progress.alert) }}</span> {% endif %}{% if b.alerts %}<span class="badge allergy">{{ b.alerts }}</span>{% elif not b.progress.alert %}—{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("No labours to show.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

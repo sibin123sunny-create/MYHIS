@@ -93,6 +93,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 59 | CSSD (user's 8-phase plan): 59a–59d built (complete) — sets, process, loads with CI / PCD / BI, implant quarantine, release, sterile store, issue to locations / for a surgery, use on the patient, recall; set versions, inspection and packing checklists, Bowie-Dick and machine QC; racks / bins, reservations, department requests, loaner sets, implant register; non-conformance / CAPA, recall workflow, dashboard, report and par levels | 37–41, 54a–54b |
 | M1 | Obstetrics / ANC OPD: pregnancy episodes, ANC visits, antenatal record print | Front Office (patients), 17 |
 | M2 | Maternity: risk assessment, antenatal test schedule and ordering, overdue visits | M1, EMR orders |
+| M3 | Maternity: labour & partograph (M3-1), delivery, babies, birth registration (M3-2) | M2, ADT, patients |
 
 ---
 
@@ -1669,6 +1670,56 @@ resulted, and which women missed their next visit.
 - **Merge:** `ob_risk_assessments` / `ob_investigations` hang off the pregnancy (not in `merge.MOVE`).
 - **Done when:** full suite passes, `i18n-missing` prints nothing, routes in `API.md`.
 
+## M3 — Maternity: labour & delivery (20 Dec, user: "Start M3 labour and delivery")
+
+Built in two pushed parts (each with its full suite, handover section and push):
+
+- **M3-1 Labour and partograph.** Menu `labour` (*Labour & Delivery*, view / create / edit / print; granted on upgrade
+  to `anc` holders, `had_labour`), `hms/labour.py` (blueprint `labour`, /obstetrics/labour). `ob_labours` hangs off the
+  pregnancy (one open per pregnancy; status In labour → Delivered (M3-2) / Transferred / Cancelled with a reason),
+  onset, membranes / rupture time, companion, notes, and the mother's current admission (`ipd.current_admission`) or
+  open ER visit when there is one (nullable: a delivery in the ER is still recorded). An unbooked mother is started
+  through *Start pregnancy episode* first. `ob_partograph_entries`: time (in order, not in the future), dilatation,
+  descent (fifths), contractions / 10 min and duration, FHR, liquor, moulding, pulse, BP, temperature, urine,
+  oxytocin, medicine, note.
+  **Model (chosen per the standing instruction): the WHO Labour Care Guide (2020)**, WHO's current recommendation
+  replacing the modified partograph's 1 cm/h alert line: active first stage from 5 cm; progress alert when dilatation
+  has not advanced for 5 cm ≥ 6 h, 6 cm ≥ 5 h, 7 cm ≥ 3 h, 8 cm ≥ 2.5 h, 9 cm ≥ 2 h; second stage ≥ 3 h (nulliparous) /
+  ≥ 2 h (parous); FHR < 110 or ≥ 160; contractions ≤ 2 or > 5 per 10 min; maternal pulse < 60 or ≥ 120, systolic
+  < 80 or ≥ 140, diastolic ≥ 90, temperature < 35.0 or ≥ 37.5 °C; meconium (thick) or blood-stained liquor; moulding
+  +++. Alerts are computed, never stored. The cervicograph is server-side SVG (CSP, `dir="ltr"`).
+- **M3-2 Delivery, babies, birth registration.** `ob_deliveries` (one per labour: time, mode – spontaneous vaginal,
+  vacuum, forceps, vaginal breech, elective / emergency caesarean –, indication, placenta, blood loss, perineum,
+  third stage, complications, by / assisted by; caesareans stay in OT – optional `ot_request_id`). Recording it sets
+  the labour Delivered and **closes the pregnancy** (`status = 'Closed'`, `closed_reason = 'Delivered'`; the CHECK list
+  is not extended). `ob_babies` (twins: order, time, sex from the `gender` list, weight, length, head circumference,
+  APGAR 1 / 5 / 10 from the five components, resuscitation, outcome Live birth / Stillbirth / Neonatal death).
+  A live birth creates the baby's patient record like `er.quick` (`next_mrn`, audit, HL7 A28; "Baby of <mother>";
+  `ob_babies.baby_patient_id` → `merge.MOVE`); a stillbirth creates none. Flags computed: PPH (≥ 500 mL vaginal /
+  ≥ 1000 mL caesarean), APGAR < 7 at 5 min, weight < 2500 g or ≥ 4000 g.
+  **Fetal and neonatal death (user asked, 20 Dec):** stillbirths are recorded Fresh / Macerated; a live-born baby's
+  death within 28 days is recorded afterwards with time and cause and classed early (first 7 days) or late (7–27 days). Bilingual birth notification and partograph
+  prints (the hospital's notification, not the national form – e-notification is a later integration).
+- **Merge:** `ob_labours` / `ob_partograph_entries` / `ob_deliveries` follow the pregnancy (not in MOVE).
+
+## M3-3 — Early pregnancy loss and MTP (20 Dec, user: "Yes, build MTP and early pregnancy loss") — in progress
+
+- **Structured pregnancy outcome** (`ob_pregnancies` via `EXTRA_COLUMNS`: `outcome`, `outcome_date`, `end_gest_weeks`,
+  `management`): closing an episode picks Complete / Incomplete / Missed miscarriage, Ectopic pregnancy, Molar
+  pregnancy, Transferred care or Other (reason still required), with management Expectant / Medical / Surgical
+  (evacuation) / Surgical (laparoscopy / laparotomy). *Delivered* is set only by a delivery (M3-2) and *Termination
+  (MTP)* only by a performed, approved MTP. Molar pregnancy shows a reminder for hCG follow-up.
+- **MTP follows Saudi law** (MOH, *Law of Practicing Healthcare Professions*, Art. 22 and its implementing regulation
+  22-1 / 22-2; checked online): `ob_mtp_requests` Requested → Approved / Rejected → Performed (or Cancelled). Gestation in
+  days (from LMP / EDD, or entered from ultrasound). Allowed indications by gestation: ≤ 40 days – a legitimate reason
+  (any of the listed indications); 41–120 days – a serious threat to the mother's health or life; > 120 days – only
+  to save the mother's life. **Every MTP needs the committee decision** (conservative choice per the standing
+  instruction, also for ≤ 40 days): at least three members named with their specialty, decision date, authenticated
+  by the hospital director (or designee), recorded by a user with the new `anc:approve` action (granted by hand) who
+  is not the requester. Before *Performed*: the woman's consent and the husband's / guardian's (name, relation) are
+  recorded, and the gestation at performance still fits the approved band. Performing closes the pregnancy
+  (`outcome = 'Termination (MTP)'`, method Medical / Surgical). A printable committee report with signature lines.
+
 ## Phase 59 — CSSD (central sterile services) — 59a–59d built (complete)
 
 **Goal:** every reusable instrument set is tracked from dirty return to sterile use on a patient, with the
@@ -2180,7 +2231,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). Next, when the user asks: M3+ (labour & delivery, postnatal, NICU) or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). M3 labour & delivery built (20 Dec). Next, when the user asks: MTP / early pregnancy loss, M4 postnatal, NICU or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

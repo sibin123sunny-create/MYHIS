@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 249 tables, 22 domains |
+| Size today | 253 tables, 22 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -54,7 +54,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
-| Obstetrics (ANC) | ob_pregnancies (one episode per pregnancy: LMP / EDD, gravida / para / abortus / living, notes, status Active / Closed, close reason / at / by), ob_anc_visits (visit date, gestational age weeks / days derived from LMP when omitted, weight, BP, fundal height, fetal heart, complaints, plan, next visit, recorded / updated by / at); M2: ob_risk_assessments (ticked risk factors JSON, other, note; latest counts), ob_anc_tests (antenatal test schedule: name, mapped service, from / to week, active), ob_investigations (pregnancy × test × service order, gestational week) | `obstetrics.py` | Antenatal Care (`anc`) |
+| Obstetrics (ANC) | ob_pregnancies (one episode per pregnancy: LMP / EDD, gravida / para / abortus / living, notes, status Active / Closed, close reason / at / by), ob_anc_visits (visit date, gestational age weeks / days derived from LMP when omitted, weight, BP, fundal height, fetal heart, complaints, plan, next visit, recorded / updated by / at); M2: ob_risk_assessments (ticked risk factors JSON, other, note; latest counts), ob_anc_tests (antenatal test schedule: name, mapped service, from / to week, active), ob_investigations (pregnancy × test × service order, gestational week); M3-1: ob_labours (labour episode per pregnancy: status, onset, membranes, admission / ER visit), ob_partograph_entries (Labour Care Guide observations); M3-2: ob_deliveries (one per labour), ob_babies (per baby: APGAR, outcome, stillbirth type, neonatal death, baby's patient record) | `obstetrics.py`, `labour.py` | Antenatal Care (`anc`), Labour & Delivery (`labour`) |
 | Patients | patients (+ merged_into_id, merged_at, merged_by, merge_reason), patient_documents (Saudi National ID / Iqama / Border Number / GCC ID numbers stored normalised, unique across patients by `identity.check_documents`; no index, old data may hold duplicates), patient_insurance, patient_photos, patient_merges (keep_id, dup_id, keep_mrn, dup_mrn, reason, moved JSON of row ids per table.column, merged_at / by) | `patients.py`, `fields.py`, `merge.py` | Front Office |
 | Operation theatre | ot_tariff (one row: assistant / multiple / bilateral / emergency / ASA III+ %, recovery rate, room_applies, emergency_applies), ot_theatres (theatre_type, first_hour_rate, extra_30_rate), ot_anaesthesia_types (basis Fixed / Percent, value), ot_requests (request_no SRQ…, patient, encounter, surgeon, assistant, urgency, planned date / minutes, diagnosis, planned anaesthesia, theatre, room category, blood / implants / equipment, status Requested → PAC done → Scheduled → In OT → Recovery → Completed / Postponed / Cancelled, estimate_total, estimate_json = lines + tariff values used), ot_request_procedures (service, code / name copied, side, is_primary), ot_requests.asa; ot_pac (pre-anaesthesia check-ups, history kept: anaesthetist, decision Fit / Fit with high risk / Deferred / Unfit + reason, ASA 1–6 + E, comorbidities, history, current medicines, airway (Mallampati, mouth opening, neck, dentition), vitals, investigations, planned anaesthesia, NPO, premedication), ot_consent_templates (kind surgery / anaesthesia / blood, title, body with placeholders, body_ar (Arabic text, same placeholders), version), ot_consents (request, kind, text copied (+ body_ar), status Pending / Signed / Withdrawn, signer + relation, witness, doctor, signed_on, withdraw reason); ot_anaesthesia_types.consent_needed; booking on ot_requests (theatre_id, scheduled_start / end, anaesthetist_id, scrub_nurse, team_note, schedule_override, scheduled_by / at, postpone_reason); ot_preop (one per request: the eight ward checks, vitals, note, checked_by / at, sent_at / by); ot_cases (one per request: sign_in / time_out / sign_out JSON + by, in_room_at, incision_at, surgery_end_at, out_of_room_at, anaesthesia given + airway, agents, start / end, fluids, blood, blood loss, urine; operation note findings, details, complications, implants, specimens, drains; recovery in / out, destination), ot_case_procedures (procedures done: service, code / name, side), ot_case_vitals (phase Intra-op / Recovery, at, BP, pulse, SpO2, EtCO2, pain, Aldrete, note); ot_charges (one per request: bill, total, computed_total, lines JSON with bill_item_id, tariff snapshot, adjust_reason, posted_at / by), ot_charge_items (implants / consumables issued: bill_item_id, item, store, qty, note); ot_implant_uses (59c-3 implant register: request, case, patient, item, description, GTIN, lot, serial, expiry, SFDA MDNR, qty, site, raw UDI, loaner, charge line, removed_at / reason); services.surgery_grade / surgery_minutes, ip_bed_categories.surgery_pct | `ot.py`, `ot_tariff.py` | Operation Theatre, EMR, Master |
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
@@ -5580,3 +5580,74 @@ Seeded once (15 MOH / WHO tests, services unmapped) by `obstetrics.seed_tests`.
 
 Index `(pregnancy_id)`. Status and results come from the linked `service_orders` / authorised `diag_results`. Neither
 M2 child table is in `merge.MOVE` (they follow the pregnancy).
+
+#### `ob_labours` (M3-1)
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| pregnancy_id | INTEGER | no |  | → ob_pregnancies (one In labour at a time) |
+| status | TEXT | no | 'In labour' | CHECK In labour / Delivered / Transferred / Cancelled |
+| admission_id | INTEGER | yes |  | → admissions (mother's current admission at start) |
+| encounter_id | INTEGER | yes |  | → encounters (open ER visit when not admitted) |
+| onset_at / rom_at | TEXT | yes |  | local timestamps, not in the future |
+| membranes | TEXT | no | 'Intact' | Intact / Ruptured |
+| companion, notes | TEXT | yes |  |  |
+| started_at / started_by | TEXT / INTEGER | no / yes | datetime('now', 'localtime') | → users |
+| ended_at / ended_by / end_reason | TEXT / INTEGER / TEXT | yes |  | Transferred / Cancelled need a reason |
+
+Indexes `(pregnancy_id)`, `(status)`. Not in `merge.MOVE` (follows the pregnancy).
+
+#### `ob_partograph_entries` (M3-1)
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| labour_id | INTEGER | no |  | → ob_labours |
+| observed_at | TEXT | no |  | not before the previous entry, not in the future |
+| dilatation_cm (0–10), descent_fifths (0–5), contractions_10min, contraction_seconds, fhr, pulse, bp_systolic, bp_diastolic | INTEGER | yes |  |  |
+| temperature | REAL | yes |  | 30–45 °C |
+| liquor, moulding, urine | TEXT | yes |  | `labour.LIQUOR` / `MOULDING` / `URINE` |
+| oxytocin, medicine, note | TEXT | yes |  |  |
+| recorded_at / recorded_by | TEXT / INTEGER | no / yes | datetime('now', 'localtime') | → users |
+
+Index `(labour_id)`. WHO Labour Care Guide alerts (progress limits from 5 cm, second stage, FHR, contractions,
+vital signs, liquor, moulding) are computed by `labour.progress` / `entry_alerts`, never stored.
+
+#### `ob_deliveries` (M3-2)
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| labour_id | INTEGER | no |  | → ob_labours, UNIQUE |
+| delivered_at | TEXT | no |  | not in the future |
+| mode | TEXT | no |  | `labour.MODES` (indication required for vacuum / forceps / caesarean) |
+| presentation, indication, placenta, third_stage, perineum | TEXT | yes |  | `labour` lists |
+| placenta_at | TEXT | yes |  | not before the delivery |
+| blood_loss_ml | INTEGER | yes |  | PPH flag ≥ 500 vaginal / ≥ 1000 caesarean (computed) |
+| complications, delivered_by, assisted_by, notes | TEXT | yes |  |  |
+| recorded_at / recorded_by | TEXT / INTEGER | no / yes | datetime('now', 'localtime') | → users |
+
+Recording it sets the labour Delivered and closes the pregnancy (`closed_reason = 'Delivered'`).
+
+#### `ob_babies` (M3-2)
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| id | INTEGER | no |  | PK |
+| delivery_id | INTEGER | no |  | → ob_deliveries |
+| birth_order | INTEGER | no | 1 | twins / triplets |
+| born_at | TEXT | no |  | defaults to the delivery time |
+| sex | TEXT | no |  | `gender` list |
+| weight_g, length_cm, head_cm | INTEGER / REAL | yes |  |  |
+| apgar_json | TEXT | no | '{}' | {"1": [A, P, G, A, R], "5": …, "10": …} |
+| apgar1 / apgar5 / apgar10 | INTEGER | yes |  | totals (5-min required for a live birth) |
+| resuscitation | TEXT | yes |  | `labour.RESUSCITATION` |
+| outcome | TEXT | no |  | Live birth / Stillbirth at delivery; Neonatal death recorded later |
+| stillbirth_type | TEXT | yes |  | Fresh / Macerated |
+| died_at, death_cause, death_recorded_by | TEXT / TEXT / INTEGER | yes |  | neonatal death within 28 days (early < 7 days, late 7–27, computed) |
+| notes | TEXT | yes |  |  |
+| baby_patient_id | INTEGER | yes |  | → patients (live births; in `merge.MOVE`) |
+| created_at | TEXT | no | datetime('now', 'localtime') |  |
+
+Indexes `(delivery_id)`, `(baby_patient_id)`.

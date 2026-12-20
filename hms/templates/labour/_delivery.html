@@ -1,0 +1,11 @@
+{# The delivery and babies of a labour (screen and print). #}
+<dl class="kv">
+  <dt>{{ tr("Delivered at") }}</dt><dd>{{ d.delivered_at|nice_date }} {{ d.delivered_at[11:16]|time12 }}</dd>
+  <dt>{{ tr("Mode of delivery") }}</dt><dd>{{ tr(d.mode) }}{% if d.indication %} · {{ d.indication }}{% endif %}</dd>
+  <dt>{{ tr("Presentation") }}</dt><dd>{{ tr(d.presentation) if d.presentation else '—' }}</dd>
+  <dt>{{ tr("Placenta") }}</dt><dd>{{ tr(d.placenta) if d.placenta else '—' }}{% if d.placenta_at %} · {{ d.placenta_at[11:16]|time12 }}{% endif %}{% if d.third_stage %} · {{ tr(d.third_stage) }}{% endif %}</dd>
+  <dt>{{ tr("Blood loss (mL)") }}</dt><dd>{{ d.blood_loss_ml if d.blood_loss_ml is not none else '—' }}</dd>
+  <dt>{{ tr("Perineum") }}</dt><dd>{{ tr(d.perineum) if d.perineum else '—' }}</dd>
+  <dt>{{ tr("Complications") }}</dt><dd>{{ d.complications or '—' }}</dd>
+  <dt>{{ tr("Delivered by") }}</dt><dd>{{ d.delivered_by or '—' }}{% if d.assisted_by %} · {{ tr("Assisted by") }} {{ d.assisted_by }}{% endif %}</dd>
+</dl>

@@ -54,8 +54,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **305 tests (301 + 3 M1 + 1 M2):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Full-suite result in section 24.
+- **307 tests (301 + 3 M1 + 1 M2 + 2 M3):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Full-suite result in section 25.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (305 tests)
+tests/test_app.py     every test (307 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,11 +243,11 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
-   M1 Antenatal Care, the Front Office menu / unregistered-bookings change and **M2 Maternity** are on `origin/main`
-   (305 tests passing). Development is **paused** until the user asks. Next maternity phases when asked: labour &
+   M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
+   delivery** (labour, partograph, delivery, babies, birth registration, neonatal death) are on `origin/main` (307 tests). Development is **paused** until the user asks. Next maternity phases when asked: labour &
    delivery (partograph, delivery note, birth registration with the baby's MRN), postnatal care, NICU; other options:
    ICU, Arabic for master data (`IMPLEMENTATION_PLAN.md`, `vision.md`).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
@@ -1503,3 +1503,53 @@ Don't start these until the user says so.
 ### Next Steps
 - Development pauses again after M2. Next maternity phases when asked: labour & delivery (partograph, delivery note,
   birth registration with the baby's MRN), postnatal, NICU. The hospital must map the antenatal tests to services.
+
+## 25 · Session Handover — 2026-12-20 (Claude Code → next agent): M3 Labour & delivery (M3-1 + M3-2)
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `783ae7c`.
+
+### Session History & Objective
+- User: "Start M3 labour and delivery". Split (plan entry *M3*): **M3-1** labour episode + partograph (this section),
+  **M3-2** delivery, babies, birth registration (next). Partograph model checked online and chosen per the standing
+  instruction: **WHO Labour Care Guide (2020)** – active phase from 5 cm, per-centimetre time limits.
+
+### What Changed
+- `hms/schema.sql`: `ob_labours`, `ob_partograph_entries` (+ indexes). `hms/db.py`: `had_labour` grant (anc holders).
+- `hms/modules.py`: menu `labour` "Labour & Delivery" in the Obstetrics module (desc updated). `hms/__init__.py`
+  registers `labour.bp`. `hms/i18n.py`: `labour` in `MESSAGE_MODULES`; statuses, membranes, liquor, urine, alerts in
+  `variable_texts()`.
+- `hms/labour.py` (new): `entry_alerts`, `progress`, `cervicograph_svg`; routes `index`, `start`, `view`, `add_entry`,
+  `end`. Templates `labour/index.html`, `start.html`, `view.html`; pregnancy page links *Start labour* / *Labour in
+  progress*.
+- ~85 Arabic entries incl. the two progress pattern keys; `API.md` +5 routes; test `test_m3_labour_partograph_alerts_and_end`.
+
+### Errors Encountered & Root Cause Analysis
+- M3-1: none (the new test passed first time after writing; an unused Arabic stub in the test was replaced by a
+  real check that the Arabic page shows the translated progress alert).
+
+### Current System State
+- **Full suite (all of M3, as the user asked): 307 passed (20 min 37 s).** Pushed to `main`.
+
+### Key Decisions & Constraints
+- Labour hangs off the pregnancy, not the patient (not in `merge.MOVE`); admission / ER visit links are informational.
+- Alerts are computed from the entries each time; progress alerts are formatted English strings shown with `msg()`.
+- Delivered is only set by recording the delivery (M3-2); the pregnancy then closes with reason "Delivered".
+
+### M3-2 (same push; user: "Don't run the full suite – complete M3 and run")
+- `hms/schema.sql`: `ob_deliveries`, `ob_babies` (incl. `stillbirth_type`, `died_at`, `death_cause` – added after the
+  user asked "Fetus mortality / newborn death (up to 7 days) handled in this module?"). `merge.MOVE` +
+  `("ob_babies", "baby_patient_id", "newborn records")`.
+- `hms/labour.py`: `MODES` … `DEATH_KINDS`, `delivery_flags`, `baby_flags`, `death_kind`, `_baby_form`,
+  `register_baby`; routes `delivery`, `baby_death`, `print_record`, `birth_notification`. Templates
+  `labour/delivery.html`, `_delivery.html`, `print.html`, `birth_notification.html` (bilingual, `patient_print`);
+  `labour/view.html` delivery card with babies, flags, neonatal death form. ~95 Arabic entries; `API.md` +4 routes;
+  test `test_m3_delivery_babies_registration_and_neonatal_death`.
+- Decisions: neonatal death is recorded after delivery (not as a delivery outcome) so its time and cause are known;
+  stillbirths need Fresh / Macerated; the baby gets no wristband / admission here (NICU / ADT later). The user then
+  asked "What about MTP" – not built; proposed as the next part (see Next Steps).
+
+### Next Steps
+- Development pauses after M3. Proposed next: MTP / early pregnancy loss (structured close outcomes – miscarriage,
+  ectopic, molar, termination – with the Saudi rules for termination: medical-committee approval, gestation limit,
+  consents), then postnatal care (M4) and NICU.

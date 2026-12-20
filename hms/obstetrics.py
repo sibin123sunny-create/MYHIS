@@ -280,6 +280,8 @@ def pregnancy_view(pid):
     return render_template("obstetrics/pregnancy_view.html", p=p, pt=pt, visits=visits,
                            risk=risk_summary(db, p, pt["date_of_birth"]), risk_factors=RISK_FACTORS,
                            overdue=overdue_since(visits[0] if visits else None, p), tests=tests, weeks=weeks,
+                           labour_open=(db.execute("SELECT id FROM ob_labours WHERE pregnancy_id = ? AND status = 'In labour'",
+                                                   (pid,)).fetchone() or [None])[0],
                            visits_open=open_visits(db, p["patient_id"])
                            if can("anc", "create") and can("emr_patients", "consult") else [])
 

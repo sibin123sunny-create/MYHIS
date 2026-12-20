@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Start labour") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ tr("Start labour") }}</h1>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('labour.index') }}">{{ tr("← Labour & Delivery") }}</a></div>
+</div>
+<form class="toolbar" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Name, MRN or phone') }}" aria-label="{{ tr('Find the mother') }}" autofocus>
+  <button class="btn">{{ tr("Search") }}</button>
+</form>
+{% if q %}
+<div class="card">
+  {% for r in found %}
+  <div class="match">
+    <strong>{{ r.full_name }}</strong> <span class="mono muted small">{{ r.mrn }}</span>
+    {% if r.labour_id %}
+      · <a href="{{ url_for('labour.view', lid=r.labour_id) }}">{{ tr("Labour in progress") }}</a>
+    {% elif r.pregnancy_id %}
+      · {{ tr("EDD") }} {{ r.edd_date|nice_date or '—' }}
+      <form method="post" class="fgrid">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="pregnancy_id" value="{{ r.pregnancy_id }}">
+        <input type="hidden" name="q" value="{{ q }}">
+        <div class="fld"><label>{{ tr("Onset of labour") }}</label><input type="datetime-local" name="onset_at" max="{{ now }}"></div>
+        <div class="fld"><label>{{ tr("Membranes") }}</label><select name="membranes">{% for m in membranes %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>{{ tr("Ruptured at") }}</label><input type="datetime-local" name="rom_at" max="{{ now }}"></div>
+        <div class="fld"><label>{{ tr("Companion") }}</label><input name="companion" maxlength="100"></div>
+        <div class="fld span2"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="1000"></div>
+        <div class="form-actions"><button class="btn primary">{{ tr("Start labour") }}</button></div>
+      </form>
+    {% else %}
+      · <span class="muted">{{ tr("No active pregnancy episode.") }}</span>
+      {% if can('anc', 'create') %}<a class="btn small" href="{{ url_for('obstetrics.new_pregnancy', patient_id=r.patient_id) }}">{{ tr("Start pregnancy episode") }}</a>{% endif %}
+    {% endif %}
+  </div>
+  {% else %}<p class="muted">{{ tr("No patient matches.") }}</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob
+    from . import obstetrics as _ob, labour as _lab
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -346,6 +346,10 @@ def variable_texts():
                 | set(_fu) | set(_fu_int) | set(_use) | set(_act)
                 | set(_ob.RISK_LEVEL) | set(_ob.RISK_LEVELS) | {x + ' risk' for x in _ob.RISK_LEVELS}
                 | set(_ob.DERIVED_FLAGS) | set(_ob.TEST_STATUSES)
+                | set(_lab.STATUSES) | set(_lab.MEMBRANES) | set(_lab.LIQUOR) | set(_lab.URINE) | set(_lab.ALERTS)
+                | set(_lab.MODES) | set(_lab.PRESENTATIONS) | set(_lab.PLACENTA) | set(_lab.THIRD_STAGE)
+                | set(_lab.PERINEUM) | set(_lab.OUTCOMES) | set(_lab.RESUSCITATION) | set(_lab.APGAR_PARTS)
+                | set(_lab.FLAGS) | set(_lab.STILLBIRTH_TYPES) | set(_lab.DEATH_KINDS)
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
@@ -384,7 +388,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics")
+                    "obstetrics", "labour")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

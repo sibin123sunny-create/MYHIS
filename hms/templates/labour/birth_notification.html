@@ -1,0 +1,25 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}{# handed to the family: bilingual, English layout, whoever prints it #}
+{% block title %}{{ bi('Birth notification') }}{% endblock %}
+{% block subtitle %}{{ bi('Birth notification') }}{% endblock %}
+{% block sheet %}
+<p class="small">{{ bi('Issued by the hospital. The national birth registration is completed with the civil authorities.') }}</p>
+<h2>{{ bi('Baby') }}</h2>
+<dl class="kv">
+  <dt>{{ bi('Name') }}</dt><dd>{{ b.baby_name or '—' }}</dd>
+  <dt>{{ bi('MRN') }}</dt><dd class="mono">{{ b.baby_mrn or '—' }}</dd>
+  <dt>{{ bi('Date and time of birth') }}</dt><dd><bdi>{{ b.born_at|nice_date }} {{ b.born_at[11:16]|time12 }}</bdi></dd>
+  <dt>{{ bi('Sex') }}</dt><dd>{{ bi(b.sex) }}</dd>
+  <dt>{{ bi('Birth weight (g)') }}</dt><dd>{{ b.weight_g if b.weight_g is not none else '—' }}</dd>
+  <dt>{{ bi('Birth order') }}</dt><dd>{{ b.birth_order }}</dd>
+  <dt>{{ bi('Mode of delivery') }}</dt><dd>{{ bi(d.mode) }}</dd>
+</dl>
+<h2>{{ bi('Mother') }}</h2>
+<dl class="kv">
+  <dt>{{ bi('Name') }}</dt><dd>{{ mother.full_name }}{% if mother.full_name_ar %} · {{ mother.full_name_ar }}{% endif %}</dd>
+  <dt>{{ bi('MRN') }}</dt><dd class="mono">{{ mother.mrn }}</dd>
+  <dt>{{ bi('Date of birth') }}</dt><dd><bdi>{{ mother.date_of_birth|nice_date if mother.date_of_birth else '—' }}</bdi></dd>
+</dl>
+<p>{{ bi('Delivered by') }}: {{ d.delivered_by or '—' }}</p>
+<p class="sign">{{ bi('Signature and stamp') }}: ______________________</p>
+{% endblock %}

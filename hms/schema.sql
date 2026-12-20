@@ -3906,3 +3906,94 @@ CREATE TABLE IF NOT EXISTS ob_investigations (
     ordered_by        INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_ob_investigations_pregnancy_id ON ob_investigations(pregnancy_id);
+
+-- M3-1 labour: one labour episode per pregnancy at a time, and its Labour Care Guide (partograph) observations
+CREATE TABLE IF NOT EXISTS ob_labours (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    pregnancy_id  INTEGER NOT NULL REFERENCES ob_pregnancies(id),
+    status        TEXT    NOT NULL DEFAULT 'In labour'
+                  CHECK (status IN ('In labour', 'Delivered', 'Transferred', 'Cancelled')),
+    admission_id  INTEGER REFERENCES admissions(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    onset_at      TEXT,
+    membranes     TEXT    NOT NULL DEFAULT 'Intact',
+    rom_at        TEXT,
+    companion     TEXT,
+    notes         TEXT,
+    started_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    started_by    INTEGER REFERENCES users(id),
+    ended_at      TEXT,
+    ended_by      INTEGER REFERENCES users(id),
+    end_reason    TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ob_labours_pregnancy_id ON ob_labours(pregnancy_id);
+CREATE INDEX IF NOT EXISTS ix_ob_labours_status ON ob_labours(status);
+CREATE TABLE IF NOT EXISTS ob_partograph_entries (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    labour_id           INTEGER NOT NULL REFERENCES ob_labours(id),
+    observed_at         TEXT    NOT NULL,
+    dilatation_cm       INTEGER,
+    descent_fifths      INTEGER,
+    contractions_10min  INTEGER,
+    contraction_seconds INTEGER,
+    fhr                 INTEGER,
+    liquor              TEXT,
+    moulding            TEXT,
+    pulse               INTEGER,
+    bp_systolic         INTEGER,
+    bp_diastolic        INTEGER,
+    temperature         REAL,
+    urine               TEXT,
+    oxytocin            TEXT,
+    medicine            TEXT,
+    note                TEXT,
+    recorded_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by         INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_ob_partograph_entries_labour_id ON ob_partograph_entries(labour_id);
+
+-- M3-2 delivery: one delivery per labour and its babies (a live-born baby gets a patient record)
+CREATE TABLE IF NOT EXISTS ob_deliveries (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    labour_id      INTEGER NOT NULL UNIQUE REFERENCES ob_labours(id),
+    delivered_at   TEXT    NOT NULL,
+    mode           TEXT    NOT NULL,
+    presentation   TEXT,
+    indication     TEXT,
+    placenta       TEXT,
+    placenta_at    TEXT,
+    third_stage    TEXT,
+    blood_loss_ml  INTEGER,
+    perineum       TEXT,
+    complications  TEXT,
+    delivered_by   TEXT,
+    assisted_by    TEXT,
+    notes          TEXT,
+    recorded_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by    INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS ob_babies (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    delivery_id      INTEGER NOT NULL REFERENCES ob_deliveries(id),
+    birth_order      INTEGER NOT NULL DEFAULT 1,
+    born_at          TEXT    NOT NULL,
+    sex              TEXT    NOT NULL,
+    weight_g         INTEGER,
+    length_cm        REAL,
+    head_cm          REAL,
+    apgar_json       TEXT    NOT NULL DEFAULT '{}',   -- {"1": [A, P, G, A, R], "5": [...], "10": [...]}
+    apgar1           INTEGER,
+    apgar5           INTEGER,
+    apgar10          INTEGER,
+    resuscitation    TEXT,
+    outcome          TEXT    NOT NULL,              -- Live birth / Stillbirth / Neonatal death (recorded later)
+    stillbirth_type  TEXT,                           -- Fresh / Macerated (stillbirths)
+    died_at          TEXT,                           -- neonatal death: time of death (within 28 days)
+    death_cause      TEXT,
+    death_recorded_by INTEGER REFERENCES users(id),
+    notes            TEXT,
+    baby_patient_id  INTEGER REFERENCES patients(id),
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_ob_babies_delivery_id ON ob_babies(delivery_id);
+CREATE INDEX IF NOT EXISTS ix_ob_babies_baby_patient_id ON ob_babies(baby_patient_id);

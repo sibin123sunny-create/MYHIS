@@ -188,10 +188,12 @@ MODULES = {
     },
     "obstetrics": {
         "title": "Obstetrics",
-        "desc": "Antenatal care (ANC): pregnancy episodes and visits",
+        "desc": "Antenatal care, labour and delivery",
         "icon": "🤰",
         "menu": [
             {"key": "anc", "label": "ANC (Antenatal)", "endpoint": "obstetrics.index", "blueprints": ["obstetrics"],
+             "actions": ["view", "create", "edit", "print"]},
+            {"key": "labour", "label": "Labour & Delivery", "endpoint": "labour.index", "blueprints": ["labour"],
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
