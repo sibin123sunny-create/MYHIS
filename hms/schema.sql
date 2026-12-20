@@ -4117,3 +4117,28 @@ CREATE TABLE IF NOT EXISTS nicu_obs (
     recorded_by   INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_nicu_obs_episode_id ON nicu_obs(episode_id);
+
+-- N2 neonatal ICU: growth measurements and screening results (due dates are computed)
+CREATE TABLE IF NOT EXISTS nicu_growth (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id   INTEGER NOT NULL REFERENCES nicu_episodes(id),
+    measured_on  TEXT    NOT NULL,
+    weight_g     INTEGER,
+    length_cm    REAL,
+    head_cm      REAL,
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_nicu_growth_episode_id ON nicu_growth(episode_id);
+CREATE TABLE IF NOT EXISTS nicu_screens (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id   INTEGER NOT NULL REFERENCES nicu_episodes(id),
+    kind         TEXT    NOT NULL,
+    done_on      TEXT    NOT NULL,
+    result       TEXT    NOT NULL,
+    finding      TEXT,
+    follow_up    TEXT,
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_nicu_screens_episode_id ON nicu_screens(episode_id);

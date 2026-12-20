@@ -355,6 +355,8 @@ def variable_texts():
                 | set(_pn.WOUND) | set(_pn.BREASTFEEDING) | set(_pn.FEEDING) | set(_pn.JAUNDICE) | set(_pn.CORD)
                 | set(_pn.METABOLIC) | set(_pn.HEARING) | set(_pn.CCHD) | set(_pn.MOTHER_FLAGS) | set(_pn.BABY_FLAGS)
                 | set(_nicu.STATUSES) | set(_nicu.SUPPORT) | set(_nicu.FEEDS) | set(_nicu.ALERTS)
+                | set(_nicu.SCREEN_KINDS) | set(_nicu.SCREEN_RESULTS) | set(_nicu.DUE_STATUSES)
+                | {'First ROP eye exam', 'Cranial ultrasound (days 3–7)', 'Cranial ultrasound (36 weeks corrected)', 'Hearing screen before discharge'}
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})

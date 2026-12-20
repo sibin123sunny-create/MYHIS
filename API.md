@@ -718,6 +718,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/nicu/<int:nid>` | `nicu.view` | nicu | NICU episode: flowsheet with neonatal alerts, entry form, links to the infant wristband and the admission (N1). |
 | POST | `/nicu/<int:nid>/obs` | `nicu.add_obs` | nicu (create) | Record a flowsheet entry (vitals, glucose, respiratory support, feeds, fluids, urine, bilirubin, phototherapy) (N1). |
 | POST | `/nicu/<int:nid>/end` | `nicu.end` | nicu (edit) | End the episode: Discharged / Transferred / Died with a note (N1). |
+| POST | `/nicu/<int:nid>/growth` | `nicu.add_growth` | nicu (create) | Record weight / length / head circumference (date not before birth, not in the future) (N2). |
+| POST | `/nicu/<int:nid>/screen` | `nicu.add_screen` | nicu (create) | Record a screening result (ROP eye exam, cranial ultrasound, hearing; finding required when abnormal / refer) (N2). |
+| GET | `/nicu/<int:nid>/summary` | `nicu.summary` | nicu (print) | NICU discharge summary: birth details, course from the flowsheet, growth chart, screening, outcome (audited) (N2). |
 
 #### Purchase & Inventory
 

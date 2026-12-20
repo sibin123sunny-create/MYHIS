@@ -54,8 +54,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **310 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 1 N1):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
-  Last full-suite result in section 27 (N1 pushed on the faster checks, section 28).
+- **311 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+  Full-suite result in section 29 (closes the NICU group).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (310 tests)
+tests/test_app.py     every test (311 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,13 +243,12 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
    delivery** (labour, partograph, delivery, babies, birth registration, neonatal death) **M3-3 early pregnancy loss &
-   MTP** **M4 postnatal care** and **N1 NICU episode / flowsheet** are on `origin/main`
-   (310 tests). N2 (growth, screening, discharge summary) is next in NICU. Development is **paused** until the user asks. Next maternity phases when asked: labour &
+   MTP** **M4 postnatal care** and **NICU (N1 + N2)** are on `origin/main` (311 tests). Development is **paused** until the user asks. Next maternity phases when asked: labour &
    delivery (partograph, delivery note, birth registration with the baby's MRN), postnatal care, NICU; other options:
    ICU, Arabic for master data (`IMPLEMENTATION_PLAN.md`, `vision.md`).
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
@@ -1664,3 +1663,26 @@ Don't start these until the user says so.
 ### Next Steps
 - N2: growth entries and weight chart, corrected gestational age, ROP / cranial ultrasound / hearing screening due and
   results, NICU discharge summary print; then the full suite and push.
+
+## 29 · Session Handover — 2026-12-20 (Claude Code → next agent): N2 NICU growth, screening, discharge summary
+
+### Session Metadata
+- **Date:** 2026-12-20. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `5a62d8d` (N1).
+
+### What Changed
+- `hms/schema.sql`: `nicu_growth`, `nicu_screens`. `hms/nicu.py`: `SCREEN_KINDS` / `SCREEN_RESULTS` / `DUE_STATUSES`,
+  `corrected_age`, `screening_due`, `weight_svg`, `regained_day`, `n2_context`; routes `add_growth`, `add_screen`,
+  `summary`. `nicu/view.html` growth + screening cards and *Discharge summary* link; `nicu/summary.html` (new).
+  ~35 Arabic entries; `API.md` +3 routes; test `test_nicu_growth_screening_due_and_discharge_summary`.
+
+### Errors Encountered & Root Cause Analysis
+- *Error:* `i18n-missing` listed SVG fragments (`<line x1="{0}" …`) as untranslated messages. *Why:* the chart builder
+  appended to a list named `out`, and `out` is one of the names the Arabic check reads as a message list
+  (`i18n.MESSAGE_LISTS`). *Fix:* the list in `weight_svg` is named `svg` (the cervicograph already used `parts`).
+  Gotcha recorded: never name a non-message list `errors` / `problems` / `warnings` / `issues` / `out`.
+
+### Current System State
+- **Full suite (closes the NICU group): 311 passed (21 min 20 s).** Pushed to `main`.
+
+### Next Steps
+- Development pauses. Next options: ICU, mortuary, or Arabic for master data. NICU menu is granted by hand.

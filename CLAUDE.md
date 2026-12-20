@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **28**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **29**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -82,6 +82,8 @@ The module list further down is the full target roadmap; this section records wh
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
   dated handover section in `handoff.md` (metadata, history, exact changes, errors with cause and fix, state,
   decisions, next steps) and sync `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` / other docs.
+- Gotcha (20 Dec): never name a list that holds non-message text `errors` / `problems` / `warnings` / `issues` / `out` –
+  the Arabic check reads those as message lists (an SVG builder's `out` list was flagged).
 - Gotchas (15 Dec): during a full test run never add templates with new `tr()` texts or edit existing files (the
   coverage test reads the disk; create only not-yet-imported Python files); Jinja `x.items` on a dict is the method –
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
@@ -89,7 +91,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~21 min, 310 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~21 min, 311 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -172,7 +174,10 @@ The module list further down is the full target roadmap; this section records wh
   entered; ended Discharged / Transferred / Died with a note; `merge.MOVE` has `nicu_episodes.patient_id`. Flowsheet
   `nicu_obs` (vitals, glucose, respiratory support with FiO2 / PEEP / PIP / rate, feeds, IV, urine, stool, bilirubin,
   phototherapy) with `nicu.obs_alerts` (temperature, HR, RR, SpO2 < 90, SpO2 > 95 on oxygen when born < 32 weeks,
-  FiO2 > 40, glucose < 2.6, mean BP < gestational weeks) – computed. N2 (growth, screening, discharge summary) next.
+  FiO2 > 40, glucose < 2.6, mean BP < gestational weeks) – computed. **N2:** `nicu_growth` (weight / length / head;
+  `corrected_age`, `weight_svg`, `regained_day`), `nicu_screens` with `screening_due` (ROP: born < 32 weeks or < 1500 g,
+  later of 4 weeks of age and 31 weeks corrected; cranial ultrasound: born < 32 weeks, days 3–7 and 36 weeks
+  corrected; hearing before discharge; finding required unless Normal); discharge summary print `nicu.summary`.
 - **IVF Management** (module `ivf`: Couples above, menus `ivf_couples`, `ivf_cycles`, `ivf_embryology`; cycles and
   embryology granted by hand): treatment cycles (`ivf_cycles.py`, blueprint `ivfcycle` /ivf/cycles): IVF / ICSI /
   IVF + ICSI / FET / IUI, one open per couple, Planned → Stimulation (monitoring `ivf_scans`, trigger) → Culture (egg

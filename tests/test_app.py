@@ -15144,3 +15144,61 @@ def test_nicu_episode_on_adt_admission_flowsheet_alerts(client, app):
     client.post(f"/nicu/{nid}/end", data={"_csrf": t, "status": "Discharged", "end_note": "To postnatal ward"})
     r = client.post(f"/nicu/{nid}/obs", data={"_csrf": t, "observed_at": at(1), "heart_rate": "140"}, follow_redirects=True)
     assert "This NICU episode has ended." in r.get_data(as_text=True)
+
+
+def test_nicu_growth_screening_due_and_discharge_summary(client, app):
+    """N2: growth with corrected age and regained birth weight, screening due dates for a 29-week baby (ROP, cranial
+    ultrasound twice, hearing), results recorded, and the discharge summary print."""
+    from hms.nicu import screening_due
+    login(client)
+    admit_for_test(client, app)
+    born = date.today() - timedelta(days=30)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patients SET date_of_birth = ? WHERE id = 1", (born.isoformat(),))
+        db.commit()
+    t = token(client, "/nicu/admit")
+    client.post("/nicu/admit", data={"_csrf": t, "patient_id": 1, "reason": "Extreme prematurity",
+                                     "birth_gest_weeks": "29", "birth_gest_days": "0", "birth_weight_g": "1200"})
+    with app.app_context():
+        nid = get_db().execute("SELECT id FROM nicu_episodes WHERE patient_id = 1").fetchone()[0]
+    page = client.get(f"/nicu/{nid}").get_data(as_text=True)
+    assert "Corrected age 33+2 weeks" in page  # 29 weeks + 30 days
+    # ROP: later of 4 weeks of age (day 28) and 31 weeks corrected (day 14) → due from day 28: due now on day 30
+    e = {"date_of_birth": born.isoformat(), "birth_gest_weeks": 29, "birth_gest_days": 0, "birth_weight_g": 1200}
+    due = {d["label"]: d for d in screening_due(e, [])}
+    assert due["First ROP eye exam"]["start"] == born + timedelta(days=28) and due["First ROP eye exam"]["status"] == "Due now"
+    assert due["Cranial ultrasound (days 3–7)"]["status"] == "Overdue"
+    assert due["Cranial ultrasound (36 weeks corrected)"]["start"] == born + timedelta(days=49)
+    assert due["Hearing screen before discharge"]["status"] == "Due now"
+    term = {d["label"]: d["status"] for d in screening_due({"date_of_birth": born.isoformat(), "birth_gest_weeks": 39,
+                                                            "birth_gest_days": 0, "birth_weight_g": 3300}, [])}
+    assert term["First ROP eye exam"] == "Not needed" and term["Cranial ultrasound (days 3–7)"] == "Not needed"
+    # growth: lost then regained the birth weight on day 12
+    r = client.post(f"/nicu/{nid}/growth", data={"_csrf": t, "measured_on": (born - timedelta(days=1)).isoformat(),
+                                                 "weight_g": "1100"}, follow_redirects=True)
+    assert "The date can&#39;t be before the birth." in r.get_data(as_text=True)
+    for day, w in ((4, 1080), (12, 1210), (28, 1650)):
+        client.post(f"/nicu/{nid}/growth", data={"_csrf": t, "measured_on": (born + timedelta(days=day)).isoformat(),
+                                                 "weight_g": str(w), "head_cm": "28.5"})
+    page = client.get(f"/nicu/{nid}").get_data(as_text=True)
+    assert "Birth weight regained on day 12." in page and '<svg class="growth"' in page
+    # screening results: an abnormal result needs the finding
+    r = client.post(f"/nicu/{nid}/screen", data={"_csrf": t, "kind": "Cranial ultrasound",
+                                                 "done_on": (born + timedelta(days=5)).isoformat(), "result": "Abnormal"},
+                    follow_redirects=True)
+    assert "Describe the finding." in r.get_data(as_text=True)
+    client.post(f"/nicu/{nid}/screen", data={"_csrf": t, "kind": "Cranial ultrasound", "result": "Abnormal",
+                                             "done_on": (born + timedelta(days=5)).isoformat(), "finding": "Grade I IVH",
+                                             "follow_up": "Repeat at 36 weeks"})
+    client.post(f"/nicu/{nid}/screen", data={"_csrf": t, "kind": "ROP eye exam", "result": "Normal",
+                                             "done_on": date.today().isoformat()})
+    with app.app_context():
+        screens = get_db().execute("SELECT * FROM nicu_screens WHERE episode_id = ?", (nid,)).fetchall()
+    due = {d["label"]: d["status"] for d in screening_due(e, screens)}
+    assert due["First ROP eye exam"] == "Done" and due["Cranial ultrasound (days 3–7)"] == "Done"
+    assert due["Cranial ultrasound (36 weeks corrected)"] == "Upcoming"  # second scan still needed
+    summary = client.get(f"/nicu/{nid}/summary").get_data(as_text=True)
+    assert "NICU discharge summary" in summary and "Grade I IVH" in summary and "Extreme prematurity" in summary
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print' AND entity = 'nicu_episode'").fetchone()[0] == 1

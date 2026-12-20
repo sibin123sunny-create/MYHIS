@@ -8,6 +8,7 @@
       {% if e.birth_weight_g %} · {{ e.birth_weight_g }} g{% endif %}</p></div>
   <div class="actions">
     {% if can('adt_inpatients', 'print') %}<a class="btn ghost" href="{{ url_for('adt.patient_band', aid=e.admission_id, size='infant') }}" target="_blank">{{ tr("Infant wristband") }}</a>{% endif %}
+    {% if can('nicu', 'print') %}<a class="btn ghost" href="{{ url_for('nicu.summary', nid=e.id) }}" target="_blank">{{ tr("Discharge summary") }}</a>{% endif %}
     {% if can('adt_inpatients', 'view') %}<a class="btn ghost" href="{{ url_for('adt.view', aid=e.admission_id) }}">{{ tr("Admission") }}</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('nicu.index') }}">{{ tr("← NICU") }}</a>
   </div>
@@ -66,6 +67,47 @@
     </div>
     <div class="form-actions"><button class="btn primary">{{ tr("Save observation") }}</button></div>
   </form></details>
+  {% endif %}
+</section>
+<section class="card" id="growth">
+  <h2>{{ tr("Growth") }}{% if corrected %} <span class="muted small">· {{ tr("Corrected age %(w)s+%(d)s weeks", w=corrected[0], d=corrected[1]) }}</span>{% endif %}</h2>
+  {% if regained is not none %}<p class="small">{{ tr("Birth weight regained on day %(n)s.", n=regained) }}</p>{% endif %}
+  {% if weight_chart %}{{ weight_chart|safe }}{% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Weight (g)") }}</th><th>{{ tr("Length (cm)") }}</th><th>{{ tr("Head circumference (cm)") }}</th></tr></thead>
+    <tbody>{% for r in growth %}<tr><td>{{ r.measured_on|nice_date }}</td><td>{{ r.weight_g if r.weight_g is not none else '—' }}</td><td>{{ r.length_cm if r.length_cm is not none else '—' }}</td><td>{{ r.head_cm if r.head_cm is not none else '—' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">{{ tr("No measurements recorded.") }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if can('nicu', 'create') %}
+  <form method="post" action="{{ url_for('nicu.add_growth', nid=e.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="date" name="measured_on" value="{{ today() }}" max="{{ today() }}" required aria-label="{{ tr('Date') }}">
+    <input type="number" name="weight_g" min="200" max="9000" placeholder="{{ tr('Weight (g)') }}" aria-label="{{ tr('Weight (g)') }}">
+    <input type="number" step="0.1" name="length_cm" min="20" max="80" placeholder="{{ tr('Length (cm)') }}" aria-label="{{ tr('Length (cm)') }}">
+    <input type="number" step="0.1" name="head_cm" min="15" max="55" placeholder="{{ tr('Head circumference (cm)') }}" aria-label="{{ tr('Head circumference (cm)') }}">
+    <button class="btn small">{{ tr("Save measurement") }}</button>
+  </form>
+  {% endif %}
+</section>
+<section class="card" id="screening">
+  <h2>{{ tr("Screening") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Screening") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>{% for d in due %}<tr><td>{{ tr(d.label) }}</td>
+      <td class="nowrap">{% if d.start %}{{ d.start|nice_date }}{% if d.end %} – {{ d.end|nice_date }}{% endif %}{% else %}—{% endif %}</td>
+      <td><span class="badge {{ {'Done': 'note-verified', 'Overdue': 'allergy', 'Due now': 'note-pending'}.get(d.status, 'enc-closed') }}">{{ tr(d.status) }}</span></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% for s in screens %}<p class="small">{{ s.done_on|nice_date }} · {{ tr(s.kind) }} · <strong>{{ tr(s.result) }}</strong>{% if s.finding %} · {{ s.finding }}{% endif %}{% if s.follow_up %} · {{ tr("Follow-up") }}: {{ s.follow_up }}{% endif %}</p>{% endfor %}
+  {% if can('nicu', 'create') %}
+  <form method="post" action="{{ url_for('nicu.add_screen', nid=e.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="kind" required aria-label="{{ tr('Screening') }}"><option value=""></option>{% for k in screen_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select>
+    <input type="date" name="done_on" value="{{ today() }}" max="{{ today() }}" required aria-label="{{ tr('Date') }}">
+    <select name="result" required aria-label="{{ tr('Result') }}"><option value=""></option>{% for r in screen_results %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select>
+    <input name="finding" maxlength="300" placeholder="{{ tr('Finding') }}" aria-label="{{ tr('Finding') }}">
+    <input name="follow_up" maxlength="300" placeholder="{{ tr('Follow-up') }}" aria-label="{{ tr('Follow-up') }}">
+    <button class="btn small">{{ tr("Save result") }}</button>
+  </form>
   {% endif %}
 </section>
 {% if e.status == 'Active' and can('nicu', 'edit') %}

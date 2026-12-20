@@ -1,0 +1,26 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("NICU discharge summary") }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("NICU discharge summary") }}</h1>
+<p>{{ e.patient_name }} · {{ e.mrn }} · {{ tr(e.gender) if e.gender else '' }} · {{ tr("Date of birth") }} {{ e.date_of_birth|nice_date if e.date_of_birth else '—' }}</p>
+<dl class="kv">
+  <dt>{{ tr("Gestation at birth (weeks)") }}</dt><dd>{% if e.birth_gest_weeks is not none %}{{ e.birth_gest_weeks }}+{{ e.birth_gest_days or 0 }}{% else %}—{% endif %}</dd>
+  <dt>{{ tr("Birth weight (g)") }}</dt><dd>{{ e.birth_weight_g if e.birth_weight_g is not none else '—' }}</dd>
+  <dt>{{ tr("Reason for NICU admission") }}</dt><dd>{{ e.reason }}</dd>
+  <dt>{{ tr("Started") }}</dt><dd>{{ e.started_at|nice_date }}</dd>
+  <dt>{{ tr("Outcome") }}</dt><dd>{{ tr(e.status) }}{% if e.ended_at %} · {{ e.ended_at|nice_date }}{% endif %}{% if e.end_note %} · {{ e.end_note }}{% endif %}</dd>
+  {% if corrected %}<dt>{{ tr("Corrected age") }}</dt><dd>{{ corrected[0] }}+{{ corrected[1] }}</dd>{% endif %}
+</dl>
+<h2>{{ tr("Course") }}</h2>
+<p>{{ tr("Highest respiratory support") }}: {{ tr(course.max_support) if course.max_support else '—' }} ·
+  {{ tr("Phototherapy") }}: {{ tr("Yes") if course.phototherapy else tr("No") }}{% if course.max_bilirubin is not none %} · {{ tr("Highest bilirubin (µmol/L)") }}: {{ course.max_bilirubin }}{% endif %} ·
+  {{ tr("Flowsheet entries") }}: {{ course.entries }}</p>
+<h2>{{ tr("Growth") }}</h2>
+{% if weight_chart %}{{ weight_chart|safe }}{% endif %}
+<p>{% if growth %}{{ tr("Last weight") }}: {{ growth[-1].weight_g or '—' }} g ({{ growth[-1].measured_on|nice_date }}){% endif %}{% if regained is not none %} · {{ tr("Birth weight regained on day %(n)s.", n=regained) }}{% endif %}</p>
+<h2>{{ tr("Screening") }}</h2>
+<table><thead><tr><th>{{ tr("Screening") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for d in due %}<tr><td>{{ tr(d.label) }}</td><td>{{ tr(d.status) }}</td></tr>{% endfor %}</tbody></table>
+{% for s in screens %}<p>{{ s.done_on|nice_date }} · {{ tr(s.kind) }} · {{ tr(s.result) }}{% if s.finding %} · {{ s.finding }}{% endif %}{% if s.follow_up %} · {{ tr("Follow-up") }}: {{ s.follow_up }}{% endif %}</p>{% endfor %}
+<p class="sign">{{ tr("Neonatologist") }}: ______________________</p>
+{% endblock %}

@@ -4,7 +4,7 @@ The bed, the IP account and the infant wristband belong to ADT; a NICU episode (
 record on top of the baby's current admission. Birth gestation and weight come from the delivery (`ob_babies`) when the
 baby was born here. Flowsheet alerts use neonatal ranges and are computed from each entry, never stored.
 """
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -163,7 +163,7 @@ def view(nid):
     obs = _obs(db, nid)
     return render_template("nicu/view.html", e=e, rows=[{"o": o, "alerts": obs_alerts(o, e["birth_gest_weeks"])} for o in obs],
                            age=age_label(e["date_of_birth"]), support=SUPPORT, feeds=FEEDS, end_statuses=END_STATUSES,
-                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"))
+                           now=datetime.now().strftime("%Y-%m-%dT%H:%M"), **n2_context(db, e))
 
 
 def _num(f, name, lo, hi, label, errors, decimal=False):
@@ -264,3 +264,227 @@ def end(nid):
         db.commit()
         flash("NICU episode ended.", "success")
     return redirect(url_for("nicu.view", nid=nid))
+
+
+# ---------------------------------------------------------------- N2: growth, screening, discharge summary
+
+SCREEN_KINDS = ["ROP eye exam", "Cranial ultrasound", "Hearing"]
+SCREEN_RESULTS = ["Normal", "Abnormal", "Refer"]
+DUE_STATUSES = ["Done", "Due now", "Overdue", "Upcoming", "Not needed"]
+
+
+def corrected_age(e, on=None):
+    """(weeks, days) of postmenstrual age today: birth gestation + days since birth; None without both."""
+    on = on or date.today()
+    try:
+        born = date.fromisoformat(e["date_of_birth"][:10])
+    except (TypeError, ValueError):
+        return None
+    if e["birth_gest_weeks"] is None:
+        return None
+    total = e["birth_gest_weeks"] * 7 + (e["birth_gest_days"] or 0) + (on - born).days
+    return total // 7, total % 7
+
+
+def _pma_date(e, weeks):
+    """The date the baby reaches this postmenstrual age (weeks)."""
+    born = date.fromisoformat(e["date_of_birth"][:10])
+    return born + timedelta(days=weeks * 7 - (e["birth_gest_weeks"] * 7 + (e["birth_gest_days"] or 0)))
+
+
+def screening_due(e, screens, today=None):
+    """Each screening item with its due window and status. ROP: born < 32 weeks or < 1500 g, first exam at 31 weeks
+    corrected or 4 weeks of age, whichever is later; cranial ultrasound: born < 32 weeks, days 3–7 and 36 weeks
+    corrected; hearing: every NICU baby before discharge."""
+    today = today or date.today()
+    try:
+        born = date.fromisoformat(e["date_of_birth"][:10])
+    except (TypeError, ValueError):
+        return []
+    weeks, weight = e["birth_gest_weeks"], e["birth_weight_g"]
+    preterm = weeks is not None and weeks < 32
+    done = {k: [s for s in screens if s["kind"] == k] for k in SCREEN_KINDS}
+    items = []
+
+    def add(label, kind, start, end, needed, nth=1):
+        if not needed:
+            items.append({"label": label, "kind": kind, "status": "Not needed", "start": None, "end": None})
+            return
+        if len(done[kind]) >= nth:
+            status = "Done"
+        elif end and today > end:
+            status = "Overdue"
+        elif start and today >= start:
+            status = "Due now"
+        else:
+            status = "Upcoming"
+        items.append({"label": label, "kind": kind, "status": status, "start": start, "end": end})
+    rop_needed = preterm or (weight is not None and weight < 1500)
+    rop_start = max(born + timedelta(days=28), _pma_date(e, 31)) if rop_needed and weeks is not None else \
+        (born + timedelta(days=28) if rop_needed else None)
+    add("First ROP eye exam", "ROP eye exam", rop_start, rop_start + timedelta(days=7) if rop_start else None, rop_needed)
+    add("Cranial ultrasound (days 3–7)", "Cranial ultrasound", born + timedelta(days=3), born + timedelta(days=7), preterm)
+    cus2 = _pma_date(e, 36) if preterm else None
+    add("Cranial ultrasound (36 weeks corrected)", "Cranial ultrasound", cus2, cus2 + timedelta(days=7) if cus2 else None,
+        preterm, nth=2)
+    add("Hearing screen before discharge", "Hearing", born, None, True)
+    return items
+
+
+def weight_svg(birth_weight, growth, born):
+    """Weight over days of life (server-side SVG) with the birth weight as a dashed line."""
+    pts = []
+    for r in growth:
+        try:
+            d = (date.fromisoformat(r["measured_on"]) - born).days
+        except (TypeError, ValueError):
+            continue
+        if r["weight_g"]:
+            pts.append((d, r["weight_g"]))
+    if not pts:
+        return ""
+    if birth_weight:
+        pts = [(0, birth_weight)] + pts
+    days = max(28, max(d for d, _w in pts))
+    lo = min(w for _d, w in pts) * 0.9
+    hi = max(w for _d, w in pts) * 1.1
+    w, h, left, top = 520, 220, 46, 10
+    pw, ph = w - left - 10, h - top - 26
+    x = lambda d: left + d / days * pw
+    y = lambda g: top + (hi - g) / (hi - lo) * ph
+    svg = [f'<svg class="growth" viewBox="0 0 {w} {h}" width="{w}" height="{h}" dir="ltr" role="img" aria-label="Weight">']
+    for i in range(5):
+        g_ = lo + (hi - lo) * i / 4
+        svg.append(f'<line x1="{left}" y1="{y(g_):.1f}" x2="{left + pw}" y2="{y(g_):.1f}" stroke="#eee"/>'
+                   f'<text x="2" y="{y(g_) + 4:.1f}" font-size="10">{int(g_)}</text>')
+    for d in range(0, days + 1, 7):
+        svg.append(f'<text x="{x(d) - 6:.1f}" y="{h - 8}" font-size="10">{d}d</text>')
+    if birth_weight:
+        svg.append(f'<line x1="{left}" y1="{y(birth_weight):.1f}" x2="{left + pw}" y2="{y(birth_weight):.1f}" '
+                   f'stroke="#c77" stroke-dasharray="4"/>')
+    svg.append('<polyline points="' + " ".join(f"{x(d):.1f},{y(g_):.1f}" for d, g_ in sorted(pts)) +
+               '" fill="none" stroke="#26a" stroke-width="2"/>')
+    svg += [f'<circle cx="{x(d):.1f}" cy="{y(g_):.1f}" r="3" fill="#26a"/>' for d, g_ in pts]
+    svg.append("</svg>")
+    return "".join(svg)
+
+
+def regained_day(birth_weight, growth, born):
+    """Day of life the baby first weighed the birth weight again after losing weight (None if not yet)."""
+    lost = False
+    for r in sorted(growth, key=lambda r: r["measured_on"]):
+        if not r["weight_g"] or not birth_weight:
+            continue
+        if r["weight_g"] < birth_weight:
+            lost = True
+        elif lost:
+            return (date.fromisoformat(r["measured_on"]) - born).days
+    return None
+
+
+def _growth(db, nid):
+    return db.execute("SELECT * FROM nicu_growth WHERE episode_id = ? ORDER BY measured_on, id", (nid,)).fetchall()
+
+
+def _screens(db, nid):
+    return db.execute("""SELECT s.*, u.full_name AS recorded_by_name FROM nicu_screens s LEFT JOIN users u ON u.id = s.recorded_by
+                         WHERE s.episode_id = ? ORDER BY s.done_on, s.id""", (nid,)).fetchall()
+
+
+def n2_context(db, e):
+    growth, screens = _growth(db, e["id"]), _screens(db, e["id"])
+    try:
+        born = date.fromisoformat(e["date_of_birth"][:10])
+    except (TypeError, ValueError):
+        born = None
+    return {"growth": growth, "screens": screens, "corrected": corrected_age(e),
+            "due": screening_due(e, screens), "weight_chart": weight_svg(e["birth_weight_g"], growth, born) if born else "",
+            "regained": regained_day(e["birth_weight_g"], growth, born) if born else None,
+            "screen_kinds": SCREEN_KINDS, "screen_results": SCREEN_RESULTS}
+
+
+def _date(value, e, errors):
+    try:
+        d = date.fromisoformat((value or "").strip())
+    except ValueError:
+        errors.append("Enter a valid date.")
+        return None
+    if d > date.today():
+        errors.append("The date can't be in the future.")
+    elif e["date_of_birth"] and d.isoformat() < e["date_of_birth"][:10]:
+        errors.append("The date can't be before the birth.")
+    return d.isoformat()
+
+
+@bp.route("/<int:nid>/growth", methods=("POST",))
+@requires("nicu", "create")
+def add_growth(nid):
+    db = get_db()
+    e = _episode(db, nid)
+    f = request.form
+    errors = []
+    on = _date(f.get("measured_on"), e, errors)
+    vals = {"weight_g": _num(f, "weight_g", 200, 9000, "Weight (g)", errors),
+            "length_cm": _num(f, "length_cm", 20, 80, "Length (cm)", errors, True),
+            "head_cm": _num(f, "head_cm", 15, 55, "Head circumference (cm)", errors, True)}
+    if not errors and all(v is None for v in vals.values()):
+        errors.append("Enter at least one measurement.")
+    if errors:
+        for m in errors:
+            flash(m, "error")
+        return redirect(url_for("nicu.view", nid=nid) + "#growth")
+    gid = db.execute("""INSERT INTO nicu_growth (episode_id, measured_on, weight_g, length_cm, head_cm, recorded_by)
+                        VALUES (?, ?, ?, ?, ?, ?)""", (nid, on, vals["weight_g"], vals["length_cm"], vals["head_cm"],
+                                                       g.user["id"])).lastrowid
+    audit("create", "nicu_growth", gid)
+    db.commit()
+    flash("Measurement recorded.", "success")
+    return redirect(url_for("nicu.view", nid=nid) + "#growth")
+
+
+@bp.route("/<int:nid>/screen", methods=("POST",))
+@requires("nicu", "create")
+def add_screen(nid):
+    db = get_db()
+    e = _episode(db, nid)
+    f = request.form
+    errors = []
+    kind, result = f.get("kind"), f.get("result")
+    on = _date(f.get("done_on"), e, errors)
+    if kind not in SCREEN_KINDS:
+        errors.append("Choose the screening.")
+    if result not in SCREEN_RESULTS:
+        errors.append("Choose the result.")
+    finding = (f.get("finding") or "").strip()[:300] or None
+    if result in ("Abnormal", "Refer") and not finding:
+        errors.append("Describe the finding.")
+    if errors:
+        for m in errors:
+            flash(m, "error")
+        return redirect(url_for("nicu.view", nid=nid) + "#screening")
+    sid = db.execute("""INSERT INTO nicu_screens (episode_id, kind, done_on, result, finding, follow_up, recorded_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                     (nid, kind, on, result, finding, (f.get("follow_up") or "").strip()[:300] or None,
+                      g.user["id"])).lastrowid
+    audit("create", "nicu_screen", sid)
+    db.commit()
+    flash("Screening result recorded.", "success")
+    return redirect(url_for("nicu.view", nid=nid) + "#screening")
+
+
+@bp.route("/<int:nid>/summary")
+@requires("nicu", "print")
+def summary(nid):
+    """The NICU discharge summary (audited): birth details, course from the flowsheet, growth, screening, outcome."""
+    db = get_db()
+    e = _episode(db, nid)
+    obs = _obs(db, nid)
+    supports = [o["resp_support"] for o in obs if o["resp_support"]]
+    order = {s: i for i, s in enumerate(SUPPORT)}
+    course = {"max_support": max(supports, key=lambda s: order.get(s, 0)) if supports else None,
+              "phototherapy": any(o["phototherapy"] for o in obs),
+              "max_bilirubin": max((o["bilirubin"] for o in obs if o["bilirubin"] is not None), default=None),
+              "alerts": sum(len(obs_alerts(o, e["birth_gest_weeks"])) for o in obs), "entries": len(obs)}
+    audit("print", "nicu_episode", nid)
+    db.commit()
+    return render_template("nicu/summary.html", e=e, course=course, **n2_context(db, e))

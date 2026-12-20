@@ -1746,7 +1746,7 @@ with the contacts that are due or missed and the danger signs flagged.
 - **Print:** the postnatal record (mother's visits, each baby's checks, screening and vaccines), audited.
 - **Merge:** both tables hang off the delivery / baby (not in `merge.MOVE`).
 
-## N — Neonatal ICU (20 Dec, user: "Start NICU")
+## N — Neonatal ICU (20 Dec, user: "Start NICU") — built (N1 + N2)
 
 Two pushed parts (testing rule of 20 Dec: module tests + app-wide checks per part; the full suite before the second
 push closes the group).
@@ -2279,7 +2279,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). M3 labour & delivery built (20 Dec). M3-3 early pregnancy loss / MTP built (20 Dec). M4 postnatal care built (20 Dec). Next, when the user asks: NICU or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). M3 labour & delivery built (20 Dec). M3-3 early pregnancy loss / MTP built (20 Dec). M4 postnatal care and NICU (N1–N2) built (20 Dec). Next, when the user asks: ICU, mortuary or another Track C module or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).
