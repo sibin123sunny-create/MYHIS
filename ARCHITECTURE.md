@@ -268,6 +268,12 @@ user's privilege on the owning record, never as public static files.
   editable until 23:59 on its closing day; IP orders are blocked after the final bill.
 - Administrators hold everything; only administrators manage administrators; user managers can grant only what
   they hold themselves.
+- **Request hardening (21 Dec, OWASP ASVS / CSRF cheat sheet / API Security Top 10):** every POST needs the session's
+  CSRF token and is refused when it comes from another site (`security.cross_site_problem`: `Sec-Fetch-Site`, else
+  `Origin` vs host / `TRUSTED_ORIGINS`); every script (`@json_endpoint`) call needs the token in `X-CSRF-Token`
+  (`static/api.js` `hmsHeaders()`), so an address opened directly is 403; script calls are rate limited per user and
+  endpoint (`security.rate_limited`, `JSON_RATE_LIMIT` per minute, 429); no session token ever goes in a URL; the
+  session cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` + `__Host-` prefix with `HMS_HTTPS=1`.
 
 ### 7.3 Future
 

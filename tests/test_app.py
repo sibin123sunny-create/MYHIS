@@ -2,6 +2,7 @@ import re
 from datetime import date, datetime, timedelta
 
 import pytest
+from flask.testing import FlaskClient
 
 from hms import create_app
 from hms.db import get_db, init_db, seed_demo
@@ -22,7 +23,29 @@ def app(tmp_path):
     with app.app_context():
         init_db(admin_password="admin-pass-123")
         seed_demo()
+    app.test_client_class = HisClient  # every client in the tests behaves like the HIS screens
     return app
+
+
+class HisClient(FlaskClient):
+    """Behaves like the HIS screens: script (JSON) calls carry the login's token in X-CSRF-Token (static/api.js)."""
+
+    def open(self, *args, **kwargs):
+        path = args[0] if args and isinstance(args[0], str) else kwargs.get("path")
+        as_script = kwargs.pop("as_script", True)
+        if path and as_script:
+            try:
+                ep, _ = self.application.url_map.bind("localhost").match(path.split("?")[0], method=kwargs.get("method", "GET"))
+            except Exception:
+                ep = None
+            if ep and getattr(self.application.view_functions.get(ep), "json_endpoint", False):
+                with self.session_transaction() as sess:
+                    tok = sess.get("_csrf")
+                if tok:
+                    headers = dict(kwargs.get("headers") or {})
+                    headers.setdefault("X-CSRF-Token", tok)
+                    kwargs["headers"] = headers
+        return super().open(*args, **kwargs)
 
 
 @pytest.fixture
@@ -4460,6 +4483,7 @@ def test_rule_error_rolls_back_and_explains(tmp_path, monkeypatch):
         monkeypatch.setitem(modules.SELF_CHECKED_ENDPOINTS, ep, "test route")
     with app.app_context():
         init_db(admin_password="admin-pass-123")
+    app.test_client_class = HisClient
     c = app.test_client()
     login(c)
     r = c.post("/_rule", data={"_csrf": token(c, "/account")})
@@ -17959,3 +17983,33 @@ def test_lqc_qc_runs_gate_authorisation_eqa_turnaround(client, app):
     assert "50.0 %" in client.get(eurl).get_data(as_text=True)
     tat = client.get("/service/lab/qc/turnaround").get_data(as_text=True)
     assert "Electrolytes" in tat or "L007" in tat or "Within target" in tat
+
+
+
+def test_security_hardening_json_token_cross_site_rate_limit_cookie(client, app):
+    """Script (JSON) calls need the login's X-CSRF-Token header (a copied address is refused); a POST from another
+    site (Sec-Fetch-Site or Origin) is refused; script calls are rate limited per user; the session cookie gets the
+    __Host- prefix behind HTTPS; purchase prices stay out of the item search for non-purchasing users."""
+    login(client)
+    url = "/emr/icd10?q=diab"
+    assert client.get(url).status_code == 200
+    r = client.get(url, as_script=False)
+    assert r.status_code == 403 and r.get_json()["ok"] is False
+    t = token(client, "/patients/new")
+    assert client.post("/language", data={"_csrf": t, "language": "en", "next": "/"}, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.post("/language", data={"_csrf": t, "language": "en", "next": "/"}, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert client.post("/language", data={"_csrf": t, "language": "en", "next": "/"}, headers={"Origin": "http://localhost"}).status_code == 302
+    assert client.post("/language", data={"_csrf": t, "language": "en", "next": "/"}, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 302
+    app.config["JSON_RATE_LIMIT"] = 3
+    app.extensions.pop("hms_rate", None)
+    codes = [client.get("/emr/icd10?q=hyper").status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+    app.config["JSON_RATE_LIMIT"] = 120
+    from hms import create_app as _ca
+    secure = _ca({"TESTING": True, "DATABASE": app.config["DATABASE"], "SECRET_KEY": "test", "SESSION_COOKIE_SECURE": True,
+                  "UPLOAD_DIR": app.config["UPLOAD_DIR"], "BACKUP_FOLDERS": [], "HL7_CHANNELS": []})
+    assert secure.config["SESSION_COOKIE_NAME"] == "__Host-hms_session"
+    make_user(client, app, "nurse_items", privs=["nursing_indent:view"])
+    relogin(client, "nurse_items")
+    rows = client.get("/inventory/api/items?q=a").get_json()["results"]
+    assert all(r["rate"] is None and r["discount_pct"] is None for r in rows)

@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~33 min, 355 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~33 min, 356 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1036,6 +1036,12 @@ The module list further down is the full target roadmap; this section records wh
   open `BEGIN IMMEDIATE` in `get_db()` (read-then-write is safe); form numbers via `db.finite_float`;
   `HMS_PROXY_COUNT` behind a reverse proxy; `init-db` asks for the admin password (never written to a file).
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
+  Request hardening (21 Dec): POSTs from another site refused (`security.cross_site_problem`, `TRUSTED_ORIGINS` /
+  `HMS_TRUSTED_ORIGINS`); `@json_endpoint` calls need `X-CSRF-Token` (JS: `hmsHeaders()` / `hmsJSON()` in `static/api.js`,
+  any new `fetch` must send `hmsHeaders()`), 403 otherwise; `JSON_RATE_LIMIT` (120 / min per user and endpoint, 429,
+  state in `app.extensions["hms_rate"]`); `__Host-hms_session` cookie with `HMS_HTTPS=1`; item search hides purchase
+  rates from non-purchasing users. Tests: the `app` fixture sets `test_client_class = HisClient` (adds the header to
+  JSON calls; `as_script=False` to send a call without it).
   NCA ECC (phase 46, `security.py`): `audit(action, entity, id, detail)` appends an HMAC-chained row (ip, detail,
   prev_hash, hash; triggers refuse UPDATE / DELETE – tests that must edit audit rows call `security.drop_triggers`);
   `security.VIEW_LOG` endpoints log `view` (10 min de-dup); idle timeout `compliance_settings.idle_minutes` (session

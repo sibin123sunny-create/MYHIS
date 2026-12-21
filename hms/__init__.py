@@ -64,8 +64,13 @@ def create_app(test_config=None):
         LOGIN_MAX_IP_FAILURES=20,  # per address
         LOGIN_LOCK_MINUTES=15,
     )
+    app.config.setdefault("JSON_RATE_LIMIT", 120)  # script calls per user and endpoint per minute (OWASP API4)
+    app.config.setdefault("TRUSTED_ORIGINS", [o.strip().rstrip("/") for o in os.environ.get("HMS_TRUSTED_ORIGINS", "").split(",") if o.strip()])
     if test_config:
         app.config.update(test_config)
+    # OWASP ASVS 3.4.4: the "__Host-" prefix makes the browser send the cookie only to this exact host over HTTPS
+    if app.config.get("SESSION_COOKIE_SECURE"):
+        app.config["SESSION_COOKIE_NAME"] = "__Host-hms_session"
     if not app.config.get("SECRET_KEY"):
         app.config["SECRET_KEY"] = _secret_key(app.instance_path)
 
@@ -128,11 +133,26 @@ def create_app(test_config=None):
             request.max_content_length = 32 * 1024 * 1024  # a full ICD-10 code list
         elif request.endpoint == "codesets.import_catalogue":
             request.max_content_length = 64 * 1024 * 1024  # a full LOINC / SBS / SFDA list
-        if request.method == "POST" and not app.config.get("WTF_CSRF_DISABLED"):
+        if app.config.get("WTF_CSRF_DISABLED"):
+            return
+        from .security import cross_site_problem, rate_limited
+        from .errors import is_json_request
+        if request.method == "POST":
+            if cross_site_problem(app):
+                abort(403, "This request came from another site and was refused.")
             sent = request.form.get("_csrf") or request.headers.get("X-CSRF-Token")
             expected = session.get("_csrf")
             if not sent or not expected or not secrets.compare_digest(sent.encode(), expected.encode()):
                 abort(400, "Invalid or missing form token. Reload the page and try again.")
+        if is_json_request() and session.get("user_id"):  # signed out: the access gate answers 401
+            # script calls carry this login's token in a header (OWASP CSRF cheat sheet: custom request header):
+            # an address copied from the browser's network panel and opened elsewhere is refused
+            sent = request.headers.get("X-CSRF-Token") or ""
+            expected = session.get("_csrf")
+            if not expected or not secrets.compare_digest(sent.encode(), expected.encode()):
+                abort(403, "This address can only be used from the HIS screens.")
+            if rate_limited(app):
+                abort(429)
 
     # --- template helpers ----------------------------------------------------------------
     def age(dob):

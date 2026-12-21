@@ -612,6 +612,11 @@ Tests: `.venv\Scripts\python -m pytest -q`
   (`pip install waitress` → `waitress-serve --call hms:create_app`) with HTTPS in front. With HTTPS set
   `HMS_HTTPS=1`; behind a reverse proxy set `HMS_PROXY_COUNT=1` (number of proxies) so the sign-in lockout
   sees each browser's address instead of the proxy's. Don't set it when browsers connect directly.
+- Form submissions from another site are refused (browser `Sec-Fetch-Site`, else `Origin` compared with the
+  address the browser used). Over plain HTTP on the network browsers send only `Origin`, so a reverse proxy must
+  pass the original Host header (nginx `proxy_set_header Host $host;`, IIS ARR "preserve host"); otherwise every
+  form is refused. If the HIS is reached under another name, list it: `HMS_TRUSTED_ORIGINS=https://his.hospital.sa`
+  (comma-separated). With `HMS_HTTPS=1` the session cookie is named `__Host-hms_session` (users sign in again once).
 - Back up nightly and before every upgrade (safe while the app is running):
 
   ```powershell

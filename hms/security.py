@@ -296,3 +296,56 @@ def save_settings():
           + {"Off": "optional for everyone.", "Administrators": "required for administrators.",
              "Everyone": "required for everyone."}[policy], "success")
     return redirect(url_for("audittrail.index"))
+
+
+# ---------------- request hardening (OWASP CSRF cheat sheet, API Security Top 10) ----------------
+
+import threading as _threading
+import time as _time
+from urllib.parse import urlsplit as _urlsplit
+
+
+
+def cross_site_problem(app):
+    """True when a POST comes from another site: Fetch Metadata (Sec-Fetch-Site, sent by modern browsers over HTTPS /
+    localhost) first, else the Origin header compared with this host (and HMS_TRUSTED_ORIGINS). Requests without
+    either header (old browsers, scripts, tests) are left to the CSRF token check."""
+    from flask import request
+    site = request.headers.get("Sec-Fetch-Site")
+    if site:
+        return site not in ("same-origin", "none")
+    origin = request.headers.get("Origin")
+    if not origin:
+        return False
+    if origin == "null":
+        return True
+    trusted = {o.lower() for o in app.config.get("TRUSTED_ORIGINS") or []}
+    if origin.lower().rstrip("/") in trusted:
+        return False
+    return _urlsplit(origin).netloc.lower() != request.host.lower()
+
+
+def rate_limited(app):
+    """Sliding one-minute window per user (or address) and endpoint; True when over JSON_RATE_LIMIT.
+    In memory, per process: enough to stop one login from scripting mass lookups."""
+    from flask import g, request
+    limit = app.config.get("JSON_RATE_LIMIT") or 0
+    if limit <= 0:
+        return False
+    who = g.user["id"] if getattr(g, "user", None) else request.remote_addr
+    key = (who, request.endpoint)
+    now = _time.monotonic()
+    store = app.extensions.setdefault("hms_rate", {"hits": {}, "lock": _threading.Lock()})  # per app, not per process
+    _RATE, _RATE_LOCK = store["hits"], store["lock"]
+    with _RATE_LOCK:
+        hits = [t for t in _RATE.get(key, []) if now - t < 60]
+        over = len(hits) >= limit
+        if not over:
+            hits.append(now)
+        _RATE[key] = hits
+        if len(_RATE) > 20000:  # forget idle keys
+            for k in [k for k, v in _RATE.items() if not v or now - v[-1] >= 60]:
+                _RATE.pop(k, None)
+    if over:
+        app.logger.warning("rate limit: user %s endpoint %s", who, request.endpoint)
+    return over

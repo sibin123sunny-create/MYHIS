@@ -152,7 +152,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (355 tests)
+tests/test_app.py     every test (356 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -2803,3 +2803,46 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Next roadmap modules: dietary & nutrition, home healthcare, patient portal; lab follow-ups: analyser interface, Sigma.
+
+## 65 · Session Handover — 2026-12-21 (Claude Code → next agent): security hardening of requests
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `007d249` (docs).
+
+### Session History & Objective
+- User asked whether API calls are hidden (no – visible in the browser's network panel), then asked to build the
+  hardening after a check of current standards (OWASP ASVS 3.1.1 / 3.4, CSRF cheat sheet, API Security Top 10 2023).
+
+### What Changed
+- `hms/__init__.py`: `check_csrf` – POST refused when cross-site; `@json_endpoint` calls need `X-CSRF-Token` (signed-in
+  only, so signed-out calls still get 401) and are rate limited; `__Host-hms_session` cookie when Secure (after the
+  test-config update); config `JSON_RATE_LIMIT` (120), `TRUSTED_ORIGINS` (`HMS_TRUSTED_ORIGINS`).
+- `hms/security.py`: `cross_site_problem(app)`, `rate_limited(app)` (state in `app.extensions["hms_rate"]`).
+- `hms/static/api.js`: `hmsHeaders()` (token from the `csrf-token` meta) used by `hmsJSON`; `static/emr_entry.js`
+  note-template fetch sends it (`mar_scan.js` already sent the token).
+- `hms/purchase.py` `invapi.items`: last purchase rate / discount only for users with an inventory menu.
+- `tests/test_app.py`: `HisClient` (adds the header to JSON calls), set in the `app` fixture; new test
+  `test_security_hardening_json_token_cross_site_rate_limit_cookie`. Arabic for the two messages; README (proxy
+  Host header, `HMS_TRUSTED_ORIGINS`, cookie rename), ARCHITECTURE 7.2, CLAUDE / TESTING.
+
+### Errors Encountered & Root Cause Analysis
+- `test_json_helpers_answer_errors_with_json`: signed-out JSON call got 403 instead of 401 – the token check ran before
+  the access gate; it now runs only when `session["user_id"]` is set.
+- Review: rate-limit state was a module global (leaks across tests / apps) → per app; the `__Host-` rename ran before
+  `test_config` was applied → moved after; `HisClient` was set only on the `client` fixture (24 direct
+  `app.test_client()` calls) → set in the `app` fixture.
+- Rate-limit test expected the 4th call to fail but the endpoint had been called once earlier → counter cleared.
+
+### Current System State
+- Live check on a throwaway demo server (port 5050, temporary database) in the browser pane: sign-in, department
+  save, language switch, five script calls OK; a script address opened directly and a fetch without the token 403.
+- **Full suite: 355 passed, 1 failed** (`test_rule_error_rolls_back_and_explains` builds its own app with the plain test client → its JSON calls had no header; fixed by `app.test_client_class = HisClient`, re-run passes). Pushed to `main`.
+
+### Key Decisions & Constraints
+- Session token never in URLs (ASVS 3.1.1). Per-tab sign-in (user, same message): explained the limits (duplicate tab
+  copies sessionStorage, navigation can't carry a header, print tabs) – waiting for the user's choice; `auth.py` sets
+  `session.permanent = True` (8 h cookie survives closing the browser) – a non-permanent cookie is the server-side
+  option offered.
+
+### Next Steps
+- Per-tab sign-in / sign-out on browser close, once the user chooses.

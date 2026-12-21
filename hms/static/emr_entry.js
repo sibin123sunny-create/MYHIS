@@ -90,7 +90,7 @@
     if (cnFree) cnFree.hidden = !!id && !cnFree.querySelector('textarea').value.trim();  // keep any free text in view
     if (!id) return;
     cnFields.innerHTML = '<p class="muted small">Loading…</p>';
-    fetch(cnSel.dataset.url + '?template_id=' + encodeURIComponent(id), { credentials: 'same-origin' })
+    fetch(cnSel.dataset.url + '?template_id=' + encodeURIComponent(id), { credentials: 'same-origin', headers: hmsHeaders() })
       .then(function (r) {
         if (r.ok) return r.text();
         return r.json().catch(function () { return {}; }).then(function (d) {

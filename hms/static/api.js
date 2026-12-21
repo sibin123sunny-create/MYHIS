@@ -2,8 +2,14 @@
    hmsJSON(url) resolves with the data, or rejects with an Error whose message is meant for the user:
    the server's {"ok": false, "error": "..."} text, or a generic line when the network or server failed. */
 (function () {
+  /* Every script call carries this login's token (the page's csrf-token meta): the server refuses calls without it. */
+  function hmsHeaders(extra) {
+    var m = document.querySelector('meta[name="csrf-token"]'), h = { 'Accept': 'application/json', 'X-CSRF-Token': m ? m.content : '' };
+    for (var k in (extra || {})) h[k] = extra[k];
+    return h;
+  }
   function hmsJSON(url) {
-    return fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+    return fetch(url, { headers: hmsHeaders(), credentials: 'same-origin' })
       .catch(function () { throw new Error(hmsT('Could not reach the server. Check the connection and try again.')); })
       .then(function (r) {
         return r.json().catch(function () { return null; }).then(function (data) {
@@ -24,5 +30,6 @@
     el.hidden = false;
   }
   window.hmsJSON = hmsJSON;
+  window.hmsHeaders = hmsHeaders;
   window.hmsShowError = hmsShowError;
 })();

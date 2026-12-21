@@ -84,8 +84,9 @@ def items():
     store_id = request.args.get("store_id", type=int)
     vendor_id = request.args.get("vendor_id", type=int)
     rows = item_search(db, request.args.get("q", ""), store_id)
+    buyer = any(can(m["key"], "view") for m in MODULES["inventory"]["menu"])  # purchase prices only for purchasing users
     for r in rows:
-        lr = last_rate(db, r["id"], vendor_id)
+        lr = last_rate(db, r["id"], vendor_id) if buyer else None
         r["rate"] = lr["rate"] if lr else None
         r["discount_pct"] = lr["discount_pct"] if lr else None
         r["stock"] = None if store_id is None else r["stock"]
