@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **60**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **61**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 ## Current state (updated 20 Dec 2026)
 
@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~31 min, 350 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~32 min, 351 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -171,6 +171,14 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **HR4 payroll (21 Dec):** `hr_payroll.py` (blueprint `hrpay` /hr/payroll, menu `hr_payroll` view / create / approve
+  by endpoints, granted by hand; `hrpay.my_payslips` SIGNED_IN): run per month → `build_run` / `compute_slip` (days
+  employed ÷ 30, `leave_deductions`: paid % of each type, sick `sick_share` 30 full / 60 at 75 % / then unpaid per calendar
+  year; overtime hours × (monthly ÷ 240 + 0.5 × basic ÷ 240); loan instalments; `gosi()` floors 1,500 / 400, ceiling 45,000,
+  9.75 % / 10.75 % and 11.75 % / 12.75 %, non-Saudi 2 % employer); payslips are rebuilt while Draft (ids change); flow
+  `payroll` HR → Finance; paid reduces loan balances; WPS CSV; payslip print; loans flow `loan`. Ledger (`gl_post`):
+  `payroll` (salaries = gross − leave / other deductions, + employer GOSI; accrued = net + both GOSI; loans back to
+  1250), `payroll_paid` (accrued → bank), `hr_loan` (1250 ← bank). HR2 shows payroll actuals per department.
 - **HR3 recruitment (21 Dec):** `hr_recruit.py` (blueprint `hrrec` /hr/recruitment, menu `hr_recruit` view / create /
   approve by endpoints, granted by hand; `hrrec.my_interviews` SIGNED_IN for panel members): requisition (`vacancy` =
   posts − holders − other open requisitions; above it only as *New post*; flow `requisition` line manager → HR →
@@ -1029,7 +1037,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
 
 ---
 

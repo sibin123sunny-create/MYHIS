@@ -4,12 +4,12 @@
 <div class="head"><h1>{{ tr("Workforce & Budget") }} {{ year }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
 <form class="toolbar" method="get"><input type="number" name="year" value="{{ year }}" aria-label="{{ tr('Year') }}"><button class="btn small">{{ tr("Show") }}</button></form>
 <div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Department") }}</th><th class="right">{{ tr("Posts") }}</th><th class="right">{{ tr("Filled") }}</th><th class="right">{{ tr("Vacant") }}</th>
-  <th class="right">{{ tr("Approved budget") }}</th><th class="right">{{ tr("Committed yearly cost") }}</th><th class="right">{{ tr("Saudization") }}</th></tr></thead>
+  <th class="right">{{ tr("Approved budget") }}</th><th class="right">{{ tr("Committed yearly cost") }}</th><th class="right">{{ tr("Payroll so far") }}</th><th class="right">{{ tr("Saudization") }}</th></tr></thead>
 <tbody>{% for x in figs %}<tr><td>{{ x.d.name }}</td><td class="right">{{ x.posts|round(1) }}</td><td class="right">{{ x.filled }}</td><td class="right">{{ x.vacant|round(1) }}</td>
   <td class="right">{% if x.budget %}{{ '%.2f'|format(x.budget.amount) }} <span class="muted small">{{ tr(x.budget.status) }}</span>{% endif %}</td>
-  <td class="right">{{ '%.2f'|format(x.cost) }}{% if x.over %} <span class="badge allergy">{{ tr("Over budget") }}</span>{% endif %}</td><td class="right">{{ x.saudi_pct }} %</td></tr>
-{% else %}<tr><td colspan="7" class="muted">{{ tr("No positions or staff yet.") }}</td></tr>{% endfor %}
-<tr class="strong"><td>{{ tr("Total") }}</td><td class="right">{{ totals.posts|round(1) }}</td><td class="right">{{ totals.filled|int }}</td><td class="right">{{ totals.vacant|round(1) }}</td><td class="right">{{ '%.2f'|format(totals.budget) }}</td><td class="right">{{ '%.2f'|format(totals.cost) }}</td><td class="right">{{ totals.saudi_pct }} %</td></tr>
+  <td class="right">{{ '%.2f'|format(x.cost) }}{% if x.over %} <span class="badge allergy">{{ tr("Over budget") }}</span>{% endif %}</td><td class="right">{{ '%.2f'|format(x.actual) }}</td><td class="right">{{ x.saudi_pct }} %</td></tr>
+{% else %}<tr><td colspan="8" class="muted">{{ tr("No positions or staff yet.") }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total") }}</td><td class="right">{{ totals.posts|round(1) }}</td><td class="right">{{ totals.filled|int }}</td><td class="right">{{ totals.vacant|round(1) }}</td><td class="right">{{ '%.2f'|format(totals.budget) }}</td><td class="right">{{ '%.2f'|format(totals.cost) }}</td><td class="right">{{ '%.2f'|format(totals.actual) }}</td><td class="right">{{ totals.saudi_pct }} %</td></tr>
 </tbody></table></div>
 <p class="muted small">{{ tr("Committed cost = salaries in force × 12 plus the employer's GOSI. Saudization counts a Saudi earning below SAR 4,000 as half (Nitaqat); the binding figure is Qiwa's.") }}</p></div>
 <section class="card"><h2>{{ tr("Department budgets") }}</h2>

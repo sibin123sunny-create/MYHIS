@@ -5657,3 +5657,63 @@ CREATE TABLE IF NOT EXISTS hr_onboarding (
     done_by       INTEGER REFERENCES users(id),
     UNIQUE (candidate_id, item)
 );
+
+-- HR4 payroll: monthly runs, payslips, employee loans / advances
+CREATE TABLE IF NOT EXISTS hr_payroll_runs (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    period         TEXT    NOT NULL UNIQUE,
+    status         TEXT    NOT NULL DEFAULT 'Draft',
+    employees      INTEGER NOT NULL DEFAULT 0,
+    gross          REAL    NOT NULL DEFAULT 0,
+    net            REAL    NOT NULL DEFAULT 0,
+    gosi_employer  REAL    NOT NULL DEFAULT 0,
+    paid_on        TEXT,
+    pay_reference  TEXT,
+    paid_by        INTEGER REFERENCES users(id),
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS hr_payslips (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id            INTEGER NOT NULL REFERENCES hr_payroll_runs(id),
+    user_id           INTEGER NOT NULL REFERENCES users(id),
+    department_id     INTEGER REFERENCES departments(id),
+    basic             REAL NOT NULL DEFAULT 0,
+    housing           REAL NOT NULL DEFAULT 0,
+    transport         REAL NOT NULL DEFAULT 0,
+    other             REAL NOT NULL DEFAULT 0,
+    days              REAL NOT NULL DEFAULT 30,
+    unpaid_days       REAL NOT NULL DEFAULT 0,
+    unpaid_deduction  REAL NOT NULL DEFAULT 0,
+    sick_deduction    REAL NOT NULL DEFAULT 0,
+    overtime_hours    REAL NOT NULL DEFAULT 0,
+    overtime_amount   REAL NOT NULL DEFAULT 0,
+    loan_deduction    REAL NOT NULL DEFAULT 0,
+    other_earnings    REAL NOT NULL DEFAULT 0,
+    other_deductions  REAL NOT NULL DEFAULT 0,
+    gosi_employee     REAL NOT NULL DEFAULT 0,
+    gosi_employer     REAL NOT NULL DEFAULT 0,
+    gross             REAL NOT NULL DEFAULT 0,
+    deductions        REAL NOT NULL DEFAULT 0,
+    net               REAL NOT NULL DEFAULT 0,
+    iban              TEXT,
+    id_number         TEXT,
+    note              TEXT,
+    UNIQUE (run_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_payslips_user_id ON hr_payslips(user_id);
+CREATE TABLE IF NOT EXISTS hr_loans (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        INTEGER NOT NULL REFERENCES users(id),
+    amount         REAL    NOT NULL,
+    instalment     REAL    NOT NULL,
+    balance        REAL    NOT NULL,
+    start_period   TEXT    NOT NULL,
+    reason         TEXT,
+    status         TEXT    NOT NULL DEFAULT 'Pending',
+    disbursed_on   TEXT,
+    disbursed_by   INTEGER REFERENCES users(id),
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_loans_user_id ON hr_loans(user_id);

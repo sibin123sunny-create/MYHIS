@@ -1,0 +1,16 @@
+{% extends "print_base.html" %}
+{% block title %}{{ s.full_name }} {{ s.period }}{% endblock %}
+{% block sheet %}
+<h1>{{ tr("Payslip") }} · {{ s.period }}</h1>
+<p><strong>{{ s.full_name }}</strong>{% if s.employee_no %} · <span class="mono">{{ s.employee_no }}</span>{% endif %}{% if s.designation %} · {{ s.designation }}{% endif %}{% if s.id_number %} · {{ s.id_number }}{% endif %}{% if s.iban %} · IBAN {{ s.iban }}{% endif %}</p>
+<table><thead><tr><th>{{ tr("Earnings") }}</th><th class="right">SAR</th><th>{{ tr("Deductions") }}</th><th class="right">SAR</th></tr></thead><tbody>
+<tr><td>{{ tr("Basic") }}</td><td class="right">{{ '%.2f'|format(s.basic) }}</td><td>{{ tr("GOSI (employee share)") }}</td><td class="right">{{ '%.2f'|format(s.gosi_employee) }}</td></tr>
+<tr><td>{{ tr("Housing") }}</td><td class="right">{{ '%.2f'|format(s.housing) }}</td><td>{{ tr("Unpaid leave") }} ({{ s.unpaid_days }})</td><td class="right">{{ '%.2f'|format(s.unpaid_deduction) }}</td></tr>
+<tr><td>{{ tr("Transport") }}</td><td class="right">{{ '%.2f'|format(s.transport) }}</td><td>{{ tr("Sick leave") }}</td><td class="right">{{ '%.2f'|format(s.sick_deduction) }}</td></tr>
+<tr><td>{{ tr("Other allowances") }}</td><td class="right">{{ '%.2f'|format(s.other) }}</td><td>{{ tr("Loans") }}</td><td class="right">{{ '%.2f'|format(s.loan_deduction) }}</td></tr>
+<tr><td>{{ tr("Overtime") }} ({{ s.overtime_hours }} h)</td><td class="right">{{ '%.2f'|format(s.overtime_amount) }}</td><td>{{ tr("Other deductions") }}</td><td class="right">{{ '%.2f'|format(s.other_deductions) }}</td></tr>
+<tr><td>{{ tr("Other earnings") }}</td><td class="right">{{ '%.2f'|format(s.other_earnings) }}</td><td></td><td></td></tr>
+<tr class="strong"><td>{{ tr("Gross") }}</td><td class="right">{{ '%.2f'|format(s.gross) }}</td><td>{{ tr("Total deductions") }}</td><td class="right">{{ '%.2f'|format(s.deductions) }}</td></tr>
+<tr class="strong"><td colspan="3">{{ tr("Net pay") }}</td><td class="right">{{ '%.2f'|format(s.net) }}</td></tr></tbody></table>
+<p class="small">{{ tr("Days paid") }}: {{ s.days|round(1) }} / 30{% if s.note %} · {{ s.note }}{% endif %}</p>
+{% endblock %}

@@ -691,6 +691,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/hr/recruitment/req/<int:rid>` | `hrrec.requisition` | hr_recruit (view; approvers by the approvals engine; create for candidates / close) | Requisition: budget check, approvals (line manager → HR → Finance), candidates. |
 | GET, POST | `/hr/recruitment/candidate/<int:cid>` | `hrrec.candidate` | hr_recruit (view; create for steps; approvers for the offer) | Candidate: shortlist / not selected, interviews with panel scores, offer (range check, probation ≤ 180, HR → Finance), accepted / declined, onboarding checklist, create the employee. |
 | GET, POST | `/hr/recruitment/my-interviews` | `hrrec.my_interviews` | signed in (panel members) | Interviews I sit on; scorecard 1–5 per criterion with recommendation. |
+| GET, POST | `/hr/payroll/` | `hrpay.index` | hr_payroll (view; create to calculate / request loans) | Payroll runs by month (calculate); loans and salary advances with approvals and payout (HR4). |
+| GET, POST | `/hr/payroll/run/<int:rid>` | `hrpay.run` | hr_payroll (view; create to edit / submit; approvers by the engine; approve to mark paid) | A month's payslips: overtime / other lines while draft, recalculate, approvals HR → Finance, paid (loan balances reduced). |
+| GET | `/hr/payroll/run/<int:rid>/wps.csv` | `hrpay.wps` | hr_payroll (approve) | WPS / Mudad wage file of an approved payroll (ID, name, IBAN, basic, housing, other earnings, deductions, net; audited). |
+| GET | `/hr/payroll/payslip/<int:sid>` | `hrpay.payslip` | hr_payroll (view) | Payslip print (audited). |
+| GET | `/hr/payroll/my-payslips` | `hrpay.my_payslips` | signed in | Own payslips of approved / paid payrolls (`?slip=` prints one). |
+| POST | `/hr/payroll/loans` | `hrpay.loans` | hr_payroll (view; create to request; approvers by the engine; approve to pay out) | Employee loan / salary advance: request, approvals line manager → HR → Finance, paid out. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

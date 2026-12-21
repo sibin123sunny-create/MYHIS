@@ -1803,7 +1803,7 @@ Saudis on Qiwa contracts, a Saudi below SAR 4,000 counts half. Full module, in p
   candidates (source, CV), interviews (panel, date, scorecard per criterion, recommendation), offer (salary within the
   grade, approvals, accepted / declined), onboarding checklist (Qiwa contract, GOSI, medical insurance, SCFHS licence,
   IT access, orientation) → creates the employee (Personnel user + HR file + salary, probation end).
-- **HR4 Payroll**: monthly run (Draft → Approved by another user → Paid): salary in force, unpaid leave and sick-leave
+- **HR4 Payroll (built 21 Dec)**: monthly run (Draft → Approved by another user → Paid): salary in force, unpaid leave and sick-leave
   tiers (daily wage = monthly / 30), overtime (hourly wage × 1.5), loans / advances in instalments, other earnings /
   deductions; GOSI employee / employer by the rules above; bilingual payslip; WPS file; ledger posting via the GL2
   sweep (salaries and employer GOSI → accrued; paid → bank); cost by department against the HR2 budget.

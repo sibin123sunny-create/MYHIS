@@ -54,7 +54,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Maternity** (24, 20 Dec). Nothing uncommitted.
 - **Development is paused** (user, 16 Dec) and resumed only on request: CSSD 59c / 59d, the front-office flow, M1, the
   Front Office change and M2 were each asked for. Don't start a new phase until the user asks.
-- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation + 2 payer contracts + 1 MB2 + 1 HP2 + 1 ONC + 1 PS + 1 BC/CS + 1 FA1 + 1 FA2 + 1 FA3 + 1 FA4 + 1 FA5 + 2 GL1 + 1 GL2 + 1 GL3 + 1 GL4 + 1 HR1 + 1 HR2 + 1 HR3):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
+- **314 tests (301 + 3 M1 + 1 M2 + 3 M3 + 1 M4 + 2 NICU + 1 rooming-in + 2 newborn referral + 2 ICU + 8 clinical pharmacy + 1 histopathology + 1 microbiology + 1 mortuary + 1 medical records + 2 rehabilitation + 2 payer contracts + 1 MB2 + 1 HP2 + 1 ONC + 1 PS + 1 BC/CS + 1 FA1 + 1 FA2 + 1 FA3 + 1 FA4 + 1 FA5 + 2 GL1 + 1 GL2 + 1 GL3 + 1 GL4 + 1 HR1 + 1 HR2 + 1 HR3 + 1 HR4):** `.venv/Scripts/python -m pytest -q`, about 14–21 minutes, all in `tests/test_app.py`.
   Last full suite: section 41 (medical records).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -148,7 +148,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (350 tests)
+tests/test_app.py     every test (351 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -243,7 +243,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
+> **Latest handover: section 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). CSSD complete; the front-office part and M1 were approved and built; development paused – don't start new work until asked.** Start there; the list below is the older plan.
 
 0. **Current state (20 Dec 2026):** Phases 0–58c (Blood Bank), 59a–59d (CSSD), the front-office outpatient flow,
    M1 Antenatal Care, the Front Office menu / unregistered-bookings change, **M2 Maternity** and **M3 Labour &
@@ -2689,3 +2689,33 @@ Don't start these until the user says so.
 
 ### Next Steps
 - HR4 payroll (run, GOSI, leave deductions, overtime, loans, payslip, WPS file, ledger posting).
+
+## 61 · Session Handover — 2026-12-21 (Claude Code → next agent): HR4 – payroll
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `fed4716` (HR3).
+
+### What Changed
+- New `hms/hr_payroll.py`; templates `hr/payroll.html`, `payroll_run.html`, `payslip.html`, `my_payslips.html`;
+  `hr.py` flows `payroll` / `loan`; `gl_post.py` sources `payroll`, `payroll_paid`, `hr_loan` + rules; `gl.py` account
+  1250; `hr_plan.py` / `workforce.html` payroll actuals; user-menu link *My payslips*; schema 3 tables; modules (menu
+  `hr_payroll`, signed-in endpoint), __init__, i18n; Arabic; `API.md` +6; test
+  `test_hr4_payroll_gosi_leave_overtime_loan_wps_ledger`.
+
+### Errors Encountered & Root Cause Analysis
+- First draft of the sick-leave tiers was convoluted (and wrong across leaves); rewritten day by day with
+  `sick_share(n)`.
+- Ledger design slip caught before testing: unpaid / sick deductions would have stayed in accrued salaries; salaries
+  expense is now gross less those deductions, so after payment accrued salaries hold only GOSI payable.
+- Test used a payslip id from before a recalculation (payslips are rebuilt while Draft) – re-read.
+
+### Key Decisions & Constraints
+- GOSI on the contract wage (not prorated); paying GOSI to GOSI is a manual journal (Dr accrued, Cr bank).
+- WPS file is a generic CSV of the HRSD fields; banks reorder columns in their own template.
+
+### Current System State
+- **Checks: 61 passed (5 min 44 s)** – HR, GL, jobs and app-wide set. Pushed to `main`.
+
+### Next Steps
+- HR5 performance appraisal, probation review, training / CME, disciplinary, letters; HR6 separation and end of
+  service; then the full suite for the HR group.

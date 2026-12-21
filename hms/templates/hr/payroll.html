@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Payroll") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Payroll") }}</h1></div>
+{% if can('hr_payroll', 'create') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="month" name="period" value="{{ this_month }}" aria-label="{{ tr('Month') }}"><button class="btn primary">{{ tr("Calculate payroll") }}</button></form>{% endif %}
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Month") }}</th><th class="right">{{ tr("Employees") }}</th><th class="right">{{ tr("Gross") }}</th><th class="right">{{ tr("Net") }}</th><th class="right">{{ tr("Employer GOSI") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a href="{{ url_for('hrpay.run', rid=r.id) }}">{{ r.period }}</a></td><td class="right">{{ r.employees }}</td><td class="right">{{ '%.2f'|format(r.gross) }}</td><td class="right">{{ '%.2f'|format(r.net) }}</td><td class="right">{{ '%.2f'|format(r.gosi_employer) }}</td><td>{{ tr(r.status) }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+<section class="card"><h2>{{ tr("Loans and salary advances") }}</h2>
+{% for l in loans %}<div class="inline-row small">{{ l.full_name }} · {{ '%.2f'|format(l.amount) }} · {{ tr("instalment") }} {{ '%.2f'|format(l.instalment) }} {{ tr("from") }} {{ l.start_period }} · {{ tr("balance") }} {{ '%.2f'|format(l.balance) }} · {{ tr(l.status) }}{% if l.reason %} · {{ l.reason }}{% endif %}
+  {% if l.status == 'Pending' %}<form method="post" action="{{ url_for('hrpay.loans') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve"><input type="hidden" name="id" value="{{ l.id }}"><button class="btn small">{{ tr("Approve") }}</button></form>
+  <form method="post" action="{{ url_for('hrpay.loans') }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject"><input type="hidden" name="id" value="{{ l.id }}"><input name="note" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small ghost">{{ tr("Reject") }}</button></form>{% endif %}
+  {% if l.status == 'Approved' and can('hr_payroll', 'approve') %}<form method="post" action="{{ url_for('hrpay.loans') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="disburse"><input type="hidden" name="id" value="{{ l.id }}"><button class="btn small primary">{{ tr("Paid out") }}</button></form>{% endif %}</div>
+{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+{% if can('hr_payroll', 'create') %}<form method="post" action="{{ url_for('hrpay.loans') }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="new">
+  <select name="user_id" aria-label="{{ tr('Employee') }}">{% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select>
+  <input type="number" step="0.01" min="1" name="amount" required placeholder="{{ tr('Amount') }}" aria-label="{{ tr('Amount') }}"><input type="number" step="0.01" min="1" name="instalment" required placeholder="{{ tr('Monthly instalment') }}" aria-label="{{ tr('Monthly instalment') }}">
+  <label class="small">{{ tr("First month") }} <input type="month" name="start_period" value="{{ this_month }}"></label><input name="reason" maxlength="200" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Send for approval") }}</button></form>{% endif %}</section>
+{% endblock %}

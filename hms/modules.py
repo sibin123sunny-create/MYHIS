@@ -260,6 +260,8 @@ MODULES = {
              "actions": ["view", "create", "approve"]},
             {"key": "hr_budget", "label": "Workforce & Budget", "endpoint": "hrplan.index", "blueprints": ["hrplan"],
              "actions": ["view", "create", "approve"]},
+            {"key": "hr_payroll", "label": "Payroll", "endpoint": "hrpay.index",
+             "endpoints": ["hrpay.index", "hrpay.run", "hrpay.wps", "hrpay.payslip", "hrpay.loans"], "actions": ["view", "create", "approve"]},
             {"key": "hr_recruit", "label": "Recruitment", "endpoint": "hrrec.index", "endpoints": ["hrrec.index", "hrrec.requisition", "hrrec.candidate"],
              "actions": ["view", "create", "approve"]},
         ],
@@ -755,7 +757,8 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
                        "auth.keepalive", "incidents.report", "incidents.mine",  # every staff member reports incidents
-                       "hr.my_leave", "hr.my_team", "hrrec.my_interviews"}  # own leave; line managers decide their team's (HR1)
+                       "hr.my_leave", "hr.my_team", "hrrec.my_interviews",
+                       "hrpay.my_payslips"}  # own leave; line managers decide their team's (HR1)
 
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.

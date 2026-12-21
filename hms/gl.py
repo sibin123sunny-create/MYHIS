@@ -34,6 +34,7 @@ SEED_ACCOUNTS = [
     ("1210", "Patient receivables", "ذمم المرضى", "Asset", "1200", 1),
     ("1220", "Insurance receivables", "ذمم شركات التأمين", "Asset", "1200", 1),
     ("1230", "Corporate receivables", "ذمم الشركات", "Asset", "1200", 1),
+    ("1250", "Employee loans and advances", "سلف وقروض الموظفين", "Asset", "1200", 1),
     ("1290", "Allowance for expected credit losses", "مخصص الخسائر الائتمانية المتوقعة", "Asset", "1200", 1),
     ("1300", "Inventory – medicines and supplies", "المخزون – الأدوية والمستلزمات", "Asset", "1000", 1),
     ("1400", "VAT input recoverable", "ضريبة القيمة المضافة – المدخلات", "Asset", "1000", 1),

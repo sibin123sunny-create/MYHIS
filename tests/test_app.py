@@ -17694,3 +17694,76 @@ def test_hr3_requisition_interview_offer_onboarding_hire(client, app):
         req = db.execute("SELECT * FROM hr_requisitions WHERE id = ?", (rid,)).fetchone()
     assert c["stage"] == "Hired" and p["position_id"] == pos and p["is_saudi"] == 1 and sal["basic"] == 9000
     assert p["probation_end"] == (date.fromisoformat(start) + timedelta(days=90)).isoformat() and req["status"] == "Filled"
+
+
+def test_hr4_payroll_gosi_leave_overtime_loan_wps_ledger(client, app):
+    """HR4: a month's payroll – Saudi employee: unpaid leave, sick leave in the 75 % tier, overtime (Art. 107), loan
+    instalment, GOSI 9.75 % / 11.75 %; non-Saudi joining mid-month: half a month, employer GOSI 2 %. Approvals HR →
+    Finance (not the author), paid → loan balance reduced, WPS file, ledger: salaries expense, GOSI payable left."""
+    login(client)
+    make_user(client, app, "hrp", privs=["hr_payroll:view", "hr_leave:approve"])
+    make_user(client, app, "finp", privs=["hr_payroll:view", "hr_budget:approve"])
+    make_user(client, app, "saudi1", privs=["patients:view"])
+    make_user(client, app, "expat1", privs=["patients:view"])
+    with app.app_context():
+        db = get_db()
+        ids = {r["username"]: r["id"] for r in db.execute("SELECT id, username FROM users")}
+        s, x = ids["saudi1"], ids["expat1"]
+        db.execute("""INSERT INTO hr_profiles (user_id, is_saudi, id_type, id_number, join_date, status, iban)
+                      VALUES (?, 1, 'National ID', '1034567890', '2020-01-01', 'Active', 'SA0380000000608010167519')""", (s,))
+        db.execute("""INSERT INTO hr_profiles (user_id, is_saudi, id_type, id_number, join_date, status)
+                      VALUES (?, 0, 'Iqama', '2034567890', '2026-11-16', 'Active')""", (x,))
+        db.execute("INSERT INTO hr_salaries (user_id, effective_from, basic, housing, transport) VALUES (?, '2020-01-01', 10000, 2500, 500)", (s,))
+        db.execute("INSERT INTO hr_salaries (user_id, effective_from, basic, housing) VALUES (?, '2026-11-16', 5000, 1250)", (x,))
+        for code, a, b in [("UNPAID", "2026-11-03", "2026-11-04"), ("SICK", "2026-09-01", "2026-09-30"), ("SICK", "2026-11-10", "2026-11-14")]:
+            db.execute("INSERT INTO hr_leaves (user_id, type_code, start_date, end_date, days, status) VALUES (?, ?, ?, ?, 0, 'Approved')", (s, code, a, b))
+        db.execute("""INSERT INTO hr_loans (user_id, amount, instalment, balance, start_period, status) VALUES (?, 5000, 1000, 5000, '2026-11', 'Disbursed')""", (s,))
+        db.commit()
+    t = token(client, "/hr/payroll/")
+    assert "Payroll 2026-11 calculated." in client.post("/hr/payroll/", data={"_csrf": t, "period": "2026-11"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        rid = db.execute("SELECT id FROM hr_payroll_runs").fetchone()[0]
+        sid = db.execute("SELECT id FROM hr_payslips WHERE user_id = ?", (s,)).fetchone()[0]
+    url = f"/hr/payroll/run/{rid}"
+    client.post(url, data={"_csrf": t, "what": "line", "id": sid, "overtime_hours": "10"})
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM hr_payslips WHERE user_id = ?", (s,)).fetchone()
+        b = db.execute("SELECT * FROM hr_payslips WHERE user_id = ?", (x,)).fetchone()
+    assert a["unpaid_deduction"] == round(2 * 13000 / 30, 2) and a["sick_deduction"] == round(5 * 13000 / 30 * 0.25, 2)
+    assert a["overtime_amount"] == 750 and a["loan_deduction"] == 1000
+    assert (a["gosi_employee"], a["gosi_employer"]) == (1218.75, 1468.75)
+    assert a["net"] == round(13750 - a["unpaid_deduction"] - a["sick_deduction"] - 1000 - 1218.75, 2)
+    assert b["days"] == 15 and b["gross"] == 3125 and (b["gosi_employee"], b["gosi_employer"]) == (0, 125) and b["net"] == 3125
+    client.post(url, data={"_csrf": t, "what": "submit"})
+    assert "waiting for another approver" in client.post(url, data={"_csrf": t, "what": "approve"}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "hrp")
+    t = token(client, url)
+    assert "next approver" in client.post(url, data={"_csrf": t, "what": "approve"}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "finp")
+    t = token(client, url)
+    assert "upload the WPS file" in client.post(url, data={"_csrf": t, "what": "approve"}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    wps = client.get(f"/hr/payroll/run/{rid}/wps.csv").get_data(as_text=True)
+    assert "SA0380000000608010167519" in wps and "1034567890" in wps
+    assert "Payroll marked paid." in client.post(url, data={"_csrf": t, "what": "paid"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT balance FROM hr_loans").fetchone()[0] == 4000
+    client.post("/finance/ledger/postings", data={"_csrf": t, "what": "sweep"})
+
+    def bal(code):
+        with app.app_context():
+            return round(get_db().execute("""SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM gl_lines l JOIN gl_accounts a ON a.id = l.account_id
+                                             WHERE a.code = ?""", (code,)).fetchone()[0], 2)
+    assert bal("2400") == -(1218.75 + 1468.75 + 125)  # GOSI owed once the net is paid
+    assert bal("5200") == round(13750 + 3125 - a["unpaid_deduction"] - a["sick_deduction"] + 1468.75 + 125, 2)
+    relogin(client, "saudi1")
+    assert "2026-11" in client.get("/hr/payroll/my-payslips").get_data(as_text=True)
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM hr_payslips WHERE user_id = ?", (s,)).fetchone()[0]  # recalculation renews payslips
+    assert "Net pay" in client.get(f"/hr/payroll/my-payslips?slip={sid}").get_data(as_text=True)
+    with app.app_context():
+        other = get_db().execute("SELECT id FROM hr_payslips WHERE user_id = ?", (x,)).fetchone()[0]
+    assert client.get(f"/hr/payroll/my-payslips?slip={other}").status_code == 404  # not someone else's

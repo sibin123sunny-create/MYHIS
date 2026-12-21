@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("My payslips") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("My payslips") }}</h1></div>
+{% for r in rows %}<p><a href="{{ url_for('hrpay.my_payslips', slip=r.id) }}" target="_blank">{{ r.period }}</a> · {{ tr("Net pay") }} {{ '%.2f'|format(r.net) }}</p>{% else %}<p class="muted">{{ tr("None.") }}</p>{% endfor %}
+{% endblock %}

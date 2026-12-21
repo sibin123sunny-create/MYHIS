@@ -59,8 +59,11 @@ def department_figures(db, year):
                 total = (sal["basic"] + sal["housing"] + sal["transport"] + sal["other"]) if sal else 0
                 saudi_weight += 1 if total >= NITAQAT_FULL_WAGE else 0.5
         b = db.execute("SELECT * FROM hr_budgets WHERE department_id = ? AND year = ?", (d["id"], year)).fetchone()
+        actual = db.execute("""SELECT COALESCE(SUM(s.gross + s.gosi_employer), 0) FROM hr_payslips s JOIN hr_payroll_runs r ON r.id = s.run_id
+                               WHERE s.department_id = ? AND r.status IN ('Approved', 'Paid') AND substr(r.period, 1, 4) = ?""",
+                            (d["id"], str(year))).fetchone()[0]
         filled = len(people)
-        out_.append({"d": d, "posts": posts, "filled": filled, "vacant": max(posts - filled, 0), "budget": b,
+        out_.append({"d": d, "posts": posts, "filled": filled, "vacant": max(posts - filled, 0), "budget": b, "actual": round(actual, 2),
                      "cost": round(cost, 2), "saudi": round(saudi_weight, 1),
                      "saudi_pct": round(100 * saudi_weight / filled, 1) if filled else 0.0,
                      "over": bool(b and b["status"] == "Approved" and cost > b["amount"] + 0.004)})
@@ -144,7 +147,7 @@ def index():
         db.commit()
         return redirect(back)
     figs = department_figures(db, year)
-    totals = {k: round(sum(x[k] for x in figs), 2) for k in ("posts", "filled", "vacant", "cost", "saudi")}
+    totals = {k: round(sum(x[k] for x in figs), 2) for k in ("posts", "filled", "vacant", "cost", "saudi", "actual")}
     totals["budget"] = round(sum(x["budget"]["amount"] for x in figs if x["budget"] and x["budget"]["status"] == "Approved"), 2)
     totals["saudi_pct"] = round(100 * totals["saudi"] / totals["filled"], 1) if totals["filled"] else 0.0
     budgets = db.execute("""SELECT b.*, d.name AS department FROM hr_budgets b JOIN departments d ON d.id = b.department_id

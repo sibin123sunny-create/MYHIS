@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 373 tables, 34 domains |
+| Size today | 376 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,16 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Payroll (HR4)
+
+`hr_payroll_runs` (period `YYYY-MM` UNIQUE, status Draft / Pending / Approved / Paid / Rejected – approvals kind
+`payroll`: HR → Finance –, employees, gross, net, employer GOSI, paid on / reference / by). `hr_payslips` (run + user
+UNIQUE, department snapshot, salary parts for the days employed, days, unpaid days / deduction, sick deduction (Art. 117
+tiers), overtime hours / amount (Art. 107), loan deduction, other earnings / deductions, GOSI employee / employer, gross,
+deductions, net, IBAN and ID snapshot, note; rebuilt while Draft). `hr_loans` (amount, monthly instalment, balance,
+first month, reason, status Pending / Approved / Disbursed / Settled / Rejected – kind `loan`: line manager → HR →
+Finance). Ledger sources `payroll`, `payroll_paid`, `hr_loan` (account 1250 Employee loans and advances).
 
 #### Recruitment (HR3)
 

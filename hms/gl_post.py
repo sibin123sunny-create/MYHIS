@@ -36,9 +36,10 @@ DEFAULT_RULES = {
     "cash_on_hand": "1110", "card_transit": "1130", "card_fees": "5320", "petty_cash": "1120",
     "petty_expense": "5310", "inventory": "1300", "payables": "2100",
     "cogs": "5100", "stock_adjust": "5110", "stock_opening": "3300", "petty_replenish": "1150",
+    "salaries": "5200", "gosi_expense": "5200", "accrued_salaries": "2400", "employee_loans": "1250", "payroll_bank": "1150",
 }
 SOURCES = ["bill", "payment", "advance", "deposit", "card_settlement", "petty_fund", "petty_claim", "supplier_invoice",
-           "supplier_payment", "stock_day"]
+           "supplier_payment", "stock_day", "payroll", "payroll_paid", "hr_loan"]
 # stock movements that are not consumption: valued through the supplier invoice (GRN, returns) or moving inside stores
 STOCK_SKIP = ("GRN", "Purchase return", "Transfer out", "Transfer in")
 # cost of a movement excluding the purchase VAT (input VAT is posted from the supplier invoice); + = stock leaves
@@ -177,6 +178,22 @@ def _docs(db):
                           WHERE b.consignment = 0 AND m.kind NOT IN ({",".join("'" + k + "'" for k in STOCK_SKIP)})
                           GROUP BY date(m.at)""",
                       lambda r, rules: _stock_day(rules, r)),
+        "payroll": ("""SELECT r.id, r.status || '|' || r.gross || '|' || r.net || '|' || r.gosi_employer AS fp, date(r.period || '-01', '+1 month', '-1 day') AS day,
+                              r.period AS label, r.status,
+                              (SELECT COALESCE(SUM(gross), 0) FROM hr_payslips WHERE run_id = r.id) AS gross,
+                              (SELECT COALESCE(SUM(net), 0) FROM hr_payslips WHERE run_id = r.id) AS net,
+                              (SELECT COALESCE(SUM(gosi_employee), 0) FROM hr_payslips WHERE run_id = r.id) AS ge,
+                              (SELECT COALESCE(SUM(gosi_employer), 0) FROM hr_payslips WHERE run_id = r.id) AS gr,
+                              (SELECT COALESCE(SUM(loan_deduction), 0) FROM hr_payslips WHERE run_id = r.id) AS loans,
+                              (SELECT COALESCE(SUM(unpaid_deduction + sick_deduction + other_deductions), 0) FROM hr_payslips WHERE run_id = r.id) AS cut
+                       FROM hr_payroll_runs r""",
+                    lambda r, rules: _payroll(rules, r)),
+        "payroll_paid": ("""SELECT id, status || '|' || net AS fp, COALESCE(paid_on, date('now', 'localtime')) AS day, period AS label, status, net
+                            FROM hr_payroll_runs""",
+                         lambda r, rules: _two(rules, "accrued_salaries", "payroll_bank", r["net"]) if r["status"] == "Paid" else {}),
+        "hr_loan": ("""SELECT id, status || '|' || amount AS fp, COALESCE(disbursed_on, date(created_at)) AS day, 'loan ' || id AS label, status, amount
+                       FROM hr_loans""",
+                    lambda r, rules: _two(rules, "employee_loans", "payroll_bank", r["amount"]) if r["status"] in ("Disbursed", "Settled") else {}),
     }
 
 
@@ -195,6 +212,22 @@ def _stock_day(rules, r):
         if abs(v or 0) > 0.004:
             _add(t, _acc(rules, key), v)
             _add(t, _acc(rules, "inventory"), -v)
+    return {a: v for a, v in t.items() if abs(v) > 0.004}
+
+
+def _payroll(rules, r):
+    """An approved payroll: salaries expense (gross less unpaid / sick leave and other deductions) + employer GOSI;
+    accrued salaries take net pay and both GOSI shares (left there as GOSI payable once the net is paid); loan
+    instalments go back to employee loans."""
+    if r["status"] not in ("Approved", "Paid"):
+        return {}
+    t = {}
+    _add(t, _acc(rules, "salaries"), r["gross"] - r["cut"])
+    if r["gr"]:
+        _add(t, _acc(rules, "gosi_expense"), r["gr"])
+    if r["loans"]:
+        _add(t, _acc(rules, "employee_loans"), -r["loans"])
+    _add(t, _acc(rules, "accrued_salaries"), -(r["net"] + r["ge"] + r["gr"]))
     return {a: v for a, v in t.items() if abs(v) > 0.004}
 
 

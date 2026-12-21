@@ -41,7 +41,8 @@ APPROVAL_ROLES = ["Line manager", "HR", "Finance", "Medical director"]
 ROLE_PRIVILEGE = {"HR": ("hr_leave", "approve"), "Finance": ("hr_budget", "approve"), "Medical director": ("hr_recruit", "approve")}
 # request kind → approval levels in order (a Line manager level is skipped when the employee has none)
 APPROVAL_FLOWS = {"leave": ["Line manager", "HR"], "budget": ["HR", "Finance"],
-                  "requisition": ["Line manager", "HR", "Finance"], "offer": ["HR", "Finance"]}
+                  "requisition": ["Line manager", "HR", "Finance"], "offer": ["HR", "Finance"],
+                  "payroll": ["HR", "Finance"], "loan": ["Line manager", "HR", "Finance"]}
 
 
 # ---------------- approvals engine (reused by recruitment, offers, payroll, separation) ----------------
