@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Separation") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Separation") }}</h1></div>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Employee") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Notice") }}</th><th>{{ tr("Last working day") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for s in rows %}<tr><td><a href="{{ url_for('hrexit.view', sid=s.id) }}">{{ s.full_name }}</a></td><td>{{ tr(s.kind) }}</td><td>{{ s.notice_date }}</td><td>{{ s.last_day }}</td><td>{{ tr(s.status) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can('hr_exit', 'create') %}<section class="card"><h2>{{ tr("New separation") }}</h2><form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fld"><label>{{ tr("Employee") }}</label><select name="user_id">{% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Kind") }}</label><select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Notice date") }}</label><input type="date" name="notice_date" value="{{ today_iso }}" required></div>
+  <div class="fld"><label>{{ tr("Last working day") }}</label><input type="date" name="last_day" required></div>
+  <div class="fld span3"><label>{{ tr("Reason") }}</label><input name="reason" maxlength="500" required></div>
+  <div class="fld span3"><label>{{ tr("Short notice: why (waived / paid in lieu)") }}</label><input name="notice_note" maxlength="300"></div>
+  <div class="fld span3"><label>{{ tr("Full award although resigning (Art. 87 case): reason") }}</label><input name="full_award_reason" maxlength="300"></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Send for approval") }}</button></div></form></section>{% endif %}
+{% endblock %}

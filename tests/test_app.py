@@ -17830,3 +17830,62 @@ def test_hr5_appraisal_probation_training_discipline_letters(client, app):
     assert "Al Rajhi Bank" in letter and "8750.00" in letter
     relogin(client, "other5")
     assert client.get(f"/hr/performance/letter/{lid}").status_code == 404
+
+
+def test_hr6_resignation_clearance_end_of_service_settlement(client, app):
+    """HR6: an employee resigns from My HR (notice under 30 days needs a reason); HR approves (not the leaver);
+    clearance must be complete; end-of-service award after ~6 years of resignation = two thirds of (2.5 + 1) months;
+    leave encashed, loan deducted; settlement approved by another user, paid → employee deactivated; ledger posted;
+    the award rules (Art. 84 / 85) as a unit."""
+    from hms.hr_exit import eos_award
+    assert eos_award("Resignation", 1.5, 10000)[0] == 0
+    assert eos_award("Resignation", 3, 10000)[0] == round(15000 / 3, 2)
+    assert eos_award("Resignation", 12, 10000)[0] == 10000 * (2.5 + 7)
+    assert eos_award("Termination by the employer", 3, 10000)[0] == 15000
+    assert eos_award("End of probation", 0.2, 10000)[0] == 0
+    assert eos_award("Resignation", 3, 10000, "Within 6 months of marriage (Art. 87)")[0] == 15000
+    login(client)
+    make_user(client, app, "leaver", privs=["patients:view"])
+    make_user(client, app, "hr6", privs=["hr_exit:view", "hr_exit:create", "hr_leave:approve"])
+    join = (date.today() - timedelta(days=int(6 * 365.25))).isoformat()
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = 'leaver'").fetchone()[0]
+        db.execute("INSERT INTO hr_profiles (user_id, join_date, status, contract_type) VALUES (?, ?, 'Active', 'Indefinite')", (uid, join))
+        db.execute("INSERT INTO hr_salaries (user_id, effective_from, basic, housing) VALUES (?, ?, 8000, 2000)", (uid, join))
+        db.execute("INSERT INTO hr_loans (user_id, amount, instalment, balance, start_period, status) VALUES (?, 3000, 500, 1500, '2026-01', 'Disbursed')", (uid,))
+        db.commit()
+    relogin(client, "leaver")
+    t = token(client, "/hr/performance/my-hr")
+    last = (date.today() + timedelta(days=10)).isoformat()
+    res = {"_csrf": t, "kind": "Resignation", "notice_date": date.today().isoformat(), "last_day": last, "reason": "Moving abroad"}
+    assert "shorter than 30 days" in client.post("/hr/separation/resign", data=res, follow_redirects=True).get_data(as_text=True)
+    client.post("/hr/separation/resign", data={**res, "notice_note": "Waived by agreement"})
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM hr_separations").fetchone()[0]
+    relogin(client, "hr6")
+    url = f"/hr/separation/{sid}"
+    t = token(client, url)
+    post = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "start the clearance" in post(what="approve")
+    assert "Clearance is not complete" in post(what="settle")
+    from hms.hr_exit import CLEARANCE
+    for it in CLEARANCE:
+        post(what="clear", item=it)
+    post(what="exit_interview", exit_reasons="Family", would_return="1")
+    assert "another user approves it" in post(what="settle", salary_days="10")
+    with app.app_context():
+        st = get_db().execute("SELECT * FROM hr_settlements").fetchone()
+    assert abs(st["award"] - 10000 * (2.5 + (st["years"] - 5)) * 2 / 3) < 10000 * 0.01  # years stored rounded to 0.01
+    assert st["loans"] == 1500 and st["salary"] == round(10000 / 30 * 10, 2) and st["leave"] > 0
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    assert "Settlement approved" in post(what="approve_settlement")
+    assert "the login is closed" in post(what="pay_settlement")
+    client.post("/finance/ledger/postings", data={"_csrf": t, "what": "sweep"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT active FROM users WHERE id = ?", (uid,)).fetchone()[0] == 0
+        assert db.execute("SELECT status FROM hr_profiles WHERE user_id = ?", (uid,)).fetchone()[0] == "Terminated"
+        assert db.execute("SELECT 1 FROM gl_journals WHERE source = 'settlement'").fetchone()
+        assert round(db.execute("SELECT COALESCE(SUM(debit - credit), 0) FROM gl_lines").fetchone()[0], 2) == 0

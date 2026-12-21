@@ -229,7 +229,7 @@ def my_hr():
         return redirect(back)
     marks = ",".join("?" * len(team)) or "NULL"
     soon = (date.today() + timedelta(days=30)).isoformat()
-    return render_template("hr/my_hr.html", competencies=COMPETENCIES, recs=PROBATION_RECS, kinds=LETTER_KINDS,
+    return render_template("hr/my_hr.html", competencies=COMPETENCIES, recs=PROBATION_RECS, kinds=LETTER_KINDS, today_iso=date.today().isoformat(),
                            to_rate=[{"a": a, "ratings": json.loads(a["ratings"] or "{}")} for a in db.execute(
                                """SELECT a.*, u.full_name, c.name AS cycle FROM hr_appraisals a JOIN users u ON u.id = a.user_id
                                   JOIN hr_appraisal_cycles c ON c.id = a.cycle_id WHERE a.manager_id = ? AND a.status IN ('Draft', 'Submitted')""", (uid,))],

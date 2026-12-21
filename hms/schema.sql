@@ -5794,3 +5794,54 @@ CREATE TABLE IF NOT EXISTS hr_letters (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_hr_letters_user_id ON hr_letters(user_id);
+
+-- HR6 separation: resignation / termination, clearance, exit interview, end of service and final settlement
+CREATE TABLE IF NOT EXISTS hr_separations (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id            INTEGER NOT NULL REFERENCES users(id),
+    kind               TEXT    NOT NULL,
+    notice_date        TEXT    NOT NULL,
+    last_day           TEXT    NOT NULL,
+    reason             TEXT    NOT NULL,
+    notice_note        TEXT,
+    full_award_reason  TEXT,
+    status             TEXT    NOT NULL DEFAULT 'Pending',
+    exit_reasons       TEXT,
+    exit_feedback      TEXT,
+    would_return       INTEGER,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by         INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_separations_user_id ON hr_separations(user_id);
+CREATE TABLE IF NOT EXISTS hr_clearance (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    separation_id  INTEGER NOT NULL REFERENCES hr_separations(id),
+    item           TEXT    NOT NULL,
+    note           TEXT,
+    cleared_by     INTEGER REFERENCES users(id),
+    cleared_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (separation_id, item)
+);
+CREATE TABLE IF NOT EXISTS hr_settlements (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    separation_id     INTEGER NOT NULL REFERENCES hr_separations(id),
+    wage              REAL    NOT NULL,
+    years             REAL    NOT NULL,
+    award             REAL    NOT NULL,
+    factor            REAL    NOT NULL,
+    salary_days       REAL    NOT NULL DEFAULT 0,
+    salary            REAL    NOT NULL DEFAULT 0,
+    leave_days        REAL    NOT NULL DEFAULT 0,
+    leave             REAL    NOT NULL DEFAULT 0,
+    loans             REAL    NOT NULL DEFAULT 0,
+    other_deductions  REAL    NOT NULL DEFAULT 0,
+    gross             REAL    NOT NULL,
+    net               REAL    NOT NULL,
+    status            TEXT    NOT NULL DEFAULT 'Draft',
+    paid_on           TEXT,
+    pay_reference     TEXT,
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by        INTEGER REFERENCES users(id),
+    approved_by       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_settlements_separation_id ON hr_settlements(separation_id);

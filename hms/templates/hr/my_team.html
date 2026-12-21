@@ -7,5 +7,6 @@
   <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve"><input type="hidden" name="id" value="{{ l.id }}"><button class="btn small primary">{{ tr("Approve") }}</button></form>
   <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject"><input type="hidden" name="id" value="{{ l.id }}"><input name="note" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small">{{ tr("Reject") }}</button></form></div>
 {% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+{% if leaving %}<section class="card"><h2>{{ tr("Leaving") }}</h2>{% for s in leaving %}<p class="small">{{ s.full_name }} · {{ tr(s.kind) }} · {{ tr("Last working day") }} {{ s.last_day }} · {{ tr(s.status) }}</p>{% endfor %}</section>{% endif %}
 <section class="card"><h2>{{ tr("Team") }}</h2>{% for m in team %}<p class="small">{{ m.full_name }}{% if m.designation %} · {{ m.designation }}{% endif %}{% if m.on_leave %} · <span class="badge">{{ tr("On leave") }}: {{ tr(m.on_leave) }}</span>{% endif %}</p>{% else %}<p class="muted small">{{ tr("Nobody reports to you in the HR file.") }}</p>{% endfor %}</section>
 {% endblock %}

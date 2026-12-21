@@ -700,6 +700,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/hr/performance/` | `hrperf.index` | hr_perf (view; create for cycles / training / letters; approve for probation, discipline, closing) | Appraisal cycles, probation due and recommendations, training / CME and expiring certificates, disciplinary actions, letter requests (HR5). |
 | GET, POST | `/hr/performance/my-hr` | `hrperf.my_hr` | signed in | Rate my team's appraisals, recommend on probation (line managers); acknowledge my appraisal / disciplinary actions; my training and CME points; request letters. |
 | GET | `/hr/performance/letter/<int:lid>` | `hrperf.letter` | own issued letter or hr_perf (view) | Bilingual letter print (salary certificate with the salary in force, employment / experience letter; audited). |
+| GET, POST | `/hr/separation/` | `hrexit.index` | hr_exit (view; create to start) | Separations; new one (notice check Art. 75, end of probation within probation) (HR6). |
+| POST | `/hr/separation/resign` | `hrexit.resign` | signed in | Hand in my own resignation (from My HR). |
+| GET, POST | `/hr/separation/<int:sid>` | `hrexit.view` | hr_exit (view; approvers by the engine; create for clearance / interview / settlement; hr_payroll approve to approve / pay the settlement) | Approvals line manager → HR, clearance checklist, exit interview, end-of-service award (Art. 84 / 85) and final settlement; paid → employee deactivated. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

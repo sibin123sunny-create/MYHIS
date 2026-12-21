@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 382 tables, 34 domains |
+| Size today | 385 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,15 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Separation (HR6)
+
+`hr_separations` (kind Resignation / Termination by the employer / End of fixed-term contract / End of probation /
+Retirement / Death, notice date, last working day, reason, short-notice note, full-award reason (Art. 87), status
+Pending / Approved / Rejected / Settled – approvals kind `separation`: HR –, exit interview reasons / feedback / would
+return). `hr_clearance` (separation + item UNIQUE, note, cleared by / at). `hr_settlements` (last wage, service years,
+award and factor, unpaid salary days / amount, leave days / encashment, loans, other deductions, gross, net, status Draft /
+Approved / Paid; ledger source `settlement`).
 
 #### Performance and development (HR5)
 

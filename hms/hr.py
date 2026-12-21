@@ -42,7 +42,8 @@ ROLE_PRIVILEGE = {"HR": ("hr_leave", "approve"), "Finance": ("hr_budget", "appro
 # request kind → approval levels in order (a Line manager level is skipped when the employee has none)
 APPROVAL_FLOWS = {"leave": ["Line manager", "HR"], "budget": ["HR", "Finance"],
                   "requisition": ["Line manager", "HR", "Finance"], "offer": ["HR", "Finance"],
-                  "payroll": ["HR", "Finance"], "loan": ["Line manager", "HR", "Finance"]}
+                  "payroll": ["HR", "Finance"], "loan": ["Line manager", "HR", "Finance"],
+                  "separation": ["HR"]}  # line managers are informed on My team (no access to the separation screen)
 
 
 # ---------------- approvals engine (reused by recruitment, offers, payroll, separation) ----------------
@@ -361,7 +362,9 @@ def my_team():
                                  AND l.status = 'Approved' AND date('now', 'localtime') BETWEEN l.start_date AND l.end_date) AS on_leave
                          FROM hr_profiles p JOIN users u ON u.id = p.user_id WHERE p.manager_id = ? AND p.status != 'Terminated'
                          ORDER BY u.full_name""", (g.user["id"],)).fetchall()
-    return render_template("hr/my_team.html", waiting=[{"l": l, "bal": annual_balance(db, l["user_id"])} for l in waiting], team=team)
+    leaving = db.execute("""SELECT s.*, u.full_name FROM hr_separations s JOIN hr_profiles p ON p.user_id = s.user_id JOIN users u ON u.id = s.user_id
+                            WHERE p.manager_id = ? AND s.status IN ('Pending', 'Approved') ORDER BY s.last_day""", (g.user["id"],)).fetchall()
+    return render_template("hr/my_team.html", waiting=[{"l": l, "bal": annual_balance(db, l["user_id"])} for l in waiting], team=team, leaving=leaving)
 
 
 def _request_leave(db, uid, back):

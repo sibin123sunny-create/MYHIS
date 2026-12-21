@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ s.full_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ s.full_name }} <span class="muted">{{ tr(s.status) }}</span></h1><p class="muted">{{ tr(s.kind) }} · {{ tr("Notice") }} {{ s.notice_date }} · {{ tr("Last working day") }} {{ s.last_day }} · {{ tr("Joined") }} {{ s.join_date or '' }}</p></div>
+  <a class="btn ghost" href="{{ url_for('hrexit.index') }}">{{ tr("← Separation") }}</a></div>
+<p class="small">{{ s.reason }}{% if s.notice_note %} · {{ tr("Notice") }}: {{ s.notice_note }}{% endif %}{% if s.full_award_reason %} · {{ tr("Full award") }}: {{ s.full_award_reason }}{% endif %}</p>
+{% for a in trail %}<p class="small">{{ a.level }}. {{ tr(a.role) }}{% if a.approver_name %} ({{ a.approver_name }}){% endif %}: {{ tr(a.status) }}{% if a.note %} · {{ a.note }}{% endif %}</p>{% endfor %}
+{% if can_decide %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve"><button class="btn small primary">{{ tr("Approve") }}</button></form>
+<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject"><input name="note" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small">{{ tr("Reject") }}</button></form>{% endif %}
+{% if s.status in ('Approved', 'Settled') %}<section class="card"><h2>{{ tr("Clearance") }}</h2>
+{% for it in items %}<div class="inline-row small">{% if cleared.get(it) %}✔ {{ tr(it) }} · {{ cleared[it].full_name or '' }} {{ cleared[it].cleared_at[:10] }}{% if cleared[it].note %} · {{ cleared[it].note }}{% endif %}{% else %}✖ {{ tr(it) }}
+  {% if can('hr_exit', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="clear"><input type="hidden" name="item" value="{{ it }}"><input name="note" maxlength="200" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Cleared") }}</button></form>{% endif %}{% endif %}</div>{% endfor %}</section>
+<section class="card"><h2>{{ tr("Exit interview") }}</h2>
+{% if can('hr_exit', 'create') %}<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="exit_interview">
+  <div class="fld span3"><label>{{ tr("Main reasons for leaving") }}</label><input name="exit_reasons" maxlength="500" value="{{ s.exit_reasons or '' }}"></div>
+  <div class="fld span3"><label>{{ tr("Feedback") }}</label><textarea name="exit_feedback" maxlength="1000" rows="2">{{ s.exit_feedback or '' }}</textarea></div>
+  <div class="fld"><label class="check"><input type="checkbox" name="would_return" value="1" {{ 'checked' if s.would_return }}> {{ tr("Would return") }}</label></div>
+  <div class="form-actions"><button class="btn small">{{ tr("Save") }}</button></div></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("End of service and final settlement") }}</h2>
+{% set f = st if st else preview %}{% if f %}<table><tbody>
+  <tr><td>{{ tr("Last monthly wage") }}</td><td class="right">{{ '%.2f'|format(f.wage) }}</td></tr>
+  <tr><td>{{ tr("Service (years)") }}</td><td class="right">{{ f.years }}</td></tr>
+  <tr><td>{{ tr("End-of-service award") }}{% if preview and not st %} <span class="muted small">{{ tr(preview.rule) }}</span>{% endif %}</td><td class="right">{{ '%.2f'|format(f.award) }}</td></tr>
+  <tr><td>{{ tr("Unpaid salary") }} ({{ f.salary_days }} {{ tr("days") }})</td><td class="right">{{ '%.2f'|format(f.salary) }}</td></tr>
+  <tr><td>{{ tr("Annual leave encashed") }} ({{ f.leave_days }} {{ tr("days") }})</td><td class="right">{{ '%.2f'|format(f.leave) }}</td></tr>
+  <tr><td>{{ tr("Loan balance deducted") }}</td><td class="right">−{{ '%.2f'|format(f.loans) }}</td></tr>
+  <tr><td>{{ tr("Other deductions") }}</td><td class="right">−{{ '%.2f'|format(f.other_deductions) }}</td></tr>
+  <tr class="strong"><td>{{ tr("Net settlement") }}{% if st %} · {{ tr(st.status) }}{% endif %}</td><td class="right">{{ '%.2f'|format(f.net) }}</td></tr></tbody></table>{% endif %}
+{% if s.status == 'Approved' and can('hr_exit', 'create') and (not st or st.status == 'Draft') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="settle">
+  <input type="number" step="0.5" min="0" name="salary_days" placeholder="{{ tr('Unpaid salary days') }}" aria-label="{{ tr('Unpaid salary days') }}"><input type="number" step="0.01" min="0" name="other_deductions" placeholder="{{ tr('Other deductions') }}" aria-label="{{ tr('Other deductions') }}"><button class="btn small">{{ tr("Calculate settlement") }}</button></form>{% endif %}
+{% if st and st.status == 'Draft' and can('hr_payroll', 'approve') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve_settlement"><button class="btn small primary">{{ tr("Approve settlement") }}</button></form>{% endif %}
+{% if st and st.status == 'Approved' and can('hr_payroll', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="pay_settlement"><input type="date" name="paid_on" value="{{ today_iso }}" aria-label="{{ tr('Date') }}"><input name="reference" maxlength="60" placeholder="{{ tr('Bank reference') }}" aria-label="{{ tr('Bank reference') }}"><button class="btn small primary">{{ tr("Mark paid") }}</button></form>{% endif %}</section>{% endif %}
+{% endblock %}

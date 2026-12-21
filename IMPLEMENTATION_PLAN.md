@@ -1810,7 +1810,7 @@ Saudis on Qiwa contracts, a Saudi below SAR 4,000 counts half. Full module, in p
 - **HR5 Performance and development (built 21 Dec)**: appraisal cycles (goals, competencies, ratings, manager and employee comments,
   approvals), probation review before probation ends, training / CME records (linked to practitioner licences),
   disciplinary actions (warning levels with acknowledgement), employee letters (salary certificate, experience letter).
-- **HR6 Separation**: resignation / termination (notice by Art. 75, approvals), clearance checklist by department,
+- **HR6 Separation (built 21 Dec; approval by HR – line managers see leavers on My team)**: resignation / termination (notice by Art. 75, approvals), clearance checklist by department,
   exit interview, end-of-service award (Art. 84 / 85) and final settlement (unpaid days, leave encashment, loans).
 
 ## GL — Finance & General Ledger (21 Dec, automatic building)

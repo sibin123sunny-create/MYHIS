@@ -37,9 +37,10 @@ DEFAULT_RULES = {
     "petty_expense": "5310", "inventory": "1300", "payables": "2100",
     "cogs": "5100", "stock_adjust": "5110", "stock_opening": "3300", "petty_replenish": "1150",
     "salaries": "5200", "gosi_expense": "5200", "accrued_salaries": "2400", "employee_loans": "1250", "payroll_bank": "1150",
+    "end_of_service": "5200",
 }
 SOURCES = ["bill", "payment", "advance", "deposit", "card_settlement", "petty_fund", "petty_claim", "supplier_invoice",
-           "supplier_payment", "stock_day", "payroll", "payroll_paid", "hr_loan"]
+           "supplier_payment", "stock_day", "payroll", "payroll_paid", "hr_loan", "settlement"]
 # stock movements that are not consumption: valued through the supplier invoice (GRN, returns) or moving inside stores
 STOCK_SKIP = ("GRN", "Purchase return", "Transfer out", "Transfer in")
 # cost of a movement excluding the purchase VAT (input VAT is posted from the supplier invoice); + = stock leaves
@@ -191,6 +192,9 @@ def _docs(db):
         "payroll_paid": ("""SELECT id, status || '|' || net AS fp, COALESCE(paid_on, date('now', 'localtime')) AS day, period AS label, status, net
                             FROM hr_payroll_runs""",
                          lambda r, rules: _two(rules, "accrued_salaries", "payroll_bank", r["net"]) if r["status"] == "Paid" else {}),
+        "settlement": ("""SELECT id, status || '|' || net AS fp, COALESCE(paid_on, date('now', 'localtime')) AS day, 'settlement ' || id AS label,
+                                 status, salary + leave AS pay, award, loans, other_deductions AS other, net FROM hr_settlements""",
+                       lambda r, rules: _settlement(rules, r)),
         "hr_loan": ("""SELECT id, status || '|' || amount AS fp, COALESCE(disbursed_on, date(created_at)) AS day, 'loan ' || id AS label, status, amount
                        FROM hr_loans""",
                     lambda r, rules: _two(rules, "employee_loans", "payroll_bank", r["amount"]) if r["status"] in ("Disbursed", "Settled") else {}),
@@ -228,6 +232,24 @@ def _payroll(rules, r):
     if r["loans"]:
         _add(t, _acc(rules, "employee_loans"), -r["loans"])
     _add(t, _acc(rules, "accrued_salaries"), -(r["net"] + r["ge"] + r["gr"]))
+    return {a: v for a, v in t.items() if abs(v) > 0.004}
+
+
+def _settlement(rules, r):
+    """A paid final settlement: salary + leave encashment and the end-of-service award as expense; loans recovered;
+    other deductions back to accrued salaries; net from the bank."""
+    if r["status"] != "Paid":
+        return {}
+    t = {}
+    if r["pay"]:
+        _add(t, _acc(rules, "salaries"), r["pay"])
+    if r["award"]:
+        _add(t, _acc(rules, "end_of_service"), r["award"])
+    if r["loans"]:
+        _add(t, _acc(rules, "employee_loans"), -r["loans"])
+    if r["other"]:
+        _add(t, _acc(rules, "accrued_salaries"), -r["other"])
+    _add(t, _acc(rules, "payroll_bank"), -r["net"])
     return {a: v for a, v in t.items() if abs(v) > 0.004}
 
 
