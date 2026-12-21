@@ -200,6 +200,15 @@ MODULES = {
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
+    "dialysis": {
+        "title": "Dialysis & Nephrology",
+        "desc": "Haemodialysis chair scheduling, serology isolation, session flowsheets, vascular access, Kt/V and water QC",
+        "icon": "🩸",
+        "menu": [
+            {"key": "dialysis", "label": "Dialysis", "endpoint": "dialysis.index", "blueprints": ["dialysis"],
+             "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "obstetrics": {
         "title": "Obstetrics",
         "desc": "Antenatal care, labour and delivery, postnatal care",

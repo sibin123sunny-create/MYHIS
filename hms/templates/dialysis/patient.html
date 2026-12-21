@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dialysis") }} · {{ dp.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ dp.patient_name }} <span class="badge {{ 'allergy' if dp.serology_status in ('Hep B positive', 'Hep C positive', 'HIV positive') else 'paid' }}">{{ tr(dp.serology_status) }}</span></h1>
+    <p class="muted"><span class="mono">{{ dp.mrn }}</span>{% if dp.dry_weight_kg is not none %} · {{ tr("Dry weight") }} {{ dp.dry_weight_kg }} kg{% endif %} · {{ dp.sessions_per_week }} / {{ tr("week") }} · {{ dp.duration_min }} {{ tr("min") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('dialysis.patients') }}">{{ tr("← Dialysis patients") }}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("Chair board") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Prescription & serology") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Diagnosis") }}</dt><dd>{{ dp.diagnosis or '—' }}</dd>
+    <dt>{{ tr("Dialyser") }}</dt><dd>{{ dp.dialyser or '—' }}</dd>
+    <dt>{{ tr("Heparin protocol") }}</dt><dd>{{ dp.heparin_protocol or '—' }}</dd>
+    <dt>{{ tr("Default chair") }}</dt><dd>{{ dp.chair_code or '—' }}{% if dp.chair_zone %} ({{ tr(dp.chair_zone) }}){% endif %}</dd>
+    <dt>{{ tr("Serology checked") }}</dt><dd>{{ dp.serology_checked_on|nice_date if dp.serology_checked_on else '—' }}</dd>
+    <dt>{{ tr("Status") }}</dt><dd>{{ tr(dp.status) }}</dd>
+  </dl>
+  {% if can('dialysis', 'edit') %}
+  <details>
+    <summary class="small">{{ tr("Edit prescription") }}</summary>
+    <form method="post" action="{{ url_for('dialysis.update_patient', dp_id=dp.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fgrid">
+        <div class="fld"><label>{{ tr("Serology") }}</label><select name="serology_status">{% for x in serology_opts %}<option value="{{ x }}" {% if x == dp.serology_status %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>{{ tr("Serology date") }}</label><input type="date" name="serology_checked_on" value="{{ dp.serology_checked_on or '' }}"></div>
+        <div class="fld"><label>{{ tr("Dry weight (kg)") }}</label><input type="number" step="0.1" name="dry_weight_kg" min="5" max="250" value="{{ dp.dry_weight_kg if dp.dry_weight_kg is not none else '' }}"></div>
+        <div class="fld"><label>{{ tr("Sessions / week") }}</label><input type="number" name="sessions_per_week" min="1" max="7" value="{{ dp.sessions_per_week }}"></div>
+        <div class="fld"><label>{{ tr("Duration (min)") }}</label><input type="number" name="duration_min" min="60" max="480" value="{{ dp.duration_min }}"></div>
+        <div class="fld"><label>{{ tr("Dialyser") }}</label><input name="dialyser" maxlength="100" value="{{ dp.dialyser or '' }}"></div>
+        <div class="fld"><label>{{ tr("Default chair") }}</label><select name="default_chair_id"><option value=""></option>{% for c in chairs %}<option value="{{ c.id }}" {% if c.id == dp.default_chair_id %}selected{% endif %}>{{ c.code }} · {{ tr(c.zone) }}</option>{% endfor %}</select></div>
+        <div class="fld"><label>{{ tr("Status") }}</label><select name="status">{% for x in patient_statuses %}<option value="{{ x }}" {% if x == dp.status %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+        <div class="fld span2"><label>{{ tr("Diagnosis") }}</label><input name="diagnosis" maxlength="300" value="{{ dp.diagnosis or '' }}"></div>
+        <div class="fld span2"><label>{{ tr("Heparin protocol") }}</label><input name="heparin_protocol" maxlength="200" value="{{ dp.heparin_protocol or '' }}"></div>
+        <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500" value="{{ dp.notes or '' }}"></div>
+      </div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card" id="access">
+  <h2>{{ tr("Vascular access history") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Type") }}</th><th>{{ tr("Site") }}</th><th>{{ tr("Placed") }}</th><th>{{ tr("Removed") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for a in access_rows %}
+      <tr>
+        <td>{{ tr(a.kind) }}</td>
+        <td>{{ a.site }}{% if a.note %}<div class="small muted">{{ a.note }}</div>{% endif %}</td>
+        <td class="nowrap">{{ a.placed_on|nice_date if a.placed_on else '—' }}</td>
+        <td class="nowrap">{{ a.removed_on|nice_date if a.removed_on else '—' }}</td>
+        <td><span class="badge {{ 'paid' if a.status == 'Active' else ('allergy' if a.status == 'Failed' else 'enc-closed') }}">{{ tr(a.status) }}</span></td>
+        <td>
+          {% if can('dialysis', 'edit') %}
+          <form method="post" action="{{ url_for('dialysis.access_status', acc_id=a.id) }}" class="inline-row">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <select name="status" aria-label="{{ tr('Status') }}">{% for st in access_statuses %}<option value="{{ st }}" {% if st == a.status %}selected{% endif %}>{{ tr(st) }}</option>{% endfor %}</select>
+            <button class="btn small">{{ tr("Update") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No vascular access recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if can('dialysis', 'create') %}
+  <form method="post" action="{{ url_for('dialysis.add_access', dp_id=dp.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="kind" required aria-label="{{ tr('Type') }}">{% for k in access_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select>
+    <input name="site" maxlength="120" placeholder="{{ tr('Site (e.g. Left radiocephalic)') }}" required>
+    <input type="date" name="placed_on" aria-label="{{ tr('Placed') }}">
+    <select name="status">{% for st in access_statuses %}<option value="{{ st }}">{{ tr(st) }}</option>{% endfor %}</select>
+    <button class="btn small primary">{{ tr("Add access") }}</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Schedule & sessions") }}</h2>
+  {% if dp.status == 'Active' and can('dialysis', 'create') %}
+  <form method="post" action="{{ url_for('dialysis.schedule') }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="dp_id" value="{{ dp.id }}">
+    <input type="hidden" name="back" value="patient">
+    <input type="date" name="session_date" value="{{ today }}" required>
+    <select name="shift">{% for sh in shifts %}<option value="{{ sh }}">{{ tr(sh) }}</option>{% endfor %}</select>
+    <select name="chair_id" required>
+      <option value=""></option>
+      {% for c in chairs %}<option value="{{ c.id }}" {% if c.id == dp.default_chair_id %}selected{% endif %}>{{ c.code }} · {{ tr(c.zone) }}</option>{% endfor %}
+    </select>
+    <button class="btn small primary">{{ tr("Schedule session") }}</button>
+  </form>
+  {% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Session") }}</th><th>{{ tr("Date / Shift") }}</th><th>{{ tr("Chair") }}</th><th>{{ tr("UF (mL)") }}</th><th>Kt/V</th><th>URR %</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for s in sessions %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('dialysis.session', sid=s.id) }}">{{ s.session_no }}</a></td>
+        <td class="nowrap">{{ s.session_date|nice_date }} · {{ tr(s.shift) }}</td>
+        <td>{{ s.chair_code }}</td>
+        <td>{{ s.actual_uf_ml if s.actual_uf_ml is not none else (s.target_uf_ml if s.target_uf_ml is not none else '—') }}</td>
+        <td>{% if s.ktv is not none %}<span class="{{ 'badge allergy' if s.ktv < 1.2 else '' }}">{{ s.ktv }}</span>{% else %}—{% endif %}</td>
+        <td>{{ (s.urr_pct ~ '%') if s.urr_pct is not none else '—' }}</td>
+        <td><span class="badge {{ 'paid' if s.status == 'Completed' else ('allergy' if s.status == 'Missed' else 'note-pending') }}">{{ tr(s.status) }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No dialysis sessions yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

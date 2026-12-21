@@ -18225,3 +18225,116 @@ def test_dietary_pages_in_arabic(client, app):
         db = get_db()
         db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
         db.commit()
+
+
+def test_dialysis_isolation_sessions_water_qc(client, app):
+    """Dialysis: serology isolation hard-blocks, chair double-booking refusal, vascular access,
+    pre/intra/post flowsheet with auto UF and alerts, Kt/V target check, print, and RO water QC."""
+    from hms.dialysis import chair_problem, evaluate_water_qc
+    assert chair_problem("Hep B positive", "General") is not None
+    assert chair_problem("Hep B positive", "Hep B isolation") is None
+    assert chair_problem("Negative", "Hep C isolation") is not None
+    assert chair_problem("Negative", "General") is None
+    assert evaluate_water_qc(hardness=10, chlorine=0.05)[0] == "Pass"
+    assert evaluate_water_qc(chlorine=0.2)[0] == "Fail"
+
+    login(client)
+    make_user(client, app, "hd_view", privs=["dialysis:view"])
+    with app.app_context():
+        db = get_db()
+        mrn = db.execute("SELECT mrn FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()[0]
+        chairs = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM dialysis_chairs")}
+        assert {"HD-01", "HBV-01", "HCV-01"}.issubset(chairs.keys())
+
+    # enrol Hep B positive patient: refused on General chair, accepted on Hep B isolation
+    t = token(client, "/dialysis/patients")
+    r = client.post("/dialysis/patients", data={
+        "_csrf": t, "mrn": mrn, "serology_status": "Hep B positive", "dry_weight_kg": "70",
+        "default_chair_id": chairs["HD-01"], "diagnosis": "ESRD",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "must be assigned to a Hep B isolation chair" in r
+
+    r = client.post("/dialysis/patients", data={
+        "_csrf": t, "mrn": mrn, "serology_status": "Hep B positive", "dry_weight_kg": "70",
+        "default_chair_id": chairs["HBV-01"], "diagnosis": "ESRD", "dialyser": "FX80",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Patient enrolled in dialysis." in r
+    with app.app_context():
+        dp_id = get_db().execute("SELECT id FROM dialysis_patients").fetchone()[0]
+
+    # add vascular access
+    pt_url = f"/dialysis/patient/{dp_id}"
+    t = token(client, pt_url)
+    r = client.post(pt_url + "/access", data={
+        "_csrf": t, "kind": "AV fistula", "site": "Left radiocephalic", "status": "Active",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Vascular access recorded." in r and "Left radiocephalic" in r
+
+    # schedule: refused on General chair, booked on HBV-01, duplicate refused
+    today = date.today().isoformat()
+    r = client.post("/dialysis/schedule", data={
+        "_csrf": t, "dp_id": dp_id, "chair_id": chairs["HD-01"], "session_date": today, "shift": "Morning",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "must be assigned to a Hep B isolation chair" in r
+
+    r = client.post("/dialysis/schedule", data={
+        "_csrf": t, "dp_id": dp_id, "chair_id": chairs["HBV-01"], "session_date": today, "shift": "Morning",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Dialysis session scheduled." in r
+    r_dup = client.post("/dialysis/schedule", data={
+        "_csrf": t, "dp_id": dp_id, "chair_id": chairs["HBV-01"], "session_date": today, "shift": "Morning",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "already booked" in r_dup
+
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM dialysis_sessions").fetchone()[0]
+
+    # pre-dialysis (auto UF = (72.5 - 70) * 1000 = 2500), intra-dialysis alert, complete with low Kt/V
+    surl = f"/dialysis/session/{sid}"
+    t = token(client, surl)
+    client.post(surl + "/pre", data={
+        "_csrf": t, "pre_weight_kg": "72.5", "pre_bp_sys": "140", "pre_bp_dia": "85",
+        "dialyser_lot": "LOT-HD-9", "access_check": "Good",
+    }, follow_redirects=True)
+    with app.app_context():
+        s = get_db().execute("SELECT status, target_uf_ml FROM dialysis_sessions WHERE id = ?", (sid,)).fetchone()
+        assert s["status"] == "In progress" and s["target_uf_ml"] == 2500
+
+    obs_r = client.post(surl + "/obs", data={
+        "_csrf": t, "observed_at": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+        "bp_sys": "80", "bp_dia": "50", "pulse": "110", "bfr_ml_min": "300",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Hypotension" in obs_r
+
+    comp_r = client.post(surl + "/complete", data={
+        "_csrf": t, "post_weight_kg": "70.1", "actual_uf_ml": "2400", "ktv": "1.1", "urr_pct": "62",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "below the 1.2 target" in comp_r
+    assert "Haemodialysis run sheet" in client.get(surl + "/print").get_data(as_text=True)
+
+    # water QC: fail requires corrective action
+    qt = token(client, "/dialysis/water-qc")
+    r_bad = client.post("/dialysis/water-qc", data={
+        "_csrf": qt, "sample_point": "RO outlet", "chlorine_ppm": "0.25",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "corrective action taken" in r_bad
+    assert "Pass" in client.post("/dialysis/water-qc", data={
+        "_csrf": qt, "sample_point": "RO outlet", "hardness_ppm": "5", "chlorine_ppm": "0.02",
+        "endotoxin_eu_ml": "0.05", "bacteria_cfu_ml": "10",
+    }, follow_redirects=True).get_data(as_text=True)
+
+    # access control: view-only cannot schedule or record QC
+    relogin(client, "hd_view")
+    assert client.get("/dialysis/").status_code == 200
+    vt = token(client, "/dialysis/water-qc")
+    assert client.post("/dialysis/water-qc", data={"_csrf": vt, "sample_point": "RO outlet"}).status_code == 403
+
+
+def test_dialysis_pages_in_arabic(client, app):
+    """Every Dialysis & Nephrology page renders in Arabic RTL and keeps English dropdown values."""
+    login(client)
+    arabic_pages_keep_english_values(app, client, {"dialysis"}, 4)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()

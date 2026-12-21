@@ -6012,3 +6012,129 @@ CREATE TABLE IF NOT EXISTS diet_trays (
 CREATE INDEX IF NOT EXISTS ix_diet_trays_meal_date ON diet_trays(meal_date);
 CREATE INDEX IF NOT EXISTS ix_diet_trays_patient_id ON diet_trays(patient_id);
 CREATE INDEX IF NOT EXISTS ix_diet_trays_admission_id ON diet_trays(admission_id);
+
+-- Dialysis / Nephrology: chairs (serology isolation), patients, vascular access, sessions, flowsheet, RO water QC
+CREATE TABLE IF NOT EXISTS dialysis_chairs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    code        TEXT    NOT NULL UNIQUE,
+    name        TEXT    NOT NULL,
+    zone        TEXT    NOT NULL DEFAULT 'General'
+                CHECK (zone IN ('General', 'Hep B isolation', 'Hep C isolation', 'HIV isolation')),
+    machine_no  TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS dialysis_patients (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id          INTEGER NOT NULL REFERENCES patients(id),
+    diagnosis           TEXT,
+    serology_status     TEXT    NOT NULL DEFAULT 'Unknown'
+                        CHECK (serology_status IN ('Negative', 'Hep B positive', 'Hep C positive', 'HIV positive', 'Unknown')),
+    serology_checked_on TEXT,
+    dry_weight_kg       REAL,
+    sessions_per_week   INTEGER NOT NULL DEFAULT 3,
+    duration_min        INTEGER NOT NULL DEFAULT 240,
+    dialyser            TEXT,
+    heparin_protocol    TEXT,
+    default_chair_id    INTEGER REFERENCES dialysis_chairs(id),
+    status              TEXT    NOT NULL DEFAULT 'Active'
+                        CHECK (status IN ('Active', 'On hold', 'Transplanted', 'Transferred', 'Deceased')),
+    notes               TEXT,
+    enrolled_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    enrolled_by         INTEGER REFERENCES users(id),
+    updated_at          TEXT,
+    updated_by          INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_patients_patient_id ON dialysis_patients(patient_id);
+CREATE INDEX IF NOT EXISTS ix_dialysis_patients_status ON dialysis_patients(status);
+
+CREATE TABLE IF NOT EXISTS dialysis_access (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    dp_id       INTEGER NOT NULL REFERENCES dialysis_patients(id),
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    kind        TEXT    NOT NULL,
+    site        TEXT    NOT NULL,
+    placed_on   TEXT,
+    removed_on  TEXT,
+    status      TEXT    NOT NULL DEFAULT 'Active'
+                CHECK (status IN ('Active', 'Maturing', 'Failed', 'Removed')),
+    note        TEXT,
+    recorded_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_access_dp_id ON dialysis_access(dp_id);
+CREATE INDEX IF NOT EXISTS ix_dialysis_access_patient_id ON dialysis_access(patient_id);
+
+CREATE TABLE IF NOT EXISTS dialysis_sessions (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_no     TEXT    NOT NULL UNIQUE,
+    dp_id          INTEGER NOT NULL REFERENCES dialysis_patients(id),
+    patient_id     INTEGER NOT NULL REFERENCES patients(id),
+    chair_id       INTEGER NOT NULL REFERENCES dialysis_chairs(id),
+    access_id      INTEGER REFERENCES dialysis_access(id),
+    session_date   TEXT    NOT NULL,
+    shift          TEXT    NOT NULL CHECK (shift IN ('Morning', 'Afternoon', 'Evening')),
+    status         TEXT    NOT NULL DEFAULT 'Scheduled'
+                   CHECK (status IN ('Scheduled', 'In progress', 'Completed', 'Missed', 'Cancelled')),
+    dialyser_lot   TEXT,
+    consumables    TEXT,
+    pre_weight_kg  REAL,
+    target_uf_ml   INTEGER,
+    pre_bp_sys     INTEGER,
+    pre_bp_dia     INTEGER,
+    pre_pulse      INTEGER,
+    pre_temp       REAL,
+    access_check   TEXT,
+    post_weight_kg REAL,
+    actual_uf_ml   INTEGER,
+    post_bp_sys    INTEGER,
+    post_bp_dia    INTEGER,
+    post_pulse     INTEGER,
+    ktv            REAL,
+    urr_pct        REAL,
+    started_at     TEXT,
+    ended_at       TEXT,
+    complications  TEXT,
+    notes          TEXT,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id),
+    completed_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_sessions_date ON dialysis_sessions(session_date, shift);
+CREATE INDEX IF NOT EXISTS ix_dialysis_sessions_dp_id ON dialysis_sessions(dp_id);
+CREATE INDEX IF NOT EXISTS ix_dialysis_sessions_patient_id ON dialysis_sessions(patient_id);
+
+CREATE TABLE IF NOT EXISTS dialysis_obs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    INTEGER NOT NULL REFERENCES dialysis_sessions(id),
+    observed_at   TEXT    NOT NULL,
+    bp_sys        INTEGER,
+    bp_dia        INTEGER,
+    pulse         INTEGER,
+    bfr_ml_min    INTEGER,
+    dfr_ml_min    INTEGER,
+    uf_rate_ml_h  INTEGER,
+    vp_mmhg       INTEGER,
+    tmp_mmhg      INTEGER,
+    heparin_given TEXT,
+    note          TEXT,
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    recorded_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_obs_session_id ON dialysis_obs(session_id);
+
+CREATE TABLE IF NOT EXISTS dialysis_water_qc (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    tested_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    sample_point     TEXT    NOT NULL,
+    hardness_ppm     REAL,
+    chlorine_ppm     REAL,
+    conductivity     REAL,
+    endotoxin_eu_ml  REAL,
+    bacteria_cfu_ml  REAL,
+    status           TEXT    NOT NULL CHECK (status IN ('Pass', 'Fail')),
+    action_taken     TEXT,
+    tested_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_water_qc_tested_at ON dialysis_water_qc(tested_at);

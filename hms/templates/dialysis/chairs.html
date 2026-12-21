@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dialysis chairs") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Dialysis chairs") }}</h1>
+    <p class="muted">{{ tr("Manage haemodialysis stations and serology isolation zones.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("← Dialysis") }}</a></div>
+</div>
+
+{% if can('dialysis', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Add chair") }}</h2>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Code") }}<b class="star">*</b></label><input name="code" maxlength="20" required></div>
+      <div class="fld"><label>{{ tr("Name") }}<b class="star">*</b></label><input name="name" maxlength="100" required></div>
+      <div class="fld"><label>{{ tr("Isolation zone") }}<b class="star">*</b></label>
+        <select name="zone" required>{% for z in zones %}<option value="{{ z }}">{{ tr(z) }}</option>{% endfor %}</select>
+      </div>
+      <div class="fld"><label>{{ tr("Machine no.") }}</label><input name="machine_no" maxlength="40"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Add chair") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Name") }}</th><th>{{ tr("Isolation zone") }}</th><th>{{ tr("Machine no.") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for c in rows %}
+      <tr class="{{ 'muted' if not c.active }}">
+        <td class="mono">{{ c.code }}</td>
+        <td>{{ c.name }}</td>
+        <td><span class="badge {{ 'allergy' if c.zone != 'General' else 'enc-closed' }}">{{ tr(c.zone) }}</span></td>
+        <td class="mono">{{ c.machine_no or '—' }}</td>
+        <td><span class="badge {{ 'paid' if c.active else 'enc-closed' }}">{{ tr('Active') if c.active else tr('Inactive') }}</span></td>
+        <td>
+          {% if can('dialysis', 'edit') %}
+          <details>
+            <summary class="small">{{ tr("Edit") }}</summary>
+            <form method="post">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input type="hidden" name="id" value="{{ c.id }}">
+              <div class="fgrid">
+                <div class="fld"><label>{{ tr("Code") }}</label><input name="code" maxlength="20" value="{{ c.code }}" required></div>
+                <div class="fld"><label>{{ tr("Name") }}</label><input name="name" maxlength="100" value="{{ c.name }}" required></div>
+                <div class="fld"><label>{{ tr("Isolation zone") }}</label>
+                  <select name="zone">{% for z in zones %}<option value="{{ z }}" {% if z == c.zone %}selected{% endif %}>{{ tr(z) }}</option>{% endfor %}</select>
+                </div>
+                <div class="fld"><label>{{ tr("Machine no.") }}</label><input name="machine_no" maxlength="40" value="{{ c.machine_no or '' }}"></div>
+                <div class="fld"><label><input type="checkbox" name="active" value="1" {% if c.active %}checked{% endif %}> {{ tr("Active") }}</label></div>
+              </div>
+              <div class="form-actions"><button class="btn small primary">{{ tr("Save") }}</button></div>
+            </form>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

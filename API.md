@@ -919,6 +919,26 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/insurance/nphies/preauth/<int:paid>/poll` | `nphies_msg.preauth_poll` | nphies_messages | Send NPHIES `Poll` bundle for deferred `ClaimResponse` and update pre-authorisation decision (edit + `ins_preauth:edit`). |
 | POST | `/insurance/nphies/preauth/<int:paid>/communicate` | `nphies_msg.preauth_communicate` | nphies_messages | Send NPHIES `Communication` follow-up with optional clinical notes and authorised result attachments (create + `ins_preauth:edit`). |
 
+#### Dialysis & Nephrology
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/dialysis/` | `dialysis.index` | dialysis | Daily haemodialysis chair board by date and shift, serology isolation zones, and RO water-quality QC alert. |
+| GET,POST | `/dialysis/patients` | `dialysis.patients` | dialysis | Dialysis patient registry; POST (`create`) enrols a patient by MRN enforcing serology isolation for the default chair. |
+| GET | `/dialysis/patient/<int:dp_id>` | `dialysis.patient` | dialysis | Patient dialysis profile: prescription, serology, vascular access history, Kt/V & session history. |
+| POST | `/dialysis/patient/<int:dp_id>/update` | `dialysis.update_patient` | dialysis | Update prescription, dry weight, serology, default chair or status (`edit`). |
+| POST | `/dialysis/patient/<int:dp_id>/access` | `dialysis.add_access` | dialysis | Record vascular access (`create`: AV fistula / graft / catheter). |
+| POST | `/dialysis/access/<int:acc_id>/status` | `dialysis.access_status` | dialysis | Update vascular access status (`edit`). |
+| POST | `/dialysis/schedule` | `dialysis.schedule` | dialysis | Schedule a haemodialysis session (`create`; hard-blocks serology zone mismatch and chair double-booking). |
+| GET | `/dialysis/session/<int:sid>` | `dialysis.session` | dialysis | Session sheet: pre-dialysis, intra-dialysis flowsheet with alerts, post-dialysis & Kt/V. |
+| POST | `/dialysis/session/<int:sid>/pre` | `dialysis.save_pre` | dialysis | Save pre-dialysis assessment (auto target UF from dry weight) and start session (`edit`). |
+| POST | `/dialysis/session/<int:sid>/obs` | `dialysis.add_obs` | dialysis | Add intra-dialysis flowsheet observation with computed BP/HR/VP/TMP alerts (`create`). |
+| POST | `/dialysis/session/<int:sid>/complete` | `dialysis.complete` | dialysis | Save post-dialysis values, actual UF, Kt/V (flags < 1.2), URR % and complete session (`edit`). |
+| POST | `/dialysis/session/<int:sid>/status` | `dialysis.session_status` | dialysis | Mark a scheduled session `Missed` or `Cancelled` (`edit`). |
+| GET | `/dialysis/session/<int:sid>/print` | `dialysis.session_print` | dialysis | Printable haemodialysis run sheet (print, audited). |
+| GET,POST | `/dialysis/water-qc` | `dialysis.water_qc` | dialysis | RO water-quality QC log (`create` on POST; auto Pass/Fail vs AAMI/CBAHI limits; Fail requires corrective action). |
+| GET,POST | `/dialysis/chairs` | `dialysis.chairs` | dialysis | Manage haemodialysis chairs and isolation zones (`edit` on POST). |
+
 #### Dietary & Nutrition
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dialysis & Nephrology") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Dialysis & Nephrology") }}</h1>
+    <p class="muted">{{ day|nice_date }} · {{ tr(shift) }} · {{ tr("Haemodialysis chair board and serology isolation.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('dialysis.patients') }}">{{ tr("Dialysis patients") }}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.water_qc') }}">{{ tr("Water QC") }}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.chairs') }}">{{ tr("Chairs") }}</a>
+  </div>
+</div>
+
+{% if not last_qc or last_qc.status == 'Fail' %}
+<div class="flash error" role="alert">
+  {% if not last_qc %}{{ tr("No RO water-quality QC check recorded yet.") }}
+  {% else %}{{ tr("Latest RO water-quality QC FAILED:") }} {{ last_qc.sample_point }} ({{ last_qc.tested_at|nice_date }}) — {{ last_qc.action_taken or '' }}{% endif %}
+</div>
+{% endif %}
+
+<form class="toolbar" method="get">
+  <input type="date" name="date" value="{{ day }}" aria-label="{{ tr('Session date') }}">
+  <select name="shift" aria-label="{{ tr('Shift') }}">
+    {% for sh in shifts %}<option value="{{ sh }}" {% if sh == shift %}selected{% endif %}>{{ tr(sh) }}</option>{% endfor %}
+  </select>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <h2>{{ tr("Chair schedule") }}</h2>
+  <div class="table-wrap"><table>
+    <thead>
+      <tr>
+        <th>{{ tr("Chair") }}</th>
+        <th>{{ tr("Isolation zone") }}</th>
+        <th>{{ tr("Patient") }}</th>
+        <th>{{ tr("Serology") }}</th>
+        <th>{{ tr("Status") }}</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in chairs %}{% set s = by_chair.get(c.id) %}
+      <tr>
+        <td><strong>{{ c.code }}</strong> <span class="muted small">{{ c.name }}</span>{% if c.machine_no %}<div class="mono small muted">{{ c.machine_no }}</div>{% endif %}</td>
+        <td><span class="badge {{ 'allergy' if c.zone != 'General' else 'enc-closed' }}">{{ tr(c.zone) }}</span></td>
+        <td>
+          {% if s %}
+            <a href="{{ url_for('dialysis.session', sid=s.id) }}">{{ s.patient_name }}</a>
+            <div class="mono small muted">{{ s.mrn }} · {{ s.session_no }}</div>
+          {% else %}<span class="muted">{{ tr("Available") }}</span>{% endif %}
+        </td>
+        <td>
+          {% if s %}<span class="badge {{ 'allergy' if s.serology_status in ('Hep B positive', 'Hep C positive', 'HIV positive') else 'paid' }}">{{ tr(s.serology_status) }}</span>{% else %}—{% endif %}
+        </td>
+        <td>
+          {% if s %}<span class="badge {{ 'paid' if s.status == 'Completed' else ('allergy' if s.status == 'Missed' else 'note-pending') }}">{{ tr(s.status) }}</span>{% else %}—{% endif %}
+        </td>
+        <td class="right nowrap">
+          {% if s %}
+            <a class="btn small" href="{{ url_for('dialysis.session', sid=s.id) }}">{{ tr("Open") }}</a>
+          {% elif can('dialysis', 'create') and active_patients %}
+            <details>
+              <summary class="btn small primary">{{ tr("Book") }}</summary>
+              <form method="post" action="{{ url_for('dialysis.schedule') }}" class="inline-row">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="chair_id" value="{{ c.id }}">
+                <input type="hidden" name="session_date" value="{{ day }}">
+                <input type="hidden" name="shift" value="{{ shift }}">
+                <select name="dp_id" required aria-label="{{ tr('Patient') }}">
+                  <option value=""></option>
+                  {% for p in active_patients %}<option value="{{ p.id }}">{{ p.full_name }} ({{ p.mrn }} · {{ tr(p.serology_status) }})</option>{% endfor %}
+                </select>
+                <button class="btn small primary">{{ tr("Schedule") }}</button>
+              </form>
+            </details>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No active dialysis chairs.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

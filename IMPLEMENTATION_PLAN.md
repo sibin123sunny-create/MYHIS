@@ -1768,6 +1768,14 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## HD — Dialysis & Nephrology (21 Dec – built)
+
+Aligned with **CBAHI** haemodialysis infection-control and AAMI water-quality standards:
+- **Tables (`hms/schema.sql`):** `dialysis_chairs` (6 seeded chairs: 4 General, Hep B & Hep C isolation), `dialysis_patients` (serology, dry weight, prescription), `dialysis_access` (AV fistula/graft/catheters), `dialysis_sessions` (schedule, dialyser lot/consumables, pre/post vitals, UF, Kt/V, URR %), `dialysis_obs` (hourly flowsheet), `dialysis_water_qc` (RO water QC).
+- **Code & UI:** `hms/dialysis.py` (blueprint `dialysis` `/dialysis`, module *Dialysis & Nephrology*, menu `dialysis` view / create / edit / print, granted by hand); 7 templates in `hms/templates/dialysis/`; `merge.MOVE` entries for `dialysis_patients`, `dialysis_access`, `dialysis_sessions`; Arabic translations in `hms/translations/ar.json`.
+- **Safety rules:** `chair_problem()` hard-blocks serology zone mismatches (Hep B/C/HIV positive patients must use matching isolation chair; Negative/Unknown cannot use isolation chairs). No chair double-booking per date & shift. `evaluate_water_qc()` auto-fails hardness > 17 ppm, chlorine > 0.1 ppm, endotoxin ≥ 0.25 EU/mL, or bacteria ≥ 100 CFU/mL (requires corrective action). Auto target UF from pre-weight minus dry weight; Kt/V < 1.2 flagged.
+- **Tests:** `test_dialysis_isolation_sessions_water_qc`, `test_dialysis_pages_in_arabic` in `tests/test_app.py`.
+
 ## DIET — Dietary & Nutrition (21 Dec – built)
 
 Aligned with **CBAHI** inpatient nutritional screening (within 24 hours of admission) and therapeutic diet safety:

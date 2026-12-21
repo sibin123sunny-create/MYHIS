@@ -84,6 +84,9 @@ MOVE = [
     ("diet_orders", "patient_id", "diet orders"),
     ("nutrition_screens", "patient_id", "nutritional screens"),
     ("diet_trays", "patient_id", "meal trays"),
+    ("dialysis_patients", "patient_id", "dialysis enrolments"),
+    ("dialysis_access", "patient_id", "vascular access records"),
+    ("dialysis_sessions", "patient_id", "dialysis sessions"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}

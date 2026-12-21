@@ -248,7 +248,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 68 (DIET Dietary & Nutrition – 47/47 targeted checks + `i18n-missing` = 0), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
+> **Latest handover: section 69 (HD Dialysis & Nephrology – running verification), then 68 (DIET Dietary & Nutrition – `b153507`), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
 
 0. **Current state (21 Dec 2026):** everything in section 02 is on `origin/main` (358 tests). Next roadmap modules
    (`vision.md` gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis, biomedical
@@ -2975,4 +2975,24 @@ Don't start these until the user says so.
 1. Commit and push to `main` (and grant the `dietary` menu in User Management for dietitians/nurses/kitchen staff).
 2. Also verify the section-67 new-tab print edge case in a real browser.
 3. Next unbuilt `vision.md` modules: Dialysis / Nephrology, Biomedical & Assets / FMS, Ambulance, Home Healthcare & Telemedicine, Patient Portal.
+
+## 69 · Session Handover — 2026-12-21 (Antigravity → next agent): HD – Dialysis & Nephrology
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Antigravity (Gemini). **Branch:** `main`. **Base commit:** `b153507` (section 68 DIET).
+
+### What Changed
+- **New `hms/dialysis.py`:** blueprint `dialysis` (`/dialysis`), 15 routes, `seed_dialysis` (6 starter chairs: 4 General, Hep B & Hep C isolation), `chair_problem` (CBAHI serology isolation hard block), `evaluate_water_qc` (AAMI/CBAHI RO water limits), `obs_alerts`.
+- **New templates (`hms/templates/dialysis/`):** `index.html`, `patients.html`, `patient.html`, `session.html`, `session_print.html`, `water_qc.html`, `chairs.html`.
+- **`hms/schema.sql`:** added `dialysis_chairs`, `dialysis_patients`, `dialysis_access`, `dialysis_sessions`, `dialysis_obs`, `dialysis_water_qc` + indexes.
+- **`hms/db.py`:** calls `seed_dialysis(db)` in `migrate()`.
+- **`hms/__init__.py` & `hms/modules.py`:** registered `dialysis` module/menu (`view`, `create`, `edit`, `print`, granted by hand) and blueprint.
+- **`hms/merge.py`:** added `dialysis_patients`, `dialysis_access`, `dialysis_sessions` to `MOVE`.
+- **`hms/i18n.py` & `hms/translations/ar.json`:** added `"dialysis"` to `MESSAGE_MODULES`, dialysis constant lists to `variable_texts()`, and 180 Arabic entries.
+- **`tests/test_app.py`:** added `test_dialysis_isolation_sessions_water_qc` and `test_dialysis_pages_in_arabic` (362 total tests).
+- **Docs updated:** `API.md`, `CLAUDE.md`, `README.md`, `vision.md`, `IMPLEMENTATION_PLAN.md`, `Daily Development/Daily Update.md`, `handoff.md`.
+
+### Next Steps
+1. Verify `i18n-missing` (0) and targeted pytest pass, then commit and push.
+2. Next unbuilt `vision.md` modules: Biomedical & Assets / FMS, Ambulance, Home Healthcare & Telemedicine, Patient Portal.
 

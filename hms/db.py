@@ -1115,6 +1115,8 @@ def migrate():
     seed_hr(db)  # HR1: Saudi Labour Law leave types (when missing)  # GL1: starter chart of accounts, cost centres from departments, this year's periods
     from .dietary import seed_dietary
     seed_dietary(db)  # Dietary & Nutrition: starter therapeutic & regular diet types (when empty)
+    from .dialysis import seed_dialysis
+    seed_dialysis(db)  # Dialysis: starter haemodialysis & serology isolation chairs (when empty)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p

@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dialysis session") }} · {{ s.session_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ s.session_no }} <span class="badge {{ 'paid' if s.status == 'Completed' else ('allergy' if s.status in ('Missed', 'Cancelled') else 'note-pending') }}">{{ tr(s.status) }}</span></h1>
+    <p class="muted">{{ s.patient_name }} (<span class="mono">{{ s.mrn }}</span>) · {{ s.chair_code }} ({{ tr(s.chair_zone) }}) · {{ s.session_date|nice_date }} · {{ tr(s.shift) }}</p>
+  </div>
+  <div class="actions">
+    {% if can('dialysis', 'print') %}<a class="btn ghost" href="{{ url_for('dialysis.session_print', sid=s.id) }}" target="_blank">{{ tr("Print sheet") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('dialysis.patient', dp_id=s.dp_id) }}">{{ tr("Patient profile") }}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.index', date=s.session_date, shift=s.shift) }}">{{ tr("← Dialysis") }}</a>
+  </div>
+</div>
+
+{% if s.serology_status in ('Hep B positive', 'Hep C positive', 'HIV positive') %}
+<div class="flash error" role="alert"><strong>{{ tr("Isolation required") }}:</strong> {{ tr(s.serology_status) }} · {{ tr(s.chair_zone) }}</div>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Pre-dialysis assessment") }}</h2>
+  {% if s.status in ('Scheduled', 'In progress') and can('dialysis', 'edit') %}
+  <form method="post" action="{{ url_for('dialysis.save_pre', sid=s.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Pre weight (kg)") }}</label><input type="number" step="0.1" name="pre_weight_kg" value="{{ s.pre_weight_kg if s.pre_weight_kg is not none else '' }}"></div>
+      <div class="fld"><label>{{ tr("Target UF (mL)") }}</label><input type="number" name="target_uf_ml" value="{{ s.target_uf_ml if s.target_uf_ml is not none else '' }}" placeholder="{{ tr('auto from dry weight') }}"></div>
+      <div class="fld"><label>{{ tr("Pre BP (sys)") }}</label><input type="number" name="pre_bp_sys" value="{{ s.pre_bp_sys if s.pre_bp_sys is not none else '' }}"></div>
+      <div class="fld"><label>{{ tr("Pre BP (dia)") }}</label><input type="number" name="pre_bp_dia" value="{{ s.pre_bp_dia if s.pre_bp_dia is not none else '' }}"></div>
+      <div class="fld"><label>{{ tr("Pulse") }}</label><input type="number" name="pre_pulse" value="{{ s.pre_pulse if s.pre_pulse is not none else '' }}"></div>
+      <div class="fld"><label>{{ tr("Temperature (°C)") }}</label><input type="number" step="0.1" name="pre_temp" value="{{ s.pre_temp if s.pre_temp is not none else '' }}"></div>
+      <div class="fld"><label>{{ tr("Vascular access") }}</label><select name="access_id"><option value=""></option>{% for a in access_rows %}<option value="{{ a.id }}" {% if a.id == s.access_id %}selected{% endif %}>{{ tr(a.kind) }} — {{ a.site }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Access check") }}</label><select name="access_check"><option value=""></option>{% for c in access_checks %}<option value="{{ c }}" {% if c == s.access_check %}selected{% endif %}>{{ tr(c) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Dialyser lot") }}</label><input name="dialyser_lot" maxlength="80" value="{{ s.dialyser_lot or '' }}"></div>
+      <div class="fld span2"><label>{{ tr("Consumables") }}</label><input name="consumables" maxlength="300" value="{{ s.consumables or '' }}"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save & start session") }}</button></div>
+  </form>
+  {% else %}
+  <dl class="kv">
+    <dt>{{ tr("Pre weight / Target UF") }}</dt><dd>{{ s.pre_weight_kg if s.pre_weight_kg is not none else '—' }} kg / {{ s.target_uf_ml if s.target_uf_ml is not none else '—' }} mL</dd>
+    <dt>{{ tr("Pre BP / Pulse / Temp") }}</dt><dd>{{ s.pre_bp_sys or '—' }}/{{ s.pre_bp_dia or '—' }} · {{ s.pre_pulse or '—' }} · {{ s.pre_temp or '—' }} °C</dd>
+    <dt>{{ tr("Dialyser lot") }}</dt><dd class="mono">{{ s.dialyser_lot or '—' }}</dd>
+    <dt>{{ tr("Consumables") }}</dt><dd>{{ s.consumables or '—' }}</dd>
+  </dl>
+  {% endif %}
+</section>
+
+<section class="card" id="flowsheet">
+  <h2>{{ tr("Intra-dialysis flowsheet") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Pulse") }}</th><th>BFR</th><th>DFR</th><th>UF rate</th><th>VP</th><th>TMP</th><th>{{ tr("Heparin") }}</th><th>{{ tr("Alerts") }}</th></tr></thead>
+    <tbody>
+    {% for r in obs_rows %}{% set o = r.o %}
+      <tr>
+        <td class="nowrap">{{ o.observed_at[11:16]|time12 }}</td>
+        <td>{{ o.bp_sys or '—' }}/{{ o.bp_dia or '—' }}</td>
+        <td>{{ o.pulse if o.pulse is not none else '—' }}</td>
+        <td>{{ o.bfr_ml_min if o.bfr_ml_min is not none else '—' }}</td>
+        <td>{{ o.dfr_ml_min if o.dfr_ml_min is not none else '—' }}</td>
+        <td>{{ o.uf_rate_ml_h if o.uf_rate_ml_h is not none else '—' }}</td>
+        <td>{{ o.vp_mmhg if o.vp_mmhg is not none else '—' }}</td>
+        <td>{{ o.tmp_mmhg if o.tmp_mmhg is not none else '—' }}</td>
+        <td>{{ o.heparin_given or '—' }}</td>
+        <td>{% for al in r.alerts %}<span class="badge allergy">{{ tr(al) }}</span> {% else %}—{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="10" class="muted">{{ tr("No observations recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if s.status in ('Scheduled', 'In progress') and can('dialysis', 'create') %}
+  <form method="post" action="{{ url_for('dialysis.add_obs', sid=s.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Time") }}</label><input type="datetime-local" name="observed_at" value="{{ now }}" required></div>
+      <div class="fld"><label>{{ tr("BP sys") }}</label><input type="number" name="bp_sys"></div>
+      <div class="fld"><label>{{ tr("BP dia") }}</label><input type="number" name="bp_dia"></div>
+      <div class="fld"><label>{{ tr("Pulse") }}</label><input type="number" name="pulse"></div>
+      <div class="fld"><label>BFR (mL/min)</label><input type="number" name="bfr_ml_min"></div>
+      <div class="fld"><label>DFR (mL/min)</label><input type="number" name="dfr_ml_min"></div>
+      <div class="fld"><label>UF rate (mL/h)</label><input type="number" name="uf_rate_ml_h"></div>
+      <div class="fld"><label>VP (mmHg)</label><input type="number" name="vp_mmhg"></div>
+      <div class="fld"><label>TMP (mmHg)</label><input type="number" name="tmp_mmhg"></div>
+      <div class="fld"><label>{{ tr("Heparin") }}</label><input name="heparin_given" maxlength="80"></div>
+      <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary small">{{ tr("Add observation") }}</button></div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Post-dialysis & adequacy") }}</h2>
+  {% if s.status in ('Scheduled', 'In progress') and can('dialysis', 'edit') %}
+  <form method="post" action="{{ url_for('dialysis.complete', sid=s.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Post weight (kg)") }}</label><input type="number" step="0.1" name="post_weight_kg"></div>
+      <div class="fld"><label>{{ tr("Actual UF (mL)") }}</label><input type="number" name="actual_uf_ml"></div>
+      <div class="fld"><label>{{ tr("Post BP (sys)") }}</label><input type="number" name="post_bp_sys"></div>
+      <div class="fld"><label>{{ tr("Post BP (dia)") }}</label><input type="number" name="post_bp_dia"></div>
+      <div class="fld"><label>{{ tr("Pulse") }}</label><input type="number" name="post_pulse"></div>
+      <div class="fld"><label>Kt/V</label><input type="number" step="0.01" name="ktv" min="0" max="5"></div>
+      <div class="fld"><label>URR %</label><input type="number" step="0.1" name="urr_pct" min="0" max="100"></div>
+      <div class="fld span2"><label>{{ tr("Complications") }}</label><input name="complications" maxlength="400"></div>
+      <div class="fld span3"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Complete session") }}</button></div>
+  </form>
+  <form method="post" action="{{ url_for('dialysis.session_status', sid=s.id) }}" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="status"><option value="Missed">{{ tr("Missed") }}</option><option value="Cancelled">{{ tr("Cancelled") }}</option></select>
+    <button class="btn danger small">{{ tr("Update status") }}</button>
+  </form>
+  {% else %}
+  <dl class="kv">
+    <dt>{{ tr("Post weight / Actual UF") }}</dt><dd>{{ s.post_weight_kg if s.post_weight_kg is not none else '—' }} kg / {{ s.actual_uf_ml if s.actual_uf_ml is not none else '—' }} mL</dd>
+    <dt>{{ tr("Post BP / Pulse") }}</dt><dd>{{ s.post_bp_sys or '—' }}/{{ s.post_bp_dia or '—' }} · {{ s.post_pulse or '—' }}</dd>
+    <dt>Kt/V / URR %</dt><dd>{% if s.ktv is not none %}<span class="{{ 'badge allergy' if s.ktv < 1.2 else '' }}">{{ s.ktv }}</span>{% else %}—{% endif %} / {{ (s.urr_pct ~ '%') if s.urr_pct is not none else '—' }}</dd>
+    <dt>{{ tr("Complications") }}</dt><dd>{{ s.complications or '—' }}</dd>
+    <dt>{{ tr("Notes") }}</dt><dd>{{ s.notes or '—' }}</dd>
+  </dl>
+  {% endif %}
+</section>
+{% endblock %}

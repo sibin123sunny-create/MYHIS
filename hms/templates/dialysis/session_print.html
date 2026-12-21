@@ -1,0 +1,40 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Dialysis session") }} · {{ s.session_no }}{% endblock %}
+{% block subtitle %}{{ tr("Haemodialysis run sheet") }} · {{ s.session_no }}{% endblock %}
+{% block sheet %}
+<section>
+  <dl class="kv">
+    <dt>{{ tr("Patient") }}</dt><dd><strong>{{ s.patient_name }}</strong> (<span class="mono">{{ s.mrn }}</span>)</dd>
+    <dt>{{ tr("Date / Shift") }}</dt><dd>{{ s.session_date|nice_date }} · {{ tr(s.shift) }}</dd>
+    <dt>{{ tr("Chair") }}</dt><dd>{{ s.chair_code }} ({{ tr(s.chair_zone) }}){% if s.machine_no %} · {{ s.machine_no }}{% endif %}</dd>
+    <dt>{{ tr("Serology") }}</dt><dd>{{ tr(s.serology_status) }}</dd>
+    <dt>{{ tr("Dialyser lot") }}</dt><dd class="mono">{{ s.dialyser_lot or '—' }}</dd>
+    <dt>{{ tr("Pre weight / Target UF") }}</dt><dd>{{ s.pre_weight_kg if s.pre_weight_kg is not none else '—' }} kg / {{ s.target_uf_ml if s.target_uf_ml is not none else '—' }} mL</dd>
+    <dt>{{ tr("Post weight / Actual UF") }}</dt><dd>{{ s.post_weight_kg if s.post_weight_kg is not none else '—' }} kg / {{ s.actual_uf_ml if s.actual_uf_ml is not none else '—' }} mL</dd>
+    <dt>Kt/V / URR %</dt><dd>{{ s.ktv if s.ktv is not none else '—' }} / {{ (s.urr_pct ~ '%') if s.urr_pct is not none else '—' }}</dd>
+  </dl>
+</section>
+<section>
+  <h2>{{ tr("Intra-dialysis flowsheet") }}</h2>
+  <table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("BP") }}</th><th>{{ tr("Pulse") }}</th><th>BFR</th><th>DFR</th><th>UF rate</th><th>VP</th><th>TMP</th><th>{{ tr("Heparin") }}</th></tr></thead>
+    <tbody>
+    {% for o in obs %}
+      <tr>
+        <td class="nowrap">{{ o.observed_at[11:16]|time12 }}</td>
+        <td>{{ o.bp_sys or '—' }}/{{ o.bp_dia or '—' }}</td>
+        <td>{{ o.pulse if o.pulse is not none else '—' }}</td>
+        <td>{{ o.bfr_ml_min if o.bfr_ml_min is not none else '—' }}</td>
+        <td>{{ o.dfr_ml_min if o.dfr_ml_min is not none else '—' }}</td>
+        <td>{{ o.uf_rate_ml_h if o.uf_rate_ml_h is not none else '—' }}</td>
+        <td>{{ o.vp_mmhg if o.vp_mmhg is not none else '—' }}</td>
+        <td>{{ o.tmp_mmhg if o.tmp_mmhg is not none else '—' }}</td>
+        <td>{{ o.heparin_given or '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted">{{ tr("No observations recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

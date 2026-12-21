@@ -21,6 +21,7 @@ and the side menu shows that module's pages.
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **Housekeeping** | Bed Cleaning |
 | **Dietary & Nutrition** | Dietary & Nutrition |
+| **Dialysis & Nephrology** | Dialysis |
 | **Obstetrics** | ANC (Antenatal), Labour & Delivery, Postnatal Care |
 | **Rehabilitation** | Rehabilitation |
 | **Medical Records** | Medical Records |
