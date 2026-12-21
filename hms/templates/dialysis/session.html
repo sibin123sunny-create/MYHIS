@@ -101,8 +101,11 @@
       <div class="fld"><label>{{ tr("Post BP (sys)") }}</label><input type="number" name="post_bp_sys"></div>
       <div class="fld"><label>{{ tr("Post BP (dia)") }}</label><input type="number" name="post_bp_dia"></div>
       <div class="fld"><label>{{ tr("Pulse") }}</label><input type="number" name="post_pulse"></div>
+      <div class="fld"><label>{{ tr("Pre-dialysis urea") }}</label><input type="number" step="0.1" name="pre_urea" min="0"></div>
+      <div class="fld"><label>{{ tr("Post-dialysis urea") }}</label><input type="number" step="0.1" name="post_urea" min="0"></div>
       <div class="fld"><label>Kt/V</label><input type="number" step="0.01" name="ktv" min="0" max="5"></div>
       <div class="fld"><label>URR %</label><input type="number" step="0.1" name="urr_pct" min="0" max="100"></div>
+      <p class="small muted span4">{{ tr("With both urea values Kt/V (Daugirdas II) and URR are calculated from the session time, fluid removed and post-dialysis weight; otherwise enter them.") }}</p>
       <div class="fld span2"><label>{{ tr("Complications") }}</label><input name="complications" maxlength="400"></div>
       <div class="fld span3"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500"></div>
     </div>
@@ -120,7 +123,15 @@
     <dt>Kt/V / URR %</dt><dd>{% if s.ktv is not none %}<span class="{{ 'badge allergy' if s.ktv < 1.2 else '' }}">{{ s.ktv }}</span>{% else %}—{% endif %} / {{ (s.urr_pct ~ '%') if s.urr_pct is not none else '—' }}</dd>
     <dt>{{ tr("Complications") }}</dt><dd>{{ s.complications or '—' }}</dd>
     <dt>{{ tr("Notes") }}</dt><dd>{{ s.notes or '—' }}</dd>
+    <dt>{{ tr("Charge") }}</dt><dd>{% if s.order_id %}{{ tr("Posted on the visit") }}{% else %}{{ tr("Not charged") }}{% if s.status == 'Completed' and can('dialysis', 'edit') %}
+      <form method="post" action="{{ url_for('dialysis.charge', sid=s.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Post charge") }}</button></form>{% endif %}{% endif %}</dd>
   </dl>
   {% endif %}
+</section>
+<section class="card" id="meds"><h2>{{ tr("Medicines in this session") }}</h2>
+  {% if not s.encounter_id %}<p class="muted small">{{ tr("No visit linked yet: the front office checks the patient in; the doctor prescribes EPO / iron on the visit.") }}</p>{% endif %}
+  {% for m in meds %}<div class="small">{{ m.drug }} {{ m.dose or '' }} {{ m.route or '' }}
+    {% if m.given_at %}· ✔ {{ tr("Given") }} {{ m.given_at[11:16]|time12 }}{% elif s.status == 'In progress' and can('dialysis', 'edit') %}<form method="post" action="{{ url_for('dialysis.give_med', sid=s.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="medication_id" value="{{ m.id }}"><button class="btn small">{{ tr("Given") }}</button></form>{% endif %}</div>
+  {% else %}{% if s.encounter_id %}<p class="muted small">{{ tr("No active medicines on this visit.") }}</p>{% endif %}{% endfor %}
 </section>
 {% endblock %}

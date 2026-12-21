@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~38 min, 365 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~38 min, 366 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -172,6 +172,14 @@ The module list further down is the full target roadmap; this section records wh
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
 - **Dialysis & Nephrology (HD, 21 Dec):** `dialysis.py` (blueprint `dialysis` /dialysis, module *Dialysis & Nephrology*, menu `dialysis` view / create / edit / print, granted by hand): seeded 6 haemodialysis chairs (`dialysis_chairs`: 4 General, Hep B & Hep C isolation), dialysis enrolment (`dialysis_patients`), vascular access history (`dialysis_access`), chair scheduling (`dialysis_sessions`) enforcing **CBAHI serology isolation** (hard block) and no double-booking, pre-dialysis (auto target UF from dry weight), hourly intra-dialysis flowsheet (`dialysis_obs`) with computed BP/HR/VP/TMP alerts, post-dialysis Kt/V (flags < 1.2) / URR % & printable run sheet, RO water-quality QC log (`dialysis_water_qc`, auto Pass/Fail vs AAMI/CBAHI limits); `dialysis_patients`, `dialysis_access`, `dialysis_sessions` in `merge.MOVE`.
+  **HD fixes (21 Dec):** serology per the MOH / GDIPC dialysis IPC guideline – Unknown status only on the
+  unknown-viral-status chair (`dialysis_chairs.unknown_status`, seeded UNK-01), `serology_due` (HBsAg monthly when
+  susceptible, anti-HBs yearly when vaccine immune, ALT monthly / anti-HCV 6-monthly when HCV negative), `dialysis.serology`;
+  the nephrologist signs the prescription (`dialysis.prescribe`, emr_patients:consult; required before `save_pre`); one
+  session per patient per shift; `spktv` Daugirdas II Kt/V + URR from pre / post urea; completed session → `post_charge`
+  (service HD01 via `orders.place_services` on today's open OP / ER visit – payer contracts apply; else *Post charge*
+  later); medicines prescribed on the visit given in the session (`dialysis_session_meds`); water action levels
+  (`water_warnings`) and tests due (`water_due`: chlorine daily, culture / endotoxin monthly).
 - **Dietary & Nutrition (DIET, 21 Dec; fixes the same day):** `dietary.py` (blueprints `dietary` /dietary menu `dietary` view /
   create / edit / print, granted by hand; `dietdoc` /emr/diet on `emr_patients`; `dietmeal` /nursing/meals SELF_CHECKED):
   14 seeded `diet_types`; diet orders by the **doctor** from the EMR (start at once), by a **nurse** for a named doctor

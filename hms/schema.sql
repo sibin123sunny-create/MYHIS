@@ -6224,3 +6224,17 @@ CREATE TABLE IF NOT EXISTS diet_order_requests (
 );
 CREATE INDEX IF NOT EXISTS ix_diet_order_requests_admission_id ON diet_order_requests(admission_id);
 CREATE INDEX IF NOT EXISTS ix_diet_order_requests_patient_id ON diet_order_requests(patient_id);
+
+-- Dialysis: medicines given in a session (EPO, iron …) from the visit's prescriptions
+CREATE TABLE IF NOT EXISTS dialysis_session_meds (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id     INTEGER NOT NULL REFERENCES dialysis_sessions(id),
+    medication_id  INTEGER NOT NULL REFERENCES medications(id),
+    drug           TEXT    NOT NULL,
+    dose           TEXT,
+    route          TEXT,
+    given_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    given_by       INTEGER REFERENCES users(id),
+    UNIQUE (session_id, medication_id)
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_session_meds_session_id ON dialysis_session_meds(session_id);

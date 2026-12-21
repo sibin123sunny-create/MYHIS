@@ -57,7 +57,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **365 tests** (`.venv/Scripts/python -m pytest -q`, about 38 minutes, all in `tests/test_app.py`). Last full suite:
+- **366 tests** (`.venv/Scripts/python -m pytest -q`, about 38 minutes, all in `tests/test_app.py`). Last full suite:
   section 67 (357 passed + the fixed test re-run). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -153,7 +153,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (365 tests)
+tests/test_app.py     every test (366 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -3047,3 +3047,41 @@ Don't start these until the user says so.
 ### Next Steps
 - Dialysis improvements (agreed with the user): billing per session, serology currency, patient double-booking, Kt/V /
   URR calculation, water action levels and QC due, nephrologist prescription and EPO / iron.
+
+## 71 · Session Handover — 2026-12-21 (Claude Code → next agent): HD fixes – serology, prescription, Kt/V, charge, water
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `559ca4b` (dietary fixes).
+
+### Session History & Objective
+- User: "finish Dietary & Nutrition module first then the dialysis module" (dialysis review gaps 1–6). Dietary pushed as
+  `559ca4b` (76 checks passed); then the dialysis improvements below. Researched the MOH / GDIPC dialysis IPC guideline.
+
+### What Changed
+- `hms/dialysis.py`: `HBV_STATUSES`, `SERVICE_CODE` HD01, `SEROLOGY_DAYS`, `WATER_ACTION`, `WATER_DUE_DAYS`;
+  `seed_dialysis` adds chair UNK-01 (`unknown_status`) and service HD01 (OP Procedures → Dialysis, SAR 900) when missing;
+  `chair_problem(serology, zone, unknown_chair)`; `serology_due`, `spktv` (Daugirdas II), `water_warnings`, `water_due`;
+  patient double-booking check in `schedule`; `save_pre` requires `presc_signed_at` and links today's open visit;
+  `complete` calculates Kt/V / URR from urea and calls `post_charge`; new routes `prescribe`, `serology`, `charge`,
+  `give_med`; `update_patient` now edits profile only (serology / prescription have their own forms).
+- Schema: `dialysis_session_meds`; EXTRA_COLUMNS on `dialysis_patients`, `dialysis_chairs`, `dialysis_sessions`,
+  `dialysis_water_qc`. Templates: `dialysis/patient.html` (prescription + serology sections), `session.html` (urea,
+  charge, medicines), `index.html` (water / serology due), `water_qc.html` (action levels, due, warnings).
+- Tests: existing dialysis test signs the prescription first; new `test_dialysis_serology_prescription_ktv_charge_and_water`.
+  Arabic (61 texts). Docs: API, DATABASE (407 tables), TESTING (366), CLAUDE, GEMINI / AGENTS, IMPLEMENTATION_PLAN,
+  vision, daily log.
+
+### Errors Encountered & Root Cause Analysis
+- None new; the earlier dietary test failure (user created while signed in as the nurse) is in section 70.
+
+### Key Decisions & Constraints
+- The charge goes through `orders.place_services` on the day's open visit (front office checks the patient in), so
+  payer contracts / prior approval and normal billing apply; no visit → the session shows *Post charge* for later.
+- Serology test dates only (no per-test result values); HCV-positive patients aren't required on a separate chair
+  (guideline: no consensus), the existing Hep C isolation zone is kept.
+
+### Current System State
+- **Full suite: 366 passed (39 min 48 s).** Pushed to `main`.
+
+### Next Steps
+- Next unbuilt `vision.md` modules: Home Healthcare & Telemedicine, Biomedical & Assets, Ambulance, Patient Portal.

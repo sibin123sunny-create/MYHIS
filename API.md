@@ -938,6 +938,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/dialysis/session/<int:sid>/print` | `dialysis.session_print` | dialysis | Printable haemodialysis run sheet (print, audited). |
 | GET,POST | `/dialysis/water-qc` | `dialysis.water_qc` | dialysis | RO water-quality QC log (`create` on POST; auto Pass/Fail vs AAMI/CBAHI limits; Fail requires corrective action). |
 | GET,POST | `/dialysis/chairs` | `dialysis.chairs` | dialysis | Manage haemodialysis chairs and isolation zones (`edit` on POST). |
+| POST | `/dialysis/patient/<int:dp_id>/prescription` | `dialysis.prescribe` | dialysis (view) + emr_patients (consult) | The nephrologist writes and signs the dialysis prescription (needed before the first session). |
+| POST | `/dialysis/patient/<int:dp_id>/serology` | `dialysis.serology` | dialysis (edit) | Serology status, hepatitis B immunity and test dates (guideline schedule of tests due). |
+| POST | `/dialysis/session/<int:sid>/charge` | `dialysis.charge` | dialysis (edit) | Post the haemodialysis charge (HD01) of a completed session on the patient's open visit. |
+| POST | `/dialysis/session/<int:sid>/med` | `dialysis.give_med` | dialysis (edit) | Record a medicine (EPO, iron …) prescribed on the visit as given in the session. |
 
 #### Dietary & Nutrition
 

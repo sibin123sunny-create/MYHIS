@@ -12,37 +12,56 @@
   </div>
 </div>
 
-<section class="card">
-  <h2>{{ tr("Prescription & serology") }}</h2>
+<section class="card" id="prescription">
+  <h2>{{ tr("Dialysis prescription") }} {% if dp.presc_signed_at %}<span class="badge paid">{{ tr("Signed") }}</span>{% else %}<span class="badge allergy">{{ tr("Not signed") }}</span>{% endif %}</h2>
   <dl class="kv">
     <dt>{{ tr("Diagnosis") }}</dt><dd>{{ dp.diagnosis or '—' }}</dd>
+    <dt>{{ tr("Dry weight (kg)") }}</dt><dd>{{ dp.dry_weight_kg if dp.dry_weight_kg is not none else '—' }}</dd>
+    <dt>{{ tr("Sessions / week") }} · {{ tr("Duration (min)") }}</dt><dd>{{ dp.sessions_per_week }} · {{ dp.duration_min }}</dd>
+    <dt>{{ tr("Blood flow (mL/min)") }}</dt><dd>{{ dp.blood_flow_ml_min or '—' }}</dd>
     <dt>{{ tr("Dialyser") }}</dt><dd>{{ dp.dialyser or '—' }}</dd>
+    <dt>{{ tr("Dialysate") }}</dt><dd>{{ dp.dialysate or '—' }}</dd>
     <dt>{{ tr("Heparin protocol") }}</dt><dd>{{ dp.heparin_protocol or '—' }}</dd>
+    {% if dp.presc_signed_at %}<dt>{{ tr("Signed") }}</dt><dd>{{ signer.full_name if signer else '' }} · {{ dp.presc_signed_at|nice_date }}</dd>{% endif %}
     <dt>{{ tr("Default chair") }}</dt><dd>{{ dp.chair_code or '—' }}{% if dp.chair_zone %} ({{ tr(dp.chair_zone) }}){% endif %}</dd>
-    <dt>{{ tr("Serology checked") }}</dt><dd>{{ dp.serology_checked_on|nice_date if dp.serology_checked_on else '—' }}</dd>
     <dt>{{ tr("Status") }}</dt><dd>{{ tr(dp.status) }}</dd>
   </dl>
+  {% if can('emr_patients', 'consult') %}
+  <details {% if not dp.presc_signed_at %}open{% endif %}><summary class="small">{{ tr("Write and sign the prescription (nephrologist)") }}</summary>
+    <form method="post" action="{{ url_for('dialysis.prescribe', dp_id=dp.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Dry weight (kg)") }}</label><input type="number" step="0.1" name="dry_weight_kg" min="5" max="250" required value="{{ dp.dry_weight_kg if dp.dry_weight_kg is not none else '' }}"></div>
+      <div class="fld"><label>{{ tr("Sessions / week") }}</label><input type="number" name="sessions_per_week" min="1" max="7" required value="{{ dp.sessions_per_week }}"></div>
+      <div class="fld"><label>{{ tr("Duration (min)") }}</label><input type="number" name="duration_min" min="60" max="480" required value="{{ dp.duration_min }}"></div>
+      <div class="fld"><label>{{ tr("Blood flow (mL/min)") }}</label><input type="number" name="blood_flow_ml_min" min="100" max="600" required value="{{ dp.blood_flow_ml_min or 300 }}"></div>
+      <div class="fld span2"><label>{{ tr("Dialyser") }}</label><input name="dialyser" maxlength="100" required value="{{ dp.dialyser or '' }}"></div>
+      <div class="fld span2"><label>{{ tr("Dialysate") }}</label><input name="dialysate" maxlength="200" required value="{{ dp.dialysate or '' }}" placeholder="K 2, Ca 1.25, Na 138, HCO3 32"></div>
+      <div class="fld span4"><label>{{ tr("Heparin protocol") }}</label><input name="heparin_protocol" maxlength="200" value="{{ dp.heparin_protocol or '' }}"></div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Sign prescription") }}</button></div></form></details>
+  {% endif %}
   {% if can('dialysis', 'edit') %}
-  <details>
-    <summary class="small">{{ tr("Edit prescription") }}</summary>
-    <form method="post" action="{{ url_for('dialysis.update_patient', dp_id=dp.id) }}">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <div class="fgrid">
-        <div class="fld"><label>{{ tr("Serology") }}</label><select name="serology_status">{% for x in serology_opts %}<option value="{{ x }}" {% if x == dp.serology_status %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
-        <div class="fld"><label>{{ tr("Serology date") }}</label><input type="date" name="serology_checked_on" value="{{ dp.serology_checked_on or '' }}"></div>
-        <div class="fld"><label>{{ tr("Dry weight (kg)") }}</label><input type="number" step="0.1" name="dry_weight_kg" min="5" max="250" value="{{ dp.dry_weight_kg if dp.dry_weight_kg is not none else '' }}"></div>
-        <div class="fld"><label>{{ tr("Sessions / week") }}</label><input type="number" name="sessions_per_week" min="1" max="7" value="{{ dp.sessions_per_week }}"></div>
-        <div class="fld"><label>{{ tr("Duration (min)") }}</label><input type="number" name="duration_min" min="60" max="480" value="{{ dp.duration_min }}"></div>
-        <div class="fld"><label>{{ tr("Dialyser") }}</label><input name="dialyser" maxlength="100" value="{{ dp.dialyser or '' }}"></div>
-        <div class="fld"><label>{{ tr("Default chair") }}</label><select name="default_chair_id"><option value=""></option>{% for c in chairs %}<option value="{{ c.id }}" {% if c.id == dp.default_chair_id %}selected{% endif %}>{{ c.code }} · {{ tr(c.zone) }}</option>{% endfor %}</select></div>
-        <div class="fld"><label>{{ tr("Status") }}</label><select name="status">{% for x in patient_statuses %}<option value="{{ x }}" {% if x == dp.status %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
-        <div class="fld span2"><label>{{ tr("Diagnosis") }}</label><input name="diagnosis" maxlength="300" value="{{ dp.diagnosis or '' }}"></div>
-        <div class="fld span2"><label>{{ tr("Heparin protocol") }}</label><input name="heparin_protocol" maxlength="200" value="{{ dp.heparin_protocol or '' }}"></div>
-        <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500" value="{{ dp.notes or '' }}"></div>
-      </div>
-      <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
-    </form>
-  </details>
+  <details><summary class="small">{{ tr("Edit profile") }}</summary>
+    <form method="post" action="{{ url_for('dialysis.update_patient', dp_id=dp.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Default chair") }}</label><select name="default_chair_id"><option value=""></option>{% for c in chairs %}<option value="{{ c.id }}" {% if c.id == dp.default_chair_id %}selected{% endif %}>{{ c.code }} · {{ tr(c.zone) }}{% if c.unknown_status %} · {{ tr("unknown viral status") }}{% endif %}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Status") }}</label><select name="status">{% for x in patient_statuses %}<option value="{{ x }}" {% if x == dp.status %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Diagnosis") }}</label><input name="diagnosis" maxlength="300" value="{{ dp.diagnosis or '' }}"></div>
+      <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500" value="{{ dp.notes or '' }}"></div>
+      <div class="form-actions"><button class="btn">{{ tr("Save") }}</button></div></form></details>
+  {% endif %}
+</section>
+
+<section class="card" id="serology">
+  <h2>{{ tr("Serology") }} · {{ tr(dp.serology_status) }}{% if dp.hbv_status %} · {{ tr(dp.hbv_status) }}{% endif %}</h2>
+  {% if due %}<div class="flash warning">{{ tr("Tests due") }}: {% for t in due %}{{ tr(t) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+  <p class="small">HBsAg {{ dp.last_hbsag|nice_date if dp.last_hbsag else '—' }} · anti-HBs {{ dp.last_anti_hbs|nice_date if dp.last_anti_hbs else '—' }} · anti-HCV {{ dp.last_anti_hcv|nice_date if dp.last_anti_hcv else '—' }} · ALT {{ dp.last_alt|nice_date if dp.last_alt else '—' }}</p>
+  {% if can('dialysis', 'edit') %}
+  <form method="post" action="{{ url_for('dialysis.serology', dp_id=dp.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><label>{{ tr("Serology") }}</label><select name="serology_status">{% for x in serology_opts %}<option value="{{ x }}" {% if x == dp.serology_status %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Hepatitis B immunity") }}</label><select name="hbv_status">{% for x in hbv_statuses %}<option value="{{ x }}" {% if x == dp.hbv_status %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>HBsAg</label><input type="date" name="last_hbsag" value="{{ dp.last_hbsag or '' }}" max="{{ today }}"></div>
+    <div class="fld"><label>Anti-HBs</label><input type="date" name="last_anti_hbs" value="{{ dp.last_anti_hbs or '' }}" max="{{ today }}"></div>
+    <div class="fld"><label>Anti-HCV</label><input type="date" name="last_anti_hcv" value="{{ dp.last_anti_hcv or '' }}" max="{{ today }}"></div>
+    <div class="fld"><label>ALT</label><input type="date" name="last_alt" value="{{ dp.last_alt or '' }}" max="{{ today }}"></div>
+    <div class="form-actions"><button class="btn small">{{ tr("Save serology") }}</button></div></form>
   {% endif %}
 </section>
 

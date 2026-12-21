@@ -4,11 +4,13 @@ monthly Kt/V & URR adequacy trending, and RO water-quality QC logs.
 
 Menu `dialysis` (view / create / edit / print), granted by hand.
 """
-from datetime import date, datetime
+import math
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, finite_float, get_db
+from .errors import RuleError
 from .modules import can, requires
 
 bp = Blueprint("dialysis", __name__, url_prefix="/dialysis")
@@ -23,6 +25,17 @@ SHIFTS = ["Morning", "Afternoon", "Evening"]
 SESSION_STATUSES = ["Scheduled", "In progress", "Completed", "Missed", "Cancelled"]
 SAMPLE_POINTS = ["RO outlet", "Loop return", "Dialyser feed", "Carbon tank"]
 QC_STATUSES = ["Pass", "Fail"]
+HBV_STATUSES = ["Unknown", "Susceptible", "Vaccine immune", "Naturally immune", "HBsAg positive"]
+SERVICE_CODE = "HD01"  # Haemodialysis session (Service Master, OP Procedures → Dialysis)
+
+# MOH / GDIPC "Guidelines for Infection Prevention and Control in Dialysis Settings": hepatitis B results known before
+# the first session (unknown → the unknown-viral-status machine); HBV-susceptible patients HBsAg monthly; vaccine-immune
+# (anti-HBs > 10 only) anti-HBs yearly; naturally immune (anti-HBc + anti-HBs) no further HBV tests; anti-HCV negative
+# patients ALT monthly and anti-HCV every 6 months.
+SEROLOGY_DAYS = {"hbsag": 31, "anti_hbs": 365, "alt": 31, "anti_hcv": 183}
+# AAMI / ISO 23500 dialysis water: maximum and action levels (action = 50 % of the maximum, act before it fails)
+WATER_ACTION = {"endotoxin_eu_ml": 0.125, "bacteria_cfu_ml": 50.0}
+WATER_DUE_DAYS = {"chlorine_ppm": 1, "bacteria_cfu_ml": 31, "endotoxin_eu_ml": 31}
 
 SEED_CHAIRS = [
     ("HD-01", "Chair 1 (General)", "General", "M-101"),
@@ -49,13 +62,22 @@ ISOLATION_ZONE = {
 
 
 def seed_dialysis(db):
-    """Fill starter haemodialysis chairs only when empty."""
-    if db.execute("SELECT 1 FROM dialysis_chairs LIMIT 1").fetchone() is not None:
-        return
-    db.executemany(
-        "INSERT OR IGNORE INTO dialysis_chairs (code, name, zone, machine_no) VALUES (?, ?, ?, ?)",
-        SEED_CHAIRS,
-    )
+    """Starter haemodialysis chairs when empty; the unknown-viral-status chair and the session service when missing."""
+    if db.execute("SELECT 1 FROM dialysis_chairs LIMIT 1").fetchone() is None:
+        db.executemany(
+            "INSERT OR IGNORE INTO dialysis_chairs (code, name, zone, machine_no) VALUES (?, ?, ?, ?)",
+            SEED_CHAIRS,
+        )
+    if not db.execute("SELECT 1 FROM dialysis_chairs WHERE unknown_status = 1").fetchone():
+        db.execute("""INSERT OR IGNORE INTO dialysis_chairs (code, name, zone, machine_no, unknown_status)
+                      VALUES ('UNK-01', 'Unknown viral status chair', 'General', 'M-301', 1)""")
+    cat = db.execute("SELECT id FROM service_categories WHERE name = 'OP Procedures'").fetchone()
+    if cat and not db.execute("SELECT 1 FROM services WHERE code = ?", (SERVICE_CODE,)).fetchone():
+        sub = db.execute("SELECT id FROM service_subcategories WHERE category_id = ? AND name = 'Dialysis'", (cat["id"],)).fetchone()
+        sub_id = sub["id"] if sub else db.execute(
+            "INSERT INTO service_subcategories (category_id, name, sort_order) VALUES (?, 'Dialysis', 80)", (cat["id"],)).lastrowid
+        db.execute("""INSERT OR IGNORE INTO services (code, name, category_id, subcategory_id, price)
+                      VALUES (?, 'Haemodialysis session', ?, ?, 900)""", (SERVICE_CODE, cat["id"], sub_id))
 
 
 def _next_session_no(db):
@@ -68,15 +90,79 @@ def _next_session_no(db):
     return f"HD{year}{seq:06d}"
 
 
-def chair_problem(serology_status, zone):
-    """Enforce CBAHI serology isolation: Hep B / Hep C / HIV patients must use their matching isolation chair;
-    Negative / Unknown patients must use a General chair."""
+def chair_problem(serology_status, zone, unknown_chair=0):
+    """Serology isolation: Hep B / Hep C / HIV patients only on their matching isolation chair; a patient whose status
+    is Unknown only on the unknown-viral-status chair (MOH dialysis IPC guideline); Negative patients on General chairs."""
+    if serology_status == "Unknown":
+        return None if unknown_chair else "A patient with unknown serology dialyses on the unknown viral status chair until the results are known."
+    if unknown_chair:
+        return "The unknown viral status chair is only for patients whose serology is not known yet."
     required = ISOLATION_ZONE.get(serology_status)
     if required and zone != required:
         return f"A {serology_status} patient must be assigned to a {required} chair."
     if not required and zone != "General":
         return f"Isolation chair ({zone}) is reserved for matching serology-positive patients only."
     return None
+
+
+def serology_due(dp, today=None):
+    """Tests due for a dialysis patient by the guideline schedule (list of texts)."""
+    today = today or date.today()
+    due = []
+    def older(d, days):
+        try:
+            return d is None or (today - date.fromisoformat(d[:10])).days > days
+        except ValueError:
+            return True
+    keys = dp.keys()
+    hbv = dp["hbv_status"] if "hbv_status" in keys else None
+    if dp["serology_status"] == "Unknown" or not hbv or hbv == "Unknown":
+        due.append("Admission serology: HBsAg, anti-HBc, anti-HBs, anti-HCV, ALT")
+        return due
+    if hbv == "Susceptible" and older(dp["last_hbsag"], SEROLOGY_DAYS["hbsag"]):
+        due.append("HBsAg (monthly – HBV susceptible)")
+    if hbv == "Vaccine immune" and older(dp["last_anti_hbs"], SEROLOGY_DAYS["anti_hbs"]):
+        due.append("Anti-HBs (yearly)")
+    if dp["serology_status"] != "Hep C positive":
+        if older(dp["last_alt"], SEROLOGY_DAYS["alt"]):
+            due.append("ALT (monthly – anti-HCV negative)")
+        if older(dp["last_anti_hcv"], SEROLOGY_DAYS["anti_hcv"]):
+            due.append("Anti-HCV (every 6 months)")
+    return due
+
+
+def spktv(pre_urea, post_urea, hours, uf_litres, post_weight):
+    """Single-pool Kt/V by Daugirdas second generation and URR %; None, None when the values don't allow it."""
+    try:
+        r = post_urea / pre_urea
+        if not 0 < r < 1 or hours <= 0 or post_weight <= 0 or r - 0.008 * hours <= 0:
+            return None, None
+        ktv = -math.log(r - 0.008 * hours) + (4 - 3.5 * r) * (uf_litres or 0) / post_weight
+        return round(ktv, 2), round((1 - r) * 100, 1)
+    except (TypeError, ZeroDivisionError, ValueError):
+        return None, None
+
+
+def water_warnings(endotoxin=None, bacteria=None):
+    """Action-level warnings (below the maximum, but act now)."""
+    out = []
+    if endotoxin is not None and WATER_ACTION["endotoxin_eu_ml"] <= endotoxin < WATER_LIMITS["endotoxin_eu_ml"]:
+        out.append("Endotoxin at the action level (0.125 EU/mL)")
+    if bacteria is not None and WATER_ACTION["bacteria_cfu_ml"] <= bacteria < WATER_LIMITS["bacteria_cfu_ml"]:
+        out.append("Bacteria at the action level (50 CFU/mL)")
+    return out
+
+
+def water_due(db):
+    """Water tests that are due: total chlorine daily (before the first shift), cultures and endotoxin monthly."""
+    out = []
+    labels = {"chlorine_ppm": "Total chlorine (daily)", "bacteria_cfu_ml": "Bacterial culture (monthly)",
+              "endotoxin_eu_ml": "Endotoxin (monthly)"}
+    for col, days in WATER_DUE_DAYS.items():
+        last = db.execute(f"SELECT MAX(tested_at) FROM dialysis_water_qc WHERE {col} IS NOT NULL").fetchone()[0]
+        if last is None or (date.today() - date.fromisoformat(last[:10])).days >= days:
+            out.append(labels[col])
+    return out
 
 
 def evaluate_water_qc(hardness=None, chlorine=None, endotoxin=None, bacteria=None):
@@ -127,7 +213,7 @@ def _dp(db, dp_id):
 def _session(db, sid):
     row = db.execute(
         """SELECT s.*, d.dry_weight_kg, d.serology_status, d.duration_min, d.dialyser AS default_dialyser,
-                  d.heparin_protocol,
+                  d.heparin_protocol, d.presc_signed_at, d.blood_flow_ml_min, d.dialysate,
                   p.full_name AS patient_name, p.full_name_ar AS patient_name_ar, p.mrn, p.gender, p.date_of_birth,
                   c.code AS chair_code, c.name AS chair_name, c.zone AS chair_zone, c.machine_no,
                   a.kind AS access_kind, a.site AS access_site
@@ -176,11 +262,13 @@ def index():
            WHERE d.status = 'Active' AND p.deleted = 0 ORDER BY p.full_name"""
     ).fetchall()
     last_qc = db.execute("SELECT * FROM dialysis_water_qc ORDER BY id DESC LIMIT 1").fetchone()
+    serology_overdue = sum(1 for d in db.execute("""SELECT d.* FROM dialysis_patients d JOIN patients p ON p.id = d.patient_id
+                                                    WHERE d.status = 'Active' AND p.deleted = 0""") if serology_due(d))
     return render_template(
         "dialysis/index.html",
         day=day, shift=shift, shifts=SHIFTS,
         chairs=chairs, by_chair=by_chair,
-        active_patients=active_patients, last_qc=last_qc,
+        active_patients=active_patients, last_qc=last_qc, water_due=water_due(db), serology_overdue=serology_overdue,
     )
 
 
@@ -218,7 +306,7 @@ def patients():
             if ch is None:
                 errors.append("Choose an active chair.")
             else:
-                prob = chair_problem(serology, ch["zone"])
+                prob = chair_problem(serology, ch["zone"], ch["unknown_status"])
                 if prob:
                     errors.append(prob)
         if errors:
@@ -228,8 +316,8 @@ def patients():
         dp_id = db.execute(
             """INSERT INTO dialysis_patients
                (patient_id, diagnosis, serology_status, serology_checked_on, dry_weight_kg,
-                sessions_per_week, duration_min, dialyser, heparin_protocol, default_chair_id, notes, enrolled_by)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                sessions_per_week, duration_min, dialyser, heparin_protocol, default_chair_id, notes, enrolled_by, hbv_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 pt["id"], (f.get("diagnosis") or "").strip()[:300] or None,
                 serology, (f.get("serology_checked_on") or "").strip()[:10] or None,
@@ -237,7 +325,7 @@ def patients():
                 (f.get("dialyser") or "").strip()[:100] or None,
                 (f.get("heparin_protocol") or "").strip()[:200] or None,
                 chair_id, (f.get("notes") or "").strip()[:500] or None,
-                g.user["id"],
+                g.user["id"], "HBsAg positive" if serology == "Hep B positive" else "Unknown",
             ),
         ).lastrowid
         audit("create", "dialysis_patient", dp_id)
@@ -287,8 +375,9 @@ def patient(dp_id):
     ).fetchall()
     chairs = db.execute("SELECT * FROM dialysis_chairs WHERE active = 1 ORDER BY zone != 'General', code").fetchall()
     ktv_rows = [s for s in sessions if s["ktv"] is not None]
+    signer = db.execute("SELECT full_name FROM users WHERE id = ?", (dp["presc_signed_by"],)).fetchone() if dp["presc_signed_by"] else None
     return render_template(
-        "dialysis/patient.html",
+        "dialysis/patient.html", due=serology_due(dp), hbv_statuses=HBV_STATUSES, signer=signer,
         dp=dp, access_rows=access_rows, sessions=sessions, ktv_rows=ktv_rows,
         chairs=chairs, serology_opts=SEROLOGY, patient_statuses=PATIENT_STATUSES,
         access_kinds=ACCESS_KINDS, access_statuses=ACCESS_STATUSES, shifts=SHIFTS,
@@ -299,33 +388,22 @@ def patient(dp_id):
 @bp.route("/patient/<int:dp_id>/update", methods=("POST",))
 @requires("dialysis", "edit")
 def update_patient(dp_id):
+    """Profile: diagnosis, usual chair, status, notes. (Serology and the signed prescription have their own forms.)"""
     db = get_db()
     dp = _dp(db, dp_id)
     back = redirect(url_for("dialysis.patient", dp_id=dp_id))
     f = request.form
-    serology = f.get("serology_status") or dp["serology_status"]
     status = f.get("status") or dp["status"]
     errors = []
-    if serology not in SEROLOGY:
-        errors.append("Choose a valid serology status.")
     if status not in PATIENT_STATUSES:
         errors.append("Choose a valid patient status.")
-    dry_w = f.get("dry_weight_kg", type=finite_float)
-    if (f.get("dry_weight_kg") or "").strip() and (dry_w is None or not 5 <= dry_w <= 250):
-        errors.append("Dry weight must be between 5 and 250 kg.")
-    spw = f.get("sessions_per_week", type=int) or dp["sessions_per_week"]
-    if not 1 <= spw <= 7:
-        errors.append("Sessions per week must be between 1 and 7.")
-    dur = f.get("duration_min", type=int) or dp["duration_min"]
-    if not 60 <= dur <= 480:
-        errors.append("Session duration must be between 60 and 480 minutes.")
     chair_id = f.get("default_chair_id", type=int)
     if chair_id:
         ch = db.execute("SELECT * FROM dialysis_chairs WHERE id = ? AND active = 1", (chair_id,)).fetchone()
         if ch is None:
             errors.append("Choose an active chair.")
         else:
-            prob = chair_problem(serology, ch["zone"])
+            prob = chair_problem(dp["serology_status"], ch["zone"], ch["unknown_status"])
             if prob:
                 errors.append(prob)
     if errors:
@@ -333,21 +411,10 @@ def update_patient(dp_id):
             flash(m, "error")
         return back
     db.execute(
-        """UPDATE dialysis_patients
-           SET diagnosis = ?, serology_status = ?, serology_checked_on = ?, dry_weight_kg = ?,
-               sessions_per_week = ?, duration_min = ?, dialyser = ?, heparin_protocol = ?,
-               default_chair_id = ?, status = ?, notes = ?,
-               updated_at = datetime('now', 'localtime'), updated_by = ?
-           WHERE id = ?""",
-        (
-            (f.get("diagnosis") or "").strip()[:300] or None,
-            serology, (f.get("serology_checked_on") or "").strip()[:10] or None,
-            dry_w, spw, dur,
-            (f.get("dialyser") or "").strip()[:100] or None,
-            (f.get("heparin_protocol") or "").strip()[:200] or None,
-            chair_id, status, (f.get("notes") or "").strip()[:500] or None,
-            g.user["id"], dp_id,
-        ),
+        """UPDATE dialysis_patients SET diagnosis = ?, default_chair_id = ?, status = ?, notes = ?,
+                  updated_at = datetime('now', 'localtime'), updated_by = ? WHERE id = ?""",
+        ((f.get("diagnosis") or "").strip()[:300] or None, chair_id, status, (f.get("notes") or "").strip()[:500] or None,
+         g.user["id"], dp_id),
     )
     audit("edit", "dialysis_patient", dp_id)
     db.commit()
@@ -443,7 +510,7 @@ def schedule():
     if shift not in SHIFTS:
         errors.append("Choose a valid shift.")
     if dp and ch:
-        prob = chair_problem(dp["serology_status"], ch["zone"])
+        prob = chair_problem(dp["serology_status"], ch["zone"], ch["unknown_status"])
         if prob:
             errors.append(prob)
     if not errors:
@@ -455,6 +522,9 @@ def schedule():
         ).fetchone()
         if clash:
             errors.append("That chair is already booked for the selected date and shift.")
+        if db.execute("""SELECT 1 FROM dialysis_sessions WHERE dp_id = ? AND session_date = ? AND shift = ?
+                         AND status IN ('Scheduled', 'In progress', 'Completed')""", (dp_id, day, shift)).fetchone():
+            errors.append("This patient already has a session in that shift.")
     if errors:
         for m in errors:
             flash(m, "error")
@@ -474,6 +544,8 @@ def schedule():
     audit("create", "dialysis_session", sid, sno)
     db.commit()
     flash("Dialysis session scheduled.", "success")
+    for t in serology_due(dp):
+        flash(f"Serology due: {t}", "warning")
     return redirect(url_for("dialysis.session", sid=sid))
 
 
@@ -493,8 +565,11 @@ def session(sid):
         "SELECT * FROM dialysis_access WHERE dp_id = ? ORDER BY status = 'Active' DESC, id DESC",
         (s["dp_id"],),
     ).fetchall()
+    meds = db.execute("""SELECT m.*, (SELECT given_at FROM dialysis_session_meds g WHERE g.session_id = ? AND g.medication_id = m.id) AS given_at
+                         FROM medications m WHERE m.encounter_id = ? AND m.status = 'Active' ORDER BY m.id""",
+                      (sid, s["encounter_id"])).fetchall() if s["encounter_id"] else []
     return render_template(
-        "dialysis/session.html",
+        "dialysis/session.html", meds=meds,
         s=s, obs_rows=obs_rows, access_rows=access_rows,
         access_checks=ACCESS_CHECKS, now=datetime.now().strftime("%Y-%m-%dT%H:%M"),
     )
@@ -509,6 +584,12 @@ def save_pre(sid):
     if s["status"] in ("Completed", "Cancelled", "Missed"):
         flash("This session can no longer be started.", "error")
         return back
+    if not s["presc_signed_at"]:
+        raise RuleError("The nephrologist must sign the dialysis prescription before the first session.",
+                        back=url_for("dialysis.session", sid=sid))
+    visit = open_visit(db, s["patient_id"])
+    if visit and not s["encounter_id"]:
+        db.execute("UPDATE dialysis_sessions SET encounter_id = ? WHERE id = ?", (visit["id"], sid))
     f = request.form
     pre_w = f.get("pre_weight_kg", type=finite_float)
     target_uf = f.get("target_uf_ml", type=int)
@@ -601,11 +682,28 @@ def complete(sid):
         return back
     f = request.form
     ktv = f.get("ktv", type=finite_float)
-    if (f.get("ktv") or "").strip() and (ktv is None or not 0 <= ktv <= 5):
+    urr = f.get("urr_pct", type=finite_float)
+    pre_urea, post_urea = f.get("pre_urea", type=finite_float), f.get("post_urea", type=finite_float)
+    post_w = f.get("post_weight_kg", type=finite_float)
+    uf_ml = f.get("actual_uf_ml", type=int)
+    if pre_urea and post_urea:  # calculated (Daugirdas II) when the urea values are given
+        try:
+            started = datetime.strptime((s["started_at"] or "")[:19], "%Y-%m-%d %H:%M:%S")
+            hours = max((datetime.now() - started).total_seconds() / 3600, 0)
+        except ValueError:
+            hours = 0
+        hours = hours if 0.5 <= hours <= 8 else (s["duration_min"] or 240) / 60
+        if uf_ml is None and post_w is not None and s["pre_weight_kg"] is not None:
+            uf_ml = max(0, round((s["pre_weight_kg"] - post_w) * 1000))
+        ktv_c, urr_c = spktv(pre_urea, post_urea, hours, (uf_ml or 0) / 1000, post_w)
+        if ktv_c is None:
+            flash("Kt/V could not be calculated: check the urea values (post below pre) and the post-dialysis weight.", "error")
+            return back
+        ktv, urr = ktv_c, urr_c
+    if ktv is not None and not 0 <= ktv <= 5:
         flash("Kt/V must be between 0 and 5.", "error")
         return back
-    urr = f.get("urr_pct", type=finite_float)
-    if (f.get("urr_pct") or "").strip() and (urr is None or not 0 <= urr <= 100):
+    if urr is not None and not 0 <= urr <= 100:
         flash("URR must be between 0 and 100%.", "error")
         return back
     db.execute(
@@ -613,24 +711,27 @@ def complete(sid):
            SET status = 'Completed',
                post_weight_kg = ?, actual_uf_ml = ?,
                post_bp_sys = ?, post_bp_dia = ?, post_pulse = ?,
-               ktv = ?, urr_pct = ?, complications = ?, notes = ?,
+               ktv = ?, urr_pct = ?, complications = ?, notes = ?, pre_urea = ?, post_urea = ?,
                ended_at = datetime('now', 'localtime'), completed_by = ?
            WHERE id = ?""",
         (
-            f.get("post_weight_kg", type=finite_float), f.get("actual_uf_ml", type=int),
+            post_w, uf_ml,
             f.get("post_bp_sys", type=int), f.get("post_bp_dia", type=int), f.get("post_pulse", type=int),
             ktv, urr,
             (f.get("complications") or "").strip()[:400] or None,
-            (f.get("notes") or "").strip()[:500] or None,
+            (f.get("notes") or "").strip()[:500] or None, pre_urea, post_urea,
             g.user["id"], sid,
         ),
     )
+    charge_note = post_charge(db, sid)
     audit("complete", "dialysis_session", sid)
     db.commit()
     if ktv is not None and ktv < 1.2:
         flash("Session completed. Kt/V is below the 1.2 target.", "info")
     else:
         flash("Dialysis session completed.", "success")
+    if charge_note:
+        flash(charge_note, "warning")
     return back
 
 
@@ -684,6 +785,7 @@ def water_qc():
         endotoxin = f.get("endotoxin_eu_ml", type=finite_float)
         bacteria = f.get("bacteria_cfu_ml", type=finite_float)
         status, reasons = evaluate_water_qc(hardness, chlorine, endotoxin, bacteria)
+        warns = water_warnings(endotoxin, bacteria)
         action = (f.get("action_taken") or "").strip()[:400] or None
         if status == "Fail" and not action:
             flash("Water QC failed limits: enter the corrective action taken.", "error")
@@ -691,9 +793,9 @@ def water_qc():
         qid = db.execute(
             """INSERT INTO dialysis_water_qc
                (sample_point, hardness_ppm, chlorine_ppm, conductivity, endotoxin_eu_ml, bacteria_cfu_ml,
-                status, action_taken, tested_by)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (sp, hardness, chlorine, conductivity, endotoxin, bacteria, status, action, g.user["id"]),
+                status, action_taken, tested_by, warnings)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (sp, hardness, chlorine, conductivity, endotoxin, bacteria, status, action, g.user["id"], "; ".join(warns) or None),
         ).lastrowid
         audit("create", "dialysis_water_qc", qid, status)
         db.commit()
@@ -701,6 +803,8 @@ def water_qc():
             flash("Water QC recorded as Fail.", "error")
         else:
             flash("Water QC recorded as Pass.", "success")
+        for w in warns:
+            flash(f"Action level: {w}. Disinfect / investigate before it reaches the maximum.", "warning")
         return redirect(url_for("dialysis.water_qc"))
 
     rows = db.execute(
@@ -708,7 +812,8 @@ def water_qc():
            FROM dialysis_water_qc q LEFT JOIN users u ON u.id = q.tested_by
            ORDER BY q.id DESC LIMIT 60"""
     ).fetchall()
-    return render_template("dialysis/water_qc.html", rows=rows, sample_points=SAMPLE_POINTS, limits=WATER_LIMITS)
+    return render_template("dialysis/water_qc.html", rows=rows, sample_points=SAMPLE_POINTS, limits=WATER_LIMITS,
+                           action=WATER_ACTION, due=water_due(db))
 
 
 @bp.route("/chairs", methods=("GET", "POST"))
@@ -761,3 +866,153 @@ def chairs():
 
     rows = db.execute("SELECT * FROM dialysis_chairs ORDER BY active DESC, zone != 'General', code").fetchall()
     return render_template("dialysis/chairs.html", rows=rows, zones=ZONES)
+
+
+# ---------------- visit, charge, prescription, medicines ----------------
+
+def open_visit(db, patient_id):
+    """The patient's open outpatient / ER visit of today (the front office checks dialysis patients in)."""
+    return db.execute("""SELECT * FROM encounters WHERE patient_id = ? AND status = 'Open' AND encounter_type IN ('OP', 'ER')
+                         AND date(encounter_at) = date('now', 'localtime') ORDER BY id DESC LIMIT 1""", (patient_id,)).fetchone()
+
+
+def post_charge(db, sid):
+    """Charge a completed session once: the haemodialysis service on today's open visit (payer contracts and prior
+    approval rules apply as for any ordered service; the front office bills it). Returns a note when not charged."""
+    from .orders import place_services
+    s = db.execute("SELECT * FROM dialysis_sessions WHERE id = ?", (sid,)).fetchone()
+    if s["order_id"]:
+        return None
+    svc = db.execute("SELECT id FROM services WHERE code = ? AND active = 1", (SERVICE_CODE,)).fetchone()
+    if svc is None:
+        return "Not charged: the haemodialysis service (HD01) is missing or inactive in the Service Master."
+    e = db.execute("SELECT * FROM encounters WHERE id = ? AND status = 'Open'", (s["encounter_id"],)).fetchone() \
+        if s["encounter_id"] else open_visit(db, s["patient_id"])
+    if e is None:
+        return "Not charged: the patient has no open visit today. Check the patient in at the front office, then post the charge from the session."
+    _no, placed, errors = place_services(db, e, [(svc["id"], 1, "Routine", s["session_no"])], repeat=True)
+    if not placed:
+        return "Not charged: " + "; ".join(errors)
+    db.execute("UPDATE dialysis_sessions SET order_id = ?, encounter_id = ? WHERE id = ?", (placed[0], e["id"], sid))
+    audit("charge", "dialysis_session", sid)
+    return None
+
+
+@bp.route("/session/<int:sid>/charge", methods=("POST",))
+@requires("dialysis", "edit")
+def charge(sid):
+    db = get_db()
+    s = _session(db, sid)
+    back = url_for("dialysis.session", sid=sid)
+    if s["status"] != "Completed":
+        raise RuleError("Only a completed session is charged.", back=back)
+    note = post_charge(db, sid)
+    if note:
+        raise RuleError(note, back=back)
+    db.commit()
+    flash("Session charge posted on the visit: the front office bills it.", "success")
+    return redirect(back)
+
+
+@bp.route("/patient/<int:dp_id>/prescription", methods=("POST",))
+@requires("dialysis", "view")
+def prescribe(dp_id):
+    """The nephrologist writes and signs the dialysis prescription (doctor privilege: EMR consult)."""
+    if not can("emr_patients", "consult"):
+        abort(403)
+    db = get_db()
+    dp = _dp(db, dp_id)
+    back = url_for("dialysis.patient", dp_id=dp_id) + "#prescription"
+    f = request.form
+    errors = []
+    dur = f.get("duration_min", type=int)
+    if dur is None or not 60 <= dur <= 480:
+        errors.append("Session duration must be between 60 and 480 minutes.")
+    spw = f.get("sessions_per_week", type=int)
+    if spw is None or not 1 <= spw <= 7:
+        errors.append("Sessions per week must be between 1 and 7.")
+    bfr = f.get("blood_flow_ml_min", type=int)
+    if bfr is None or not 100 <= bfr <= 600:
+        errors.append("Blood flow must be between 100 and 600 mL/min.")
+    dry = f.get("dry_weight_kg", type=finite_float)
+    if dry is None or not 5 <= dry <= 250:
+        errors.append("Dry weight must be between 5 and 250 kg.")
+    dialyser = (f.get("dialyser") or "").strip()[:100]
+    dialysate = (f.get("dialysate") or "").strip()[:200]
+    if not dialyser or not dialysate:
+        errors.append("Enter the dialyser and the dialysate (e.g. K 2, Ca 1.25, Na 138, HCO3 32).")
+    if errors:
+        for m in errors[1:]:
+            flash(m, "error")
+        raise RuleError(errors[0], back=back)
+    db.execute("""UPDATE dialysis_patients SET duration_min = ?, sessions_per_week = ?, blood_flow_ml_min = ?, dry_weight_kg = ?,
+                  dialyser = ?, dialysate = ?, heparin_protocol = ?, presc_doctor_id = ?, presc_signed_by = ?,
+                  presc_signed_at = datetime('now', 'localtime'), updated_at = datetime('now', 'localtime'), updated_by = ?
+                  WHERE id = ?""",
+               (dur, spw, bfr, dry, dialyser, dialysate, (f.get("heparin_protocol") or "").strip()[:200] or None,
+                g.user["doctor_id"], g.user["id"], g.user["id"], dp_id))
+    audit("prescribe", "dialysis_patient", dp_id)
+    db.commit()
+    flash("Dialysis prescription signed.", "success")
+    return redirect(back)
+
+
+@bp.route("/patient/<int:dp_id>/serology", methods=("POST",))
+@requires("dialysis", "edit")
+def serology(dp_id):
+    """Record serology results: overall status (chair zone), HBV immunity and the test dates."""
+    db = get_db()
+    dp = _dp(db, dp_id)
+    back = url_for("dialysis.patient", dp_id=dp_id) + "#serology"
+    f = request.form
+    status, hbv = f.get("serology_status"), f.get("hbv_status")
+    if status not in SEROLOGY or hbv not in HBV_STATUSES:
+        raise RuleError("Choose the serology status and the hepatitis B immunity.", back=back)
+    if (status == "Hep B positive") != (hbv == "HBsAg positive"):
+        raise RuleError("Hepatitis B positive serology and HBsAg positive immunity status go together.", back=back)
+    dates = {}
+    for k in ("last_hbsag", "last_anti_hbs", "last_anti_hcv", "last_alt"):
+        v = (f.get(k) or "").strip()[:10] or dp[k]
+        if v:
+            try:
+                if date.fromisoformat(v) > date.today():
+                    raise ValueError
+            except ValueError:
+                raise RuleError("Test dates must be valid and not in the future.", back=back)
+        dates[k] = v
+    if status != dp["serology_status"] and dp["default_chair_id"]:
+        ch = db.execute("SELECT * FROM dialysis_chairs WHERE id = ?", (dp["default_chair_id"],)).fetchone()
+        if ch and chair_problem(status, ch["zone"], ch["unknown_status"]):
+            flash("The usual chair no longer fits this serology: choose another chair for the next sessions.", "warning")
+    db.execute("""UPDATE dialysis_patients SET serology_status = ?, hbv_status = ?, last_hbsag = ?, last_anti_hbs = ?,
+                  last_anti_hcv = ?, last_alt = ?, serology_checked_on = date('now', 'localtime'),
+                  updated_at = datetime('now', 'localtime'), updated_by = ? WHERE id = ?""",
+               (status, hbv, dates["last_hbsag"], dates["last_anti_hbs"], dates["last_anti_hcv"], dates["last_alt"],
+                g.user["id"], dp_id))
+    audit("serology", "dialysis_patient", dp_id, status)
+    db.commit()
+    flash("Serology saved.", "success")
+    return redirect(back)
+
+
+@bp.route("/session/<int:sid>/med", methods=("POST",))
+@requires("dialysis", "edit")
+def give_med(sid):
+    """Record a medicine given during the session (EPO, iron …) from the visit's active prescriptions."""
+    db = get_db()
+    s = _session(db, sid)
+    back = url_for("dialysis.session", sid=sid) + "#meds"
+    if s["status"] != "In progress":
+        raise RuleError("Medicines are recorded while the session is in progress.", back=back)
+    m = db.execute("""SELECT * FROM medications WHERE id = ? AND patient_id = ? AND status = 'Active' AND encounter_id = ?""",
+                   (request.form.get("medication_id", type=int), s["patient_id"], s["encounter_id"])).fetchone()
+    if m is None:
+        raise RuleError("Choose an active medicine prescribed on this visit.", back=back)
+    if db.execute("SELECT 1 FROM dialysis_session_meds WHERE session_id = ? AND medication_id = ?", (sid, m["id"])).fetchone():
+        raise RuleError("This medicine is already recorded for the session.", back=back)
+    db.execute("""INSERT INTO dialysis_session_meds (session_id, medication_id, drug, dose, route, given_by)
+                  VALUES (?, ?, ?, ?, ?, ?)""", (sid, m["id"], m["drug"], m["dose"], m["route"], g.user["id"]))
+    audit("give", "dialysis_session", sid, m["drug"])
+    db.commit()
+    flash(f"{m['drug']} recorded as given.", "success")
+    return redirect(back)

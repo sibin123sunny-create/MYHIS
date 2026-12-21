@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 406 tables, 34 domains |
+| Size today | 407 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5932,7 +5932,12 @@ diet advice, goals, follow-up). `admission_requests.diet_*` = the admission-orde
 `dialysis_chairs` (zone General / Hep B / Hep C / HIV isolation), `dialysis_patients` (enrolment, serology, dry
 weight, prescription defaults), `dialysis_access` (fistula / graft / catheter, status), `dialysis_sessions`
 (chair, shift, pre / post values, Kt/V, URR, status), `dialysis_obs` (intra-dialysis flowsheet), `dialysis_water_qc`
-(RO water tests, Pass / Fail).
+(RO water tests, Pass / Fail). Added 21 Dec: `dialysis_patients.hbv_status` / `last_hbsag` / `last_anti_hbs` /
+`last_anti_hcv` / `last_alt` (guideline test schedule), `blood_flow_ml_min`, `dialysate`, `presc_doctor_id` /
+`presc_signed_by` / `presc_signed_at` (signed prescription); `dialysis_chairs.unknown_status` (seeded UNK-01);
+`dialysis_sessions.encounter_id` / `order_id` (charge HD01 on the visit), `pre_urea` / `post_urea`;
+`dialysis_water_qc.warnings` (action levels); `dialysis_session_meds` (session, medication, drug / dose / route,
+given at / by; one per medication and session).
 
 #### Laboratory quality control (LQC)
 

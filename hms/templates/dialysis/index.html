@@ -19,6 +19,8 @@
   {% else %}{{ tr("Latest RO water-quality QC FAILED:") }} {{ last_qc.sample_point }} ({{ last_qc.tested_at|nice_date }}) — {{ last_qc.action_taken or '' }}{% endif %}
 </div>
 {% endif %}
+{% if water_due %}<div class="flash warning">{{ tr("Water tests due") }}: {% for t in water_due %}{{ tr(t) }}{% if not loop.last %} · {% endif %}{% endfor %} · <a href="{{ url_for('dialysis.water_qc') }}">{{ tr("Water QC") }}</a></div>{% endif %}
+{% if serology_overdue %}<div class="flash warning">{{ tr("Patients with serology due") }}: {{ serology_overdue }}</div>{% endif %}
 
 <form class="toolbar" method="get">
   <input type="date" name="date" value="{{ day }}" aria-label="{{ tr('Session date') }}">

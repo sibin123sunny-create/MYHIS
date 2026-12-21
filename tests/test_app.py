@@ -18270,6 +18270,9 @@ def test_dialysis_isolation_sessions_water_qc(client, app):
     }, follow_redirects=True).get_data(as_text=True)
     assert "Vascular access recorded." in r and "Left radiocephalic" in r
 
+    # the nephrologist signs the prescription (needed before the first session)
+    client.post(pt_url + "/prescription", data={"_csrf": t, "dry_weight_kg": "70", "sessions_per_week": "3", "duration_min": "240",
+                                                 "blood_flow_ml_min": "300", "dialyser": "FX80", "dialysate": "K 2, Ca 1.25"})
     # schedule: refused on General chair, booked on HBV-01, duplicate refused
     today = date.today().isoformat()
     r = client.post("/dialysis/schedule", data={
@@ -18518,3 +18521,95 @@ def test_dietary_nurse_order_and_dietitian_change_confirmation(client, app):
         db = get_db()
         assert db.execute("SELECT diet_name FROM diet_orders WHERE admission_id = ? AND status = 'Active'", (aid,)).fetchone()[0] == "Diabetic diet"
         assert db.execute("SELECT confirmed_via, read_back FROM diet_order_requests ORDER BY id DESC").fetchone()[:] == ("Phone", 1)
+
+
+def test_dialysis_serology_prescription_ktv_charge_and_water(client, app):
+    """Dialysis improvements: unknown serology only on the unknown-viral-status chair and the guideline schedule of
+    tests due; a session needs the signed prescription; one session per patient per shift; Kt/V (Daugirdas II) / URR
+    from urea; the completed session is charged on the open visit; EPO given in the session; water action levels."""
+    from hms.dialysis import chair_problem, spktv, serology_due, water_warnings
+    assert chair_problem("Unknown", "General", 0) is not None and chair_problem("Unknown", "General", 1) is None
+    assert chair_problem("Negative", "General", 1) is not None
+    assert spktv(150, 45, 4, 2.4, 70) == (1.42, 70.0) and spktv(45, 150, 4, 2, 70) == (None, None)
+    old = (date.today() - timedelta(days=60)).isoformat()
+    due = serology_due({"serology_status": "Negative", "hbv_status": "Susceptible", "last_hbsag": old, "last_anti_hbs": None,
+                        "last_anti_hcv": date.today().isoformat(), "last_alt": date.today().isoformat()})
+    assert due == ["HBsAg (monthly – HBV susceptible)"]
+    assert "Admission serology" in serology_due({"serology_status": "Unknown", "hbv_status": None})[0]
+    assert water_warnings(endotoxin=0.15, bacteria=60) and not water_warnings(endotoxin=0.3, bacteria=10)
+
+    login(client)
+    check_in(client, 2)
+    with app.app_context():
+        db = get_db()
+        enc = db.execute("SELECT id, patient_id FROM encounters WHERE status = 'Open' ORDER BY id DESC").fetchone()
+        mrn = db.execute("SELECT mrn FROM patients WHERE id = ?", (enc["patient_id"],)).fetchone()[0]
+        chairs = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM dialysis_chairs")}
+        assert "UNK-01" in chairs and db.execute("SELECT 1 FROM services WHERE code = 'HD01'").fetchone()
+    t = token(client, "/dialysis/patients")
+    r = client.post("/dialysis/patients", data={"_csrf": t, "mrn": mrn, "serology_status": "Unknown", "dry_weight_kg": "70",
+                                                "default_chair_id": chairs["HD-01"]}, follow_redirects=True).get_data(as_text=True)
+    assert "unknown viral status chair" in r
+    client.post("/dialysis/patients", data={"_csrf": t, "mrn": mrn, "serology_status": "Unknown", "dry_weight_kg": "70",
+                                            "default_chair_id": chairs["UNK-01"]})
+    with app.app_context():
+        dp_id = get_db().execute("SELECT id FROM dialysis_patients").fetchone()[0]
+    pt_url = f"/dialysis/patient/{dp_id}"
+    t = token(client, pt_url)
+    assert "Admission serology" in client.get(pt_url).get_data(as_text=True)
+    today = date.today().isoformat()
+    assert "Hepatitis B positive serology" in client.post(pt_url + "/serology", data={
+        "_csrf": t, "serology_status": "Negative", "hbv_status": "HBsAg positive"}, follow_redirects=True).get_data(as_text=True)
+    r = client.post(pt_url + "/serology", data={"_csrf": t, "serology_status": "Negative", "hbv_status": "Vaccine immune",
+                                                "last_hbsag": today, "last_anti_hbs": today, "last_anti_hcv": today,
+                                                "last_alt": today}, follow_redirects=True).get_data(as_text=True)
+    assert "Serology saved." in r and "usual chair no longer fits" in r
+    client.post(pt_url + "/update", data={"_csrf": t, "default_chair_id": chairs["HD-01"], "status": "Active"})
+    # booking: one session per patient per shift
+    client.post("/dialysis/schedule", data={"_csrf": t, "dp_id": dp_id, "chair_id": chairs["HD-01"], "session_date": today,
+                                            "shift": "Morning"})
+    assert "already has a session in that shift" in client.post("/dialysis/schedule", data={
+        "_csrf": t, "dp_id": dp_id, "chair_id": chairs["HD-02"], "session_date": today, "shift": "Morning"},
+        follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM dialysis_sessions").fetchone()[0]
+    surl = f"/dialysis/session/{sid}"
+    st = token(client, surl)
+    assert "must sign the dialysis prescription" in client.post(surl + "/pre", data={"_csrf": st, "pre_weight_kg": "72.4"},
+                                                                follow_redirects=True).get_data(as_text=True)
+    assert "Blood flow" in client.post(pt_url + "/prescription", data={"_csrf": t, "dry_weight_kg": "70", "sessions_per_week": "3",
+                                                                        "duration_min": "240", "dialyser": "FX80", "dialysate": "K 2"},
+                                       follow_redirects=True).get_data(as_text=True)
+    client.post(pt_url + "/prescription", data={"_csrf": t, "dry_weight_kg": "70", "sessions_per_week": "3", "duration_min": "240",
+                                                "blood_flow_ml_min": "320", "dialyser": "FX80", "dialysate": "K 2, Ca 1.25, Na 138"})
+    client.post(surl + "/pre", data={"_csrf": st, "pre_weight_kg": "72.4", "pre_bp_sys": "138", "pre_bp_dia": "80"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT encounter_id FROM dialysis_sessions WHERE id = ?", (sid,)).fetchone()[0] == enc["id"]
+        mid = db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, status)
+                            VALUES (?, ?, 'Epoetin alfa', '4000 IU', 'IV', 'Active')""", (enc["patient_id"], enc["id"])).lastrowid
+        db.commit()
+    assert "Epoetin alfa" in client.get(surl).get_data(as_text=True)
+    assert "recorded as given" in client.post(surl + "/med", data={"_csrf": st, "medication_id": mid},
+                                              follow_redirects=True).get_data(as_text=True)
+    assert "already recorded" in client.post(surl + "/med", data={"_csrf": st, "medication_id": mid},
+                                             follow_redirects=True).get_data(as_text=True)
+    # Kt/V calculated from urea; the session is charged on the open visit
+    assert "could not be calculated" in client.post(surl + "/complete", data={"_csrf": st, "post_weight_kg": "70",
+                                                                              "pre_urea": "40", "post_urea": "60"},
+                                                    follow_redirects=True).get_data(as_text=True)
+    client.post(surl + "/complete", data={"_csrf": st, "post_weight_kg": "70", "actual_uf_ml": "2400", "pre_urea": "150",
+                                          "post_urea": "45"})
+    with app.app_context():
+        db = get_db()
+        s = db.execute("SELECT * FROM dialysis_sessions WHERE id = ?", (sid,)).fetchone()
+        assert s["status"] == "Completed" and s["urr_pct"] == 70.0 and 1.2 < s["ktv"] < 1.6 and s["order_id"]
+        o = db.execute("SELECT o.encounter_id, v.code FROM service_orders o JOIN services v ON v.id = o.service_id WHERE o.id = ?",
+                       (s["order_id"],)).fetchone()
+        assert o["encounter_id"] == enc["id"] and o["code"] == "HD01"
+    # water: action level warns, due list shrinks once tested
+    qt = token(client, "/dialysis/water-qc")
+    assert "Bacterial culture (monthly)" in client.get("/dialysis/water-qc").get_data(as_text=True)
+    r = client.post("/dialysis/water-qc", data={"_csrf": qt, "sample_point": "RO outlet", "chlorine_ppm": "0.02",
+                                                "endotoxin_eu_ml": "0.15", "bacteria_cfu_ml": "60"}, follow_redirects=True).get_data(as_text=True)
+    assert "Action level" in r and "Bacterial culture (monthly)" not in r.split("Record water QC")[0]

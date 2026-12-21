@@ -56,6 +56,8 @@ Look things up in these as needed:
   Dietary rules (21 Dec, user): the doctor orders the diet (EMR, starts at once); a nurse writes a named doctor's
   order that waits for the dietitian; a dietitian's change of an existing diet needs the doctor's confirmation (EMR,
   or phone + read-back); food-allergy groups must be excluded; extra and companion meals by doctor or nurse.
+  Dialysis rules (21 Dec): unknown serology only on the unknown-viral-status chair; signed prescription before the
+  first session; one session per patient per shift; the completed session is charged (HD01) on the open visit.
   Built 20–21 Dec (see CLAUDE.md → Built so far and handoff.md 02): maternity / NICU, ICU, clinical pharmacy,
   histopathology, microbiology, mortuary, medical records, rehabilitation, payer contracts, oncology, patient share,
   finance front end (FA1–FA5), general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control (LQC).

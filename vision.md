@@ -19,8 +19,8 @@ Overall about **68 %** of this catalogue is built (estimate: share of each modul
 
 Built on 20–21 Dec: clinical pharmacy, histopathology, microbiology, mortuary, medical records, rehabilitation, oncology,
 payer contracts and patient share, the finance front end (receipts, advances, corporate credit, reconciliation, petty
-cash), the general ledger (GL1–GL4), HR & payroll (HR1–HR6) and laboratory quality control. Not started: Dialysis, Home
-Healthcare & Telemedicine, Dietary, Biomedical & Assets, Ambulance, Patient Portal. Waiting on outside parties: ZATCA
+cash), the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control, dietary & nutrition and
+dialysis. Not started: Home Healthcare & Telemedicine, Biomedical & Assets, Ambulance, Patient Portal. Waiting on outside parties: ZATCA
 Fatoora onboarding, live CHI / NPHIES, national platforms (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN, Qiwa / Mudad /
 GOSI), LIS / PACS vendor interfaces.
 
@@ -31,7 +31,7 @@ GOSI), LIS / PACS vendor interfaces.
 | 4. Revenue Cycle, Supply Chain & Enterprise ERP | ≈ 36% |
 | 5. Governance, Patient Engagement & Platform Core | ≈ 54% |
 
-Not started: Dialysis, Home Healthcare & Telemedicine, Dietary, Mortuary, Biomedical & Assets,
+Not started: Home Healthcare & Telemedicine, Biomedical & Assets,
 Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding, live CHI / NPHIES, national platforms
 (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN), LIS / PACS vendor interfaces.
 
@@ -116,7 +116,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Dialysis (Nephrology)
 
-* **Status (21 Dec 2026):** ~90% built – haemodialysis chair board & scheduling with hard-blocked **CBAHI** Hep B/C/HIV serology isolation, patient registry & prescriptions, vascular access history, pre/intra/post-dialysis flowsheet (auto target UF, dialyser lot/consumables, BP/HR/VP/TMP alerts), Kt/V & URR % adequacy tracking, printable run sheet, and RO water-quality QC log (AAMI/CBAHI limits); gaps: automated session billing, monthly Kt/V trend chart SVG.
+* **Status (21 Dec 2026):** ~80% built – haemodialysis enrolment, chairs with serology isolation and the unknown-status chair, guideline serology schedule, signed prescription, flowsheet with alerts, Kt/V / URR from urea, session charge, EPO / iron given, RO water QC with action levels; gaps: peritoneal / home dialysis, monthly lab dashboards, nephrology clinic follow-up.
 * **Screens:** Haemodialysis Chair Scheduling; Pre/Intra/Post-Dialysis Flowsheet (dry weight, ultrafiltration, BP, access site); Dialyser & Consumable Tracking; Vascular Access History; Monthly Lab Trending (Kt/V).
 * **Flows:** Schedule → Pre-dialysis weight/access check → Machine setup → Hourly intra-dialysis monitoring → Post-dialysis check & billing.
 * **Saudi Alignment:** **CBAHI** infection control (serology isolation chairs for Hep B/C) & water quality QC logs.

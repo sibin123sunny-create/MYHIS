@@ -1776,6 +1776,19 @@ Aligned with **CBAHI** haemodialysis infection-control and AAMI water-quality st
 - **Safety rules:** `chair_problem()` hard-blocks serology zone mismatches (Hep B/C/HIV positive patients must use matching isolation chair; Negative/Unknown cannot use isolation chairs). No chair double-booking per date & shift. `evaluate_water_qc()` auto-fails hardness > 17 ppm, chlorine > 0.1 ppm, endotoxin ≥ 0.25 EU/mL, or bacteria ≥ 100 CFU/mL (requires corrective action). Auto target UF from pre-weight minus dry weight; Kt/V < 1.2 flagged.
 - **Tests:** `test_dialysis_isolation_sessions_water_qc`, `test_dialysis_pages_in_arabic` in `tests/test_app.py`.
 
+
+**HD fixes (21 Dec, user: "check the dialysis module also" → "finish Dietary first then the dialysis module"):**
+checked against the MOH / GDIPC *Guidelines for Infection Prevention and Control in Dialysis Settings* (hepatitis B
+results known before dialysis, otherwise the unknown-viral-status machine; HBV-susceptible HBsAg monthly, anti-HBs
+yearly for vaccine responders, anti-HCV-negative ALT monthly and anti-HCV 6-monthly; HBV-positive strictly
+segregated), KDOQI (spKt/V ≥ 1.2 by Daugirdas II; URR) and AAMI / ISO 23500 dialysis water (action level 50 % of the
+maximum: bacteria 50 CFU/mL, endotoxin 0.125 EU/mL). Built: unknown-viral-status chair and rules, serology record with
+the test schedule (patient page, board count, flash at booking), nephrologist-signed prescription (blood flow,
+dialysate; required before a session starts), one session per patient per shift, Kt/V / URR calculated from urea,
+completed sessions charged (service HD01 on the day's open visit through the ordering engine, so payer contracts /
+prior approval apply; *Post charge* later when the patient wasn't checked in), EPO / iron prescribed on the visit and
+recorded as given in the session, water action-level warnings and tests due. Not built: HCV RNA / anti-HBc tracking
+per test result (dates only), monthly lab panel (Hb, ferritin, PTH) dashboards, home / peritoneal dialysis.
 ## DIET — Dietary & Nutrition (21 Dec – built)
 
 Aligned with **CBAHI** inpatient nutritional screening (within 24 hours of admission) and therapeutic diet safety:

@@ -4,11 +4,13 @@
 <div class="head">
   <div>
     <h1>{{ tr("RO water-quality QC") }}</h1>
-    <p class="muted">{{ tr("Limits: hardness ≤ 17 ppm, chlorine ≤ 0.1 ppm, endotoxin < 0.25 EU/mL, bacteria < 100 CFU/mL.") }}</p>
+    <p class="muted">{{ tr("Limits: hardness ≤ 17 ppm, chlorine ≤ 0.1 ppm, endotoxin < 0.25 EU/mL, bacteria < 100 CFU/mL.") }}
+      {{ tr("Action levels (act before the limit): endotoxin 0.125 EU/mL, bacteria 50 CFU/mL.") }}</p>
   </div>
   <div class="actions"><a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("← Dialysis") }}</a></div>
 </div>
 
+{% if due %}<div class="flash warning">{{ tr("Water tests due") }}: {% for t in due %}{{ tr(t) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
 {% if can('dialysis', 'create') %}
 <section class="card">
   <h2>{{ tr("Record water QC") }}</h2>
@@ -43,7 +45,7 @@
         <td>{{ r.endotoxin_eu_ml if r.endotoxin_eu_ml is not none else '—' }}</td>
         <td>{{ r.bacteria_cfu_ml if r.bacteria_cfu_ml is not none else '—' }}</td>
         <td><span class="badge {{ 'paid' if r.status == 'Pass' else 'allergy' }}">{{ tr(r.status) }}</span></td>
-        <td>{{ r.action_taken or '—' }}</td>
+        <td>{{ r.action_taken or '—' }}{% if r.warnings %}<div class="small">⚠ {{ r.warnings }}</div>{% endif %}</td>
       </tr>
     {% else %}
       <tr><td colspan="8" class="muted">{{ tr("No water QC records yet.") }}</td></tr>

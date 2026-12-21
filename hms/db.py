@@ -393,6 +393,24 @@ EXTRA_COLUMNS = [
     ("admission_requests", "diet_consistency", "TEXT"),
     ("admission_requests", "diet_exclusions", "TEXT"),
     ("admission_requests", "diet_note", "TEXT"),
+    # Dialysis improvements (21 Dec): serology schedule (MOH / GDIPC dialysis IPC guideline), prescription signed by the
+    # nephrologist, session charge, urea for Kt/V, the "unknown viral status" chair
+    ("dialysis_patients", "hbv_status", "TEXT"),        # Susceptible | Vaccine immune | Naturally immune | HBsAg positive | Unknown
+    ("dialysis_patients", "last_hbsag", "TEXT"),
+    ("dialysis_patients", "last_anti_hbs", "TEXT"),
+    ("dialysis_patients", "last_anti_hcv", "TEXT"),
+    ("dialysis_patients", "last_alt", "TEXT"),
+    ("dialysis_patients", "blood_flow_ml_min", "INTEGER"),
+    ("dialysis_patients", "dialysate", "TEXT"),
+    ("dialysis_patients", "presc_doctor_id", "INTEGER REFERENCES doctors(id)"),
+    ("dialysis_patients", "presc_signed_by", "INTEGER REFERENCES users(id)"),
+    ("dialysis_patients", "presc_signed_at", "TEXT"),
+    ("dialysis_chairs", "unknown_status", "INTEGER NOT NULL DEFAULT 0"),
+    ("dialysis_sessions", "encounter_id", "INTEGER REFERENCES encounters(id)"),
+    ("dialysis_sessions", "order_id", "INTEGER REFERENCES service_orders(id)"),
+    ("dialysis_sessions", "pre_urea", "REAL"),
+    ("dialysis_sessions", "post_urea", "REAL"),
+    ("dialysis_water_qc", "warnings", "TEXT"),
 ]
 
 
