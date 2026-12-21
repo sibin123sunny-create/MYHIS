@@ -171,6 +171,7 @@ The module list further down is the full target roadmap; this section records wh
   > 10 %, temperature, poor feeding, significant jaundice, cord, abnormal metabolic / hearing refer / CCHD fail;
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
+- **Dietary & Nutrition (DIET, 21 Dec):** `dietary.py` (blueprint `dietary` /dietary, module *Dietary & Nutrition*, menu `dietary` view / create / edit / print, granted by hand): seeded master of 14 therapeutic/regular/texture/fluid/NPO/enteral diet types (`diet_types`), inpatient diet orders (`diet_orders`, one Active per admission; food-allergy safety confirmation required for non-NPO diets; switching to NPO cancels today's Planned trays), 24-hour nutritional screening (`nutrition_screens`: BMI, MST/NRS score, Low/Moderate/High risk, auto dietitian referral, assessment & care plan), idempotent kitchen production sheet (`diet_trays`) with food-allergy snapshots, printable kitchen sheet and bilingual meal tray card (Code 128 barcode + allergy warning), bedside delivery and intake % tracking; `diet_orders`, `nutrition_screens`, `diet_trays` in `merge.MOVE`.
 - **Laboratory quality control (LQC, 21 Dec):** `lab_qc.py` (blueprint `labqc` /service/lab/qc, menu `lab_qc` view /
   create / approve in Service Management → Laboratory, granted by hand; templates in `templates/lab/`): control lots
   (approve), QC runs (create) → `westgard(current, history)` / `run_status`, corrective action required before the next
@@ -1080,7 +1081,7 @@ The module list further down is the full target roadmap; this section records wh
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll`, `hr_perf`, `hr_exit`, `lab_qc` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll`, `hr_perf`, `hr_exit`, `lab_qc`, `dietary` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
 
 ---
 

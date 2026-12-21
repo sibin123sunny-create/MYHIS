@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dietary & Nutrition") }} · {{ adm.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ adm.patient_name }} {% if order %}<span class="badge {{ 'allergy' if order.diet_category == 'NPO' or order.consistency == 'NPO' else 'paid' }}">{{ order.diet_name }}</span>{% else %}<span class="badge note-pending">{{ tr("No diet order") }}</span>{% endif %}</h1>
+    <p class="muted">
+      <span class="mono">{{ adm.mrn }}</span>
+      {% if adm.date_of_birth %} · {{ age(adm.date_of_birth) }} {{ tr("yrs") }}{% endif %}
+      {% if adm.gender %} · {{ tr(adm.gender) }}{% endif %}
+      {% if adm.bed_no %} · {{ adm.ward }} {{ adm.bed_no }}{% endif %}
+      · {{ tr("Admitted") }} {{ adm.admitted_at|nice_date }}
+    </p>
+  </div>
+  <div class="actions">
+    {% if can('adt_inpatients', 'view') %}<a class="btn ghost" href="{{ url_for('adt.view', aid=adm.id) }}">{{ tr("Admission") }}</a>{% endif %}
+    {% if can('emr_patients', 'view') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=adm.patient_id, eid=adm.encounter_id) }}">{{ tr("EMR") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('dietary.kitchen') }}">{{ tr("Kitchen production") }}</a>
+    <a class="btn ghost" href="{{ url_for('dietary.index') }}">{{ tr("← Dietary & Nutrition") }}</a>
+  </div>
+</div>
+
+{% if foods %}
+<div class="flash error" role="alert">
+  <strong>{{ tr("Food allergy") }}:</strong>
+  {% for f in foods %}{{ f.allergen }} ({{ tr(f.severity) }}){% if not loop.last %}, {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<section class="card" id="order">
+  <h2>{{ tr("Active diet order") }}</h2>
+  {% if order %}
+  <dl class="kv">
+    <dt>{{ tr("Diet type") }}</dt><dd><strong>{{ order.diet_name }}</strong> ({{ tr(order.diet_category) }})</dd>
+    <dt>{{ tr("Consistency") }}</dt><dd>{{ tr(order.consistency) }}</dd>
+    <dt>{{ tr("Calories / fluid limit") }}</dt><dd>{{ order.kcal_target if order.kcal_target is not none else '—' }} kcal / {{ (order.fluid_limit_ml ~ ' mL') if order.fluid_limit_ml else '—' }}</dd>
+    <dt>{{ tr("Restrictions") }}</dt><dd>{{ order.restrictions or '—' }}</dd>
+    {% if order.allergen_override %}<dt>{{ tr("Allergy safety note") }}</dt><dd>{{ order.allergen_override }}</dd>{% endif %}
+    <dt>{{ tr("Notes") }}</dt><dd>{{ order.notes or '—' }}</dd>
+    <dt>{{ tr("Ordered") }}</dt><dd>{{ order.started_at|nice_date }} {{ order.started_at[11:16]|time12 }}{% if order.ordered_by_name %} · {{ order.ordered_by_name }}{% endif %}</dd>
+  </dl>
+  {% if can('dietary', 'edit') %}
+  <form method="post" action="{{ url_for('dietary.stop_order', oid=order.id) }}" class="inline-row" data-confirm="{{ tr('Stop this diet order?') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="stop_reason" maxlength="300" placeholder="{{ tr('Reason for stopping') }}" aria-label="{{ tr('Reason for stopping') }}" required>
+    <button class="btn danger small">{{ tr("Stop diet order") }}</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <p class="muted">{{ tr("No active diet order for this admission.") }}</p>
+  {% endif %}
+
+  {% if adm.status in ('Admitted', 'Discharge advised') and can('dietary', 'create') %}
+  <details {% if not order %}open{% endif %}>
+    <summary class="small">{{ tr("Change diet order") if order else tr("Place diet order") }}</summary>
+    <form method="post" action="{{ url_for('dietary.order_diet', aid=adm.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fgrid">
+        <div class="fld span2">
+          <label>{{ tr("Diet type") }}<b class="star">*</b></label>
+          <select name="diet_type_id" required>
+            <option value=""></option>
+            {% for dt in diet_types %}
+              <option value="{{ dt.id }}">{{ dt.name }} ({{ dt.code }} · {{ tr(dt.category) }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="fld">
+          <label>{{ tr("Consistency") }}</label>
+          <select name="consistency">
+            {% for c in consistencies %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="fld">
+          <label>{{ tr("Calorie target (kcal)") }}</label>
+          <input type="number" name="kcal_target" min="0" max="6000">
+        </div>
+        <div class="fld">
+          <label>{{ tr("Fluid limit (mL/day)") }}</label>
+          <input type="number" name="fluid_limit_ml" min="0" max="5000">
+        </div>
+        <div class="fld span2">
+          <label>{{ tr("Dietary restrictions") }}</label>
+          <input name="restrictions" maxlength="300" placeholder="{{ tr('e.g. no nuts, lactose-free, low salt') }}">
+        </div>
+        {% if foods %}
+        <div class="fld span2">
+          <label>{{ tr("Allergy safety confirmation") }}<b class="star">*</b></label>
+          <input name="allergen_override" maxlength="300" placeholder="{{ tr('Confirm allergens excluded from this diet') }}" required>
+        </div>
+        {% endif %}
+        <div class="fld span4">
+          <label>{{ tr("Notes") }}</label>
+          <input name="notes" maxlength="500">
+        </div>
+      </div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save diet order") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if order_history|length > (1 if order else 0) %}
+  <details>
+    <summary class="small">{{ tr("Order history") }} ({{ order_history|length }})</summary>
+    <div class="table-wrap"><table>
+      <thead><tr><th>{{ tr("Diet type") }}</th><th>{{ tr("Consistency") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Started") }}</th><th>{{ tr("Stopped") }}</th><th>{{ tr("Reason") }}</th></tr></thead>
+      <tbody>
+      {% for o in order_history %}
+        <tr class="{{ 'muted' if o.status == 'Stopped' }}">
+          <td>{{ o.diet_name }}</td>
+          <td>{{ tr(o.consistency) }}</td>
+          <td><span class="badge {{ 'paid' if o.status == 'Active' else 'enc-closed' }}">{{ tr(o.status) }}</span></td>
+          <td class="nowrap">{{ o.started_at|nice_date }} {{ o.started_at[11:16]|time12 }}</td>
+          <td class="nowrap">{% if o.stopped_at %}{{ o.stopped_at|nice_date }} {{ o.stopped_at[11:16]|time12 }}{% else %}—{% endif %}</td>
+          <td>{{ o.stop_reason or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card" id="screening">
+  <h2>{{ tr("Nutritional screening (24h)") }} <span class="badge {{ 'paid' if screen_state == 'Completed' else ('allergy' if screen_state == 'Overdue' else 'note-pending') }}">{{ tr(screen_state) }}</span></h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Weight / Height / BMI") }}</th><th>{{ tr("Weight loss") }}</th><th>{{ tr("Score / Risk") }}</th><th>{{ tr("Assessment & plan") }}</th></tr></thead>
+    <tbody>
+    {% for s in screens %}
+      <tr>
+        <td class="nowrap">{{ s.screened_at|nice_date }}<div class="small muted">{{ s.screened_by_name or '—' }}</div></td>
+        <td class="nowrap">{{ s.weight_kg if s.weight_kg is not none else '—' }} kg / {{ s.height_cm if s.height_cm is not none else '—' }} cm{% if s.bmi is not none %}<div class="small muted">BMI {{ s.bmi }}</div>{% endif %}</td>
+        <td>{{ tr(s.weight_loss) }}{% if s.poor_intake %}<div class="small muted">{{ tr("Poor intake") }}</div>{% endif %}{% if s.severe_illness %}<div class="small muted">{{ tr("Acute / severe illness") }}</div>{% endif %}</td>
+        <td>
+          <span class="badge {{ 'allergy' if s.risk_level == 'High' else ('note-pending' if s.risk_level == 'Moderate' else 'paid') }}">{{ tr(s.risk_level) }} ({{ s.score }})</span>
+          {% if s.needs_dietitian %}<div class="small muted">{{ tr("Dietitian assessment needed") }}</div>{% endif %}
+        </td>
+        <td>
+          {% if s.assessment_notes %}<div>{{ s.assessment_notes }}</div>{% endif %}
+          {% if s.plan %}<div class="small muted"><strong>{{ tr("Plan") }}:</strong> {{ s.plan }}</div>{% endif %}
+          {% if s.follow_up_date %}<div class="small muted">{{ tr("Follow-up") }}: {{ s.follow_up_date|nice_date }}</div>{% endif %}
+          {% if can('dietary', 'edit') %}
+          <details>
+            <summary class="small">{{ tr("Dietitian assessment") }}</summary>
+            <form method="post" action="{{ url_for('dietary.assess', sid=s.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <div class="fgrid">
+                <div class="fld span2"><label>{{ tr("Assessment notes") }}</label><input name="assessment_notes" maxlength="1000" value="{{ s.assessment_notes or '' }}"></div>
+                <div class="fld span2"><label>{{ tr("Nutrition care plan") }}</label><input name="plan" maxlength="1000" value="{{ s.plan or '' }}"></div>
+                <div class="fld"><label>{{ tr("Follow-up date") }}</label><input type="date" name="follow_up_date" value="{{ s.follow_up_date or '' }}"></div>
+              </div>
+              <div class="form-actions"><button class="btn small primary">{{ tr("Save assessment") }}</button></div>
+            </form>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("No nutritional screen recorded yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+
+  {% if can('dietary', 'create') %}
+  <details {% if not screens %}open{% endif %}>
+    <summary class="small">{{ tr("Record nutritional screen") }}</summary>
+    <form method="post" action="{{ url_for('dietary.screen', aid=adm.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fgrid">
+        <div class="fld"><label>{{ tr("Weight (kg)") }}</label><input type="number" step="0.1" name="weight_kg" min="0.5" max="350"></div>
+        <div class="fld"><label>{{ tr("Height (cm)") }}</label><input type="number" step="0.1" name="height_cm" min="30" max="250"></div>
+        <div class="fld"><label>{{ tr("Unintended weight loss") }}</label>
+          <select name="weight_loss">{% for w in weight_loss_opts %}<option value="{{ w }}">{{ tr(w) }}</option>{% endfor %}</select>
+        </div>
+        <div class="fld"><label><input type="checkbox" name="poor_intake" value="1"> {{ tr("Poor appetite / reduced intake") }}</label></div>
+        <div class="fld"><label><input type="checkbox" name="severe_illness" value="1"> {{ tr("Acute / severe illness") }}</label></div>
+        <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="assessment_notes" maxlength="500"></div>
+      </div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save screen") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card" id="trays">
+  <h2>{{ tr("Meal trays & intake") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Tray") }}</th><th>{{ tr("Date / Meal") }}</th><th>{{ tr("Diet") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Intake") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for t in trays %}
+      <tr>
+        <td class="mono nowrap">{{ t.tray_no }}{% if can('dietary', 'print') %}<div><a class="small" href="{{ url_for('dietary.tray_card', tid=t.id) }}" target="_blank">{{ tr("Tray card") }}</a></div>{% endif %}</td>
+        <td class="nowrap">{{ t.meal_date|nice_date }} · {{ tr(t.meal_slot) }}</td>
+        <td>
+          {{ t.diet_name }} <span class="muted small">({{ tr(t.consistency) }})</span>
+          {% if t.allergens %}<div class="small"><span class="badge allergy">{{ t.allergens }}</span></div>{% endif %}
+        </td>
+        <td><span class="badge {{ 'paid' if t.status == 'Delivered' else ('allergy' if t.status in ('Held', 'Cancelled') else 'note-pending') }}">{{ tr(t.status) }}</span></td>
+        <td>{% if t.intake_pct is not none %}{{ t.intake_pct }}%{% if t.intake_note %}<div class="small muted">{{ t.intake_note }}</div>{% endif %}{% else %}—{% endif %}</td>
+        <td>
+          {% if can('dietary', 'edit') and t.status != 'Cancelled' %}
+          <form method="post" action="{{ url_for('dietary.tray_status', tid=t.id) }}" class="inline-row">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="back" value="patient">
+            <select name="status" aria-label="{{ tr('Status') }}">
+              {% for s in tray_statuses %}<option value="{{ s }}" {% if s == t.status %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}
+            </select>
+            <select name="intake_pct" aria-label="{{ tr('Intake') }}">
+              <option value="">{{ tr("Intake %") }}</option>
+              {% for p in intake_pcts %}<option value="{{ p }}" {% if t.intake_pct is not none and t.intake_pct|string == p %}selected{% endif %}>{{ p }}%</option>{% endfor %}
+            </select>
+            <button class="btn small">{{ tr("Update") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No meal trays generated yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

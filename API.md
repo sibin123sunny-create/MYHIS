@@ -919,6 +919,22 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/insurance/nphies/preauth/<int:paid>/poll` | `nphies_msg.preauth_poll` | nphies_messages | Send NPHIES `Poll` bundle for deferred `ClaimResponse` and update pre-authorisation decision (edit + `ins_preauth:edit`). |
 | POST | `/insurance/nphies/preauth/<int:paid>/communicate` | `nphies_msg.preauth_communicate` | nphies_messages | Send NPHIES `Communication` follow-up with optional clinical notes and authorised result attachments (create + `ins_preauth:edit`). |
 
+#### Dietary & Nutrition
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/dietary/` | `dietary.index` | dietary | Inpatient dietary board: bed, active diet order, food allergies, 24-hour nutritional screening status, trays today; tabs `All`, `Screening due`, `No diet order`, `High risk`, `NPO`, `Food allergy`. |
+| GET | `/dietary/admission/<int:aid>` | `dietary.patient` | dietary | Patient dietary chart: food-allergy banner, active & past diet orders, 24-hour nutritional screens & dietitian assessments, meal trays & intake. |
+| POST | `/dietary/admission/<int:aid>/order` | `dietary.order_diet` | dietary | Place or change the active diet order (`create`; requires allergy confirmation note if active Food allergies exist; switching to NPO cancels today's Planned trays). |
+| POST | `/dietary/order/<int:oid>/stop` | `dietary.stop_order` | dietary | Stop an active diet order with `stop_reason` (`edit`). |
+| POST | `/dietary/admission/<int:aid>/screen` | `dietary.screen` | dietary | Record a nutritional risk screen (`create`; computes BMI, score, Low/Moderate/High risk, auto-flags dietitian review). |
+| POST | `/dietary/screen/<int:sid>/assess` | `dietary.assess` | dietary | Record or update the dietitian assessment note, care plan and follow-up date (`edit`). |
+| GET,POST | `/dietary/kitchen` | `dietary.kitchen` | dietary | Kitchen production sheet by `meal_date` and `meal_slot`; POST (`create`) generates trays idempotently for active non-NPO diet orders with food-allergy snapshots. |
+| POST | `/dietary/tray/<int:tid>/status` | `dietary.tray_status` | dietary | Update tray status (`Planned` / `Prepared` / `Delivered` / `Held` / `Cancelled`) and bedside intake % (`edit`). |
+| GET | `/dietary/kitchen/print` | `dietary.kitchen_print` | dietary | Printable kitchen production sheet (print, audited). |
+| GET | `/dietary/tray/<int:tid>/card` | `dietary.tray_card` | dietary | Printable bilingual meal tray card with Code 128 barcode and food-allergy warning (print, audited). |
+| GET,POST | `/dietary/setup` | `dietary.setup` | dietary | Diet types master: add, edit, activate / deactivate (`edit` on POST). |
+
 #### Housekeeping
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |

@@ -248,7 +248,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
+> **Latest handover: section 68 (DIET Dietary & Nutrition – 47/47 targeted checks + `i18n-missing` = 0), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
 
 0. **Current state (21 Dec 2026):** everything in section 02 is on `origin/main` (358 tests). Next roadmap modules
    (`vision.md` gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis, biomedical
@@ -2944,4 +2944,35 @@ Don't start these until the user says so.
   `{"permission":"allow"}` before them, so an agent must not enable it; the user enables it with
   `claude plugin enable ruflo-core@ruflo` if wanted. Nothing from ruflo is in this repository.
 - Then the next roadmap modules (vision.md gaps): dietary & nutrition, home healthcare & telemedicine, patient portal.
+
+## 68 · Session Handover — 2026-12-21 (Antigravity → next agent): DIET – Dietary & Nutrition
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Antigravity (Gemini). **Branch:** `main`. **Base commit:** `a11dd5f` (section 67).
+
+### Session History & Objective
+- User asked to read all 13 docs and suggest what is next, then chose: "lets build Dietary & Nutrition next".
+- Built the complete Dietary & Nutrition module aligned with CBAHI 24-hour inpatient nutritional screening and therapeutic diet safety.
+
+### What Changed
+- **New `hms/dietary.py`:** blueprint `dietary` (`/dietary`), 11 routes (`index`, `patient`, `order_diet`, `stop_order`, `screen`, `assess`, `kitchen`, `tray_status`, `kitchen_print`, `tray_card`, `setup`), `seed_dietary` (14 starter diet types), `compute_bmi`, `compute_screen_score`.
+- **New templates (`hms/templates/dietary/`):** `index.html`, `patient.html`, `kitchen.html`, `kitchen_print.html`, `tray_card.html` (bilingual `patient_print` with Code 128 barcode + allergy box), `setup.html`.
+- **`hms/schema.sql`:** added `diet_types`, `diet_orders`, `nutrition_screens`, `diet_trays` + indexes.
+- **`hms/db.py`:** calls `seed_dietary(db)` in `migrate()`.
+- **`hms/__init__.py` & `hms/modules.py`:** registered `dietary` module/menu (`view`, `create`, `edit`, `print`, granted by hand) and blueprint.
+- **`hms/merge.py`:** added `diet_orders`, `nutrition_screens`, `diet_trays` to `MOVE`.
+- **`hms/i18n.py` & `hms/translations/ar.json`:** added `"dietary"` to `MESSAGE_MODULES`, dietary constant lists to `variable_texts()`, and 141 Arabic entries.
+- **`tests/test_app.py`:** added `test_dietary_orders_screening_trays_and_allergies` and `test_dietary_pages_in_arabic`.
+- **Docs updated:** `API.md`, `IMPLEMENTATION_PLAN.md`, `vision.md`, `README.md`, `Daily Development/Daily Update.md`, `handoff.md`.
+
+### Current System State
+- **`flask --app hms i18n-missing`:** `0 text(s) without a translation in ar.json`.
+- **Targeted suite (`dietary or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege`):** **`47 passed, 313 deselected in 286.25s (0:04:46)`** (360 total tests).
+- **Fixes during verification:** split `tr('Active' if d.active else 'Inactive')` in `setup.html`, added `"Regular": "عادي"` to `ar.json`, unpacked `admit_for_test` 3-tuple and added `login(client)` + language reset in `test_dietary_*`.
+- **Status:** verified and ready to commit / push.
+
+### Next Steps
+1. Commit and push to `main` (and grant the `dietary` menu in User Management for dietitians/nurses/kitchen staff).
+2. Also verify the section-67 new-tab print edge case in a real browser.
+3. Next unbuilt `vision.md` modules: Dialysis / Nephrology, Biomedical & Assets / FMS, Ambulance, Home Healthcare & Telemedicine, Patient Portal.
 

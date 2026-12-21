@@ -18104,3 +18104,124 @@ def test_per_tab_sign_in_and_browser_close(client, app):
     make_user(client, app, "tabber", privs=["patients:view"])
     relogin(client, "tabber")
     assert client.get("/tab-check", headers={"X-Tab-Token": first}).get_json() == {"ok": False}
+
+
+def test_dietary_orders_screening_trays_and_allergies(client, app):
+    """Dietary & Nutrition: diet master, food allergy safety confirmation, active diet order superseding,
+    24-hour nutritional screening (BMI / score / risk / dietitian assessment), idempotent tray generation
+    with allergen snapshot and barcode card, intake tracking, NPO cancelling planned trays, and access control."""
+    from hms.dietary import compute_bmi, compute_screen_score
+    assert compute_bmi(70, 175) == 22.9
+    assert compute_bmi(None, 170) is None
+    assert compute_screen_score("No", 0, 0, 22.0) == (0, "Low", 0)
+    assert compute_screen_score("1–5 kg", 1, 0, 22.0) == (2, "Moderate", 1)
+    assert compute_screen_score("1–5 kg", 1, 1, 17.5) == (4, "High", 1)
+
+    login(client)
+    make_user(client, app, "diet_view", privs=["dietary:view"])
+    pid, _ipe, adm_row = admit_for_test(client, app)
+    aid = adm_row["id"]
+    today = date.today().isoformat()
+    with app.app_context():
+        db = get_db()
+        diets = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM diet_types")}
+        assert {"REG", "NPO", "DM", "LS", "RF", "ENT"}.issubset(diets.keys())
+        # record an active food allergy (Peanuts)
+        al_id = db.execute(
+            """INSERT INTO patient_allergies (patient_id, allergen_type, allergen, severity, status)
+               VALUES (?, 'Food', 'Peanuts', 'Severe', 'Active')""",
+            (pid,),
+        ).lastrowid
+        db.commit()
+
+    # dashboard shows food allergy & no diet order
+    board = client.get("/dietary/").get_data(as_text=True)
+    assert "Peanuts" in board and "No diet order" in board
+
+    # setup: add a custom diet type
+    t = token(client, "/dietary/setup")
+    r = client.post("/dietary/setup", data={
+        "_csrf": t, "code": "GF", "name": "Gluten-free diet", "category": "Therapeutic", "default_kcal": "1800",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Diet type added." in r and "Gluten-free diet" in r
+
+    # food allergy blocks non-NPO order without confirmation note
+    purl = f"/dietary/admission/{aid}"
+    t = token(client, purl)
+    r = client.post(purl + "/order", data={
+        "_csrf": t, "diet_type_id": diets["DM"], "consistency": "Regular", "restrictions": "No sugar",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "active food allergies: confirm diet safety" in r
+
+    # order Diabetic diet with confirmation note
+    r = client.post(purl + "/order", data={
+        "_csrf": t, "diet_type_id": diets["DM"], "consistency": "Soft", "kcal_target": "1800",
+        "restrictions": "No peanuts", "allergen_override": "Peanuts excluded from tray",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Diet order saved." in r and "Diabetic diet" in r
+
+    # nutritional screening (High risk) + dietitian assessment
+    r = client.post(purl + "/screen", data={
+        "_csrf": t, "weight_kg": "50", "height_cm": "170", "weight_loss": "1–5 kg",
+        "poor_intake": "1", "severe_illness": "1",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Dietitian assessment is recommended." in r and "High" in r
+    with app.app_context():
+        scr = get_db().execute("SELECT * FROM nutrition_screens WHERE admission_id = ?", (aid,)).fetchone()
+        assert scr["bmi"] == 17.3 and scr["risk_level"] == "High" and scr["needs_dietitian"] == 1
+    r = client.post(f"/dietary/screen/{scr['id']}/assess", data={
+        "_csrf": t, "assessment_notes": "Severe malnutrition risk", "plan": "High-protein supplements",
+        "follow_up_date": (date.today() + timedelta(days=3)).isoformat(),
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Dietitian assessment saved." in r
+
+    # kitchen: generate lunch trays (idempotent) + allergen snapshot + tray card barcode
+    kt = token(client, "/dietary/kitchen")
+    r = client.post("/dietary/kitchen", data={"_csrf": kt, "meal_date": today, "meal_slot": "Lunch"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Generated 1 meal trays." in r and "Peanuts" in r
+    r2 = client.post("/dietary/kitchen", data={"_csrf": kt, "meal_date": today, "meal_slot": "Lunch"},
+                     follow_redirects=True).get_data(as_text=True)
+    assert "No new trays to generate." in r2
+    with app.app_context():
+        tray = get_db().execute("SELECT * FROM diet_trays WHERE admission_id = ?", (aid,)).fetchone()
+        assert tray["allergens"] and "Peanuts" in tray["allergens"]
+    card = client.get(f"/dietary/tray/{tray['id']}/card").get_data(as_text=True)
+    assert "FOOD ALLERGY WARNING" in card and "<svg" in card and tray["tray_no"] in card
+    kprint = client.get(f"/dietary/kitchen/print?meal_date={today}&meal_slot=Lunch").get_data(as_text=True)
+    assert "Kitchen production sheet" in kprint and "Diabetic diet" in kprint
+
+    # generate dinner tray, then switch to NPO -> cancels planned dinner tray
+    client.post("/dietary/kitchen", data={"_csrf": kt, "meal_date": today, "meal_slot": "Dinner"})
+    r = client.post(f"/dietary/tray/{tray['id']}/status", data={
+        "_csrf": kt, "status": "Delivered", "intake_pct": "75", "back": "patient",
+    }, follow_redirects=True).get_data(as_text=True)
+    assert "Meal tray updated." in r and "75%" in r
+
+    client.post(purl + "/order", data={
+        "_csrf": t, "diet_type_id": diets["NPO"], "consistency": "NPO",
+    }, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        orders = db.execute("SELECT status FROM diet_orders WHERE admission_id = ? ORDER BY id", (aid,)).fetchall()
+        assert [o["status"] for o in orders] == ["Stopped", "Active"]
+        dinner = db.execute("SELECT status FROM diet_trays WHERE admission_id = ? AND meal_slot = 'Dinner'", (aid,)).fetchone()
+        assert dinner["status"] == "Cancelled"
+        lunch = db.execute("SELECT status, intake_pct FROM diet_trays WHERE id = ?", (tray["id"],)).fetchone()
+        assert lunch["status"] == "Delivered" and lunch["intake_pct"] == 75
+
+    # access control: view-only user cannot write
+    relogin(client, "diet_view")
+    assert client.get("/dietary/").status_code == 200
+    vt = token(client, "/dietary/kitchen")
+    assert client.post("/dietary/kitchen", data={"_csrf": vt, "meal_date": today, "meal_slot": "Snack"}).status_code == 403
+
+
+def test_dietary_pages_in_arabic(client, app):
+    """Every Dietary & Nutrition page renders in Arabic RTL and keeps English dropdown values."""
+    login(client)
+    arabic_pages_keep_english_values(app, client, {"dietary"}, 3)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()

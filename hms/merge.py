@@ -81,6 +81,9 @@ MOVE = [
     ("mr_roi_requests", "patient_id", "release-of-information requests"),
     ("rehab_referrals", "patient_id", "rehabilitation referrals"),
     ("nb_referrals", "patient_id", "newborn referrals"),
+    ("diet_orders", "patient_id", "diet orders"),
+    ("nutrition_screens", "patient_id", "nutritional screens"),
+    ("diet_trays", "patient_id", "meal trays"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}

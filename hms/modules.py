@@ -191,6 +191,15 @@ MODULES = {
              "actions": ["view", "edit"]},
         ],
     },
+    "dietary": {
+        "title": "Dietary & Nutrition",
+        "desc": "Diet orders, nutritional screening, meal trays, kitchen production and intake tracking",
+        "icon": "🍽️",
+        "menu": [
+            {"key": "dietary", "label": "Dietary & Nutrition", "endpoint": "dietary.index", "blueprints": ["dietary"],
+             "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "obstetrics": {
         "title": "Obstetrics",
         "desc": "Antenatal care, labour and delivery, postnatal care",

@@ -1,0 +1,39 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Kitchen production") }} · {{ meal_date }} {{ tr(meal_slot) }}{% endblock %}
+{% block subtitle %}{{ tr("Kitchen production sheet") }} · {{ meal_date|nice_date }} · {{ tr(meal_slot) }}{% endblock %}
+{% block sheet %}
+<section>
+  <h2>{{ tr("Production summary") }}</h2>
+  {% if summary_rows %}
+  <table>
+    <thead><tr><th>{{ tr("Diet type") }}</th><th>{{ tr("Consistency") }}</th><th class="right">{{ tr("Trays") }}</th></tr></thead>
+    <tbody>
+    {% for s in summary_rows %}
+      <tr><td>{{ s.diet_name }}</td><td>{{ tr(s.consistency) }}</td><td class="right">{{ s.count }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">{{ tr("No active trays.") }}</p>{% endif %}
+</section>
+<section>
+  <h2>{{ tr("Tray list") }} ({{ trays|length }})</h2>
+  <table>
+    <thead><tr><th>{{ tr("Tray") }}</th><th>{{ tr("Bed") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Diet") }}</th><th>{{ tr("Restrictions") }}</th><th>{{ tr("Food allergy") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for t in trays %}
+      <tr>
+        <td class="mono nowrap">{{ t.tray_no }}</td>
+        <td class="nowrap">{{ (t.ward ~ ' ' ~ t.bed_no) if t.bed_no else '—' }}</td>
+        <td>{{ t.patient_name }} <span class="mono small muted">{{ t.mrn }}</span></td>
+        <td>{{ t.diet_name }} ({{ tr(t.consistency) }})</td>
+        <td>{{ t.restrictions or '—' }}</td>
+        <td>{% if t.allergens %}<strong>{{ t.allergens }}</strong>{% else %}—{% endif %}</td>
+        <td>{{ tr(t.status) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No meal trays generated for this meal yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

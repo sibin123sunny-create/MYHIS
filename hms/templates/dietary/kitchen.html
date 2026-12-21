@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Kitchen production") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Kitchen production") }}</h1>
+    <p class="muted">{{ meal_date|nice_date }} · {{ tr(meal_slot) }} · {{ trays|length }} {{ tr("trays") }}{% if allergy_count %} · <span class="badge allergy">{{ allergy_count }} {{ tr("food allergy warnings") }}</span>{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can('dietary', 'print') %}<a class="btn ghost" href="{{ url_for('dietary.kitchen_print', meal_date=meal_date, meal_slot=meal_slot) }}" target="_blank">{{ tr("Print sheet") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('dietary.index') }}">{{ tr("← Dietary & Nutrition") }}</a>
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <input type="date" name="meal_date" value="{{ meal_date }}" aria-label="{{ tr('Meal date') }}">
+  <select name="meal_slot" aria-label="{{ tr('Meal slot') }}">
+    {% for s in meal_slots %}<option value="{{ s }}" {% if s == meal_slot %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}
+  </select>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+{% if can('dietary', 'create') %}
+<div class="card">
+  <form method="post" class="inline-row">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="meal_date" value="{{ meal_date }}">
+    <input type="hidden" name="meal_slot" value="{{ meal_slot }}">
+    <span class="small muted">{{ tr("Generate trays for all currently admitted patients with an active non-NPO diet order.") }}</span>
+    <button class="btn primary">{{ tr("Generate trays") }}</button>
+  </form>
+</div>
+{% endif %}
+
+{% if summary_rows %}
+<section class="card">
+  <h2>{{ tr("Production summary") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Diet type") }}</th><th>{{ tr("Consistency") }}</th><th class="right">{{ tr("Trays") }}</th></tr></thead>
+    <tbody>
+    {% for s in summary_rows %}
+      <tr><td>{{ s.diet_name }}</td><td>{{ tr(s.consistency) }}</td><td class="right">{{ s.count }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Tray list") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Tray") }}</th><th>{{ tr("Patient / Bed") }}</th><th>{{ tr("Diet / Restrictions") }}</th><th>{{ tr("Food allergy") }}</th><th>{{ tr("Status / Intake") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for t in trays %}
+      <tr class="{{ 'muted' if t.status == 'Cancelled' }}">
+        <td class="mono nowrap">{{ t.tray_no }}{% if can('dietary', 'print') %}<div><a class="small" href="{{ url_for('dietary.tray_card', tid=t.id) }}" target="_blank">{{ tr("Tray card") }}</a></div>{% endif %}</td>
+        <td>
+          <a href="{{ url_for('dietary.patient', aid=t.admission_id) }}">{{ t.patient_name }}</a>
+          <div class="small muted">{{ t.mrn }} · {{ (t.ward ~ ' ' ~ t.bed_no) if t.bed_no else '—' }}</div>
+        </td>
+        <td>{{ t.diet_name }} <span class="small muted">({{ tr(t.consistency) }})</span>{% if t.restrictions %}<div class="small muted">{{ t.restrictions }}</div>{% endif %}</td>
+        <td>{% if t.allergens %}<span class="badge allergy">{{ t.allergens }}</span>{% else %}—{% endif %}</td>
+        <td>
+          <span class="badge {{ 'paid' if t.status == 'Delivered' else ('allergy' if t.status in ('Held', 'Cancelled') else 'note-pending') }}">{{ tr(t.status) }}</span>
+          {% if t.intake_pct is not none %}<div class="small muted">{{ tr("Intake") }}: {{ t.intake_pct }}%</div>{% endif %}
+        </td>
+        <td>
+          {% if can('dietary', 'edit') and t.status != 'Cancelled' %}
+          <form method="post" action="{{ url_for('dietary.tray_status', tid=t.id) }}" class="inline-row">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <select name="status" aria-label="{{ tr('Status') }}">
+              {% for s in tray_statuses %}<option value="{{ s }}" {% if s == t.status %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}
+            </select>
+            <select name="intake_pct" aria-label="{{ tr('Intake') }}">
+              <option value="">{{ tr("Intake %") }}</option>
+              {% for p in intake_pcts %}<option value="{{ p }}" {% if t.intake_pct is not none and t.intake_pct|string == p %}selected{% endif %}>{{ p }}%</option>{% endfor %}
+            </select>
+            <button class="btn small">{{ tr("Update") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No meal trays generated for this meal yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

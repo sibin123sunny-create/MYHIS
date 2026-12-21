@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Diet types") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Diet types") }}</h1>
+    <p class="muted">{{ tr("Master list of regular, texture-modified, therapeutic, fluid, NPO and enteral diets.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dietary.index') }}">{{ tr("← Dietary & Nutrition") }}</a></div>
+</div>
+
+{% if can('dietary', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Add diet type") }}</h2>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Code") }}<b class="star">*</b></label><input name="code" maxlength="20" required></div>
+      <div class="fld"><label>{{ tr("Name") }}<b class="star">*</b></label><input name="name" maxlength="100" required></div>
+      <div class="fld"><label>{{ tr("Arabic name") }}</label><input name="name_ar" maxlength="100" dir="rtl"></div>
+      <div class="fld"><label>{{ tr("Category") }}<b class="star">*</b></label>
+        <select name="category" required>{% for c in categories %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select>
+      </div>
+      <div class="fld"><label>{{ tr("Default calories (kcal)") }}</label><input type="number" name="default_kcal" min="0" max="6000"></div>
+      <div class="fld span3"><label>{{ tr("Description") }}</label><input name="description" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Add diet type") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Name") }}</th><th>{{ tr("Category") }}</th><th class="right">{{ tr("Default kcal") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for d in diets %}
+      <tr class="{{ 'muted' if not d.active }}">
+        <td class="mono">{{ d.code }}</td>
+        <td>{{ d.name }}{% if d.name_ar %}<div class="small muted" dir="rtl">{{ d.name_ar }}</div>{% endif %}{% if d.description %}<div class="small muted">{{ d.description }}</div>{% endif %}</td>
+        <td>{{ tr(d.category) }}</td>
+        <td class="right">{{ d.default_kcal if d.default_kcal is not none else '—' }}</td>
+        <td><span class="badge {{ 'paid' if d.active else 'enc-closed' }}">{{ tr('Active') if d.active else tr('Inactive') }}</span></td>
+        <td>
+          {% if can('dietary', 'edit') %}
+          <details>
+            <summary class="small">{{ tr("Edit") }}</summary>
+            <form method="post">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input type="hidden" name="id" value="{{ d.id }}">
+              <div class="fgrid">
+                <div class="fld"><label>{{ tr("Code") }}</label><input name="code" maxlength="20" value="{{ d.code }}" required></div>
+                <div class="fld"><label>{{ tr("Name") }}</label><input name="name" maxlength="100" value="{{ d.name }}" required></div>
+                <div class="fld"><label>{{ tr("Arabic name") }}</label><input name="name_ar" maxlength="100" value="{{ d.name_ar or '' }}" dir="rtl"></div>
+                <div class="fld"><label>{{ tr("Category") }}</label>
+                  <select name="category">{% for c in categories %}<option value="{{ c }}" {% if c == d.category %}selected{% endif %}>{{ tr(c) }}</option>{% endfor %}</select>
+                </div>
+                <div class="fld"><label>{{ tr("Default kcal") }}</label><input type="number" name="default_kcal" min="0" max="6000" value="{{ d.default_kcal if d.default_kcal is not none else '' }}"></div>
+                <div class="fld"><label><input type="checkbox" name="active" value="1" {% if d.active %}checked{% endif %}> {{ tr("Active") }}</label></div>
+                <div class="fld span4"><label>{{ tr("Description") }}</label><input name="description" maxlength="300" value="{{ d.description or '' }}"></div>
+              </div>
+              <div class="form-actions"><button class="btn small primary">{{ tr("Save") }}</button></div>
+            </form>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

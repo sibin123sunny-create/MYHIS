@@ -5921,3 +5921,94 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     user_agent    TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_user_sessions_user_id ON user_sessions(user_id);
+
+-- Dietary & Nutrition: diet type master, inpatient diet orders, 24-hour nutritional screening, meal trays
+CREATE TABLE IF NOT EXISTS diet_types (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    code          TEXT    NOT NULL UNIQUE,
+    name          TEXT    NOT NULL,
+    name_ar       TEXT,
+    category      TEXT    NOT NULL DEFAULT 'Regular'
+                  CHECK (category IN ('Regular', 'Texture', 'Therapeutic', 'NPO', 'Fluid', 'Enteral')),
+    description   TEXT,
+    default_kcal  INTEGER,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS diet_orders (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id      INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    diet_type_id      INTEGER NOT NULL REFERENCES diet_types(id),
+    diet_name         TEXT    NOT NULL,
+    consistency       TEXT    NOT NULL DEFAULT 'Regular',
+    fluid_limit_ml    INTEGER,
+    kcal_target       INTEGER,
+    restrictions      TEXT,
+    allergen_override TEXT,
+    notes             TEXT,
+    status            TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Stopped')),
+    started_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ordered_by        INTEGER REFERENCES users(id),
+    stopped_at        TEXT,
+    stopped_by        INTEGER REFERENCES users(id),
+    stop_reason       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_diet_orders_admission_id ON diet_orders(admission_id);
+CREATE INDEX IF NOT EXISTS ix_diet_orders_patient_id ON diet_orders(patient_id);
+CREATE INDEX IF NOT EXISTS ix_diet_orders_status ON diet_orders(status);
+
+CREATE TABLE IF NOT EXISTS nutrition_screens (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id     INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    weight_kg        REAL,
+    height_cm        REAL,
+    bmi              REAL,
+    weight_loss      TEXT    NOT NULL DEFAULT 'No',
+    poor_intake      INTEGER NOT NULL DEFAULT 0,
+    severe_illness   INTEGER NOT NULL DEFAULT 0,
+    score            INTEGER NOT NULL DEFAULT 0,
+    risk_level       TEXT    NOT NULL CHECK (risk_level IN ('Low', 'Moderate', 'High')),
+    needs_dietitian  INTEGER NOT NULL DEFAULT 0,
+    assessment_notes TEXT,
+    plan             TEXT,
+    follow_up_date   TEXT,
+    screened_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    screened_by      INTEGER REFERENCES users(id),
+    assessed_at      TEXT,
+    assessed_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_nutrition_screens_admission_id ON nutrition_screens(admission_id);
+CREATE INDEX IF NOT EXISTS ix_nutrition_screens_patient_id ON nutrition_screens(patient_id);
+
+CREATE TABLE IF NOT EXISTS diet_trays (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id      INTEGER NOT NULL REFERENCES diet_orders(id),
+    admission_id  INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    tray_no       TEXT    NOT NULL UNIQUE,
+    meal_date     TEXT    NOT NULL,
+    meal_slot     TEXT    NOT NULL CHECK (meal_slot IN ('Breakfast', 'Lunch', 'Dinner', 'Snack')),
+    diet_name     TEXT    NOT NULL,
+    consistency   TEXT    NOT NULL,
+    allergens     TEXT,
+    restrictions  TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Planned'
+                  CHECK (status IN ('Planned', 'Prepared', 'Delivered', 'Held', 'Cancelled')),
+    intake_pct    INTEGER,
+    intake_note   TEXT,
+    prepared_at   TEXT,
+    prepared_by   INTEGER REFERENCES users(id),
+    delivered_at  TEXT,
+    delivered_by  INTEGER REFERENCES users(id),
+    recorded_at   TEXT,
+    recorded_by   INTEGER REFERENCES users(id),
+    note          TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (admission_id, meal_date, meal_slot)
+);
+CREATE INDEX IF NOT EXISTS ix_diet_trays_meal_date ON diet_trays(meal_date);
+CREATE INDEX IF NOT EXISTS ix_diet_trays_patient_id ON diet_trays(patient_id);
+CREATE INDEX IF NOT EXISTS ix_diet_trays_admission_id ON diet_trays(admission_id);

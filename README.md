@@ -20,6 +20,7 @@ and the side menu shows that module's pages.
 | **Privacy (PDPL)** | Privacy Consents, Privacy Notice, Data Retention |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **Housekeeping** | Bed Cleaning |
+| **Dietary & Nutrition** | Dietary & Nutrition |
 | **Obstetrics** | ANC (Antenatal), Labour & Delivery, Postnatal Care |
 | **Rehabilitation** | Rehabilitation |
 | **Medical Records** | Medical Records |

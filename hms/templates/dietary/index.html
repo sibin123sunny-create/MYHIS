@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dietary & Nutrition") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Dietary & Nutrition") }}</h1>
+    <p class="muted">{{ tr("Inpatient diet orders, 24-hour nutritional screening, food allergies and today's meal trays.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn primary" href="{{ url_for('dietary.kitchen') }}">{{ tr("Kitchen production") }}</a>
+    <a class="btn ghost" href="{{ url_for('dietary.setup') }}">{{ tr("Diet types") }}</a>
+  </div>
+</div>
+
+<nav class="tabs">
+  {% for key in ['All', 'Screening due', 'No diet order', 'High risk', 'NPO', 'Food allergy'] %}
+    <a href="{{ url_for('dietary.index', tab=key, q=q or None) }}" class="{{ 'on' if tab == key }}">{{ tr(key) }} ({{ counts[key] }})</a>
+  {% endfor %}
+</nav>
+
+<form class="toolbar" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ tr('Patient name, MRN or bed') }}" aria-label="{{ tr('Search inpatients') }}">
+  <button class="btn">{{ tr("Search") }}</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('dietary.index', tab=tab) }}">{{ tr("Clear filters") }}</a>{% endif %}
+</form>
+
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead>
+      <tr>
+        <th>{{ tr("Patient") }}</th>
+        <th>{{ tr("Bed") }}</th>
+        <th>{{ tr("Diet order") }}</th>
+        <th>{{ tr("Food allergy") }}</th>
+        <th>{{ tr("24h nutrition screen") }}</th>
+        <th>{{ tr("Trays today") }}</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>
+          <a href="{{ url_for('dietary.patient', aid=r.a.admission_id) }}">{{ r.a.patient_name }}</a>
+          <div class="mono muted small">{{ r.a.mrn }}</div>
+        </td>
+        <td class="nowrap">{{ (r.a.ward ~ ' ' ~ r.a.bed_no) if r.a.bed_no else '—' }}</td>
+        <td>
+          {% if r.order %}
+            {% if r.is_npo %}<span class="badge allergy">{{ r.order.diet_name }}</span>
+            {% else %}<strong>{{ r.order.diet_name }}</strong>{% endif %}
+            <div class="muted small">{{ tr(r.order.consistency) }}{% if r.order.fluid_limit_ml %} · {{ r.order.fluid_limit_ml }} mL{% endif %}</div>
+          {% else %}
+            <span class="badge note-pending">{{ tr("No diet order") }}</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if r.foods %}
+            {% for f in r.foods %}<span class="badge allergy">{{ f.allergen }}</span> {% endfor %}
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if r.screen_state == 'Completed' %}
+            <span class="badge {{ 'allergy' if r.screen.risk_level == 'High' else ('note-pending' if r.screen.risk_level == 'Moderate' else 'paid') }}">{{ tr(r.screen.risk_level) }} ({{ r.screen.score }})</span>
+            {% if r.screen.needs_dietitian and not r.screen.assessed_at %}<div class="small muted">{{ tr("Dietitian review due") }}</div>{% endif %}
+          {% elif r.screen_state == 'Overdue' %}
+            <span class="badge allergy">{{ tr("Overdue") }}</span>
+          {% else %}
+            <span class="badge note-pending">{{ tr("Due") }}</span>
+          {% endif %}
+        </td>
+        <td>{{ r.trays_today }}</td>
+        <td class="nowrap right"><a class="btn small" href="{{ url_for('dietary.patient', aid=r.a.admission_id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No admitted patients match this filter.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

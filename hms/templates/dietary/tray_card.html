@@ -1,0 +1,24 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}
+{% block title %}{{ bi("Meal tray card") }} · {{ t.tray_no }}{% endblock %}
+{% block subtitle %}{{ bi("Meal tray card") }} · {{ t.tray_no }}{% endblock %}
+{% block sheet %}
+<section>
+  {% if t.allergens %}
+  <div class="flash error" style="border: 2px solid var(--danger); margin-bottom: 12px;">
+    <strong>{{ bi("FOOD ALLERGY WARNING") }}:</strong> {{ t.allergens }}
+  </div>
+  {% endif %}
+  <dl class="kv bi">
+    <dt>{{ bi("Tray number") }}</dt><dd class="mono"><strong>{{ t.tray_no }}</strong></dd>
+    <dt>{{ bi("Patient") }}</dt><dd><strong>{{ t.patient_name }}</strong>{% if t.patient_name_ar %} · <span dir="rtl">{{ t.patient_name_ar }}</span>{% endif %}</dd>
+    <dt>{{ bi("MRN") }}</dt><dd class="mono">{{ t.mrn }}</dd>
+    <dt>{{ bi("Bed") }}</dt><dd>{{ (t.ward ~ ' ' ~ t.bed_no) if t.bed_no else '—' }}</dd>
+    <dt>{{ bi("Date / Meal") }}</dt><dd>{{ t.meal_date|nice_date }} · {{ bi(t.meal_slot) }}</dd>
+    <dt>{{ bi("Diet type") }}</dt><dd><strong>{{ t.diet_name }}</strong></dd>
+    <dt>{{ bi("Consistency") }}</dt><dd>{{ bi(t.consistency) }}</dd>
+    <dt>{{ bi("Restrictions") }}</dt><dd>{{ t.restrictions or '—' }}</dd>
+  </dl>
+  <div style="margin-top: 16px;">{{ barcode_svg }}</div>
+</section>
+{% endblock %}

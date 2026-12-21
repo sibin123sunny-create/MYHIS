@@ -70,7 +70,7 @@ Look things up in these as needed:
   use `x['items']` or another key; flashed text is HTML-escaped (`'` → `&#39;`) in test assertions; the throwaway demo
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
-- Tests: `.venv/Scripts/python -m pytest -q`. There are 358; they take about 21 minutes, and all must pass. Testing rule
+- Tests: `.venv/Scripts/python -m pytest -q`. There are 360; they take about 21 minutes, and all must pass. Testing rule
   (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4
   minutes) before its push; the full suite once before a group of parts is pushed or once a day.
 - Arabic (phase 55b, every module except the IT pages): new UI text goes in `tr()` (JS `hmsT('…')`) with an Arabic

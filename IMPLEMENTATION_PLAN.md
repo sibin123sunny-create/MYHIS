@@ -1768,6 +1768,14 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## DIET — Dietary & Nutrition (21 Dec – built)
+
+Aligned with **CBAHI** inpatient nutritional screening (within 24 hours of admission) and therapeutic diet safety:
+- **Tables (`hms/schema.sql`):** `diet_types` (14 seeded regular, texture-modified, therapeutic, fluid, NPO, and enteral diets), `diet_orders` (one Active order per admission; snapshots `diet_name`), `nutrition_screens` (MST / NRS-2002 style: BMI, weight loss, poor intake, acute illness, computed score/risk, auto `needs_dietitian`, assessment & plan), and `diet_trays` (unique per admission/date/slot, `DTY<year><6 digits>`, allergen & restriction snapshots, delivery/intake % tracking).
+- **Code & UI:** `hms/dietary.py` (blueprint `dietary` `/dietary`, module *Dietary & Nutrition*, menu `dietary` view / create / edit / print, granted by hand); 6 templates in `hms/templates/dietary/`; `merge.MOVE` entries for `diet_orders`, `nutrition_screens`, `diet_trays`; Arabic translations in `hms/translations/ar.json`.
+- **Safety rules:** Active `Food` allergies from `allergies.patient_allergies()` are shown as a non-dismissible banner on the patient dietary chart, required to be confirmed in `allergen_override` when placing non-NPO diet orders, snapshotted onto generated meal trays, and highlighted on printable kitchen production sheets and Code 128 barcode tray cards. Switching an active diet to `NPO` auto-cancels today's `Planned` trays.
+- **Tests:** `test_dietary_orders_screening_trays_and_allergies`, `test_dietary_pages_in_arabic` in `tests/test_app.py`.
+
 ## SEC — Security hardening and audit (21 Dec, user: "API calls hidden?", "run a full security check … think like a hacker … ransomware")
 
 Checked against OWASP ASVS 4.0.3 (3.1.1 no session token in URLs, 3.3.1 sign-out invalidates, 3.4 cookie flags), the
