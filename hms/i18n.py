@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path, microbiology as _mb, mortuary as _mo, medrecords as _mr, rehab as _rh, contracts as _pc, oncology as _onc, bill_cancel as _bc, cashier as _cs, corporate as _corp, reconcile as _rec, pettycash as _pcash, gl as _gl, gl_post as _glp, gl_reports as _glr, hr as _hr, hr_plan as _hrp, hr_recruit as _hrr, hr_payroll as _hpay, hr_perf as _hperf, hr_exit as _hexit, lab_qc as _lqc, dietary as _diet, dialysis as _hd, dialysis_orders as _hdo, dialysis_billing as _hdb, fields as _flds
+    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path, microbiology as _mb, mortuary as _mo, medrecords as _mr, rehab as _rh, contracts as _pc, oncology as _onc, bill_cancel as _bc, cashier as _cs, corporate as _corp, reconcile as _rec, pettycash as _pcash, gl as _gl, gl_post as _glp, gl_reports as _glr, hr as _hr, hr_plan as _hrp, hr_recruit as _hrr, hr_payroll as _hpay, hr_perf as _hperf, hr_exit as _hexit, lab_qc as _lqc, dietary as _diet, dialysis as _hd, dialysis_orders as _hdo, dialysis_billing as _hdb, ambulance as _amb, fields as _flds
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -389,6 +389,8 @@ def variable_texts():
                 | {'Respiration', 'Coagulation', 'Liver', 'Cardiovascular', 'Central nervous system', 'Renal'}
                 | {'First ROP eye exam', 'Cranial ultrasound (days 3–7)', 'Cranial ultrasound (36 weeks corrected)', 'Hearing screen before discharge'}
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
+                | set(_amb.VEHICLE_TYPES) | set(_amb.VEHICLE_STATUSES) | set(_amb.SECTIONS)
+                | set(_amb.SHIFTS) | set(_amb.LINE_RESULTS) | set(_amb.CHECK_RESULTS)
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return (screen_value_texts() | {label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
@@ -426,7 +428,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier", "receipts", "advances", "corporate", "reconcile", "pettycash", "gl", "gl_post", "gl_reports", "hr", "hr_plan", "hr_recruit", "hr_payroll", "hr_perf", "hr_exit", "lab_qc", "dietary", "dialysis", "dialysis_orders", "dialysis_billing", "uploads")
+                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier", "receipts", "advances", "corporate", "reconcile", "pettycash", "gl", "gl_post", "gl_reports", "hr", "hr_plan", "hr_recruit", "hr_payroll", "hr_perf", "hr_exit", "lab_qc", "dietary", "dialysis", "dialysis_orders", "dialysis_billing", "ambulance", "uploads")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

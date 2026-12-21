@@ -451,7 +451,7 @@ Printed outputs extend `print_base.html` and follow these rules:
   English layout and dates, labels as "Arabic · English" via `bi()`, the patient's Arabic name where registered):
   invoice, discharge summary, prescription, consents, wristband, appointment slip, visit / token slip, token screen,
   admission slip, IP bill, dialysis session bill. The ANC record print follows the printing user's language. Internal prints (worklists,
-  census, order details, lab reports for now) follow the printing user's language.
+  census, order details, lab reports, ambulance readiness check sheet for now) follow the printing user's language.
 
 ---
 

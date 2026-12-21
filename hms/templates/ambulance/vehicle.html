@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Vehicle") }} · {{ vehicle.code }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ vehicle.code }} <span class="mono muted">{{ vehicle.plate_no }}</span> {{ status_badge(vehicle.status) }}</h1>
+    <p class="muted">{{ tr(vehicle.vehicle_type) }}{% if vehicle.base %} · {{ vehicle.base }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can('ambulance', 'create') and vehicle.status != 'Decommissioned' %}
+      <a class="btn primary" href="{{ url_for('ambulance.check_new', vid=vehicle.id) }}">{{ tr("New check") }}</a>
+    {% endif %}
+    <a class="btn ghost" href="{{ url_for('ambulance.checks', vid=vehicle.id) }}">{{ tr("Readiness checks") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("← Fleet") }}</a>
+  </div>
+</div>
+
+{% if expiring %}
+<div class="flash warning">{{ tr("Registration and insurance expire within 30 days.") }}
+  {% for label, value in expiring %}{{ tr(label ~ ' expiry') }} {{ value }}{% if not loop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Vehicle details") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Code") }}</dt><dd class="mono">{{ vehicle.code }}</dd>
+    <dt>{{ tr("Plate number") }}</dt><dd class="mono">{{ vehicle.plate_no }}</dd>
+    <dt>{{ tr("Vehicle type") }}</dt><dd>{{ tr(vehicle.vehicle_type) }}</dd>
+    <dt>{{ tr("Make / model") }}</dt><dd>{{ vehicle.make or '—' }} {{ vehicle.model or '' }}{% if vehicle.model_year %} ({{ vehicle.model_year }}){% endif %}</dd>
+    <dt>{{ tr("Base") }}</dt><dd>{{ vehicle.base or '—' }}</dd>
+    <dt>{{ tr("Capacity") }}</dt><dd>{{ vehicle.capacity }}</dd>
+    <dt>{{ tr("Status") }}</dt><dd>{{ status_badge(vehicle.status) }}</dd>
+    <dt>{{ tr("Registration expiry") }}</dt><dd>{{ vehicle.registration_expiry or '—' }}</dd>
+    <dt>{{ tr("Insurance expiry") }}</dt><dd>{{ vehicle.insurance_expiry or '—' }}</dd>
+    <dt>{{ tr("Notes") }}</dt><dd>{{ vehicle.notes or '—' }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Latest readiness check") }}</h2>
+  {% if last %}
+  <p>{{ status_badge(last.result) }} · {{ last.checked_at[:16] }} · {{ tr(last.shift) }}
+     · {{ tr("Checked by") }} {{ last.by_name or '—' }}
+     · {{ tr("Failed lines") }} {{ issues }}</p>
+  {% if last.note %}<p class="small">{{ tr("Action taken / note") }}: {{ last.note }}</p>{% endif %}
+  <a class="btn small" href="{{ url_for('ambulance.check_view', cid=last.id) }}">{{ tr("Open check") }}</a>
+  {% else %}
+  <p class="muted">{{ tr("No readiness check recorded yet.") }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Recent checks") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Check no.") }}</th><th>{{ tr("Date / shift") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Issues") }}</th><th>{{ tr("Checked by") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for c in checks %}
+      <tr>
+        <td><a href="{{ url_for('ambulance.check_view', cid=c.id) }}" class="mono">{{ c.check_no }}</a></td>
+        <td class="nowrap">{{ c.checked_at[:16] }} · {{ tr(c.shift) }}</td>
+        <td>{{ status_badge(c.result) }}</td>
+        <td>{{ c.issues }}</td>
+        <td>{{ c.by_name or '—' }}</td>
+        <td><a class="btn small" href="{{ url_for('ambulance.check_view', cid=c.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No checks recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

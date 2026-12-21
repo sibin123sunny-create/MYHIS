@@ -1,6 +1,6 @@
 # handoff.md — Session handoff
 
-*Ḥayāh. Covers the whole project, 03 → 20 Dec 2026: plan phases 0–59d, front-office outpatient flow, M1 ANC OPD, M2 maternity, vision catalogue.*
+*Ḥayāh. Covers the whole project, 03 → 21 Dec 2026: plan phases 0–59d, front-office outpatient flow, M1–M4 maternity, NICU, dietary, dialysis, AMB-1, vision catalogue.*
 *Sources: `CLAUDE.md`, `Daily Development/Daily Update.md`, `IMPLEMENTATION_PLAN.md`, `README.md`, `API.md`,
 `DATABASE.md`, the git history.*
 
@@ -48,8 +48,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `origin/main` is the only branch, at `d0d931e` (Dialysis D1–D3, section 72; before it `35e235b` HD fixes, `559ca4b`
-  dietary fixes). Nothing uncommitted.
+- `origin/main` is the only branch, last code commit `d0d931e` (Dialysis D1–D3, section 72; before it `35e235b` HD
+  fixes, `559ca4b` dietary fixes), docs-only `a06f260`. AMB-1 (section 73) is uncommitted in the working tree.
 - **Built 20–21 Dec** (sections 24–64): maternity (M2–M4), NICU, rooming-in and newborn referral, adult ICU, clinical
   pharmacy (CP1–CP5), histopathology (HP, HP2), microbiology (MB, MB2), mortuary, medical records, rehabilitation, payer
   contracts / eligibility / prior approval, oncology, patient share, line cancellation and cashier shifts, the finance
@@ -58,8 +58,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **367 tests** (`.venv/Scripts/python -m pytest -q`, about 40 minutes, all in `tests/test_app.py`). Last full suite:
-  section 72 (367 passed, 42 min). Tests that build their own app must set `test_client_class = HisClient`.
+- **371 tests** (`.venv/Scripts/python -m pytest -q`, about 40 minutes, all in `tests/test_app.py`). Last full suite:
+  section 72 (367 passed, 42 min); AMB-1 adds 4 tests. Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -82,7 +82,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 | **16 Dec** | **59b-2 CSSD**: daily Bowie-Dick gate on steam sterilizers, weekly machine QC log, instrument repair log (`qc.py`). **Arabic sweep**: 351+ validation messages (`errors` / `problems` / `warnings` / `issues`, problem-check helpers) + nested messages + whole-app page sweep (+101 texts). **59c-1..59c-3 CSSD**: storage bins (`cssd_bins`), put-away / move by scan, surgery reservations; department set requests (`cssd_requests`, `cssd_allocation`) & unused-pack returns; vendor loaner sets (`cssd_loaners`) & OT implant UDI register (`ot_implant_uses`, `cssdloan.implants`). **59d-1..59d-2 CSSD**: non-conformances → Quality incidents, recall workflow with notices & suspect loads, optional SCFHS licence check, CSSD dashboard KPIs, MIS report / CSV, location par levels with shortfall requests. **Reason for visit**: `encounters.chief_complaint` labelled *Reason for visit* and shown only to the doctor. **Front-office outpatient flow**: nurse token call, nurse allergy / NKA & structured personal/social history (`nursing_intake`), doctor structured follow-up (`encounters.follow_up*`), front-office *Doctor completed* queue with conditional *After the doctor* actions (bill services, order print, Rx print, follow-up booking on interval date, admit link), pharmacy Rx print, digits-only mobile validation. |
 | **17 Dec** | **`vision.md`** (Saudi-aligned full enterprise HIS module catalogue replacing `until_now.md`) on branch `docs/module-catalogue`, plus 13-document audit and sync. **M1 Obstetrics / ANC OPD** (user approved): pregnancy episodes, ANC visits and the antenatal print (section 22), with all 13 documents synced. |
 | **20 Dec** | **M2** maternity risk and antenatal tests · **M3** labour, partograph, delivery, birth registration, neonatal death, early pregnancy loss and MTP · **M4** postnatal care · **N1 / N2** NICU · rooming-in cradle and newborn band · newborn referral billing · **I1 / I2** adult ICU with APACHE II / SOFA · clinical pharmacy **CP1–CP5** · histopathology **HP / HP2** · microbiology **MB / MB2** · mortuary · medical records · rehabilitation · payer contracts, eligibility, prior approval · `vision.md` status column. |
-| **21 Dec** | Oncology · patient share (CHI) · line cancellation and cashier shifts · **FA1–FA5** receipts, discount authority, advances, corporate credit, card / bank reconciliation, petty cash · **GL1–GL4** chart of accounts, journals, automatic postings, stock cost, bank reconciliation, statements, VAT return · **HR1–HR6** HR file, approvals engine, leave, workforce budget, recruitment, payroll (GOSI / WPS), performance, separation · **LQC** lab quality control (Westgard, EQA, turnaround) · **DIET** dietary & nutrition · **HD** dialysis (serology, Kt/V, water; D1–D3 EMR order, recurring booking, session visit, sectioned Dialysis bill). |
+| **21 Dec** | Oncology · patient share (CHI) · line cancellation and cashier shifts · **FA1–FA5** receipts, discount authority, advances, corporate credit, card / bank reconciliation, petty cash · **GL1–GL4** chart of accounts, journals, automatic postings, stock cost, bank reconciliation, statements, VAT return · **HR1–HR6** HR file, approvals engine, leave, workforce budget, recruitment, payroll (GOSI / WPS), performance, separation · **LQC** lab quality control (Westgard, EQA, turnaround) · **DIET** dietary & nutrition · **HD** dialysis (serology, Kt/V, water; D1–D3 EMR order, recurring booking, session visit, sectioned Dialysis bill) · **AMB-1** ambulance fleet register and shift readiness checks. |
 
 ### Modules in the app today
 
@@ -154,7 +154,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (367 tests)
+tests/test_app.py     every test (371 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -249,12 +249,14 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 72 (Dialysis D1–D3: EMR order, booking, session visit and sectioned bill), then 71 (HD fixes), then 70 (dietary fixes), then 69 (HD Dialysis & Nephrology), then 68 (DIET Dietary & Nutrition – `b153507`), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
+> **Latest handover: section 73 (AMB-1: fleet register and readiness checks), then 72 (Dialysis D1–D3: EMR order, booking, session visit and sectioned bill), then 71 (HD fixes), then 70 (dietary fixes), then 69 (HD Dialysis & Nephrology), then 68 (DIET Dietary & Nutrition – `b153507`), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
 
 0. **Paused (user, 21 Dec evening: "we can stop for today"):** don't start new modules automatically; wait for the
-   user's next instruction.
-   **Current state (21 Dec 2026):** everything in section 02 is on `origin/main` (367 tests). Next roadmap modules
-   (`vision.md` gaps): home healthcare & telemedicine, patient portal, biomedical assets, ambulance; dialysis follow-ups
+   user's next instruction. AMB-1 (section 73) was built on the explicit request and is uncommitted.
+   **Current state (21 Dec 2026):** section 72 and everything before it is on `origin/main` (367 tests); AMB-1 adds
+   4 tests in the working tree. Next roadmap modules
+   (`vision.md` gaps): home healthcare & telemedicine, patient portal, biomedical assets; ambulance slices after AMB-1
+   (dispatch / trip log, en-route care / handover / billing, maintenance / reports); dialysis follow-ups
    (monthly lab dashboard, peritoneal / home dialysis); follow-ups: attendance / rosters → payroll, end-of-service provision, fixed assets, lab analyser interface,
    Arabic for master data.
 1. **Tell the user:** grant the hand-granted menus (listed under 02) in User Management. Only admin has them today.
@@ -3134,3 +3136,64 @@ Don't start these until the user says so.
 ### Next Steps
 - Monthly dialysis lab order set / dashboard (Hb, ferritin, PTH, Kt/V trend); peritoneal / home dialysis; then the
   next unbuilt `vision.md` modules (Home Healthcare & Telemedicine, Biomedical & Assets, Ambulance, Patient Portal).
+
+---
+
+## 73 · Session Handover — 2026-12-21 (OpenCode → next agent): AMB-1 – Ambulance & Fleet register and readiness checks
+
+### Metadata / history
+- Requested after the 21 Dec pause: implement **AMB-1** first, then return to five defect reports. AMB-1 is
+  foundation only: internal fleet register, shift readiness checks, equipment / medication checklists, check history
+  and print; no GPS / AVL, dispatch app or integration, crew rostering, stock movement or encounter creation.
+- Recommended Saudi-market choice recorded in `IMPLEMENTATION_PLAN.md`: CBAHI / MOH operational readiness for the
+  hospital's own vehicles. Menu `ambulance` is granted by hand. No commit or push was requested.
+
+### What Changed
+- `hms/ambulance.py`: blueprint `ambulance` at `/ambulance`; `VEHICLE_TYPES` / `VEHICLE_STATUSES` / `SECTIONS` /
+  `SHIFTS` / `LINE_RESULTS`; 22 seeded checklist lines; validation for vehicle, checklist and check forms; 8 routes
+  (dashboard, register, vehicle card, history, new check, saved check, print, checklist setup); audit + one commit per
+  write; checks due from last checked date and document-expiry warnings.
+- `hms/schema.sql`: `amb_vehicles`, `amb_checklist_items`, `amb_checks`, `amb_check_lines` and five indexes; check
+  lines snapshot section / name / quantities / result / seal / lot / expiry / note so old checks stay truthful.
+- `hms/db.py`: `seed_ambulance(db)` from `migrate()` (when the checklist table is empty). `hms/__init__.py`: import and
+  register the blueprint. `hms/modules.py`: Ambulance & Fleet module + `ambulance` menu (view / create / edit / print).
+- `hms/i18n.py`: `ambulance` in `MESSAGE_MODULES`; constants in `variable_texts()`. `hms/translations/ar.json`: 93
+  new entries (UI, menu, validation and flash messages); `i18n-missing` reports 0.
+- 8 templates in `hms/templates/ambulance/` (`index`, `vehicles`, `vehicle`, `checks`, `check_form`, `check`,
+  `check_print`, `checklist`); every POST has `_csrf`; translated option labels never replace English values.
+- `tests/test_app.py`: 4 tests for migration / seed, the full register → checklist → failed + passing check → view /
+  history / print workflow, access (anonymous → login, no privilege → 403, view-only cannot write) and Arabic / RTL.
+- `API.md` (8 routes), `DATABASE.md` (ownership, index paths, table summary), `CLAUDE.md`, `README.md`,
+  `ARCHITECTURE.md`, `DESIGN.md`, `IMPLEMENTATION_PLAN.md`, `vision.md`, daily log.
+
+### Rules and decisions
+- Pass only when every line is OK or Not applicable. Short quantity cannot be OK; expired item cannot be OK;
+  Missing / Damaged / Expired fails the check and requires the action note. Decommissioned vehicles are refused.
+- Master checklist edits or deactivation never rewrite an old check. Quantities, seal and lot numbers are recorded as
+  seen and do not move stock. No auto-created ER visit or charge in this slice.
+
+### Errors Encountered & Root Cause Analysis
+- Initial migration test expected an empty checklist after `migrate()`; `seed_ambulance` is called from `migrate()`,
+  so the expectation was corrected to 22 and re-running the seed was tested for idempotence.
+- `_ordered()` assumed a `sort` column; `amb_check_lines` snapshots have no `sort`. It now detects the column and
+  uses insertion order for snapshots.
+- A user with no privileges must still have one menu to sign in; the access test gives `fo_dashboard:view` before
+  checking that `ambulance` is refused. Users are created before switching logins (one `users` row per employee).
+- Check number is `AMBC` + year + 6 digits (14 characters), not 16; the assertion was corrected.
+- Printed HTML escapes `&` in the title; the print assertion checks a stable phrase rather than the raw ampersand.
+- App-wide re-run showed 51 dots (all passed) but exit code 1 from pytest's session-finish cleanup on Windows
+  (`PermissionError` unlinking the `pytest-current` link in the default temp root) – a `--basetemp` re-run exits clean.
+- First full-suite background run was killed by a 600 s tool timeout at ~19% (no failures seen); re-run without a
+  timeout completed: 371 passed in 41 min 47 s.
+
+### Current System State
+- AMB-1 tests: 4 passed. App-wide access / i18n / route checks: 50 passed, 1 failed (API.md catalogue missing), fixed
+  by adding the 8 AMB-1 routes and re-run clean on 21 Dec (51 passed; AMB + catalogue subset: 7 passed with a custom
+  `--basetemp`). `i18n-missing`: 0. **Full suite: 371 passed in 41 min 47 s (21 Dec).**
+- Worktree is uncommitted; no push.
+
+### Next Steps
+- Investigate and fix the five reported defects in this
+  order: HR Exit settlement loans, Corporate Billing cancelled bills, Revenue Reports advance cash flow, Card
+  Reconciliation terminal totals, Payroll joining-date proration.
+- Later Ambulance slices: dispatch / trip log, en-route care / ER handover / transport billing, maintenance / reports.

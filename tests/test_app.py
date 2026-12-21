@@ -18755,3 +18755,207 @@ def test_dialysis_emr_order_series_checkin_approval_and_sectioned_bill(client, a
     r = client.post(f"/emr/dialysis/order/{o['id']}/stop", data={"_csrf": t, "eid": eid, "reason": "Transplanted"},
                     follow_redirects=True).get_data(as_text=True)
     assert "stopped." in r and "Booked sessions cancelled: 5" in r  # 7 booked − 1 completed − 1 missed
+
+
+# ---------------- Ambulance & Fleet (AMB-1): register and readiness checks ----------------
+
+def test_ambulance_fleet_migration_creates_tables_and_seeds_checklist(app):
+    import sqlite3
+    from hms.ambulance import seed_ambulance
+    from hms.db import migrate
+    path = app.config["DATABASE"]
+    con = sqlite3.connect(path)
+    con.executescript("""
+        DROP TABLE IF EXISTS amb_check_lines;
+        DROP TABLE IF EXISTS amb_checks;
+        DROP TABLE IF EXISTS amb_checklist_items;
+        DROP TABLE IF EXISTS amb_vehicles;
+    """)
+    con.commit()
+    con.close()
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()["id"]
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'services', 'view')", (uid,))
+        db.commit()
+        migrate()
+        migrate()  # idempotent
+        tables = {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        assert {"amb_vehicles", "amb_checklist_items", "amb_checks", "amb_check_lines"} <= tables
+        indexes = {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+        assert "ix_amb_checks_vehicle_at" in indexes and "ix_amb_checklist_items_active" in indexes
+        assert db.execute("SELECT COUNT(*) FROM amb_checklist_items").fetchone()[0] == 22
+        assert db.execute("SELECT COUNT(*) FROM amb_checklist_items WHERE section = 'Medication'").fetchone()[0] == 6
+        privs = {(r["menu"], r["action"]) for r in db.execute(
+            "SELECT menu, action FROM user_privileges WHERE user_id = ?", (uid,))}
+        assert ("ambulance", "view") not in privs  # this menu is granted by hand, not inferred from another one
+        seed_ambulance(db)  # re-running the seed never duplicates hospital-edited lines
+        assert db.execute("SELECT COUNT(*) FROM amb_checklist_items").fetchone()[0] == 22
+
+
+def test_ambulance_vehicle_register_checklists_check_history_and_print(client, app):
+    """A vehicle is registered, checklist lines are maintained, a failed and a passing shift check are signed,
+    and an old check keeps its snapshot after a master line is deactivated."""
+    login(client)
+    assert client.get("/ambulance/").status_code == 200
+    future = (date.today() + timedelta(days=90)).isoformat()
+    t = token(client, "/ambulance/vehicles")
+    bad = client.post("/ambulance/vehicles", data={
+        "_csrf": t, "code": "A", "plate_no": "", "vehicle_type": "Ambulance", "status": "Available",
+        "capacity": "1", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Vehicle code must be 2 to 20 letters" in bad and "Plate number is required" in bad
+    body = client.post("/ambulance/vehicles", data={
+        "_csrf": t, "code": "amb-01", "plate_no": "his-1234", "vehicle_type": "Ambulance",
+        "make": "Toyota", "model": "HiAce", "model_year": "2024", "base": "Emergency", "capacity": "2",
+        "status": "Available", "registration_expiry": future, "insurance_expiry": future, "notes": "ALS",
+        "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Vehicle AMB-01 saved." in body
+    body = client.post("/ambulance/vehicles", data={
+        "_csrf": t, "code": "AMB-01", "plate_no": "HIS-9999", "vehicle_type": "Ambulance",
+        "status": "Available", "capacity": "2", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "That vehicle code is already in use." in body
+    with app.app_context():
+        db = get_db()
+        v = db.execute("SELECT * FROM amb_vehicles WHERE code = 'AMB-01'").fetchone()
+        vid = v["id"]
+        assert v["plate_no"] == "HIS-1234" and v["capacity"] == 2
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'amb_vehicle' AND action = 'create'").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM amb_checklist_items WHERE active = 1").fetchone()[0] == 22
+    page = client.get(f"/ambulance/vehicle/{vid}").get_data(as_text=True)
+    assert "AMB-01" in page and "No readiness check recorded yet." in page
+
+    ct = token(client, "/ambulance/checklist")
+    body = client.post("/ambulance/checklist", data={
+        "_csrf": ct, "section": "Equipment", "text": "Test defibrillator pads", "expected_qty": "2",
+        "sort": "23", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Checklist item saved." in body
+    body = client.post("/ambulance/checklist", data={
+        "_csrf": ct, "section": "Equipment", "text": "Test defibrillator pads", "expected_qty": "2",
+        "sort": "23", "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "That checklist item already exists" in body
+    with app.app_context():
+        db = get_db()
+        iid = db.execute("SELECT id FROM amb_checklist_items WHERE text = 'Test defibrillator pads'").fetchone()["id"]
+    client.post("/ambulance/checklist", data={
+        "_csrf": ct, "id": str(iid), "section": "Equipment", "text": "Test defibrillator pads",
+        "expected_qty": "3", "sort": "23", "active": "1"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT expected_qty FROM amb_checklist_items WHERE id = ?", (iid,)).fetchone()[0] == 3
+        items = [dict(r) for r in db.execute(
+            "SELECT * FROM amb_checklist_items WHERE active = 1 ORDER BY id").fetchall()]
+    assert len(items) == 23
+    form_page = client.get(f"/ambulance/vehicle/{vid}/check/new").get_data(as_text=True)
+    assert "New readiness check" in form_page and "Test defibrillator pads" in form_page
+
+    def check_post():
+        data = {"_csrf": token(client, f"/ambulance/vehicle/{vid}/check/new"),
+                "checked_at": datetime.now().strftime("%Y-%m-%dT%H:%M"), "shift": "Morning"}
+        for item in items:
+            data[f"qty_{item['id']}"] = str(item["expected_qty"])
+            data[f"result_{item['id']}"] = "OK"
+        return data
+
+    bad = check_post()
+    bad[f"qty_{items[0]['id']}"] = "0"
+    bad[f"result_{items[0]['id']}"] = "Missing"
+    body = client.post(f"/ambulance/vehicle/{vid}/check/new", data=bad, follow_redirects=True).get_data(as_text=True)
+    assert "Record the action taken for a failed readiness check." in body
+    short = check_post()
+    short[f"qty_{items[1]['id']}"] = "0"  # a short quantity is not OK
+    assert "Record a short quantity as Missing or Damaged" in client.post(
+        f"/ambulance/vehicle/{vid}/check/new", data=short, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM amb_checks").fetchone()[0] == 0
+
+    failed = check_post()
+    failed[f"qty_{items[0]['id']}"] = "0"
+    failed[f"result_{items[0]['id']}"] = "Missing"
+    failed["note"] = "Replaced from emergency store"
+    na_id = items[-1]["id"]
+    failed.pop(f"qty_{na_id}")  # Not applicable needs no quantity
+    failed[f"result_{na_id}"] = "Not applicable"
+    body = client.post(f"/ambulance/vehicle/{vid}/check/new", data=failed, follow_redirects=True).get_data(as_text=True)
+    assert "saved as Fail." in body
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM amb_checks ORDER BY id DESC LIMIT 1").fetchone()
+        cid, cno = c["id"], c["check_no"]
+        assert c["result"] == "Fail" and c["note"] == "Replaced from emergency store"
+        assert cno.startswith("AMBC") and len(cno) == 14
+        assert db.execute("SELECT COUNT(*) FROM amb_check_lines WHERE check_id = ?", (cid,)).fetchone()[0] == 23
+        assert db.execute("SELECT COUNT(*) FROM amb_check_lines WHERE check_id = ? AND result = 'Missing'",
+                          (cid,)).fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'amb_check' AND action = 'create'").fetchone()[0] == 1
+    view = client.get(f"/ambulance/check/{cid}").get_data(as_text=True)
+    assert cno in view and "Test defibrillator pads" in view and "Replaced from emergency store" in view
+    history = client.get(f"/ambulance/vehicle/{vid}/checks").get_data(as_text=True)
+    assert cno in history and "Fail" in history
+    printed = client.get(f"/ambulance/check/{cid}/print").get_data(as_text=True)
+    assert "readiness check" in printed and cno in printed and "Seal no." in printed
+
+    passed = check_post()
+    body = client.post(f"/ambulance/vehicle/{vid}/check/new", data=passed, follow_redirects=True).get_data(as_text=True)
+    assert "saved as Pass." in body
+    with app.app_context():
+        db = get_db()
+        latest = db.execute("SELECT result FROM amb_checks ORDER BY checked_at DESC, id DESC LIMIT 1").fetchone()
+        assert latest["result"] == "Pass"
+        assert db.execute("SELECT COUNT(*) FROM amb_checks").fetchone()[0] == 2
+    client.post("/ambulance/checklist", data={
+        "_csrf": ct, "id": str(iid), "section": "Equipment", "text": "Test defibrillator pads",
+        "expected_qty": "3", "sort": "23"})  # no active box: deactivate
+    with app.app_context():
+        assert get_db().execute("SELECT active FROM amb_checklist_items WHERE id = ?", (iid,)).fetchone()[0] == 0
+    assert "Test defibrillator pads" in client.get(f"/ambulance/check/{cid}").get_data(as_text=True)
+    assert "Test defibrillator pads" not in client.get(f"/ambulance/vehicle/{vid}/check/new").get_data(as_text=True)
+    assert "Checks due" in client.get("/ambulance/").get_data(as_text=True)
+
+
+def test_ambulance_access_is_granted_by_hand(client, app):
+    assert client.get("/ambulance/").status_code == 302
+    login(client)
+    t = token(client, "/ambulance/vehicles")
+    client.post("/ambulance/vehicles", data={
+        "_csrf": t, "code": "AMB-02", "plate_no": "HIS-4321", "vehicle_type": "Ambulance",
+        "status": "Available", "capacity": "2", "active": "1"})
+    with app.app_context():
+        db = get_db()
+        vid = db.execute("SELECT id FROM amb_vehicles WHERE code = 'AMB-02'").fetchone()["id"]
+        cid = db.execute("""INSERT INTO amb_checks (check_no, vehicle_id, shift, checked_at, result)
+                            VALUES ('AMBC-TEST', ?, 'Morning', ?, 'Pass')""",
+                         (vid, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))).lastrowid
+        db.commit()
+    make_user(client, app, "ambnone", ["fo_dashboard:view"])
+    make_user(client, app, "ambview", ["ambulance:view"])
+    relogin(client, "ambnone")
+    for path in ("/ambulance/", "/ambulance/vehicles", "/ambulance/checklist", f"/ambulance/vehicle/{vid}",
+                 f"/ambulance/vehicle/{vid}/checks", f"/ambulance/vehicle/{vid}/check/new",
+                 f"/ambulance/check/{cid}", f"/ambulance/check/{cid}/print"):
+        assert client.get(path).status_code == 403, path
+    relogin(client, "ambview")
+    assert client.get("/ambulance/").status_code == 200
+    assert client.get(f"/ambulance/check/{cid}/print").status_code == 403
+    vt = token(client, "/ambulance/vehicles")
+    assert client.post("/ambulance/vehicles", data={
+        "_csrf": vt, "code": "AMB-03", "plate_no": "HIS-5555", "vehicle_type": "Ambulance",
+        "status": "Available", "capacity": "2", "active": "1"}).status_code == 403
+    ct = token(client, "/ambulance/checklist")
+    assert client.post("/ambulance/checklist", data={
+        "_csrf": ct, "section": "Safety", "text": "View-only item"}).status_code == 403
+    kt = token(client, f"/ambulance/vehicle/{vid}/check/new")
+    assert client.post(f"/ambulance/vehicle/{vid}/check/new", data={
+        "_csrf": kt, "checked_at": datetime.now().strftime("%Y-%m-%dT%H:%M"), "shift": "Morning"}).status_code == 403
+
+
+def test_ambulance_pages_in_arabic(client, app):
+    """The new module renders RTL, and translated option labels never become posted values."""
+    login(client)
+    checked = arabic_pages_keep_english_values(app, client, {"ambulance"}, 3)
+    assert checked == 3
+    page = client.get("/ambulance/").get_data(as_text=True)
+    assert 'dir="rtl"' in page and "الإسعاف والأسطول" in page
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
+        db.commit()

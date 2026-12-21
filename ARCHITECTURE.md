@@ -184,7 +184,7 @@ Rules:
   `advances.py`, `corporate.py`, `cashier.py`, `bill_cancel.py`, `reconcile.py`, `pettycash.py`, `gl.py`, `gl_post.py`, `gl_reports.py`;
   HR files: `hr.py` (HR file, approvals engine, leave), `hr_plan.py`, `hr_recruit.py`, `hr_payroll.py`, `hr_perf.py`, `hr_exit.py`;
   lab quality control: `lab_qc.py` (templates in `templates/lab/`); dietary: `dietary.py` (blueprints `dietary`, `dietdoc`
-  for doctors in the EMR, `dietmeal` for nurses / doctors: extra and companion meals, nurse diet orders); dialysis: `dialysis.py` (board, sessions, water QC), `dialysis_orders.py` (`dialysisdoc` – the nephrologist's order from the EMR – and the unit's new-orders queue, series booking, moves, missed report), `dialysis_billing.py` (session visit, insurer block approvals, kits, issue from the dialysis sub-store, Dialysis bill with sections). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
+  for doctors in the EMR, `dietmeal` for nurses / doctors: extra and companion meals, nurse diet orders); dialysis: `dialysis.py` (board, sessions, water QC), `dialysis_orders.py` (`dialysisdoc` – the nephrologist's order from the EMR – and the unit's new-orders queue, series booking, moves, missed report), `dialysis_billing.py` (session visit, insurer block approvals, kits, issue from the dialysis sub-store, Dialysis bill with sections); ambulance: `ambulance.py` (vehicle register, checklist master, readiness checks and print; templates in `templates/ambulance/`, no cross-module writes in AMB-1). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
 - Everything that varies per installation lives in `instance/` or environment variables, never in the package.
 
 ---

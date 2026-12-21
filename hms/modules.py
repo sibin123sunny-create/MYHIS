@@ -324,6 +324,15 @@ MODULES = {
              "actions": ["view", "register", "edit"]},
         ],
     },
+    "ambulance": {
+        "title": "Ambulance & Fleet",
+        "desc": "Vehicle register, shift readiness checks and equipment / medication checklists",
+        "icon": "🚐",
+        "menu": [
+            {"key": "ambulance", "label": "Ambulance & Fleet", "endpoint": "ambulance.index",
+             "blueprints": ["ambulance"], "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "ot": {
         "title": "Operation Theatre",
         "desc": "Surgery requests with estimates, pre-anaesthesia check, theatre schedule, surgery records and charges",

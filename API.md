@@ -959,6 +959,19 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/dialysis/session/<int:sid>/items` | `dialysis.issue` | dialysis (edit) | Issue the kit or one item from the dialysis sub-store onto the session bill (consumables section). |
 | GET | `/dialysis/session/<int:sid>/bill-print` | `dialysis.bill_print` | dialysis (print) | Bilingual session bill by section (session, consumables, medicines, laboratory; audited). |
 
+#### Ambulance & Fleet (AMB-1)
+
+| Method | Path | Endpoint | Menu (view needed) | Purpose |
+|---|---|---|---|---|
+| GET | `/ambulance/` | `ambulance.index` | ambulance | Fleet dashboard: vehicle totals, availability, out-of-service and daily checks due; filter by status and search. |
+| GET,POST | `/ambulance/vehicles` | `ambulance.vehicles` | ambulance (POST `create` or `edit`) | Vehicle register: code, plate, type, make / model / year, base, capacity, status, registration / insurance expiry, notes and active flag. |
+| GET | `/ambulance/vehicle/<int:vid>` | `ambulance.vehicle` | ambulance | Vehicle card: details, document-expiry warning, latest readiness result and recent checks. |
+| GET | `/ambulance/vehicle/<int:vid>/checks` | `ambulance.checks` | ambulance | Full readiness-check history for one vehicle. |
+| GET,POST | `/ambulance/vehicle/<int:vid>/check/new` | `ambulance.check_new` | ambulance (POST `create`) | Shift readiness check: every active equipment / medication / safety / documentation line records found quantity, result, seal / lot / expiry and note; result is derived (Pass only when no line is Missing / Damaged / Expired, with a required action note on Fail). |
+| GET | `/ambulance/check/<int:cid>` | `ambulance.check_view` | ambulance | Saved check with snapshot lines; old checks stay truthful after master items are edited or deactivated. |
+| GET | `/ambulance/check/<int:cid>/print` | `ambulance.check_print` | ambulance (print) | Printable readiness-check sheet with signature lines (audited). |
+| GET,POST | `/ambulance/checklist` | `ambulance.checklist` | ambulance (POST `create` or `edit`) | Maintain the shared shift-check lines (section, text, expected quantity, sort, active). |
+
 #### Dietary & Nutrition
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |

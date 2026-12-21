@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Vehicle register") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Vehicle register") }}</h1>
+    <p class="muted">{{ tr("Add and maintain the hospital's ambulances and support vehicles.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("← Fleet") }}</a></div>
+</div>
+
+{% if current.get('id') and can('ambulance', 'edit') or not current.get('id') and can('ambulance', 'create') %}
+<section class="card">
+  <h2>{{ tr("Update vehicle") if current.get('id') else tr("Add vehicle") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if current.get('id') %}<input type="hidden" name="id" value="{{ current.id }}">{% endif %}
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Code") }}<b class="star">*</b></label><input name="code" maxlength="20" value="{{ current.get('code') or '' }}" required></div>
+      <div class="fld"><label>{{ tr("Plate number") }}<b class="star">*</b></label><input name="plate_no" maxlength="30" value="{{ current.get('plate_no') or '' }}" required></div>
+      <div class="fld"><label>{{ tr("Vehicle type") }}<b class="star">*</b></label>
+        <select name="vehicle_type" required>{% for t in vehicle_types %}<option value="{{ t }}" {% if t == current.get('vehicle_type') %}selected{% endif %}>{{ tr(t) }}</option>{% endfor %}</select>
+      </div>
+      <div class="fld"><label>{{ tr("Status") }}<b class="star">*</b></label>
+        <select name="status" required>{% for s in statuses %}<option value="{{ s }}" {% if s == current.get('status', 'Available') %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+      </div>
+      <div class="fld"><label>{{ tr("Make") }}</label><input name="make" maxlength="60" value="{{ current.get('make') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Model") }}</label><input name="model" maxlength="60" value="{{ current.get('model') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Model year") }}</label><input type="number" name="model_year" min="1980" max="2100" value="{{ current.get('model_year') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Base") }}</label><input name="base" maxlength="80" value="{{ current.get('base') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Capacity") }}</label><input type="number" name="capacity" min="1" max="12" value="{{ current.get('capacity') or 1 }}"></div>
+      <div class="fld"><label>{{ tr("Registration expiry") }}</label><input type="date" name="registration_expiry" value="{{ current.get('registration_expiry') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Insurance expiry") }}</label><input type="date" name="insurance_expiry" value="{{ current.get('insurance_expiry') or '' }}"></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="active" value="1" {{ 'checked' if current.get('active') else '' }}> {{ tr("Active") }}</label></div>
+      <div class="fld span2"><label>{{ tr("Notes") }}</label><textarea name="notes" rows="2" maxlength="1000">{{ current.get('notes') or '' }}</textarea></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("Save vehicle") }}</button>
+      {% if current.get('id') %}<a class="btn ghost" href="{{ url_for('ambulance.vehicles') }}">{{ tr("Cancel") }}</a>{% endif %}
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Vehicles") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Plate number") }}</th><th>{{ tr("Vehicle type") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Active") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for v in rows %}
+      <tr class="{{ 'inactive' if not v.active }}">
+        <td><a href="{{ url_for('ambulance.vehicle', vid=v.id) }}"><strong>{{ v.code }}</strong></a></td>
+        <td class="mono">{{ v.plate_no }}</td>
+        <td>{{ tr(v.vehicle_type) }}</td>
+        <td>{{ tr(v.status) }}</td>
+        <td>{{ tr("Yes") if v.active else tr("No") }}</td>
+        <td class="nowrap">
+          <a class="btn small" href="{{ url_for('ambulance.vehicle', vid=v.id) }}">{{ tr("Open") }}</a>
+          {% if can('ambulance', 'edit') %}<a class="btn small ghost" href="{{ url_for('ambulance.vehicles', edit=v.id) }}">{{ tr("Edit") }}</a>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No vehicles registered.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

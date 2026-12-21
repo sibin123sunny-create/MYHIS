@@ -2,7 +2,7 @@
 
 A web-based HMIS: front office, outpatients, emergency, inpatients (ADT, nursing, IP billing), operation theatre,
 EMR, antenatal care (pregnancy episodes and ANC visits), laboratory / radiology / cardiology, pharmacy, blood bank (donor screening, collection, processing, testing, stock, blood requests, cross-match, issue and transfusion), CSSD (instrument sets, washing, packing, sterilization loads with indicators, sterile store, issue to locations and surgeries), purchase & inventory, IVF
-management, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
+management, ambulance & fleet readiness, insurance & claims, quality & safety, PDPL privacy, and reports & BI.
 Python / Flask + SQLite. No external services; runs on one machine or a LAN server.
 
 ## Modules
@@ -22,6 +22,7 @@ and the side menu shows that module's pages.
 | **Housekeeping** | Bed Cleaning |
 | **Dietary & Nutrition** | Dietary & Nutrition |
 | **Dialysis & Nephrology** | Dialysis |
+| **Ambulance & Fleet** | Ambulance & Fleet |
 | **Obstetrics** | ANC (Antenatal), Labour & Delivery, Postnatal Care |
 | **Rehabilitation** | Rehabilitation |
 | **Medical Records** | Medical Records |
@@ -852,5 +853,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan* (and the f
 
 - **Saudi readiness:** ZATCA signing and Fatoora connection (49), live CHI sandbox tests for NPHIES (51), and Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code lists, retention periods (56b), hosting in the Kingdom.
-- **Built 20–21 Dec:** maternity and NICU, ICU, mortuary, oncology, rehabilitation, medical records, clinical pharmacy, histopathology and microbiology, payer contracts and patient share, the finance front end, the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control, dietary & nutrition, dialysis (EMR order, recurring booking, session visit and sectioned Dialysis bill with insurer block approvals), and the security work (request hardening, the security audit fixes, per-tab sign-in) – see `vision.md` for the status of every module.
+- **Built 20–21 Dec:** maternity and NICU, ICU, mortuary, oncology, rehabilitation, medical records, clinical pharmacy, histopathology and microbiology, payer contracts and patient share, the finance front end, the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control, dietary & nutrition, dialysis (EMR order, recurring booking, session visit and sectioned Dialysis bill with insurer block approvals), Ambulance & Fleet AMB-1 (vehicle register, shift readiness checks and printable check sheets), and the security work (request hardening, the security audit fixes, per-tab sign-in) – see `vision.md` for the status of every module.
 - **Modules still to build:** home care and telemedicine, biomedical / assets, ambulance, patient portal, SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

@@ -2809,6 +2809,39 @@ languages – without a new library.
 - **Done when:** an Arabic user sees the shell and menus in Arabic, mirrored, every page still renders, and the
   patient documents carry both languages.
 
+## AMB-1 — Ambulance & Fleet: fleet register and readiness checks (21 Dec — built, uncommitted)
+
+Saudi-market choice recorded for this slice: **CBAHI / MOH operational readiness** for the hospital's own ambulances
+and support vehicles first – a register, a shift equipment / medication / safety / documentation checklist, a signed
+check with a printed sheet, and a check history. No GPS / AVL, mobile dispatch app, SMS dispatch, external CAD
+integration or crew rostering; those belong to later slices. No stock movement or encounter is created by a check.
+
+- **Goal and tasks:** register each vehicle with status and registration / insurance expiry; maintain the shared
+  checklist (22 starter lines, editable / deactivatable); record one check per shift with found quantity, result, seal
+  / lot / expiry and notes; derive Pass / Fail from the lines and require an action note on Fail; keep snapshots so
+  old records stay truthful; show fleet alerts (due checks, expiring documents) and print an audited check sheet.
+- **Files:** `hms/ambulance.py` (blueprint `ambulance` `/ambulance`, menu `ambulance` view / create / edit / print,
+  granted by hand); 8 templates in `hms/templates/ambulance/`; blueprint import / registration in `hms/__init__.py`;
+  menu in `hms/modules.py`; starter seed from `hms/db.migrate()`; `i18n.MESSAGE_MODULES` and `variable_texts()`
+  entries; all new UI, validation and flash texts in `hms/translations/ar.json`; 8 routes in `API.md`.
+- **DB (`hms/schema.sql`, no `EXTRA_COLUMNS` / `EXTRA_INDEXES`):** `amb_vehicles` (unique code, plate, type, make /
+  model / year, base, capacity, status, expiry dates, notes, active, who / when), `amb_checklist_items` (section,
+  text unique per section, expected quantity, sort, active), `amb_checks` (AMBC… number, vehicle, shift, time, derived
+  result, action note, checked by), `amb_check_lines` (snapshot of section / name / quantities / result / seal / lot /
+  expiry / note). Indexes: vehicle status, active checklist, checks by vehicle + time and by result, lines by check.
+- **Rules:** Pass only when every line is OK or Not applicable; a short quantity cannot be OK; an expired item cannot
+  be OK; Missing / Damaged / Expired fails the check and needs the action note; a deactivated vehicle cannot be
+  checked; Decommissioned is refused. Menu is granted by hand (no privilege inferred from another module).
+- **Tests:** `test_ambulance_fleet_migration_creates_tables_and_seeds_checklist`,
+  `test_ambulance_vehicle_register_checklists_check_history_and_print`,
+  `test_ambulance_access_is_granted_by_hand`, `test_ambulance_pages_in_arabic`.
+- **Done when:** an authorised user can register a vehicle, maintain the checklist, save and print a failed or passing
+  check, and an Arabic user sees the whole flow RTL with English option values; anonymous → login and no privilege →
+  403; `i18n-missing` prints nothing. **Status:** built; module, app-wide and full-suite checks passed (371 tests,
+  21 Dec); not committed (the user asked to finish AMB-1 before the five defect reports).
+- **Later slices:** dispatch / trip log (vehicle status changes, assignment, trip numbers), en-route care and ER
+  handover with transport billing, maintenance / reports.
+
 ---
 
 ## Future development plan (from 14 Dec 2026)
@@ -2876,7 +2909,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user after CSSD 59d (16 Dec); the front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was then approved and built (16 Dec); M1 ANC OPD was approved and built (17 Dec); M2 maternity was asked for and built (20 Dec). M3 labour & delivery built (20 Dec). M3-3 early pregnancy loss / MTP built (20 Dec). M4 postnatal care and NICU (N1–N2) built (20 Dec). Next, when the user asks: ICU, mortuary or another Track C module or the other Track C modules, since phase 49 waits for ZATCA onboarding; the 55b follow-ups (dropdown values, Hijri dates, bilingual lab reports) after the hospital's Arabic review. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user on 21 Dec evening; resumed only on explicit requests. The front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was built (16 Dec); M1 ANC OPD (17 Dec), M2–M4 maternity and N1–N2 NICU (20 Dec), dietary, dialysis and D1–D3 (21 Dec), then AMB-1 fleet register / readiness checks (21 Dec) were built. Next on the user's list: the five reported defects (HR Exit settlement loans, Corporate Billing cancelled bills, Revenue Reports advance cash flow, Card Reconciliation terminal totals, Payroll joining-date proration), then the remaining Ambulance slices or another Track C module. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).

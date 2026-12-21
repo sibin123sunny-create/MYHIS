@@ -79,6 +79,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Inventory and purchasing | inv_stores (+ is_blood_bank, is_cssd), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
 | CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines, cssd_loaners, cssd_nonconformances, cssd_recalls, cssd_recall_notices, cssd_par_levels | `cssd/` | CSSD, Master |
+| Ambulance & Fleet | amb_vehicles, amb_checklist_items, amb_checks, amb_check_lines | `ambulance.py` | Ambulance & Fleet |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -265,7 +266,8 @@ follow the real queries:
 | Doctor's day list and free slots | `appointments(doctor_id, appt_date)`, `encounters(doctor_id, encounter_at)` |
 | Everything about one patient (chart, banner, previous visits) | `(patient_id, <time or status>)` on encounters, medications, vitals, assessments, clinical_notes, clinical_reports, service_orders, encounter_diagnoses, patient_allergies, critical_alerts |
 | Everything about one encounter | `encounter_id` on vitals, assessments, clinical_notes, complaints, diagnoses, service_orders, bills |
-| Worklists by status | `lab_samples(status, collected_at)`, `diag_results(section, status)`, `critical_alerts(status, created_at)`, `admission_requests(status, requested_at)`, `admissions(status)` |
+| Worklists by status | `lab_samples(status, collected_at)`, `diag_results(section, status)`, `critical_alerts(status, created_at)`, `admission_requests(status, requested_at)`, `admissions(status)`, `amb_vehicles(status, active)`, `amb_checks(result)` |
+| Fleet dashboard and one vehicle's checked-at history | `amb_checks(vehicle_id, checked_at DESC)`, `amb_checklist_items(active, section, sort)`, `amb_check_lines(check_id)` |
 | Stock issue first-expiry-first; stock ledger | `stock_batches(store_id, item_id, expiry_date)`, `stock_moves(item_id, store_id, at)` |
 | Bed board and census | `bed_stays(bed_id, to_at)`, `bed_stays(admission_id)` |
 | Sign-in lockout | `login_attempts(username, at)`, `login_attempts(ip, at)` |
@@ -5949,6 +5951,20 @@ amount per session; Active / Cancelled), `dialysis_kit_items` (modality × item 
 `visit_created` / `arrived_at` / `arrived_by` / `change_note`, `dialysis_session_meds.order_med_id`,
 `medications.dialysis_order_med_id`, `inv_stores.is_dialysis` (seeded *Dialysis Sub-Store*). `bills.bill_type` adds
 *Dialysis*.
+
+#### Ambulance & Fleet (AMB-1, 21 Dec)
+
+`amb_vehicles` (unique code, plate, type Ambulance / Support vehicle, make / model / year, base, capacity, status
+Available / On trip / Out of service / Decommissioned, registration / insurance expiry, notes, active, who / when).
+`amb_checklist_items` (shared shift lines: section Equipment / Medication / Safety / Documentation, text unique per
+section, expected quantity, sort, active; 22 seeded starter lines). `amb_checks` (AMBC… number, vehicle, shift,
+checked at, derived result Pass / Fail, action note when failed, signed by). `amb_check_lines` (snapshot of every
+master line on the saved check: section and name, expected / found quantity, result OK / Missing / Damaged /
+Expired / Not applicable, seal / lot / expiry / note). The master can be edited or deactivated without changing an
+old check. This slice records what was seen; it does not move stock, dispatch a vehicle or create an encounter (all
+post-check behaviour is a later slice). No `EXTRA_COLUMNS` / `EXTRA_INDEXES`: all four tables and five indexes
+(`ix_amb_vehicles_status`, `ix_amb_checklist_items_active`, `ix_amb_checks_vehicle_at`, `ix_amb_checks_result`,
+`ix_amb_check_lines_check_id`) are in `schema.sql`.
 
 #### Laboratory quality control (LQC)
 

@@ -1166,6 +1166,8 @@ def migrate():
     seed_dialysis(db)  # Dialysis: starter haemodialysis & serology isolation chairs (when empty)
     from .dialysis_billing import seed_dialysis_billing
     seed_dialysis_billing(db)  # Dialysis D2: modality services, Dialysis encounter type, sub-store, consumables, kits
+    from .ambulance import seed_ambulance
+    seed_ambulance(db)  # Ambulance & Fleet: starter shift readiness checklist (when empty; menu is granted by hand)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p

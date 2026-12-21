@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New readiness check") }} · {{ vehicle.code }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("New readiness check") }}</h1>
+    <p class="muted">{{ vehicle.code }} · {{ vehicle.plate_no }} · {{ tr(vehicle.vehicle_type) }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ambulance.vehicle', vid=vehicle.id) }}">{{ tr("← Vehicle") }}</a></div>
+</div>
+
+<div class="flash note">{{ tr("The overall result is Pass only when every line is OK or Not applicable; any Missing, Damaged or Expired line fails the check.") }}</div>
+
+{% if items and can('ambulance', 'create') %}
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Date and time") }}<b class="star">*</b></label><input type="datetime-local" name="checked_at" value="{{ (header.get('checked_at') or '')[:16] }}" required></div>
+    <div class="fld"><label>{{ tr("Shift") }}<b class="star">*</b></label>
+      <select name="shift" required>{% for s in shifts %}<option value="{{ s }}" {% if s == header.get('shift') %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+    </div>
+    <div class="fld span2"><label>{{ tr("Action taken / note") }}</label><input name="note" maxlength="1000" value="{{ header.get('note') or '' }}"></div>
+  </div>
+
+  {% for section in sections %}
+  {% set lines = items|selectattr('section', 'equalto', section)|list %}
+  {% if lines %}
+  <h2>{{ tr(section) }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Item") }}</th><th>{{ tr("Expected") }}</th><th>{{ tr("Found") }}<b class="star">*</b></th>
+      <th>{{ tr("Result") }}<b class="star">*</b></th><th>{{ tr("Seal no.") }}</th><th>{{ tr("Lot no.") }}</th>
+      <th>{{ tr("Expiry date") }}</th><th>{{ tr("Line note") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for item in lines %}
+      {% set fq = form.get('qty_' ~ item.id) %}
+      {% set fr = form.get('result_' ~ item.id) or 'OK' %}
+      <tr>
+        <td>{{ item.text }}</td>
+        <td class="nowrap">{{ item.expected_qty }}</td>
+        <td><input type="number" name="qty_{{ item.id }}" min="0" max="99" value="{{ fq if fq is not none else item.expected_qty }}" aria-label="{{ tr('Found') }} {{ item.text }}" required></td>
+        <td><select name="result_{{ item.id }}" aria-label="{{ tr('Result') }} {{ item.text }}" required>
+          {% for r in results %}<option value="{{ r }}" {% if r == fr %}selected{% endif %}>{{ tr(r) }}</option>{% endfor %}
+        </select></td>
+        <td><input name="seal_{{ item.id }}" maxlength="60" value="{{ form.get('seal_' ~ item.id) or '' }}"></td>
+        <td><input name="lot_{{ item.id }}" maxlength="60" value="{{ form.get('lot_' ~ item.id) or '' }}"></td>
+        <td><input type="date" name="expiry_{{ item.id }}" value="{{ form.get('expiry_' ~ item.id) or '' }}"></td>
+        <td><input name="line_note_{{ item.id }}" maxlength="300" value="{{ form.get('line_note_' ~ item.id) or '' }}"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  {% endfor %}
+
+  <div class="form-actions"><button class="btn primary">{{ tr("Save readiness check") }}</button></div>
+</form>
+{% else %}
+<div class="flash error">{{ tr("No active checklist items. Add items in Checklist setup first.") }}
+  {% if can('ambulance', 'edit') or can('ambulance', 'create') %}<a href="{{ url_for('ambulance.checklist') }}">{{ tr("Checklist setup") }}</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

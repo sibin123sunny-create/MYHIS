@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Ambulance & Fleet") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Ambulance & Fleet") }}</h1>
+    <p class="muted">{{ tr("Fleet register and shift readiness checks for the hospital's own vehicles.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.vehicles') }}">{{ tr("Vehicles") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.checklist') }}">{{ tr("Checklist setup") }}</a>
+  </div>
+</div>
+
+{% if stats.due %}<div class="flash warning">{{ tr("Vehicles due for a check: %(n)s", n=stats.due) }}</div>{% endif %}
+
+<div class="stats">
+  <div class="card"><div class="muted small">{{ tr("Total vehicles") }}</div><strong>{{ stats.total }}</strong></div>
+  <div class="card"><div class="muted small">{{ tr("Available") }}</div><strong>{{ stats.available }}</strong></div>
+  <div class="card"><div class="muted small">{{ tr("Out of service") }}</div><strong>{{ stats.out_of_service }}</strong></div>
+  <div class="card"><div class="muted small">{{ tr("Checks due") }}</div><strong>{{ stats.due }}</strong></div>
+</div>
+
+<form class="toolbar" method="get">
+  <select name="status" aria-label="{{ tr('Status') }}">
+    {% for s in statuses %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}
+  </select>
+  <input class="grow" type="search" name="q" value="{{ q }}" placeholder="{{ tr('Search') }}" aria-label="{{ tr('Search') }}">
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Code") }}</th><th>{{ tr("Plate number") }}</th><th>{{ tr("Vehicle type") }}</th>
+      <th>{{ tr("Base") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Last check") }}</th>
+      <th>{{ tr("Result") }}</th><th>{{ tr("Actions") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for v in rows %}
+      <tr class="{{ 'inactive' if not v.active }}">
+        <td><a href="{{ url_for('ambulance.vehicle', vid=v.id) }}"><strong>{{ v.code }}</strong></a></td>
+        <td class="mono">{{ v.plate_no }}</td>
+        <td>{{ tr(v.vehicle_type) }}</td>
+        <td>{{ v.base or '—' }}</td>
+        <td>{{ status_badge(v.status) }}</td>
+        <td class="nowrap">{{ v.last_checked_at[:10]|nice_date if v.last_checked_at else '—' }}</td>
+        <td>{{ status_badge(v.last_result) if v.last_result else '—' }}</td>
+        <td class="nowrap">
+          <a class="btn small" href="{{ url_for('ambulance.vehicle', vid=v.id) }}">{{ tr("Open") }}</a>
+          {% if can('ambulance', 'create') and v.status != 'Decommissioned' %}
+          <a class="btn small primary" href="{{ url_for('ambulance.check_new', vid=v.id) }}">{{ tr("New check") }}</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No vehicles found.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -7,7 +7,8 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 ## Build status (21 Dec 2026)
 
 Overall about **68 %** of this catalogue is built (estimate: share of each module's listed screens that exist; each module's
-**Status** line gives its figure and main gaps). Commit `d0d931e`, 367 tests (last full run 367 passed, 21 Dec).
+**Status** line gives its figure and main gaps). Code in the working tree adds AMB-1 (uncommitted); 371 tests
+(full suite 371 passed, 21 Dec).
 
 | Section | Built |
 |---|---|
@@ -20,7 +21,7 @@ Overall about **68 %** of this catalogue is built (estimate: share of each modul
 Built on 20–21 Dec: clinical pharmacy, histopathology, microbiology, mortuary, medical records, rehabilitation, oncology,
 payer contracts and patient share, the finance front end (receipts, advances, corporate credit, reconciliation, petty
 cash), the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control, dietary & nutrition and
-dialysis. Not started: Home Healthcare & Telemedicine, Biomedical & Assets, Ambulance, Patient Portal. Waiting on outside parties: ZATCA
+dialysis, the AMB-1 ambulance fleet register / readiness checks. Not started: Home Healthcare & Telemedicine, Biomedical & Assets, Patient Portal. Waiting on outside parties: ZATCA
 Fatoora onboarding, live CHI / NPHIES, national platforms (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN, Qiwa / Mudad /
 GOSI), LIS / PACS vendor interfaces.
 
@@ -32,7 +33,7 @@ GOSI), LIS / PACS vendor interfaces.
 | 5. Governance, Patient Engagement & Platform Core | ≈ 54% |
 
 Not started: Home Healthcare & Telemedicine, Biomedical & Assets,
-Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding, live CHI / NPHIES, national platforms
+Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding, live CHI / NPHIES, national platforms
 (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN), LIS / PACS vendor interfaces.
 
 ---
@@ -263,8 +264,8 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Ambulance & Fleet Management
 
-* **Status (20 Dec 2026):** 0% built – gaps: Not started.
-* **Screens:** Dispatch & Emergency Requests; Ambulance Equipment & Medication Checklists; Trip Logs, Paramedic Handover & Billing; Vehicle Maintenance.
+* **Status (21 Dec 2026):** ~25% built (AMB-1) – vehicle register, shared equipment / medication / safety / documentation readiness checklist, signed shift checks with derived Pass / Fail, snapshots, check history and printable check sheet; gaps: dispatch & emergency requests, trip logs, en-route care / ER handover and trip billing, maintenance / reports, GPS / AVL and crew rostering.
+* **Screens:** Ambulance Equipment & Medication Checklists (built); Fleet Register, Readiness Check History (built); Dispatch & Emergency Requests; Trip Logs, Paramedic Handover & Billing; Vehicle Maintenance.
 * **Flows:** Request → Dispatch → Pick-up & en-route vitals → ER handover → Trip billing.
 
 ---

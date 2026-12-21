@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Readiness check") }} · {{ check.check_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ check.check_no }} {{ status_badge(check.result) }}</h1>
+    <p class="muted">{{ check.vehicle_code }} · {{ check.plate_no }}</p>
+  </div>
+  <div class="actions">
+    {% if can('ambulance', 'print') %}<a class="btn primary" href="{{ url_for('ambulance.check_print', cid=check.id) }}" target="_blank">{{ tr("Print sheet") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('ambulance.checks', vid=check.vehicle_id) }}">{{ tr("Readiness checks") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.vehicle', vid=check.vehicle_id) }}">{{ tr("← Vehicle") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <dl class="kv">
+    <dt>{{ tr("Vehicle") }}</dt><dd>{{ check.vehicle_code }} · {{ check.plate_no }}</dd>
+    <dt>{{ tr("Date and time") }}</dt><dd class="nowrap">{{ check.checked_at[:16] }}</dd>
+    <dt>{{ tr("Shift") }}</dt><dd>{{ tr(check.shift) }}</dd>
+    <dt>{{ tr("Overall result") }}</dt><dd>{{ status_badge(check.result) }}</dd>
+    <dt>{{ tr("Checked by") }}</dt><dd>{{ check.checked_by_name or '—' }}</dd>
+    <dt>{{ tr("Action taken / note") }}</dt><dd>{{ check.note or '—' }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Checklist lines") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Section") }}</th><th>{{ tr("Item") }}</th><th>{{ tr("Expected") }}</th><th>{{ tr("Found") }}</th>
+      <th>{{ tr("Result") }}</th><th>{{ tr("Seal no.") }}</th><th>{{ tr("Lot no.") }}</th>
+      <th>{{ tr("Expiry date") }}</th><th>{{ tr("Line note") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for l in lines %}
+      <tr>
+        <td>{{ tr(l.section) }}</td>
+        <td>{{ l.name }}</td>
+        <td>{{ l.expected_qty }}</td>
+        <td>{{ l.found_qty }}</td>
+        <td>{% if l.result in ('Missing', 'Damaged', 'Expired') %}<span class="badge allergy">{{ tr(l.result) }}</span>{% else %}{{ status_badge(l.result) }}{% endif %}</td>
+        <td class="mono">{{ l.seal_no or '—' }}</td>
+        <td class="mono">{{ l.lot_no or '—' }}</td>
+        <td>{{ l.expiry_date or '—' }}</td>
+        <td>{{ l.note or '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted">{{ tr("No checklist lines recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

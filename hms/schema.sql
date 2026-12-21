@@ -6335,3 +6335,70 @@ CREATE TABLE IF NOT EXISTS dialysis_session_items (
     issued_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_session_items_session_id ON dialysis_session_items(session_id);
+
+-- Ambulance & Fleet (AMB-1): the hospital's own vehicles, their shift readiness checks and the checklist master.
+CREATE TABLE IF NOT EXISTS amb_vehicles (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    code               TEXT    NOT NULL UNIQUE COLLATE NOCASE,   -- AMB-01
+    plate_no           TEXT    NOT NULL COLLATE NOCASE,
+    vehicle_type       TEXT    NOT NULL CHECK (vehicle_type IN ('Ambulance', 'Support vehicle')),
+    make               TEXT,
+    model              TEXT,
+    model_year         INTEGER,
+    base               TEXT,
+    capacity           INTEGER NOT NULL DEFAULT 1,
+    status             TEXT    NOT NULL DEFAULT 'Available'
+                       CHECK (status IN ('Available', 'On trip', 'Out of service', 'Decommissioned')),
+    registration_expiry TEXT,
+    insurance_expiry   TEXT,
+    notes              TEXT,
+    active             INTEGER NOT NULL DEFAULT 1,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by         INTEGER REFERENCES users(id),
+    updated_at         TEXT,
+    updated_by         INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_vehicles_status ON amb_vehicles(status, active);
+
+CREATE TABLE IF NOT EXISTS amb_checklist_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    section       TEXT    NOT NULL CHECK (section IN ('Equipment', 'Medication', 'Safety', 'Documentation')),
+    text          TEXT    NOT NULL,
+    expected_qty  INTEGER NOT NULL DEFAULT 1 CHECK (expected_qty >= 0),
+    sort          INTEGER NOT NULL DEFAULT 0,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (section, text)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_checklist_items_active ON amb_checklist_items(active, section, sort);
+
+CREATE TABLE IF NOT EXISTS amb_checks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    check_no    TEXT    NOT NULL UNIQUE,                        -- AMBC2026000001
+    vehicle_id  INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    shift       TEXT    NOT NULL CHECK (shift IN ('Morning', 'Afternoon', 'Night')),
+    checked_at  TEXT    NOT NULL,
+    result      TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
+    note        TEXT,                                           -- action taken when a line failed
+    checked_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_amb_checks_vehicle_at ON amb_checks(vehicle_id, checked_at DESC);
+CREATE INDEX IF NOT EXISTS ix_amb_checks_result ON amb_checks(result);
+
+-- Each line snapshots the checklist text / quantity: an old check stays truthful after the master is edited.
+CREATE TABLE IF NOT EXISTS amb_check_lines (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    check_id      INTEGER NOT NULL REFERENCES amb_checks(id),
+    item_id       INTEGER REFERENCES amb_checklist_items(id),
+    section       TEXT    NOT NULL,
+    name          TEXT    NOT NULL,
+    expected_qty  INTEGER NOT NULL DEFAULT 1,
+    found_qty     INTEGER NOT NULL DEFAULT 0,
+    result        TEXT    NOT NULL CHECK (result IN ('OK', 'Missing', 'Damaged', 'Expired', 'Not applicable')),
+    seal_no       TEXT,
+    lot_no        TEXT,
+    expiry_date   TEXT,
+    note          TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_amb_check_lines_check_id ON amb_check_lines(check_id);

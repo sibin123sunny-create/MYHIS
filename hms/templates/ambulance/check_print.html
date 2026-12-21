@@ -1,0 +1,42 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Readiness check") }} · {{ check.check_no }}{% endblock %}
+{% block subtitle %}{{ tr("Ambulance & Fleet readiness check") }} · {{ check.check_no }}{% endblock %}
+{% block sheet %}
+<section>
+  <dl class="kv">
+    <dt>{{ tr("Vehicle") }}</dt><dd><strong>{{ check.vehicle_code }}</strong> · {{ tr(check.vehicle_type) }}</dd>
+    <dt>{{ tr("Plate number") }}</dt><dd class="mono">{{ check.plate_no }}</dd>
+    <dt>{{ tr("Date and time") }}</dt><dd class="nowrap">{{ check.checked_at[:16] }}</dd>
+    <dt>{{ tr("Shift") }}</dt><dd>{{ tr(check.shift) }}</dd>
+    <dt>{{ tr("Overall result") }}</dt><dd><strong>{{ tr(check.result) }}</strong></dd>
+    <dt>{{ tr("Checked by") }}</dt><dd>{{ check.checked_by_name or '—' }}</dd>
+    <dt>{{ tr("Action taken / note") }}</dt><dd>{{ check.note or '—' }}</dd>
+  </dl>
+</section>
+<section>
+  <h2>{{ tr("Checklist lines") }}</h2>
+  <table>
+    <thead><tr>
+      <th>{{ tr("Section") }}</th><th>{{ tr("Item") }}</th><th>{{ tr("Expected") }}</th><th>{{ tr("Found") }}</th>
+      <th>{{ tr("Result") }}</th><th>{{ tr("Seal no.") }}</th><th>{{ tr("Lot no.") }}</th><th>{{ tr("Expiry date") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for l in lines %}
+      <tr>
+        <td>{{ tr(l.section) }}</td><td>{{ l.name }}</td><td>{{ l.expected_qty }}</td><td>{{ l.found_qty }}</td>
+        <td>{{ tr(l.result) }}</td><td class="mono">{{ l.seal_no or '—' }}</td>
+        <td class="mono">{{ l.lot_no or '—' }}</td><td>{{ l.expiry_date or '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No checklist lines recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section>
+  <dl class="kv">
+    <dt>{{ tr("Checked by (signature)") }}</dt><dd>&nbsp;</dd>
+    <dt>{{ tr("Reviewed by (signature)") }}</dt><dd>&nbsp;</dd>
+  </dl>
+</section>
+{% endblock %}

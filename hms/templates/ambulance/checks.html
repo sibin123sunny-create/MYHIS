@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Readiness check history") }} · {{ vehicle.code }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Readiness check history") }}</h1>
+    <p class="muted">{{ vehicle.code }} · {{ vehicle.plate_no }}</p>
+  </div>
+  <div class="actions">
+    {% if can('ambulance', 'create') and vehicle.status != 'Decommissioned' %}
+      <a class="btn primary" href="{{ url_for('ambulance.check_new', vid=vehicle.id) }}">{{ tr("New check") }}</a>
+    {% endif %}
+    <a class="btn ghost" href="{{ url_for('ambulance.vehicle', vid=vehicle.id) }}">{{ tr("← Vehicle") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Check no.") }}</th><th>{{ tr("Date / shift") }}</th><th>{{ tr("Result") }}</th>
+      <th>{{ tr("Issues") }}</th><th>{{ tr("Checked by") }}</th><th>{{ tr("Actions") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for c in rows %}
+      <tr>
+        <td class="mono">{{ c.check_no }}</td>
+        <td class="nowrap">{{ c.checked_at[:16] }} · {{ tr(c.shift) }}</td>
+        <td>{{ status_badge(c.result) }}</td>
+        <td>{{ c.issues }}</td>
+        <td>{{ c.by_name or '—' }}</td>
+        <td class="nowrap">
+          <a class="btn small" href="{{ url_for('ambulance.check_view', cid=c.id) }}">{{ tr("Open") }}</a>
+          {% if can('ambulance', 'print') %}<a class="btn small ghost" href="{{ url_for('ambulance.check_print', cid=c.id) }}" target="_blank">{{ tr("Print") }}</a>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No checks recorded for this vehicle.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

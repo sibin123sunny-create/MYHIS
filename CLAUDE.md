@@ -82,7 +82,8 @@ The module list further down is the full target roadmap; this section records wh
   authority, advances, corporate credit, mada / bank deposit, petty cash) → Finance & GL). A one-time scheduled task
   `his-resume-development` restarts the work at 04:01 on 21 Dec if a session stopped.
 - **Paused (user, 21 Dec evening: "we can stop for today"):** after dietary, dialysis fixes and D1–D3, wait for the
-  user's next instruction before building again.
+  user's next instruction before building again. Resumed only on the explicit AMB-1 request; do not continue past it
+  automatically.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
@@ -194,6 +195,13 @@ The module list further down is the full target roadmap; this section records wh
   `bill_sections` (session / consumables / medicines / laboratory); kits (`dialysis_kit_items`) and items from the
   *Dialysis Sub-Store* (`inv_stores.is_dialysis`) via `pharmacy.issue_line`; `dialysis.today` / `arrive` / `approvals`
   are SHARED_ENDPOINTS (front office / billing).
+- **Ambulance & Fleet (AMB-1, 21 Dec):** `ambulance.py` (blueprint `ambulance` /ambulance, module *Ambulance & Fleet*,
+  menu `ambulance` view / create / edit / print, granted by hand): vehicle register (`amb_vehicles`) for ambulances
+  and support vehicles (code, plate, base, capacity, status, registration / insurance expiry), shared shift checklist
+  (`amb_checklist_items`: 22 seeded Equipment / Medication / Safety / Documentation lines), signed readiness checks
+  (`amb_checks`, `amb_check_lines`) deriving **Pass** only when every line is OK / Not applicable; Missing / Damaged /
+  Expired fails the check and requires an action note. Line snapshots keep old checks truthful after master edits;
+  printable check sheet, expiry and checks-due warnings. This slice does not move stock, dispatch or create a visit.
 - **Dietary & Nutrition (DIET, 21 Dec; fixes the same day):** `dietary.py` (blueprints `dietary` /dietary menu `dietary` view /
   create / edit / print, granted by hand; `dietdoc` /emr/diet on `emr_patients`; `dietmeal` /nursing/meals SELF_CHECKED):
   14 seeded `diet_types`; diet orders by the **doctor** from the EMR (start at once), by a **nurse** for a named doctor
@@ -1111,11 +1119,11 @@ The module list further down is the full target roadmap; this section records wh
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 68 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, ambulance, patient portal.
+- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 68 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has the AMB-1 foundation (register and readiness checks); dispatch / trip log, en-route care / ER handover / billing and maintenance reports remain.
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
-`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll`, `hr_perf`, `hr_exit`, `lab_qc`, `dietary`, `dialysis` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
+`bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll`, `hr_perf`, `hr_exit`, `lab_qc`, `dietary`, `dialysis`, `ambulance` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).
 
 ---
 
