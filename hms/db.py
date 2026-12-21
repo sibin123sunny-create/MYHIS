@@ -56,6 +56,7 @@ EXTRA_COLUMNS = [
     ("cashier_shifts", "deposit_id", "INTEGER REFERENCES bank_deposits(id)"),  # FA4: the bank deposit of its cash
     ("gl_lines", "reconciled_on", "TEXT"),  # GL3: bank statement date the line was matched on
     ("hr_profiles", "position_id", "INTEGER REFERENCES hr_positions(id)"),  # HR2: the budgeted post the employee holds
+    ("hr_profiles", "probation_confirmed", "INTEGER NOT NULL DEFAULT 0"),  # HR5: probation review decided Confirm
     ("encounters", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: the company paying (payer Corporate)
     ("bills", "corporate_id", "INTEGER REFERENCES corporate_accounts(id)"),  # FA3: copied from the visit in recalc
     ("payments", "receipt_no", "TEXT"),  # FA1: RCT… receipt / RFV… refund voucher number

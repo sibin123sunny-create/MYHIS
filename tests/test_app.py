@@ -17767,3 +17767,66 @@ def test_hr4_payroll_gosi_leave_overtime_loan_wps_ledger(client, app):
     with app.app_context():
         other = get_db().execute("SELECT id FROM hr_payslips WHERE user_id = ?", (x,)).fetchone()[0]
     assert client.get(f"/hr/payroll/my-payslips?slip={other}").status_code == 404  # not someone else's
+
+
+def test_hr5_appraisal_probation_training_discipline_letters(client, app):
+    """HR5: cycle opens appraisals for employees with a manager; the manager rates (overall from the average), the
+    employee acknowledges, HR closes; probation: manager recommends Extend, HR extends within 180 days of joining;
+    training with expiry listed; disciplinary action acknowledged by the employee; letter requested, issued, printed
+    by the employee only."""
+    login(client)
+    make_user(client, app, "mgr5", privs=["patients:view"])
+    make_user(client, app, "emp5", privs=["patients:view"])
+    make_user(client, app, "other5", privs=["patients:view"])
+    join = (date.today() - timedelta(days=80)).isoformat()
+    with app.app_context():
+        db = get_db()
+        ids = {r["username"]: r["id"] for r in db.execute("SELECT id, username FROM users")}
+        db.execute("""INSERT INTO hr_profiles (user_id, join_date, probation_end, manager_id, status) VALUES (?, ?, ?, ?, 'Active')""",
+                   (ids["emp5"], join, (date.today() + timedelta(days=10)).isoformat(), ids["mgr5"]))
+        db.execute("INSERT INTO hr_salaries (user_id, effective_from, basic, housing) VALUES (?, ?, 7000, 1750)", (ids["emp5"], join))
+        db.commit()
+    t = token(client, "/hr/performance/")
+    post = lambda url, **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "opened for 1 employees" in post("/hr/performance/", what="cycle", name="Annual 2026", year="2026")
+    relogin(client, "mgr5")
+    t = token(client, "/hr/performance/my-hr")
+    page = client.get("/hr/performance/my-hr").get_data(as_text=True)
+    assert "Appraisals of my team" in page and "Probation ending in my team" in page
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM hr_appraisals").fetchone()[0]
+    assert "Rate every competency" in post("/hr/performance/my-hr", what="rate", id=aid, c0="4")
+    assert "sent to the employee" in post("/hr/performance/my-hr", what="rate", id=aid, c0="4", c1="4", c2="5", c3="4", c4="3", c5="4", goals="Lead audits")
+    assert "Recommendation sent to HR." in post("/hr/performance/my-hr", what="probation", user_id=ids["emp5"], recommendation="Extend", comment="Needs time")
+    relogin(client, "emp5")
+    t = token(client, "/hr/performance/my-hr")
+    assert "Exceeds expectations" in client.get("/hr/performance/my-hr").get_data(as_text=True)
+    assert "Appraisal acknowledged." in post("/hr/performance/my-hr", what="ack_appraisal", id=aid, comment="Thanks")
+    assert "Letter requested from HR." in post("/hr/performance/my-hr", what="letter", kind="Salary certificate", addressee="Al Rajhi Bank")
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/hr/performance/")
+    assert "Appraisal closed." in post("/hr/performance/", what="close_appraisal", id=aid)
+    with app.app_context():
+        rv = get_db().execute("SELECT id FROM hr_probation_reviews").fetchone()[0]
+        lid = get_db().execute("SELECT id FROM hr_letters").fetchone()[0]
+    too_far = (date.fromisoformat(join) + timedelta(days=181)).isoformat()
+    assert "180 days from joining" in post("/hr/performance/", what="probation", id=rv, new_end=too_far)
+    ok = (date.fromisoformat(join) + timedelta(days=170)).isoformat()
+    assert "Probation decision recorded." in post("/hr/performance/", what="probation", id=rv, new_end=ok)
+    assert "Training recorded." in post("/hr/performance/", what="training", user_id=ids["emp5"], title="BLS", held_on=join, cme_points="4",
+                                        expires_on=(date.today() + timedelta(days=20)).isoformat())
+    assert "employee acknowledges it" in post("/hr/performance/", what="discipline", user_id=ids["emp5"], level="Verbal warning", details="Late three times")
+    assert "Letter issued" in post("/hr/performance/", what="issue_letter", id=lid)
+    page = client.get("/hr/performance/").get_data(as_text=True)
+    assert "BLS" in page and "not acknowledged yet" in page
+    with app.app_context():
+        assert get_db().execute("SELECT probation_end FROM hr_profiles WHERE user_id = ?", (ids["emp5"],)).fetchone()[0] == ok
+    relogin(client, "emp5")
+    t = token(client, "/hr/performance/my-hr")
+    with app.app_context():
+        did = get_db().execute("SELECT id FROM hr_disciplinary").fetchone()[0]
+    assert "Acknowledged." in post("/hr/performance/my-hr", what="ack_discipline", id=did)
+    letter = client.get(f"/hr/performance/letter/{lid}").get_data(as_text=True)
+    assert "Al Rajhi Bank" in letter and "8750.00" in letter
+    relogin(client, "other5")
+    assert client.get(f"/hr/performance/letter/{lid}").status_code == 404

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Performance & Development") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Performance & Development") }}</h1></div>
+<section class="card"><h2>{{ tr("Appraisal cycles") }}</h2>
+{% for c in cycles %}<p class="small">{{ c.name }} ({{ c.year }}) · {{ c.done }} / {{ c.total }} {{ tr("acknowledged") }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+{% if can('hr_perf', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="cycle"><input name="name" maxlength="100" required placeholder="{{ tr('Cycle name, e.g. Annual appraisal') }}" aria-label="{{ tr('Name') }}"><input type="number" name="year" value="{{ year }}" aria-label="{{ tr('Year') }}"><button class="btn small">{{ tr("Open cycle") }}</button></form>
+<p class="muted small">{{ tr("Every active employee with a line manager gets an appraisal; managers rate their team on My HR.") }}</p>{% endif %}
+{% for a in to_close %}<div class="inline-row small">{{ a.full_name }} · {{ tr(a.overall) if a.overall else '' }} ({{ a.average }}){% if can('hr_perf', 'approve') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="close_appraisal"><input type="hidden" name="id" value="{{ a.id }}"><button class="btn small">{{ tr("Close") }}</button></form>{% endif %}</div>{% endfor %}</section>
+<section class="card"><h2>{{ tr("Probation") }}</h2>
+{% for p in probation_due %}<p class="small">{{ p.full_name }} · {{ tr("ends") }} {{ p.probation_end }} · {{ tr("Line manager") }}: {{ p.manager or '—' }}</p>{% endfor %}
+{% for r in reviews %}<div class="inline-row small"><strong>{{ r.full_name }}</strong> · {{ tr(r.recommendation) }} · {{ r.comment }}
+  {% if can('hr_perf', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="probation"><input type="hidden" name="id" value="{{ r.id }}">{% if r.recommendation == 'Extend' %}<input type="date" name="new_end" aria-label="{{ tr('New probation end') }}">{% endif %}<button class="btn small primary">{{ tr("Agree") }}</button></form>{% endif %}</div>
+{% endfor %}{% if not probation_due and not reviews %}<p class="muted small">{{ tr("None.") }}</p>{% endif %}</section>
+<section class="card"><h2>{{ tr("Training and CME") }}</h2>
+{% for t in expiring %}<p class="small">{{ t.full_name }} · {{ t.title }} · {{ tr("expires") }} {{ t.expires_on }}{% if t.expires_on < year|string ~ '' %}{% endif %}</p>{% else %}<p class="muted small">{{ tr("No certificates expiring within 60 days.") }}</p>{% endfor %}
+{% if can('hr_perf', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="training">
+  <select name="user_id" aria-label="{{ tr('Employee') }}">{% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select>
+  <input name="title" maxlength="150" required placeholder="{{ tr('Course, e.g. BLS') }}" aria-label="{{ tr('Course') }}"><input name="provider" maxlength="100" placeholder="{{ tr('Provider') }}" aria-label="{{ tr('Provider') }}">
+  <input type="date" name="held_on" required aria-label="{{ tr('Date') }}"><input type="number" step="0.5" min="0" name="hours" placeholder="{{ tr('Hours') }}" aria-label="{{ tr('Hours') }}">
+  <input type="number" step="0.5" min="0" name="cme_points" placeholder="{{ tr('CME points') }}" aria-label="{{ tr('CME points') }}"><label class="small">{{ tr("Expires") }} <input type="date" name="expires_on"></label>
+  <input name="certificate" maxlength="60" placeholder="{{ tr('Certificate number') }}" aria-label="{{ tr('Certificate number') }}"><button class="btn small">{{ tr("Record") }}</button></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("Disciplinary actions") }}</h2>
+{% for d in discipline %}<p class="small">{{ d.full_name }} · {{ tr(d.level) }} · {{ d.incident_date }} · {{ d.details }}{% if d.acknowledged_at %} · {{ tr("acknowledged") }} {{ d.acknowledged_at[:10] }}{% else %} · <span class="muted">{{ tr("not acknowledged yet") }}</span>{% endif %}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+{% if can('hr_perf', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="discipline">
+  <select name="user_id" aria-label="{{ tr('Employee') }}">{% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select>
+  <select name="level" aria-label="{{ tr('Level') }}">{% for l in levels %}<option value="{{ l }}">{{ tr(l) }}</option>{% endfor %}</select><input type="date" name="incident_date" aria-label="{{ tr('Incident date') }}">
+  <input name="details" maxlength="1000" required class="grow" placeholder="{{ tr('What happened') }}" aria-label="{{ tr('Details') }}"><input name="action" maxlength="300" placeholder="{{ tr('Action required') }}" aria-label="{{ tr('Action required') }}"><button class="btn small">{{ tr("Issue") }}</button></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("Letters") }}</h2>
+{% for l in letters %}<div class="inline-row small">{{ l.full_name }} · {{ tr(l.kind) }} · {{ l.addressee }}
+  {% if can('hr_perf', 'create') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="issue_letter"><input type="hidden" name="id" value="{{ l.id }}"><button class="btn small primary">{{ tr("Issue") }}</button></form>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject_letter"><input type="hidden" name="id" value="{{ l.id }}"><input name="note" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small ghost">{{ tr("Reject") }}</button></form>{% endif %}</div>{% endfor %}
+{% for l in issued %}<p class="small"><a href="{{ url_for('hrperf.letter', lid=l.id) }}" target="_blank">{{ l.full_name }} · {{ tr(l.kind) }}</a> · {{ (l.issued_at or '')[:10] }}</p>{% endfor %}
+{% if not letters and not issued %}<p class="muted small">{{ tr("None.") }}</p>{% endif %}</section>
+{% endblock %}

@@ -1807,7 +1807,7 @@ Saudis on Qiwa contracts, a Saudi below SAR 4,000 counts half. Full module, in p
   tiers (daily wage = monthly / 30), overtime (hourly wage × 1.5), loans / advances in instalments, other earnings /
   deductions; GOSI employee / employer by the rules above; bilingual payslip; WPS file; ledger posting via the GL2
   sweep (salaries and employer GOSI → accrued; paid → bank); cost by department against the HR2 budget.
-- **HR5 Performance and development**: appraisal cycles (goals, competencies, ratings, manager and employee comments,
+- **HR5 Performance and development (built 21 Dec)**: appraisal cycles (goals, competencies, ratings, manager and employee comments,
   approvals), probation review before probation ends, training / CME records (linked to practitioner licences),
   disciplinary actions (warning levels with acknowledgement), employee letters (salary certificate, experience letter).
 - **HR6 Separation**: resignation / termination (notice by Art. 75, approvals), clearance checklist by department,

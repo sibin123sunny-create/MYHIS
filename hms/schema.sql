@@ -5717,3 +5717,80 @@ CREATE TABLE IF NOT EXISTS hr_loans (
     created_by     INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_hr_loans_user_id ON hr_loans(user_id);
+
+-- HR5 performance and development
+CREATE TABLE IF NOT EXISTS hr_appraisal_cycles (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL,
+    year        INTEGER NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS hr_appraisals (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id          INTEGER NOT NULL REFERENCES hr_appraisal_cycles(id),
+    user_id           INTEGER NOT NULL REFERENCES users(id),
+    manager_id        INTEGER REFERENCES users(id),
+    ratings           TEXT,
+    average           REAL,
+    overall           TEXT,
+    goals             TEXT,
+    manager_comment   TEXT,
+    employee_comment  TEXT,
+    status            TEXT    NOT NULL DEFAULT 'Draft',
+    submitted_at      TEXT,
+    acknowledged_at   TEXT,
+    closed_by         INTEGER REFERENCES users(id),
+    UNIQUE (cycle_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_appraisals_manager_id ON hr_appraisals(manager_id);
+CREATE TABLE IF NOT EXISTS hr_probation_reviews (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    recommendation  TEXT    NOT NULL,
+    comment         TEXT    NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'Recommended',
+    recommended_by  INTEGER REFERENCES users(id),
+    recommended_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    decided_by      INTEGER REFERENCES users(id),
+    decided_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_hr_probation_reviews_user_id ON hr_probation_reviews(user_id);
+CREATE TABLE IF NOT EXISTS hr_training (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id),
+    title        TEXT    NOT NULL,
+    provider     TEXT,
+    held_on      TEXT    NOT NULL,
+    hours        REAL,
+    cme_points   REAL,
+    expires_on   TEXT,
+    certificate  TEXT,
+    created_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_training_user_id ON hr_training(user_id);
+CREATE TABLE IF NOT EXISTS hr_disciplinary (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id           INTEGER NOT NULL REFERENCES users(id),
+    level             TEXT    NOT NULL,
+    incident_date     TEXT    NOT NULL,
+    details           TEXT    NOT NULL,
+    action            TEXT,
+    issued_by         INTEGER REFERENCES users(id),
+    issued_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    acknowledged_at   TEXT,
+    employee_comment  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_hr_disciplinary_user_id ON hr_disciplinary(user_id);
+CREATE TABLE IF NOT EXISTS hr_letters (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    kind        TEXT    NOT NULL,
+    addressee   TEXT,
+    status      TEXT    NOT NULL DEFAULT 'Requested',
+    note        TEXT,
+    issued_by   INTEGER REFERENCES users(id),
+    issued_at   TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_hr_letters_user_id ON hr_letters(user_id);

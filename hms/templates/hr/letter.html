@@ -1,0 +1,23 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}
+{% block title %}{{ lt.kind }}{% endblock %}
+{% block sheet %}
+<h1>{{ bi(lt.kind) }}</h1>
+<p>{{ bi("Date") }}: {{ (lt.issued_at or '')[:10] }} · {{ bi("To") }}: {{ lt.addressee }}</p>
+<p>{{ bi("This is to certify that the employee below works at this hospital:") }}</p>
+<table>
+  <tr><th>{{ bi("Name") }}</th><td>{{ lt.full_name }}</td></tr>
+  {% if lt.employee_no %}<tr><th>{{ bi("Employee number") }}</th><td class="mono">{{ lt.employee_no }}</td></tr>{% endif %}
+  {% if lt.nationality %}<tr><th>{{ bi("Nationality") }}</th><td>{{ lt.nationality }}</td></tr>{% endif %}
+  {% if lt.id_number %}<tr><th>{{ bi("ID number") }}</th><td class="mono">{{ lt.id_number }}</td></tr>{% endif %}
+  {% if lt.designation %}<tr><th>{{ bi("Designation") }}</th><td>{{ lt.designation }}</td></tr>{% endif %}
+  {% if lt.department %}<tr><th>{{ bi("Department") }}</th><td>{{ lt.department }}</td></tr>{% endif %}
+  {% if lt.join_date %}<tr><th>{{ bi("Joining date") }}</th><td>{{ lt.join_date }}</td></tr>{% endif %}
+  {% if sal %}<tr><th>{{ bi("Basic") }}</th><td>{{ '%.2f'|format(sal.basic) }} SAR</td></tr>
+  <tr><th>{{ bi("Housing") }}</th><td>{{ '%.2f'|format(sal.housing) }} SAR</td></tr>
+  <tr><th>{{ bi("Other allowances") }}</th><td>{{ '%.2f'|format(sal.transport + sal.other) }} SAR</td></tr>
+  <tr><th>{{ bi("Total monthly salary") }}</th><td><strong>{{ '%.2f'|format(sal.basic + sal.housing + sal.transport + sal.other) }} SAR</strong></td></tr>{% endif %}
+</table>
+<p>{{ bi("This letter is issued at the employee's request without any responsibility on the hospital.") }}</p>
+<p class="sign">{{ bi("Human Resources") }} · {{ bi("Signature and stamp") }}: ______________________</p>
+{% endblock %}

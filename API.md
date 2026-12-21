@@ -697,6 +697,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/hr/payroll/payslip/<int:sid>` | `hrpay.payslip` | hr_payroll (view) | Payslip print (audited). |
 | GET | `/hr/payroll/my-payslips` | `hrpay.my_payslips` | signed in | Own payslips of approved / paid payrolls (`?slip=` prints one). |
 | POST | `/hr/payroll/loans` | `hrpay.loans` | hr_payroll (view; create to request; approvers by the engine; approve to pay out) | Employee loan / salary advance: request, approvals line manager → HR → Finance, paid out. |
+| GET, POST | `/hr/performance/` | `hrperf.index` | hr_perf (view; create for cycles / training / letters; approve for probation, discipline, closing) | Appraisal cycles, probation due and recommendations, training / CME and expiring certificates, disciplinary actions, letter requests (HR5). |
+| GET, POST | `/hr/performance/my-hr` | `hrperf.my_hr` | signed in | Rate my team's appraisals, recommend on probation (line managers); acknowledge my appraisal / disciplinary actions; my training and CME points; request letters. |
+| GET | `/hr/performance/letter/<int:lid>` | `hrperf.letter` | own issued letter or hr_perf (view) | Bilingual letter print (salary certificate with the salary in force, employment / experience letter; audited). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

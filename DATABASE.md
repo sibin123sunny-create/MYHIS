@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 376 tables, 34 domains |
+| Size today | 382 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,16 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Performance and development (HR5)
+
+`hr_appraisal_cycles` (name, year); `hr_appraisals` (cycle + user UNIQUE, manager, ratings JSON per competency 1–5,
+average, overall label, goals, manager / employee comments, status Draft → Submitted → Acknowledged → Closed).
+`hr_probation_reviews` (recommendation Confirm / Extend / End employment, comment, status Recommended → Decided /
+Replaced); `hr_profiles.probation_confirmed`. `hr_training` (course, provider, date, hours, CME points, expiry,
+certificate). `hr_disciplinary` (level, incident date, details, action, issued by, acknowledged at, employee comment).
+`hr_letters` (kind Salary certificate / Employment letter / Experience letter, addressee, status Requested → Issued /
+Rejected).
 
 #### Payroll (HR4)
 
