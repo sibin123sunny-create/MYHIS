@@ -16,6 +16,7 @@ from datetime import date, datetime
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .security import csv_writer as safe_csv_writer
 from .modules import can, requires
 
 bp = Blueprint("mortuary", __name__, url_prefix="/mortuary")
@@ -489,7 +490,7 @@ def report():
         by[key] = sorted(counts.items(), key=lambda x: (-x[1], x[0]))
     if request.args.get("format") == "csv":
         buf = io.StringIO()
-        w = csv.writer(buf)
+        w = safe_csv_writer(buf)
         w.writerow(["Death no.", "MRN", "Patient", "Died at", "Place", "Manner", "Underlying cause", "Medico-legal"])
         for r in rows:
             w.writerow([r["death_no"], r["mrn"], r["patient_name"], r["died_at"], r["place"], r["manner"] or "",

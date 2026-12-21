@@ -505,8 +505,9 @@ def add_image(pid):
     up = request.files.get("file")
     if not up or not up.filename:
         raise RuleError("Choose the image file.")
-    ext = up.filename.rsplit(".", 1)[-1].lower() if "." in up.filename else ""
-    if ext not in FILE_EXT:
+    from .uploads import check
+    ext, why = check(up, FILE_EXT)
+    if why:
         raise RuleError("Images must be JPG, PNG or WEBP (or a PDF report). DICOM files need a PACS viewer.")
     name = f"dental-{pid}-{secrets.token_hex(8)}.{ext}"
     up.save(os.path.join(current_app.config["UPLOAD_DIR"], name))
@@ -536,8 +537,8 @@ def image(iid):
     import os
     from flask import current_app, send_from_directory
     im = _image(get_db(), iid)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(im["file"]),
-                               download_name=im["original_name"] or im["file"])
+    from .uploads import send
+    return send(im["file"], FILE_EXT, download_name=im["original_name"] or im["file"])
 
 
 @bp.route("/image/<int:iid>/delete", methods=("POST",))

@@ -335,9 +335,9 @@ def save_values(db, rid, pairs):
 def save_files(db, rid, uploads):
     """Attach uploaded images / PDF reports. Returns an error or None."""
     files = [f for f in uploads if f and f.filename]
+    from .uploads import check
     for f in files:
-        ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else ""
-        if ext not in FILE_EXT:
+        if check(f, FILE_EXT)[1]:
             return f"{f.filename}: only images (JPG, PNG, WEBP) and PDF reports can be attached."
     for f in files:
         ext = f.filename.rsplit(".", 1)[-1].lower()
@@ -510,8 +510,8 @@ def send_file(fid):
         abort(404)
     if not may_see(get_result(db, f["result_id"])):
         abort(403)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(f["file"]),
-                               download_name=f["original_name"] or f["file"])
+    from .uploads import send
+    return send(f["file"], FILE_EXT, download_name=f["original_name"] or f["file"])
 
 
 def emr_results(db, pid):

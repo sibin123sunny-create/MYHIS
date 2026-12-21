@@ -349,3 +349,34 @@ def rate_limited(app):
     if over:
         app.logger.warning("rate limit: user %s endpoint %s", who, request.endpoint)
     return over
+
+
+# ---------------- CSV exports: no spreadsheet formulas from data (OWASP CSV injection) ----------------
+
+_NUMBER = __import__("re").compile(r"^[-+]?\d+(\.\d+)?$")
+
+
+def csv_cell(v):
+    """A text cell that a spreadsheet would run as a formula (=, +, -, @, tab, CR at the start) gets a leading
+    apostrophe; numbers (also negative ones) are left alone."""
+    if isinstance(v, str) and v and v[0] in "=+-@\t\r" and not _NUMBER.match(v):
+        return "'" + v
+    return v
+
+
+class _SafeWriter:
+    def __init__(self, w):
+        self._w = w
+
+    def writerow(self, row):
+        return self._w.writerow([csv_cell(v) for v in row])
+
+    def writerows(self, rows):
+        for r in rows:
+            self.writerow(r)
+
+
+def csv_writer(buf, **kw):
+    """csv.writer that neutralises formula cells (use for every export)."""
+    import csv
+    return _SafeWriter(csv.writer(buf, **kw))

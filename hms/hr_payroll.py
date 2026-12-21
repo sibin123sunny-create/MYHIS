@@ -21,6 +21,7 @@ from datetime import date
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, finite_float, get_db
+from .security import csv_writer as safe_csv_writer
 from .errors import RuleError
 from .hr import approvals_trail, current_step, decide_step, may_decide, salary_on, start_approvals
 from .modules import can, requires
@@ -256,7 +257,7 @@ def wps(rid):
     if r["status"] not in ("Approved", "Paid"):
         abort(404)
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = safe_csv_writer(buf)
     w.writerow(["ID number", "Employee name", "IBAN", "Basic salary", "Housing allowance", "Other earnings", "Deductions", "Net salary"])
     for s in db.execute("""SELECT s.*, u.full_name FROM hr_payslips s JOIN users u ON u.id = s.user_id WHERE s.run_id = ? ORDER BY u.full_name""",
                         (rid,)).fetchall():

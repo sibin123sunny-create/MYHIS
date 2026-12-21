@@ -56,7 +56,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control"). Before building, check what exists and research Saudi practice online.
-- **355 tests** (`.venv/Scripts/python -m pytest -q`, about 33 minutes, all in `tests/test_app.py`). Last full suite:
+- **357 tests** (`.venv/Scripts/python -m pytest -q`, about 34 minutes, all in `tests/test_app.py`). Last full suite:
   section 63 (HR group, 353 passed); LQC was pushed after the lab / diagnostics / app-wide set (67 passed).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -152,7 +152,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (356 tests)
+tests/test_app.py     every test (357 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -247,9 +247,9 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
+> **Latest handover: section 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
 
-0. **Current state (21 Dec 2026):** everything in section 02 is on `origin/main` (355 tests). Next roadmap modules
+0. **Current state (21 Dec 2026):** everything in section 02 is on `origin/main` (357 tests). Next roadmap modules
    (`vision.md` gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis, biomedical
    assets; follow-ups: attendance / rosters → payroll, end-of-service provision, fixed assets, lab analyser interface,
    Arabic for master data.
@@ -2846,3 +2846,54 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Per-tab sign-in / sign-out on browser close, once the user chooses.
+
+## 66 · Session Handover — 2026-12-21 (Claude Code → next agent): security audit – uploads, sessions, CSV, SSRF
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `62ab544` (section 65).
+
+### Session History & Objective
+- User: "Run a full security check on front end, backend and database … think like the world's number one hacker …
+  check for ransomware … if any problem found fix it."
+
+### What was attacked (and the result)
+- **Injection:** a script (`scratchpad/fuzz.py`) signed in on a throwaway database and sent SQL-injection and
+  script-injection payloads in 27 common parameters to all 592 GET routes: no 500, no SQL error text, no reflected
+  script. Code review: SQL uses placeholders; dynamic column names come from code dicts; rich text is sanitised on
+  save (`form_templates.sanitize_html`); server-built SVG charts carry only server values.
+- **Access:** fail-closed menu gate on every endpoint; `SELF_CHECKED_ENDPOINTS` reviewed; JSON calls need the header
+  token (section 65).
+- **Dependencies:** Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6 (current).
+- **Database / files:** database, uploads, logs and the secret key live in `instance/` (never served); backups
+  integrity-checked; DR bundles pulled by the standby (main can't delete them); S3 Object Lock already supported.
+
+### Findings and fixes
+1. **Uploads checked only the file name** (a script renamed `.png` was stored; served by extension, so low impact,
+   and the patient photo's extension *was* checked in validation – an earlier note to the user overstated it) →
+   new `hms/uploads.py`: `check()` = allowed extension **and** magic bytes at every upload (patients, dental,
+   diagnostics, EMR reports, IVF consents, pathology, vendor contracts); `send()` serves only allowed kinds with the
+   exact type and a no-script CSP (PDF viewer checked live in the browser).
+2. **A copied session cookie survived sign-out** (client-side Flask sessions) → `user_sessions` register;
+   `auth.session_alive` (open row, < 8 h since sign-in, last_seen refreshed once a minute; no commit during a POST so
+   BEGIN IMMEDIATE isn't broken) and `end_session` (sign-out, idle, expired).
+3. **CSV formula injection** (a patient named `=HYPERLINK(…)` runs in Excel) → `security.csv_writer` in all 8 exports.
+4. **SSRF in the NPHIES endpoint** (`file:` / internal addresses) → `nphies.endpoint_problem` on save and on send.
+   (DNS names that resolve to private addresses are not checked – admin-only setting.)
+5. **Username enumeration by timing** → dummy hash check for unknown usernames (`auth._password_ok`).
+6. JSON / CSV responses `Cache-Control: no-store`; `Permissions-Policy`; `Cross-Origin-Opener-Policy`.
+7. Robustness: pathology archive ignores non-numeric field names (was a 500).
+
+### Errors Encountered & Root Cause Analysis
+- Test uploads used fake bytes (`b"\x89PNG fake"`) → rejected by the new content check; tests now use real
+  signatures.
+
+### Ransomware / operations (hospital's part, README → Going to production → Security and ransomware checklist)
+- BitLocker on both servers, own service account, EDR, no internet RDP, MFA for administrators, immutable / offline
+  backups, `HMS_SECRET_KEY` in the environment, quarterly restore test.
+
+### Current System State
+- **Full suite: 357 passed (36 min 32 s).** Documents updated (API, ARCHITECTURE, IMPLEMENTATION_PLAN, vision,
+  README, DATABASE, TESTING, CLAUDE / GEMINI / AGENTS). Pushed to `main`.
+
+### Next Steps
+- Per-tab sign-in / sign-out on browser close (user's choice pending).

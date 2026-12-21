@@ -271,8 +271,9 @@ def sign(xid):
         raise RuleError("Choose the doctor who counselled and countersigned.", back=back)
     upload, stored, original = request.files.get("file"), None, None
     if upload and upload.filename:
-        ext = upload.filename.rsplit(".", 1)[-1].lower() if "." in upload.filename else ""
-        if ext not in FILE_EXT:
+        from .uploads import check
+        ext, why = check(upload, FILE_EXT)
+        if why:
             raise RuleError("The scan must be a PDF or an image (JPG, PNG, WEBP).", back=back)
         stored = f"consent-{xid}-{secrets.token_hex(6)}.{ext}"
         upload.save(os.path.join(current_app.config["UPLOAD_DIR"], stored))
@@ -325,8 +326,8 @@ def scan(xid):
     _scope_require(x, "view")
     if not x["file"]:
         abort(404)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(x["file"]),
-                               download_name=x["original_name"] or x["file"])
+    from .uploads import send
+    return send(x["file"], FILE_EXT, download_name=x["original_name"] or x["file"])
 
 
 # ---------------------------------------------------------------- templates

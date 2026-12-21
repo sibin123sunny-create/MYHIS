@@ -191,4 +191,5 @@ def photo(row_id):
     row = get_db().execute("SELECT photo FROM patient_photos WHERE id = ?", (row_id,)).fetchone()
     if row is None:
         abort(404)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(row["photo"]))
+    from .uploads import IMAGES, send
+    return send(row["photo"], IMAGES)

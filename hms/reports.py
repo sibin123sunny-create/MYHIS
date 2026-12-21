@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, Response, render_template, request
 
 from .db import audit, get_db
+from .security import csv_writer as safe_csv_writer
 from .modules import requires
 
 bp = Blueprint("reports", __name__, url_prefix="/reports")
@@ -71,7 +72,7 @@ def _median(vals):
 
 def _csv_response(filename, header, rows):
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = safe_csv_writer(buf)
     w.writerow(header)
     w.writerows(rows)
     return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",

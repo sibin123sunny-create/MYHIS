@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import audit, get_db
+from ..security import csv_writer as safe_csv_writer
 from ..diagnostics import next_no
 from ..errors import RuleError
 from ..modules import require, requires
@@ -140,7 +141,7 @@ def report():
     m = mis(db, d_from, d_to)
     if request.args.get("format") == "csv":
         buf = io.StringIO()
-        w = csv.writer(buf)
+        w = safe_csv_writer(buf)
         w.writerow(["Measure", "Value"])
         for label, value in [("Period from", d_from.isoformat()), ("Period to", d_to.isoformat()),
                              ("Sets received", m["received"]), ("Wash cycles", m["washes"]),

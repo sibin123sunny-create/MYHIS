@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 390 tables, 34 domains |
+| Size today | 391 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -914,6 +914,13 @@ One row per user, menu and action granted (view, create, edit, approve, …).
 | action | TEXT | no |  | PK |
 
 - Unique: (user_id, menu, action)
+
+#### `user_sessions`
+
+Server-side session register (security audit, 21 Dec; OWASP ASVS 3.3.1): one row per sign-in (random `sid`, also in
+the signed session cookie), `last_seen` (refreshed at most once a minute), `ended_at` / `ended_reason` (signed out,
+idle, expired 8 hours after sign-in), address and browser. A cookie whose session row has ended no longer signs in,
+so a copied cookie dies at sign-out.
 
 #### `audit_log`
 

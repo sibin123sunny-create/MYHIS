@@ -112,8 +112,10 @@ def create_app(test_config=None):
         h.setdefault("Referrer-Policy", "same-origin")
         if app.config.get("SESSION_COOKIE_SECURE"):
             h.setdefault("Strict-Transport-Security", "max-age=31536000")
-        if resp.mimetype == "text/html":
-            h.setdefault("Cache-Control", "no-store")  # patient pages stay out of the browser cache
+        h.setdefault("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=()")
+        h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if resp.mimetype in ("text/html", "application/json", "text/csv"):
+            h.setdefault("Cache-Control", "no-store")  # patient pages, data and exports stay out of the browser cache
         return resp
 
     @app.after_request

@@ -15,6 +15,7 @@ from datetime import date, datetime
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .security import csv_writer as safe_csv_writer
 from .modules import can, requires
 
 bp = Blueprint("micro", __name__, url_prefix="/service/microbiology")
@@ -780,7 +781,7 @@ def antibiogram():
     organisms, antibiotics, cells, counts = antibiogram_data(db, d_from, d_to, setting, specimen)
     if request.args.get("format") == "csv":
         buf = io.StringIO()
-        w = csv.writer(buf)
+        w = safe_csv_writer(buf)
         w.writerow(["Organism", "Isolates"] + antibiotics)
         for o in organisms:
             w.writerow([o, counts[o]] + [(f"{cells[(o, b)]['pct']}% ({cells[(o, b)]['tested']})" if (o, b) in cells else "")

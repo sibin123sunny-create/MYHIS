@@ -18,6 +18,7 @@ from datetime import date
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .security import csv_writer as safe_csv_writer
 from .errors import RuleError
 from .modules import can, requires
 
@@ -202,7 +203,7 @@ def index():
                                  ORDER BY b.id DESC LIMIT 500""", (frm, to)).fetchall()
     if request.args.get("format") == "csv":
         buf = io.StringIO()
-        w = csv.writer(buf)
+        w = safe_csv_writer(buf)
         w.writerow(["Kind", "Bill", "MRN", "Patient", "Line", "Amount", "Refund", "Reason", "Status", "Requested by", "Approved by", "Date"])
         for r in rows:
             w.writerow(["Line", r["bill_no"], r["mrn"], r["patient_name"], r["description"], r["amount"], r["refund_amount"] or 0,

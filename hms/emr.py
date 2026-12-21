@@ -21,6 +21,7 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 from .errors import json_endpoint
 from .auth import safe_path
 from .db import audit, get_db
+from .uploads import check as upload_check
 from .diagnostics import emr_results
 from .modules import can, requires
 from .assessments import latest_assessments, patient_assessments
@@ -618,7 +619,7 @@ def add_report(pid):
         flash("Choose the report type.", "error")
     elif not data["title"]:
         flash("Enter the report name (e.g. CBC, Chest X-ray).", "error")
-    elif upload and upload.filename and ext not in REPORT_EXT:
+    elif upload and upload.filename and upload_check(upload, REPORT_EXT)[1]:
         flash("The file must be a PDF or an image (JPG, PNG, WEBP).", "error")
     elif not data["result"] and not (upload and upload.filename):
         flash("Enter the result or attach the report file.", "error")
@@ -651,7 +652,8 @@ def photo(pid):
     p = chart_patient(pid)
     if not p["photo"]:
         abort(404)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(p["photo"]))
+    from .uploads import IMAGES, send
+    return send(p["photo"], IMAGES)
 
 
 @bp.route("/report/<int:rid>/file")
@@ -660,7 +662,8 @@ def report_file(rid):
     r = get_report(rid)
     if not r["file"]:
         abort(404)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(r["file"]))
+    from .uploads import send
+    return send(r["file"], REPORT_EXT)
 
 
 @bp.route("/report/<int:rid>/delete", methods=("POST",))

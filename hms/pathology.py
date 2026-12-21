@@ -12,6 +12,8 @@ from datetime import date, datetime
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .security import csv_writer as safe_csv_writer
+from .uploads import check as upload_check
 from .modules import can, requires
 
 bp = Blueprint("pathology", __name__, url_prefix="/service/pathology")
@@ -489,10 +491,10 @@ def archive(cid):
     n = 0
     for key, val in request.form.items():
         loc = (val or "").strip()[:60] or None
-        if key.startswith("block_loc_"):
+        if key.startswith("block_loc_") and key[10:].isdigit():
             n += db.execute("""UPDATE path_blocks SET location = ? WHERE id = ? AND specimen_id IN
                                (SELECT id FROM path_specimens WHERE case_id = ?)""", (loc, int(key[10:]), cid)).rowcount
-        elif key.startswith("slide_loc_"):
+        elif key.startswith("slide_loc_") and key[10:].isdigit():
             n += db.execute("UPDATE path_slides SET location = ? WHERE id = ? AND case_id = ?", (loc, int(key[10:]), cid)).rowcount
     audit("archive", "path_case", cid)
     db.commit()
@@ -787,7 +789,7 @@ def add_image(cid):
     ext = up.filename.rsplit(".", 1)[-1].lower() if up and up.filename and "." in up.filename else ""
     if kind not in IMAGE_KINDS:
         flash("Choose gross or microscopy.", "error")
-    elif ext not in IMAGE_EXT:
+    elif ext not in IMAGE_EXT or upload_check(up, IMAGE_EXT)[1]:
         flash("Choose a JPG, PNG or WEBP image.", "error")
     else:
         name = f"path-{cid}-{secrets.token_hex(8)}.{ext}"
@@ -808,7 +810,8 @@ def image(iid):
     im = get_db().execute("SELECT * FROM path_images WHERE id = ?", (iid,)).fetchone()
     if im is None:
         abort(404)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(im["file"]))
+    from .uploads import send
+    return send(im["file"], IMAGE_EXT)
 
 
 @bp.route("/cancer", methods=("GET", "POST"))
@@ -847,7 +850,7 @@ def cancer():
                          WHERE p.deleted = 0 ORDER BY k.id DESC LIMIT 500""").fetchall()
     if request.args.get("format") == "csv":
         buf = _io.StringIO()
-        w = csv.writer(buf)
+        w = safe_csv_writer(buf)
         w.writerow(["Case", "MRN", "Patient", "Sex", "Date of birth", "Diagnosis date", "Topography", "Morphology", "Diagnosis",
                     "Notified", "Registry ref"])
         for r in rows:

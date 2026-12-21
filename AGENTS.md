@@ -216,6 +216,9 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   prescription print in the pharmacy, mobile-number input check.**
   The user then approved M1 (17 Dec): Obstetrics / ANC OPD – pregnancy episodes, ANC visits and the antenatal print – built the same day.
   (Until 21 Dec the standing instruction to keep building automatically was suspended.)
+  Security rules (21 Dec): every new script call sends `hmsHeaders()` (`static/api.js`) or it gets 403; uploads only
+  through `uploads.check` / `uploads.send`; CSV exports through `security.csv_writer`; sessions are registered in
+  `user_sessions` (sign-out ends them). Tests use `HisClient` (set in the `app` fixture).
   Built 20–21 Dec (see CLAUDE.md → Built so far and handoff.md 02): maternity / NICU, ICU, clinical pharmacy,
   histopathology, microbiology, mortuary, medical records, rehabilitation, payer contracts, oncology, patient share,
   finance front end (FA1–FA5), general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control (LQC).
@@ -235,7 +238,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
   Testing (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks
-  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (356 tests, about 33 minutes) once before a group of
+  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (357 tests, about 34 minutes) once before a group of
   parts is pushed or once a day.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

@@ -252,7 +252,7 @@ def test_photo_upload(client, app):
     import io
     login(client)
     t = token(client, "/patients/new")
-    data = {"_csrf": t, **BASIC, "phone": "9844445555", "photo": (io.BytesIO(b"\x89PNG fake"), "me.png")}
+    data = {"_csrf": t, **BASIC, "phone": "9844445555", "photo": (io.BytesIO(b"\x89PNG\r\n\x1a\nNG fake"), "me.png")}
     r = client.post("/patients/new", data=data, content_type="multipart/form-data")
     pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     assert client.get(f"/patients/{pid}/photo").status_code == 200
@@ -689,7 +689,7 @@ def test_replaced_photo_is_kept_and_restorable(client, app):
     login(client)
     t = token(client, "/patients/new")
     r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9899990000",
-                                            "photo": (io.BytesIO(b"\x89PNG one"), "a.png")},
+                                            "photo": (io.BytesIO(b"\x89PNG\r\n\x1a\nNG one"), "a.png")},
                     content_type="multipart/form-data")
     pid = int(r.headers["Location"].split("?")[0].rsplit("/", 1)[1])
     with app.app_context():
@@ -2675,7 +2675,7 @@ def test_radiology_worklist_report_and_pacs(client, app):
                     content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
     assert "only images" in r
     r = client.post(url, data={"_csrf": t, "source": "PACS", "findings": "Lungs clear.", "impression": "Normal chest",
-                               "files": [(io.BytesIO(b"\x89PNG img"), "chest.png"), (io.BytesIO(b"%PDF-1.4"), "report.pdf")],
+                               "files": [(io.BytesIO(b"\x89PNG\r\n\x1a\nNG img"), "chest.png"), (io.BytesIO(b"%PDF-1.4"), "report.pdf")],
                                "action": "submit"}, content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
     assert "report submitted for authorisation" in r
     with app.app_context():
@@ -2689,7 +2689,7 @@ def test_radiology_worklist_report_and_pacs(client, app):
     assert "authorised: it is now visible in the EMR" in r
     html = client.get(f"/radiology/report/{xr['id']}/print").get_data(as_text=True)
     assert "Normal chest" in html and f"/diagnostics/file/{files[0]['id']}" in html and "Radiologist" in html
-    assert client.get(f"/diagnostics/file/{files[0]['id']}").data == b"\x89PNG img"
+    assert client.get(f"/diagnostics/file/{files[0]['id']}").data == b"\x89PNG\r\n\x1a\nNG img"
     html = client.get(f"/emr/result/{res['id']}").get_data(as_text=True)
     assert "Lungs clear." in html and "From PACS" in html and "Open in PACS viewer" in html
     # a lab-only user can't open radiology files or pages
@@ -7089,7 +7089,7 @@ def test_dental_images_external_labs_and_costs(client, app):
     t = token(client, f"/dental/patient/{pid}?eid={eid}")
     # images: type and file checked, shown on the chart, served, soft-deleted
     up = lambda name, **d: client.post(f"/dental/patient/{pid}/images",
-                                       data={"_csrf": t, "eid": eid, "file": (BytesIO(b"\x89PNG fake"), name), **d},
+                                       data={"_csrf": t, "eid": eid, "file": (BytesIO(b"\x89PNG\r\n\x1a\nNG fake"), name), **d},
                                        content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
     assert "Choose the image type" in up("x.png")
     assert "DICOM files need a PACS" in up("study.dcm", kind="OPG")
@@ -7098,7 +7098,7 @@ def test_dental_images_external_labs_and_costs(client, app):
         iid = get_db().execute("SELECT id FROM dental_images WHERE patient_id = ?", (pid,)).fetchone()[0]
     page = client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
     assert "IOPA X-ray" in page and f"/dental/image/{iid}" in page
-    assert client.get(f"/dental/image/{iid}").data == b"\x89PNG fake"
+    assert client.get(f"/dental/image/{iid}").data == b"\x89PNG\r\n\x1a\nNG fake"
     r = client.post(f"/dental/image/{iid}/delete", data={"_csrf": t, "eid": eid}, follow_redirects=True).get_data(as_text=True)
     assert "can be restored from Deleted Records" in r
     assert client.get(f"/dental/image/{iid}").status_code == 404
@@ -18013,3 +18013,52 @@ def test_security_hardening_json_token_cross_site_rate_limit_cookie(client, app)
     relogin(client, "nurse_items")
     rows = client.get("/inventory/api/items?q=a").get_json()["results"]
     assert all(r["rate"] is None and r["discount_pct"] is None for r in rows)
+
+
+def test_security_audit_uploads_sessions_csv_ssrf(client, app):
+    """Security audit fixes: a script disguised as a .png is refused and only real images are served; a copied session
+    cookie stops working once the user signs out (server-side session register); CSV cells that would run as
+    spreadsheet formulas are neutralised; the NPHIES endpoint must be a public https:// address; patient data in
+    script responses is never cached."""
+    import io
+    from hms.security import csv_cell
+    from hms.nphies import endpoint_problem
+    login(client)
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, **BASIC, "phone": "9811112222",
+                                            "photo": (io.BytesIO(b"<html><script>alert(1)</script>"), "evil.png")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert "Photo must be" in r.get_data(as_text=True)
+    with app.test_request_context():
+        from hms.uploads import send
+        from werkzeug.exceptions import NotFound
+        for bad in ("x.html", "x.svg", "x.js", ""):
+            try:
+                send(bad, {"jpg", "png"})
+                raise AssertionError(bad)
+            except NotFound:
+                pass
+    # a stolen copy of the session cookie dies at sign-out
+    stolen = client.get_cookie("session").value
+    assert client.get("/patients/").status_code == 200
+    client.post("/logout", data={"_csrf": token(client, "/patients/new")})
+    thief = app.test_client()
+    thief.set_cookie("session", stolen)
+    r = thief.get("/patients/")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+    with app.app_context():
+        assert get_db().execute("SELECT ended_reason FROM user_sessions ORDER BY id DESC LIMIT 1").fetchone()[0] == "signed out"
+    # sessions end 8 hours after sign-in even when kept busy
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE user_sessions SET created_at = datetime('now', 'localtime', '-9 hours') WHERE ended_at IS NULL")
+        db.commit()
+    assert client.get("/patients/").status_code == 302
+    assert csv_cell("=HYPERLINK(\"http://x\",\"y\")").startswith("'=") and csv_cell("+1+1").startswith("'")
+    assert csv_cell("-12.50") == "-12.50" and csv_cell(7) == 7 and csv_cell("Ahmed") == "Ahmed"
+    assert endpoint_problem("https://hsb.nphies.sa/x") is None
+    for u in ("http://hsb.nphies.sa", "file:///C:/Windows/win.ini", "https://127.0.0.1", "https://169.254.169.254/latest", "https://localhost"):
+        assert endpoint_problem(u), u
+    login(client)
+    assert client.get("/emr/icd10?q=diab").headers["Cache-Control"] == "no-store"

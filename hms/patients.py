@@ -121,8 +121,8 @@ def read_form(cfg, existing=None):
     if pc.visible and pc.mandatory and not (upload and upload.filename) and not existing.get("photo"):
         errors["photo"] = "A photo is required."
     if upload and upload.filename:
-        ext = upload.filename.rsplit(".", 1)[-1].lower()
-        if ext not in PHOTO_EXT:
+        from .uploads import check
+        if check(upload, PHOTO_EXT)[1]:  # extension and content (a script renamed .png is refused)
             errors["photo"] = "Photo must be a JPG, PNG or WEBP image."
     return data, lists, errors
 
@@ -145,7 +145,11 @@ def save_photo(pid):
     upload = request.files.get("photo")
     if not (upload and upload.filename) or not get_cfg()["photo"].visible:
         return None
-    ext = upload.filename.rsplit(".", 1)[-1].lower()
+    from .uploads import IMAGES, check
+    ext, why = check(upload, IMAGES)
+    if why:
+        flash(f"Photo not saved: {why}", "warning")
+        return None
     name = f"patient-{pid}-{secrets.token_hex(4)}.{ext}"
     upload.save(os.path.join(current_app.config["UPLOAD_DIR"], name))
     return name
@@ -369,7 +373,8 @@ def photo(pid):
     p = get_patient(pid)
     if not p["photo"]:
         abort(404)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(p["photo"]))
+    from .uploads import IMAGES, send
+    return send(p["photo"], IMAGES)
 
 
 @bp.route("/<int:pid>")

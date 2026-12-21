@@ -233,9 +233,14 @@ user's privilege on the owning record, never as public static files.
 ### 7.1 Authentication (MVP)
 
 - Username + password; hashes with Werkzeug's PBKDF2 / scrypt default.
-- Signed, HTTP-only, SameSite=Lax session cookie; `Secure` when `HMS_HTTPS=1` (set it whenever the app is
-  served over HTTPS); 8-hour lifetime; session
-  cleared and re-created on login (prevents fixation).
+- Signed, HTTP-only, SameSite=Lax session cookie; `Secure` and named `__Host-hms_session` when `HMS_HTTPS=1` (set it
+  whenever the app is served over HTTPS); 8-hour lifetime; session cleared and re-created on login (prevents fixation).
+- Server-side session register (`user_sessions`, 21 Dec): each sign-in gets a random `sid` (in the cookie and the
+  table); sign-out, the idle timeout and 8 hours after sign-in end the row, so a copied cookie stops working
+  (OWASP ASVS 3.3.1). Unknown usernames still get a password-hash check (no enumeration by response time).
+- Uploads go through `hms/uploads.py` (extension + magic bytes in, exact type and no-script CSP out); CSV exports
+  through `security.csv_writer` (no spreadsheet formulas from data); outbound NPHIES addresses through
+  `nphies.endpoint_problem` (https, no local / private hosts).
 - Only active users with `can_login = 1` can sign in; deactivating a user ends their session on the next
   request.
 - Generic error on failure ("Incorrect username or password"). Lockout (`auth.locked_minutes`, table

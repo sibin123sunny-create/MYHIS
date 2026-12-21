@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_from_directory, url_for
 
 from .db import audit, get_db
+from .uploads import check as upload_check
 from .inventory import check_item, form_lines, num, uid
 from .modules import require
 
@@ -165,7 +166,7 @@ def contract(vid, cid=None):
     if not d["start_date"] or not d["end_date"] or d["end_date"] < d["start_date"]:
         errors.append("Enter the start and end dates (end on or after start).")
     ext = up.filename.rsplit(".", 1)[-1].lower() if up and up.filename and "." in up.filename else ""
-    if up and up.filename and ext not in CONTRACT_EXT:
+    if up and up.filename and upload_check(up, CONTRACT_EXT)[1]:
         errors.append("Attach the contract as PDF, Word or an image.")
     if errors:
         for m in errors:
@@ -193,8 +194,8 @@ def contract_file(cid):
     c = db.execute("SELECT * FROM vendor_contracts WHERE id = ?", (cid,)).fetchone()
     if c is None or not c["file"]:
         abort(404)
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(c["file"]),
-                               download_name=f"contract-{c['contract_no'] or c['id']}.{c['file'].rsplit('.', 1)[-1]}")
+    from .uploads import send
+    return send(c["file"], CONTRACT_EXT, download_name=f"contract-{c['contract_no'] or c['id']}.{c['file'].rsplit('.', 1)[-1]}")
 
 
 @bp.route("/<int:vid>/price", methods=("POST",))

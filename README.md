@@ -605,6 +605,21 @@ Tests: `.venv\Scripts\python -m pytest -q`
 
 ## Going to production
 
+### Security and ransomware checklist (from the 21 Dec security audit)
+
+The application side was tested like an attacker would (every page and parameter with SQL / script injection, file
+uploads, sessions, cross-site requests): see `handoff.md` section 66. What the hospital must still do:
+
+- **Encrypt the disks** of the main and standby servers (BitLocker): the database and uploads are ordinary files.
+- **Run the HIS under its own Windows account** with rights only to the HIS folder; nobody browses or edits files on
+  that server. Keep Windows and the HIS updated; antivirus / EDR on; no Remote Desktop open to the internet.
+- **Two-step sign-in for administrators** (User Management → security settings, `mfa_policy`) and for remote access.
+- **Backups ransomware can't reach:** the standby server *pulls* bundles (the main server can't delete them); send
+  off-site copies to S3 with Object Lock (`HMS_BACKUP_S3_LOCK_DAYS`) or keep a weekly offline copy; set
+  `HMS_SECRET_KEY` in the environment so bundles don't carry the key. Test a restore every quarter (`dr-restore`).
+- **HTTPS only** (`HMS_HTTPS=1`), and never run with `--debug` on a network address.
+
+
 - Keep the secret key stable (`HMS_SECRET_KEY`, or the generated `instance/secret_key`): the audit trail's hash chain
   is keyed with it, and a new key makes *Verify chain* report every entry. Run `flask --app hms verify-audit` after
   each backup and keep the hash it prints.

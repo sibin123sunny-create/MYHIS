@@ -1,6 +1,7 @@
 import functools
 import hashlib
 import math
+import secrets
 import time
 from urllib.parse import urlsplit
 
@@ -10,6 +11,16 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .db import audit, get_db
 
 bp = Blueprint("auth", __name__)
+_DUMMY_HASH = generate_password_hash("not-a-real-password")
+
+
+def _password_ok(user, password):
+    """Check the password; for an unknown username a dummy hash is checked anyway, so the response takes as long
+    and doesn't tell which usernames exist."""
+    if user is None or not user["password_hash"]:
+        check_password_hash(_DUMMY_HASH, password)
+        return False
+    return check_password_hash(user["password_hash"], password)
 
 
 @bp.before_app_request
@@ -20,8 +31,9 @@ def load_user():
         g.user = get_db().execute(
             "SELECT * FROM users WHERE id = ? AND active = 1 AND can_login = 1", (uid,)
         ).fetchone()
-        # the session ends when the user is deactivated or the password / two-step key changes (e.g. an admin reset)
-        if g.user is None or session.get("pw") != user_stamp(g.user):
+        # the session ends when the user is deactivated or the password / two-step key changes (e.g. an admin reset),
+        # or when its server-side record has ended (signed out, idle timeout, 8 hours since sign-in)
+        if g.user is None or session.get("pw") != user_stamp(g.user) or not session_alive(get_db(), session.get("sid"), uid):
             g.user = None
             session.clear()
         elif request.endpoint != "static":
@@ -32,12 +44,45 @@ def load_user():
                 audit("idle_logout", "user", g.user["id"])
                 get_db().commit()
                 code = g.user["language"]
+                end_session(get_db(), session.get("sid"), "idle")
+                get_db().commit()
                 g.user = None
                 session.clear()
                 session["lang"] = code
                 flash(f"You were signed out after {limit // 60} minutes without activity. Sign in again.", "warning")
             elif not request.args.get("auto"):  # automatic reloads (ER board) are not activity
                 session["last_seen"] = now
+
+
+def session_alive(db, sid, uid):
+    """True while the session's server record is open and younger than the session lifetime; refreshes last_seen
+    at most once a minute."""
+    if not sid:
+        return False
+    row = db.execute("""SELECT id, created_at, last_seen FROM user_sessions WHERE sid = ? AND user_id = ? AND ended_at IS NULL""",
+                     (sid, uid)).fetchone()
+    if row is None:
+        return False
+    from datetime import datetime, timedelta
+    from flask import current_app
+    now = datetime.now()
+    life = current_app.config.get("PERMANENT_SESSION_LIFETIME") or 8 * 3600
+    life = life.total_seconds() if hasattr(life, "total_seconds") else life
+    if now - datetime.strptime(row["created_at"][:19], "%Y-%m-%d %H:%M:%S") > timedelta(seconds=life):
+        end_session(db, sid, "expired")
+        db.commit()
+        return False
+    if not row["last_seen"] or now - datetime.strptime(row["last_seen"][:19], "%Y-%m-%d %H:%M:%S") > timedelta(seconds=60):
+        db.execute("UPDATE user_sessions SET last_seen = datetime('now', 'localtime') WHERE id = ?", (row["id"],))
+        if request.method != "POST":  # a POST holds its BEGIN IMMEDIATE transaction: the view's commit saves this
+            db.commit()
+    return True
+
+
+def end_session(db, sid, reason):
+    if sid:
+        db.execute("""UPDATE user_sessions SET ended_at = datetime('now', 'localtime'), ended_reason = ?
+                      WHERE sid = ? AND ended_at IS NULL""", (reason, sid))
 
 
 def password_stamp(password_hash):
@@ -147,7 +192,7 @@ def login():
         ).fetchone()
         if wait:
             flash(f"Too many failed sign-in attempts. Try again in {wait} minute{'s' if wait != 1 else ''}.", "error")
-        elif user is None or not user["password_hash"] or not check_password_hash(user["password_hash"], password):
+        elif not _password_ok(user, password):
             record_attempt(db, username, ip, False)
             audit("login_failed", "user", user["id"] if user else None)
             db.commit()
@@ -185,6 +230,11 @@ def start_session(db, user, nxt=""):
     session["user_id"] = user["id"]
     session["pw"] = user_stamp(user)
     session["last_seen"] = time.time()
+    sid = secrets.token_urlsafe(32)
+    db.execute("""INSERT INTO user_sessions (sid, user_id, last_seen, ip, user_agent)
+                  VALUES (?, ?, datetime('now', 'localtime'), ?, ?)""",
+               (sid, user["id"], request.remote_addr, (request.headers.get("User-Agent") or "")[:200]))
+    session["sid"] = sid
     if csrf:
         session["_csrf"] = csrf
     g.user = user
@@ -295,6 +345,7 @@ def keepalive():
 @bp.route("/logout", methods=("POST",))
 def logout():
     if g.get("user") is not None:
+        end_session(get_db(), session.get("sid"), "signed out")
         audit("logout", "user", g.user["id"])
         get_db().commit()
     code = session.get("lang") or (g.user["language"] if g.get("user") is not None else None)

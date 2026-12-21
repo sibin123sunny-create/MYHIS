@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~33 min, 356 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~34 min, 357 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1036,6 +1036,13 @@ The module list further down is the full target roadmap; this section records wh
   open `BEGIN IMMEDIATE` in `get_db()` (read-then-write is safe); form numbers via `db.finite_float`;
   `HMS_PROXY_COUNT` behind a reverse proxy; `init-db` asks for the admin password (never written to a file).
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
+  Security audit (21 Dec): uploads only through `uploads.check(upload, kinds)` (extension + magic bytes) and served
+  with `uploads.send(name, kinds)` (exact type, no-script CSP, 404 for other kinds); server-side session register
+  `user_sessions` (`auth.session_alive` / `end_session`: sign-out, idle, 8 h after sign-in end it – a copied cookie
+  dies); every CSV export via `security.csv_writer` (formula cells get a leading apostrophe); NPHIES endpoint via
+  `nphies.endpoint_problem` (https, no local / private hosts – SSRF); login checks a dummy hash for unknown users
+  (timing); JSON / CSV responses `no-store`, Permissions-Policy, COOP. Fuzz of 592 GET routes: no 500 / SQL error /
+  reflected script.
   Request hardening (21 Dec): POSTs from another site refused (`security.cross_site_problem`, `TRUSTED_ORIGINS` /
   `HMS_TRUSTED_ORIGINS`); `@json_endpoint` calls need `X-CSRF-Token` (JS: `hmsHeaders()` / `hmsJSON()` in `static/api.js`,
   any new `fetch` must send `hmsHeaders()`), 403 otherwise; `JSON_RATE_LIMIT` (120 / min per user and endpoint, 429,

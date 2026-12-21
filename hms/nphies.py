@@ -200,6 +200,29 @@ class MockTransport:
                 "outcome_text": outcome_text[:300], "response": resp_bundle}
 
 
+def endpoint_problem(url):
+    """Why an endpoint URL is refused (None when fine): HTTPS only, and never a local / private / link-local host
+    (no file: reads, no probing of the hospital network or cloud metadata from the server – SSRF)."""
+    import ipaddress
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit((url or "").strip())
+    except ValueError:
+        return "Enter a valid https:// address for the CHI endpoint."
+    if u.scheme != "https" or not u.hostname:
+        return "The CHI endpoint must be an https:// address."
+    host = u.hostname.lower()
+    if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
+        return "The CHI endpoint can't be a local address."
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+        return "The CHI endpoint can't be a private or local network address."
+    return None
+
+
 class HttpTransport:
     """HTTP transport for CHI NPHIES Sandbox / Production endpoints (no external dependencies)."""
 
@@ -208,6 +231,9 @@ class HttpTransport:
         if not url:
             return {"ok": False, "http_status": None, "outcome_code": "error",
                     "outcome_text": "NPHIES endpoint URL is not configured (Master → NPHIES).", "response": None}
+        why = endpoint_problem(url)
+        if why:
+            return {"ok": False, "http_status": None, "outcome_code": "error", "outcome_text": why, "response": None}
         timeout = int(st.get("timeout_sec") or 20)
         body = json.dumps(bundle).encode("utf-8")
         req = urllib.request.Request(
@@ -461,6 +487,8 @@ def settings_view():
         if d["mode"] != "Mock" and not d["endpoint_url"]:
             raise RuleError("Enter the CHI endpoint URL for Sandbox or Production mode.",
                             back=url_for("nphies.settings_view"))
+        if d["endpoint_url"] and endpoint_problem(d["endpoint_url"]):
+            raise RuleError(endpoint_problem(d["endpoint_url"]), back=url_for("nphies.settings_view"))
         cols = list(d)
         db.execute(f"""INSERT INTO nphies_settings (id, {', '.join(cols)}, updated_at, updated_by)
                        VALUES (1, {', '.join('?' * len(cols))}, datetime('now', 'localtime'), ?)

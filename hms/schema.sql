@@ -5906,3 +5906,18 @@ CREATE TABLE IF NOT EXISTS lab_qc_settings (
     stat_minutes     INTEGER,
     routine_minutes  INTEGER
 );
+
+-- Server-side session register (OWASP ASVS 3.3.1): signing out or the idle timeout ends the session here, so a copy
+-- of the session cookie stops working; sessions also end 8 hours after sign-in.
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    sid           TEXT    NOT NULL UNIQUE,
+    user_id       INTEGER NOT NULL REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    last_seen     TEXT,
+    ended_at      TEXT,
+    ended_reason  TEXT,
+    ip            TEXT,
+    user_agent    TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_user_sessions_user_id ON user_sessions(user_id);

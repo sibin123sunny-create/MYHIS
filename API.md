@@ -81,7 +81,7 @@ privileges reaches nothing but the home page.
 
 ## 5. Page-helper JSON endpoints
 
-Called by the application's own scripts, same session and privileges as the page (`GET` helpers are read-only; `POST /nursing/mar/<aid>/scan-check` logs scan outcomes).
+Called by the application's own scripts, same session and privileges as the page (`GET` helpers are read-only; `POST /nursing/mar/<aid>/scan-check` logs scan outcomes). Every call must send the login's CSRF token in the `X-CSRF-Token` header (`static/api.js` `hmsHeaders()`); without it the answer is `403` JSON, so an address opened directly in the browser is refused. Responses are `Cache-Control: no-store`.
 
 | Method + path | Used by | Access | Query parameters | Response |
 |---|---|---|---|---|
@@ -117,6 +117,9 @@ Rules for these endpoints:
 | Endpoint | Content | Access |
 |---|---|---|
 | `GET /patients/<pid>/photo`, `GET /emr/patient/<pid>/photo` | Patient photo | Patient / chart view privilege |
+
+All uploaded files are accepted only when the extension and the file's first bytes agree (`uploads.check`: JPG / PNG / WEBP / PDF, plus DOC / DOCX for vendor contracts) and served by `uploads.send` with the exact content type, `nosniff` and a content policy that runs no script; any other stored kind is `404`.
+
 | `GET /emr/report/<rid>/file` | Uploaded clinical report | `emr_patients:view` |
 | `GET /diagnostics/file/<fid>` | Result image / report file | Section staff, or the doctor once the result is authorised |
 | `GET /dental/image/<iid>` | Dental image / X-ray | `emr_patients:view` |
@@ -238,6 +241,7 @@ Only for providers that must call back (payment results, SMS delivery receipts).
 |---|---|---|
 | Sign-in | 5 failures / username, 20 / address, 15-minute lock | Application (built) |
 | Search JSON endpoints | Minimum query length; results capped at 10–20 rows | Application (built) |
+| Every JSON endpoint | 120 calls per user and endpoint per minute (`JSON_RATE_LIMIT`), `429` beyond | Application (built, 21 Dec) |
 | Page and JSON requests per session | e.g. 300 / minute; 429 page beyond | Reverse proxy (add with HTTPS) |
 | Integration API | Per API key, e.g. 60 requests / minute, burst 120; `429` with `Retry-After` | Application or proxy (future) |
 | Webhooks | Per provider, e.g. 120 / minute | Proxy (future) |
@@ -255,6 +259,7 @@ Secrets are set on the server only: never in git, templates, JavaScript, URLs or
 | `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, `init-db` prompts interactively with hidden input; it is never printed or written to a file |
 | `HMS_HTTPS` | Production behind HTTPS | `1` makes cookies Secure and adds HSTS |
 | `HMS_PROXY_COUNT` | Behind reverse proxy | Number of trusted reverse proxies in front of WSGI (enables `ProxyFix` for client IP / scheme) |
+| `HMS_TRUSTED_ORIGINS` | Optional | Extra addresses the HIS is reached under (comma-separated, e.g. `https://his.hospital.sa`): form posts whose `Origin` is not this host or one of these are refused |
 | `HMS_HL7_CHANNELS` | Optional | HL7 v2 channels to the integration engine, JSON: `[{"name", "host", "port", "events": ["ADT", "ORM"], "receiving_app", "receiving_facility", "timeout"}]` |
 | `HMS_HL7_FACILITY` | Optional | Sending facility in MSH-4 (default HAYAH) |
 | `HMS_DR_DIR` | Optional | Recovery bundle folder (default `instance/dr-bundles`); share it read-only with the standby |

@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from flask import Response, render_template, request
 
 from .db import audit, get_db
+from .security import csv_writer as safe_csv_writer
 from .lab import SAMPLE_SQL, bp
 from .modules import requires
 
@@ -135,7 +136,7 @@ def rejections_print():
 
 def _csv(st, f):
     out = io.StringIO()
-    w = csv.writer(out)
+    w = safe_csv_writer(out)
     w.writerow(["Sample", "Collected", "Patient", "MRN", "Visit", "Sample type", "Collected by", "Reason", "Stage",
                 "Rejected at", "Rejected by", "Recollected as"])
     for s in st["list"]:

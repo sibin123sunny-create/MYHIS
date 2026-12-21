@@ -1768,6 +1768,19 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## SEC — Security hardening and audit (21 Dec, user: "API calls hidden?", "run a full security check … think like a hacker … ransomware")
+
+Checked against OWASP ASVS 4.0.3 (3.1.1 no session token in URLs, 3.3.1 sign-out invalidates, 3.4 cookie flags), the
+OWASP CSRF Prevention Cheat Sheet (custom header for script calls, Fetch Metadata / Origin), the OWASP API Security
+Top 10 2023 (object / property level authorisation, resource consumption) and NCA ECC. Built: token header on every
+JSON call, cross-site POST refusal, per-user rate limit, `__Host-` cookie, purchase prices only for buyers (section
+65); upload content checks and safe serving, server-side session register, CSV formula neutralising, NPHIES endpoint
+SSRF check, login timing, no-store on JSON / CSV, Permissions-Policy, COOP (section 66). Attack run: SQL / script
+injection in 27 parameters on all 592 GET routes – nothing found. Rejected: putting a session number in URLs
+(ASVS 3.1.1); encrypting / hiding API calls in the page (the key would be in the page). Ransomware and disk
+encryption are operational (README checklist). Waiting for the user: per-tab sign-in guard and / or sign-out when the
+browser closes.
+
 ## LQC — Laboratory quality control (21 Dec, user: "lab quality control" – built)
 
 Checked: CLSI C24 / Westgard multirules (1-2s warning; 1-3s, 2-2s, R-4s, 4-1s, 10x reject), CBAHI / CAP require daily
