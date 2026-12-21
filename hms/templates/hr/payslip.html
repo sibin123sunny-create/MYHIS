@@ -12,5 +12,5 @@
 <tr><td>{{ tr("Other earnings") }}</td><td class="right">{{ '%.2f'|format(s.other_earnings) }}</td><td></td><td></td></tr>
 <tr class="strong"><td>{{ tr("Gross") }}</td><td class="right">{{ '%.2f'|format(s.gross) }}</td><td>{{ tr("Total deductions") }}</td><td class="right">{{ '%.2f'|format(s.deductions) }}</td></tr>
 <tr class="strong"><td colspan="3">{{ tr("Net pay") }}</td><td class="right">{{ '%.2f'|format(s.net) }}</td></tr></tbody></table>
-<p class="small">{{ tr("Days paid") }}: {{ s.days|round(1) }} / 30{% if s.note %} · {{ s.note }}{% endif %}</p>
+<p class="small">{{ tr("Days paid") }}: {{ s.days|round(1) }}{% if s.note %} · {{ s.note }}{% endif %}</p>
 {% endblock %}

@@ -53,7 +53,8 @@ def ageing(db, cid):
     today = date.today()
     for s in db.execute("""SELECT s.due_date, SUM(b.net - b.paid) AS due FROM corporate_statements s
                            JOIN corporate_statement_bills x ON x.statement_id = s.id JOIN bills b ON b.id = x.bill_id
-                           WHERE s.account_id = ? AND s.status IN ('Issued', 'Partly paid') GROUP BY s.id""", (cid,)).fetchall():
+                           WHERE s.account_id = ? AND s.status IN ('Issued', 'Partly paid') AND b.status != 'Cancelled'
+                           GROUP BY s.id""", (cid,)).fetchall():
         days = (today - date.fromisoformat(s["due_date"])).days
         key = "0–30" if days <= 30 else "31–60" if days <= 60 else "61–90" if days <= 90 else "90+"
         bands[key] = round(bands[key] + (s["due"] or 0), 2)
@@ -64,11 +65,27 @@ def refresh_statement(db, sid):
     s = db.execute("SELECT * FROM corporate_statements WHERE id = ?", (sid,)).fetchone()
     if s is None or s["status"] == "Cancelled":
         return
+    # a bill cancelled after the statement was issued drops out of what the company owes (and of the total)
     due = db.execute("""SELECT COALESCE(SUM(b.net - b.paid), 0) FROM corporate_statement_bills x JOIN bills b ON b.id = x.bill_id
-                        WHERE x.statement_id = ?""", (sid,)).fetchone()[0]
+                        WHERE x.statement_id = ? AND b.status != 'Cancelled'""", (sid,)).fetchone()[0]
+    total = db.execute("""SELECT COALESCE(SUM(x.amount), 0) FROM corporate_statement_bills x JOIN bills b ON b.id = x.bill_id
+                          WHERE x.statement_id = ? AND b.status != 'Cancelled'""", (sid,)).fetchone()[0]
     paid = db.execute("SELECT COALESCE(SUM(amount), 0) FROM corporate_receipts WHERE statement_id = ?", (sid,)).fetchone()[0]
     status = "Paid" if due <= 0.004 else ("Partly paid" if paid > 0.004 else "Issued")
-    db.execute("UPDATE corporate_statements SET status = ?, paid = ? WHERE id = ?", (status, round(paid, 2), sid))
+    db.execute("UPDATE corporate_statements SET status = ?, paid = ?, total = ? WHERE id = ?",
+               (status, round(paid, 2), round(total, 2), sid))
+
+
+def statements_of_bill(db, bid):
+    return [r[0] for r in db.execute("""SELECT s.id FROM corporate_statement_bills x JOIN corporate_statements s ON s.id = x.statement_id
+                                        WHERE x.bill_id = ? AND s.status IN ('Issued', 'Partly paid')""", (bid,))]
+
+
+def cancel_problem(db, bid):
+    """Why a corporate bill can't be cancelled: the company has paid part of it (that money isn't the patient's)."""
+    if db.execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ? AND payer = 'Company'", (bid,)).fetchone()[0] > 0.004:
+        return "The company has paid part of this bill: a credit to the company is agreed with finance; the bill can't be cancelled here."
+    return None
 
 
 @bp.route("/", methods=("GET", "POST"))
@@ -206,7 +223,7 @@ def statement(sid):
                       JOIN corporate_accounts a ON a.id = s.account_id WHERE s.id = ?""", (sid,)).fetchone()
     if s is None:
         abort(404)
-    lines = db.execute("""SELECT x.amount, b.bill_no, b.bill_at, b.net, b.paid, p.full_name AS patient_name, p.mrn FROM corporate_statement_bills x
+    lines = db.execute("""SELECT x.amount, b.bill_no, b.bill_at, b.net, b.paid, b.status, p.full_name AS patient_name, p.mrn FROM corporate_statement_bills x
                           JOIN bills b ON b.id = x.bill_id JOIN patients p ON p.id = b.patient_id WHERE x.statement_id = ? ORDER BY b.bill_at""",
                        (sid,)).fetchall()
     receipts = db.execute("SELECT * FROM corporate_receipts WHERE statement_id = ? ORDER BY id", (sid,)).fetchall()

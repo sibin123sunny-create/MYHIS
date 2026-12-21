@@ -58,7 +58,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **371 tests** (`.venv/Scripts/python -m pytest -q`, about 40 minutes, all in `tests/test_app.py`). Last full suite:
+- **376 tests** (`.venv/Scripts/python -m pytest -q`, about 42 minutes, all in `tests/test_app.py`). Last full suite:
   section 72 (367 passed, 42 min); AMB-1 adds 4 tests. Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -154,7 +154,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (371 tests)
+tests/test_app.py     every test (376 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -3197,3 +3197,50 @@ Don't start these until the user says so.
   order: HR Exit settlement loans, Corporate Billing cancelled bills, Revenue Reports advance cash flow, Card
   Reconciliation terminal totals, Payroll joining-date proration.
 - Later Ambulance slices: dispatch / trip log, en-route care / ER handover / transport billing, maintenance / reports.
+
+## 74 · Session Handover — 2026-12-21 (Claude Code → next agent): the five defects OpenCode left open
+
+### Session Metadata
+- **Date:** 2026-12-21 evening. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base:** `e25143e` (AMB-1 by
+  OpenCode, section 73) plus its uncommitted `hms/reports.py` change. User: "Complete anything left by opencode".
+
+### Session History & Objective
+- Section 73 listed five defects to fix after AMB-1 (titles only – the reports were not saved in the repo). Each was
+  reproduced with a test that fails on the old code, then fixed. The later Ambulance slices are roadmap, not leftovers.
+
+### What Changed (one test per defect, each fails on the old code)
+1. **Revenue Reports advance cash flow** (OpenCode's uncommitted fix, committed as `0695224` with
+   `test_revenue_report_counts_advance_cash_when_received`): cash = real receipts (payments other than mode Advance)
+   + completed advance deposits / refunds in their real mode. Old: a 1000 cash deposit applied to a 250 bill showed 250.
+2. **HR Exit settlement loans** (`hr_exit.py`, `hr_payroll.py`, `templates/hr/separation.html`;
+   `test_hr6_settlement_loans_match_what_is_owed`): loans recovered only up to the final dues (`loan_left` stays owed,
+   warning; old code zeroed every loan whatever was deducted); `recover_loans` applies the amount oldest first (fully
+   repaid → Settled, else stays Disbursed); paying refuses when the recalculated loan figure differs from the
+   settlement's ("calculate the settlement again"); payroll takes no instalment from an employee with an Approved
+   separation (recovered once, in the settlement).
+3. **Corporate Billing cancelled bills** (`corporate.py`, `billing.py`, statement print;
+   `test_fa3_cancelled_bill_leaves_the_corporate_statement`): `refresh_statement` (total and due) and `ageing` leave
+   cancelled bills out; `billing.cancel` refreshes the open statements holding the bill; the statement print marks it
+   Cancelled; a bill the company has paid part of can't be cancelled (`corporate.cancel_problem`). Old: the statement
+   still owed the cancelled bill and could never be paid off.
+4. **Card Reconciliation terminal totals** (`reconcile.py`, `templates/finance/reconciliation.html`;
+   `test_fa4_card_settlements_of_two_terminals_match_the_day`): card payments don't record a terminal, so the day is
+   matched as a whole (`match_day`: all terminals' settled + fee vs the day's takings, every row of the day updated);
+   *More terminals to settle for this day* lets the first terminal wait without a note; one settlement per terminal and
+   day. Old: with two terminals each was compared with the whole day, so both showed a variance.
+5. **Payroll joining-date proration** (`hr_payroll.compute_slip`, payslip "/ 30" removed;
+   `test_hr4_payroll_prorates_a_joiner_by_calendar_days`): a joiner is paid calendar days from the joining date ÷ days
+   in that month (full month = full salary). Old: `30 − (day − 1)` paid 0 for joining on 31 March and 3/30 for 28 Feb.
+- Arabic (8 texts); docs: CLAUDE (payroll rule, count), TESTING / AGENTS / handoff counts (376), daily log.
+
+### Key Decisions & Constraints
+- Card terminal per payment is not captured (a follow-up if the hospital needs per-terminal matching).
+- A company's money on a cancelled bill is not refunded to the patient: such a bill can't be cancelled here.
+- Daily wage for leave / encashment stays monthly ÷ 30 (Saudi convention); only the joiner's proration changed.
+
+### Current System State
+- **Full suite: 376 passed (39 min 54 s;** run with its temporary files on D: – C: was full). Pushed to `main`.
+
+### Next Steps
+- Development stays paused (user, 21 Dec evening) – wait for the next instruction. Note: OpenCode worked in this folder
+  after the pause; only one agent should work here at a time.

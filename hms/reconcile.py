@@ -31,6 +31,17 @@ def card_total(db, day):
     return round(a + b, 2)
 
 
+def match_day(db, day):
+    """Card payments don't record the terminal, so a day is matched as a whole: every terminal's settlement plus fee of
+    the day against the day's card takings; each settlement row of the day carries the day's figures."""
+    system = card_total(db, day)
+    settled = db.execute("SELECT COALESCE(SUM(settled_amount + fee), 0) FROM card_settlements WHERE settle_day = ?", (day,)).fetchone()[0]
+    variance = round(settled - system, 2)
+    db.execute("UPDATE card_settlements SET system_amount = ?, variance = ?, status = ? WHERE settle_day = ?",
+               (system, variance, "Matched" if abs(variance) <= 0.004 else "Variance", day))
+    return system, round(settled, 2), variance
+
+
 def _next(db):
     year = date.today().year
     last = db.execute("SELECT deposit_no FROM bank_deposits WHERE deposit_no LIKE ? ORDER BY id DESC LIMIT 1", (f"DEP{year}-%",)).fetchone()
@@ -69,15 +80,22 @@ def index():
                 raise RuleError("Choose the settlement day.", back=back)
             if not terminal or amount is None or amount < 0 or fee < 0:
                 raise RuleError("Enter the terminal, the settled amount and the fee.", back=back)
+            if db.execute("SELECT 1 FROM card_settlements WHERE settle_day = ? AND lower(terminal) = lower(?)", (day, terminal)).fetchone():
+                raise RuleError("This terminal's settlement for that day is already recorded.", back=back)
             system = card_total(db, day)
-            variance = round(amount + fee - system, 2)
+            others = db.execute("SELECT COALESCE(SUM(settled_amount + fee), 0) FROM card_settlements WHERE settle_day = ?",
+                                (day,)).fetchone()[0]
+            variance = round(others + amount + fee - system, 2)
+            more = bool(f.get("more_terminals"))  # other terminals of the day still to settle: a shortfall can wait for them
             note = (f.get("note") or "").strip()[:300]
-            if abs(variance) > 0.004 and not note:
-                raise RuleError(f"The bank settled {amount + fee:.2f} (with the fee) but the system recorded {system:.2f}: explain the difference.", back=back)
+            if (variance > 0.004 or (variance < -0.004 and not more)) and not note:
+                raise RuleError(f"The bank settled {others + amount + fee:.2f} for the day (all terminals, with fees) but the system "
+                                f"recorded {system:.2f}: explain the difference.", back=back)
             sid = db.execute("""INSERT INTO card_settlements (settle_day, terminal, batch_ref, settled_amount, fee, system_amount, variance,
                                     status, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                              (day, terminal, (f.get("batch_ref") or "").strip()[:60] or None, round(amount, 2), round(fee, 2), system,
                               variance, "Matched" if abs(variance) <= 0.004 else "Variance", note or None, g.user["id"])).lastrowid
+            match_day(db, day)
             audit("create", "card_settlement", sid, f"{day} {terminal}")
             flash("Card settlement recorded.", "success")
         elif what == "deposit":

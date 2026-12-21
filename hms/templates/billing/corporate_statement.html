@@ -5,7 +5,7 @@
 <p><strong>{{ s.company }}</strong>{% if s.vat_number %} · VAT {{ s.vat_number }}{% endif %}{% if s.cr_number %} · CR {{ s.cr_number }}{% endif %}{% if s.contact %} · {{ s.contact }}{% endif %}</p>
 <p class="mono">{{ s.statement_no }} · {{ tr("Period") }} {{ s.period_from }} – {{ s.period_to }} · {{ tr("Due") }} {{ s.due_date }}</p>
 <table><thead><tr><th>{{ tr("Bill") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Patient") }}</th><th class="right">{{ tr("Amount") }}</th></tr></thead>
-<tbody>{% for l in lines %}<tr><td class="mono">{{ l.bill_no }}</td><td>{{ l.bill_at[:10] }}</td><td>{{ l.patient_name }} <span class="mono small">{{ l.mrn }}</span></td><td class="right">{{ '%.2f'|format(l.amount) }}</td></tr>{% endfor %}
+<tbody>{% for l in lines %}<tr><td class="mono">{{ l.bill_no }}</td><td>{{ l.bill_at[:10] }}</td><td>{{ l.patient_name }} <span class="mono small">{{ l.mrn }}</span></td><td class="right">{% if l.status == 'Cancelled' %}<s>{{ '%.2f'|format(l.amount) }}</s> {{ tr("Cancelled") }}{% else %}{{ '%.2f'|format(l.amount) }}{% endif %}</td></tr>{% endfor %}
 <tr class="strong"><td colspan="3">{{ tr("Total") }}</td><td class="right">{{ '%.2f'|format(s.total) }}</td></tr>
 <tr><td colspan="3">{{ tr("Paid") }}</td><td class="right">{{ '%.2f'|format(s.paid) }}</td></tr>
 <tr class="strong"><td colspan="3">{{ tr("Balance") }}</td><td class="right">{{ '%.2f'|format(s.total - s.paid) }}</td></tr></tbody></table>

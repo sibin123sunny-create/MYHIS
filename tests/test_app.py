@@ -18988,3 +18988,160 @@ def test_revenue_report_counts_advance_cash_when_received(client, app):
     with app.app_context():
         m = revenue_metrics(get_db(), today, today)
     assert m["cash_collected"] == round(net, 2) and m["cash_refunds"] == round(1000 - net, 2)
+
+
+def test_hr6_settlement_loans_match_what_is_owed(client, app):
+    """HR6 loans: a leaver's approved separation stops payroll loan instalments (recovered in the settlement once);
+    paying a settlement whose loan figure no longer matches the loans is refused; loans larger than the final dues are
+    recovered only up to the dues and the rest stays owed (not written off)."""
+    from hms.hr_exit import loan_outstanding, recover_loans
+    login(client)
+    make_user(client, app, "leaver2", privs=["patients:view"])
+    make_user(client, app, "hr6b", privs=["hr_exit:view", "hr_exit:create", "hr_leave:approve"])
+    join = (date.today() - timedelta(days=400)).isoformat()
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = 'leaver2'").fetchone()[0]
+        db.execute("INSERT INTO hr_profiles (user_id, join_date, status, contract_type) VALUES (?, ?, 'Active', 'Indefinite')", (uid, join))
+        db.execute("INSERT INTO hr_salaries (user_id, effective_from, basic, housing) VALUES (?, ?, 4000, 1000)", (uid, join))
+        lid = db.execute("""INSERT INTO hr_loans (user_id, amount, instalment, balance, start_period, status)
+                            VALUES (?, 60000, 1000, 50000, '2026-01', 'Disbursed')""", (uid,)).lastrowid
+        db.execute("""INSERT INTO hr_separations (user_id, kind, notice_date, last_day, reason, status)
+                      VALUES (?, 'Termination by the employer', ?, ?, 'Restructuring', 'Approved')""",
+                   (uid, date.today().isoformat(), (date.today() + timedelta(days=5)).isoformat()))
+        sid = db.execute("SELECT id FROM hr_separations WHERE user_id = ?", (uid,)).fetchone()[0]
+        for it in __import__("hms.hr_exit", fromlist=["CLEARANCE"]).CLEARANCE:
+            db.execute("INSERT INTO hr_clearance (separation_id, item, cleared_by) VALUES (?, ?, 1)", (sid, it))
+        db.commit()
+        # payroll of the leaver's month takes no instalment
+        from hms.hr_payroll import compute_slip
+        slip = compute_slip(db, {"period": date.today().strftime("%Y-%m"), "id": 0}, uid)
+        assert slip["loan_deduction"] == 0
+    relogin(client, "hr6b")
+    url = f"/hr/separation/{sid}"
+    t = token(client, url)
+    r = client.post(url, data={"_csrf": t, "what": "settle", "salary_days": "5"}, follow_redirects=True).get_data(as_text=True)
+    assert "stays owed by the employee" in r
+    with app.app_context():
+        st = get_db().execute("SELECT * FROM hr_settlements WHERE separation_id = ?", (sid,)).fetchone()
+    assert st["net"] == 0 and 0 < st["loans"] < 50000
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    client.post(url, data={"_csrf": t, "what": "approve_settlement"})
+    with app.app_context():  # the dues grow (e.g. a leave correction) after the settlement was calculated
+        db = get_db()
+        db.execute("UPDATE hr_salaries SET basic = 8000 WHERE user_id = ?", (uid,))
+        db.commit()
+    assert "calculate the settlement again" in client.post(url, data={"_csrf": t, "what": "pay_settlement"},
+                                                           follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE hr_salaries SET basic = 4000 WHERE user_id = ?", (uid,))
+        db.commit()
+    assert "the login is closed" in client.post(url, data={"_csrf": t, "what": "pay_settlement"},
+                                                follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        ln = db.execute("SELECT * FROM hr_loans WHERE id = ?", (lid,)).fetchone()
+        assert ln["status"] == "Disbursed" and round(ln["balance"], 2) == round(50000 - st["loans"], 2)
+        assert loan_outstanding(db, uid) == round(50000 - st["loans"], 2)
+        recover_loans(db, uid, 10 ** 6)
+        assert db.execute("SELECT status, balance FROM hr_loans WHERE id = ?", (lid,)).fetchone()[:] == ("Settled", 0)
+
+
+def test_fa3_cancelled_bill_leaves_the_corporate_statement(client, app):
+    """FA3: a corporate bill cancelled after its statement was issued no longer counts in the statement's total,
+    balance and ageing, so the statement can be paid off; a bill the company has paid part of can't be cancelled."""
+    from hms.corporate import ageing
+    login(client)
+    t = token(client, "/billing/corporate/")
+    client.post("/billing/corporate/", data={"_csrf": t, "code": "SABIC", "name": "Second Employer", "credit_days": "30"})
+    with app.app_context():
+        db = get_db()
+        cid = db.execute("SELECT id FROM corporate_accounts WHERE code = 'SABIC'").fetchone()[0]
+        aid2 = db.execute("""INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, reason)
+                             SELECT patient_id, doctor_id, date('now', 'localtime'), '23:40', 'Second' FROM appointments WHERE id = 2""").lastrowid
+        db.commit()
+    e1 = enc_id(check_in(client, 1, payer_type="Corporate", corporate_id=cid))
+    e2 = enc_id(check_in(client, aid2, payer_type="Corporate", corporate_id=cid))
+    url = f"/billing/corporate/{cid}"
+    t = token(client, url)
+    today = date.today().isoformat()
+    client.post(url, data={"_csrf": t, "what": "statement", "from": today, "to": today})
+    with app.app_context():
+        db = get_db()
+        b1, b2 = (db.execute("SELECT * FROM bills WHERE encounter_id = ?", (e,)).fetchone() for e in (e1, e2))
+        s = db.execute("SELECT * FROM corporate_statements WHERE account_id = ?", (cid,)).fetchone()
+    assert round(s["total"], 2) == round(b1["net"] + b2["net"], 2)
+    tb = token(client, f"/billing/{b2['id']}")
+    client.post(f"/billing/{b2['id']}/cancel", data={"_csrf": tb, "reason": "Wrong payer"})
+    with app.app_context():
+        db = get_db()
+        s = db.execute("SELECT * FROM corporate_statements WHERE id = ?", (s["id"],)).fetchone()
+        assert round(s["total"], 2) == round(b1["net"], 2)
+        assert round(sum(ageing(db, cid).values()), 2) == round(b1["net"], 2)
+    assert "Cancelled" in client.get(f"/billing/corporate/statement/{s['id']}").get_data(as_text=True)
+    client.post(url, data={"_csrf": t, "what": "receipt", "statement_id": s["id"], "amount": str(b1["net"]), "mode": "Bank transfer"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM corporate_statements WHERE id = ?", (s["id"],)).fetchone()[0] == "Paid"
+    # a bill the company has paid can't be cancelled (the money isn't the patient's)
+    tb = token(client, f"/billing/{b1['id']}")
+    r = client.post(f"/billing/{b1['id']}/cancel", data={"_csrf": tb, "reason": "Late", "refund_mode": "Cash"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "The company has paid part of this bill" in r
+
+
+def test_fa4_card_settlements_of_two_terminals_match_the_day(client, app):
+    """FA4: card payments don't record the terminal, so the day is matched as a whole – two terminals' settlements
+    (with fees) together against the day's card takings; the first one may wait for the other ("more terminals"),
+    both rows end Matched; a terminal can't be settled twice for a day."""
+    from hms.reconcile import card_total
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+        net = db.execute("SELECT net FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+    t = token(client, "/billing/cashier/")
+    client.post("/billing/cashier/", data={"_csrf": t, "what": "open", "opening_float": "0"})
+    first = round(net / 2, 2)
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(first), "mode": "Card"})
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(round(net - first, 2)), "mode": "Card"})
+    today = date.today().isoformat()
+    with app.app_context():
+        assert card_total(get_db(), today) == round(net, 2)
+    url = "/finance/reconciliation/"
+    post = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "explain the difference" in post(what="settlement", day=today, terminal="POS-1", amount=str(first), fee="0")
+    assert "Card settlement recorded." in post(what="settlement", day=today, terminal="POS-1", amount=str(first), fee="0",
+                                               more_terminals="1")
+    assert "already recorded" in post(what="settlement", day=today, terminal="pos-1", amount="1", fee="0")
+    assert "Card settlement recorded." in post(what="settlement", day=today, terminal="POS-2",
+                                               amount=str(round(net - first - 1, 2)), fee="1")
+    with app.app_context():
+        rows = get_db().execute("SELECT status, variance, system_amount FROM card_settlements ORDER BY id").fetchall()
+    assert [r["status"] for r in rows] == ["Matched", "Matched"] and all(abs(r["variance"]) < 0.005 for r in rows)
+
+
+def test_hr4_payroll_prorates_a_joiner_by_calendar_days(client, app):
+    """HR4: a joiner is paid for the calendar days from the joining date over the days in that month (joining on the
+    31st of March is 1 day of 31, on 28 February 1 day of 28, on 16 November 15 of 30); a full month is the full salary."""
+    from hms.hr_payroll import compute_slip
+    login(client)
+    make_user(client, app, "joiner", privs=["patients:view"])
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = 'joiner'").fetchone()[0]
+        db.execute("INSERT INTO hr_profiles (user_id, is_saudi, join_date, status) VALUES (?, 0, '2026-03-31', 'Active')", (uid,))
+        db.execute("INSERT INTO hr_salaries (user_id, effective_from, basic, housing) VALUES (?, '2026-01-01', 6200, 0)", (uid,))
+        db.commit()
+        slip = lambda period: compute_slip(db, {"period": period, "id": 0}, uid)
+        s = slip("2026-03")
+        assert s["days"] == 1 and s["gross"] == 200.0            # 6200 / 31
+        assert slip("2026-04")["days"] == 30 and slip("2026-04")["gross"] == 6200
+        db.execute("UPDATE hr_profiles SET join_date = '2026-02-28' WHERE user_id = ?", (uid,))
+        s = slip("2026-02")
+        assert s["days"] == 1 and s["gross"] == round(6200 / 28, 2)
+        db.execute("UPDATE hr_profiles SET join_date = '2026-11-16' WHERE user_id = ?", (uid,))
+        assert slip("2026-11")["days"] == 15 and slip("2026-11")["gross"] == 3100

@@ -24,6 +24,7 @@
   <tr><td>{{ tr("Unpaid salary") }} ({{ f.salary_days }} {{ tr("days") }})</td><td class="right">{{ '%.2f'|format(f.salary) }}</td></tr>
   <tr><td>{{ tr("Annual leave encashed") }} ({{ f.leave_days }} {{ tr("days") }})</td><td class="right">{{ '%.2f'|format(f.leave) }}</td></tr>
   <tr><td>{{ tr("Loan balance deducted") }}</td><td class="right">−{{ '%.2f'|format(f.loans) }}</td></tr>
+  {% if preview and preview.loan_left > 0.004 %}<tr><td colspan="2" class="small">⚠ {{ tr("Loan balance left owed by the employee") }}: {{ '%.2f'|format(preview.loan_left) }}</td></tr>{% endif %}
   <tr><td>{{ tr("Other deductions") }}</td><td class="right">−{{ '%.2f'|format(f.other_deductions) }}</td></tr>
   <tr class="strong"><td>{{ tr("Net settlement") }}{% if st %} · {{ tr(st.status) }}{% endif %}</td><td class="right">{{ '%.2f'|format(f.net) }}</td></tr></tbody></table>{% endif %}
 {% if s.status == 'Approved' and can('hr_exit', 'create') and (not st or st.status == 'Draft') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="settle">

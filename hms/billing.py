@@ -153,6 +153,9 @@ def cancel(db, b, reason, refund_mode=None):
     db.execute("UPDATE bills SET status = 'Cancelled', cancel_reason = ? WHERE id = ?", (reason, b["id"]))
     recalc(db, b["id"])
     audit("cancel", "bill", b["id"])
+    from .corporate import refresh_statement, statements_of_bill
+    for sid in statements_of_bill(db, b["id"]):  # a corporate statement no longer counts the cancelled bill
+        refresh_statement(db, sid)
     # its services and medicines can be billed again
     db.execute("UPDATE service_orders SET bill_id = NULL WHERE bill_id = ? AND status = 'Ordered'", (b["id"],))
     db.execute("UPDATE medications SET bill_id = NULL, dispense_status = 'Pending' WHERE bill_id = ?", (b["id"],))
@@ -420,6 +423,11 @@ def cancel_bill_view(b, back):
         cl = active_claim_for_bill(db, b["id"])
         if cl:
             flash(f"This bill is on insurance claim {cl['claim_no']} ({cl['status']}): cancel the claim first.", "error")
+            return redirect(back)
+        from .corporate import cancel_problem
+        prob = cancel_problem(db, b["id"])
+        if prob:
+            flash(prob, "error")
             return redirect(back)
         cancel(db, b, reason, mode)
         if b["bill_type"] == "IVF":

@@ -98,7 +98,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~42 min, 367 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~42 min, 376 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -237,7 +237,7 @@ The module list further down is the full target roadmap; this section records wh
   certificate shows the salary in force).
 - **HR4 payroll (21 Dec):** `hr_payroll.py` (blueprint `hrpay` /hr/payroll, menu `hr_payroll` view / create / approve
   by endpoints, granted by hand; `hrpay.my_payslips` SIGNED_IN): run per month → `build_run` / `compute_slip` (days
-  employed ÷ 30, `leave_deductions`: paid % of each type, sick `sick_share` 30 full / 60 at 75 % / then unpaid per calendar
+  worked ÷ days in the month for a joiner (calendar days, 21 Dec fix), `leave_deductions`: paid % of each type, sick `sick_share` 30 full / 60 at 75 % / then unpaid per calendar
   year; overtime hours × (monthly ÷ 240 + 0.5 × basic ÷ 240); loan instalments; `gosi()` floors 1,500 / 400, ceiling 45,000,
   9.75 % / 10.75 % and 11.75 % / 12.75 %, non-Saudi 2 % employer); payslips are rebuilt while Draft (ids change); flow
   `payroll` HR → Finance; paid reduces loan balances; WPS CSV; payslip print; loans flow `loan`. Ledger (`gl_post`):

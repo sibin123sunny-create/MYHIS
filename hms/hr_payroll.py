@@ -93,16 +93,19 @@ def compute_slip(db, run, uid, keep=None):
         return None
     total = sal["basic"] + sal["housing"] + sal["transport"] + sal["other"]
     daily = total / 30
-    days = 30 if p["join_date"] <= start else max(30 - (int(p["join_date"][8:10]) - 1), 0)
-    factor = days / 30
+    # a joiner in the month is paid for the calendar days from the joining date: days worked ÷ days in the month
+    month_days = monthrange(y, m)[1]
+    days = month_days if p["join_date"] <= start else month_days - int(p["join_date"][8:10]) + 1
+    factor = days / month_days
     keep = keep or {}
     ot_hours = keep.get("overtime_hours") or 0
     ot = ot_hours * (total / 240 + 0.5 * sal["basic"] / 240)
     unpaid_days, unpaid, sick = leave_deductions(db, uid, max(start, p["join_date"]), end, daily)
     loans = 0.0
-    for ln in db.execute("""SELECT * FROM hr_loans WHERE user_id = ? AND status = 'Disbursed' AND start_period <= ? AND balance > 0""",
-                         (uid, run["period"])).fetchall():
-        loans += min(ln["instalment"], ln["balance"])
+    leaving = db.execute("SELECT 1 FROM hr_separations WHERE user_id = ? AND status = 'Approved'", (uid,)).fetchone()
+    for ln in ([] if leaving else db.execute("""SELECT * FROM hr_loans WHERE user_id = ? AND status = 'Disbursed' AND start_period <= ?
+                                                AND balance > 0""", (uid, run["period"])).fetchall()):
+        loans += min(ln["instalment"], ln["balance"])  # a leaver's loans are recovered in the final settlement
     ge, gr = gosi(p, sal["basic"], sal["housing"])
     gross = total * factor + ot + (keep.get("other_earnings") or 0)
     deductions = unpaid + sick + loans + ge + (keep.get("other_deductions") or 0)

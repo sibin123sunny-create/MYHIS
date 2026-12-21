@@ -56,14 +56,37 @@ def settlement_figures(db, sep, extra=None):
     daily = wage / 30
     leave_days = max(annual_balance(db, sep["user_id"], int(sep["last_day"][:4]))["balance"], 0)
     unpaid_days = extra.get("salary_days") or 0
-    loans = db.execute("SELECT COALESCE(SUM(balance), 0) FROM hr_loans WHERE user_id = ? AND status = 'Disbursed'", (sep["user_id"],)).fetchone()[0]
+    outstanding = loan_outstanding(db, sep["user_id"])
     other = extra.get("other_deductions") or 0
     salary = round(daily * unpaid_days, 2)
     leave = round(daily * leave_days, 2)
     gross = round(salary + leave + award, 2)
+    # loans are recovered from the final dues up to what is due; a balance left over stays owed (not written off)
+    loans = round(min(outstanding, max(gross - other, 0)), 2)
     return {"wage": round(wage, 2), "years": round(years, 2), "award": award, "factor": round(factor, 3), "rule": rule,
-            "salary_days": unpaid_days, "salary": salary, "leave_days": leave_days, "leave": leave, "loans": round(loans, 2),
+            "salary_days": unpaid_days, "salary": salary, "leave_days": leave_days, "leave": leave, "loans": loans,
+            "loan_outstanding": round(outstanding, 2), "loan_left": round(outstanding - loans, 2),
             "other_deductions": other, "gross": gross, "net": round(gross - loans - other, 2)}
+
+
+def loan_outstanding(db, user_id):
+    return round(db.execute("SELECT COALESCE(SUM(balance), 0) FROM hr_loans WHERE user_id = ? AND status = 'Disbursed'",
+                            (user_id,)).fetchone()[0], 2)
+
+
+def recover_loans(db, user_id, amount):
+    """Apply the amount recovered in the final settlement to the employee's loans, oldest first; a loan fully repaid is
+    Settled, one with a balance left stays Disbursed (still owed)."""
+    left = round(amount, 2)
+    for ln in db.execute("SELECT * FROM hr_loans WHERE user_id = ? AND status = 'Disbursed' AND balance > 0 ORDER BY id",
+                         (user_id,)).fetchall():
+        if left <= 0.004:
+            break
+        part = min(left, ln["balance"])
+        bal = round(ln["balance"] - part, 2)
+        db.execute("UPDATE hr_loans SET balance = ?, status = CASE WHEN ? <= 0.004 THEN 'Settled' ELSE status END WHERE id = ?",
+                   (bal, bal, ln["id"]))
+        left = round(left - part, 2)
 
 
 @bp.route("/", methods=("GET", "POST"))
@@ -183,6 +206,8 @@ def view(sid):
                        (sid, fig["wage"], fig["years"], fig["award"], fig["factor"], fig["salary_days"], fig["salary"], fig["leave_days"],
                         fig["leave"], fig["loans"], fig["other_deductions"], fig["gross"], fig["net"], g.user["id"]))
             flash("Final settlement calculated: another user approves it.", "success")
+            if fig["loan_left"] > 0.004:
+                flash(f"The final dues don't cover the loans: {fig['loan_left']:.2f} stays owed by the employee.", "warning")
         elif what in ("approve_settlement", "pay_settlement"):
             if not can("hr_payroll", "approve"):
                 abort(403)
@@ -197,9 +222,14 @@ def view(sid):
             else:
                 if st is None or st["status"] != "Approved":
                     raise RuleError("Only an approved settlement can be paid.", back=back)
+                now_owed = loan_outstanding(db, s["user_id"])
+                again = settlement_figures(db, s, {"salary_days": st["salary_days"], "other_deductions": st["other_deductions"]})
+                if abs(again["loans"] - st["loans"]) > 0.004:  # a payroll instalment or a new loan since it was calculated
+                    raise RuleError(f"The loan balance changed since the settlement was calculated ({st['loans']:.2f} deducted, "
+                                    f"{now_owed:.2f} owed now): calculate the settlement again.", back=back)
                 db.execute("UPDATE hr_settlements SET status = 'Paid', paid_on = ?, pay_reference = ? WHERE id = ?",
                            ((f.get("paid_on") or date.today().isoformat())[:10], (f.get("reference") or "").strip()[:60] or None, st["id"]))
-                db.execute("UPDATE hr_loans SET balance = 0, status = 'Settled' WHERE user_id = ? AND status = 'Disbursed'", (s["user_id"],))
+                recover_loans(db, s["user_id"], st["loans"])
                 db.execute("UPDATE hr_separations SET status = 'Settled' WHERE id = ?", (sid,))
                 db.execute("UPDATE hr_profiles SET status = 'Terminated', updated_at = datetime('now', 'localtime') WHERE user_id = ?", (s["user_id"],))
                 db.execute("UPDATE users SET active = 0, can_login = 0 WHERE id = ?", (s["user_id"],))
