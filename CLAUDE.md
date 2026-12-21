@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~34 min, 357 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~35 min, 358 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1036,6 +1036,15 @@ The module list further down is the full target roadmap; this section records wh
   open `BEGIN IMMEDIATE` in `get_db()` (read-then-write is safe); form numbers via `db.finite_float`;
   `HMS_PROXY_COUNT` behind a reverse proxy; `init-db` asks for the admin password (never written to a file).
   Test strategy: `TESTING.md`. CSP `script-src 'self'` (no inline scripts; styles still allow `'unsafe-inline'`).
+  Per-tab sign-in (21 Dec, user): every tab needs its own tab key – `auth.add_tab` at sign-in (`session["tabs"]`, last 30),
+  handed once to the page (`take_new_tab`, `<meta name="hms-tab">` in base / print_base), kept in that tab's
+  sessionStorage by `static/tab_guard.js` (page hidden until `/tab-check` passes; BroadcastChannel finds duplicated
+  tabs; tabs the HIS opens get `rel="opener"` from common.js and inherit the key); the server refuses a POST (`_tab`
+  field added by common.js) or script call (`X-Tab-Token` from `hmsHeaders()`) without a valid key (`TAB_FREE`:
+  sign-in, MFA, sign-out, tab check, public); `/login?tab=1` signs a tab in again (same user: adds a key, other tabs
+  keep theirs; audit `tab_signin`); the sign-in page always renders signed-out (`shell` in base.html). The session
+  cookie is not permanent (ends when the browser closes; the server still ends it 8 h after sign-in). Config
+  `TAB_GUARD` (default on). `HisClient` sends the newest tab key (`as_script="no-tab"` to leave it out).
   Security audit (21 Dec): uploads only through `uploads.check(upload, kinds)` (extension + magic bytes) and served
   with `uploads.send(name, kinds)` (exact type, no-script CSP, 404 for other kinds); server-side session register
   `user_sessions` (`auth.session_alive` / `end_session`: sign-out, idle, 8 h after sign-in end it – a copied cookie

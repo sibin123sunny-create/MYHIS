@@ -9,6 +9,7 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, r
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import audit, get_db
+from .errors import json_endpoint
 
 bp = Blueprint("auth", __name__)
 _DUMMY_HASH = generate_password_hash("not-a-real-password")
@@ -77,6 +78,27 @@ def session_alive(db, sid, uid):
         if request.method != "POST":  # a POST holds its BEGIN IMMEDIATE transaction: the view's commit saves this
             db.commit()
     return True
+
+
+TAB_KEYS_KEPT = 30
+
+
+def add_tab():
+    """A new tab key for the tab that just signed in: kept in the session (the signed cookie) and handed to the page
+    once (`take_new_tab`), which stores it in that tab only (sessionStorage, static/tab_guard.js)."""
+    tok = secrets.token_urlsafe(24)
+    session["tabs"] = (session.get("tabs") or [])[-(TAB_KEYS_KEPT - 1):] + [tok]
+    session["tab_new"] = tok
+    return tok
+
+
+def take_new_tab():
+    """The key for the page that is being rendered right after sign-in (once)."""
+    return session.pop("tab_new", None) or ""
+
+
+def tab_ok(tok):
+    return bool(tok) and tok in (session.get("tabs") or [])
 
 
 def end_session(db, sid, reason):
@@ -179,7 +201,9 @@ def landing_page(user):
 
 @bp.route("/login", methods=("GET", "POST"))
 def login():
-    if g.user is not None and request.method == "GET":
+    # ?tab=1: a tab without its tab key (new / duplicated / pasted address) signs in again, even though the browser is
+    # still signed in
+    if g.user is not None and request.method == "GET" and not request.args.get("tab"):
         return redirect(url_for("dashboard.index"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -200,6 +224,13 @@ def login():
         else:
             from .security import mfa_required
             nxt = safe_path(request.args.get("next"), "")
+            if g.user is not None and session.get("user_id") == user["id"]:
+                # the same user signing in again in another tab: this tab gets its own key, the other tabs stay
+                record_attempt(db, username, ip, True)
+                add_tab()
+                audit("tab_signin", "user", user["id"])
+                db.commit()
+                return redirect(safe_path(nxt, landing_page(user)))
             if user["mfa_secret"] or mfa_required(db, user):
                 # password right: the second step (or enrolment) comes next; no session yet
                 csrf, chosen = session.get("_csrf"), session.get("lang_chosen")
@@ -225,7 +256,7 @@ def start_session(db, user, nxt=""):
     code = adopt_session_language(db, user)
     csrf = session.get("_csrf")
     session.clear()
-    session.permanent = True
+    session.permanent = False  # the cookie ends when the browser closes (the server still ends it 8 h after sign-in)
     session["lang"] = code
     session["user_id"] = user["id"]
     session["pw"] = user_stamp(user)
@@ -235,6 +266,7 @@ def start_session(db, user, nxt=""):
                   VALUES (?, ?, datetime('now', 'localtime'), ?, ?)""",
                (sid, user["id"], request.remote_addr, (request.headers.get("User-Agent") or "")[:200]))
     session["sid"] = sid
+    add_tab()
     if csrf:
         session["_csrf"] = csrf
     g.user = user
@@ -378,3 +410,12 @@ def account():
             flash("Password updated.", "success")
             return redirect(url_for("dashboard.index"))
     return render_template("account.html")
+
+
+@bp.route("/tab-check")
+@login_required
+@json_endpoint
+def tab_check():
+    """Is this tab's key one of this sign-in's tab keys? (called by every page of a signed-in tab)"""
+    from flask import jsonify
+    return jsonify({"ok": tab_ok(request.headers.get("X-Tab-Token"))})

@@ -228,3 +228,24 @@ window.hmsT = (function () {
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', idleWatch); else idleWatch();
 })();
+
+/* Per-tab sign-in (static/tab_guard.js): every POST form carries this tab's key, and tabs the HIS opens itself
+   (print pages, links with target="_blank") keep an opener so they inherit the key. */
+(function () {
+  function tabField(form) {
+    if (!window.hmsTabToken || (form.getAttribute('method') || '').toLowerCase() !== 'post') return;
+    var f = form.querySelector('input[name="_tab"]');
+    if (!f) { f = document.createElement('input'); f.type = 'hidden'; f.name = '_tab'; form.appendChild(f); }
+    f.value = window.hmsTabToken;
+  }
+  function prepare() {
+    document.querySelectorAll('form').forEach(tabField);
+    document.querySelectorAll('a[target="_blank"]').forEach(function (a) {
+      var rel = (a.getAttribute('rel') || '').split(/\s+/).filter(function (r) { return r && r !== 'noopener' && r !== 'noreferrer'; });
+      if (rel.indexOf('opener') < 0) rel.push('opener');
+      a.setAttribute('rel', rel.join(' '));
+    });
+  }
+  document.addEventListener('submit', function (e) { if (e.target && e.target.tagName === 'FORM') tabField(e.target); }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', prepare); else prepare();
+})();

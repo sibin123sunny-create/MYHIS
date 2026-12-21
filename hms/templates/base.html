@@ -1,6 +1,11 @@
 <!doctype html>
 <html lang="{{ lang() }}" dir="{{ text_dir() }}">
 <head>
+{%- if tab_guard_on() %}
+  <meta name="hms-tab" data-new="{{ take_new_tab() }}" data-check="{{ url_for('auth.tab_check') }}" data-login="{{ url_for('auth.login') }}" data-csrf="{{ csrf_token() }}">
+  <style>html:not(.tab-ok) body { visibility: hidden; }</style>
+  <script src="{{ url_for('static', filename='tab_guard.js') }}"></script>
+{%- endif %}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %} · Ḥayāh</title>
@@ -11,8 +16,10 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <script type="application/json" id="hmsI18n">{{ js_catalogue()|tojson }}</script>
 </head>
-<body{% if g.user %} data-idle="{{ security_settings().idle_minutes }}" data-keepalive="{{ url_for('auth.keepalive') }}"{% endif %}>
-{% if g.user %}
+{#- the sign-in page always looks signed out, also when a tab signs in again (per-tab sign-in) #}
+{%- set shell = g.user and request.endpoint not in ('auth.login', 'auth.mfa') %}
+<body{% if shell %} data-idle="{{ security_settings().idle_minutes }}" data-keepalive="{{ url_for('auth.keepalive') }}"{% endif %}>
+{% if shell %}
 <header class="topbar">
   <a class="brand" href="{{ url_for('dashboard.index') }}"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png', v=2) }}" alt=""> Ḥayāh</a>
   {% if cur_module %}<span class="crumb">/ {{ tr(MODULES[cur_module].title) }}</span>{% endif %}

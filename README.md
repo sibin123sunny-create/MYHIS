@@ -618,6 +618,8 @@ uploads, sessions, cross-site requests): see `handoff.md` section 66. What the h
   off-site copies to S3 with Object Lock (`HMS_BACKUP_S3_LOCK_DAYS`) or keep a weekly offline copy; set
   `HMS_SECRET_KEY` in the environment so bundles don't carry the key. Test a restore every quarter (`dr-restore`).
 - **HTTPS only** (`HMS_HTTPS=1`), and never run with `--debug` on a network address.
+- **Per-tab sign-in:** a new or duplicated browser tab asks for the password again; closing the browser signs out.
+  Switch off the browser's "Continue where you left off" on ward PCs (Chrome / Edge restore session cookies with it).
 
 
 - Keep the secret key stable (`HMS_SECRET_KEY`, or the generated `instance/secret_key`): the audit trail's hash chain

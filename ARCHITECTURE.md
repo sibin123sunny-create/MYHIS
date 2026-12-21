@@ -235,6 +235,10 @@ user's privilege on the owning record, never as public static files.
 - Username + password; hashes with Werkzeug's PBKDF2 / scrypt default.
 - Signed, HTTP-only, SameSite=Lax session cookie; `Secure` and named `__Host-hms_session` when `HMS_HTTPS=1` (set it
   whenever the app is served over HTTPS); 8-hour lifetime; session cleared and re-created on login (prevents fixation).
+- Per-tab sign-in (21 Dec): each tab holds its own tab key (sessionStorage); a new, duplicated or pasted-address tab
+  signs in again (`/login?tab=1`); forms and script calls without a valid tab key are refused by the server; the
+  session cookie ends when the browser closes. It stops casual reuse of a signed-in browser; the page itself is sent
+  before the script checks it, so it is not a barrier against someone who can read the raw response.
 - Server-side session register (`user_sessions`, 21 Dec): each sign-in gets a random `sid` (in the cookie and the
   table); sign-out, the idle timeout and 8 hours after sign-in end the row, so a copied cookie stops working
   (OWASP ASVS 3.3.1). Unknown usernames still get a password-hash check (no enumeration by response time).

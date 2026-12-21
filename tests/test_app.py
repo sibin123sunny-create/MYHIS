@@ -38,13 +38,17 @@ class HisClient(FlaskClient):
                 ep, _ = self.application.url_map.bind("localhost").match(path.split("?")[0], method=kwargs.get("method", "GET"))
             except Exception:
                 ep = None
-            if ep and getattr(self.application.view_functions.get(ep), "json_endpoint", False):
+            is_json = bool(ep and getattr(self.application.view_functions.get(ep), "json_endpoint", False))
+            is_post = (kwargs.get("method") or "GET").upper() == "POST"
+            if is_json or is_post:
                 with self.session_transaction() as sess:
-                    tok = sess.get("_csrf")
-                if tok:
-                    headers = dict(kwargs.get("headers") or {})
+                    tok, tabs = sess.get("_csrf"), sess.get("tabs") or []
+                headers = dict(kwargs.get("headers") or {})
+                if is_json and tok:
                     headers.setdefault("X-CSRF-Token", tok)
-                    kwargs["headers"] = headers
+                if tabs and as_script != "no-tab":
+                    headers.setdefault("X-Tab-Token", tabs[-1])  # this tab's key (static/tab_guard.js)
+                kwargs["headers"] = headers
         return super().open(*args, **kwargs)
 
 
@@ -4420,7 +4424,7 @@ JSON_HELPERS = [  # (url, privilege it needs) for every @json_endpoint view
 
 def test_json_helpers_answer_errors_with_json(client, app):
     marked = sorted(e for e, f in app.view_functions.items() if getattr(f, "json_endpoint", False))
-    assert len(marked) == len(JSON_HELPERS) + 2  # + emr.note_form (fragment), mar.scan_check (POST)
+    assert len(marked) == len(JSON_HELPERS) + 3  # + emr.note_form (fragment), mar.scan_check (POST), auth.tab_check (every signed-in user)
     for url, _ in JSON_HELPERS:  # signed out: 401 JSON, not a redirect to the sign-in page
         r = client.get(url)
         assert r.status_code == 401 and r.is_json and r.json["ok"] is False and "Sign in" in r.json["error"], url
@@ -11554,6 +11558,7 @@ def test_dr_restore_runs_with_banner_and_recovery_page(client, app, tmp_path):
                 "DR_MARKER": str(inst / "dr_restored.json"), "UPLOAD_DIR": str(inst / "uploads")})
     with restored.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'dr_restore'").fetchone()[0] == 1  # once
+    restored.test_client_class = HisClient
     c = restored.test_client()
     login(c)
     p = c.get("/patients/1").get_data(as_text=True)
@@ -18062,3 +18067,40 @@ def test_security_audit_uploads_sessions_csv_ssrf(client, app):
         assert endpoint_problem(u), u
     login(client)
     assert client.get("/emr/icd10?q=diab").headers["Cache-Control"] == "no-store"
+
+
+def test_per_tab_sign_in_and_browser_close(client, app):
+    """Per-tab sign-in: forms and script calls need one of this sign-in's tab keys; a tab without one signs in again on
+    /login?tab=1 (signed-out look) and gets its own key while the other tabs keep theirs; another user signing in ends
+    the old keys; the session cookie has no expiry date, so it ends when the browser closes."""
+    r = login(client)
+    assert "Expires=" not in r.headers.get("Set-Cookie", "") and "Max-Age" not in r.headers.get("Set-Cookie", "")
+    with client.session_transaction() as s:
+        first = s["tabs"][-1]
+        assert len(s["tabs"]) == 1
+    t = token(client, "/patients/new")
+    assert client.post("/language", data={"_csrf": t, "language": "en", "next": "/"}).status_code == 302  # public
+    dep = lambda tok, name: client.post("/master/departments", data={"_csrf": t, "name": name, "active": "1"},
+                                        headers={"X-Tab-Token": tok})
+    assert dep("not-a-tab-key", "Nope").status_code == 403
+    assert dep(first, "Tab One Dept").status_code == 302
+    assert client.get("/emr/icd10?q=diab", headers={"X-Tab-Token": "x"}).status_code == 403
+    assert client.get("/tab-check", headers={"X-Tab-Token": first}).get_json() == {"ok": True}
+    assert client.get("/tab-check", headers={"X-Tab-Token": "x"}).get_json() == {"ok": False}
+    # a new tab: the sign-in page (no menus) – signing in gives it its own key, the first tab keeps working
+    page = client.get("/login?tab=1&next=/patients/").get_data(as_text=True)
+    assert "This tab is not signed in" in page and 'class="topbar"' not in page and 'name="password"' in page
+    assert client.get("/login").status_code == 302  # without ?tab=1 a signed-in browser goes home as before
+    r = client.post("/login?tab=1&next=/patients/", data={"_csrf": token(client, "/login?tab=1"), "username": "admin",
+                                                          "password": "admin-pass-123"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/patients/")
+    with client.session_transaction() as s:
+        second = s["tabs"][-1]
+        assert len(s["tabs"]) == 2 and second != first
+    assert dep(first, "Tab One Again").status_code == 302 and dep(second, "Tab Two Dept").status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'tab_signin'").fetchone()[0] == 1
+    # another user signing in on this browser: the old tab keys end
+    make_user(client, app, "tabber", privs=["patients:view"])
+    relogin(client, "tabber")
+    assert client.get("/tab-check", headers={"X-Tab-Token": first}).get_json() == {"ok": False}

@@ -1778,8 +1778,8 @@ JSON call, cross-site POST refusal, per-user rate limit, `__Host-` cookie, purch
 SSRF check, login timing, no-store on JSON / CSV, Permissions-Policy, COOP (section 66). Attack run: SQL / script
 injection in 27 parameters on all 592 GET routes – nothing found. Rejected: putting a session number in URLs
 (ASVS 3.1.1); encrypting / hiding API calls in the page (the key would be in the page). Ransomware and disk
-encryption are operational (README checklist). Waiting for the user: per-tab sign-in guard and / or sign-out when the
-browser closes.
+encryption are operational (README checklist). Per-tab sign-in guard and sign-out when the browser closes: built (user: "Per-tab guard + close",
+section 67).
 
 ## LQC — Laboratory quality control (21 Dec, user: "lab quality control" – built)
 

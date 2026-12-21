@@ -5,6 +5,7 @@
   <form class="card login" method="post">
     <div class="brand big"><img class="logo-hero" src="{{ url_for('static', filename='logo.png', v=2) }}" alt="Ḥayāh Hospital Information System"></div>
     <p class="muted">{{ tr("Ḥayāh Hospital Information System") }}</p>
+    {% if request.args.get('tab') and g.user %}<p class="flash info">{{ tr("This tab is not signed in. Each tab signs in on its own: enter your password to use the HIS in this tab.") }}</p>{% endif %}
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ msg(m) }}</div>{% endfor %}
     {% endwith %}

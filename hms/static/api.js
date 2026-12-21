@@ -5,6 +5,7 @@
   /* Every script call carries this login's token (the page's csrf-token meta): the server refuses calls without it. */
   function hmsHeaders(extra) {
     var m = document.querySelector('meta[name="csrf-token"]'), h = { 'Accept': 'application/json', 'X-CSRF-Token': m ? m.content : '' };
+    if (window.hmsTabToken) h['X-Tab-Token'] = window.hmsTabToken;
     for (var k in (extra || {})) h[k] = extra[k];
     return h;
   }

@@ -81,7 +81,7 @@ privileges reaches nothing but the home page.
 
 ## 5. Page-helper JSON endpoints
 
-Called by the application's own scripts, same session and privileges as the page (`GET` helpers are read-only; `POST /nursing/mar/<aid>/scan-check` logs scan outcomes). Every call must send the login's CSRF token in the `X-CSRF-Token` header (`static/api.js` `hmsHeaders()`); without it the answer is `403` JSON, so an address opened directly in the browser is refused. Responses are `Cache-Control: no-store`.
+Called by the application's own scripts, same session and privileges as the page (`GET` helpers are read-only; `POST /nursing/mar/<aid>/scan-check` logs scan outcomes). Every call must send the login's CSRF token in the `X-CSRF-Token` header and this tab's key in `X-Tab-Token` (`static/api.js` `hmsHeaders()`, per-tab sign-in); without it the answer is `403` JSON, so an address opened directly in the browser is refused. Responses are `Cache-Control: no-store`.
 
 | Method + path | Used by | Access | Query parameters | Response |
 |---|---|---|---|---|
@@ -1377,6 +1377,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/account/two-step` | `auth.mfa_setup` | any signed-in user | Turn on / replace two-step sign-in: shows the setup key, `code` confirms |
 | POST | `/account/two-step/off` | `auth.mfa_disable` | any signed-in user | Turn it off (`current_password`; refused when the policy requires it) |
 | GET | `/keepalive` | `auth.keepalive` | any signed-in user | 204; keeps the session from timing out while the user types (`common.js`) |
+| GET | `/tab-check` | `auth.tab_check` | any signed-in user (X-CSRF-Token, X-Tab-Token headers) | `{"ok": true}` when the tab key is one of this sign-in's tab keys (`static/tab_guard.js`; per-tab sign-in) |
 | GET,POST | `/quality/incidents/report` | `incidents.report` | any signed-in user | Report an incident / near miss / unsafe condition: kind, category, occurred_at, department_id, location, mrn, harm, description, immediate_action, people_involved, anonymous (no reporter, audit row without user / address). |
 | GET | `/quality/incidents/mine` | `incidents.mine` | any signed-in user | The user's named reports with status and closure summary. |
 | POST | `/quality/infection/patient/<int:pid>/isolate` | `infection.isolate` | checked in the view (by context) | Start isolation precautions from the chart: kind (Contact / Droplet / Airborne / Contact + Droplet / Protective), reason; `infection.may_isolate()` (infection_control isolate, EMR consult or Vitals create). |

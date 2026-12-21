@@ -4,7 +4,7 @@ import secrets
 from logging.handlers import RotatingFileHandler
 from datetime import date, datetime, timedelta
 
-from flask import Flask, abort, request, session
+from flask import Flask, abort, g, request, session
 
 
 def _secret_key(instance_path):
@@ -123,6 +123,13 @@ def create_app(test_config=None):
         from .security import log_view
         return log_view(resp)  # who opened which patient record (security.VIEW_LOG)
 
+    # endpoints that work without a tab key (sign-in, its second step, sign-out, the tab check, public pages)
+    from .modules import PUBLIC_ENDPOINTS
+    TAB_FREE = set(PUBLIC_ENDPOINTS) | {"auth.login", "auth.mfa", "auth.logout", "auth.tab_check", "static"}
+
+    def tab_guard_on():
+        return bool(getattr(g, "user", None)) and app.config.get("TAB_GUARD", True) and request.endpoint not in TAB_FREE
+
     # --- CSRF protection for every form POST -------------------------------------------
     def csrf_token():
         if "_csrf" not in session:
@@ -146,6 +153,13 @@ def create_app(test_config=None):
             expected = session.get("_csrf")
             if not sent or not expected or not secrets.compare_digest(sent.encode(), expected.encode()):
                 abort(400, "Invalid or missing form token. Reload the page and try again.")
+        if (app.config.get("TAB_GUARD", True) and session.get("user_id") and request.endpoint not in TAB_FREE
+                and (request.method == "POST" or is_json_request())):
+            # per-tab sign-in: a form or script call must come from a tab that holds one of this sign-in's tab keys
+            from .auth import tab_ok
+            tok = (request.form.get("_tab") if request.method == "POST" else None) or request.headers.get("X-Tab-Token")
+            if not tab_ok(tok):
+                abort(403, "This tab isn't signed in. Reload it and sign in again in this tab.")
         if is_json_request() and session.get("user_id"):  # signed out: the access gate answers 401
             # script calls carry this login's token in a header (OWASP CSRF cheat sheet: custom request header):
             # an address copied from the browser's network panel and opened elsewhere is refused
@@ -153,7 +167,7 @@ def create_app(test_config=None):
             expected = session.get("_csrf")
             if not expected or not secrets.compare_digest(sent.encode(), expected.encode()):
                 abort(403, "This address can only be used from the HIS screens.")
-            if rate_limited(app):
+            if request.endpoint != "auth.tab_check" and rate_limited(app):
                 abort(429)
 
     # --- template helpers ----------------------------------------------------------------
@@ -190,6 +204,8 @@ def create_app(test_config=None):
     from .insurance import claims_for_bill, preauths_for
     from .contracts import share_figures
     from .db import get_db
+    from .auth import take_new_tab
+    app.jinja_env.globals.update(tab_guard_on=tab_guard_on, take_new_tab=take_new_tab)
     app.jinja_env.globals.update(csrf_token=csrf_token, safe_path=safe_path, age=age, today=lambda: date.today().isoformat(),
                                  STATUS_CLASS=STATUS_CLASS, visit_editable=encounters_editable,
                                  critical_header=critical_header, FLAG_LABEL=FLAG_LABEL, crit_range=crit_range,

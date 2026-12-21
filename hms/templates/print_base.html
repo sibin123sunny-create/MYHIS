@@ -2,6 +2,11 @@
 {%- if patient_print %}{{ pin_lang("en") }}{% endif %}
 <html lang="{{ lang() }}" dir="{{ text_dir() }}">
 <head>
+{%- if tab_guard_on() %}
+  <meta name="hms-tab" data-new="{{ take_new_tab() }}" data-check="{{ url_for('auth.tab_check') }}" data-login="{{ url_for('auth.login') }}" data-csrf="{{ csrf_token() }}">
+  <style>html:not(.tab-ok) body { visibility: hidden; }</style>
+  <script src="{{ url_for('static', filename='tab_guard.js') }}"></script>
+{%- endif %}
   <meta charset="utf-8">
   <title>{% block title %}{% endblock %} · Ḥayāh</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">

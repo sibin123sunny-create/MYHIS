@@ -56,7 +56,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control"). Before building, check what exists and research Saudi practice online.
-- **357 tests** (`.venv/Scripts/python -m pytest -q`, about 34 minutes, all in `tests/test_app.py`). Last full suite:
+- **358 tests** (`.venv/Scripts/python -m pytest -q`, about 35 minutes, all in `tests/test_app.py`). Last full suite:
   section 63 (HR group, 353 passed); LQC was pushed after the lab / diagnostics / app-wide set (67 passed).
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -152,7 +152,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (357 tests)
+tests/test_app.py     every test (358 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -247,9 +247,9 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
+> **Latest handover: section 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
 
-0. **Current state (21 Dec 2026):** everything in section 02 is on `origin/main` (357 tests). Next roadmap modules
+0. **Current state (21 Dec 2026):** everything in section 02 is on `origin/main` (358 tests). Next roadmap modules
    (`vision.md` gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis, biomedical
    assets; follow-ups: attendance / rosters → payroll, end-of-service provision, fixed assets, lab analyser interface,
    Arabic for master data.
@@ -2897,3 +2897,41 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Per-tab sign-in / sign-out on browser close (user's choice pending).
+
+## 67 · Session Handover — 2026-12-21 (Claude Code → next agent): per-tab sign-in and sign-out on browser close
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `9863191` (section 66).
+
+### Session History & Objective
+- User: a duplicated tab or a pasted address in the same browser should ask for sign-in again ("Per-tab guard + close").
+
+### What Changed
+- `hms/auth.py`: `add_tab` / `take_new_tab` / `tab_ok`, route `auth.tab_check` (`/tab-check`, JSON, SIGNED_IN);
+  `login` shows the form for `?tab=1` while signed in and, for the same user, adds a tab key (audit `tab_signin`)
+  instead of a new session; `start_session` makes the cookie non-permanent and issues the first key.
+- `hms/__init__.py`: `TAB_FREE`, `tab_guard_on`; `check_csrf` refuses POST / JSON without a valid key; tab check not
+  rate limited.
+- `hms/static/tab_guard.js` (new), `common.js` (`_tab` on POST forms, `rel="opener"` on `target="_blank"` links),
+  `api.js` / `mar_scan.js` (`X-Tab-Token`); `templates/base.html` / `print_base.html` (`<meta name="hms-tab">`,
+  hide-until-checked style, `shell` = signed-in layout except on the sign-in pages); `templates/login.html` notice.
+- Tests: `HisClient` sends the newest tab key on POST / JSON; `test_json_helpers…` counts `auth.tab_check`; new test
+  `test_per_tab_sign_in_and_browser_close`. API.md route; Arabic.
+
+### Errors Encountered & Root Cause Analysis
+- `NameError: login_required` – the tab-check route was placed above the decorator's definition → moved to the end of
+  `auth.py`.
+- Tests compare `<html lang="en" dir="ltr">` exactly → the settings moved from `<html>` attributes to a `<meta>`.
+- Live: `/login?tab=1` showed the signed-in top bar and no form (base.html chose the layout by `g.user`) → `shell`.
+
+### Current System State
+- Live check (throwaway demo, browser pane): sign-in, moving between pages, form save, a pasted address in a new tab
+  → sign-in page; signing that tab in kept the first tab working; a duplicated tab (copied key) → sign-in page, the
+  original unaffected; print page in the same tab OK. Not verifiable in the pane: a print link opening a *new* tab
+  (the pane opens it in the same tab) – by the HTML spec a tab opened with an opener copies sessionStorage.
+- **Full suite: 357 passed, 1 failed** (`test_dr_restore_runs_with_banner_and_recovery_page` builds a restored app with the plain test client → its POST had no tab key; fixed with `restored.test_client_class = HisClient`, re-run passes). Pushed to `main`.
+
+### Key Decisions & Constraints
+- Client-side display guard + server-side refusal of writes / script calls; GET pages are sent before the check
+  (documented limit). Chrome / Edge "Continue where you left off" restores session cookies (README note).
+

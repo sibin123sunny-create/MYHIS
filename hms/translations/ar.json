@@ -8855,6 +8855,8 @@
   "This store holds no stock received from this vendor.": "لا يحتوي هذا المستودع على مخزون مستلم من هذا المورد.",
   "This store still holds stock: transfer or adjust it out before making the store inactive.": "ما زال في هذا المخزن مخزون: انقله أو اضبطه قبل إيقاف المخزن.",
   "This system is running from the backup of %(at)s. Anything recorded after that time is missing: re-enter it from paper and downtime records.": "يعمل هذا النظام من النسخة الاحتياطية بتاريخ %(at)s. كل ما سُجّل بعد ذلك الوقت غير موجود: أعد إدخاله من السجلات الورقية وسجلات فترة التوقف.",
+  "This tab is not signed in. Each tab signs in on its own: enter your password to use the HIS in this tab.": "هذا التبويب غير مسجل الدخول. كل تبويب يسجل الدخول بمفرده: أدخل كلمة المرور لاستخدام النظام في هذا التبويب.",
+  "This tab isn't signed in. Reload it and sign in again in this tab.": "هذا التبويب غير مسجل الدخول. أعد تحميله وسجّل الدخول مجدداً في هذا التبويب.",
   "This task is already done.": "هذه المهمة منفذة بالفعل.",
   "This template has no headings for this patient.": "لا توجد عناوين في هذا النموذج لهذا المريض.",
   "This template has no valid headings yet.": "لا توجد عناوين صالحة في هذا النموذج بعد.",

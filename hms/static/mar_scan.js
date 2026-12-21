@@ -30,7 +30,8 @@
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'X-CSRF-Token': csrfToken()
+        'X-CSRF-Token': csrfToken(),
+        'X-Tab-Token': window.hmsTabToken || ''
       },
       body: JSON.stringify(payload)
     }).then(function (r) {
