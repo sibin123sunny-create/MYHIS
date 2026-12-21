@@ -17509,3 +17509,60 @@ def test_gl4_income_statement_balance_sheet_vat_return(client, app):
     t = token(client, "/patients/new")
     client.post("/language", data={"_csrf": t, "language": "ar"})
     assert "قائمة الدخل" in client.get("/finance/statements/income").get_data(as_text=True)
+
+
+def test_hr1_staff_file_salary_leave_two_level_approval(client, app):
+    """HR1: the HR file checks ID / Iqama, IBAN and probation; salary history; an employee asks for annual leave (balance,
+    overlap checked) – it goes to the line manager (My team), then HR; nobody decides their own; maternity refused for a
+    man; expiring documents listed."""
+    login(client)
+    make_user(client, app, "emp1", privs=["patients:view"])
+    make_user(client, app, "mgr1", privs=["patients:view"])
+    with app.app_context():
+        db = get_db()
+        ids = {r["username"]: r["id"] for r in db.execute("SELECT id, username FROM users")}
+        db.execute("UPDATE users SET user_type = 'Nurse' WHERE id IN (?, ?)", (ids["emp1"], ids["mgr1"]))
+        db.commit()
+    url = f"/hr/staff/{ids['emp1']}"
+    t = token(client, url)
+    join = (date.today() - timedelta(days=400)).isoformat()
+    prof = {"_csrf": t, "what": "profile", "nationality": "Indian", "id_type": "Iqama", "id_number": "1234567890", "join_date": join,
+            "gender": "Male", "status": "Active", "iban": "SA0380000000608010167519", "manager_id": ids["mgr1"],
+            "id_expiry": (date.today() + timedelta(days=20)).isoformat()}
+    assert "an Iqama 10 digits starting with 2" in client.post(url, data=prof, follow_redirects=True).get_data(as_text=True)
+    assert "180 days" in client.post(url, data={**prof, "id_number": "2234567890", "probation_end": (date.today() + timedelta(days=100)).isoformat()},
+                                     follow_redirects=True).get_data(as_text=True)
+    assert "HR details saved." in client.post(url, data={**prof, "id_number": "2234567890"}, follow_redirects=True).get_data(as_text=True)
+    assert "Salary recorded." in client.post(url, data={"_csrf": t, "what": "salary", "effective_from": join, "basic": "6000", "housing": "1500"},
+                                             follow_redirects=True).get_data(as_text=True)
+    page = client.get("/hr/").get_data(as_text=True)
+    assert "Documents and contracts ending within 60 days" in page
+    # the employee asks for leave
+    relogin(client, "emp1")
+    t = token(client, "/hr/my-leave")
+    d1 = (date.today() + timedelta(days=10)).isoformat()
+    d2 = (date.today() + timedelta(days=14)).isoformat()
+    ask = lambda **kw: client.post("/hr/my-leave", data={"_csrf": t, "what": "request", **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Maternity leave is for female employees." in ask(type_code="MATERNITY", start_date=d1, end_date=d2)
+    assert "days of annual leave are left" in ask(type_code="ANNUAL", start_date=d1, end_date=(date.today() + timedelta(days=60)).isoformat())
+    assert "sent for approval" in ask(type_code="ANNUAL", start_date=d1, end_date=d2)
+    assert "overlap" in ask(type_code="ANNUAL", start_date=d2, end_date=d2)
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM hr_leaves WHERE user_id = ?", (ids["emp1"],)).fetchone()[0]
+    # HR can't decide before the line manager
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/hr/leave")
+    assert "waiting for another approver" in client.post("/hr/leave", data={"_csrf": t, "what": "approve", "id": lid}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "mgr1")
+    t = token(client, "/hr/my-team")
+    assert "Waiting for my approval" in client.get("/hr/my-team").get_data(as_text=True)
+    assert "goes to the next approver" in client.post("/hr/my-team", data={"_csrf": t, "what": "approve", "id": lid}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/hr/leave")
+    assert "Leave approved." in client.post("/hr/leave", data={"_csrf": t, "what": "approve", "id": lid}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        from hms.hr import annual_balance
+        b = annual_balance(get_db(), ids["emp1"], int(d1[:4]))
+        assert b["taken"] == 5
+    relogin(client, "emp1")
+    assert "Line manager" in client.get("/hr/my-leave").get_data(as_text=True)

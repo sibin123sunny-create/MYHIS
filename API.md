@@ -681,6 +681,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/finance/statements/income` | `glreports.income` | gl_reports (view) | Income statement for a period, optionally one cost centre (GL4). |
 | GET | `/finance/statements/balance-sheet` | `glreports.balance` | gl_reports (view) | Balance sheet at a date with the profit not yet closed to retained earnings; balance check. |
 | GET | `/finance/statements/vat-return` | `glreports.vat` | gl_reports (view) | ZATCA VAT return boxes 1–13 for a period from the bills, supplier invoices and petty cash receipts, with the ledger VAT accounts as a check (audited view). |
+| GET | `/hr/` | `hr.index` | hr_staff (view) | Staff file: employees (from Personnel) with HR status, documents / contracts ending within 60 days, search (HR1). |
+| GET, POST | `/hr/staff/<int:uid>` | `hr.staff` | hr_staff (view; edit to change) | An employee's HR details (ID / Iqama check, IBAN, GOSI track, contract), salary history, annual leave balance and adjustments. |
+| GET, POST | `/hr/my-leave` | `hr.my_leave` | signed in | Own leave requests (type, dates, overlap and balance checks), cancel a pending one, annual balance. |
+| GET, POST | `/hr/my-team` | `hr.my_team` | signed in (line manager level of the approvals engine) | Leave requests waiting for me as line manager (approve / reject with reason), my team and who is on leave. |
+| GET, POST | `/hr/leave` | `hr.leave` | hr_leave (view; create to record; approve to decide / edit types) | Requests waiting (approved by another person), record leave for an employee, on leave now, leave types. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

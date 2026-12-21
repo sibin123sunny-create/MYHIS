@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Leave") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Leave") }}</h1><a class="btn ghost" href="{{ url_for('hr.index') }}">{{ tr("Staff File") }}</a></div>
+<section class="card"><h2>{{ tr("Requests waiting") }}</h2>
+{% for x in pending %}{% set l = x.l %}<div class="inline-row small"><a href="{{ url_for('hr.staff', uid=l.user_id) }}">{{ l.full_name }}</a> · {{ tr(l.type_name) }} · {{ l.start_date }} – {{ l.end_date }} ({{ l.days|round(1) }} {{ tr("days") }}){% if l.reason %} · {{ l.reason }}{% endif %} · {{ tr("annual balance") }} {{ x.bal.balance }}
+  · {{ tr("waiting for") }} {{ tr(l.step_role) }}{% if l.step_person %} ({{ l.step_person }}){% endif %}
+  {% if l.step_role == 'HR' and can('hr_leave', 'approve') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve"><input type="hidden" name="id" value="{{ l.id }}"><button class="btn small primary">{{ tr("Approve") }}</button></form>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject"><input type="hidden" name="id" value="{{ l.id }}"><input name="note" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small">{{ tr("Reject") }}</button></form>{% endif %}</div>
+{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+{% if can('hr_leave', 'create') %}<section class="card"><h2>{{ tr("Record leave for an employee") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="record">
+  <select name="user_id" aria-label="{{ tr('Employee') }}">{% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select>
+  <select name="type_code" aria-label="{{ tr('Type of leave') }}">{% for t in types if t.active %}<option value="{{ t.code }}">{{ tr(t.name) }}</option>{% endfor %}</select>
+  <label class="small">{{ tr("From") }} <input type="date" name="start_date" required></label><label class="small">{{ tr("To") }} <input type="date" name="end_date" required></label>
+  <input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small primary">{{ tr("Record") }}</button></form></section>{% endif %}
+<section class="card"><h2>{{ tr("On leave now and coming") }}</h2>{% for l in on_leave %}<p class="small">{{ l.full_name }} · {{ tr(l.type_name) }} · {{ l.start_date }} – {{ l.end_date }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+<section class="card"><h2>{{ tr("Leave types") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Type") }}</th><th>{{ tr("Days a year") }}</th><th>{{ tr("Paid %") }}</th><th>{{ tr("Active") }}</th><th></th></tr></thead><tbody>
+{% for t in types %}<tr><form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="type"><input type="hidden" name="code" value="{{ t.code }}">
+  <td>{{ tr(t.name) }}{% if t.annual %} <span class="muted small">{{ tr("(21 days, 30 after 5 years)") }}</span>{% endif %}</td><td><input type="number" name="days_per_year" min="0" value="{{ t.days_per_year if t.days_per_year is not none else '' }}" aria-label="{{ tr('Days a year') }}"></td>
+  <td><input type="number" name="paid_pct" min="0" max="100" value="{{ t.paid_pct }}" aria-label="{{ tr('Paid %') }}"></td><td><input type="checkbox" name="active" value="1" {{ 'checked' if t.active }} aria-label="{{ tr('Active') }}"></td>
+  <td>{% if can('hr_leave', 'approve') %}<button class="btn small">{{ tr("Save") }}</button>{% endif %}</td></form></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

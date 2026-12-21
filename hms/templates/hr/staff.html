@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ u.full_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ u.full_name }} <span class="mono muted">{{ u.employee_no or '' }}</span></h1><p class="muted">{{ u.designation or '' }} · {{ tr(u.user_type) if u.user_type else '' }}{% if p %} · {{ tr("Service") }} {{ years }} {{ tr("years") }}{% endif %}</p></div>
+  <a class="btn ghost" href="{{ url_for('hr.index') }}">{{ tr("← Staff File") }}</a></div>
+<section class="card"><h2>{{ tr("HR details") }}</h2>
+<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="profile">
+  <div class="fld"><label>{{ tr("Nationality") }}</label><input name="nationality" maxlength="60" value="{{ p.nationality if p else '' }}"></div>
+  <div class="fld"><label class="check"><input type="checkbox" name="is_saudi" value="1" {{ 'checked' if p and p.is_saudi }}> {{ tr("Saudi national") }}</label></div>
+  <div class="fld"><label>{{ tr("ID type") }}</label><select name="id_type">{% for t in id_types %}<option value="{{ t }}" {{ 'selected' if p and p.id_type == t }}>{{ tr(t) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("ID number") }}</label><input name="id_number" maxlength="20" value="{{ p.id_number if p and p.id_number else '' }}"></div>
+  <div class="fld"><label>{{ tr("ID expiry") }}</label><input type="date" name="id_expiry" value="{{ p.id_expiry if p and p.id_expiry else '' }}"></div>
+  <div class="fld"><label>{{ tr("Passport number") }}</label><input name="passport_no" maxlength="20" value="{{ p.passport_no if p and p.passport_no else '' }}"></div>
+  <div class="fld"><label>{{ tr("Passport expiry") }}</label><input type="date" name="passport_expiry" value="{{ p.passport_expiry if p and p.passport_expiry else '' }}"></div>
+  <div class="fld"><label>{{ tr("Date of birth") }}</label><input type="date" name="birth_date" value="{{ p.birth_date if p and p.birth_date else '' }}"></div>
+  <div class="fld"><label>{{ tr("Gender") }}</label><select name="gender"><option value=""></option>{% for x in genders %}<option value="{{ x }}" {{ 'selected' if p and p.gender == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Joining date") }}</label><input type="date" name="join_date" required value="{{ p.join_date if p and p.join_date else '' }}"></div>
+  <div class="fld"><label>{{ tr("Department") }}</label><select name="department_id"><option value=""></option>{% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if p and p.department_id == d.id }}>{{ d.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Cost centre") }}</label><select name="cost_centre_id"><option value=""></option>{% for c in centres %}<option value="{{ c.id }}" {{ 'selected' if p and p.cost_centre_id == c.id }}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Line manager") }}</label><select name="manager_id"><option value=""></option>{% for m in managers %}<option value="{{ m.id }}" {{ 'selected' if p and p.manager_id == m.id }}>{{ m.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Probation ends") }}</label><input type="date" name="probation_end" value="{{ p.probation_end if p and p.probation_end else '' }}"></div>
+  <div class="fld"><label>{{ tr("Contract type") }}</label><select name="contract_type"><option value=""></option>{% for x in contract_types %}<option value="{{ x }}" {{ 'selected' if p and p.contract_type == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Contract end") }}</label><input type="date" name="contract_end" value="{{ p.contract_end if p and p.contract_end else '' }}"></div>
+  <div class="fld"><label>{{ tr("GOSI number") }}</label><input name="gosi_number" maxlength="20" value="{{ p.gosi_number if p and p.gosi_number else '' }}"></div>
+  <div class="fld"><label class="check"><input type="checkbox" name="gosi_new_track" value="1" {{ 'checked' if p and p.gosi_new_track }}> {{ tr("First registered with GOSI on or after 3 July 2024") }}</label></div>
+  <div class="fld"><label>{{ tr("Bank") }}</label><input name="bank_name" maxlength="60" value="{{ p.bank_name if p and p.bank_name else '' }}"></div>
+  <div class="fld"><label>IBAN</label><input name="iban" maxlength="34" value="{{ p.iban if p and p.iban else '' }}"></div>
+  <div class="fld"><label>{{ tr("Status") }}</label><select name="status">{% for x in statuses %}<option value="{{ x }}" {{ 'selected' if p and p.status == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+  {% if can('hr_staff', 'edit') %}<div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>{% endif %}</form></section>
+<section class="card"><h2>{{ tr("Salary") }}</h2>
+  {% if sal %}<p>{{ tr("In force from %(d)s", d=sal.effective_from) }}: {{ tr("Basic") }} {{ '%.2f'|format(sal.basic) }} · {{ tr("Housing") }} {{ '%.2f'|format(sal.housing) }} · {{ tr("Transport") }} {{ '%.2f'|format(sal.transport) }} · {{ tr("Other allowances") }} {{ '%.2f'|format(sal.other) }} · <strong>{{ tr("Total") }} {{ '%.2f'|format(sal.basic + sal.housing + sal.transport + sal.other) }}</strong></p>{% else %}<p class="muted small">{{ tr("No salary recorded.") }}</p>{% endif %}
+  {% for s in salaries[1:] %}<p class="muted small">{{ s.effective_from }} · {{ '%.2f'|format(s.basic + s.housing + s.transport + s.other) }}{% if s.note %} · {{ s.note }}{% endif %}</p>{% endfor %}
+  {% if can('hr_staff', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="salary">
+    <input type="date" name="effective_from" value="{{ today_iso }}" aria-label="{{ tr('Effective from') }}">
+    <input type="number" step="0.01" min="0" name="basic" required placeholder="{{ tr('Basic') }}" aria-label="{{ tr('Basic') }}"><input type="number" step="0.01" min="0" name="housing" placeholder="{{ tr('Housing') }}" aria-label="{{ tr('Housing') }}">
+    <input type="number" step="0.01" min="0" name="transport" placeholder="{{ tr('Transport') }}" aria-label="{{ tr('Transport') }}"><input type="number" step="0.01" min="0" name="other" placeholder="{{ tr('Other allowances') }}" aria-label="{{ tr('Other allowances') }}">
+    <input name="note" maxlength="200" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Record salary") }}</button></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("Leave") }}</h2>
+  <p>{{ tr("Annual leave this year") }}: {{ tr("entitlement") }} {{ bal.entitlement }} · {{ tr("adjustments") }} {{ bal.adjust }} · {{ tr("taken") }} {{ bal.taken }} · {{ tr("pending") }} {{ bal.pending }} · <strong>{{ tr("balance") }} {{ bal.balance }}</strong></p>
+  {% for l in leaves %}<p class="small">{{ l.start_date }} – {{ l.end_date }} · {{ tr(l.type_name) }} · {{ l.days|round(1) }} {{ tr("days") }} · {{ tr(l.status) }}</p>{% endfor %}
+  {% if can('hr_staff', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="adjust">
+    <input type="number" name="year" value="{{ today_iso[:4] }}" aria-label="{{ tr('Year') }}"><input type="number" step="0.5" name="days" required placeholder="{{ tr('Days (+/−)') }}" aria-label="{{ tr('Days') }}">
+    <input name="note" maxlength="200" required placeholder="{{ tr('Reason (e.g. carried over)') }}" aria-label="{{ tr('Reason') }}"><button class="btn small">{{ tr("Adjust balance") }}</button></form>{% endif %}</section>
+{% endblock %}

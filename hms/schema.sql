@@ -5462,3 +5462,92 @@ CREATE TABLE IF NOT EXISTS gl_bank_recs (
     created_by         INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_gl_bank_recs_account_id ON gl_bank_recs(account_id);
+
+-- HR1 staff file (one row per employee = users row), salary history, leave
+CREATE TABLE IF NOT EXISTS hr_profiles (
+    user_id          INTEGER PRIMARY KEY REFERENCES users(id),
+    nationality      TEXT,
+    is_saudi         INTEGER NOT NULL DEFAULT 0,
+    id_type          TEXT,
+    id_number        TEXT,
+    id_expiry        TEXT,
+    passport_no      TEXT,
+    passport_expiry  TEXT,
+    birth_date       TEXT,
+    gender           TEXT,
+    join_date        TEXT,
+    department_id    INTEGER REFERENCES departments(id),
+    cost_centre_id   INTEGER REFERENCES gl_cost_centres(id),
+    contract_type    TEXT,
+    contract_end     TEXT,
+    gosi_number      TEXT,
+    gosi_new_track   INTEGER NOT NULL DEFAULT 0,
+    probation_end    TEXT,
+    manager_id       INTEGER REFERENCES users(id),
+    iban             TEXT,
+    bank_name        TEXT,
+    status           TEXT    NOT NULL DEFAULT 'Active',
+    updated_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS hr_salaries (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    effective_from  TEXT    NOT NULL,
+    basic           REAL    NOT NULL,
+    housing         REAL    NOT NULL DEFAULT 0,
+    transport       REAL    NOT NULL DEFAULT 0,
+    other           REAL    NOT NULL DEFAULT 0,
+    note            TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_salaries_user_id ON hr_salaries(user_id);
+CREATE TABLE IF NOT EXISTS hr_leave_types (
+    code           TEXT PRIMARY KEY,
+    name           TEXT    NOT NULL,
+    days_per_year  INTEGER,
+    paid_pct       INTEGER NOT NULL DEFAULT 100,
+    annual         INTEGER NOT NULL DEFAULT 0,
+    active         INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS hr_leaves (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        INTEGER NOT NULL REFERENCES users(id),
+    type_code      TEXT    NOT NULL REFERENCES hr_leave_types(code),
+    start_date     TEXT    NOT NULL,
+    end_date       TEXT    NOT NULL,
+    days           REAL    NOT NULL,
+    reason         TEXT,
+    status         TEXT    NOT NULL DEFAULT 'Pending',
+    decided_by     INTEGER REFERENCES users(id),
+    decided_at     TEXT,
+    decision_note  TEXT,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_leaves_user_id ON hr_leaves(user_id);
+CREATE TABLE IF NOT EXISTS hr_leave_adjustments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    year        INTEGER NOT NULL,
+    days        REAL    NOT NULL,
+    note        TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_leave_adjustments_user_id ON hr_leave_adjustments(user_id);
+-- HR approvals engine: one row per level of a request (leave, requisition, offer, payroll, separation)
+CREATE TABLE IF NOT EXISTS hr_approvals (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind         TEXT    NOT NULL,
+    ref_id       INTEGER NOT NULL,
+    level        INTEGER NOT NULL,
+    role         TEXT    NOT NULL,
+    approver_id  INTEGER REFERENCES users(id),
+    status       TEXT    NOT NULL,
+    decided_by   INTEGER REFERENCES users(id),
+    decided_at   TEXT,
+    note         TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_hr_approvals_ref ON hr_approvals(kind, ref_id);
+CREATE INDEX IF NOT EXISTS ix_hr_approvals_approver_id ON hr_approvals(approver_id);

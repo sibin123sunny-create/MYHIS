@@ -1768,6 +1768,51 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## HR — Human resources and payroll (21 Dec, user: "Continue with HR and payroll (personnel module already available Check before build)")
+
+Checked first: Personnel → Employees are `users` rows (type, employee number, designation, phone, email) with
+practitioner licences (`identity.py`) and nursing shifts / assignments (`nursing_shift.py`); HR builds on them (one HR
+record per employee), never a second staff list. Checked online (Saudi Labour Law, GOSI, HRSD / Mudad): GOSI on basic +
+housing (floor SAR 1,500 – occupational hazards SAR 400 –, ceiling SAR 45,000); Saudis: annuities 9 % + 9 % (first
+registered before 3 July 2024) or 10 % + 10 % (new track, July 2026 – June 2027, rising to 11 % in 2028), SANED 0.75 % +
+0.75 %, occupational hazards 2 % employer – employee 9.75 % / 10.75 %, employer 11.75 % / 12.75 %; non-Saudis: 2 % employer
+only. WPS (Mudad, via the bank): per employee ID / Iqama (10 digits), IBAN, basic, housing, other earnings, deductions,
+net = basic + housing + other − deductions. Leave (Labour Law): annual 21 days, 30 after 5 years (Art. 109); sick 30 days
+full pay, 60 at 75 %, 30 unpaid a year (Art. 117); maternity 12 weeks full pay; paternity 3, marriage 5, bereavement 5
+days (Art. 113); Hajj up to 10 days once after 2 years (Art. 114); widow's iddah. End of service (Art. 84 / 85): half a
+month's wage per year for the first 5 years, a month per year after; resignation: none under 2 years, one third 2–5,
+two thirds 5–10, full after 10. Recommended options, in parts:
+User (21 Dec, during HR1): "Look for a full HR & Payroll module like department wise budgeting, Interview, Approvals,
+Leaves etc. (check online for a full module workflow)". Checked (Saudi HRMS products, HRSD / Qiwa / Nitaqat guides,
+Labour Law as amended 19 Feb 2025): employee lifecycle vacancy → candidates → interviews → offer → onboarding checklist
+(Qiwa contract, GOSI, medical insurance, licence) → probation (≤ 180 days, written in the contract; ended without award
+during probation, Art. 53 / 80) → transfers / promotions / salary revisions → appraisals → resignation / termination
+with clearance and exit interview; notice ≥ 60 days employer / 30 days employee on indefinite monthly contracts
+(Art. 75); working time 8 h / 48 h a week, Ramadan 6 h / 36 h for Muslims, overtime +50 % (150 %); Nitaqat counts
+Saudis on Qiwa contracts, a Saudi below SAR 4,000 counts half. Full module, in parts (each with Arabic, tests, docs):
+- **HR1 Staff file, approvals and leave (built 21 Dec)**: `hr_profiles` per employee (Personnel → Employees stays the staff list):
+  nationality / Saudi, ID or Iqama + expiry, passport, birth date, gender, join date, probation end, department, cost
+  centre, line manager, contract type / end, GOSI number and track, IBAN, status; salary history (`hr_salaries`); a
+  reusable approvals engine (`hr_approvals`: kind, record, level, role Line manager / HR / Finance / Medical director,
+  status) – leave goes to the line manager (*My team*) then HR; leave types (Labour Law defaults, editable), self-service
+  *My leave*, annual balance 21 / 30 days, adjustments; documents / contracts / probation ending within 60 days.
+- **HR2 Workforce plan and budget**: positions per department (job title, grade, budgeted FTE, Saudi-required flag,
+  monthly cost), department salary budget per year, budget vs actual (salaries in force, then payroll), vacancies;
+  Nitaqat view (Saudi ratio with the half-count rule) by department.
+- **HR3 Recruitment**: requisition for a vacant / new position (approvals: line manager → HR → Finance budget check),
+  candidates (source, CV), interviews (panel, date, scorecard per criterion, recommendation), offer (salary within the
+  grade, approvals, accepted / declined), onboarding checklist (Qiwa contract, GOSI, medical insurance, SCFHS licence,
+  IT access, orientation) → creates the employee (Personnel user + HR file + salary, probation end).
+- **HR4 Payroll**: monthly run (Draft → Approved by another user → Paid): salary in force, unpaid leave and sick-leave
+  tiers (daily wage = monthly / 30), overtime (hourly wage × 1.5), loans / advances in instalments, other earnings /
+  deductions; GOSI employee / employer by the rules above; bilingual payslip; WPS file; ledger posting via the GL2
+  sweep (salaries and employer GOSI → accrued; paid → bank); cost by department against the HR2 budget.
+- **HR5 Performance and development**: appraisal cycles (goals, competencies, ratings, manager and employee comments,
+  approvals), probation review before probation ends, training / CME records (linked to practitioner licences),
+  disciplinary actions (warning levels with acknowledgement), employee letters (salary certificate, experience letter).
+- **HR6 Separation**: resignation / termination (notice by Art. 75, approvals), clearance checklist by department,
+  exit interview, end-of-service award (Art. 84 / 85) and final settlement (unpaid days, leave encashment, loans).
+
 ## GL — Finance & General Ledger (21 Dec, automatic building)
 
 Checked online: SOCPA-endorsed IFRS (full IFRS for listed / public-interest entities; IFRS for SMEs the default for

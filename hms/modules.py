@@ -249,6 +249,17 @@ MODULES = {
              "endpoints": ["gl.accounts"], "actions": ["view", "edit"]},
         ],
     },
+    "hr": {
+        "title": "Human Resources",
+        "desc": "Staff file, salaries and leave (built on Personnel → Employees), payroll",
+        "icon": "🧑‍💼",
+        "menu": [
+            {"key": "hr_staff", "label": "Staff File", "endpoint": "hr.index", "endpoints": ["hr.index", "hr.staff"],
+             "actions": ["view", "edit"]},
+            {"key": "hr_leave", "label": "Leave", "endpoint": "hr.leave", "endpoints": ["hr.leave"],
+             "actions": ["view", "create", "approve"]},
+        ],
+    },
     "oncology": {
         "title": "Oncology",
         "desc": "Cancer episodes and staging, chemotherapy regimens, cycle orders, administration, oral chemotherapy and toxicity",
@@ -739,7 +750,8 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
-                       "auth.keepalive", "incidents.report", "incidents.mine"}  # every staff member reports incidents
+                       "auth.keepalive", "incidents.report", "incidents.mine",  # every staff member reports incidents
+                       "hr.my_leave", "hr.my_team"}  # own leave; line managers decide their team's (HR1)
 
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.

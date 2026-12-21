@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Staff File") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Staff File") }}</h1>{% if can('hr_leave') %}<a class="btn ghost" href="{{ url_for('hr.leave') }}">{{ tr("Leave") }}{% if pending %} ({{ pending }}){% endif %}</a>{% endif %}</div>
+<p class="muted small">{{ tr("Employees come from Personnel → Employees; HR keeps their contract, documents, salary and leave here.") }}</p>
+{% if expiring %}<section class="card"><h2>{{ tr("Documents and contracts ending within 60 days") }}</h2>
+  {% for x in expiring %}<p class="small"><a href="{{ url_for('hr.staff', uid=x.p.user_id) }}">{{ x.p.full_name }}</a> · {{ tr(x.what) }} · {{ x.date }}{% if x.expired %} <span class="badge allergy">{{ tr("Expired") }}</span>{% endif %}</p>{% endfor %}</section>{% endif %}
+<form class="toolbar" method="get"><input name="q" value="{{ q }}" placeholder="{{ tr('Name or employee number') }}" aria-label="{{ tr('Search') }}"><button class="btn small">{{ tr("Search") }}</button></form>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Employee") }}</th><th>{{ tr("Designation") }}</th><th>{{ tr("Department") }}</th><th>{{ tr("Joined") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a href="{{ url_for('hr.staff', uid=r.id) }}">{{ r.full_name }}</a> <span class="mono small">{{ r.employee_no or '' }}</span></td><td>{{ r.designation or '' }}</td><td>{{ r.department or '' }}</td><td>{{ r.join_date or '' }}</td>
+  <td>{% if r.status %}{{ tr(r.status) }}{% else %}<span class="muted small">{{ tr("No HR file yet") }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

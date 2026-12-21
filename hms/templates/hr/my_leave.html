@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("My leave") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("My leave") }}</h1></div>
+<p>{{ tr("Annual leave this year") }}: {{ tr("entitlement") }} {{ bal.entitlement }} · {{ tr("taken") }} {{ bal.taken }} · {{ tr("pending") }} {{ bal.pending }} · <strong>{{ tr("balance") }} {{ bal.balance }}</strong></p>
+<section class="card"><h2>{{ tr("Ask for leave") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="request">
+  <select name="type_code" aria-label="{{ tr('Type of leave') }}">{% for t in types if t.active %}<option value="{{ t.code }}">{{ tr(t.name) }}</option>{% endfor %}</select>
+  <label class="small">{{ tr("From") }} <input type="date" name="start_date" required></label><label class="small">{{ tr("To") }} <input type="date" name="end_date" required></label>
+  <input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}"><button class="btn small primary">{{ tr("Send for approval") }}</button></form></section>
+<section class="card"><h2>{{ tr("My requests") }}</h2>
+{% for l in leaves %}<div class="inline-row small">{{ l.start_date }} – {{ l.end_date }} · {{ tr(l.type_name) }} · {{ l.days|round(1) }} {{ tr("days") }} · {{ tr(l.status) }}{% if l.decision_note %} · {{ l.decision_note }}{% endif %}
+  {% for a in trails[l.id] %}<span class="muted"> · {{ tr(a.role) }}{% if a.approver_name %} ({{ a.approver_name }}){% endif %}: {{ tr(a.status) }}</span>{% endfor %}
+  {% if l.status == 'Pending' %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="cancel"><input type="hidden" name="id" value="{{ l.id }}"><button class="btn small ghost">{{ tr("Cancel") }}</button></form>{% endif %}</div>
+{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}</section>
+{% endblock %}

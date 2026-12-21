@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 359 tables, 33 domains |
+| Size today | 365 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,18 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Human resources – staff file, approvals, leave (HR1)
+
+`hr_profiles` (one per employee = `users` row: nationality, `is_saudi`, ID type / number / expiry – National ID 10
+digits from 1, Iqama from 2 –, passport + expiry, birth date, gender, join date, probation end (≤ 180 days),
+department, cost centre, line manager `manager_id`, contract type / end, GOSI number, `gosi_new_track` (first registered
+on / after 3 July 2024), IBAN, bank, status Active / Suspended / Terminated). `hr_salaries` (basic, housing, transport,
+other, effective from – latest in force applies). `hr_leave_types` (code PK, days a year, paid %, `annual`; seeded
+Labour Law types), `hr_leaves` (type, dates, calendar days, status Pending / Approved / Rejected / Cancelled, decision),
+`hr_leave_adjustments` (year, days, reason). `hr_approvals` – the approvals engine: one row per level (kind, record,
+level, role Line manager / HR / Finance / Medical director, approver for the line manager, status Pending / Waiting /
+Approved / Rejected / Cancelled, decided by / at, note).
 
 #### Stock cost, bank reconciliation (GL3)
 
