@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dialysis insurance approvals") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Dialysis insurance approvals") }}</h1><p class="muted">{{ tr("Block approvals of dialysis sessions from the insurer: each checked-in session of an insured patient uses one when the payer contract requires approval.") }}</p></div>
+  <div class="actions">{% if can('dialysis') %}<a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("← Dialysis") }}</a>{% endif %}</div></div>
+<form method="post" class="card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><h2>{{ tr("Record an approval") }}</h2>
+  <div class="fgrid">
+    <div class="fld span2"><label>{{ tr("Patient") }}<span class="star">*</span></label><select name="dp_id" required><option value=""></option>{% for d in patients %}<option value="{{ d.id }}">{{ d.full_name }} · {{ d.mrn }}</option>{% endfor %}</select></div>
+    <div class="fld span2"><label>{{ tr("Policy") }}</label><select name="insurance_id"><option value="">{{ tr("Any policy of the patient") }}</option>{% for i in policies %}<option value="{{ i.id }}">{{ i.ins_company }} · {{ i.ins_policy_number or '' }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Approval number") }}<span class="star">*</span></label><input name="approval_no" maxlength="60" required></div>
+    <div class="fld"><label>{{ tr("Sessions approved") }}<span class="star">*</span></label><input type="number" name="sessions_approved" min="1" max="60" value="13" required></div>
+    <div class="fld"><label>{{ tr("From") }}<span class="star">*</span></label><input type="date" name="valid_from" value="{{ today }}" required></div>
+    <div class="fld"><label>{{ tr("Until") }}<span class="star">*</span></label><input type="date" name="valid_to" required></div>
+    <div class="fld"><label>{{ tr("Amount per session") }}</label><input type="number" name="amount_per_session" step="0.01" min="0.01"></div>
+    <div class="fld span3"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save approval") }}</button></div></form>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Approval number") }}</th><th>{{ tr("Insurer") }}</th><th>{{ tr("Validity") }}</th><th>{{ tr("Used") }}</th><th>{{ tr("Left") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}{% set a = r.a %}<tr>
+    <td>{{ a.patient_name }} <span class="mono small">{{ a.mrn }}</span></td><td class="mono">{{ a.approval_no }}</td><td>{{ a.ins_company or '—' }}</td>
+    <td class="nowrap">{{ a.valid_from|nice_date }} – {{ a.valid_to|nice_date }}</td><td>{{ r.used }} / {{ a.sessions_approved }}</td><td>{{ r.left }}</td>
+    <td><span class="badge {{ 'paid' if r.state == 'Active' else ('note-pending' if r.state == 'Running out' else 'allergy') }}">{{ tr(r.state) }}</span></td>
+    <td>{% if a.status == 'Active' and not r.used %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="cancel_id" value="{{ a.id }}"><button class="btn small ghost">{{ tr("Cancel") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">{{ tr("No approvals recorded.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dialysis order") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Dialysis order") }}</h1><p class="muted">{{ p.full_name }} <span class="mono">{{ p.mrn }}</span> · {{ e.encounter_no }}{% if dp %} · {{ tr("Enrolled in dialysis") }} ({{ tr(dp.status) }}){% else %} · {{ tr("Not enrolled yet") }}{% endif %}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('emr.chart', pid=p.id, eid=e.id) }}">{{ tr("← Chart") }}</a></div></div>
+
+{% if cur %}
+<section class="card">
+  <h2>{{ tr("Active order") }} · <span class="mono">{{ cur.order_no }}</span> · {{ tr(cur.modality) }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Sessions / week") }}</dt><dd>{{ cur.sessions_per_week }}{% if cur_days %}: {% for d in cur_days %}{{ tr(d) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if cur.shift %} · {{ tr(cur.shift) }}{% endif %}</dd>
+    <dt>{{ tr("Duration (min)") }}</dt><dd>{{ cur.duration_min }}</dd>
+    <dt>{{ tr("Blood flow (mL/min)") }} · {{ tr("Dialysate flow (mL/min)") }}</dt><dd>{{ cur.blood_flow_ml_min or '—' }} · {{ cur.dialysate_flow_ml_min or '—' }}</dd>
+    <dt>{{ tr("Dialyser") }} · {{ tr("Dialysate") }}</dt><dd>{{ cur.dialyser or '—' }} · {{ cur.dialysate or '—' }}</dd>
+    <dt>{{ tr("Anticoagulation") }}</dt><dd>{{ cur.anticoagulation or '—' }}</dd>
+    <dt>{{ tr("Dry weight (kg)") }}</dt><dd>{{ cur.dry_weight_kg }}</dd>
+    <dt>{{ tr("Signed") }}</dt><dd>{{ cur.signed_by_name or '' }} · {{ cur.signed_at|nice_date }}{% if cur.valid_to %} · {{ tr("until") }} {{ cur.valid_to|nice_date }}{% endif %}</dd>
+  </dl>
+  {% if can_write %}
+  <details><summary class="small">{{ tr("Stop dialysis") }}</summary>
+    <form method="post" action="{{ url_for('dialysisdoc.stop', oid=cur.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}">
+      <input name="reason" maxlength="300" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}">
+      <button class="btn danger small" data-confirm="{{ tr('Stop the dialysis order and cancel the booked sessions?') }}">{{ tr("Stop the order") }}</button></form></details>
+  {% endif %}
+</section>
+
+<section class="card" id="meds"><h2>{{ tr("Session medicines") }}</h2>
+  {% for m in meds %}<div class="small">{{ m.drug }} {{ m.dose or '' }} {{ m.route or '' }} · {{ tr(m.schedule) }}{% if m.instructions %} · {{ m.instructions }}{% endif %}
+    {% if can_write %}<form method="post" action="{{ url_for('dialysisdoc.stop_med', mid=m.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">{{ tr("Stop") }}</button></form>{% endif %}</div>
+  {% else %}<p class="muted small">{{ tr("No session medicines (EPO, iron …) on this order.") }}</p>{% endfor %}
+  {% if can_write %}
+  {% set rx_action, rx_title, rx_button, rx_pid, rx_no_start = url_for('dialysisdoc.add_med', oid=cur.id), tr('Add a session medicine'), tr('Add to the order'), p.id, true %}
+  {% set rx_hidden = {'eid': e.id} %}{% set rx_extra = 'dialysis/_med_schedule.html' %}
+  {% include "emr/_rx_form.html" %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if can_write %}
+<form method="post" class="card"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("New order (replaces the active order)") if cur else tr("New dialysis order") }}</h2>
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Modality") }}<span class="star">*</span></label><select name="modality" required>{% for m in modalities %}{% if setting == 'IP' or m not in ip_only %}<option value="{{ m }}" {% if cur and cur.modality == m %}selected{% endif %}>{{ tr(m) }}</option>{% endif %}{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Sessions / week") }}<span class="star">*</span></label><input type="number" name="sessions_per_week" min="1" max="7" required value="{{ cur.sessions_per_week if cur else 3 }}"></div>
+    <div class="fld"><label>{{ tr("Shift") }}</label><select name="shift"><option value=""></option>{% for sh in shifts %}<option value="{{ sh }}" {% if cur and cur.shift == sh %}selected{% endif %}>{{ tr(sh) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Duration (min)") }}<span class="star">*</span></label><input type="number" name="duration_min" min="60" max="480" required value="{{ cur.duration_min if cur else 240 }}"></div>
+    <div class="fld span4"><label>{{ tr("Weekdays") }}{% if setting == 'OP' %}<span class="star">*</span>{% endif %}</label>
+      <div class="chips">{% set chosen = cur_days if cur else default_days[3].split(',') %}{% for d in weekdays %}<label class="small"><input type="checkbox" name="days" value="{{ d }}" {% if d in chosen %}checked{% endif %}> {{ tr(d) }}</label> {% endfor %}</div></div>
+    <div class="fld"><label>{{ tr("Blood flow (mL/min)") }}<span class="star">*</span></label><input type="number" name="blood_flow_ml_min" min="100" max="600" required value="{{ cur.blood_flow_ml_min if cur and cur.blood_flow_ml_min else 300 }}"></div>
+    <div class="fld"><label>{{ tr("Dialysate flow (mL/min)") }}</label><input type="number" name="dialysate_flow_ml_min" min="300" max="1000" value="{{ cur.dialysate_flow_ml_min if cur and cur.dialysate_flow_ml_min else 500 }}"></div>
+    <div class="fld"><label>{{ tr("Dry weight (kg)") }}<span class="star">*</span></label><input type="number" step="0.1" name="dry_weight_kg" min="5" max="250" required value="{{ cur.dry_weight_kg if cur else '' }}"></div>
+    <div class="fld"><label>{{ tr("Dialyser") }}<span class="star">*</span></label><input name="dialyser" maxlength="100" required value="{{ cur.dialyser if cur else '' }}"></div>
+    <div class="fld span2"><label>{{ tr("Dialysate") }}<span class="star">*</span></label><input name="dialysate" maxlength="200" required value="{{ cur.dialysate if cur else '' }}" placeholder="K 2, Ca 1.25, Na 138, HCO3 32"></div>
+    <div class="fld span2"><label>{{ tr("Anticoagulation") }}</label><input name="anticoagulation" maxlength="200" value="{{ cur.anticoagulation if cur and cur.anticoagulation else '' }}" placeholder="{{ tr('e.g. Heparin 2000 IU bolus, 1000 IU/h') }}"></div>
+    <div class="fld"><label>{{ tr("From") }}</label><input type="date" name="valid_from" value="{{ today() }}"></div>
+    <div class="fld"><label>{{ tr("Until") }}</label><input type="date" name="valid_to"></div>
+    <div class="fld span2"><label>{{ tr("Indication / diagnosis") }}</label><input name="reason" maxlength="300" value="{{ cur.reason if cur and cur.reason else '' }}"></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Sign the order") }}</button></div>
+</form>
+{% endif %}
+
+{% if history %}
+<section class="card"><h2>{{ tr("Order history") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Order") }}</th><th>{{ tr("Modality") }}</th><th>{{ tr("Sessions / week") }}</th><th>{{ tr("Signed") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for o in history %}<tr><td class="mono">{{ o.order_no }}</td><td>{{ tr(o.modality) }}</td><td>{{ o.sessions_per_week }}</td><td>{{ o.signed_by_name or '' }} · {{ o.signed_at|nice_date }}</td>
+    <td>{{ tr(o.status) }}{% if o.stop_reason %} · <span class="small">{{ o.stop_reason }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}

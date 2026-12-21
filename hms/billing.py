@@ -7,6 +7,7 @@ Bill types:
   consultation bills.
 - *Pharmacy* – made in Pharmacy → OP Panel for dispensed medicines (PHM numbers).
 - *IVF* – a treatment cycle's package charges (IVB numbers, `ivf_billing.py`).
+- *Dialysis* – one haemodialysis session with its sections (DLB numbers, `dialysis_billing.py`).
 
 Payments are recorded against a bill (status Unpaid → Partly paid → Paid). Cancelling a bill that
 has money on it records the refund; its services and medicines go back to "to be billed".
@@ -24,10 +25,10 @@ from .modules import requires
 bp = Blueprint("billing", __name__, url_prefix="/billing")
 
 STATUSES = ["Unpaid", "Partly paid", "Paid", "Cancelled"]
-BILL_TYPES = ["Consultation", "Services", "Pharmacy", "IP", "IVF"]
+BILL_TYPES = ["Consultation", "Services", "Pharmacy", "IP", "IVF", "Dialysis"]
 
 
-PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM", "IP": "IPB", "IVF": "IVB"}
+PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM", "IP": "IPB", "IVF": "IVB", "Dialysis": "DLB"}
 
 
 def next_bill_no(db, year=None, bill_type="Consultation"):

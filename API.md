@@ -940,8 +940,24 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/dialysis/chairs` | `dialysis.chairs` | dialysis | Manage haemodialysis chairs and isolation zones (`edit` on POST). |
 | POST | `/dialysis/patient/<int:dp_id>/prescription` | `dialysis.prescribe` | dialysis (view) + emr_patients (consult) | The nephrologist writes and signs the dialysis prescription (needed before the first session). |
 | POST | `/dialysis/patient/<int:dp_id>/serology` | `dialysis.serology` | dialysis (edit) | Serology status, hepatitis B immunity and test dates (guideline schedule of tests due). |
-| POST | `/dialysis/session/<int:sid>/charge` | `dialysis.charge` | dialysis (edit) | Post the haemodialysis charge (HD01) of a completed session on the patient's open visit. |
-| POST | `/dialysis/session/<int:sid>/med` | `dialysis.give_med` | dialysis (edit) | Record a medicine (EPO, iron …) prescribed on the visit as given in the session. |
+| POST | `/dialysis/session/<int:sid>/charge` | `dialysis.charge` | dialysis (edit) | Post the session charge (HD01–HD04 by modality) of a completed session on its Dialysis bill (DLB; inpatients the IP account). |
+| POST | `/dialysis/session/<int:sid>/med` | `dialysis.give_med` | dialysis (edit) | Record a medicine (EPO, iron …) prescribed on the visit as given in the session; optionally issued from the dialysis sub-store onto the session bill (medicines section). |
+| GET,POST | `/emr/dialysis/encounter/<int:eid>` | `dialysisdoc.order` | emr_patients (POST consult) | D1: the nephrologist's dialysis order (modality, sessions / weekdays, shift, flows, dialyser, dialysate, anticoagulation, dry weight); a new order supersedes the active one. |
+| POST | `/emr/dialysis/order/<int:oid>/stop` | `dialysisdoc.stop` | emr_patients (consult) | Stop the active order with a reason (cancels the booked sessions). |
+| POST | `/emr/dialysis/order/<int:oid>/med` | `dialysisdoc.add_med` | emr_patients (consult) | Standing session medicine (EPO, iron …; allergy / interaction checked) with how often it is given. |
+| POST | `/emr/dialysis/order-med/<int:mid>/stop` | `dialysisdoc.stop_med` | emr_patients (consult) | Stop a standing session medicine. |
+| GET | `/dialysis/orders` | `dialysis.orders` | dialysis | New orders waiting for enrolment and active orders with no sessions booked ahead. |
+| POST | `/dialysis/order/<int:oid>/accept` | `dialysis.accept` | dialysis (create) | Enrol the patient of a new order (serology, usual chair; isolation rules). |
+| POST | `/dialysis/patient/<int:dp_id>/series` | `dialysis.book_series` | dialysis (create) | D3: book the order's weekdays for 1–12 weeks; clashing slots are skipped and listed. |
+| POST | `/dialysis/patient/<int:dp_id>/cancel-future` | `dialysis.cancel_series` | dialysis (edit) | Cancel booked sessions from a date (reason). |
+| POST | `/dialysis/session/<int:sid>/reschedule` | `dialysis.reschedule` | dialysis (edit) | Move a booked session (date, shift, chair; reason; same checks). |
+| GET | `/dialysis/missed` | `dialysis.missed` | dialysis | Missed sessions per patient in the last 7 / 30 / 90 days. |
+| GET | `/dialysis/today` | `dialysis.today` | dialysis or encounters (view) | Today's dialysis patients by shift with visit, payer and bill. |
+| POST | `/dialysis/session/<int:sid>/arrive` | `dialysis.arrive` | dialysis or encounters (create) | D2: check-in – opens / links the session's visit; insured patients need the insurer's block approval (or self pay). |
+| GET,POST | `/dialysis/approvals` | `dialysis.approvals` | dialysis, billing or ins_preauth (create) | Insurer block approvals of sessions (number, validity, amount per session); cancel while unused. |
+| GET,POST | `/dialysis/kits` | `dialysis.kits` | dialysis (POST edit) | Consumables kit per modality. |
+| POST | `/dialysis/session/<int:sid>/items` | `dialysis.issue` | dialysis (edit) | Issue the kit or one item from the dialysis sub-store onto the session bill (consumables section). |
+| GET | `/dialysis/session/<int:sid>/bill-print` | `dialysis.bill_print` | dialysis (print) | Bilingual session bill by section (session, consumables, medicines, laboratory; audited). |
 
 #### Dietary & Nutrition
 

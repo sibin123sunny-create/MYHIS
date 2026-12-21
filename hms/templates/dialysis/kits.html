@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Dialysis kits") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Dialysis kits") }}</h1><p class="muted">{{ tr("Consumables issued in one go per modality from the dialysis sub-store") }}{% if store %}: {{ store.name }}{% endif %}.</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("← Dialysis") }}</a></div></div>
+{% if not store %}<div class="flash warning">{{ tr("No dialysis sub-store is set up (Master → Stores & Taxes).") }}</div>{% endif %}
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Modality") }}</th><th>{{ tr("Item") }}</th><th>{{ tr("Qty") }}</th><th></th></tr></thead>
+  <tbody>{% for k in rows %}<tr><td>{{ tr(k.modality) }}</td><td>{{ k.brand_name }} <span class="mono small">{{ k.code }}</span></td><td>{{ k.qty|round(2) }} {{ k.uom or '' }}</td>
+    <td>{% if can('dialysis', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="remove_id" value="{{ k.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ tr("No kits set up.") }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if can('dialysis', 'edit') %}
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="modality" aria-label="{{ tr('Modality') }}">{% for m in modalities %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select>
+    <select name="item_id" required aria-label="{{ tr('Item') }}"><option value=""></option>{% for i in items %}<option value="{{ i.id }}">{{ i.brand_name }} · {{ i.code }}</option>{% endfor %}</select>
+    <input type="number" name="qty" step="0.5" min="0.5" max="100" value="1" required aria-label="{{ tr('Quantity') }}">
+    <button class="btn small primary">{{ tr("Add to the kit") }}</button></form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}
+{% block title %}{{ bi("Dialysis session bill") }} · {{ s.session_no }}{% endblock %}
+{% block subtitle %}{{ bi("Dialysis session bill") }} · {{ s.session_no }}{% if b %} · {{ b.bill_no }}{% endif %}{% endblock %}
+{% block sheet %}
+<section>
+  <dl class="kv">
+    <dt>{{ bi("Patient") }}</dt><dd><strong>{{ s.patient_name }}</strong>{% if s.patient_name_ar %} · {{ s.patient_name_ar }}{% endif %} (<span class="mono">{{ s.mrn }}</span>)</dd>
+    <dt>{{ bi("Date / Shift") }}</dt><dd>{{ s.session_date|nice_date }} · {{ s.shift }}</dd>
+    <dt>{{ bi("Modality") }}</dt><dd>{{ s.modality or 'HD' }}</dd>
+  </dl>
+</section>
+{% for sec in sections %}{% if secs[sec] %}
+<section><h2>{{ bi(sec) }}</h2>
+  <table><thead><tr><th>{{ bi("Description") }}</th><th class="right">{{ bi("Qty") }}</th><th class="right">{{ bi("Rate") }}</th><th class="right">{{ bi("Amount") }}</th></tr></thead>
+  <tbody>{% for ln in secs[sec] %}<tr><td>{{ ln.description }}</td><td class="right">{{ ln.qty|round(2) }}</td><td class="right">{{ '%.2f'|format(ln.rate) }}</td><td class="right">{{ '%.2f'|format(ln.amount) }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td colspan="3" class="right">{{ bi("Subtotal") }}</td><td class="right">{{ '%.2f'|format(secs[sec]|sum(attribute='amount')) }}</td></tr></tfoot></table>
+</section>
+{% endif %}{% endfor %}
+{% if b %}<section><dl class="kv"><dt>{{ bi("Total") }}</dt><dd>{{ '%.2f'|format(b.net or 0) }}</dd><dt>{{ bi("Paid") }}</dt><dd>{{ '%.2f'|format(b.paid or 0) }}</dd><dt>{{ bi("Payer") }}</dt><dd>{{ b.payer_type or '' }}</dd></dl></section>{% endif %}
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New dialysis orders") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("New dialysis orders") }}</h1><p class="muted">{{ tr("Orders signed by the nephrologist for patients not enrolled yet, and enrolled patients with no sessions booked ahead.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("← Dialysis") }}</a></div></div>
+<section class="card"><h2>{{ tr("Waiting for enrolment") }}</h2>
+  {% for o in waiting %}
+  <div class="add-box"><strong>{{ o.patient_name }}</strong> <span class="mono">{{ o.mrn }}</span> · <span class="mono">{{ o.order_no }}</span> · {{ tr(o.modality) }} · {{ o.sessions_per_week }} / {{ tr("week") }} · {{ o.doctor_name or '' }} · {{ o.signed_at|nice_date }}
+    {% if o.reason %}<div class="small muted">{{ o.reason }}</div>{% endif %}
+    {% if can('dialysis', 'create') %}
+    <form method="post" action="{{ url_for('dialysis.accept', oid=o.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Serology") }}</label><select name="serology_status">{% for x in serology_opts %}<option value="{{ x }}" {% if x == 'Unknown' %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Default chair") }}</label><select name="default_chair_id"><option value=""></option>{% for c in chairs %}<option value="{{ c.id }}">{{ c.code }} · {{ tr(c.zone) }}{% if c.unknown_status %} · {{ tr("unknown viral status") }}{% endif %}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Diagnosis") }}</label><input name="diagnosis" maxlength="300" value="{{ o.reason or '' }}"></div>
+      <div class="form-actions"><button class="btn primary small">{{ tr("Enrol") }}</button></div></form>
+    {% endif %}
+  </div>
+  {% else %}<p class="muted">{{ tr("No orders waiting.") }}</p>{% endfor %}
+</section>
+<section class="card"><h2>{{ tr("No sessions booked ahead") }}</h2>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Order") }}</th><th>{{ tr("Modality") }}</th><th>{{ tr("Doctor") }}</th><th></th></tr></thead>
+  <tbody>{% for o in unbooked %}<tr><td>{{ o.patient_name }} <span class="mono small">{{ o.mrn }}</span></td><td class="mono">{{ o.order_no }}</td><td>{{ tr(o.modality) }}</td><td>{{ o.doctor_name or '' }}</td>
+    <td><a class="btn small" href="{{ url_for('dialysis.patient', dp_id=o.dp_id) }}#booking">{{ tr("Book sessions") }}</a></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("Every active order has sessions booked.") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

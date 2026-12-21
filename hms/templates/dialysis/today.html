@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Today's dialysis patients") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Today's dialysis patients") }}</h1><p class="muted">{{ day|nice_date }} · {{ tr("Check-in opens the session's visit; the session bill is paid at the front office.") }}</p></div>
+  <div class="actions">{% if can('dialysis') %}<a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("← Dialysis") }}</a>{% endif %}</div></div>
+{% for sh in shifts %}
+<section class="card"><h2>{{ tr(sh) }}</h2><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Chair") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Payer") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Bill") }}</th><th></th></tr></thead>
+  <tbody>{% for s in by_shift[sh] %}<tr>
+    <td>{% if can('dialysis') %}<a href="{{ url_for('dialysis.session', sid=s.id) }}">{{ s.patient_name }}</a>{% else %}{{ s.patient_name }}{% endif %} <span class="mono small">{{ s.mrn }}</span></td>
+    <td>{{ s.chair_code }}</td><td class="mono">{{ s.encounter_no or '—' }}</td><td>{{ tr(s.payer_type) if s.payer_type else '—' }}</td>
+    <td>{{ tr(s.status) }}{% if s.arrived_at %} · {{ tr("Arrived") }} {{ s.arrived_at[11:16]|time12 }}{% endif %}</td>
+    <td>{% if s.bill_no %}<span class="mono">{{ s.bill_no }}</span> · {{ tr(s.bill_status) }}{% else %}—{% endif %}</td>
+    <td>{% if can_arrive and s.status == 'Scheduled' and not s.arrived_at %}<form method="post" action="{{ url_for('dialysis.arrive', sid=s.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="today">
+      <label class="small"><input type="checkbox" name="self_pay" value="1"> {{ tr("Self pay") }}</label><button class="btn small primary">{{ tr("Check in") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">{{ tr("No sessions in this shift.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endfor %}
+{% endblock %}

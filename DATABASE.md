@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 407 tables, 34 domains |
+| Size today | 412 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5938,6 +5938,17 @@ weight, prescription defaults), `dialysis_access` (fistula / graft / catheter, s
 `dialysis_sessions.encounter_id` / `order_id` (charge HD01 on the visit), `pre_urea` / `post_urea`;
 `dialysis_water_qc.warnings` (action levels); `dialysis_session_meds` (session, medication, drug / dose / route,
 given at / by; one per medication and session).
+Dialysis D1–D3 (21 Dec): `dialysis_orders` (DO…, the nephrologist's signed order from the EMR: patient, enrolment once
+accepted, order visit, doctor, modality HD / HDF / Acute HD / SLED, setting OP / IP, sessions per week, weekdays, shift,
+duration, blood / dialysate flow, dialyser, dialysate, anticoagulation, dry weight, validity; status Active → Superseded /
+Stopped, `supersedes_id`), `dialysis_order_meds` (standing session medicines with schedule Every session / Once a week /
+Every 2 weeks / Once a month), `dialysis_approvals` (insurer block approval: policy, number, sessions approved, validity,
+amount per session; Active / Cancelled), `dialysis_kit_items` (modality × item × qty), `dialysis_session_items`
+(consumables / medicines issued to a session: item, qty, bill and bill line, medication). New columns:
+`dialysis_sessions.dorder_id` / `modality` / `approval_id` / `bill_id` (the session's Dialysis bill, DLB) /
+`visit_created` / `arrived_at` / `arrived_by` / `change_note`, `dialysis_session_meds.order_med_id`,
+`medications.dialysis_order_med_id`, `inv_stores.is_dialysis` (seeded *Dialysis Sub-Store*). `bills.bill_type` adds
+*Dialysis*.
 
 #### Laboratory quality control (LQC)
 

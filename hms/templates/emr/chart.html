@@ -60,6 +60,7 @@
 {% include "blood_bank/_chart_panel.html" %}
 {% include "rehab/_chart_panel.html" %}
 {% include "dietary/_chart_panel.html" %}
+{% include "dialysis/_chart_panel.html" %}
 {% if e and e.doctor_note %}<div class="doctor-note">📝 <strong>{{ tr("Note from front office:") }}</strong> {{ e.doctor_note }}{% if e.doctor_note_by_name %} <span class="muted small">— {{ e.doctor_note_by_name }}, {{ e.doctor_note_at[11:16]|time12 }}</span>{% endif %}</div>{% endif %}
 {% if e and e.status == 'Closed' and can_write %}
 <div class="visit-lock {{ 'editing' if visit_open else '' }}">

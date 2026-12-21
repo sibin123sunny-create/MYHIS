@@ -269,6 +269,7 @@ def index():
         day=day, shift=shift, shifts=SHIFTS,
         chairs=chairs, by_chair=by_chair,
         active_patients=active_patients, last_qc=last_qc, water_due=water_due(db), serology_overdue=serology_overdue,
+        new_orders=db.execute("SELECT COUNT(*) FROM dialysis_orders WHERE status = 'Active' AND dp_id IS NULL").fetchone()[0],
     )
 
 
@@ -376,8 +377,15 @@ def patient(dp_id):
     chairs = db.execute("SELECT * FROM dialysis_chairs WHERE active = 1 ORDER BY zone != 'General', code").fetchall()
     ktv_rows = [s for s in sessions if s["ktv"] is not None]
     signer = db.execute("SELECT full_name FROM users WHERE id = ?", (dp["presc_signed_by"],)).fetchone() if dp["presc_signed_by"] else None
+    from .dialysis_orders import MAX_WEEKS, active_order, days_of, order_meds
+    from .dialysis_billing import usable_approval
+    order = active_order(db, dp["patient_id"])
+    ahead = db.execute("""SELECT COUNT(*) FROM dialysis_sessions WHERE dp_id = ? AND status = 'Scheduled'
+                          AND session_date >= date('now', 'localtime')""", (dp_id,)).fetchone()[0]
     return render_template(
         "dialysis/patient.html", due=serology_due(dp), hbv_statuses=HBV_STATUSES, signer=signer,
+        order=order, order_days=days_of(order), order_meds=order_meds(db, order["id"]) if order else [], ahead=ahead,
+        max_weeks=MAX_WEEKS, approval=usable_approval(db, dp_id, None),
         dp=dp, access_rows=access_rows, sessions=sessions, ktv_rows=ktv_rows,
         chairs=chairs, serology_opts=SEROLOGY, patient_statuses=PATIENT_STATUSES,
         access_kinds=ACCESS_KINDS, access_statuses=ACCESS_STATUSES, shifts=SHIFTS,
@@ -416,6 +424,11 @@ def update_patient(dp_id):
         ((f.get("diagnosis") or "").strip()[:300] or None, chair_id, status, (f.get("notes") or "").strip()[:500] or None,
          g.user["id"], dp_id),
     )
+    if status in ("Transplanted", "Transferred", "Deceased") and status != dp["status"]:
+        from .dialysis_orders import cancel_future
+        n = cancel_future(db, dp_id, date.today().isoformat(), f"Patient {status.lower()}")
+        if n:
+            flash(f"Booked sessions cancelled: {n}", "info")
     audit("edit", "dialysis_patient", dp_id)
     db.commit()
     flash("Dialysis profile updated.", "success")
@@ -496,52 +509,15 @@ def schedule():
         back_dest = url_for("dialysis.patient", dp_id=dp_id)
     back = redirect(back_dest)
 
+    from .dialysis_orders import active_order, insert_session, slot_problems
     dp = db.execute("SELECT * FROM dialysis_patients WHERE id = ?", (dp_id,)).fetchone()
-    ch = db.execute("SELECT * FROM dialysis_chairs WHERE id = ? AND active = 1", (chair_id,)).fetchone()
-    errors = []
-    if dp is None or dp["status"] != "Active":
-        errors.append("Choose an active dialysis patient.")
-    if ch is None:
-        errors.append("Choose an active dialysis chair.")
-    try:
-        date.fromisoformat(day)
-    except ValueError:
-        errors.append("Enter a valid session date.")
-    if shift not in SHIFTS:
-        errors.append("Choose a valid shift.")
-    if dp and ch:
-        prob = chair_problem(dp["serology_status"], ch["zone"], ch["unknown_status"])
-        if prob:
-            errors.append(prob)
-    if not errors:
-        clash = db.execute(
-            """SELECT 1 FROM dialysis_sessions
-               WHERE chair_id = ? AND session_date = ? AND shift = ?
-                 AND status IN ('Scheduled', 'In progress', 'Completed')""",
-            (chair_id, day, shift),
-        ).fetchone()
-        if clash:
-            errors.append("That chair is already booked for the selected date and shift.")
-        if db.execute("""SELECT 1 FROM dialysis_sessions WHERE dp_id = ? AND session_date = ? AND shift = ?
-                         AND status IN ('Scheduled', 'In progress', 'Completed')""", (dp_id, day, shift)).fetchone():
-            errors.append("This patient already has a session in that shift.")
+    ch = db.execute("SELECT * FROM dialysis_chairs WHERE id = ?", (chair_id,)).fetchone()
+    errors = slot_problems(db, dp, ch, day, shift)
     if errors:
         for m in errors:
             flash(m, "error")
         return back
-
-    acc = db.execute(
-        "SELECT id FROM dialysis_access WHERE dp_id = ? AND status = 'Active' ORDER BY id DESC LIMIT 1",
-        (dp_id,),
-    ).fetchone()
-    sno = _next_session_no(db)
-    sid = db.execute(
-        """INSERT INTO dialysis_sessions
-           (session_no, dp_id, patient_id, chair_id, access_id, session_date, shift, status, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'Scheduled', ?)""",
-        (sno, dp_id, dp["patient_id"], chair_id, acc["id"] if acc else None, day, shift, g.user["id"]),
-    ).lastrowid
-    audit("create", "dialysis_session", sid, sno)
+    sid = insert_session(db, dp, chair_id, day, shift, active_order(db, dp["patient_id"]))
     db.commit()
     flash("Dialysis session scheduled.", "success")
     for t in serology_due(dp):
@@ -568,10 +544,22 @@ def session(sid):
     meds = db.execute("""SELECT m.*, (SELECT given_at FROM dialysis_session_meds g WHERE g.session_id = ? AND g.medication_id = m.id) AS given_at
                          FROM medications m WHERE m.encounter_id = ? AND m.status = 'Active' ORDER BY m.id""",
                       (sid, s["encounter_id"])).fetchall() if s["encounter_id"] else []
+    from .dialysis_billing import SECTIONS, bill_sections, store_items
+    items = db.execute("""SELECT x.*, i.brand_name, i.uom, u.full_name AS issued_by_name FROM dialysis_session_items x
+                          JOIN drug_items i ON i.id = x.item_id LEFT JOIN users u ON u.id = x.issued_by
+                          WHERE x.session_id = ? ORDER BY x.id""", (sid,)).fetchall()
+    secs, bill = bill_sections(db, s)
+    visit = db.execute("""SELECT e.*, i.ins_company FROM encounters e LEFT JOIN patient_insurance i ON i.id = e.insurance_id
+                          WHERE e.id = ?""", (s["encounter_id"],)).fetchone() if s["encounter_id"] else None
+    approval = db.execute("SELECT * FROM dialysis_approvals WHERE id = ?", (s["approval_id"],)).fetchone() if s["approval_id"] else None
+    chairs = db.execute("SELECT * FROM dialysis_chairs WHERE active = 1 ORDER BY zone != 'General', code").fetchall()
     return render_template(
         "dialysis/session.html", meds=meds,
         s=s, obs_rows=obs_rows, access_rows=access_rows,
         access_checks=ACCESS_CHECKS, now=datetime.now().strftime("%Y-%m-%dT%H:%M"),
+        items=items, secs=secs, bill=bill, sections=SECTIONS, stock=store_items(db), visit=visit, approval=approval,
+        chairs=chairs, shifts=SHIFTS, today_iso=date.today().isoformat(),
+        can_arrive=can("dialysis", "create") or can("encounters", "create"),
     )
 
 
@@ -587,9 +575,9 @@ def save_pre(sid):
     if not s["presc_signed_at"]:
         raise RuleError("The nephrologist must sign the dialysis prescription before the first session.",
                         back=url_for("dialysis.session", sid=sid))
-    visit = open_visit(db, s["patient_id"])
-    if visit and not s["encounter_id"]:
-        db.execute("UPDATE dialysis_sessions SET encounter_id = ? WHERE id = ?", (visit["id"], sid))
+    from .dialysis_billing import session_visit
+    session_visit(db, db.execute("SELECT * FROM dialysis_sessions WHERE id = ?", (sid,)).fetchone(),
+                  self_pay=bool(request.form.get("self_pay")), required=False)
     f = request.form
     pre_w = f.get("pre_weight_kg", type=finite_float)
     target_uf = f.get("target_uf_ml", type=int)
@@ -741,15 +729,19 @@ def session_status(sid):
     db = get_db()
     s = _session(db, sid)
     status = request.form.get("status")
+    note = (request.form.get("notes") or "").strip()[:500]
     if status not in ("Missed", "Cancelled"):
         flash("Choose Missed or Cancelled.", "error")
     elif s["status"] == "Completed":
         flash("A completed session cannot be changed.", "error")
+    elif not note:
+        flash("Enter the reason.", "error")
+    elif db.execute("""SELECT 1 FROM dialysis_session_items i JOIN bills b ON b.id = i.bill_id
+                       WHERE i.session_id = ? AND b.status != 'Cancelled'""", (sid,)).fetchone():
+        flash("Items are issued to this session: cancel its bill first (Billing), then close the session.", "error")
     else:
-        db.execute(
-            "UPDATE dialysis_sessions SET status = ?, notes = COALESCE(?, notes) WHERE id = ?",
-            (status, (request.form.get("notes") or "").strip()[:500] or None, sid),
-        )
+        db.execute("UPDATE dialysis_sessions SET status = ?, change_note = ?, notes = COALESCE(notes, ?) WHERE id = ?",
+                   (status, note, note, sid))
         audit("update", "dialysis_session", sid, status)
         db.commit()
         flash("Session status updated.", "success")
@@ -877,25 +869,9 @@ def open_visit(db, patient_id):
 
 
 def post_charge(db, sid):
-    """Charge a completed session once: the haemodialysis service on today's open visit (payer contracts and prior
-    approval rules apply as for any ordered service; the front office bills it). Returns a note when not charged."""
-    from .orders import place_services
-    s = db.execute("SELECT * FROM dialysis_sessions WHERE id = ?", (sid,)).fetchone()
-    if s["order_id"]:
-        return None
-    svc = db.execute("SELECT id FROM services WHERE code = ? AND active = 1", (SERVICE_CODE,)).fetchone()
-    if svc is None:
-        return "Not charged: the haemodialysis service (HD01) is missing or inactive in the Service Master."
-    e = db.execute("SELECT * FROM encounters WHERE id = ? AND status = 'Open'", (s["encounter_id"],)).fetchone() \
-        if s["encounter_id"] else open_visit(db, s["patient_id"])
-    if e is None:
-        return "Not charged: the patient has no open visit today. Check the patient in at the front office, then post the charge from the session."
-    _no, placed, errors = place_services(db, e, [(svc["id"], 1, "Routine", s["session_no"])], repeat=True)
-    if not placed:
-        return "Not charged: " + "; ".join(errors)
-    db.execute("UPDATE dialysis_sessions SET order_id = ?, encounter_id = ? WHERE id = ?", (placed[0], e["id"], sid))
-    audit("charge", "dialysis_session", sid)
-    return None
+    """Charge a completed session once (`dialysis_billing.charge_session`: session visit, bill with sections, approvals)."""
+    from .dialysis_billing import charge_session
+    return charge_session(db, sid)
 
 
 @bp.route("/session/<int:sid>/charge", methods=("POST",))
@@ -910,7 +886,7 @@ def charge(sid):
     if note:
         raise RuleError(note, back=back)
     db.commit()
-    flash("Session charge posted on the visit: the front office bills it.", "success")
+    flash("Session charge posted on the session bill: the front office / cashier takes the payment.", "success")
     return redirect(back)
 
 
@@ -945,12 +921,16 @@ def prescribe(dp_id):
         for m in errors[1:]:
             flash(m, "error")
         raise RuleError(errors[0], back=back)
-    db.execute("""UPDATE dialysis_patients SET duration_min = ?, sessions_per_week = ?, blood_flow_ml_min = ?, dry_weight_kg = ?,
-                  dialyser = ?, dialysate = ?, heparin_protocol = ?, presc_doctor_id = ?, presc_signed_by = ?,
-                  presc_signed_at = datetime('now', 'localtime'), updated_at = datetime('now', 'localtime'), updated_by = ?
-                  WHERE id = ?""",
-               (dur, spw, bfr, dry, dialyser, dialysate, (f.get("heparin_protocol") or "").strip()[:200] or None,
-                g.user["doctor_id"], g.user["id"], g.user["id"], dp_id))
+    from .dialysis_orders import DEFAULT_DAYS, active_order, create_order
+    cur = active_order(db, dp["patient_id"])
+    keep_days = cur and cur["days"] and len(cur["days"].split(",")) == spw
+    create_order(db, dp["patient_id"], None, {
+        "modality": cur["modality"] if cur else "HD", "setting": cur["setting"] if cur else "OP", "sessions_per_week": spw,
+        "days": cur["days"] if keep_days else DEFAULT_DAYS[spw], "shift": cur["shift"] if cur else None,
+        "duration_min": dur, "blood_flow_ml_min": bfr, "dialysate_flow_ml_min": cur["dialysate_flow_ml_min"] if cur else None,
+        "dry_weight_kg": dry, "dialyser": dialyser, "dialysate": dialysate,
+        "anticoagulation": (f.get("heparin_protocol") or "").strip()[:200] or None, "reason": cur["reason"] if cur else None,
+        "valid_from": date.today().isoformat(), "valid_to": None})
     audit("prescribe", "dialysis_patient", dp_id)
     db.commit()
     flash("Dialysis prescription signed.", "success")
@@ -1010,8 +990,14 @@ def give_med(sid):
         raise RuleError("Choose an active medicine prescribed on this visit.", back=back)
     if db.execute("SELECT 1 FROM dialysis_session_meds WHERE session_id = ? AND medication_id = ?", (sid, m["id"])).fetchone():
         raise RuleError("This medicine is already recorded for the session.", back=back)
-    db.execute("""INSERT INTO dialysis_session_meds (session_id, medication_id, drug, dose, route, given_by)
-                  VALUES (?, ?, ?, ?, ?, ?)""", (sid, m["id"], m["drug"], m["dose"], m["route"], g.user["id"]))
+    item_id = request.form.get("item_id", type=int)
+    if item_id:
+        from .dialysis_billing import issue_item
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (s["encounter_id"],)).fetchone()
+        issue_item(db, s, e, item_id, request.form.get("qty", type=finite_float) or 1, "Medicine", medication_id=m["id"])
+    db.execute("""INSERT INTO dialysis_session_meds (session_id, medication_id, drug, dose, route, given_by, order_med_id)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)""", (sid, m["id"], m["drug"], m["dose"], m["route"], g.user["id"],
+                                                    m["dialysis_order_med_id"]))
     audit("give", "dialysis_session", sid, m["drug"])
     db.commit()
     flash(f"{m['drug']} recorded as given.", "success")

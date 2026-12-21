@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Missed dialysis sessions") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Missed dialysis sessions") }}</h1><p class="muted">{{ tr("Adherence: patients with one or more missed sessions in the period.") }}</p></div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("← Dialysis") }}</a></div></div>
+<nav class="tabs">{% for d in (7, 30, 90) %}<a href="{{ url_for('dialysis.missed', days=d) }}" class="{{ 'on' if d == days }}">{{ tr("Last %(n)s days", n=d) }}</a>{% endfor %}</nav>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Missed") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("Last missed") }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td><a href="{{ url_for('dialysis.patient', dp_id=r.dp_id) }}">{{ r.patient_name }}</a> <span class="mono small">{{ r.mrn }}</span></td>
+    <td><span class="badge allergy">{{ r.missed }}</span></td><td>{{ r.due }}</td><td class="nowrap">{{ r.last_missed|nice_date }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ tr("No missed sessions in the period.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if recent %}<section class="card"><h2>{{ tr("Missed sessions") }}</h2><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Session") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Date / Shift") }}</th><th>{{ tr("Reason") }}</th></tr></thead>
+  <tbody>{% for s in recent %}<tr><td class="mono"><a href="{{ url_for('dialysis.session', sid=s.id) }}">{{ s.session_no }}</a></td><td>{{ s.patient_name }}</td>
+    <td class="nowrap">{{ s.session_date|nice_date }} · {{ tr(s.shift) }}</td><td>{{ s.change_note or s.notes or '' }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}

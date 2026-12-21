@@ -116,7 +116,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Dialysis (Nephrology)
 
-* **Status (21 Dec 2026):** ~80% built – haemodialysis enrolment, chairs with serology isolation and the unknown-status chair, guideline serology schedule, signed prescription, flowsheet with alerts, Kt/V / URR from urea, session charge, EPO / iron given, RO water QC with action levels; gaps: peritoneal / home dialysis, monthly lab dashboards, nephrology clinic follow-up.
+* **Status (21 Dec 2026):** ~90% built – nephrologist's dialysis order from the EMR with standing session medicines, recurring booking from the order's weekdays (moves, missed report), check-in opening a visit per session with insurer block approvals, Dialysis bill per session with sections (session, consumables kit, medicines, labs); haemodialysis enrolment, chairs with serology isolation and the unknown-status chair, guideline serology schedule, signed prescription, flowsheet with alerts, Kt/V / URR from urea, session charge, EPO / iron given, RO water QC with action levels; gaps: peritoneal / home dialysis, monthly lab dashboards, nephrology clinic follow-up.
 * **Screens:** Haemodialysis Chair Scheduling; Pre/Intra/Post-Dialysis Flowsheet (dry weight, ultrafiltration, BP, access site); Dialyser & Consumable Tracking; Vascular Access History; Monthly Lab Trending (Kt/V).
 * **Flows:** Schedule → Pre-dialysis weight/access check → Machine setup → Hourly intra-dialysis monitoring → Post-dialysis check & billing.
 * **Saudi Alignment:** **CBAHI** infection control (serology isolation chairs for Hep B/C) & water quality QC logs.

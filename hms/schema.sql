@@ -6238,3 +6238,100 @@ CREATE TABLE IF NOT EXISTS dialysis_session_meds (
     UNIQUE (session_id, medication_id)
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_session_meds_session_id ON dialysis_session_meds(session_id);
+
+-- Dialysis D1 (21 Dec): the nephrologist's dialysis order from the EMR (signed; a new order supersedes the old one)
+CREATE TABLE IF NOT EXISTS dialysis_orders (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_no              TEXT    NOT NULL UNIQUE,              -- DO2026000001
+    patient_id            INTEGER NOT NULL REFERENCES patients(id),
+    dp_id                 INTEGER REFERENCES dialysis_patients(id),  -- NULL until the unit enrols the patient
+    encounter_id          INTEGER REFERENCES encounters(id),    -- the visit it was ordered on (payer for the sessions)
+    doctor_id             INTEGER REFERENCES doctors(id),
+    modality              TEXT    NOT NULL DEFAULT 'HD' CHECK (modality IN ('HD', 'HDF', 'Acute HD', 'SLED')),
+    setting               TEXT    NOT NULL DEFAULT 'OP' CHECK (setting IN ('OP', 'IP')),
+    sessions_per_week     INTEGER NOT NULL DEFAULT 3,
+    days                  TEXT,                                 -- Sat,Mon,Wed
+    shift                 TEXT,
+    duration_min          INTEGER NOT NULL DEFAULT 240,
+    blood_flow_ml_min     INTEGER,
+    dialysate_flow_ml_min INTEGER,
+    dialyser              TEXT,
+    dialysate             TEXT,
+    anticoagulation       TEXT,
+    dry_weight_kg         REAL,
+    reason                TEXT,
+    valid_from            TEXT    NOT NULL,
+    valid_to              TEXT,
+    status                TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Superseded', 'Stopped')),
+    supersedes_id         INTEGER REFERENCES dialysis_orders(id),
+    stop_reason           TEXT,
+    signed_by             INTEGER REFERENCES users(id),
+    signed_at             TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    stopped_by            INTEGER REFERENCES users(id),
+    stopped_at            TEXT,
+    accepted_by           INTEGER REFERENCES users(id),
+    accepted_at           TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_orders_patient_id ON dialysis_orders(patient_id);
+CREATE INDEX IF NOT EXISTS ix_dialysis_orders_dp_id ON dialysis_orders(dp_id);
+
+-- standing session medicines of an order (EPO, iron …), copied onto each session's visit when due
+CREATE TABLE IF NOT EXISTS dialysis_order_meds (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id     INTEGER NOT NULL REFERENCES dialysis_orders(id),
+    drug         TEXT    NOT NULL,
+    generic_id   INTEGER REFERENCES drug_generics(id),
+    dose_id      INTEGER REFERENCES drug_doses(id),
+    item_id      INTEGER REFERENCES drug_items(id),
+    dose         TEXT,
+    route        TEXT,
+    schedule     TEXT    NOT NULL DEFAULT 'Every session',
+    instructions TEXT,
+    active       INTEGER NOT NULL DEFAULT 1,
+    created_by   INTEGER REFERENCES users(id),
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_order_meds_order_id ON dialysis_order_meds(order_id);
+
+-- Dialysis D2: the insurer's block approval of sessions (number approved, validity, amount per session)
+CREATE TABLE IF NOT EXISTS dialysis_approvals (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    dp_id              INTEGER NOT NULL REFERENCES dialysis_patients(id),
+    patient_id         INTEGER NOT NULL REFERENCES patients(id),
+    insurance_id       INTEGER REFERENCES patient_insurance(id),
+    approval_no        TEXT    NOT NULL,
+    sessions_approved  INTEGER NOT NULL,
+    valid_from         TEXT    NOT NULL,
+    valid_to           TEXT    NOT NULL,
+    amount_per_session REAL,
+    status             TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Cancelled')),
+    note               TEXT,
+    created_by         INTEGER REFERENCES users(id),
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_approvals_dp_id ON dialysis_approvals(dp_id);
+CREATE INDEX IF NOT EXISTS ix_dialysis_approvals_patient_id ON dialysis_approvals(patient_id);
+
+-- consumables kit per modality (issued from the dialysis sub-store in one go)
+CREATE TABLE IF NOT EXISTS dialysis_kit_items (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    modality  TEXT    NOT NULL,
+    item_id   INTEGER NOT NULL REFERENCES drug_items(id),
+    qty       REAL    NOT NULL,
+    UNIQUE (modality, item_id)
+);
+
+-- consumables and medicines issued to a session (bill sections)
+CREATE TABLE IF NOT EXISTS dialysis_session_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    INTEGER NOT NULL REFERENCES dialysis_sessions(id),
+    kind          TEXT    NOT NULL CHECK (kind IN ('Consumable', 'Medicine')),
+    item_id       INTEGER NOT NULL REFERENCES drug_items(id),
+    qty           REAL    NOT NULL,
+    bill_id       INTEGER REFERENCES bills(id),
+    bill_item_id  INTEGER REFERENCES bill_items(id),
+    medication_id INTEGER REFERENCES medications(id),
+    issued_by     INTEGER REFERENCES users(id),
+    issued_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_session_items_session_id ON dialysis_session_items(session_id);

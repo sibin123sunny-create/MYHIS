@@ -1789,6 +1789,35 @@ completed sessions charged (service HD01 on the day's open visit through the ord
 prior approval apply; *Post charge* later when the patient wasn't checked in), EPO / iron prescribed on the visit and
 recorded as given in the session, water action-level warnings and tests due. Not built: HCV RNA / anti-HBc tracking
 per test result (dates only), monthly lab panel (Hb, ferritin, PTH) dashboards, home / peritoneal dialysis.
+
+**HD D1–D3 (21 Dec, user: "plan dialysis (ordering from emr, section wise billing, appointment booking) … build"; "section
+wise billing" confirmed as *both*: one charge per session and itemised sections).** Researched HIS dialysis workflows
+(standing chronic-HD order signed by the prescriber, outpatient recurring visits, chair scheduling, automatic capture of
+the session and consumables for billing); no published CHI tariff or SBS code for an HD session was found – prices stay
+in the Service Master / price lists / payer contracts and the SBS codes of HD01–HD04 are left for the hospital.
+- **D1 ordering from the EMR** (`dialysis_orders.py`, blueprint `dialysisdoc` /emr/dialysis on `emr_patients`, chart bar
+  *Dialysis order*): modality (IP adds SLED), sessions per week = ticked weekdays (Saudi week Sat–Thu), shift, flows,
+  dialyser, dialysate, anticoagulation, dry weight, validity; signed with `emr_patients:consult`; a new order supersedes
+  the active one (history kept, standing medicines carried over) and updates the enrolment's prescription at once; a
+  patient not enrolled waits in *New orders* (`dialysis.orders` → `accept`: serology, usual chair). The unit's old
+  *Sign prescription* form now writes an order too. Standing session medicines (`dialysis_order_meds`, prescription
+  checks) are copied onto the session visit when due (given from unit stock: not sent to the pharmacy).
+- **D3 booking**: series from the order's weekdays for 1–12 weeks (`book_series`; each slot = `slot_problems`: active
+  patient and chair, serology chair, chair free, one session per patient per shift; clashes skipped and listed), move with
+  a reason (`reschedule`), Missed / Cancelled need a reason, missed-sessions report (7 / 30 / 90 days), cancel from a date;
+  stopping the order or the patient leaving (Transplanted / Transferred / Deceased) cancels booked sessions. Bookings stay
+  in `dialysis_sessions` (the appointments table needs a doctor and a unique doctor slot).
+- **D2 billing** (`dialysis_billing.py`): check-in (`dialysis.arrive`, from *Today's dialysis patients* – front office
+  `encounters:create` or the unit) opens a visit per session on the seeded *Dialysis* encounter type (no consultation
+  fee, the ordering nephrologist, the order visit's payer while the policy is valid) unless the patient is admitted (IP
+  account) or already has today's front-office visit. **Decision:** one visit per session (NPHIES claims per encounter;
+  no front-office dependency). Insured + contract rule *Approval required* → the session needs the insurer's block
+  approval (`dialysis_approvals`, Dialysis → Insurance approvals: number, sessions, validity, amount per session; each
+  session uses one) or self pay (fail open without a rule). Bill type *Dialysis* (DLB) per session with sections: session
+  (HD01 HD / HD02 HDF / HD03 acute / HD04 SLED at the approved amount, order marked Approved with the number), consumables
+  (kit per modality or single items from the seeded *Dialysis Sub-Store*, FEFO), medicines given from unit stock, lab
+  tests ordered on the session visit; bilingual bill print. Tests:
+  `test_dialysis_emr_order_series_checkin_approval_and_sectioned_bill`.
 ## DIET — Dietary & Nutrition (21 Dec – built)
 
 Aligned with **CBAHI** inpatient nutritional screening (within 24 hours of admission) and therapeutic diet safety:

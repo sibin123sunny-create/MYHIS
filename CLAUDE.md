@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~38 min, 366 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~38 min, 367 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -180,6 +180,18 @@ The module list further down is the full target roadmap; this section records wh
   (service HD01 via `orders.place_services` on today's open OP / ER visit – payer contracts apply; else *Post charge*
   later); medicines prescribed on the visit given in the session (`dialysis_session_meds`); water action levels
   (`water_warnings`) and tests due (`water_due`: chlorine daily, culture / endotoxin monthly).
+  **HD D1–D3 (21 Dec):** `dialysis_orders.py` – blueprint `dialysisdoc` /emr/dialysis (on `emr_patients`, chart bar
+  *Dialysis order*): `dialysis_orders` (signed with consult; a new order supersedes – `create_order` / `apply_order` copy it
+  onto the enrolment; unenrolled → `dialysis.orders` queue → `accept`), standing `dialysis_order_meds` copied onto the
+  session visit when due (`supply = 'Dialysis unit'`, not sent to the pharmacy); `book_series` from the order's weekdays
+  (`slot_problems`, clashes skipped), `reschedule`, Missed / Cancelled need a reason, `missed` report, `cancel_future`
+  (order stop, patient leaving). `dialysis_billing.py`: `session_visit` (admission → IP account; today's FO visit; else a
+  new visit on encounter type *Dialysis* with `create_encounter(bill=False)`, ordering doctor, order visit's payer);
+  insured + contract *Approval required* → `dialysis_approvals` block approval or self pay; `charge_session` (HD01–HD04 by
+  modality, approved amount) on a per-session bill type **Dialysis** (DLB, `dialysis_sessions.bill_id`) with
+  `bill_sections` (session / consumables / medicines / laboratory); kits (`dialysis_kit_items`) and items from the
+  *Dialysis Sub-Store* (`inv_stores.is_dialysis`) via `pharmacy.issue_line`; `dialysis.today` / `arrive` / `approvals`
+  are SHARED_ENDPOINTS (front office / billing).
 - **Dietary & Nutrition (DIET, 21 Dec; fixes the same day):** `dietary.py` (blueprints `dietary` /dietary menu `dietary` view /
   create / edit / print, granted by hand; `dietdoc` /emr/diet on `emr_patients`; `dietmeal` /nursing/meals SELF_CHECKED):
   14 seeded `diet_types`; diet orders by the **doctor** from the EMR (start at once), by a **nurse** for a named doctor

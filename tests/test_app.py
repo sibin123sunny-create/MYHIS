@@ -18336,7 +18336,7 @@ def test_dialysis_isolation_sessions_water_qc(client, app):
 def test_dialysis_pages_in_arabic(client, app):
     """Every Dialysis & Nephrology page renders in Arabic RTL and keeps English dropdown values."""
     login(client)
-    arabic_pages_keep_english_values(app, client, {"dialysis"}, 4)
+    arabic_pages_keep_english_values(app, client, {"dialysis", "dialysisdoc"}, 4)
     with app.app_context():
         db = get_db()
         db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
@@ -18613,3 +18613,145 @@ def test_dialysis_serology_prescription_ktv_charge_and_water(client, app):
     r = client.post("/dialysis/water-qc", data={"_csrf": qt, "sample_point": "RO outlet", "chlorine_ppm": "0.02",
                                                 "endotoxin_eu_ml": "0.15", "bacteria_cfu_ml": "60"}, follow_redirects=True).get_data(as_text=True)
     assert "Action level" in r and "Bacterial culture (monthly)" not in r.split("Record water QC")[0]
+
+
+def test_dialysis_emr_order_series_checkin_approval_and_sectioned_bill(client, app):
+    """Dialysis D1–D3: the nephrologist orders from the EMR (weekdays = sessions per week, standing EPO); the unit enrols
+    from the new-orders queue; a series is booked from the order's weekdays (clashes skipped); sessions are moved / marked
+    missed with a reason; check-in opens the session's visit on the insured payer and needs the insurer's block approval
+    (contract rule); the kit and EPO are issued from the dialysis sub-store; completing charges the session at the approved
+    amount on a Dialysis bill whose sections are session / consumables / medicines; stopping the order cancels the rest."""
+    from hms.dialysis_billing import bill_sections
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    today = date.today()
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET doctor_id = 1 WHERE username = 'admin'")
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        pid = e["patient_id"]
+        ins = db.execute("""INSERT INTO patient_insurance (patient_id, ins_company, ins_policy_number, ins_plan, ins_valid_to)
+                            VALUES (?, 'Bupa Arabia', 'POL-HD', 'Gold', '2099-12-31')""", (pid,)).lastrowid
+        db.execute("UPDATE encounters SET payer_type = 'Insurance', insurance_id = ? WHERE id = ?", (ins, eid))
+        cid = db.execute("INSERT INTO payer_contracts (company) VALUES ('Bupa Arabia')").lastrowid
+        sub = db.execute("SELECT subcategory_id FROM services WHERE code = 'HD01'").fetchone()[0]
+        db.execute("""INSERT INTO payer_contract_rules (contract_id, scope, scope_id, action, applies_op, applies_ip)
+                      VALUES (?, 'Sub-category', ?, 'Approval required', 1, 1)""", (cid, sub))
+        assert {r[0] for r in db.execute("SELECT code FROM services WHERE code LIKE 'HD0%'")} == {"HD01", "HD02", "HD03", "HD04"}
+        store = db.execute("SELECT id FROM inv_stores WHERE is_dialysis = 1").fetchone()[0]
+        for code in ("HD-DIALYSER", "HD-BLOODLINE", "HD-NEEDLE", "HD-BICARB"):
+            iid = db.execute("SELECT id FROM drug_items WHERE code = ?", (code,)).fetchone()[0]
+            db.execute("INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate) VALUES (?, ?, 'B1', '2030-12-31', 10, 10)",
+                       (store, iid))
+        epo = db.execute("""INSERT INTO drug_items (code, brand_name, item_type, uom, pack, price, track_expiry, active)
+                            VALUES ('EPO4000', 'Epoetin alfa 4000 IU', 'Medicine', 'Vial', 'Each', 60, 1, 1)""").lastrowid
+        db.execute("INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate) VALUES (?, ?, 'E1', '2030-12-31', 5, 40)",
+                   (store, epo))
+        db.commit()
+    # D1: order from the EMR
+    url = f"/emr/dialysis/encounter/{eid}"
+    t = token(client, url)
+    assert "Dialysis order" in client.get(f"/emr/patient/{pid}?eid={eid}").get_data(as_text=True)
+    base = {"_csrf": t, "modality": "HD", "duration_min": "240", "blood_flow_ml_min": "320", "dry_weight_kg": "70",
+            "dialyser": "FX80", "dialysate": "K 2, Ca 1.25, Na 138", "shift": "Morning"}
+    assert "Tick one weekday for each session" in client.post(url, data={**base, "sessions_per_week": "3", "days": ["Sat", "Mon"]},
+                                                              follow_redirects=True).get_data(as_text=True)
+    assert "SLED is ordered for admitted patients only." in client.post(url, data={**base, "modality": "SLED", "sessions_per_week": "1",
+                                                                                   "days": ["Sat"]}, follow_redirects=True).get_data(as_text=True)
+    all_days = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"]
+    r = client.post(url, data={**base, "sessions_per_week": "7", "days": all_days}, follow_redirects=True).get_data(as_text=True)
+    assert "signed." in r and "enrols the patient" in r
+    with app.app_context():
+        o = get_db().execute("SELECT * FROM dialysis_orders").fetchone()
+    assert o["dp_id"] is None and o["days"] == ",".join(all_days) and o["encounter_id"] == eid
+    assert "Choose how often" in client.post(f"/emr/dialysis/order/{o['id']}/med", data={"_csrf": t, "eid": eid, "drug": "Epoetin alfa"},
+                                             follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/emr/dialysis/order/{o['id']}/med", data={"_csrf": t, "eid": eid, "drug": "Epoetin alfa", "dose": "4000 IU",
+                                                                "route": "IV", "schedule": "Every session"}, follow_redirects=True).get_data(as_text=True)
+    assert "added to the session medicines" in r
+    # the unit enrols from the queue
+    assert o["order_no"] in client.get("/dialysis/orders").get_data(as_text=True)
+    assert client.get("/dialysis/").get_data(as_text=True).count("New orders") >= 1
+    with app.app_context():
+        chairs = {r["code"]: r["id"] for r in get_db().execute("SELECT id, code FROM dialysis_chairs")}
+    r = client.post(f"/dialysis/order/{o['id']}/accept", data={"_csrf": t, "serology_status": "Negative", "default_chair_id": chairs["HD-01"]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Patient enrolled from the dialysis order" in r
+    with app.app_context():
+        db = get_db()
+        dp = db.execute("SELECT * FROM dialysis_patients WHERE patient_id = ?", (pid,)).fetchone()
+        assert dp["presc_signed_at"] and dp["blood_flow_ml_min"] == 320
+        assert db.execute("SELECT dp_id FROM dialysis_orders WHERE id = ?", (o["id"],)).fetchone()[0] == dp["id"]
+    # D3: series from the order's weekdays; booking it again skips every clash
+    purl = f"/dialysis/patient/{dp['id']}"
+    r = client.post(purl + "/series", data={"_csrf": t, "start": today.isoformat(), "weeks": "1", "shift": "Morning",
+                                            "chair_id": chairs["HD-01"]}, follow_redirects=True).get_data(as_text=True)
+    assert "Sessions booked: 7" in r
+    assert "No session could be booked" in client.post(purl + "/series", data={
+        "_csrf": t, "start": today.isoformat(), "weeks": "1", "shift": "Morning", "chair_id": chairs["HD-01"]},
+        follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        ses = {r["session_date"]: r for r in get_db().execute("SELECT * FROM dialysis_sessions WHERE dp_id = ?", (dp["id"],))}
+    assert len(ses) == 7 and all(s["dorder_id"] == o["id"] and s["modality"] == "HD" for s in ses.values())
+    d1, d2 = (today + timedelta(days=1)).isoformat(), (today + timedelta(days=2)).isoformat()
+    s1, s2, s0 = ses[d1]["id"], ses[d2]["id"], ses[today.isoformat()]["id"]
+    assert "Enter the reason for moving" in client.post(f"/dialysis/session/{s1}/reschedule", data={"_csrf": t, "session_date": d1, "shift": "Afternoon"},
+                                                        follow_redirects=True).get_data(as_text=True)
+    assert "Session moved." in client.post(f"/dialysis/session/{s1}/reschedule", data={
+        "_csrf": t, "session_date": d1, "shift": "Afternoon", "reason": "Transport"}, follow_redirects=True).get_data(as_text=True)
+    assert "Enter the reason." in client.post(f"/dialysis/session/{s2}/status", data={"_csrf": t, "status": "Missed"},
+                                              follow_redirects=True).get_data(as_text=True)
+    client.post(f"/dialysis/session/{s2}/status", data={"_csrf": t, "status": "Missed", "notes": "Did not come"})
+    assert "Did not come" in client.get("/dialysis/missed?days=7").get_data(as_text=True)
+    # D2: check-in opens the session's visit; the insured payer needs the insurer's approval
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET status = 'Closed' WHERE id = ?", (eid,))
+        db.commit()
+    assert dp["patient_id"] and "POL-HD" not in client.get("/dialysis/today").get_data(as_text=True)
+    surl = f"/dialysis/session/{s0}"
+    r = client.post(surl + "/arrive", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "approval for dialysis sessions is missing" in r
+    r = client.post("/dialysis/approvals", data={"_csrf": t, "dp_id": dp["id"], "insurance_id": ins, "approval_no": "AP-77",
+                                                 "sessions_approved": "2", "valid_from": today.isoformat(),
+                                                 "valid_to": (today + timedelta(days=30)).isoformat(), "amount_per_session": "700"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Approval AP-77 recorded: 2 sessions." in r
+    r = client.post(surl + "/arrive", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "Checked in on visit" in r and "Session medicines due: Epoetin alfa" in r
+    with app.app_context():
+        db = get_db()
+        s = db.execute("SELECT * FROM dialysis_sessions WHERE id = ?", (s0,)).fetchone()
+        v = db.execute("SELECT * FROM encounters WHERE id = ?", (s["encounter_id"],)).fetchone()
+        assert s["visit_created"] == 1 and s["approval_id"] and s["arrived_at"]
+        assert v["encounter_type_name"] == "Dialysis" and v["payer_type"] == "Insurance" and v["insurance_id"] == ins and v["doctor_id"] == 1
+        assert not db.execute("SELECT 1 FROM bills WHERE encounter_id = ?", (v["id"],)).fetchone()  # no consultation bill
+        med = db.execute("SELECT * FROM medications WHERE encounter_id = ?", (v["id"],)).fetchone()
+        assert med["drug"] == "Epoetin alfa" and med["dispense_status"] is None and med["dialysis_order_med_id"]
+    assert "1 / 2" in client.get("/dialysis/approvals").get_data(as_text=True)
+    client.post(surl + "/pre", data={"_csrf": t, "pre_weight_kg": "72"})
+    r = client.post(surl + "/items", data={"_csrf": t, "kit": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Kit issued." in r
+    assert "already issued" in client.post(surl + "/items", data={"_csrf": t, "kit": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Not enough" in client.post(surl + "/items", data={"_csrf": t, "item_id": epo, "qty": "9"}, follow_redirects=True).get_data(as_text=True)
+    assert "recorded as given" in client.post(surl + "/med", data={"_csrf": t, "medication_id": med["id"], "item_id": epo, "qty": "1"},
+                                              follow_redirects=True).get_data(as_text=True)
+    client.post(surl + "/complete", data={"_csrf": t, "post_weight_kg": "70", "actual_uf_ml": "2000", "pre_urea": "150", "post_urea": "45"})
+    with app.app_context():
+        db = get_db()
+        s = _row = db.execute("SELECT * FROM dialysis_sessions WHERE id = ?", (s0,)).fetchone()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (s["bill_id"],)).fetchone()
+        assert b["bill_type"] == "Dialysis" and b["bill_no"].startswith("DLB") and b["payer_type"] == "Insurance"
+        so = db.execute("SELECT * FROM service_orders WHERE id = ?", (s["order_id"],)).fetchone()
+        assert so["approval_status"] == "Approved" and so["approval_no"] == "AP-77" and so["amount"] == 700 and so["bill_id"] == b["id"]
+        secs, _b = bill_sections(db, _row)
+        assert [x["amount"] for x in secs["Dialysis session"]] == [700]
+        assert len(secs["Consumables"]) == 4 and len(secs["Medicines"]) == 1 and secs["Medicines"][0]["amount"] == 60
+        assert abs(b["gross"] - (700 + 95 + 45 + 20 + 35 + 60)) < 0.01
+        assert db.execute("SELECT SUM(qty) FROM stock_batches WHERE item_id = ?", (epo,)).fetchone()[0] == 4
+    pr = client.get(surl + "/bill-print").get_data(as_text=True)
+    assert "Consumables" in pr and "Dialyser, high-flux" in pr
+    # stopping the order cancels the sessions still booked
+    r = client.post(f"/emr/dialysis/order/{o['id']}/stop", data={"_csrf": t, "eid": eid, "reason": "Transplanted"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "stopped." in r and "Booked sessions cancelled: 5" in r  # 7 booked − 1 completed − 1 missed

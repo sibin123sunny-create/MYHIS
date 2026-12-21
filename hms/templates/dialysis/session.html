@@ -7,11 +7,36 @@
     <p class="muted">{{ s.patient_name }} (<span class="mono">{{ s.mrn }}</span>) · {{ s.chair_code }} ({{ tr(s.chair_zone) }}) · {{ s.session_date|nice_date }} · {{ tr(s.shift) }}</p>
   </div>
   <div class="actions">
-    {% if can('dialysis', 'print') %}<a class="btn ghost" href="{{ url_for('dialysis.session_print', sid=s.id) }}" target="_blank">{{ tr("Print sheet") }}</a>{% endif %}
+    {% if can('dialysis', 'print') %}<a class="btn ghost" href="{{ url_for('dialysis.session_print', sid=s.id) }}" target="_blank">{{ tr("Print sheet") }}</a>{% if s.encounter_id %}<a class="btn ghost" href="{{ url_for('dialysis.bill_print', sid=s.id) }}" target="_blank">{{ tr("Print session bill") }}</a>{% endif %}{% endif %}
     <a class="btn ghost" href="{{ url_for('dialysis.patient', dp_id=s.dp_id) }}">{{ tr("Patient profile") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.index', date=s.session_date, shift=s.shift) }}">{{ tr("← Dialysis") }}</a>
   </div>
 </div>
+
+<section class="card" id="visit">
+  <h2>{{ tr("Visit and check-in") }}{% if s.modality %} · {{ tr(s.modality) }}{% endif %}</h2>
+  {% if visit %}
+  <p>{{ tr("Visit") }} <span class="mono">{{ visit.encounter_no }}</span> · {{ tr(visit.payer_type or 'Self pay') }}{% if visit.ins_company %} ({{ visit.ins_company }}){% endif %}{% if s.arrived_at %} · {{ tr("Arrived") }} {{ s.arrived_at[11:16]|time12 }}{% endif %}
+    {% if approval %} · {{ tr("Insurer approval") }} <span class="mono">{{ approval.approval_no }}</span>{% endif %}</p>
+  {% elif s.status == 'Scheduled' %}
+  <p class="muted small">{{ tr("Not checked in yet: check-in opens the session's visit (or links the patient's admission or today's front-office visit).") }}</p>
+  {% if can_arrive and s.session_date == today_iso %}
+  <form method="post" action="{{ url_for('dialysis.arrive', sid=s.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label class="small"><input type="checkbox" name="self_pay" value="1"> {{ tr("Self pay (no insurer approval)") }}</label>
+    <button class="btn primary small">{{ tr("Check in") }}</button></form>
+  {% endif %}
+  {% endif %}
+  {% if s.change_note %}<p class="small muted">{{ s.change_note }}</p>{% endif %}
+  {% if s.status == 'Scheduled' and not s.arrived_at and can('dialysis', 'edit') %}
+  <details><summary class="small">{{ tr("Move the session") }}</summary>
+    <form method="post" action="{{ url_for('dialysis.reschedule', sid=s.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Session date") }}</label><input type="date" name="session_date" min="{{ today_iso }}" value="{{ s.session_date }}" required></div>
+      <div class="fld"><label>{{ tr("Shift") }}</label><select name="shift">{% for sh in shifts %}<option value="{{ sh }}" {% if sh == s.shift %}selected{% endif %}>{{ tr(sh) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Chair") }}</label><select name="chair_id">{% for c in chairs %}<option value="{{ c.id }}" {% if c.id == s.chair_id %}selected{% endif %}>{{ c.code }} · {{ tr(c.zone) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Reason") }}<span class="star">*</span></label><input name="reason" maxlength="300" required></div>
+      <div class="form-actions"><button class="btn small">{{ tr("Move") }}</button></div></form></details>
+  {% endif %}
+</section>
 
 {% if s.serology_status in ('Hep B positive', 'Hep C positive', 'HIV positive') %}
 <div class="flash error" role="alert"><strong>{{ tr("Isolation required") }}:</strong> {{ tr(s.serology_status) }} · {{ tr(s.chair_zone) }}</div>
@@ -114,6 +139,7 @@
   <form method="post" action="{{ url_for('dialysis.session_status', sid=s.id) }}" class="inline-row">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <select name="status"><option value="Missed">{{ tr("Missed") }}</option><option value="Cancelled">{{ tr("Cancelled") }}</option></select>
+    <input name="notes" maxlength="500" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}">
     <button class="btn danger small">{{ tr("Update status") }}</button>
   </form>
   {% else %}
@@ -123,7 +149,7 @@
     <dt>Kt/V / URR %</dt><dd>{% if s.ktv is not none %}<span class="{{ 'badge allergy' if s.ktv < 1.2 else '' }}">{{ s.ktv }}</span>{% else %}—{% endif %} / {{ (s.urr_pct ~ '%') if s.urr_pct is not none else '—' }}</dd>
     <dt>{{ tr("Complications") }}</dt><dd>{{ s.complications or '—' }}</dd>
     <dt>{{ tr("Notes") }}</dt><dd>{{ s.notes or '—' }}</dd>
-    <dt>{{ tr("Charge") }}</dt><dd>{% if s.order_id %}{{ tr("Posted on the visit") }}{% else %}{{ tr("Not charged") }}{% if s.status == 'Completed' and can('dialysis', 'edit') %}
+    <dt>{{ tr("Charge") }}</dt><dd>{% if s.order_id %}{{ tr("Posted on the session bill") }}{% else %}{{ tr("Not charged") }}{% if s.status == 'Completed' and can('dialysis', 'edit') %}
       <form method="post" action="{{ url_for('dialysis.charge', sid=s.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Post charge") }}</button></form>{% endif %}{% endif %}</dd>
   </dl>
   {% endif %}
@@ -131,7 +157,31 @@
 <section class="card" id="meds"><h2>{{ tr("Medicines in this session") }}</h2>
   {% if not s.encounter_id %}<p class="muted small">{{ tr("No visit linked yet: the front office checks the patient in; the doctor prescribes EPO / iron on the visit.") }}</p>{% endif %}
   {% for m in meds %}<div class="small">{{ m.drug }} {{ m.dose or '' }} {{ m.route or '' }}
-    {% if m.given_at %}· ✔ {{ tr("Given") }} {{ m.given_at[11:16]|time12 }}{% elif s.status == 'In progress' and can('dialysis', 'edit') %}<form method="post" action="{{ url_for('dialysis.give_med', sid=s.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="medication_id" value="{{ m.id }}"><button class="btn small">{{ tr("Given") }}</button></form>{% endif %}</div>
+    {% if m.given_at %}· ✔ {{ tr("Given") }} {{ m.given_at[11:16]|time12 }}{% elif s.status == 'In progress' and can('dialysis', 'edit') %}<form method="post" action="{{ url_for('dialysis.give_med', sid=s.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="medication_id" value="{{ m.id }}">
+      {% if stock %}<select name="item_id" aria-label="{{ tr('From unit stock') }}"><option value="">{{ tr("Not from unit stock") }}</option>{% for i in stock %}<option value="{{ i.id }}">{{ i.brand_name }} ({{ i.on_hand|round(1) }})</option>{% endfor %}</select>
+      <input type="number" name="qty" step="0.5" min="0.5" max="100" value="1" aria-label="{{ tr('Quantity') }}">{% endif %}
+      <button class="btn small">{{ tr("Given") }}</button></form>{% endif %}</div>
   {% else %}{% if s.encounter_id %}<p class="muted small">{{ tr("No active medicines on this visit.") }}</p>{% endif %}{% endfor %}
+</section>
+
+<section class="card" id="items"><h2>{{ tr("Consumables and the session bill") }}</h2>
+  {% if items %}<div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Item") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Qty") }}</th><th>{{ tr("Issued by") }}</th><th>{{ tr("Time") }}</th></tr></thead>
+    <tbody>{% for x in items %}<tr><td>{{ x.brand_name }}</td><td>{{ tr(x.kind) }}</td><td>{{ x.qty|round(2) }} {{ x.uom or '' }}</td><td>{{ x.issued_by_name or '' }}</td><td class="nowrap">{{ x.issued_at[11:16]|time12 }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% endif %}
+  {% if s.status in ('In progress', 'Completed') and s.encounter_id and can('dialysis', 'edit') and (s.status != 'Completed' or s.session_date == today_iso) %}
+  <div class="inline-row">
+    {% if not items %}<form method="post" action="{{ url_for('dialysis.issue', sid=s.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kit" value="1"><button class="btn small primary">{{ tr("Issue the kit") }}</button></form>{% endif %}
+    {% if stock %}<form method="post" action="{{ url_for('dialysis.issue', sid=s.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <select name="item_id" required aria-label="{{ tr('Item') }}"><option value=""></option>{% for i in stock %}<option value="{{ i.id }}">{{ i.brand_name }} ({{ i.on_hand|round(1) }})</option>{% endfor %}</select>
+      <input type="number" name="qty" step="0.5" min="0.5" max="100" value="1" required aria-label="{{ tr('Quantity') }}">
+      <button class="btn small">{{ tr("Issue item") }}</button></form>{% else %}<span class="muted small">{{ tr("No stock in the dialysis sub-store.") }}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if bill or secs['Dialysis session'] %}
+  <h3>{{ tr("Bill sections") }}{% if bill %} · <span class="mono">{{ bill.bill_no }}</span> · {{ tr(bill.status) }}{% endif %}</h3>
+  {% for sec in sections %}{% if secs[sec] %}<p class="small"><strong>{{ tr(sec) }}</strong>: {% for ln in secs[sec] %}{{ ln.description }} ({{ '%.2f'|format(ln.amount) }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}{% endfor %}
+  {% if bill %}<p class="small">{{ tr("Total") }} {{ '%.2f'|format(bill.net or 0) }} · {{ tr("Paid") }} {{ '%.2f'|format(bill.paid or 0) }}{% if can('billing') %} · <a href="{{ url_for('billing.view', bid=bill.id) }}">{{ tr("Open the bill") }}</a>{% endif %}</p>{% endif %}
+  {% endif %}
 </section>
 {% endblock %}

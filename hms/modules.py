@@ -384,7 +384,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc", "dialysisdoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -776,6 +776,8 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
                     "bbreqdoc.view", "bbreqdoc.label", "bbreqdoc.cancel",  # blood request: EMR or blood bank
                     "micro.antibiogram", "micro.alerts",  # microbiology or infection control
                     "rehab.approvals",
+                    "dialysis.today", "dialysis.arrive",  # dialysis or front office (encounters)
+                    "dialysis.approvals",  # dialysis, billing or pre-authorisation
                     "contracts.desk"}  # insurance approvals desk: billing or pre-authorisation  # rehabilitation sessions approved by the insurer: billing or pre-authorisation
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.

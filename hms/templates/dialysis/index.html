@@ -10,6 +10,11 @@
     <a class="btn ghost" href="{{ url_for('dialysis.patients') }}">{{ tr("Dialysis patients") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.water_qc') }}">{{ tr("Water QC") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.chairs') }}">{{ tr("Chairs") }}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.orders') }}">{{ tr("New orders") }}{% if new_orders %} <span class="badge allergy">{{ new_orders }}</span>{% endif %}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.today') }}">{{ tr("Today's patients") }}</a>
+    {% if can('dialysis', 'create') %}<a class="btn ghost" href="{{ url_for('dialysis.approvals') }}">{{ tr("Insurance approvals") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('dialysis.kits') }}">{{ tr("Kits") }}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.missed') }}">{{ tr("Missed sessions") }}</a>
   </div>
 </div>
 

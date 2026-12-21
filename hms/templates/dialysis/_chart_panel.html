@@ -1,0 +1,7 @@
+{# EMR chart: the patient's dialysis order and "Order dialysis" #}
+{% if e and e.status != 'Cancelled' and can_write %}
+<div class="ip-bar">
+  <span>🩸 {{ tr("Dialysis") }}</span>
+  <a class="btn small" href="{{ url_for('dialysisdoc.order', eid=e.id) }}">{{ tr("Dialysis order") }}</a>
+</div>
+{% endif %}

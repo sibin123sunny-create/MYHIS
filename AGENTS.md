@@ -226,6 +226,10 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   or phone + read-back); food-allergy groups must be excluded; extra and companion meals by doctor or nurse.
   Dialysis rules (21 Dec): unknown serology only on the unknown-viral-status chair; signed prescription before the
   first session; one session per patient per shift; the completed session is charged (HD01) on the open visit.
+  Dialysis D1–D3 (21 Dec, user): the nephrologist orders dialysis from the EMR (`dialysisdoc`; a new order supersedes,
+  sessions per week = ticked weekdays); the unit enrols new orders and books series from the weekdays; check-in opens a
+  visit per session (*Dialysis* type, no consultation fee) and insured patients need the insurer's block approval when
+  the contract asks (else self pay); each session has a Dialysis bill (DLB) with sections – session, consumables, medicines, labs.
   Built 20–21 Dec (see CLAUDE.md → Built so far and handoff.md 02): maternity / NICU, ICU, clinical pharmacy,
   histopathology, microbiology, mortuary, medical records, rehabilitation, payer contracts, oncology, patient share,
   finance front end (FA1–FA5), general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control (LQC).
@@ -245,7 +249,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
   Testing (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks
-  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (366 tests, about 38 minutes) once before a group of
+  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (367 tests, about 38 minutes) once before a group of
   parts is pushed or once a day.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

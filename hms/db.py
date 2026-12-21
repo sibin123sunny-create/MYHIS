@@ -411,6 +411,18 @@ EXTRA_COLUMNS = [
     ("dialysis_sessions", "pre_urea", "REAL"),
     ("dialysis_sessions", "post_urea", "REAL"),
     ("dialysis_water_qc", "warnings", "TEXT"),
+    # Dialysis D1-D3 (21 Dec): order from the EMR, recurring booking, session visit and bill with sections
+    ("dialysis_sessions", "dorder_id", "INTEGER REFERENCES dialysis_orders(id)"),  # the dialysis order it was booked from
+    ("dialysis_sessions", "modality", "TEXT"),
+    ("dialysis_sessions", "approval_id", "INTEGER REFERENCES dialysis_approvals(id)"),
+    ("dialysis_sessions", "bill_id", "INTEGER REFERENCES bills(id)"),        # the session's Dialysis bill (OP)
+    ("dialysis_sessions", "visit_created", "INTEGER NOT NULL DEFAULT 0"),   # 1: the unit opened the session's visit
+    ("dialysis_sessions", "arrived_at", "TEXT"),
+    ("dialysis_sessions", "arrived_by", "INTEGER REFERENCES users(id)"),
+    ("dialysis_sessions", "change_note", "TEXT"),                           # reschedule / missed / cancel reason
+    ("dialysis_session_meds", "order_med_id", "INTEGER REFERENCES dialysis_order_meds(id)"),
+    ("medications", "dialysis_order_med_id", "INTEGER REFERENCES dialysis_order_meds(id)"),
+    ("inv_stores", "is_dialysis", "INTEGER NOT NULL DEFAULT 0"),  # dialysis sub-store: dialysers, lines, EPO …
 ]
 
 
@@ -418,6 +430,7 @@ EXTRA_COLUMNS = [
 # so they also work on databases where the column was added later. (table, columns); name = ix_<table>_<cols>.
 EXTRA_INDEXES = [
     ("encounters", "encounter_type_id"), ("encounters", "couple_id"),
+    ("dialysis_sessions", "dorder_id"), ("dialysis_sessions", "encounter_id"), ("dialysis_session_meds", "order_med_id"),
     # purchasing documents
     ("pr_lines", "pr_id"), ("rfq_lines", "rfq_id"), ("po_lines", "po_id"), ("grn_lines", "grn_id"),
     ("purchase_return_lines", "return_id"), ("store_request_lines", "request_id"), ("tax_components", "group_id"),
@@ -1151,6 +1164,8 @@ def migrate():
     seed_dietary(db)  # Dietary & Nutrition: starter therapeutic & regular diet types (when empty)
     from .dialysis import seed_dialysis
     seed_dialysis(db)  # Dialysis: starter haemodialysis & serology isolation chairs (when empty)
+    from .dialysis_billing import seed_dialysis_billing
+    seed_dialysis_billing(db)  # Dialysis D2: modality services, Dialysis encounter type, sub-store, consumables, kits
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p

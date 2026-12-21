@@ -9,6 +9,7 @@
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('dialysis.patients') }}">{{ tr("← Dialysis patients") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("Chair board") }}</a>
+    <a class="btn ghost" href="{{ url_for('dialysis.missed') }}">{{ tr("Missed sessions") }}</a>
   </div>
 </div>
 
@@ -101,6 +102,31 @@
     <select name="status">{% for st in access_statuses %}<option value="{{ st }}">{{ tr(st) }}</option>{% endfor %}</select>
     <button class="btn small primary">{{ tr("Add access") }}</button>
   </form>
+  {% endif %}
+</section>
+
+<section class="card" id="booking">
+  <h2>{{ tr("Dialysis order") }}{% if order %} · <span class="mono">{{ order.order_no }}</span> · {{ tr(order.modality) }}{% endif %}</h2>
+  {% if order %}
+  <p class="small">{{ order.sessions_per_week }} / {{ tr("week") }}{% if order_days %}: {% for d in order_days %}{{ tr(d) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if order.shift %} · {{ tr(order.shift) }}{% endif %}
+    · {{ tr("Signed") }} {{ order.signed_by_name or '' }} {{ order.signed_at|nice_date }}{% if order.valid_to %} · {{ tr("until") }} {{ order.valid_to|nice_date }}{% endif %}</p>
+  {% if order_meds %}<p class="small">{{ tr("Session medicines") }}: {% for m in order_meds %}{{ m.drug }} {{ m.dose or '' }} ({{ tr(m.schedule) }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  <p class="small muted">{{ tr("Booked sessions ahead") }}: {{ ahead }}{% if approval %} · {{ tr("Insurer approval") }} <span class="mono">{{ approval.approval_no }}</span>{% endif %}</p>
+  {% if dp.status == 'Active' and can('dialysis', 'create') and order_days %}
+  <form method="post" action="{{ url_for('dialysis.book_series', dp_id=dp.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><label>{{ tr("Start") }}</label><input type="date" name="start" min="{{ today }}" value="{{ today }}" required></div>
+    <div class="fld"><label>{{ tr("Weeks") }}</label><input type="number" name="weeks" min="1" max="{{ max_weeks }}" value="4" required></div>
+    <div class="fld"><label>{{ tr("Shift") }}</label><select name="shift">{% for sh in shifts %}<option value="{{ sh }}" {% if sh == (order.shift or 'Morning') %}selected{% endif %}>{{ tr(sh) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Chair") }}</label><select name="chair_id" required><option value=""></option>{% for c in chairs %}<option value="{{ c.id }}" {% if c.id == dp.default_chair_id %}selected{% endif %}>{{ c.code }} · {{ tr(c.zone) }}</option>{% endfor %}</select></div>
+    <div class="form-actions"><button class="btn primary small">{{ tr("Book the series") }}</button></div></form>
+  {% endif %}
+  {% else %}<p class="muted small">{{ tr("No signed dialysis order: the nephrologist orders dialysis from the patient's EMR chart.") }}</p>{% endif %}
+  {% if ahead and can('dialysis', 'edit') %}
+  <details><summary class="small">{{ tr("Cancel booked sessions") }}</summary>
+    <form method="post" action="{{ url_for('dialysis.cancel_series', dp_id=dp.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="date" name="from_date" min="{{ today }}" value="{{ today }}" aria-label="{{ tr('From') }}">
+      <input name="reason" maxlength="300" required placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Reason') }}">
+      <button class="btn danger small">{{ tr("Cancel from this date") }}</button></form></details>
   {% endif %}
 </section>
 
