@@ -81,6 +81,8 @@ The module list further down is the full target roadmap; this section records wh
   next parts without waiting (order in `IMPLEMENTATION_PLAN.md`: BC / CS → finance front-end (receipts, discount
   authority, advances, corporate credit, mada / bank deposit, petty cash) → Finance & GL). A one-time scheduled task
   `his-resume-development` restarts the work at 04:01 on 21 Dec if a session stopped.
+- **Paused (user, 21 Dec evening: "we can stop for today"):** after dietary, dialysis fixes and D1–D3, wait for the
+  user's next instruction before building again.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
   choosing the recommended option for the Saudi market (MOH, CBAHI, NHIC, CHI, ZATCA, SFDA, SDAIA / PDPL, NCA, HIMSS
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
