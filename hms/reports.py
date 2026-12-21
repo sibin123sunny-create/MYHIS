@@ -339,16 +339,23 @@ def revenue_metrics(db, dfrom, dto):
     for k in ("gross", "discount", "net", "paid", "due"):
         totals[k] = round(totals[k], 2)
 
-    # Cash / refunds received in the period from payments
+    # Cash flow in the period: real receipts only. Applying an advance to a bill is an internal
+    # transfer (mode 'Advance'), not new cash -- the cash arrived at the deposit, so deposits and
+    # refunds count from patient_advances in their real mode (mirrors cashier.totals).
     pay_rows = db.execute(
-        """SELECT py.mode,
-                  COALESCE(SUM(CASE WHEN py.amount > 0 THEN py.amount ELSE 0 END), 0) AS receipts,
-                  COALESCE(SUM(CASE WHEN py.amount < 0 THEN -py.amount ELSE 0 END), 0) AS refunds,
-                  COALESCE(SUM(py.amount), 0) AS net_cash, COUNT(*) AS txns
-           FROM payments py JOIN bills b ON b.id = py.bill_id JOIN patients p ON p.id = b.patient_id
-           WHERE p.deleted = 0 AND date(py.paid_at) BETWEEN ? AND ?
-           GROUP BY py.mode ORDER BY net_cash DESC""",
-        (frm_s, to_s)).fetchall()
+        """SELECT mode,
+                  COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) AS receipts,
+                  COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0) AS refunds,
+                  COALESCE(SUM(amount), 0) AS net_cash, COUNT(*) AS txns
+           FROM (SELECT py.mode AS mode, py.amount AS amount
+                 FROM payments py JOIN bills b ON b.id = py.bill_id JOIN patients p ON p.id = b.patient_id
+                 WHERE p.deleted = 0 AND py.mode != 'Advance' AND date(py.paid_at) BETWEEN ? AND ?
+                 UNION ALL
+                 SELECT a.mode, a.amount
+                 FROM patient_advances a JOIN patients p ON p.id = a.patient_id
+                 WHERE p.deleted = 0 AND a.status = 'Done' AND date(a.created_at) BETWEEN ? AND ?) AS flow
+           GROUP BY mode ORDER BY net_cash DESC""",
+        (frm_s, to_s, frm_s, to_s)).fetchall()
     cash_collected = round(sum(r["net_cash"] for r in pay_rows), 2)
     cash_receipts = round(sum(r["receipts"] for r in pay_rows), 2)
     cash_refunds = round(sum(r["refunds"] for r in pay_rows), 2)

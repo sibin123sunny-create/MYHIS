@@ -18959,3 +18959,32 @@ def test_ambulance_pages_in_arabic(client, app):
         db = get_db()
         db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
         db.commit()
+
+
+def test_revenue_report_counts_advance_cash_when_received(client, app):
+    """Revenue & Collections: an advance counts as cash when it is received (in its real mode), its application to a
+    bill (mode Advance) is an internal transfer and doesn't count again, and a refund of the unused part is deducted."""
+    from hms.reports import revenue_metrics
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    bill_orders(client, pid, [orders["L001"]])
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT bill_id FROM service_orders WHERE id = ?", (orders["L001"]["id"],)).fetchone()[0]
+        net = db.execute("SELECT net FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+    t = token(client, "/billing/cashier/")
+    client.post("/billing/cashier/", data={"_csrf": t, "what": "open", "opening_float": "0"})
+    url = f"/billing/advances/patient/{pid}"
+    post = lambda **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "received." in post(what="deposit", amount="1000", mode="Cash")
+    assert "applied to" in post(what="apply", bill_id=bid)
+    today = date.today()
+    with app.app_context():
+        m = revenue_metrics(get_db(), today, today)
+    modes = {r["mode"]: r["net_cash"] for r in m["payments"]}
+    assert m["cash_collected"] == 1000 and m["cash_receipts"] == 1000
+    assert "Advance" not in modes and modes.get("Cash") == 1000
+    post(what="refund", amount=str(round(1000 - net, 2)), mode="Cash", note="Unused balance")
+    with app.app_context():
+        m = revenue_metrics(get_db(), today, today)
+    assert m["cash_collected"] == round(net, 2) and m["cash_refunds"] == round(1000 - net, 2)
